@@ -97,7 +97,21 @@ Uma família só, sem serifa, com dois pesos. Tamanho mínimo 14 px na interface
 | Prop de terreno (árvore, rocha) | 50 a 200 | Atlas compartilhado |
 | Hexágono de terreno | 12 a 40 | 1 textura tiling por bioma, 512 px |
 
-Somando: 6 texturas de bioma, 1 atlas de unidade, 1 atlas de prop, 6 texturas de maravilha. É um orçamento que cabe em uma pessoa e em banco de asset CC0.
+Somando: 6 texturas de bioma, 1 atlas de unidade, 1 atlas de prop, 6 texturas de maravilha.
+
+### Fonte de asset
+
+Sem artista contratado (decisão 001), a arte vem de três fontes, sempre nesta ordem:
+
+1. **Kit CC0 de construção** (Kenney, KayKit, Quaternius, Poly Pizza): modelo pronto, silhueta ajustada ao nosso estilo. Um kit só, escolhido no Sprint 1, porque a proporção das casas define a escala de tudo.
+2. **Prop procedural:** árvore, rocha e campo gerados por script com semente. Dá variação sem custo e resolve o defeito clássico do kit, que é repetir o mesmo objeto no mapa inteiro.
+3. **Modelo próprio**, só onde o kit falha e a silhueta importa.
+
+Três regras valem para qualquer asset, inclusive kit:
+
+- Nada de CC-BY nem de "grátis para uso pessoal". Só CC0 ou comprado com uso comercial.
+- Todo asset entra em `CREDITOS.md` no mesmo commit, senão a opção de abrir o código no futuro morre sem aviso.
+- O teto de triângulo vale para kit também: kit é feito para outro jogo e costuma vir com o dobro do nosso orçamento, então passa por decimação na importação.
 
 ## Consistência entre telas
 
@@ -108,6 +122,7 @@ Toda tela, do mapa ao menu de salvar, obedece a estas cinco regras. A revisão d
 3. Mesmo par tipográfico com os mesmos três tamanhos.
 4. Ícones com traço de 2 px, sempre monocromáticos, coloridos só por estado.
 5. Nenhuma tela usa imagem de fundo diferente do padrão do jogo.
+6. Nenhum modelo entra com material próprio: todo asset recebe o shader do estúdio, mesmo que perca detalhe na conversão. É o que faz um kit genérico parecer do jogo.
 
 ## Teste de leitura
 

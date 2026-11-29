@@ -82,6 +82,7 @@ Cada faixa tem um dono, uma pasta e um contrato. Duas faixas só se cruzam por c
 | C4 | `ViewAPI` (sinais) | Apresentação | Interface | Nome de sinal e carga definidos antes de codar |
 | C5 | Bíblia de arte | Direção de arte | Arte técnica, Interface | Toda tela nova cita a seção usada |
 | C6 | Ficha de tela | UX/UI | Apresentação | Nenhuma tela nasce sem ficha |
+| C7 | `CREDITOS.md` | Arte técnica | Todos | Todo asset ou biblioteca entra no mesmo commit, com licença escrita |
 
 ## Regras de convivência entre agentes
 

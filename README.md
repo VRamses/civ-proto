@@ -69,6 +69,11 @@ O plano de produção fica em `docs/estudio/`. É o contrato de trabalho das fai
 | [Sistemas](docs/estudio/04-sistemas.md) | Inventário do Civ V, o que herda e o que corta, e o modelo de agendas |
 | [Backlog](docs/estudio/05-backlog.md) | Tarefas por sprint, dono, dependência e critério de pronto |
 
+## Licença
+
+Proprietária, todos os direitos reservados. O repositório é privado e o código não é aberto.
+O texto está em `LICENSE`, os componentes de terceiros e suas licenças em `CREDITOS.md`, e a decisão registrada em [decisões/001](docs/estudio/decisoes/001-licenca-e-plataforma.md).
+
 ## Próximos passos
 
 1. Relevo mais legível: costa com praia, encostas mais marcadas e árvores nos hexágonos de floresta.

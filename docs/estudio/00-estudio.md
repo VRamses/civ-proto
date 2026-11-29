@@ -3,6 +3,17 @@
 Documento de abertura do estúdio. Nome provisório do jogo: **Civ Proto** (o repositório se chama `civ-proto`).
 Este arquivo responde a três perguntas: que jogo é este, o que ele não é, e como sabemos que uma versão está boa.
 
+## Ficha do projeto
+
+| Campo | Valor |
+|---|---|
+| Nome | Em aberto. O repositório segue como `civ-proto` |
+| Licença | Proprietária, todos os direitos reservados. Ver [decisão 001](decisoes/001-licenca-e-plataforma.md) |
+| Visibilidade | Privado |
+| Plataforma | Windows, no desenvolvimento e na exportação da versão 1 |
+| Motor | Godot 4.7, usado como biblioteca (MIT) |
+| Arte | Banco de asset CC0 mais shader próprio, sem artista contratado |
+
 ## Missão
 
 Fazer um 4X histórico por turnos, single-player, com mapa 3D de câmera fixa, visual estilizado e líderes que se comportam como personagens com memória, e não como planilhas de opinião.

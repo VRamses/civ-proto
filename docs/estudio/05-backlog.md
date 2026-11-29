@@ -28,6 +28,7 @@ Objetivo: fechar contrato antes de escrever regra nova.
 | E1.3 | Barra superior de HUD com 5 recursos e botão de turno | U | Apresentação | E0.2 | 1,5 | Valores atualizam a cada turno |
 | E1.4 | Shader de terreno com rampa de 3 bandas | R | Arte técnica | E0.1 | 2 | Mapa antigo com cara nova, sem queda de quadro |
 | E1.5 | Fila de notificação e relatório de fim de turno | U | UX/UI | E1.3 | 1 | Evento do turno aparece e some sem travar |
+| E1.6 | Escolher e importar um kit CC0 de construção, com decimação e crédito | R | Arte técnica | E0.1 | 1 | Kit único escolhido, listado em `CREDITOS.md` e dentro do teto de triângulo |
 
 ## Sprint 2, cidade e território (3 dias)
 
@@ -37,7 +38,7 @@ Objetivo: fechar contrato antes de escrever regra nova.
 | E2.2 | Trabalho de tile e fronteira visual | S + R | Simulação | E2.1 | 2 | Fronteira desenhada e tile trabalhado muda rendimento |
 | E2.3 | Painel de cidade com as três abas | U | UX/UI | E0.2, E2.1 | 2 | Fila de produção com custo e turnos |
 | E2.4 | 12 edifícios e 24 melhorias de terreno em dados | D | Sistemas | E0.3 | 1 | Validador aprova e o jogo lê |
-| E2.5 | Modelo de cidade em 3 níveis visuais | R | Arte técnica | E0.1 | 2 | Crescimento muda a silhueta no mapa |
+| E2.5 | Cidade montada com kit CC0, em 3 níveis visuais | R | Arte técnica | E0.1, E1.6 | 2 | Crescimento muda a silhueta no mapa e o modelo passa pelo shader do estúdio |
 
 ## Sprint 3, unidades e combate (3 dias)
 
@@ -90,16 +91,23 @@ Regra de ouro do paralelismo: **duas faixas nunca tocam o mesmo arquivo no mesmo
 
 | Risco | Impacto | Mitigação |
 |---|---|---|
-| Arte 3D é o único item que agente não faz bem | Alto | Começar com banco de asset CC0 e shader; contratar artista só depois do marco 2 |
+| Arte 3D sem artista contratado | Alto | Kit CC0 mais shader próprio mais prop procedural, conforme decisão 001. Risco residual: kit com proporção que não combina com o mapa, mitigado por escolher um kit único no Sprint 1 |
 | Balanceamento de tecnologia e produção | Médio | Simulação automática de 20 partidas no Sprint 5 |
 | Sistema de agenda virar caixa-preta | Alto | Frase de motivo obrigatória em toda variação de opinião |
 | Escopo crescer para "Civ completo" | Alto | Lista de corte já fechada em `04-sistemas.md` |
 | Interface densa demais | Médio | Teste de leitura em preto e branco e em miniatura |
 
-## Decisões que dependem do Ramses
+## Decisões fechadas em 29/11/2026
 
-1. **Nome do jogo.** Hoje o repositório é `civ-proto`, provisório.
-2. **Licença.** Sem licença, o código é todo direito reservado. MIT é uma mudança de um arquivo.
-3. **Visibilidade.** O repositório está privado. Publicar exige um comando com confirmação.
-4. **Plataforma.** Assumimos Windows para desenvolvimento e exportação para Windows na versão 1.
-5. **Arte 3D.** Banco de asset CC0 mais shader próprio, ou orçamento para artista. A escolha muda o cronograma do Sprint 2.
+Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
+
+1. **Licença proprietária**, todos os direitos reservados, com `LICENSE` explícito e `CREDITOS.md` obrigatório. Abertura futura é possível e o caminho é trocar um arquivo.
+2. **Repositório privado**, sem publicação.
+3. **Windows** como plataforma de desenvolvimento e de exportação da versão 1.
+4. **Sem artista contratado.** Arte vem de kit CC0, shader próprio e prop procedural.
+
+## Em aberto
+
+1. **Nome do jogo.** O repositório segue como `civ-proto`. Renomear preserva issues, ajustes e clones.
+2. **Kit de asset.** Escolhido no Sprint 1, na tarefa E1.6, entre Kenney, KayKit, Quaternius e Poly Pizza.
+3. **Registro de marca no INPI.** Opcional e independente do código. Custa taxa por classe, que eu levanto se você quiser seguir.
