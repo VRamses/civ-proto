@@ -1,0 +1,14 @@
+# Godot 4
+.godot/
+export_presets.cfg
+*.translation
+
+# Sistema
+Thumbs.db
+desktop.ini
+
+# Segredos: nunca versionar
+.env
+.env.*
+!.env.example
+!.env.*.example

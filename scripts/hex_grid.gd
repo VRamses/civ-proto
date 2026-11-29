@@ -1,0 +1,304 @@
+extends Node3D
+# Grade hexagonal de topo pontudo (como o Civ V), gerada por ruído.
+# Tudo desenhado em uma única malha por tipo de superfície para não criar
+# um nó por hexágono.
+
+const R := 1.0                      # raio do hexágono (centro até vértice)
+const SQRT3 := 1.7320508075688772
+
+# Direções dos seis vizinhos em coordenada axial.
+const DIRS := [
+	Vector2i(1, 0), Vector2i(1, -1), Vector2i(0, -1),
+	Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(0, 1),
+]
+
+var width := 32
+var height := 22
+var tiles := {}
+var noise := FastNoiseLite.new()
+var detail := FastNoiseLite.new()
+
+var land_mesh: MeshInstance3D
+var line_mesh: MeshInstance3D
+
+
+func generate(seed_value: int, w: int, h: int) -> void:
+	width = w
+	height = h
+	noise.seed = seed_value
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.045
+	noise.fractal_octaves = 5
+	noise.fractal_gain = 0.5
+	detail.seed = seed_value + 71
+	detail.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	detail.frequency = 0.4
+
+	tiles.clear()
+	for row in range(height):
+		for col in range(width):
+			tiles[Vector2i(col, row)] = _make_tile(col, row)
+	_rebuild_meshes()
+
+
+func _make_tile(col: int, row: int) -> Dictionary:
+	var center := tile_to_world(col, row)
+	var n := noise.get_noise_2d(center.x, center.z)
+	var shape := (n + 1.0) * 0.5
+
+	# Faloff radial: as bordas do mapa viram oceano.
+	var nx := float(col) / float(maxi(width - 1, 1)) * 2.0 - 1.0
+	var ny := float(row) / float(maxi(height - 1, 1)) * 2.0 - 1.0
+	var dist := sqrt(nx * nx * 0.8 + ny * ny * 1.15)
+	shape -= pow(clampf(dist, 0.0, 1.4), 2.6) * 0.9
+
+	# Ruído fino só para quebrar a monotonia da cor.
+	var speck := detail.get_noise_2d(center.x * 4.0, center.z * 4.0)
+	shape = clampf(shape + speck * 0.035, 0.0, 1.0)
+
+	var t := {"center": center, "water": false, "height": 0.0}
+	if shape < 0.32:
+		t.type = "água"
+		t.water = true
+		t.height = 0.0
+		t.color = Color(0.10, 0.30, 0.42).lerp(Color(0.07, 0.24, 0.36), absf(speck))
+	elif shape < 0.48:
+		t.type = "planície"
+		t.height = 0.10 + (shape - 0.32) * 0.9
+		t.color = Color(0.42, 0.52, 0.24)
+	elif shape < 0.60:
+		t.type = "campo"
+		t.height = 0.16 + (shape - 0.48) * 1.1
+		t.color = Color(0.56, 0.55, 0.29)
+	elif shape < 0.72:
+		t.type = "floresta"
+		t.height = 0.28 + (shape - 0.60) * 1.3
+		t.color = Color(0.17, 0.32, 0.15)
+	elif shape < 0.84:
+		t.type = "colina"
+		t.height = 0.55 + (shape - 0.72) * 2.6
+		t.color = Color(0.44, 0.40, 0.28)
+	else:
+		t.type = "montanha"
+		t.height = 1.35 + (shape - 0.84) * 6.5
+		t.color = Color(0.40, 0.40, 0.42)
+
+	# Variação sutil de cor por hexágono, para não parecer papel de parede.
+	var variation := 0.92 + absf(speck) * 0.16
+	t.color = t.color * variation
+	return t
+
+
+func _rebuild_meshes() -> void:
+	if land_mesh == null:
+		land_mesh = MeshInstance3D.new()
+		land_mesh.name = "Terreno"
+		add_child(land_mesh)
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for tile in tiles.values():
+		_add_tile_geometry(st, tile)
+	st.generate_normals()
+	land_mesh.mesh = st.commit()
+
+	if land_mesh.material_override == null:
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.roughness = 0.95
+		mat.metallic = 0.0
+		# Sem descarte de face: o winding das paredes varia com a altura.
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		land_mesh.material_override = mat
+
+	_add_grid_lines()
+
+
+func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
+	var c: Vector3 = tile.center
+	var h: float = tile.height
+	# Cor de vértice no Godot é espaço linear: converter o sRGB escolhido acima.
+	var top: Color = tile.color.srgb_to_linear()
+	var side: Color = tile.color.darkened(0.3).srgb_to_linear()
+
+	# Pico no centro: montanha vira cone, colina vira domo suave.
+	var peak := 0.0
+	if tile.type == "montanha":
+		peak = 0.85 + absf(detail.get_noise_2d(c.x * 2.0, c.z * 2.0)) * 0.7
+	elif tile.type == "colina":
+		peak = 0.14
+
+	# Tampo: leque de seis triângulos.
+	for i in range(6):
+		var a := _corner(c, i) + Vector3(0.0, h, 0.0)
+		var b := _corner(c, i + 1) + Vector3(0.0, h, 0.0)
+		st.set_color(top)
+		st.add_vertex(Vector3(c.x, h + peak + (0.0 if tile.water else 0.02), c.z))
+		st.set_color(top)
+		st.add_vertex(a)
+		st.set_color(top)
+		st.add_vertex(b)
+
+	# Paredes laterais: do nível do mar até o topo do hexágono.
+	if h > 0.001:
+		for i in range(6):
+			var a1 := _corner(c, i) + Vector3(0.0, h, 0.0)
+			var b1 := _corner(c, i + 1) + Vector3(0.0, h, 0.0)
+			var a0 := Vector3(a1.x, 0.0, a1.z)
+			var b0 := Vector3(b1.x, 0.0, b1.z)
+			st.set_color(side)
+			st.add_vertex(a1)
+			st.set_color(side)
+			st.add_vertex(b1)
+			st.set_color(side)
+			st.add_vertex(b0)
+			st.set_color(side.darkened(0.08))
+			st.add_vertex(a1)
+			st.set_color(side.darkened(0.08))
+			st.add_vertex(b0)
+			st.set_color(side.darkened(0.08))
+			st.add_vertex(a0)
+
+
+func _add_grid_lines() -> void:
+	if line_mesh == null:
+		line_mesh = MeshInstance3D.new()
+		line_mesh.name = "Linhas"
+		add_child(line_mesh)
+	var im := ImmediateMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.05, 0.07, 0.05, 0.35)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	im.surface_begin(Mesh.PRIMITIVE_LINES, mat)
+	for tile in tiles.values():
+		var c: Vector3 = tile.center
+		var y: float = tile.height + 0.03
+		for i in range(6):
+			var a := _corner(c, i)
+			var b := _corner(c, i + 1)
+			im.surface_add_vertex(Vector3(a.x, y, a.z))
+			im.surface_add_vertex(Vector3(b.x, y, b.z))
+	im.surface_end()
+	line_mesh.mesh = im
+
+
+func _corner(center: Vector3, i: int) -> Vector3:
+	# Vértices a cada 60 graus, começando em -30: topo pontudo.
+	var angle := deg_to_rad(60.0 * float(i) - 30.0)
+	return Vector3(center.x + R * cos(angle), 0.0, center.z + R * sin(angle))
+
+
+# --- Conversões e consultas -------------------------------------------------
+
+func tile_to_world(col: int, row: int) -> Vector3:
+	return Vector3(SQRT3 * R * (float(col) + float(row) * 0.5), 0.0, 1.5 * R * float(row))
+
+
+func world_to_tile(pos: Vector3) -> Vector2i:
+	var row := pos.z / (1.5 * R)
+	var col := pos.x / (SQRT3 * R) - row * 0.5
+	return _cube_round(col, row)
+
+
+func _cube_round(qf: float, rf: float) -> Vector2i:
+	var x := qf
+	var z := rf
+	var y := -x - z
+	var rx := roundf(x)
+	var ry := roundf(y)
+	var rz := roundf(z)
+	var dx := absf(rx - x)
+	var dy := absf(ry - y)
+	var dz := absf(rz - z)
+	if dx > dy and dx > dz:
+		rx = -ry - rz
+	elif dy > dz:
+		ry = -rx - rz
+	else:
+		rz = -rx - ry
+	return Vector2i(int(rx), int(rz))
+
+
+func has_tile(p: Vector2i) -> bool:
+	return tiles.has(p)
+
+
+func tile_at(p: Vector2i) -> Dictionary:
+	return tiles.get(p, {})
+
+
+func tile_top(p: Vector2i) -> float:
+	var t = tiles.get(p)
+	return t.height if t != null else 0.0
+
+
+func is_passable(p: Vector2i) -> bool:
+	var t = tiles.get(p)
+	if t == null or t.water:
+		return false
+	if t.type == "montanha":
+		return false
+	return true
+
+
+func neighbors(p: Vector2i) -> Array:
+	var out := []
+	for d in DIRS:
+		var n: Vector2i = p + d
+		if tiles.has(n):
+			out.append(n)
+	return out
+
+
+func find_path(from: Vector2i, to: Vector2i, max_steps: int) -> Array:
+	if from == to or not is_passable(to):
+		return []
+	var frontier := [from]
+	var came := {from: from}
+	var depth := {from: 0}
+	while not frontier.is_empty():
+		var current: Vector2i = frontier.pop_front()
+		if current == to:
+			break
+		if depth[current] >= max_steps:
+			continue
+		for n in neighbors(current):
+			if came.has(n) or not is_passable(n):
+				continue
+			came[n] = current
+			depth[n] = depth[current] + 1
+			frontier.append(n)
+	if not came.has(to):
+		return []
+	var path := []
+	var step: Vector2i = to
+	while step != from:
+		path.push_front(step)
+		step = came[step]
+	return path
+
+
+func land_tiles() -> Array:
+	var out := []
+	for p in tiles.keys():
+		if is_passable(p):
+			out.append(p)
+	return out
+
+
+func map_bounds() -> Array:
+	var min_x := 0.0
+	var max_x := 0.0
+	var min_z := 0.0
+	var max_z := 0.0
+	for col in range(width):
+		for row in range(height):
+			var c := tile_to_world(col, row)
+			min_x = minf(min_x, c.x - R * SQRT3)
+			max_x = maxf(max_x, c.x + R * SQRT3)
+			min_z = minf(min_z, c.z - R)
+			max_z = maxf(max_z, c.z + R)
+	return [Vector3(min_x, 0.0, min_z), Vector3(max_x, 0.0, max_z)]

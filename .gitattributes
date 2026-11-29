@@ -1,0 +1,6 @@
+# Fim de linha: LF no repositório, CRLF nos scripts de lote do Windows.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.jpeg binary
