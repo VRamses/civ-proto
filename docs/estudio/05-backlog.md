@@ -1,0 +1,105 @@
+# Backlog e plano de execução
+
+Backlog por faixa, com dependência explícita. Cada tarefa tem dono, esforço em dias de trabalho de agente e critério de pronto. Sprint de 2 a 3 dias, um sprint por vez, com integração no fim.
+
+## Estado atual
+
+O protótipo técnico já entrega: mapa hexagonal 34 por 24 gerado por ruído, câmera fixa com zoom no cursor, unidade com deslocamento por caminho, fundação de cidade, contagem de turno e teste automático por linha de comando. Não existe ainda: fronteira de território, névoa de guerra, inteligência artificial de rival, combate, produção, tecnologia e salvamento.
+
+## Sprint 0, fundação (2 dias)
+
+Objetivo: fechar contrato antes de escrever regra nova.
+
+| ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando |
+|---|---|---|---|---|---|---|
+| E0.1 | Bíblia de arte v0.1 com paleta, orçamento e regra de consistência | R | Direção de arte | nada | 1 | `02-arte.md` publicado |
+| E0.2 | Seis wireframes em baixa fidelidade e biblioteca de 12 componentes | U | UX/UI | E0.1 | 2 | Wireframes anexados e componentes nomeados |
+| E0.3 | Schema JSON de tecnologia, edifício, unidade, líder e agenda | D | Ferramentas | E0.4 | 1 | Schema versionado em `data/schema/` |
+| E0.4 | Inventário de sistemas fechado, com corte e número alvo | S | Sistemas | nada | 1 | `04-sistemas.md` publicado |
+| E0.5 | Contratos C1 a C6 e backlog priorizado | P | Produção | E0.4 | 0,5 | `01-equipe.md` e este arquivo publicados |
+| E0.6 | Validador de conteúdo por linha de comando | D | Ferramentas | E0.3 | 1 | `tools/validar.gd` reprova JSON inválido e aprova o exemplo |
+
+## Sprint 1, núcleo jogável (3 dias)
+
+| ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando |
+|---|---|---|---|---|---|---|
+| E1.1 | Estado de simulação puro, com semente e comando | S | Simulação | E0.3 | 2 | Teste roda sem Godot, mesma semente dá mesmo estado |
+| E1.2 | Tecnologia: 30 nós, custo por era, desbloqueio | S | Sistemas | E1.1 | 2 | Pesquisa avança e destrava item |
+| E1.3 | Barra superior de HUD com 5 recursos e botão de turno | U | Apresentação | E0.2 | 1,5 | Valores atualizam a cada turno |
+| E1.4 | Shader de terreno com rampa de 3 bandas | R | Arte técnica | E0.1 | 2 | Mapa antigo com cara nova, sem queda de quadro |
+| E1.5 | Fila de notificação e relatório de fim de turno | U | UX/UI | E1.3 | 1 | Evento do turno aparece e some sem travar |
+
+## Sprint 2, cidade e território (3 dias)
+
+| ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando |
+|---|---|---|---|---|---|---|
+| E2.1 | Cidade: população, comida, produção, ouro | S | Simulação | E1.1 | 2 | Cidade cresce e produz sozinha |
+| E2.2 | Trabalho de tile e fronteira visual | S + R | Simulação | E2.1 | 2 | Fronteira desenhada e tile trabalhado muda rendimento |
+| E2.3 | Painel de cidade com as três abas | U | UX/UI | E0.2, E2.1 | 2 | Fila de produção com custo e turnos |
+| E2.4 | 12 edifícios e 24 melhorias de terreno em dados | D | Sistemas | E0.3 | 1 | Validador aprova e o jogo lê |
+| E2.5 | Modelo de cidade em 3 níveis visuais | R | Arte técnica | E0.1 | 2 | Crescimento muda a silhueta no mapa |
+
+## Sprint 3, unidades e combate (3 dias)
+
+| ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando |
+|---|---|---|---|---|---|---|
+| E3.1 | Unidade: força, vida, movimento, promoção | S | Simulação | E1.1 | 2 | Combate resolve em uma rodada |
+| E3.2 | Prévia de dano e de baixa | U | UX/UI | E3.1 | 1 | Número antes do clique bate com o resultado |
+| E3.3 | Rival com comportamento básico de expansão e guerra | S | Sistemas | E2.1, E3.1 | 2 | Rival funda cidade e ataca em 60 turnos |
+| E3.4 | Bárbaros por acampamento | S | Simulação | E3.1 | 1 | Acampamento gera unidade em 8 turnos |
+| E3.5 | Seleção múltipla e ordem em grupo | U | Apresentação | E3.1 | 1,5 | Duas unidades recebem a mesma ordem |
+
+## Sprint 4, agendas e diplomacia (3 dias)
+
+| ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando |
+|---|---|---|---|---|---|---|
+| E4.1 | Perfil de 8 eixos e cálculo de opinião | S | Sistemas | E3.3 | 2 | Opinião muda e a faixa muda a ação da IA |
+| E4.2 | Memória com decaimento e diário de promessa | S | Sistemas | E4.1 | 2 | Registro envelhece e some no turno previsto |
+| E4.3 | Tela de diplomacia com humor, memória e promessa | U | UX/UI | E4.1 | 2 | Toda variação de opinião tem frase de motivo |
+| E4.4 | Tratado, tributo, denúncia e guerra | S | Simulação | E4.1 | 1,5 | Cada ação muda opinião e é registrada |
+| E4.5 | Oito líderes com perfil, promessa e segredo | D | Sistemas | E4.1 | 1,5 | Validador aprova os oito e nenhum repete gatilho |
+
+## Sprint 5, fechamento (3 dias)
+
+| ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando |
+|---|---|---|---|---|---|---|
+| E5.1 | Três condições de vitória e pontuação de Legado | S | Sistemas | E2.1, E3.1, E4.1 | 2 | Partida termina e mostra motivo |
+| E5.2 | Salvar e carregar com versão de formato | S | Simulação | E1.1 | 1,5 | Salva, fecha, abre e continua igual |
+| E5.3 | Tutorial em cinco passos | U | UX/UI | E1.3, E2.3 | 1,5 | Jogador novo funda cidade sem ajuda externa |
+| E5.4 | Revisão de consistência visual em todas as telas | R + U | Direção de arte | todas | 1 | Nenhuma tela viola as cinco regras da bíblia |
+| E5.5 | Relatório de balance com 20 partidas automáticas | Q | QA | E5.1 | 1,5 | Planilha com turno de vitória e gargalo por era |
+
+## O que roda em paralelo
+
+```
+Sprint 0:  [arte]  [ux]  [ferramentas]  [sistemas]
+Sprint 1:  [sim: estado+tech]  [render: shader]  [ui: hud]  [ux: notificação]
+Sprint 2:  [sim: cidade]  [sim: território]  [ui: painel]  [dados: edifícios]
+Sprint 3:  [sim: combate]  [sim: rival]  [ui: prévia]  [render: modelo de cidade]
+Sprint 4:  [sim: agenda]  [sim: memória]  [ui: diplomacia]  [dados: 8 líderes]
+Sprint 5:  [sim: vitória]  [save]  [ux: tutorial]  [qa: balance]
+```
+
+Regra de ouro do paralelismo: **duas faixas nunca tocam o mesmo arquivo no mesmo sprint.** A faixa de dados publica o JSON antes; a de simulação consome; a de interface só lê o contrato.
+
+## Custo estimado
+
+17 dias de trabalho de agente no total, cerca de 3 a 4 semanas de calendário em ritmo de uma sessão por dia. Desse total, aproximadamente 4 dias são de trabalho mecânico delegável ao motor gratuito: preenchimento de tabela de conteúdo, variação de microtexto e QA de tela.
+
+## Gargalos e riscos
+
+| Risco | Impacto | Mitigação |
+|---|---|---|
+| Arte 3D é o único item que agente não faz bem | Alto | Começar com banco de asset CC0 e shader; contratar artista só depois do marco 2 |
+| Balanceamento de tecnologia e produção | Médio | Simulação automática de 20 partidas no Sprint 5 |
+| Sistema de agenda virar caixa-preta | Alto | Frase de motivo obrigatória em toda variação de opinião |
+| Escopo crescer para "Civ completo" | Alto | Lista de corte já fechada em `04-sistemas.md` |
+| Interface densa demais | Médio | Teste de leitura em preto e branco e em miniatura |
+
+## Decisões que dependem do Ramses
+
+1. **Nome do jogo.** Hoje o repositório é `civ-proto`, provisório.
+2. **Licença.** Sem licença, o código é todo direito reservado. MIT é uma mudança de um arquivo.
+3. **Visibilidade.** O repositório está privado. Publicar exige um comando com confirmação.
+4. **Plataforma.** Assumimos Windows para desenvolvimento e exportação para Windows na versão 1.
+5. **Arte 3D.** Banco de asset CC0 mais shader próprio, ou orçamento para artista. A escolha muda o cronograma do Sprint 2.

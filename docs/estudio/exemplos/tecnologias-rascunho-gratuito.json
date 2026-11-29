@@ -1,0 +1,22 @@
+[
+  {"id":"colheita_rudimentar","nome":"Colheita Rudimentar","era":"antiga","custo":20,"requer":[],"desbloqueia":["agricultura"]},
+  {"id":"escrita_em_tabuas","nome":"Escrita em Tábuas","era":"antiga","custo":35,"requer":["colheita_rudimentar"],"desbloqueia":["escrita"]},
+  {"id":"fundicao_basica","nome":"Fundição Básica","era":"antiga","custo":45,"requer":["escrita_em_tabuas"],"desbloqueia":["metalurgia"]},
+  {"id":"construcao_em_pedra","nome":"Construção em Pedra","era":"antiga","custo":60,"requer":["fundicao_basica"],"desbloqueia":["alvenaria"]},
+  {"id":"arquitetura_imperial","nome":"Arquitetura Imperial","era":"classica","custo":70,"requer":["construcao_em_pedra"],"desbloqueia":["templo"]},
+  {"id":"organizacao_militar","nome":"Organização Militar","era":"classica","custo":100,"requer":["arquitetura_imperial"],"desbloqueia":["quartel"]},
+  {"id":"comercio_maritimo","nome":"Comércio Marítimo","era":"classica","custo":120,"requer":["organizacao_militar"],"desbloqueia":["porto"]},
+  {"id":"estratégia_eqüestre","nome":"Estratégia Eqüestre","era":"classica","custo":140,"requer":["comercio_maritimo"],"desbloqueia":["cavalaria"]},
+  {"id":"tecnicas_de_cerco","nome":"Técnicas de Cerco","era":"medieval","custo":150,"requer":["estratégia_eqüestre"],"desbloqueia":["muralha"]},
+  {"id":"artes_cenicas","nome":"Artes Cênicas","era":"medieval","custo":180,"requer":["tecnicas_de_cerco"],"desbloqueia":["teatro"]},
+  {"id":"mineracao_avancada","nome":"Mineração Avançada","era":"medieval","custo":220,"requer":["artes_cenicas"],"desbloqueia":["mineracao"]},
+  {"id":"sistema_bancario","nome":"Sistema Bancário","era":"medieval","custo":260,"requer":["mineracao_avancada"],"desbloqueia":["banco"]},
+  {"id":"navegacao_astronomica","nome":"Navegação Astronômica","era":"renascentista","custo":270,"requer":["sistema_bancario"],"desbloqueia":["navegacao"]},
+  {"id":"ensino_superior","nome":"Ensino Superior","era":"renascentista","custo":320,"requer":["navegacao_astronomica"],"desbloqueia":["universidade"]},
+  {"id":"mercado_global","nome":"Mercado Global","era":"renascentista","custo":380,"requer":["ensino_superior"],"desbloqueia":["mercado"]},
+  {"id":"artilharia_de_polvora","nome":"Artilharia de Pólvora","era":"renascentista","custo":420,"requer":["mercado_global"],"desbloqueia":["polvora"]},
+  {"id":"maquinario_industrial","nome":"Maquinário Industrial","era":"industrial","custo":430,"requer":["artilharia_de_polvora"],"desbloqueia":["maquina_a_vapor"]},
+  {"id":"logistica_ferroviaria","nome":"Logística Ferroviária","era":"industrial","custo":500,"requer":["maquinario_industrial"],"desbloqueia":["ferrovia"]},
+  {"id":"producao_em_massa","nome":"Produção em Massa","era":"industrial","custo":580,"requer":["logistica_ferroviaria"],"desbloqueia":["fabrica"]},
+  {"id":"electrificacao_urbana","nome":"Eletrificação Urbana","era":"industrial","custo":650,"requer":["producao_em_massa"],"desbloqueia":["eletricidade"]}
+]

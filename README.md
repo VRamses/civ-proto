@@ -56,6 +56,19 @@ godot --path . --autotest
 
 O primeiro comando pega erro de script. O segundo move uma unidade, funda cidade, vira o turno e imprime o estado, terminando com `AUTOTEST OK`.
 
+## Documentos do estúdio
+
+O plano de produção fica em `docs/estudio/`. É o contrato de trabalho das faixas paralelas.
+
+| Documento | Conteúdo |
+|---|---|
+| [Visão do produto](docs/estudio/00-estudio.md) | Missão, pilares, referências e escopo fechado da versão 1 |
+| [Equipe e execução](docs/estudio/01-equipe.md) | Papéis, agentes, faixas paralelas, contratos e uso do motor gratuito |
+| [Arte](docs/estudio/02-arte.md) | Decisão sobre cel shading, paleta, orçamento de modelo e consistência |
+| [UX e interface](docs/estudio/03-ux.md) | Princípios, referências, telas, padrões e acessibilidade |
+| [Sistemas](docs/estudio/04-sistemas.md) | Inventário do Civ V, o que herda e o que corta, e o modelo de agendas |
+| [Backlog](docs/estudio/05-backlog.md) | Tarefas por sprint, dono, dependência e critério de pronto |
+
 ## Próximos passos
 
 1. Relevo mais legível: costa com praia, encostas mais marcadas e árvores nos hexágonos de floresta.
