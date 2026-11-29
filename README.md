@@ -4,6 +4,10 @@ Protótipo de jogo 4X com grade hexagonal 3D e câmera de inclinação fixa, no 
 Todo o código é próprio: o único componente externo é o motor Godot (MIT), usado como biblioteca.
 Nada foi copiado do Unciv, do OpenCiv3 ou de qualquer outro projeto.
 
+![Mapa hexagonal com unidades e cidade](capturas/shot3.png)
+
+Requer Godot 4.7 ou mais novo.
+
 ## Como abrir
 
 - `jogar.cmd` abre o jogo direto.
