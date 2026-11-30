@@ -59,6 +59,16 @@ Foi pedido a um subagente em Gemini Lite um rascunho de 20 tecnologias em JSON, 
 
 Rascunho guardado em `docs/estudio/exemplos/tecnologias-rascunho-gratuito.json`. A lição não é que o motor gratuito é ruim: é que o portão de validação é obrigatório e que decisão de desenho não se delega. O que se delega é a digitação.
 
+### Segunda rodada, 29/11/2026
+
+Duas faixas gratuitas rodaram em paralelo com briefing fechado, enquanto a faixa de ferramentas escrevia o contrato de dados.
+
+**UX, seis wireframes.** Voltaram as seis telas na ordem pedida, com hierarquia utilizável e os textos de apoio no lugar. Três defeitos na revisão: a caixa saiu com 78 colunas em vez de 76, uma linha da árvore de tecnologia estourou a borda direita, e os rótulos vieram em inglês (`Rome`, `Legion`, `Fort`). O ASCII foi aproveitado e a diagramação foi regerada por `tools/gerar-wireframes.ps1`, que mede a linha e falha se passar de 74 colunas de conteúdo. Lição: largura de caixa se impõe por script, não por pedido no briefing.
+
+**Dados, 12 edifícios e 8 unidades.** Todos os identificadores fixos foram respeitados e todos os números caíram dentro da faixa por era. Três defeitos: `Fabrica` sem acento, a biblioteca datada na era clássica enquanto o desbloqueio dela vem de tecnologia antiga, e muralha e quartel sem rendimento nenhum, porque o contrato v1 não tem campo de defesa.
+
+Veredito: 50 objetos de conteúdo em uma rodada, com custo zero de token pago, e cerca de quinze minutos de revisão. O que se paga nessa via é revisão e portão automático, não chamada de modelo.
+
 ## Faixas de trabalho paralelas
 
 Cada faixa tem um dono, uma pasta e um contrato. Duas faixas só se cruzam por contrato assinado.

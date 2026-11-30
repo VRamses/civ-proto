@@ -45,6 +45,10 @@ Se o Godot estiver em outro lugar, troque o caminho dentro dos dois arquivos.
 | `scripts/main.gd` | ambiente, peças, HUD, entrada e turnos |
 | `scripts/hex_grid.gd` | matemática hexagonal, geração do terreno e malha |
 | `scripts/camera_rig.gd` | câmera de inclinação fixa com pan e zoom |
+| `data/schema/v1.json` | contrato dos dados de jogo, versão 1 |
+| `data/sim/` | conteúdo: tecnologias, edifícios e unidades |
+| `tools/validar.gd` | validador de dados, roda sem abrir janela |
+| `validar.cmd` | atalho do validador na raiz |
 | `capturas/` | imagens de conferência |
 
 ## Verificação automática
@@ -52,9 +56,10 @@ Se o Godot estiver em outro lugar, troque o caminho dentro dos dois arquivos.
 ```
 godot --headless --path . --quit-after 30
 godot --path . --autotest
+validar.cmd
 ```
 
-O primeiro comando pega erro de script. O segundo move uma unidade, funda cidade, vira o turno e imprime o estado, terminando com `AUTOTEST OK`.
+O primeiro comando pega erro de script. O segundo move uma unidade, funda cidade, vira o turno e imprime o estado, terminando com `AUTOTEST OK`. O terceiro confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
 
 ## Documentos do estúdio
 
@@ -66,6 +71,7 @@ O plano de produção fica em `docs/estudio/`. É o contrato de trabalho das fai
 | [Equipe e execução](docs/estudio/01-equipe.md) | Papéis, agentes, faixas paralelas, contratos e uso do motor gratuito |
 | [Arte](docs/estudio/02-arte.md) | Decisão sobre cel shading, paleta, orçamento de modelo e consistência |
 | [UX e interface](docs/estudio/03-ux.md) | Princípios, referências, telas, padrões e acessibilidade |
+| [Wireframes](docs/estudio/03-ux-wireframes.md) | Seis telas em ASCII, com hierarquia e decisão de layout |
 | [Sistemas](docs/estudio/04-sistemas.md) | Inventário do Civ V, o que herda e o que corta, e o modelo de agendas |
 | [Backlog](docs/estudio/05-backlog.md) | Tarefas por sprint, dono, dependência e critério de pronto |
 

@@ -10,14 +10,14 @@ O protótipo técnico já entrega: mapa hexagonal 34 por 24 gerado por ruído, c
 
 Objetivo: fechar contrato antes de escrever regra nova.
 
-| ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando |
-|---|---|---|---|---|---|---|
-| E0.1 | Bíblia de arte v0.1 com paleta, orçamento e regra de consistência | R | Direção de arte | nada | 1 | `02-arte.md` publicado |
-| E0.2 | Seis wireframes em baixa fidelidade e biblioteca de 12 componentes | U | UX/UI | E0.1 | 2 | Wireframes anexados e componentes nomeados |
-| E0.3 | Schema JSON de tecnologia, edifício, unidade, líder e agenda | D | Ferramentas | E0.4 | 1 | Schema versionado em `data/schema/` |
-| E0.4 | Inventário de sistemas fechado, com corte e número alvo | S | Sistemas | nada | 1 | `04-sistemas.md` publicado |
-| E0.5 | Contratos C1 a C6 e backlog priorizado | P | Produção | E0.4 | 0,5 | `01-equipe.md` e este arquivo publicados |
-| E0.6 | Validador de conteúdo por linha de comando | D | Ferramentas | E0.3 | 1 | `tools/validar.gd` reprova JSON inválido e aprova o exemplo |
+| ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando | Estado |
+|---|---|---|---|---|---|---|---|
+| E0.1 | Bíblia de arte v0.1 com paleta, orçamento e regra de consistência | R | Direção de arte | nada | 1 | `02-arte.md` publicado | feito |
+| E0.2 | Seis wireframes em baixa fidelidade e biblioteca de 12 componentes | U | UX/UI | E0.1 | 2 | Wireframes anexados e componentes nomeados | parcial: 6 wireframes em `03-ux-wireframes.md`, componentes pendentes |
+| E0.3 | Schema JSON de tecnologia, edifício, unidade, líder e agenda | D | Ferramentas | E0.4 | 1 | Schema versionado em `data/schema/` | parcial: 4 entidades em `v1.json`, agenda pendente |
+| E0.4 | Inventário de sistemas fechado, com corte e número alvo | S | Sistemas | nada | 1 | `04-sistemas.md` publicado | feito |
+| E0.5 | Contratos C1 a C7 e backlog priorizado | P | Produção | E0.4 | 0,5 | `01-equipe.md` e este arquivo publicados | feito |
+| E0.6 | Validador de conteúdo por linha de comando | D | Ferramentas | E0.3 | 1 | `tools/validar.gd` reprova JSON inválido e aprova o exemplo | feito: 5 defeitos plantados reprovados, `validar.cmd` na raiz |
 
 ## Sprint 1, núcleo jogável (3 dias)
 
@@ -111,3 +111,4 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 1. **Nome do jogo.** O repositório segue como `civ-proto`. Renomear preserva issues, ajustes e clones.
 2. **Kit de asset.** Escolhido no Sprint 1, na tarefa E1.6, entre Kenney, KayKit, Quaternius e Poly Pizza.
 3. **Registro de marca no INPI.** Opcional e independente do código. Custa taxa por classe, que eu levanto se você quiser seguir.
+4. **Campo de efeito no contrato v1.** Muralha e quartel não rendem nada hoje porque o schema não tem campo de defesa. A versão 2 do schema precisa de `efeito`, e com isso o validador ganha uma checagem nova.
