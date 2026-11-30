@@ -13,7 +13,7 @@ Objetivo: fechar contrato antes de escrever regra nova.
 | ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando | Estado |
 |---|---|---|---|---|---|---|---|
 | E0.1 | Bíblia de arte v0.1 com paleta, orçamento e regra de consistência | R | Direção de arte | nada | 1 | `02-arte.md` publicado | feito |
-| E0.2 | Seis wireframes em baixa fidelidade e biblioteca de 12 componentes | U | UX/UI | E0.1 | 2 | Wireframes anexados e componentes nomeados | parcial: 6 wireframes em `03-ux-wireframes.md`, componentes pendentes |
+| E0.2 | Seis wireframes em baixa fidelidade e biblioteca de 12 componentes | U | UX/UI | E0.1 | 2 | Wireframes anexados e componentes nomeados | parcial: 6 wireframes em `03-ux-wireframes.md` e 6 imagens em `telas/`, componentes pendentes |
 | E0.3 | Schema JSON de tecnologia, edifício, unidade, líder e agenda | D | Ferramentas | E0.4 | 1 | Schema versionado em `data/schema/` | parcial: 4 entidades em `v1.json`, agenda pendente |
 | E0.4 | Inventário de sistemas fechado, com corte e número alvo | S | Sistemas | nada | 1 | `04-sistemas.md` publicado | feito |
 | E0.5 | Contratos C1 a C7 e backlog priorizado | P | Produção | E0.4 | 0,5 | `01-equipe.md` e este arquivo publicados | feito |

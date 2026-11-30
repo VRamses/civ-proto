@@ -1,0 +1,30 @@
+# Telas desenhadas
+
+Seis imagens de 1600 por 900, uma por tela do Sprint 0. São o mesmo conteúdo de `03-ux-wireframes.md`, só que desenhado com a paleta de `02-arte.md`: fundo `#1B1F24`, cartão `#242A31`, destaque `#D9A441`, texto `#E8E6E1`.
+
+## O que cada imagem mostra
+
+| Arquivo | Tela | O que está resolvido nela |
+|---|---|---|
+| `T01-mapa.png` | Mapa e HUD | barra de recursos no topo, cartão da unidade selecionada no canto inferior esquerdo, botão de turno no canto inferior direito e nada mais em cima do mapa |
+| `T04-cidade.png` | Cidade, aba produção | fila com duas posições e barra de progresso, lista de disponíveis com custo e turnos, rendimento no rodapé |
+| `T06-tecnologia.png` | Árvore de tecnologia | cinco colunas de era, três estados de nó (pesquisada, em pesquisa, bloqueada), ficha de detalhe embaixo com o botão de pesquisar |
+| `T07-diplomacia.png` | Encontro com líder | retrato, opinião em barra, fala do líder e os quatro blocos de contexto que sustentam a agenda |
+| `T08-notificacoes.png` | Fila de avisos | três cartões com prioridade, texto e ação, mais o contador do turno |
+| `T15-menu.png` | Menu principal | título, quatro itens e a versão, com o mapa hexagonal só como textura de fundo |
+
+`contato.png` junta as seis numa folha só, para comparar de uma olhada.
+
+## Como foram geradas
+
+Nada de editor de imagem: as telas são desenhadas por script, o que deixa o layout versionado em texto.
+
+```powershell
+.\tools\telas.ps1
+```
+
+O script usa `tools/gerar-telas.ps1` como biblioteca de desenho (cartão, botão, chip, hexágono, terreno) e grava os PNG nesta pasta. O terreno do fundo vem da mesma fórmula de altura do mapa do jogo, com o continente centrado na tela.
+
+## O que estas imagens não são
+
+Não são capturas do jogo. São maquetes de layout: mostram onde cada elemento fica e como o texto se comporta, não como o terreno 3D ou o cel-shading vão ficar. A captura do protótipo em 3D é outra, feita com o próprio Godot.
