@@ -12,3 +12,6 @@ desktop.ini
 .env.*
 !.env.example
 !.env.*.example
+
+# Capturas de teste, geradas a cada rodada
+/capturas/shot_sim*.png

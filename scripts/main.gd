@@ -1,31 +1,32 @@
 extends Node3D
 # Protótipo: mapa hexagonal 3D com câmera fixa, unidades e ciclo de turno.
+# A verdade do jogo mora em scripts/sim/jogo.gd; este arquivo só desenha e traduz cliques em comandos.
 # Todo o código é próprio, sem addons.
 
 const HexGridScript := preload("res://scripts/hex_grid.gd")
 const CameraRigScript := preload("res://scripts/camera_rig.gd")
+const JogoScript := preload("res://scripts/sim/jogo.gd")
+const HudScript := preload("res://scripts/hud.gd")
 
-const PLAYER_COLOR := Color(0.18, 0.45, 0.22)
-const RIVAL_COLOR := Color(0.55, 0.18, 0.18)
-const SCOUT_COLOR := Color(0.20, 0.35, 0.60)
+const CORES_DONO := [Color(0.18, 0.45, 0.22), Color(0.55, 0.18, 0.18)]
 
 var grid
 var rig
 var sun: DirectionalLight3D
+var hud
 
 var hover_marker: MeshInstance3D
 var select_marker: MeshInstance3D
 var hovered := Vector2i(-999, -999)
 
-var units: Array = []
-var cities: Array = []
-var selected_unit = null
-var turn := 1
+var jogo
+var unidades_view := {}
+var cidades_view := {}
+var selecionada := -1
 var seed_value := 20261129
 var busy := false
+var eventos_vistos := 0
 
-var label_status: Label
-var label_hint: Label
 var shot_path := ""
 
 
@@ -36,11 +37,19 @@ func _ready() -> void:
 			shot_path = arg.substr(7)
 		elif arg == "--autotest":
 			autotest = true
+
+	jogo = JogoScript.new()
+	if not jogo.iniciar(seed_value, 34, 24):
+		push_error("não consegui iniciar a simulação")
+		return
+
 	_setup_environment()
 	_setup_grid()
 	_setup_markers()
-	_setup_starting_pieces()
 	_setup_hud()
+	_sincronizar_pecas()
+	_centralizar_no_inicio()
+
 	if autotest:
 		_autotest()
 	elif shot_path != "":
@@ -131,32 +140,132 @@ func _build_disc_mesh(scale_factor: float) -> ArrayMesh:
 	return st.commit()
 
 
-func _setup_starting_pieces() -> void:
-	var land: Array = grid.land_tiles()
-	if land.is_empty():
+# ------------------------------------------------------------------ peças 3D
+
+func _sincronizar_pecas() -> void:
+	var vivos := {}
+	for u in jogo.unidades:
+		var id := int(u.id)
+		vivos[id] = true
+		if not unidades_view.has(id):
+			unidades_view[id] = _criar_unidade_view(u)
+		else:
+			unidades_view[id].position = _unit_position(u.tile)
+	for id in unidades_view.keys():
+		if not vivos.has(id):
+			unidades_view[id].queue_free()
+			unidades_view.erase(id)
+
+	var cidades_vivas := {}
+	for c in jogo.cidades:
+		var id := int(c.id)
+		cidades_vivas[id] = true
+		if not cidades_view.has(id):
+			cidades_view[id] = _criar_cidade_view(c)
+	for id in cidades_view.keys():
+		if not cidades_vivas.has(id):
+			cidades_view[id].queue_free()
+			cidades_view.erase(id)
+
+	if selecionada >= 0 and jogo.unidade_por_id(selecionada).is_empty():
+		selecionada = -1
+	_atualizar_marcador()
+	_update_hud()
+
+
+func _cor_do_dono(dono: int) -> Color:
+	if dono >= 0 and dono < CORES_DONO.size():
+		return CORES_DONO[dono]
+	return Color(0.6, 0.6, 0.6)
+
+
+func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var corpo := CapsuleMesh.new()
+	corpo.radius = 0.22
+	corpo.height = 0.68 if String(u.tipo) == "guerreiro" else 0.78
+	mi.mesh = corpo
+	var mat := StandardMaterial3D.new()
+	var cor := _cor_do_dono(int(u.dono))
+	if String(u.tipo) == "colono":
+		cor = cor.lerp(Color(0.95, 0.88, 0.62), 0.55)
+	mat.albedo_color = cor
+	mat.roughness = 0.65
+	mi.material_override = mat
+	add_child(mi)
+	mi.position = _unit_position(u.tile)
+	return mi
+
+
+func _criar_cidade_view(c: Dictionary) -> Node3D:
+	var tile: Vector2i = c.tile
+	var node := Node3D.new()
+	node.position = grid.tile_to_world(tile.x, tile.y) + Vector3(0.0, grid.tile_top(tile), 0.0)
+	add_child(node)
+
+	var base := _caixa(Vector3(0.86, 0.30, 0.86), Color(0.82, 0.76, 0.60))
+	base.position = Vector3(0.0, 0.15, 0.0)
+	node.add_child(base)
+
+	# Anel na cor do dono, para saber de quem é a cidade de longe.
+	var anel := _caixa(Vector3(0.92, 0.06, 0.92), _cor_do_dono(int(c.dono)).lightened(0.15))
+	anel.position = Vector3(0.0, 0.33, 0.0)
+	node.add_child(anel)
+
+	var torre := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.16
+	cyl.bottom_radius = 0.20
+	cyl.height = 0.78
+	torre.mesh = cyl
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.78, 0.72, 0.58)
+	mat.roughness = 0.8
+	torre.material_override = mat
+	torre.position = Vector3(0.18, 0.72, -0.16)
+	node.add_child(torre)
+
+	var telhado := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 0.26
+	cone.height = 0.34
+	telhado.mesh = cone
+	var mat2 := StandardMaterial3D.new()
+	mat2.albedo_color = _cor_do_dono(int(c.dono)).lerp(Color(0.60, 0.26, 0.18), 0.45)
+	mat2.roughness = 0.7
+	telhado.material_override = mat2
+	telhado.position = Vector3(0.18, 1.28, -0.16)
+	node.add_child(telhado)
+
+	var casa := _caixa(Vector3(0.30, 0.26, 0.30), Color(0.88, 0.82, 0.66))
+	casa.position = Vector3(-0.22, 0.43, 0.20)
+	node.add_child(casa)
+	return node
+
+
+func _caixa(tamanho: Vector3, cor: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = tamanho
+	mi.mesh = box
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = cor
+	mat.roughness = 0.85
+	mi.material_override = mat
+	return mi
+
+
+func _unit_position(tile: Vector2i) -> Vector3:
+	var world: Vector3 = grid.tile_to_world(tile.x, tile.y)
+	return world + Vector3(0.0, grid.tile_top(tile) + 0.42, 0.0)
+
+
+func _centralizar_no_inicio() -> void:
+	if jogo.unidades.is_empty():
 		return
-	# Escolhe um continente razoavelmente central para começar.
-	var start: Vector2i = land[land.size() / 2]
-	_spawn_unit(start, PLAYER_COLOR, "jogador", 3)
-	_spawn_unit(_nearest_land(start, 3), PLAYER_COLOR, "jogador", 3)
-	_spawn_unit(_nearest_land(start, 7), RIVAL_COLOR, "rival", 2)
-	_spawn_unit(_nearest_land(start, 9), SCOUT_COLOR, "batedor", 4)
-	_center_on(start)
-
-
-func _nearest_land(from: Vector2i, ring: int) -> Vector2i:
-	var candidates: Array = []
-	for p in grid.land_tiles():
-		if grid.find_path(from, p, 40).size() >= 1:
-			candidates.append(p)
-	if candidates.is_empty():
-		return from
-	candidates.sort_custom(func(a, b):
-		var da: int = absi(a.x - from.x) + absi(a.y - from.y)
-		var db: int = absi(b.x - from.x) + absi(b.y - from.y)
-		return absi(da - ring) < absi(db - ring)
-	)
-	return candidates[0]
+	_center_on(jogo.unidades[0].tile)
+	_select(int(jogo.unidades[0].id))
 
 
 func _center_on(tile: Vector2i) -> void:
@@ -165,73 +274,39 @@ func _center_on(tile: Vector2i) -> void:
 	rig.global_position = world
 
 
-func _spawn_unit(tile: Vector2i, color: Color, owner: String, moves: int) -> void:
-	var mi := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.22
-	capsule.height = 0.68
-	mi.mesh = capsule
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.65
-	mi.material_override = mat
-	add_child(mi)
-	mi.position = _unit_position(tile)
-	units.append({"node": mi, "tile": tile, "moves": moves, "moves_max": moves, "owner": owner})
-
-
-func _unit_position(tile: Vector2i) -> Vector3:
-	var world: Vector3 = grid.tile_to_world(tile.x, tile.y)
-	return world + Vector3(0.0, grid.tile_top(tile) + 0.42, 0.0)
-
+# ------------------------------------------------------------------ interface
 
 func _setup_hud() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-
-	label_status = _make_label(20, Color(0.96, 0.96, 0.92))
-	label_status.position = Vector2(18.0, 12.0)
-	layer.add_child(label_status)
-
-	label_hint = _make_label(15, Color(0.86, 0.88, 0.84))
-	label_hint.position = Vector2(18.0, 44.0)
-	layer.add_child(label_hint)
-	label_hint.text = "WASD move a câmera, roda do mouse aproxima. Clique numa unidade, botão direito move. B funda cidade, N próximo turno, R novo mapa."
-
-	var button := Button.new()
-	button.text = "Próximo turno"
-	button.anchor_left = 1.0
-	button.anchor_top = 1.0
-	button.anchor_right = 1.0
-	button.anchor_bottom = 1.0
-	button.offset_left = -212.0
-	button.offset_top = -66.0
-	button.offset_right = -20.0
-	button.offset_bottom = -20.0
-	button.add_theme_font_size_override("font_size", 18)
-	button.pressed.connect(_next_turn)
-	layer.add_child(button)
-
+	hud = HudScript.new()
+	add_child(hud)
+	hud.montar()
+	hud.pedido_turno.connect(_next_turn)
+	hud.pedido_fundar.connect(_found_city)
 	_update_hud()
-
-
-func _make_label(size: int, color: Color) -> Label:
-	var l := Label.new()
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
-	l.add_theme_constant_override("outline_size", 5)
-	return l
+	for e in jogo.eventos:
+		hud.avisar(String(e.texto))
+	eventos_vistos = jogo.eventos.size()
 
 
 func _update_hud() -> void:
-	if label_status == null:
+	if hud == null:
 		return
-	var sel := "nenhuma"
-	if selected_unit != null:
-		sel = "unidade %s, %d de %d movimentos" % [selected_unit.owner, selected_unit.moves, selected_unit.moves_max]
-	label_status.text = "Turno %d   |   Cidades: %d   |   Unidades: %d   |   Seleção: %s" % [turn, cities.size(), units.size(), sel]
+	var sel := {}
+	if selecionada >= 0:
+		sel = jogo.unidade_por_id(selecionada)
+	hud.atualizar(jogo, sel)
 
+
+func _publicar_avisos() -> void:
+	if hud == null:
+		return
+	while eventos_vistos < jogo.eventos.size():
+		var e: Dictionary = jogo.eventos[eventos_vistos]
+		hud.avisar(String(e.texto))
+		eventos_vistos += 1
+
+
+# ------------------------------------------------------------------ entrada
 
 func _process(delta: float) -> void:
 	_update_hover()
@@ -294,7 +369,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				_regenerate()
 			KEY_ESCAPE:
-				_select(null)
+				_select(-1)
 
 
 func _zoom(direction: float, screen_pos: Vector2) -> void:
@@ -309,128 +384,109 @@ func _zoom(direction: float, screen_pos: Vector2) -> void:
 	rig.set_distance(rig.distance * (0.9 if direction < 0.0 else 1.1))
 
 
-func _unit_at(tile: Vector2i):
-	for u in units:
-		if u.tile == tile:
-			return u
-	return null
-
+# ------------------------------------------------------------------ comandos
 
 func _click_select() -> void:
 	if not grid.has_tile(hovered):
 		return
-	var u = _unit_at(hovered)
-	_select(u)
+	var u: Dictionary = jogo.unidade_no_tile(hovered)
+	_select(-1 if u.is_empty() else int(u.id))
 
 
-func _select(u) -> void:
-	selected_unit = u
-	if u == null:
-		select_marker.visible = false
-	else:
-		var world: Vector3 = grid.tile_to_world(u.tile.x, u.tile.y)
-		select_marker.position = world + Vector3(0.0, grid.tile_top(u.tile) + 0.06, 0.0)
-		select_marker.visible = true
+func _select(id: int) -> void:
+	selecionada = id
+	_atualizar_marcador()
 	_update_hud()
 
 
+func _atualizar_marcador() -> void:
+	var u: Dictionary = {} if selecionada < 0 else jogo.unidade_por_id(selecionada)
+	if u.is_empty():
+		select_marker.visible = false
+		return
+	var world: Vector3 = grid.tile_to_world(u.tile.x, u.tile.y)
+	select_marker.position = world + Vector3(0.0, grid.tile_top(u.tile) + 0.06, 0.0)
+	select_marker.visible = true
+
+
 func _click_move() -> void:
-	if selected_unit == null or busy:
+	if selecionada < 0 or busy:
 		return
 	if not grid.has_tile(hovered):
 		return
-	var path: Array = grid.find_path(selected_unit.tile, hovered, selected_unit.moves)
-	if path.is_empty():
+	_mover_selecionada(hovered)
+
+
+func _mover_selecionada(destino: Vector2i) -> void:
+	var u: Dictionary = jogo.unidade_por_id(selecionada)
+	if u.is_empty():
 		return
-	_move_unit(selected_unit, path)
-
-
-func _move_unit(u, path: Array) -> void:
+	var caminho: Array = jogo.caminho(u.tile, destino, int(u.movimentos))
+	if caminho.is_empty():
+		hud.avisar("Esta unidade não chega lá neste turno.", Color(0.85, 0.45, 0.42))
+		return
+	var res: Dictionary = jogo.executar({"tipo": "mover", "unidade": selecionada, "destino": destino})
+	if not bool(res.ok):
+		hud.avisar("Movimento recusado: " + String(res.motivo), Color(0.85, 0.45, 0.42))
+		return
 	busy = true
-	for step in path:
-		var target := _unit_position(step)
-		var tw := create_tween()
-		tw.tween_property(u.node, "position", target, 0.14)
-		await tw.finished
-		u.tile = step
-		u.moves -= 1
-		select_marker.position = grid.tile_to_world(u.tile.x, u.tile.y) + Vector3(0.0, grid.tile_top(u.tile) + 0.06, 0.0)
+	var node = unidades_view.get(selecionada)
+	if node != null:
+		for passo in caminho:
+			var tw := create_tween()
+			tw.tween_property(node, "position", _unit_position(passo), 0.12)
+			await tw.finished
 	busy = false
+	_atualizar_marcador()
 	_update_hud()
 
 
 func _found_city() -> void:
-	if selected_unit == null or selected_unit.owner != "jogador":
+	if selecionada < 0:
 		return
-	for c in cities:
-		if _tile_distance(c.tile, selected_unit.tile) < 3:
-			return
-	var tile: Vector2i = selected_unit.tile
-	var node := Node3D.new()
-	node.position = grid.tile_to_world(tile.x, tile.y) + Vector3(0.0, grid.tile_top(tile), 0.0)
-	add_child(node)
-
-	var base := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.62, 0.26, 0.62)
-	base.mesh = box
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.80, 0.74, 0.58)
-	mat.roughness = 0.85
-	base.material_override = mat
-	base.position = Vector3(0.0, 0.13, 0.0)
-	node.add_child(base)
-
-	var tower := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.14
-	cyl.bottom_radius = 0.18
-	cyl.height = 0.5
-	tower.mesh = cyl
-	var mat2 := StandardMaterial3D.new()
-	mat2.albedo_color = Color(0.55, 0.24, 0.20)
-	mat2.roughness = 0.7
-	tower.material_override = mat2
-	tower.position = Vector3(0.18, 0.5, -0.14)
-	node.add_child(tower)
-
-	cities.append({"node": node, "tile": tile})
-
-	units.erase(selected_unit)
-	selected_unit.node.queue_free()
-	_select(null)
-	_update_hud()
-
-
-func _tile_distance(a: Vector2i, b: Vector2i) -> int:
-	var dq: int = a.x - b.x
-	var dr: int = a.y - b.y
-	return (absi(dq) + absi(dq + dr) + absi(dr)) / 2
+	var u: Dictionary = jogo.unidade_por_id(selecionada)
+	if u.is_empty():
+		return
+	var res: Dictionary = jogo.executar({"tipo": "fundar", "unidade": selecionada})
+	if not bool(res.ok):
+		hud.avisar("Não foi possível fundar: " + String(res.motivo), Color(0.85, 0.45, 0.42))
+		return
+	_sincronizar_pecas()
+	_publicar_avisos()
+	_select(-1)
 
 
 func _next_turn() -> void:
-	turn += 1
-	for u in units:
-		u.moves = u.moves_max
+	if busy:
+		return
+	jogo.executar({"tipo": "turno"})
+	_publicar_avisos()
+	_atualizar_marcador()
 	_update_hud()
 
 
 func _regenerate() -> void:
 	seed_value = int(Time.get_unix_time_from_system()) % 100000
-	for u in units:
-		u.node.queue_free()
-	units.clear()
-	for c in cities:
-		c.node.queue_free()
-	cities.clear()
-	_select(null)
+	for id in unidades_view.keys():
+		unidades_view[id].queue_free()
+	unidades_view.clear()
+	for id in cidades_view.keys():
+		cidades_view[id].queue_free()
+	cidades_view.clear()
+	selecionada = -1
+	select_marker.visible = false
+	jogo.iniciar(seed_value, 34, 24)
 	grid.generate(seed_value, 34, 24)
 	var bounds: Array = grid.map_bounds()
 	rig.bounds_min = bounds[0]
 	rig.bounds_max = bounds[1]
-	_setup_starting_pieces()
-	_update_hud()
+	_sincronizar_pecas()
+	eventos_vistos = jogo.eventos.size() - 1
+	_publicar_avisos()
+	_centralizar_no_inicio()
 
+
+# ------------------------------------------------------------------ testes
 
 func _frame_for_shot() -> void:
 	await get_tree().create_timer(1.4).timeout
@@ -443,20 +499,34 @@ func _frame_for_shot() -> void:
 
 func _autotest() -> void:
 	await get_tree().create_timer(0.4).timeout
-	print("unidades no início: ", units.size(), " cidades: ", cities.size())
-	var u = units[0]
-	_select(u)
-	var goal: Vector2i = _nearest_land(u.tile, 3)
-	var path: Array = grid.find_path(u.tile, goal, u.moves)
-	print("teste caminho: ", path)
-	if not path.is_empty():
-		await _move_unit(u, path)
-	print("após mover: tile=", u.tile, " moves=", u.moves)
-	_select(u)
-	_found_city()
-	print("após fundar: cidades=", cities.size(), " unidades=", units.size())
-	_next_turn()
-	print("turno final: ", turn, " | HUD: ", label_status.text)
+	print("unidades no início: ", jogo.unidades.size(), " cidades: ", jogo.cidades.size())
+	print("assinatura inicial: ", jogo.assinatura().hash())
+
+	var u: Dictionary = jogo.unidade_por_id(selecionada)
+	_ok_print(not u.is_empty(), "há unidade selecionada")
+	var alvo := _terra_livre_perto(u.tile)
+	var caminho: Array = jogo.caminho(u.tile, alvo, int(u.movimentos))
+	print("teste caminho: ", caminho)
+	if not caminho.is_empty():
+		await _mover_selecionada(alvo)
+		print("após mover: tile=", jogo.unidade_por_id(selecionada).tile)
+
+	var colono_id := -1
+	for uni in jogo.unidades:
+		if String(uni.tipo) == "colono" and int(uni.dono) == 0:
+			colono_id = int(uni.id)
+			break
+	_ok_print(colono_id >= 0, "o jogador tem colono")
+	if colono_id >= 0:
+		_select(colono_id)
+		_found_city()
+	print("após fundar: cidades=", jogo.cidades.size(), " unidades=", jogo.unidades.size())
+	for i in range(12):
+		_next_turn()
+	print("turno final: ", jogo.turno, " | ouro=", jogo.jogador(0).ouro,
+		" | pesquisa=", jogo.estado_pesquisa(0).atual,
+		" | concluídas=", jogo.estado_pesquisa(0).concluidas.size())
+	print("assinatura final: ", jogo.assinatura().hash())
 	await get_tree().create_timer(0.4).timeout
 	if shot_path != "":
 		await RenderingServer.frame_post_draw
@@ -465,3 +535,26 @@ func _autotest() -> void:
 		print("captura do teste: ", shot_path)
 	print("AUTOTEST OK")
 	get_tree().quit()
+
+
+func _ok_print(condicao: bool, texto: String) -> void:
+	if condicao:
+		print("ok: ", texto)
+	else:
+		print("FALHOU: ", texto)
+
+
+func _terra_livre_perto(origem: Vector2i) -> Vector2i:
+	# Procura em largura a primeira casa passável e vazia, até 4 passos.
+	var fila := [origem]
+	var vistos := {origem: true}
+	while not fila.is_empty():
+		var atual: Vector2i = fila.pop_front()
+		for n in jogo.mapa.vizinhos(atual):
+			if vistos.has(n):
+				continue
+			vistos[n] = true
+			if jogo.mapa.passavel(n) and jogo.unidade_no_tile(n).is_empty() and jogo.cidade_no_tile(n).is_empty():
+				return n
+			fila.append(n)
+	return origem

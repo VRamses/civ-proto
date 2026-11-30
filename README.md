@@ -6,6 +6,8 @@ Nada foi copiado do Unciv, do OpenCiv3 ou de qualquer outro projeto.
 
 ![Mapa hexagonal com unidades e cidade](capturas/shot3.png)
 
+![Barra de recursos, pesquisa e avisos sobre o mapa](capturas/hud.png)
+
 Requer Godot 4.7 ou mais novo.
 
 ## Como abrir
@@ -33,21 +35,28 @@ Se o Godot estiver em outro lugar, troque o caminho dentro dos dois arquivos.
 - Mapa 34 por 24 hexágonos gerado por ruído, com seis tipos de terreno: água, planície, campo, floresta, colina e montanha.
 - Relevo em 3D: cada hexágono é um prisma com altura própria, e montanha tem pico.
 - Câmera em perspectiva com inclinação fixa de 52 graus, pan e zoom no cursor, sem rotação (a rotação existe no código atrás de `allow_rotation`, desligada).
+- Simulação separada da cena, em `scripts/sim/`: mesma semente gera o mesmo mapa e a mesma partida, e toda ação passa por comandos (`mover`, `fundar`, `pesquisar`, `turno`) que devolvem ok, motivo e eventos.
 - Quatro unidades, seleção, caminho por busca em largura, animação de movimento e gasto de movimentos.
-- Fundação de cidade e ciclo de turno com reposição de movimentos.
-- Captura de tela automática para conferência visual.
+- Fundação de cidade, crescimento por comida, rendimento de ouro, ciência, cultura e produção por cidade.
+- Pesquisa com as 30 tecnologias do contrato: pré-requisito, custo por era, conclusão automática e escolha da próxima.
+- HUD com turno, ouro, ciência por turno, cultura, cidades, cartão de pesquisa com progresso, avisos de evento e cartão da unidade com o botão de fundar.
+- Captura de tela automática para conferência visual e teste da simulação sem abrir janela.
 
 ## Estrutura
 
 | Arquivo | Papel |
 |---|---|
 | `main.tscn` | cena raiz, só um nó com o script |
-| `scripts/main.gd` | ambiente, peças, HUD, entrada e turnos |
+| `scripts/main.gd` | ambiente, peças 3D, entrada e tradução de clique em comando |
+| `scripts/hud.gd` | barra de recursos, cartão de pesquisa, avisos e cartão da unidade |
 | `scripts/hex_grid.gd` | matemática hexagonal, geração do terreno e malha |
+| `scripts/sim/mapa.gd` | mapa da simulação: terreno, altura, custo de movimento e vizinhos |
+| `scripts/sim/jogo.gd` | estado da partida: jogadores, unidades, cidades, pesquisa, turnos |
 | `scripts/camera_rig.gd` | câmera de inclinação fixa com pan e zoom |
 | `data/schema/v1.json` | contrato dos dados de jogo, versão 1 |
 | `data/sim/` | conteúdo: tecnologias, edifícios e unidades |
 | `tools/validar.gd` | validador de dados, roda sem abrir janela |
+| `tools/teste_sim.gd` | teste da simulação, roda sem abrir janela |
 | `validar.cmd` | atalho do validador na raiz |
 | `capturas/` | imagens de conferência |
 
@@ -55,11 +64,12 @@ Se o Godot estiver em outro lugar, troque o caminho dentro dos dois arquivos.
 
 ```
 godot --headless --path . --quit-after 30
+godot --headless --path . --script tools/teste_sim.gd
 godot --path . --autotest
 validar.cmd
 ```
 
-O primeiro comando pega erro de script. O segundo move uma unidade, funda cidade, vira o turno e imprime o estado, terminando com `AUTOTEST OK`. O terceiro confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
+O primeiro comando pega erro de script. O segundo roda 60 provas da simulação e termina com `TESTE DA SIMULAÇÃO OK`. O terceiro move uma unidade, funda cidade, vira doze turnos e imprime o estado, terminando com `AUTOTEST OK`. O quarto confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
 
 ## Documentos do estúdio
 
