@@ -122,7 +122,7 @@ func _setup_grid() -> void:
 
 
 func _setup_markers() -> void:
-	hover_marker = _make_marker(Color(1.0, 1.0, 1.0, 0.22))
+	hover_marker = _make_marker(Color(1.0, 0.95, 0.84, 0.13))
 	select_marker = _make_marker(Color(1.0, 0.86, 0.30, 0.35))
 
 

@@ -56,6 +56,23 @@ void light() {
 
 O contorno é um segundo passe com `cull_front`, material `unshaded` preto e vértice deslocado na normal, aplicado só no `MultiMesh` de unidades. O custo é baixo e o ganho de leitura é grande.
 
+### O que está de fato no jogo
+
+O shader do terreno é `shaders/terreno.gdshader`. Ele não usa textura de rampa: as três bandas são decididas por comparação com dois limiares, e a cor vem do vértice já em espaço linear. Os valores que estão no arquivo hoje:
+
+| Uniforme | Valor | Para que serve |
+|---|---|---|
+| `banda_baixa` | 0,30 | onde termina a sombra |
+| `banda_alta` | 0,68 | onde começa a luz cheia |
+| `forca_baixa`, `forca_media`, `forca_alta` | 0,50, 0,80, 0,96 | quanto cada banda recebe |
+| `saturacao` | 0,78 | 1 é a cor original, 0 é cinza |
+| `ganho_cor` | 1,0 | clareia sem estourar |
+
+A saturação ficou abaixo de 1 porque a primeira versão com as cores originais do vértice ficou ácida demais na tela. Com 0,78 o verde de campo vira sálvia e a água continua legível como água. Para voltar ao visual anterior, basta subir `saturacao` para 1,0 no arquivo do shader.
+
+A textura de tiling 512 px por bioma continua pendente: hoje a variação de cor vem só do vértice e de um ruído de semente.
+
+
 ## Bíblia de arte v0.1
 
 ### Paleta de bioma
