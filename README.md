@@ -26,6 +26,7 @@ Se o Godot estiver em outro lugar, troque o caminho dentro dos dois arquivos.
 | Selecionar unidade | clique esquerdo |
 | Mover unidade | clique direito no destino |
 | Fundar cidade | B, com uma unidade do jogador selecionada |
+| Abrir o painel da cidade | C |
 | Próximo turno | N ou o botão no canto |
 | Novo mapa | R |
 | Cancelar seleção | Esc |
@@ -36,11 +37,12 @@ Se o Godot estiver em outro lugar, troque o caminho dentro dos dois arquivos.
 - Relevo em 3D: cada hexágono é um prisma com altura própria, e montanha tem pico.
 - Terreno com cel shading em três bandas: shader próprio em `shaders/terreno.gdshader`, com luz quantizada e sem gradiente suave.
 - Câmera em perspectiva com inclinação fixa de 52 graus, pan e zoom no cursor, sem rotação (a rotação existe no código atrás de `allow_rotation`, desligada).
-- Simulação separada da cena, em `scripts/sim/`: mesma semente gera o mesmo mapa e a mesma partida, e toda ação passa por comandos (`mover`, `fundar`, `pesquisar`, `turno`) que devolvem ok, motivo e eventos.
+- Simulação separada da cena, em `scripts/sim/`: mesma semente gera o mesmo mapa e a mesma partida, e toda ação passa por comandos (`mover`, `fundar`, `pesquisar`, `produzir`, `turno`) que devolvem ok, motivo e eventos.
 - Quatro unidades, seleção, caminho por busca em largura, animação de movimento e gasto de movimentos.
 - Fundação de cidade, crescimento por comida, rendimento de ouro, ciência, cultura e produção por cidade.
+- Fila de produção na cidade: um item por vez acumula a produção do turno e sai como unidade ou edifício quando o custo fecha.
 - Pesquisa com as 30 tecnologias do contrato: pré-requisito, custo por era, conclusão automática e escolha da próxima.
-- HUD com turno, ouro, ciência por turno, cultura, cidades, cartão de pesquisa com progresso, avisos de evento e cartão da unidade com o botão de fundar.
+- HUD com turno, ouro, ciência por turno, cultura, cidades, cartão de pesquisa com progresso, avisos de evento, cartão da unidade com o botão de fundar e painel da cidade com a fila de produção na tecla `C`.
 - Captura de tela automática para conferência visual e teste da simulação sem abrir janela.
 
 ## Estrutura
@@ -49,11 +51,11 @@ Se o Godot estiver em outro lugar, troque o caminho dentro dos dois arquivos.
 |---|---|
 | `main.tscn` | cena raiz, só um nó com o script |
 | `scripts/main.gd` | ambiente, peças 3D, entrada e tradução de clique em comando |
-| `scripts/hud.gd` | barra de recursos, cartão de pesquisa, avisos e cartão da unidade |
+| `scripts/hud.gd` | barra de recursos, cartão de pesquisa, avisos, cartão da unidade e painel da cidade |
 | `scripts/hex_grid.gd` | matemática hexagonal, geração do terreno e malha |
 | `shaders/terreno.gdshader` | rampa de luz em três bandas sobre a cor do vértice |
 | `scripts/sim/mapa.gd` | mapa da simulação: terreno, altura, custo de movimento e vizinhos |
-| `scripts/sim/jogo.gd` | estado da partida: jogadores, unidades, cidades, pesquisa, turnos |
+| `scripts/sim/jogo.gd` | estado da partida: jogadores, unidades, cidades, fila de produção, pesquisa, turnos |
 | `scripts/camera_rig.gd` | câmera de inclinação fixa com pan e zoom |
 | `data/schema/v1.json` | contrato dos dados de jogo, versão 1 |
 | `data/sim/` | conteúdo: tecnologias, edifícios e unidades |
@@ -72,7 +74,7 @@ godot --path . --bench --resolution 1600x900
 validar.cmd
 ```
 
-O primeiro comando pega erro de script. O segundo roda 69 provas da simulação e termina com `TESTE DA SIMULAÇÃO OK`. O terceiro move uma unidade, funda cidade, vira doze turnos e imprime o estado, terminando com `AUTOTEST OK`. O quarto mede quadro por segundo da cena parada, um número por segundo. O quinto confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
+O primeiro comando pega erro de script. O segundo roda as provas da simulação, incluindo a fila de produção (acumular, concluir unidade e concluir edifício), e termina com `TESTE DA SIMULAÇÃO OK`. O terceiro move uma unidade, funda cidade, vira doze turnos e imprime o estado, terminando com `AUTOTEST OK`. O quarto mede quadro por segundo da cena parada, um número por segundo. O quinto confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
 
 ## Documentos do estúdio
 
@@ -98,7 +100,6 @@ O texto está em `LICENSE`, os componentes de terceiros e suas licenças em `CRE
 
 ## Próximos passos
 
-1. Fronteira de território desenhada no mapa e trabalho de casa mudando o rendimento da cidade.
-2. Painel de cidade com fila de produção, para gastar a produção que a simulação já calcula.
-3. Shader de terreno em três bandas e o primeiro kit CC0 de construção, dentro do teto de triângulo.
-4. Névoa de guerra, rival com comportamento de expansão e combate.
+1. Tiles trabalhados: textura procedural do terreno, altura por tile e props.
+2. Território e tiles trabalhados da cidade, com a fronteira desenhada e o rendimento vindo do tile.
+3. Só depois disso: IA, combate e save.

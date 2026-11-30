@@ -28,6 +28,7 @@ var busy := false
 var eventos_vistos := 0
 
 var shot_path := ""
+var cidade_na_captura := false
 
 
 func _ready() -> void:
@@ -36,6 +37,9 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_args():
 		if arg.begins_with("--shot="):
 			shot_path = arg.substr(7)
+		elif arg == "--cidade":
+			# Só serve para a captura: abre o painel da cidade antes do quadro.
+			cidade_na_captura = true
 		elif arg == "--autotest":
 			autotest = true
 		elif arg == "--bench":
@@ -296,6 +300,7 @@ func _setup_hud() -> void:
 	hud.montar()
 	hud.pedido_turno.connect(_next_turn)
 	hud.pedido_fundar.connect(_found_city)
+	hud.pedido_produzir.connect(_produzir)
 	_update_hud()
 	for e in jogo.eventos:
 		hud.avisar(String(e.texto))
@@ -309,6 +314,7 @@ func _update_hud() -> void:
 	if selecionada >= 0:
 		sel = jogo.unidade_por_id(selecionada)
 	hud.atualizar(jogo, sel)
+	_atualizar_painel_cidade()
 
 
 func _publicar_avisos() -> void:
@@ -318,6 +324,63 @@ func _publicar_avisos() -> void:
 		var e: Dictionary = jogo.eventos[eventos_vistos]
 		hud.avisar(String(e.texto))
 		eventos_vistos += 1
+
+
+# ------------------------------------------------------------------ painel da cidade
+
+func _cidade_em_foco() -> int:
+	# Manda a cidade do tile da unidade selecionada; sem ela, vale a cidade sob o cursor.
+	if selecionada >= 0:
+		var u: Dictionary = jogo.unidade_por_id(selecionada)
+		if not u.is_empty():
+			var na_unidade: Dictionary = jogo.cidade_no_tile(u.tile)
+			if not na_unidade.is_empty():
+				return int(na_unidade.id)
+	if grid != null and grid.has_tile(hovered):
+		var no_cursor: Dictionary = jogo.cidade_no_tile(hovered)
+		if not no_cursor.is_empty():
+			return int(no_cursor.id)
+	return -1
+
+
+func _alternar_cidade() -> void:
+	if hud == null:
+		return
+	if hud.cidade_em_exibicao() >= 0:
+		hud.esconder_cidade()
+		return
+	var id := _cidade_em_foco()
+	if id < 0:
+		return
+	var detalhe: Dictionary = jogo.cidade_detalhe(id)
+	if detalhe.is_empty():
+		return
+	hud.mostrar_cidade(detalhe)
+
+
+func _atualizar_painel_cidade() -> void:
+	# Repinta só quando o painel está aberto, para não consultar a simulação à toa.
+	if hud == null:
+		return
+	var id: int = hud.cidade_em_exibicao()
+	if id < 0:
+		return
+	var detalhe: Dictionary = jogo.cidade_detalhe(id)
+	if detalhe.is_empty():
+		hud.esconder_cidade()
+		return
+	hud.mostrar_cidade(detalhe)
+
+
+func _produzir(cidade_id: int, item: String) -> void:
+	var res: Dictionary = jogo.executar({"tipo": "produzir", "cidade": cidade_id, "item": item})
+	if not bool(res.get("ok", false)):
+		var motivo := String(res.get("motivo", ""))
+		if motivo == "":
+			motivo = "a simulação não disse o motivo"
+		hud.avisar("Produção recusada: " + motivo, Color(0.85, 0.45, 0.42))
+	_publicar_avisos()
+	_update_hud()
 
 
 # ------------------------------------------------------------------ entrada
@@ -380,10 +443,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				_next_turn()
 			KEY_B:
 				_found_city()
+			KEY_C:
+				_alternar_cidade()
 			KEY_R:
 				_regenerate()
 			KEY_ESCAPE:
-				_select(-1)
+				# Esc fecha o painel da cidade antes de mexer na seleção.
+				if hud != null and hud.cidade_em_exibicao() >= 0:
+					hud.esconder_cidade()
+				else:
+					_select(-1)
 
 
 func _zoom(direction: float, screen_pos: Vector2) -> void:
@@ -481,6 +550,8 @@ func _next_turn() -> void:
 
 func _regenerate() -> void:
 	seed_value = int(Time.get_unix_time_from_system()) % 100000
+	if hud != null:
+		hud.esconder_cidade()
 	for id in unidades_view.keys():
 		unidades_view[id].queue_free()
 	unidades_view.clear()
@@ -502,7 +573,35 @@ func _regenerate() -> void:
 
 # ------------------------------------------------------------------ testes
 
+func _perparar_cidade_para_captura() -> void:
+	# Monta o estado da ficha T04 para a captura: funda a primeira cidade, põe a fila
+	# andando e abre o painel. Sem cidade não há o que capturar.
+	for u in jogo.unidades:
+		if int(u.dono) == 0 and String(u.tipo) == "colono":
+			jogo.executar({"tipo": "fundar", "unidade": int(u.id)})
+			break
+	var id := -1
+	for c in jogo.cidades:
+		if int(c.dono) == 0:
+			id = int(c.id)
+			break
+	if id < 0:
+		return
+	jogo.executar({"tipo": "produzir", "cidade": id, "item": "monumento"})
+	for i in 2:
+		jogo.avancar_turno()
+	_sincronizar_pecas()
+	var detalhe: Dictionary = jogo.cidade_detalhe(id)
+	if detalhe.is_empty():
+		return
+	selecionada = -1
+	hovered = detalhe.tile
+	hud.mostrar_cidade(detalhe)
+
+
 func _frame_for_shot() -> void:
+	if cidade_na_captura:
+		_perparar_cidade_para_captura()
 	await get_tree().create_timer(1.4).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()

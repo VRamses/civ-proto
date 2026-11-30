@@ -9,7 +9,7 @@ Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente 
 | Comando | O que prova | Estado em 29/11/2026 |
 |---|---|---|
 | `Godot_v4.7.2-stable_win64_console.exe --headless --path . --quit-after 30` | toda cena e todo script carregam sem erro de compilação | passa |
-| `... --headless --path . --script tools/teste_sim.gd` | 69 provas da simulação, termina com `provas: 69 \| falhas: 0` e `TESTE DA SIMULAÇÃO OK` | passa |
+| `... --headless --path . --script tools/teste_sim.gd` | 106 provas da simulação, termina com `provas: 106 \| falhas: 0` e `TESTE DA SIMULAÇÃO OK` | passa |
 | `... --path . --autotest` | a cena move unidade, funda cidade, vira doze turnos e imprime o estado, termina com `AUTOTEST OK` | passa |
 | `... --path . --bench --resolution 1600x900` | cinco segundos de cena parada, um número de quadro por segundo por segundo | 60 fps com vsync depois do primeiro segundo |
 | `.\validar.cmd` | o conteúdo de `data/sim/` obedece ao contrato `v1.json` | passa, com 1 aviso: `lider` sem arquivo |

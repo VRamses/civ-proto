@@ -5,6 +5,11 @@ extends RefCounted
 
 const MAPA := preload("res://scripts/sim/mapa.gd")
 const ARQUIVO_TECNOLOGIAS := "res://data/sim/tecnologias.json"
+const ARQUIVO_UNIDADES := "res://data/sim/unidades.json"
+const ARQUIVO_EDIFICIOS := "res://data/sim/edificios.json"
+
+# A interface joga pelo jogador 0; o rival ainda não dá ordens sozinho.
+const DONO_DA_VEZ := 0
 
 const OURO_BASE := 2
 const CIENCIA_BASE := 2
@@ -26,6 +31,8 @@ var unidades := []
 var cidades := []
 var pesquisa := {}
 var tecnologias := {}
+var catalogo_unidades := {}
+var catalogo_edificios := {}
 var eventos := []
 var _proximo_id := 1
 
@@ -33,7 +40,7 @@ var _proximo_id := 1
 # ------------------------------------------------------------------ ciclo de vida
 
 func iniciar(semente_nova: int, largura := 34, altura := 24) -> bool:
-	if not _carregar_tecnologias():
+	if not _carregar_catalogos():
 		return false
 	semente = semente_nova
 	turno = 1
@@ -145,6 +152,95 @@ func rendimento(dono: int) -> Dictionary:
 	return r
 
 
+func producao_turno(cidade_id: int) -> int:
+	# Produção que a cidade entrega por turno: base pela população mais o que os edifícios rendem.
+	var c := cidade_por_id(cidade_id)
+	if c.is_empty():
+		return 0
+	var total := 2 + int(int(c.populacao) / 2.0)
+	for ed_id in c.get("edificios", []):
+		total += _rendimento_do_edificio(String(ed_id), "producao")
+	return total
+
+
+func _rendimento_do_edificio(ed_id: String, chave: String) -> int:
+	var e: Dictionary = catalogo_edificios.get(ed_id, {})
+	if e.is_empty():
+		return 0
+	var rend: Dictionary = e.get("rendimento", {})
+	return int(rend.get(chave, 0))
+
+
+func opcoes_producao(dono: int) -> Array:
+	# O que o dono pode enfileirar, com o bloqueio olhando os edifícios de todas as cidades dele.
+	var construidos := {}
+	for c in cidades:
+		if int(c.dono) != dono:
+			continue
+		for ed_id in c.get("edificios", []):
+			construidos[String(ed_id)] = true
+	return _opcoes_producao_com(construidos)
+
+
+func opcoes_da_cidade(cidade_id: int) -> Array:
+	# Mesma lista, mas o bloqueio olha só os edifícios desta cidade.
+	var c := cidade_por_id(cidade_id)
+	if c.is_empty():
+		return []
+	var construidos := {}
+	for ed_id in c.get("edificios", []):
+		construidos[String(ed_id)] = true
+	return _opcoes_producao_com(construidos)
+
+
+func _opcoes_producao_com(construidos: Dictionary) -> Array:
+	var saida := []
+	for chave in catalogo_unidades.keys():
+		var u: Dictionary = catalogo_unidades[chave]
+		saida.append({
+			"id": String(u.id), "nome": String(u.nome), "tipo": "unidade",
+			"custo": int(u.custo), "bloqueio": "",
+		})
+	for chave in catalogo_edificios.keys():
+		var e: Dictionary = catalogo_edificios[chave]
+		var bloqueio := ""
+		if construidos.has(String(e.id)):
+			bloqueio = "Ja construido"
+		saida.append({
+			"id": String(e.id), "nome": String(e.nome), "tipo": "edificio",
+			"custo": int(e.custo), "bloqueio": bloqueio,
+		})
+	saida.sort_custom(func(a, b):
+		if int(a.custo) == int(b.custo):
+			return String(a.id) < String(b.id)
+		return int(a.custo) < int(b.custo)
+	)
+	return saida
+
+
+func cidade_detalhe(cidade_id: int) -> Dictionary:
+	# Tudo o que o painel da cidade desenha, já calculado pela simulação.
+	var c := cidade_por_id(cidade_id)
+	if c.is_empty():
+		return {}
+	var producao := producao_turno(cidade_id)
+	var fila := String(c.get("fila", ""))
+	var progresso := int(c.get("progresso", 0))
+	var custo := 0
+	var restantes := 0
+	if fila != "":
+		var item := _item_do_catalogo(fila)
+		if not item.is_empty():
+			custo = int(item.custo)
+			restantes = ceili(float(custo - progresso) / float(maxi(producao, 1)))
+	return {
+		"id": int(c.id), "nome": String(c.nome), "dono": int(c.dono),
+		"pop": int(c.populacao), "tile": c.tile, "producao": producao,
+		"fila": fila, "progresso": progresso, "custo": custo,
+		"turnos_restantes": restantes, "opcoes": opcoes_da_cidade(cidade_id),
+	}
+
+
 func custo_pesquisa(tec_id: String) -> int:
 	var t: Dictionary = tecnologias.get(tec_id, {})
 	return int(t.get("custo", 0))
@@ -186,6 +282,8 @@ func executar(comando: Dictionary) -> Dictionary:
 			return _comando_fundar(comando)
 		"pesquisar":
 			return _comando_pesquisar(comando)
+		"produzir":
+			return _comando_produzir(comando)
 		"turno":
 			return avancar_turno()
 		_:
@@ -273,6 +371,7 @@ func _comando_fundar(comando: Dictionary) -> Dictionary:
 	cidades.append({
 		"id": id, "dono": dono, "nome": nome, "tile": p,
 		"populacao": 1, "comida": 0,
+		"fila": "", "progresso": 0, "edificios": [], "travada": false,
 	})
 	unidades.erase(u)
 	_avisar("cidade", "A cidade de %s foi fundada." % nome)
@@ -318,6 +417,42 @@ func _melhor_pesquisa(dono: int) -> String:
 	return melhor
 
 
+func _comando_produzir(comando: Dictionary) -> Dictionary:
+	# Só o dono da vez enfileira, e só na própria cidade.
+	var dono := int(comando.get("jogador", DONO_DA_VEZ))
+	var c := cidade_por_id(int(comando.get("cidade", -1)))
+	if c.is_empty() or int(c.dono) != dono:
+		return _falha("cidade invalida")
+	var item_id := String(comando.get("item", ""))
+	var item := _item_do_catalogo(item_id)
+	if item.is_empty():
+		return _falha("item invalido")
+	for ed_id in c.get("edificios", []):
+		if String(ed_id) == item_id:
+			return _falha("item bloqueado")
+	c.fila = item_id
+	c.progresso = 0
+	c.travada = false
+	return {"ok": true, "motivo": "", "eventos": ["producao"]}
+
+
+func _item_do_catalogo(item_id: String) -> Dictionary:
+	# Unidade e edifício viram a mesma forma para a fila e para o painel.
+	if catalogo_unidades.has(item_id):
+		var u: Dictionary = catalogo_unidades[item_id]
+		return {
+			"id": String(u.id), "nome": String(u.nome),
+			"tipo": "unidade", "custo": int(u.custo),
+		}
+	if catalogo_edificios.has(item_id):
+		var e: Dictionary = catalogo_edificios[item_id]
+		return {
+			"id": String(e.id), "nome": String(e.nome),
+			"tipo": "edificio", "custo": int(e.custo),
+		}
+	return {}
+
+
 # ------------------------------------------------------------------ turno
 
 func avancar_turno() -> Dictionary:
@@ -340,6 +475,12 @@ func avancar_turno() -> Dictionary:
 				c.populacao = pop + 1
 				_avisar("crescimento", "%s cresceu para %d." % [c.nome, pop + 1])
 				avisos.append("crescimento")
+
+		# A produção entra depois do crescimento: o turno já conta a população nova.
+		for c in cidades:
+			if int(c.dono) != dono:
+				continue
+			_produzir_cidade(c, avisos)
 
 		var p: Dictionary = pesquisa[dono]
 		if String(p.atual) == "":
@@ -372,6 +513,65 @@ func avancar_turno() -> Dictionary:
 
 	turno += 1
 	return {"ok": true, "motivo": "", "eventos": avisos}
+
+
+func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
+	# Acumula a produção do turno na cidade e entrega o item quando o custo fecha.
+	var item_id := String(c.get("fila", ""))
+	if item_id == "":
+		return
+	var item := _item_do_catalogo(item_id)
+	if item.is_empty():
+		# Fila com item fora do catálogo é descartada sem aviso.
+		c.fila = ""
+		c.progresso = 0
+		c.travada = false
+		return
+
+	var nome := String(c.nome)
+	c.progresso = int(c.get("progresso", 0)) + producao_turno(int(c.id))
+	var custo := int(item.custo)
+	if int(c.progresso) < custo:
+		return
+
+	if String(item.tipo) == "unidade":
+		var livres := _tile_livre_proximo(c.tile)
+		if livres.is_empty():
+			# Unidade pronta sem tile livre: segura o progresso no custo e avisa uma vez só.
+			c.progresso = custo
+			if not bool(c.get("travada", false)):
+				c.travada = true
+				_avisar("cidade", "Sem espaço para a unidade de %s." % nome)
+				avisos.append("sem espaco")
+			return
+		var destino: Vector2i = livres[0]
+		_criar_unidade(int(c.dono), item_id, destino, MOVIMENTOS_PADRAO)
+		_avisar("cidade", "Unidade pronta em %s." % nome)
+	else:
+		var lista: Array = c.get("edificios", [])
+		lista.append(item_id)
+		c.edificios = lista
+		_avisar("edificio", "Edifício concluído em %s." % nome)
+
+	c.fila = ""
+	c.progresso = 0
+	c.travada = false
+
+
+func _tile_livre_proximo(origem: Vector2i) -> Array:
+	# Busca em largura por um tile passável e sem unidade. Devolve [destino] ou [].
+	var fila := [origem]
+	var vistos := {origem: true}
+	while not fila.is_empty():
+		var atual: Vector2i = fila.pop_front()
+		if mapa.passavel(atual) and unidade_no_tile(atual).is_empty():
+			return [atual]
+		for n in mapa.vizinhos(atual):
+			if vistos.has(n) or not mapa.passavel(n):
+				continue
+			vistos[n] = true
+			fila.append(n)
+	return []
 
 
 func _avisar(tipo: String, texto: String) -> void:
@@ -408,6 +608,68 @@ func _carregar_tecnologias() -> bool:
 	return not tecnologias.is_empty()
 
 
+func _carregar_catalogos() -> bool:
+	var ok_tecnologias := _carregar_tecnologias()
+	var ok_unidades := _carregar_unidades()
+	var ok_edificios := _carregar_edificios()
+	return ok_tecnologias and ok_unidades and ok_edificios
+
+
+func _carregar_unidades() -> bool:
+	if not catalogo_unidades.is_empty():
+		return true
+	var bruto := FileAccess.get_file_as_string(ARQUIVO_UNIDADES)
+	if bruto == "":
+		push_error("não consegui ler " + ARQUIVO_UNIDADES)
+		return false
+	var lista = JSON.parse_string(bruto)
+	if lista == null or not (lista is Array):
+		push_error("json inválido em " + ARQUIVO_UNIDADES)
+		return false
+	for item in lista:
+		var u := {
+			"id": String(item.id),
+			"nome": String(item.nome),
+			"era": String(item.get("era", "")),
+			"classe": String(item.get("classe", "")),
+			"custo": int(item.get("custo", 0)),
+			"forca": int(item.get("forca", 0)),
+			"movimento": int(item.get("movimento", MOVIMENTOS_PADRAO)),
+		}
+		catalogo_unidades[u.id] = u
+	return not catalogo_unidades.is_empty()
+
+
+func _carregar_edificios() -> bool:
+	if not catalogo_edificios.is_empty():
+		return true
+	var bruto := FileAccess.get_file_as_string(ARQUIVO_EDIFICIOS)
+	if bruto == "":
+		push_error("não consegui ler " + ARQUIVO_EDIFICIOS)
+		return false
+	var lista = JSON.parse_string(bruto)
+	if lista == null or not (lista is Array):
+		push_error("json inválido em " + ARQUIVO_EDIFICIOS)
+		return false
+	for item in lista:
+		var rend: Dictionary = item.get("rendimento", {})
+		var e := {
+			"id": String(item.id),
+			"nome": String(item.nome),
+			"era": String(item.get("era", "")),
+			"custo": int(item.get("custo", 0)),
+			"rendimento": {
+				"ouro": int(rend.get("ouro", 0)),
+				"ciencia": int(rend.get("ciencia", 0)),
+				"cultura": int(rend.get("cultura", 0)),
+				"producao": int(rend.get("producao", 0)),
+				"felicidade": int(rend.get("felicidade", 0)),
+			},
+		}
+		catalogo_edificios[e.id] = e
+	return not catalogo_edificios.is_empty()
+
+
 # ------------------------------------------------------------------ assinatura e retrato
 
 func assinatura() -> String:
@@ -423,7 +685,14 @@ func assinatura() -> String:
 	var cs := cidades.duplicate()
 	cs.sort_custom(func(a, b): return int(a.id) < int(b.id))
 	for c in cs:
-		partes.append("c%d:%d:%s:%d,%d:%d:%d" % [int(c.id), int(c.dono), c.nome, c.tile.x, c.tile.y, int(c.populacao), int(c.comida)])
+		var eds := []
+		for ed_id in c.get("edificios", []):
+			eds.append(String(ed_id))
+		eds.sort()
+		partes.append("c%d:%d:%s:%d,%d:%d:%d:%s:%d:%s" % [
+			int(c.id), int(c.dono), c.nome, c.tile.x, c.tile.y, int(c.populacao), int(c.comida),
+			String(c.get("fila", "")), int(c.get("progresso", 0)), ",".join(eds),
+		])
 	for dono in pesquisa.keys():
 		var p: Dictionary = pesquisa[dono]
 		var concluidas: Array = p.concluidas.duplicate()

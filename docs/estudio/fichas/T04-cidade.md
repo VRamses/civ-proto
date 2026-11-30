@@ -55,9 +55,17 @@ Ver o que a cidade está produzindo, quanto falta, o que dá para produzir agora
 
 `cartao`, `barra`, `lista`, `botao`, `selo` (para "novo") e `medalhao` (ícone do item). Nenhum componente novo. O `08-componentes.md` é a fonte do formato.
 
-## O que ainda falta para esta tela existir no jogo
+## O que falta para esta tela ficar completa
 
-1. Fila de produção na simulação (`scripts/sim/jogo.gd`), com acumulação por turno e retirada quando completa.
-2. Ação de trocar a fila, com o custo declarado.
-3. O painel em `scripts/hud.gd`, no mesmo estilo do cartão de unidade que já existe.
-4. Três provas em `tools/teste_sim.gd`: acumula, completa, troca perdendo o acumulado.
+Entregue em 30/11/2026, com o painel aberto pela tecla `C`:
+
+1. Fila de produção na simulação, com acumulação por turno e retirada quando completa.
+2. Ação de trocar a fila, com o custo declarado no rodapé do painel.
+3. O painel em `scripts/hud.gd`, no mesmo estilo do cartão de unidade.
+4. Provas em `tools/teste_sim.gd`: acumula, completa, troca perdendo o acumulado, bloqueio e recusa.
+
+Segue em aberto, fora do escopo desta ficha:
+
+- agrupar a lista por unidade e edifício, em vez de ordenar só por custo;
+- fila com mais de um item;
+- custo de manutenção de unidade e efeito dos edifícios de defesa, que dependem do schema v2.

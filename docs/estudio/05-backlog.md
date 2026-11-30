@@ -4,11 +4,13 @@ Backlog por faixa, com dependência explícita. Cada tarefa tem dono, esforço e
 
 ## Estado atual
 
-O protótipo já entrega: mapa hexagonal 34 por 24 gerado por ruído, câmera fixa com zoom no cursor, unidade com deslocamento por caminho, fundação de cidade, contagem de turno e teste automático por linha de comando.
+O protótipo já entrega: mapa hexagonal 34 por 24 gerado por ruído, câmera fixa com zoom no cursor, unidade com deslocamento por caminho, fundação de cidade, fila de produção, contagem de turno e teste automático por linha de comando.
 
-Desde 29/11/2026 a regra saiu da cena e virou simulação pura em `scripts/sim/`: mesma semente dá a mesma partida, todo comando devolve ok, motivo e eventos, e `tools/teste_sim.gd` roda 69 provas sem abrir janela. A pesquisa usa as 30 tecnologias do contrato, a cidade cresce por comida e rende ouro, ciência, cultura e produção, e o HUD mostra turno, recursos, progresso de pesquisa, avisos e o cartão da unidade.
+Desde 29/11/2026 a regra saiu da cena e virou simulação pura em `scripts/sim/`: mesma semente dá a mesma partida, todo comando devolve ok, motivo e eventos, e `tools/teste_sim.gd` roda a bateria de provas sem abrir janela. A pesquisa usa as 30 tecnologias do contrato, a cidade cresce por comida e rende ouro, ciência, cultura e produção, e o HUD mostra turno, recursos, progresso de pesquisa, avisos, o cartão da unidade e o painel da cidade com a fila de produção.
 
-Não existe ainda: fronteira de território, névoa de guerra, inteligência artificial de rival, combate, fila de produção na cidade, tela de árvore de tecnologia, salvamento e o shader de terreno.
+Na rodada de 30/11/2026 a cidade passou a gastar a produção que rende: a fila acumula por turno e conclui unidade ou edifício quando o custo fecha, pelo comando `produzir`, e o painel T04 abre na tecla `C`.
+
+Não existe ainda: trabalho de tile mudando o rendimento, fronteira de território desenhada, névoa de guerra, rival com inteligência artificial, combate, tela de árvore de tecnologia e salvamento.
 
 ## Sprint 0, fundação (2 dias)
 
@@ -34,15 +36,20 @@ Objetivo: fechar contrato antes de escrever regra nova.
 | E1.5 | Fila de notificação e relatório de fim de turno | U | UX/UI | E1.3 | 1 | Evento do turno aparece e some sem travar | feito: fila de quatro avisos alimentada pelos eventos da simulação; relatório completo fica para o painel de cidade |
 | E1.6 | Escolher e importar um kit CC0 de construção, com decimação e crédito | R | Arte técnica | E0.1 | 1 | Kit único escolhido, listado em `CREDITOS.md` e dentro do teto de triângulo | pendente |
 
-## Sprint 2, cidade e território (3 dias)
+Observação de 30/11/2026: a textura procedural do terreno foi adiada por decisão do Ramses, com a ordem recomendada de retomada: textura, depois altura por tile, depois props. O E1.6 segue pendente e entra nessa ordem.
 
-| ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando |
-|---|---|---|---|---|---|---|
-| E2.1 | Cidade: população, comida, produção, ouro | S | Simulação | E1.1 | 2 | Cidade cresce e produz sozinha |
-| E2.2 | Trabalho de tile e fronteira visual | S + R | Simulação | E2.1 | 2 | Fronteira desenhada e tile trabalhado muda rendimento |
-| E2.3 | Painel de cidade com as três abas | U | UX/UI | E0.2, E2.1 | 2 | Fila de produção com custo e turnos |
-| E2.4 | 12 edifícios e 24 melhorias de terreno em dados | D | Sistemas | E0.3 | 1 | Validador aprova e o jogo lê |
-| E2.5 | Cidade montada com kit CC0, em 3 níveis visuais | R | Arte técnica | E0.1, E1.6 | 2 | Crescimento muda a silhueta no mapa e o modelo passa pelo shader do estúdio |
+## Sprint 2, a cidade produz
+
+Objetivo: a cidade deixa de só calcular produção e passa a gastá-la numa fila, com painel para escolher o item e prova headless para cada regra.
+
+| ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando | Estado |
+|---|---|---|---|---|---|---|---|
+| E2.1 | Fila de produção na simulação, com acumulação por turno e comando `produzir` | S | Simulação | E1.1 | 1,5 | A fila acumula a produção do turno e conclui unidade e edifício | feito: `scripts/sim/jogo.gd` |
+| E2.2 | Painel T04 no HUD, aberto com `C` | U | Apresentação | E2.1 | 1 | O painel mostra item em produção, turnos restantes e rendimento da cidade | feito: `scripts/hud.gd` |
+| E2.3 | Provas da fila no teste headless | Q | QA | E2.1 | 0,5 | Acumulação, conclusão de unidade e conclusão de edifício rodam sem abrir janela | feito: `tools/teste_sim.gd` |
+| E2.4 | Documentação da rodada | P | Produção | E2.2, E2.3 | 0,5 | README e este backlog descrevem a fila e o painel | feito: `README.md` e `docs/estudio/05-backlog.md` |
+
+Ficaram fora desta rodada, e seguem pendentes: o trabalho de tile mudando o rendimento, a fronteira de território desenhada, as 24 melhorias de terreno em dados e a cidade com kit CC0 em três níveis. A textura procedural do terreno vem antes, na ordem registrada no Sprint 1.
 
 ## Sprint 3, unidades e combate (3 dias)
 
@@ -70,7 +77,7 @@ Objetivo: fechar contrato antes de escrever regra nova.
 |---|---|---|---|---|---|---|
 | E5.1 | Três condições de vitória e pontuação de Legado | S | Sistemas | E2.1, E3.1, E4.1 | 2 | Partida termina e mostra motivo |
 | E5.2 | Salvar e carregar com versão de formato | S | Simulação | E1.1 | 1,5 | Salva, fecha, abre e continua igual |
-| E5.3 | Tutorial em cinco passos | U | UX/UI | E1.3, E2.3 | 1,5 | Jogador novo funda cidade sem ajuda externa |
+| E5.3 | Tutorial em cinco passos | U | UX/UI | E1.3, E2.2 | 1,5 | Jogador novo funda cidade sem ajuda externa |
 | E5.4 | Revisão de consistência visual em todas as telas | R + U | Direção de arte | todas | 1 | Nenhuma tela viola as cinco regras da bíblia |
 | E5.5 | Relatório de balance com 20 partidas automáticas | Q | QA | E5.1 | 1,5 | Planilha com turno de vitória e gargalo por era |
 
@@ -79,7 +86,7 @@ Objetivo: fechar contrato antes de escrever regra nova.
 ```
 Sprint 0:  [arte]  [ux]  [ferramentas]  [sistemas]
 Sprint 1:  [sim: estado+tech]  [render: shader]  [ui: hud]  [ux: notificação]
-Sprint 2:  [sim: cidade]  [sim: território]  [ui: painel]  [dados: edifícios]
+Sprint 2:  [sim: fila]  [ui: painel T04]  [qa: provas]  [produção: docs]
 Sprint 3:  [sim: combate]  [sim: rival]  [ui: prévia]  [render: modelo de cidade]
 Sprint 4:  [sim: agenda]  [sim: memória]  [ui: diplomacia]  [dados: 8 líderes]
 Sprint 5:  [sim: vitória]  [save]  [ux: tutorial]  [qa: balance]
@@ -113,6 +120,6 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 ## Em aberto
 
 1. **Nome do jogo.** O repositório segue como `civ-proto`. Renomear preserva issues, ajustes e clones.
-2. **Kit de asset.** Escolhido no Sprint 1, na tarefa E1.6, entre Kenney, KayKit, Quaternius e Poly Pizza.
+2. **Kit de asset.** Pendente na tarefa E1.6 do Sprint 1, entre Kenney, KayKit, Quaternius e Poly Pizza, depois da textura procedural e da altura por tile.
 3. **Registro de marca no INPI.** Opcional e independente do código. Custa taxa por classe, que eu levanto se você quiser seguir.
 4. **Campo de efeito no contrato v1.** Muralha e quartel não rendem nada hoje porque o schema não tem campo de defesa. A versão 2 do schema precisa de `efeito`, e com isso o validador ganha uma checagem nova.
