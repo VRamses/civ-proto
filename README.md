@@ -34,6 +34,7 @@ Se o Godot estiver em outro lugar, troque o caminho dentro dos dois arquivos.
 
 - Mapa 34 por 24 hexágonos gerado por ruído, com seis tipos de terreno: água, planície, campo, floresta, colina e montanha.
 - Relevo em 3D: cada hexágono é um prisma com altura própria, e montanha tem pico.
+- Terreno com cel shading em três bandas: shader próprio em `shaders/terreno.gdshader`, com luz quantizada e sem gradiente suave.
 - Câmera em perspectiva com inclinação fixa de 52 graus, pan e zoom no cursor, sem rotação (a rotação existe no código atrás de `allow_rotation`, desligada).
 - Simulação separada da cena, em `scripts/sim/`: mesma semente gera o mesmo mapa e a mesma partida, e toda ação passa por comandos (`mover`, `fundar`, `pesquisar`, `turno`) que devolvem ok, motivo e eventos.
 - Quatro unidades, seleção, caminho por busca em largura, animação de movimento e gasto de movimentos.
@@ -50,6 +51,7 @@ Se o Godot estiver em outro lugar, troque o caminho dentro dos dois arquivos.
 | `scripts/main.gd` | ambiente, peças 3D, entrada e tradução de clique em comando |
 | `scripts/hud.gd` | barra de recursos, cartão de pesquisa, avisos e cartão da unidade |
 | `scripts/hex_grid.gd` | matemática hexagonal, geração do terreno e malha |
+| `shaders/terreno.gdshader` | rampa de luz em três bandas sobre a cor do vértice |
 | `scripts/sim/mapa.gd` | mapa da simulação: terreno, altura, custo de movimento e vizinhos |
 | `scripts/sim/jogo.gd` | estado da partida: jogadores, unidades, cidades, pesquisa, turnos |
 | `scripts/camera_rig.gd` | câmera de inclinação fixa com pan e zoom |
@@ -66,10 +68,11 @@ Se o Godot estiver em outro lugar, troque o caminho dentro dos dois arquivos.
 godot --headless --path . --quit-after 30
 godot --headless --path . --script tools/teste_sim.gd
 godot --path . --autotest
+godot --path . --bench --resolution 1600x900
 validar.cmd
 ```
 
-O primeiro comando pega erro de script. O segundo roda 69 provas da simulação e termina com `TESTE DA SIMULAÇÃO OK`. O terceiro move uma unidade, funda cidade, vira doze turnos e imprime o estado, terminando com `AUTOTEST OK`. O quarto confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
+O primeiro comando pega erro de script. O segundo roda 69 provas da simulação e termina com `TESTE DA SIMULAÇÃO OK`. O terceiro move uma unidade, funda cidade, vira doze turnos e imprime o estado, terminando com `AUTOTEST OK`. O quarto mede quadro por segundo da cena parada, um número por segundo. O quinto confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
 
 ## Documentos do estúdio
 

@@ -103,13 +103,21 @@ func _rebuild_meshes() -> void:
 	land_mesh.mesh = st.commit()
 
 	if land_mesh.material_override == null:
-		var mat := StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo = true
-		mat.roughness = 0.95
-		mat.metallic = 0.0
-		# Sem descarte de face: o winding das paredes varia com a altura.
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		land_mesh.material_override = mat
+		# Rampa de 3 bandas em shader próprio, decidida em docs/estudio/02-arte.md.
+		# O vértice já traz cor em espaço linear, então o shader só decide a luz.
+		var shader := load("res://shaders/terreno.gdshader") as Shader
+		if shader != null:
+			var mat := ShaderMaterial.new()
+			mat.shader = shader
+			land_mesh.material_override = mat
+		else:
+			var mat := StandardMaterial3D.new()
+			mat.vertex_color_use_as_albedo = true
+			mat.roughness = 0.95
+			mat.metallic = 0.0
+			# Sem descarte de face: o winding das paredes varia com a altura.
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			land_mesh.material_override = mat
 
 	_add_grid_lines()
 

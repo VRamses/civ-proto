@@ -32,11 +32,14 @@ var shot_path := ""
 
 func _ready() -> void:
 	var autotest := false
+	var bench := false
 	for arg in OS.get_cmdline_args():
 		if arg.begins_with("--shot="):
 			shot_path = arg.substr(7)
 		elif arg == "--autotest":
 			autotest = true
+		elif arg == "--bench":
+			bench = true
 
 	jogo = JogoScript.new()
 	if not jogo.iniciar(seed_value, 34, 24):
@@ -50,10 +53,21 @@ func _ready() -> void:
 	_sincronizar_pecas()
 	_centralizar_no_inicio()
 
-	if autotest:
+	if bench:
+		_bench()
+	elif autotest:
 		_autotest()
 	elif shot_path != "":
 		_frame_for_shot()
+
+
+func _bench() -> void:
+	# Mede quadro por segundo com a câmera parada, sem captura no meio.
+	print("bench: resolucao ", DisplayServer.window_get_size(), " vsync ", DisplayServer.window_get_vsync_mode())
+	for i in range(5):
+		await get_tree().create_timer(1.0).timeout
+		print("bench: segundo ", i + 1, " fps ", int(Engine.get_frames_per_second()))
+	get_tree().quit()
 
 
 func _setup_environment() -> void:

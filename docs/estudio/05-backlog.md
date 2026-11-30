@@ -30,7 +30,7 @@ Objetivo: fechar contrato antes de escrever regra nova.
 | E1.1 | Estado de simulação puro, com semente e comando | S | Simulação | E0.3 | 2 | Teste roda sem Godot, mesma semente dá mesmo estado | feito: `scripts/sim/mapa.gd` e `scripts/sim/jogo.gd`, prova de determinismo e de replay |
 | E1.2 | Tecnologia: 30 nós, custo por era, desbloqueio | S | Sistemas | E1.1 | 2 | Pesquisa avança e destrava item | feito: 30 nós lidos de `data/sim/tecnologias.json`, pré-requisito conferido em 60 turnos |
 | E1.3 | Barra superior de HUD com 5 recursos e botão de turno | U | Apresentação | E0.2 | 1,5 | Valores atualizam a cada turno | feito: `scripts/hud.gd` com turno, ouro, ciência, cultura, cidades, cartão de pesquisa e botão |
-| E1.4 | Shader de terreno com rampa de 3 bandas | R | Arte técnica | E0.1 | 2 | Mapa antigo com cara nova, sem queda de quadro | pendente |
+| E1.4 | Shader de terreno com rampa de 3 bandas | R | Arte técnica | E0.1 | 2 | Mapa antigo com cara nova, sem queda de quadro | feito: `shaders/terreno.gdshader` com três bandas e função de luz própria; 60 fps em 1600 por 900 com vsync, medido em 5 segundos parados no modo `--bench` |
 | E1.5 | Fila de notificação e relatório de fim de turno | U | UX/UI | E1.3 | 1 | Evento do turno aparece e some sem travar | feito: fila de quatro avisos alimentada pelos eventos da simulação; relatório completo fica para o painel de cidade |
 | E1.6 | Escolher e importar um kit CC0 de construção, com decimação e crédito | R | Arte técnica | E0.1 | 1 | Kit único escolhido, listado em `CREDITOS.md` e dentro do teto de triângulo | pendente |
 
