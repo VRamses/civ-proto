@@ -1,0 +1,123 @@
+# Plano de teste
+
+Duas camadas de teste, com papéis diferentes: a automática prova que a regra não quebrou, a manual descobre o que a regra não enxerga. A primeira roda a cada commit; a segunda roda uma vez por sprint, com gente de fora.
+
+## Camada 1: regressão automática
+
+Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente confere antes de dizer que terminou.
+
+| Comando | O que prova | Estado em 29/11/2026 |
+|---|---|---|
+| `Godot_v4.7.2-stable_win64_console.exe --headless --path . --quit-after 30` | toda cena e todo script carregam sem erro de compilação | passa |
+| `... --headless --path . --script tools/teste_sim.gd` | 69 provas da simulação, termina com `provas: 69 \| falhas: 0` e `TESTE DA SIMULAÇÃO OK` | passa |
+| `... --path . --autotest` | a cena move unidade, funda cidade, vira doze turnos e imprime o estado, termina com `AUTOTEST OK` | passa |
+| `.\validar.cmd` | o conteúdo de `data/sim/` obedece ao contrato `v1.json` | passa, com 1 aviso: `lider` sem arquivo |
+
+O que o teste da simulação cobre, por grupo:
+
+1. **Determinismo.** Mesma semente gera a mesma assinatura de mapa e de partida; seis comandos recusados não alteram a assinatura em um byte; sementes diferentes geram mapas diferentes.
+2. **Turno e rendimento.** Ouro acumula, ciência é taxa e não estoque, cidade cresce por comida, 60 turnos fecham pelo menos três tecnologias com o conjunto de pré-requisitos fechado.
+3. **Movimento.** Vizinho aceito gasta movimento, destino inalcançável é recusado com motivo, caminho respeita custo de terreno.
+4. **Fundação.** Guerreiro não funda, colono é consumido, cidade a menos de 3 casas é recusada, fundar aumenta rendimento.
+5. **Pesquisa.** Tecnologia sem pré-requisito fica disponível, com pré-requisito fica bloqueada, troca de pesquisa zera o acumulado.
+6. **Contrato entre camadas.** Tipo de terreno e altura relativa calculados pela simulação são idênticos aos do renderizador nas 816 casas.
+
+O que ele **não** cobre, e não pode ser vendido como coberto: desenho de tela, legibilidade de cor, texto que corta, clique que não responde, prazer de jogar, balanceamento e nada de áudio.
+
+## Camada 2: teste de usabilidade
+
+### Objetivo
+
+Descobrir se uma pessoa que nunca viu o jogo entende o que fazer no primeiro minuto, e onde ela trava. Não é para medir se ela gosta: é para achar ponto de atrito com hora e motivo.
+
+### Quem participa
+
+Cinco pessoas, uma sessão de 30 minutos cada. Perfil misto, sem especialista em estratégia no grupo todo: duas pessoas que jogam jogos de tela com frequência, duas que jogam pouco, uma que joga tabuleiro e não jogo digital. Ninguém do estúdio.
+
+### Material
+
+- O build atual para as telas que existem no jogo.
+- As seis maquetes de `docs/estudio/telas/` para as telas que ainda não existem, apresentadas como protótipo de papel.
+- Cronômetro, folha de observação impressa e caneta.
+- Termo de consentimento curto: a sessão é gravada em tela, o nome não aparece no relatório, e a pessoa pode parar a qualquer momento.
+
+### Roteiro, 30 minutos
+
+| Minuto | O que acontece |
+|---|---|
+| 0 a 3 | Boas-vindas, consentimento, aviso de que quem está sendo testado é o jogo, não a pessoa |
+| 3 a 5 | Perguntas de contexto: já jogou jogo de estratégia? Com que frequência? |
+| 5 a 25 | Seis tarefas, uma de cada vez, com pausa entre elas |
+| 25 a 30 | Seis perguntas de fechamento e agradecimento |
+
+### As seis tarefas
+
+Cada tarefa tem critério de sucesso observável, não opinião. O moderador não ensina: se a pessoa travar, espera 30 segundos antes de dar a primeira dica, e anota que precisou de dica.
+
+| # | Tela | Tarefa | Sucesso | Tempo alvo |
+|---|---|---|---|---|
+| 1 | T01 mapa | "Encontre uma unidade sua e diga quantos movimentos ela tem." | seleciona uma unidade, lê o número no cartão | 20 s |
+| 2 | T01 mapa | "Leve essa unidade até a casa livre mais próxima." | unidade muda de casa e o número de movimentos cai | 40 s |
+| 3 | T01 mapa | "Funde uma cidade." | cidade aparece no mapa e o contador de cidades sobe | 60 s |
+| 4 | T06 tecnologia | "Descubra o que sua cidade está pesquisando e quanto falta." | nomeia a tecnologia e diz o que falta em turnos | 45 s |
+| 5 | T08 notificações | "Diga o que aconteceu no último turno." | cita pelo menos um evento da lista, do turno certo | 40 s |
+| 6 | T15 menu | "Saia da partida sem perder o que fez." | encontra a opção de salvar e a de sair, nesta ordem | 50 s |
+
+Tarefas 4, 5 e 6 usam maquete quando a tela ainda não existir no build. Isso é limitação declarada: resultado de maquete prova hierarquia e texto, não prova interação.
+
+### O que se mede
+
+| Métrica | Como se anota |
+|---|---|
+| Sucesso | conseguiu sozinho, conseguiu com dica, não conseguiu |
+| Tempo | segundos até o sucesso, do fim da frase da tarefa |
+| Erro | clique ou leitura errada que atrasou a tarefa, com o que a pessoa disse |
+| Dica | quantas e quais foram dadas |
+| Fala | trecho literal da pessoa, entre aspas, no momento em que travou |
+
+### Severidade
+
+| Nível | Significado | O que fazer |
+|---|---|---|
+| 4 | Impede a tarefa, sem saída | bloqueia a entrega do sprint |
+| 3 | Impede por caminho errado, com saída confusa | conserta no sprint seguinte, obrigatório |
+| 2 | Atrasa e gera dúvida, com saída clara | entra no backlog com prioridade média |
+| 1 | Incômodo estético ou de texto | entra no backlog, sem prazo |
+
+Regra de decisão: um achado de severidade 4 bloqueia o sprint. Dois achados de severidade 3 no mesmo componente viram um de severidade 4 e bloqueiam também.
+
+### Script do moderador
+
+Falas permitidas, na ordem em que aparecem:
+
+1. "Estou testando o jogo, não você. Não existe resposta errada."
+2. "Pense em voz alta enquanto faz. O que você está olhando agora?"
+3. "O que você esperava que acontecesse ao clicar aí?"
+4. "O que essa palavra significa para você?"
+5. "Pode parar quando quiser. Quer continuar?"
+
+O que o moderador nunca faz: elogiar a escolha, corrigir o caminho, dizer "isso", apontar com o dedo, explicar o sistema, defender o jogo. Silêncio de 30 segundos é ferramenta, não falha.
+
+### Folha de observação
+
+Uma linha por tarefa, com estas colunas: participante, tarefa, resultado, tempo, dicas, erro observado, fala literal. No fim da sessão, três linhas abertas: o que surpreendeu, o que a pessoa elogiou sem ser perguntada, o que ela tentou fazer que o jogo não deixa.
+
+### Seis perguntas de fechamento
+
+1. O que você achou que o jogo queria que você fizesse primeiro?
+2. Qual tela você entendeu mais rápido? Por quê?
+3. Qual tela você entendeu mais devagar? O que faltou?
+4. Se pudesse mudar uma coisa só, qual seria?
+5. Ficou alguma dúvida sobre número, custo ou consequência?
+6. Você jogaria mais uma partida agora? O que faria nela?
+
+### Relatório
+
+Um arquivo por rodada, em `docs/estudio/testes/AAAA-MM-DD-usabilidade.md`, com: tabela de resultados por tarefa, lista de achados ordenada por severidade com a evidência entre aspas, o que foi corrigido na hora e o que virou tarefa no backlog com ID. Sem opinião genérica, sem "os usuários gostaram".
+
+## Rotina por sprint
+
+1. Antes de codar: rodar as quatro verificações automáticas e guardar a saída no relatório do sprint.
+2. Durante: cada tarefa fechada ganha a prova que a cobre, no `tools/teste_sim.gd` ou no `--autotest`.
+3. No fim: uma sessão de usabilidade com uma pessoa só, nas telas que mudaram, mesmo que a rodada completa de cinco fique para o fim do sprint.
+4. Antes de fechar: nenhum achado de severidade 4 aberto e nenhuma prova automática falhando.

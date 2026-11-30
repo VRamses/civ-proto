@@ -4,7 +4,11 @@ Backlog por faixa, com dependência explícita. Cada tarefa tem dono, esforço e
 
 ## Estado atual
 
-O protótipo técnico já entrega: mapa hexagonal 34 por 24 gerado por ruído, câmera fixa com zoom no cursor, unidade com deslocamento por caminho, fundação de cidade, contagem de turno e teste automático por linha de comando. Não existe ainda: fronteira de território, névoa de guerra, inteligência artificial de rival, combate, produção, tecnologia e salvamento.
+O protótipo já entrega: mapa hexagonal 34 por 24 gerado por ruído, câmera fixa com zoom no cursor, unidade com deslocamento por caminho, fundação de cidade, contagem de turno e teste automático por linha de comando.
+
+Desde 29/11/2026 a regra saiu da cena e virou simulação pura em `scripts/sim/`: mesma semente dá a mesma partida, todo comando devolve ok, motivo e eventos, e `tools/teste_sim.gd` roda 69 provas sem abrir janela. A pesquisa usa as 30 tecnologias do contrato, a cidade cresce por comida e rende ouro, ciência, cultura e produção, e o HUD mostra turno, recursos, progresso de pesquisa, avisos e o cartão da unidade.
+
+Não existe ainda: fronteira de território, névoa de guerra, inteligência artificial de rival, combate, fila de produção na cidade, tela de árvore de tecnologia, salvamento e o shader de terreno.
 
 ## Sprint 0, fundação (2 dias)
 
@@ -13,7 +17,7 @@ Objetivo: fechar contrato antes de escrever regra nova.
 | ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando | Estado |
 |---|---|---|---|---|---|---|---|
 | E0.1 | Bíblia de arte v0.1 com paleta, orçamento e regra de consistência | R | Direção de arte | nada | 1 | `02-arte.md` publicado | feito |
-| E0.2 | Seis wireframes em baixa fidelidade e biblioteca de 12 componentes | U | UX/UI | E0.1 | 2 | Wireframes anexados e componentes nomeados | parcial: 6 wireframes em `03-ux-wireframes.md` e 6 imagens em `telas/`, componentes pendentes |
+| E0.2 | Seis wireframes em baixa fidelidade e biblioteca de 12 componentes | U | UX/UI | E0.1 | 2 | Wireframes anexados e componentes nomeados | feito: 6 wireframes em `03-ux-wireframes.md`, 6 imagens em `telas/` e 12 componentes em `08-componentes.md` |
 | E0.3 | Schema JSON de tecnologia, edifício, unidade, líder e agenda | D | Ferramentas | E0.4 | 1 | Schema versionado em `data/schema/` | parcial: 4 entidades em `v1.json`, agenda pendente |
 | E0.4 | Inventário de sistemas fechado, com corte e número alvo | S | Sistemas | nada | 1 | `04-sistemas.md` publicado | feito |
 | E0.5 | Contratos C1 a C7 e backlog priorizado | P | Produção | E0.4 | 0,5 | `01-equipe.md` e este arquivo publicados | feito |
@@ -21,14 +25,14 @@ Objetivo: fechar contrato antes de escrever regra nova.
 
 ## Sprint 1, núcleo jogável (3 dias)
 
-| ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando |
+| ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando | Estado |
 |---|---|---|---|---|---|---|
-| E1.1 | Estado de simulação puro, com semente e comando | S | Simulação | E0.3 | 2 | Teste roda sem Godot, mesma semente dá mesmo estado |
-| E1.2 | Tecnologia: 30 nós, custo por era, desbloqueio | S | Sistemas | E1.1 | 2 | Pesquisa avança e destrava item |
-| E1.3 | Barra superior de HUD com 5 recursos e botão de turno | U | Apresentação | E0.2 | 1,5 | Valores atualizam a cada turno |
-| E1.4 | Shader de terreno com rampa de 3 bandas | R | Arte técnica | E0.1 | 2 | Mapa antigo com cara nova, sem queda de quadro |
-| E1.5 | Fila de notificação e relatório de fim de turno | U | UX/UI | E1.3 | 1 | Evento do turno aparece e some sem travar |
-| E1.6 | Escolher e importar um kit CC0 de construção, com decimação e crédito | R | Arte técnica | E0.1 | 1 | Kit único escolhido, listado em `CREDITOS.md` e dentro do teto de triângulo |
+| E1.1 | Estado de simulação puro, com semente e comando | S | Simulação | E0.3 | 2 | Teste roda sem Godot, mesma semente dá mesmo estado | feito: `scripts/sim/mapa.gd` e `scripts/sim/jogo.gd`, prova de determinismo e de replay |
+| E1.2 | Tecnologia: 30 nós, custo por era, desbloqueio | S | Sistemas | E1.1 | 2 | Pesquisa avança e destrava item | feito: 30 nós lidos de `data/sim/tecnologias.json`, pré-requisito conferido em 60 turnos |
+| E1.3 | Barra superior de HUD com 5 recursos e botão de turno | U | Apresentação | E0.2 | 1,5 | Valores atualizam a cada turno | feito: `scripts/hud.gd` com turno, ouro, ciência, cultura, cidades, cartão de pesquisa e botão |
+| E1.4 | Shader de terreno com rampa de 3 bandas | R | Arte técnica | E0.1 | 2 | Mapa antigo com cara nova, sem queda de quadro | pendente |
+| E1.5 | Fila de notificação e relatório de fim de turno | U | UX/UI | E1.3 | 1 | Evento do turno aparece e some sem travar | feito: fila de quatro avisos alimentada pelos eventos da simulação; relatório completo fica para o painel de cidade |
+| E1.6 | Escolher e importar um kit CC0 de construção, com decimação e crédito | R | Arte técnica | E0.1 | 1 | Kit único escolhido, listado em `CREDITOS.md` e dentro do teto de triângulo | pendente |
 
 ## Sprint 2, cidade e território (3 dias)
 

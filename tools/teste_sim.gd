@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_conferir_movimento()
 	_conferir_fundacao()
 	_conferir_pesquisa()
+	_conferir_texto()
 	_conferir_view_igual()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
@@ -49,6 +50,43 @@ func _novo(semente := SEMENTE):
 		quit(1)
 	_ok(ok, "iniciar com a semente %d" % semente)
 	return j
+
+
+func _conferir_texto() -> void:
+	# Regra de tom de voz: evento no passado, com número, sem exclamação e sem travessão.
+	var j = _novo(20261201)
+	var colono := -1
+	for u in j.unidades:
+		if String(u.tipo) == "colono" and int(u.dono) == 0:
+			colono = int(u.id)
+	_ok(colono >= 0, "o jogador começa com colono para o teste de texto")
+	var fundou: Dictionary = j.executar({"tipo": "fundar", "unidade": colono})
+	_ok(bool(fundou.ok), "o colono funda cidade antes do teste de texto")
+	for i in range(24):
+		j.executar({"tipo": "turno"})
+	_ok(j.eventos.size() > 6, "24 turnos com cidade geram eventos de sobra, vieram %d" % j.eventos.size())
+	var sem_exclamacao := true
+	var sem_travessao := true
+	var com_ponto := true
+	var com_tipo := true
+	var curto := true
+	for e in j.eventos:
+		var t := String(e.texto)
+		if t.contains("!"):
+			sem_exclamacao = false
+		if t.contains("—"):
+			sem_travessao = false
+		if not t.ends_with("."):
+			com_ponto = false
+		if String(e.tipo).is_empty() or int(e.turno) <= 0:
+			com_tipo = false
+		if t.length() > 90:
+			curto = false
+	_ok(sem_exclamacao, "nenhum evento usa exclamação")
+	_ok(sem_travessao, "nenhum evento usa travessão")
+	_ok(com_ponto, "todo evento termina em ponto")
+	_ok(com_tipo, "todo evento traz turno e tipo preenchidos")
+	_ok(curto, "nenhum evento passa de 90 caracteres")
 
 
 func _conferir_determinismo() -> void:

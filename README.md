@@ -69,7 +69,7 @@ godot --path . --autotest
 validar.cmd
 ```
 
-O primeiro comando pega erro de script. O segundo roda 60 provas da simulação e termina com `TESTE DA SIMULAÇÃO OK`. O terceiro move uma unidade, funda cidade, vira doze turnos e imprime o estado, terminando com `AUTOTEST OK`. O quarto confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
+O primeiro comando pega erro de script. O segundo roda 69 provas da simulação e termina com `TESTE DA SIMULAÇÃO OK`. O terceiro move uma unidade, funda cidade, vira doze turnos e imprime o estado, terminando com `AUTOTEST OK`. O quarto confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
 
 ## Documentos do estúdio
 
@@ -84,6 +84,9 @@ O plano de produção fica em `docs/estudio/`. É o contrato de trabalho das fai
 | [Wireframes](docs/estudio/03-ux-wireframes.md) | Seis telas em ASCII, com hierarquia e decisão de layout |
 | [Sistemas](docs/estudio/04-sistemas.md) | Inventário do Civ V, o que herda e o que corta, e o modelo de agendas |
 | [Backlog](docs/estudio/05-backlog.md) | Tarefas por sprint, dono, dependência e critério de pronto |
+| [Tom de voz](docs/estudio/06-tom-de-voz.md) | Regras de texto, vocabulário oficial e exemplos de antes e depois |
+| [Testes](docs/estudio/07-testes.md) | Verificação automática, plano de usabilidade e escala de severidade |
+| [Componentes](docs/estudio/08-componentes.md) | Os 12 componentes de interface, com tokens, medida e teclado |
 
 ## Licença
 
@@ -92,6 +95,7 @@ O texto está em `LICENSE`, os componentes de terceiros e suas licenças em `CRE
 
 ## Próximos passos
 
-1. Relevo mais legível: costa com praia, encostas mais marcadas e árvores nos hexágonos de floresta.
-2. Cidade com produção e crescimento, e uma árvore de tecnologia pequena.
-3. Combate e uma inteligência artificial simples que expande e ataca.
+1. Fronteira de território desenhada no mapa e trabalho de casa mudando o rendimento da cidade.
+2. Painel de cidade com fila de produção, para gastar a produção que a simulação já calcula.
+3. Shader de terreno em três bandas e o primeiro kit CC0 de construção, dentro do teto de triângulo.
+4. Névoa de guerra, rival com comportamento de expansão e combate.
