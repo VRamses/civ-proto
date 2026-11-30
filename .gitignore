@@ -1,7 +1,9 @@
 # Godot 4
 .godot/
-export_presets.cfg
 *.translation
+
+# Exportação: o preset é versionado, o binário gerado não
+/build/
 
 # Sistema
 Thumbs.db

@@ -48,6 +48,7 @@ Objetivo: a cidade deixa de só calcular produção e passa a gastá-la numa fil
 | E2.2 | Painel T04 no HUD, aberto com `C` | U | Apresentação | E2.1 | 1 | O painel mostra item em produção, turnos restantes e rendimento da cidade | feito: `scripts/hud.gd` |
 | E2.3 | Provas da fila no teste headless | Q | QA | E2.1 | 0,5 | Acumulação, conclusão de unidade e conclusão de edifício rodam sem abrir janela | feito: `tools/teste_sim.gd` |
 | E2.4 | Documentação da rodada | P | Produção | E2.2, E2.3 | 0,5 | README e este backlog descrevem a fila e o painel | feito: `README.md` e `docs/estudio/05-backlog.md` |
+| E2.5 | Executável Windows portátil | P | Produção | E2.1, E2.2 | 0,5 | `exportar.cmd` gera `build/CivProto.exe` que abre com duplo clique | feito: `export_presets.cfg` e `exportar.cmd` |
 
 Ficaram fora desta rodada, e seguem pendentes: o trabalho de tile mudando o rendimento, a fronteira de território desenhada, as 24 melhorias de terreno em dados e a cidade com kit CC0 em três níveis. A textura procedural do terreno vem antes, na ordem registrada no Sprint 1.
 

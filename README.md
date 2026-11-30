@@ -17,6 +17,12 @@ Requer Godot 4.7 ou mais novo.
 
 Se o Godot estiver em outro lugar, troque o caminho dentro dos dois arquivos.
 
+## Executável
+
+`exportar.cmd` gera `build/CivProto.exe`, um arquivo único de cerca de 104 MB com o pacote de dados embutido: copia para qualquer pasta do Windows e abre com duplo clique, sem editor e sem instalar nada. O binário não é versionado.
+
+Para exportar é preciso ter os templates de exportação do 4.7.2 em `%APPDATA%\Godot\export_templates\4.7.2.stable`. Sem eles o script avisa e para. O preset fica em `export_presets.cfg`, com recursos todos incluídos e capturas e documentação de fora.
+
 ## Controles
 
 | Ação | Tecla |
