@@ -7,6 +7,7 @@ signal pedido_turno
 signal pedido_fundar
 signal pedido_produzir(cidade_id: int, item: String)
 signal pedido_nova_partida
+signal pedido_cancelar(cidade_id: int)
 
 const FUNDO := Color(0.106, 0.122, 0.141, 0.94)
 const CARTAO := Color(0.141, 0.165, 0.192, 0.96)
@@ -84,6 +85,7 @@ var _lbl_cid_fila_progresso: Label
 var _lbl_cid_dica_fila: Label
 var _lbl_cid_vazio: Label
 var _lista_cidade: VBoxContainer
+var _btn_cancelar_fila: Button
 var _cidade_id := -1
 var _unidade_em_exibicao := -1
 
@@ -139,8 +141,12 @@ func _barra_superior(raiz: Control) -> void:
 	_lbl_rival.clip_text = true
 	barra.add_child(_lbl_rival)
 
-	_lbl_dica = _rotulo("Botão direito move   ·   B funda cidade   ·   clique na cidade   ·   N turno", 12, SECUNDARIO)
-	_lbl_dica.position = Vector2(780.0, 21.0)
+	# Duas linhas porque a barra não comporta tudo numa: a primeira ensina o mouse e
+	# as teclas de jogo, a segunda as teclas que salvam e recomeçam.
+	_lbl_dica = _rotulo("", 12, SECUNDARIO)
+	_lbl_dica.position = Vector2(780.0, 10.0)
+	_lbl_dica.size = Vector2(500.0, 36.0)
+	_lbl_dica.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	barra.add_child(_lbl_dica)
 
 
@@ -391,11 +397,17 @@ func _painel_da_cidade(raiz: Control) -> void:
 
 	_painel_cidade.add_child(_painel(BORDA, CIDADE_MARGEM, 644.0, CIDADE_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
 
-	var dica_fechar := _rotulo("C também fecha", 12, FRACO)
-	dica_fechar.position = Vector2(CIDADE_MARGEM, 662.0)
-	_painel_cidade.add_child(dica_fechar)
+	# A dica de fechar saiu daqui: ela era cortada pelo botão Fechar e a mesma
+	# informação cabe no próprio botão e na barra de cima.
+	# Desistir da fila é clique, não tecla escondida, e some quando não há fila.
+	_btn_cancelar_fila = _botao("Cancelar", false)
+	_btn_cancelar_fila.position = Vector2(CIDADE_MARGEM, 652.0)
+	_btn_cancelar_fila.size = Vector2(140.0, 34.0)
+	_btn_cancelar_fila.visible = false
+	_btn_cancelar_fila.pressed.connect(_pedir_cancelar)
+	_painel_cidade.add_child(_btn_cancelar_fila)
 
-	var fechar_rodape := _botao("Fechar  Esc", false)
+	var fechar_rodape := _botao("Fechar  Esc  C", false)
 	fechar_rodape.position = Vector2(LARGURA_CIDADE - CIDADE_MARGEM - 128.0, 652.0)
 	fechar_rodape.size = Vector2(128.0, 34.0)
 	fechar_rodape.pressed.connect(esconder_cidade)
@@ -418,6 +430,7 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 
 	var p: Dictionary = jogo.estado_pesquisa(0)
 	var atual := String(p.get("atual", ""))
+	_atualizar_dica(jogo)
 	if atual == "":
 		_lbl_pesq_nome.text = "Escolha uma tecnologia"
 		_lbl_pesq_valor.text = ""
@@ -446,6 +459,20 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 			"casa": selecionada.tile,
 		})
 		_btn_fundar.disabled = String(selecionada.tipo) != "colono"
+
+
+func _atualizar_dica(jogo) -> void:
+	# A dica da barra é o único lugar onde as teclas de salvar aparecem, então ela
+	# muda com o estado da partida em vez de ficar sempre igual.
+	if _lbl_dica == null:
+		return
+	var fase := String(jogo.estado_partida().get("fase", "jogando"))
+	if fase != "jogando":
+		_lbl_dica.text = "Partida encerrada   ·   Nova partida no painel   ·   R recomeça"
+		_pintar_texto(_lbl_dica, AMBAR)
+		return
+	_lbl_dica.text = "Botão direito move   ·   B funda   ·   clique ou C abre a cidade   ·   N turno\nF5 salva   ·   F9 carrega   ·   R recomeça   ·   Esc e C fecham o painel"
+	_pintar_texto(_lbl_dica, SECUNDARIO)
 
 
 func _texto_do_rival(jogo) -> String:
@@ -629,7 +656,7 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 		info += "   ·   Rival, só leitura"
 	_lbl_cid_info.text = info
 
-	_desenhar_fila(detalhe)
+	_desenhar_fila(detalhe, rival)
 	_desenhar_opcoes(detalhe, rival)
 
 
@@ -683,7 +710,7 @@ func _pedir_nova_partida() -> void:
 	pedido_nova_partida.emit()
 
 
-func _desenhar_fila(detalhe: Dictionary) -> void:
+func _desenhar_fila(detalhe: Dictionary, rival: bool = false) -> void:
 	var fila := _ler_fila(detalhe)
 	var tem_fila := String(fila.get("id", "")) != ""
 	_lbl_cid_fila_rotulo.visible = tem_fila
@@ -694,6 +721,8 @@ func _desenhar_fila(detalhe: Dictionary) -> void:
 	_lbl_cid_fila_progresso.visible = tem_fila
 	_lbl_cid_dica_fila.visible = tem_fila
 	_lbl_cid_vazio.visible = not tem_fila
+	if _btn_cancelar_fila != null:
+		_btn_cancelar_fila.visible = tem_fila and not rival
 	if not tem_fila:
 		_barra_cidade.size.x = 0.0
 		return
@@ -706,11 +735,28 @@ func _desenhar_fila(detalhe: Dictionary) -> void:
 		# Sem o número da simulação, o painel estima pelo que falta e pelo rendimento.
 		restantes = int(ceil(float(maxi(custo - progresso, 0)) / float(producao)))
 	_lbl_cid_fila_nome.text = String(fila.get("nome", ""))
-	_lbl_cid_fila_turnos.text = _texto_turnos(restantes)
 	_lbl_cid_fila_progresso.text = "%d / %d" % [progresso, custo]
+	if bool(detalhe.get("travada", false)):
+		# Item pronto esperando casa livre não pode prometer "Neste turno" para sempre:
+		# o painel diz que travou e por quê.
+		_lbl_cid_fila_turnos.text = "Travada"
+		_pintar_texto(_lbl_cid_fila_turnos, VERMELHO)
+		_lbl_cid_dica_fila.text = String(detalhe.get("motivo_travada", "Sem casa livre"))
+		_pintar_texto(_lbl_cid_dica_fila, VERMELHO)
+	else:
+		_lbl_cid_fila_turnos.text = _texto_turnos(restantes)
+		_pintar_texto(_lbl_cid_fila_turnos, AMBAR)
+		_lbl_cid_dica_fila.text = "Trocar a fila ou cancelar perde o acumulado"
+		_pintar_texto(_lbl_cid_dica_fila, FRACO)
 	var pct := 0.0 if custo <= 0 else clampf(float(progresso) / float(custo), 0.0, 1.0)
 	_barra_cidade.size.x = roundf(CIDADE_INTERNA * pct)
 	_pintar_barra(_barra_cidade, VERDE if (custo > 0 and progresso >= custo) else AMBAR)
+
+
+func _pedir_cancelar() -> void:
+	if _cidade_id < 0:
+		return
+	pedido_cancelar.emit(_cidade_id)
 
 
 func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
@@ -865,6 +911,11 @@ func _rotulo(texto: String, tamanho: int, cor: Color) -> Label:
 	l.add_theme_color_override("font_color", cor)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
+
+
+func _pintar_texto(rotulo: Label, cor: Color) -> void:
+	# Label não tem stylebox: a cor da frase vai no override de fonte.
+	rotulo.add_theme_color_override("font_color", cor)
 
 
 func _botao(texto: String, primario: bool) -> Button:

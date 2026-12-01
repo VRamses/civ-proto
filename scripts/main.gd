@@ -7,6 +7,7 @@ const HexGridScript := preload("res://scripts/hex_grid.gd")
 const CameraRigScript := preload("res://scripts/camera_rig.gd")
 const JogoScript := preload("res://scripts/sim/jogo.gd")
 const HudScript := preload("res://scripts/hud.gd")
+const SalvarScript := preload("res://scripts/sim/salvar.gd")
 
 const CORES_DONO := [Color(0.18, 0.45, 0.22), Color(0.55, 0.18, 0.18)]
 
@@ -27,6 +28,8 @@ const COR_VIDA_MEDIA := Color(0.86, 0.68, 0.24)
 const COR_VIDA_BAIXA := Color(0.80, 0.24, 0.18)
 const COR_FUNDO_BARRA := Color(0.05, 0.06, 0.07, 0.9)
 const COR_ALVO := Color(0.86, 0.26, 0.20, 0.38)
+# Partida salva em user:// porque o build é só leitura e o jogador não tem pasta de dados.
+const CAMINHO_SALVO := "user://partida.json"
 
 var grid
 var rig
@@ -51,6 +54,8 @@ var partida_encerrada := false
 # Cache da última prévia entregue ao HUD, para não repintar a cada quadro.
 var _previa_chave := ""
 var _escala_barras := 0.0
+# Quando o R foi armado pela primeira vez; zero quer dizer desarmado.
+var _recomeco_armado_em := 0.0
 
 var shot_path := ""
 var cidade_na_captura := false
@@ -562,6 +567,8 @@ func _setup_hud() -> void:
 	# O sinal é do HUD novo; a checagem só evita quebrar a cena enquanto ele é escrito.
 	if hud.has_signal("pedido_nova_partida"):
 		hud.pedido_nova_partida.connect(_nova_partida)
+	if hud.has_signal("pedido_cancelar"):
+		hud.pedido_cancelar.connect(_cancelar)
 	_update_hud()
 	for e in jogo.eventos:
 		hud.avisar(String(e.texto))
@@ -662,6 +669,21 @@ func _produzir(cidade_id: int, item: String) -> void:
 	_update_hud()
 
 
+func _cancelar(cidade_id: int) -> void:
+	# Desistir da fila pelo botão do painel. O aviso de perda do acumulado está no
+	# rodapé do painel antes do clique.
+	var res: Dictionary = jogo.executar({"tipo": "cancelar", "cidade": cidade_id})
+	if not bool(res.get("ok", false)):
+		var motivo := String(res.get("motivo", ""))
+		if motivo == "":
+			motivo = "a simulação não disse o motivo"
+		hud.avisar("Cancelamento recusado: " + motivo, Color(0.85, 0.45, 0.42))
+	else:
+		hud.avisar("Produção cancelada, o acumulado foi perdido.", Color(0.85, 0.70, 0.40))
+	_publicar_avisos()
+	_update_hud()
+
+
 # ------------------------------------------------------------------ entrada
 
 func _process(delta: float) -> void:
@@ -734,7 +756,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_C:
 				_alternar_cidade()
 			KEY_R:
-				_regenerate()
+				_pedir_recomeco()
+			KEY_F5:
+				_salvar_partida()
+			KEY_F9:
+				_carregar_partida()
 			KEY_ESCAPE:
 				# Esc fecha o painel da cidade antes de mexer na seleção.
 				if hud != null and hud.cidade_em_exibicao() >= 0:
@@ -759,6 +785,10 @@ func _zoom(direction: float, screen_pos: Vector2) -> void:
 
 func _click_select() -> void:
 	if not grid.has_tile(hovered):
+		# Clique fora do mapa fecha o painel, como o clique no chão; antes ele voltava
+		# calado e deixava o painel preso com a partida seguindo atrás.
+		if hud != null and hud.cidade_em_exibicao() >= 0:
+			hud.esconder_cidade()
 		return
 	# Sobre inimigo com prévia válida, o clique esquerdo ataca em vez de trocar a seleção.
 	# Quem diz se o ataque vale é previsao_ataque, nunca esta função.
@@ -775,6 +805,12 @@ func _click_select() -> void:
 		_alternar_cidade_do_tile(int(cidade.id))
 		return
 	if not u.is_empty():
+		if int(u.get("dono", 0)) != 0:
+			# Unidade do rival não entra na seleção: o cartão e a prévia de ataque são
+			# do jogador e dariam a impressão de que ela é dele.
+			var nome_rival := String(jogo.jogador(1).get("nome", "Rival"))
+			hud.avisar("Unidade de %s. Selecione a sua para atacar." % nome_rival, Color(0.85, 0.70, 0.40))
+			return
 		_select(int(u.id))
 		return
 	_select(-1)
@@ -812,7 +848,11 @@ func _atualizar_marcador() -> void:
 
 
 func _click_move() -> void:
-	if selecionada < 0 or busy or partida_encerrada:
+	if busy or partida_encerrada:
+		return
+	if selecionada < 0:
+		# Tecla ou botão sem alvo respondia nada: o jogador apertava e a tela ficava muda.
+		hud.avisar("Selecione uma unidade antes de dar ordem de movimento.", Color(0.85, 0.70, 0.40))
 		return
 	if not grid.has_tile(hovered):
 		return
@@ -835,15 +875,18 @@ func _mover_selecionada(destino: Vector2i) -> void:
 	var u: Dictionary = jogo.unidade_por_id(selecionada)
 	if u.is_empty():
 		return
-	var caminho: Array = jogo.caminho(u.tile, destino, int(u.movimentos))
-	if caminho.is_empty():
-		hud.avisar("Esta unidade não chega lá neste turno.", Color(0.85, 0.45, 0.42))
-		return
+	# Quem decide se o movimento vale é a simulação: ela conhece casa ocupada, unidade
+	# sem movimentos e destino fora do alcance, e devolve o motivo exato da recusa.
+	var origem: Vector2i = u.tile
 	var res: Dictionary = jogo.executar({"tipo": "mover", "unidade": selecionada, "destino": destino})
 	if not bool(res.ok):
 		hud.avisar("Movimento recusado: " + String(res.motivo), Color(0.85, 0.45, 0.42))
 		return
 	busy = true
+	# O caminho agora é só desenho: a unidade já está no destino pela simulação.
+	var caminho: Array = jogo.caminho(origem, destino, 99)
+	if caminho.is_empty():
+		caminho = [destino]
 	var node = unidades_view.get(selecionada)
 	if node != null:
 		for passo in caminho:
@@ -856,7 +899,10 @@ func _mover_selecionada(destino: Vector2i) -> void:
 
 
 func _found_city() -> void:
-	if selecionada < 0 or partida_encerrada:
+	if partida_encerrada:
+		return
+	if selecionada < 0:
+		hud.avisar("Selecione um colono para fundar cidade.", Color(0.85, 0.70, 0.40))
 		return
 	var u: Dictionary = jogo.unidade_por_id(selecionada)
 	if u.is_empty():
@@ -889,6 +935,22 @@ func _nova_partida() -> void:
 func _regenerate() -> void:
 	seed_value = int(Time.get_unix_time_from_system()) % 100000
 	_reiniciar_partida()
+	if hud != null:
+		hud.avisar("Partida nova, semente %d." % seed_value)
+
+
+func _pedir_recomeco() -> void:
+	# R apaga a partida e antes não pedia nada. O primeiro toque arma, o segundo
+	# dentro de quatro segundos recomeça de fato.
+	var agora := Time.get_ticks_msec() / 1000.0
+	if _recomeco_armado_em > 0.0 and agora - _recomeco_armado_em <= 4.0:
+		_recomeco_armado_em = 0.0
+		_regenerate()
+		return
+	_recomeco_armado_em = agora
+	if hud != null:
+		hud.avisar("R de novo em até 4 segundos recomeça a partida e perde o progresso.",
+			Color(0.85, 0.45, 0.42))
 
 
 func _reiniciar_partida() -> void:
@@ -896,21 +958,14 @@ func _reiniciar_partida() -> void:
 	busy = false
 	partida_encerrada = false
 	_previa_chave = ""
+	_recomeco_armado_em = 0.0
 	_esconder_painel_fim()
 	if hud != null:
 		hud.esconder_cidade()
 		hud.esconder_previsao()
 		hud.esconder_unidade()
-	for id in unidades_view.keys():
-		unidades_view[id].queue_free()
-	unidades_view.clear()
-	barras_vida.clear()
-	for id in cidades_view.keys():
-		cidades_view[id].queue_free()
-	cidades_view.clear()
+	_destruir_pecas()
 	selecionada = -1
-	select_marker.visible = false
-	_marcar_alvo(Vector2i(-999, -999))
 	jogo.iniciar(seed_value, 34, 24)
 	grid.generate(seed_value, 34, 24)
 	var bounds: Array = grid.map_bounds()
@@ -920,6 +975,66 @@ func _reiniciar_partida() -> void:
 	eventos_vistos = jogo.eventos.size() - 1
 	_publicar_avisos()
 	_centralizar_no_inicio()
+
+
+func _destruir_pecas() -> void:
+	# Some com tudo que é desenho. Serve para reiniciar e para carregar: a partida
+	# carregada pode ter outro mapa, outras peças e outro turno.
+	for id in unidades_view.keys():
+		unidades_view[id].queue_free()
+	unidades_view.clear()
+	barras_vida.clear()
+	for id in cidades_view.keys():
+		cidades_view[id].queue_free()
+	cidades_view.clear()
+	select_marker.visible = false
+	_marcar_alvo(Vector2i(-999, -999))
+
+
+# ------------------------------------------------------------------ salvar e carregar
+
+func _salvar_partida() -> void:
+	var envelope: Dictionary = SalvarScript.montar(jogo.retrato_para_arquivo())
+	var res: Dictionary = SalvarScript.gravar(CAMINHO_SALVO, envelope)
+	if bool(res.get("ok", false)):
+		hud.avisar("Partida salva no turno %d. F9 carrega." % jogo.turno)
+		return
+	hud.avisar("Não deu para salvar: " + String(res.get("motivo", "")), Color(0.85, 0.45, 0.42))
+
+
+func _carregar_partida() -> void:
+	var res: Dictionary = SalvarScript.ler(CAMINHO_SALVO)
+	if not bool(res.get("ok", false)):
+		hud.avisar("Não deu para carregar: " + String(res.get("motivo", "")), Color(0.85, 0.45, 0.42))
+		return
+	var estado: Dictionary = res.get("estado", {})
+	if not jogo.carregar_retrato(estado):
+		hud.avisar("O arquivo abriu, mas a partida não voltou.", Color(0.85, 0.45, 0.42))
+		return
+	busy = false
+	partida_encerrada = false
+	_previa_chave = ""
+	_esconder_painel_fim()
+	if hud != null:
+		hud.esconder_cidade()
+		hud.esconder_previsao()
+		hud.esconder_unidade()
+	selecionada = -1
+	_destruir_pecas()
+	# O mapa da cena vem da semente salva, igual ao mapa da simulação.
+	var semente_salva: int = jogo.semente
+	var largura_salva: int = jogo.mapa.largura
+	var altura_salva: int = jogo.mapa.altura
+	seed_value = semente_salva
+	grid.generate(semente_salva, largura_salva, altura_salva)
+	var bounds: Array = grid.map_bounds()
+	rig.bounds_min = bounds[0]
+	rig.bounds_max = bounds[1]
+	_sincronizar_pecas()
+	eventos_vistos = jogo.eventos.size()
+	_centralizar_no_inicio()
+	hud.avisar("Partida carregada: turno %d." % jogo.turno)
+	_verificar_fim()
 
 
 # ------------------------------------------------------------------ testes
@@ -1050,7 +1165,77 @@ func _autotest() -> void:
 			_produzir(int(cidade.id), String(escolha.id))
 			var fila := String(jogo.cidade_detalhe(int(cidade.id)).get("fila", ""))
 			_ok_print(fila == String(escolha.id), "escolher a produção pela cidade entra na fila")
+			# Cancelar é clique no botão do painel, e o clique passa pelo sinal do HUD
+			# em vez de chamar a simulação por fora.
+			hud._pedir_cancelar()
+			var cancelado: Dictionary = jogo.cidade_detalhe(int(cidade.id))
+			_ok_print(String(cancelado.get("fila", "")) == ""
+				and int(cancelado.get("progresso", 0)) == 0,
+				"o botão Cancelar do painel limpa a fila e o progresso")
+			# Cidade sem casa livre para a unidade pronta fica travada: o painel tem de
+			# dizer isso, não prometer "Neste turno" para sempre.
+			var c_ref: Dictionary = jogo.cidade_por_id(int(cidade.id))
+			c_ref.fila = "guerreiro"
+			c_ref.progresso = 999
+			c_ref.travada = true
+			var det_travada: Dictionary = jogo.cidade_detalhe(int(cidade.id))
+			_ok_print(bool(det_travada.get("travada", false))
+				and String(det_travada.get("motivo_travada", "")) != "",
+				"a cidade travada entrega o motivo para o painel")
+			hud.mostrar_cidade(det_travada)
+			_ok_print(hud._lbl_cid_fila_turnos.text == "Travada",
+				"o painel escreve Travada no lugar dos turnos restantes")
+			c_ref.fila = ""
+			c_ref.progresso = 0
+			c_ref.travada = false
+			hud.mostrar_cidade(jogo.cidade_detalhe(int(cidade.id)))
 	hovered = Vector2i(-1, -1)
+	# Fechar o jogo e voltar: grava a partida, muda o estado, carrega e compara a
+	# assinatura da simulação antes e depois. Sem isso o jogador perde tudo ao sair.
+	var caminho_teste := "user://autotest_partida.json"
+	var escreveu: Dictionary = SalvarScript.gravar(caminho_teste,
+		SalvarScript.montar(jogo.retrato_para_arquivo()))
+	_ok_print(bool(escreveu.get("ok", false)), "F5 grava a partida em arquivo")
+	var hash_salvo: int = jogo.assinatura().hash()
+	var turno_salvo: int = jogo.turno
+	var cidades_salvas: int = jogo.cidades.size()
+	_next_turn()
+	_next_turn()
+	_ok_print(jogo.assinatura().hash() != hash_salvo, "virar turno muda a partida em memória")
+	var leu: Dictionary = SalvarScript.ler(caminho_teste)
+	_ok_print(bool(leu.get("ok", false)), "F9 lê o arquivo salvo")
+	var voltou := bool(jogo.carregar_retrato(Dictionary(leu.get("estado", {}))))
+	_ok_print(voltou, "a partida volta para a simulação")
+	_ok_print(jogo.assinatura().hash() == hash_salvo, "a assinatura da simulação é a mesma da salva")
+	_ok_print(jogo.turno == turno_salvo, "o turno volta ao valor salvo")
+	_ok_print(jogo.cidades.size() == cidades_salvas, "as cidades voltam na mesma quantidade")
+	_ok_print(typeof(jogo.unidades[0].tile) == TYPE_VECTOR2I, "a casa da unidade volta como Vector2i")
+	_sincronizar_pecas()
+	_ok_print(unidades_view.size() == jogo.unidades.size(), "a cena redesenha as unidades carregadas")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(caminho_teste))
+	# Edifício comprado tem de mudar alguma coisa: antes Monumento, Biblioteca e Mercado
+	# não mexiam na barra de cima e Muralha e Quartel não defendiam nada.
+	var cid_jogador := -1
+	for c in jogo.cidades:
+		if int(c.dono) == 0:
+			cid_jogador = int(c.id)
+			break
+	_ok_print(cid_jogador >= 0, "há cidade do jogador para as provas de edifício")
+	if cid_jogador >= 0:
+		var rend_antes: Dictionary = jogo.rendimento(0)
+		var c_obj: Dictionary = jogo.cidade_por_id(cid_jogador)
+		var eds: Array = c_obj.get("edificios", [])
+		eds.append("monumento")
+		c_obj.edificios = eds
+		var rend_depois: Dictionary = jogo.rendimento(0)
+		_ok_print(int(rend_depois.cultura) == int(rend_antes.cultura) + 2,
+			"o Monumento soma 2 de cultura no rendimento do turno")
+		var def_antes: int = jogo.defesa_da_cidade(cid_jogador)
+		var eds_muro: Array = c_obj.get("edificios", [])
+		eds_muro.append("muralha")
+		c_obj.edificios = eds_muro
+		_ok_print(jogo.defesa_da_cidade(cid_jogador) == def_antes + 3,
+			"a Muralha soma 3 de defesa na cidade")
 	for i in range(12):
 		_next_turn()
 	print("turno final: ", jogo.turno, " | ouro=", jogo.jogador(0).ouro,
@@ -1064,6 +1249,14 @@ func _autotest() -> void:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(shot_path)
 		print("captura do teste: ", shot_path)
+	# R apaga a partida: o primeiro toque arma e não muda nada, o segundo em até
+	# quatro segundos recomeça. Fica por último porque zera o estado do teste.
+	var turno_antes_do_r: int = jogo.turno
+	_pedir_recomeco()
+	_ok_print(jogo.turno == turno_antes_do_r, "o primeiro R não recomeça a partida")
+	_pedir_recomeco()
+	_ok_print(jogo.turno == 1 and unidades_view.size() == jogo.unidades.size(),
+		"o segundo R recomeça a partida e a cena redesenha as unidades")
 	if autotest_falhas > 0:
 		print("AUTOTEST FALHOU: ", autotest_falhas, " prova(s)")
 		get_tree().quit(1)

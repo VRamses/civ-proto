@@ -22,6 +22,9 @@ const CUSTO_CRESCIMENTO_BASE := 10
 const CUSTO_CRESCIMENTO_PASSO := 6
 const CURA_POR_TURNO := 5
 const TURNO_LIMITE := 300
+# Defesa que o edifício soma à cidade. Sem isto Muralha e Quartel eram comprados
+# por 60 e 120 e não mudavam nada na conta de quem ataca.
+const BONUS_DEFESA := {"muralha": 3, "quartel": 2}
 
 const NOMES := [
 	"Roma", "Ur", "Atenas", "Tebas", "Cartago", "Mênfis",
@@ -162,7 +165,30 @@ func rendimento(dono: int) -> Dictionary:
 		r.ciencia += 1 + int(pop / 3.0)
 		r.cultura += 1
 		r.producao += 2 + int(pop / 2.0)
+		# Edifício que rende ouro, ciência ou cultura muda a barra de cima no turno
+		# seguinte. Sem isto o painel vende Monumento e Biblioteca sem efeito nenhum.
+		for ed_id in c.get("edificios", []):
+			var ed := String(ed_id)
+			r.ouro += _rendimento_do_edificio(ed, "ouro")
+			r.ciencia += _rendimento_do_edificio(ed, "ciencia")
+			r.cultura += _rendimento_do_edificio(ed, "cultura")
 	return r
+
+
+# Muralha e Quartel não rendem por turno, defendem. O número mora no código, igual
+# ao dano de combate, porque o esquema dos dados não tem campo de defesa.
+func defesa_da_cidade(cidade_id: int) -> int:
+	var c := cidade_por_id(cidade_id)
+	if c.is_empty():
+		return 0
+	return _defesa_do_alvo(c)
+
+
+func _defesa_do_alvo(c: Dictionary) -> int:
+	var total: int = COMBATE.defesa_de_cidade(int(c.get("populacao", 1)))
+	for ed_id in c.get("edificios", []):
+		total += int(BONUS_DEFESA.get(String(ed_id), 0))
+	return total
 
 
 func producao_turno(cidade_id: int) -> int:
@@ -251,6 +277,8 @@ func cidade_detalhe(cidade_id: int) -> Dictionary:
 		"pop": int(c.populacao), "tile": c.tile, "producao": producao,
 		"fila": fila, "progresso": progresso, "custo": custo,
 		"turnos_restantes": restantes, "opcoes": opcoes_da_cidade(cidade_id),
+		"travada": bool(c.get("travada", false)),
+		"motivo_travada": "Sem casa livre para a unidade" if bool(c.get("travada", false)) else "",
 	}
 
 
@@ -297,6 +325,8 @@ func executar(comando: Dictionary) -> Dictionary:
 			return _comando_pesquisar(comando)
 		"produzir":
 			return _comando_produzir(comando)
+		"cancelar":
+			return _comando_cancelar(comando)
 		"atacar":
 			return _comando_atacar(comando)
 		"turno":
@@ -465,6 +495,20 @@ func _comando_produzir(comando: Dictionary) -> Dictionary:
 	return {"ok": true, "motivo": "", "eventos": ["producao"]}
 
 
+func _comando_cancelar(comando: Dictionary) -> Dictionary:
+	# Desistir da fila custa o acumulado, e o painel avisa disso antes do clique.
+	var dono := int(comando.get("jogador", DONO_DA_VEZ))
+	var c := cidade_por_id(int(comando.get("cidade", -1)))
+	if c.is_empty() or int(c.dono) != dono:
+		return _falha("cidade invalida")
+	if String(c.get("fila", "")) == "" and int(c.get("progresso", 0)) == 0:
+		return _falha("nada na fila")
+	c.fila = ""
+	c.progresso = 0
+	c.travada = false
+	return {"ok": true, "motivo": "", "eventos": ["producao"]}
+
+
 func _item_do_catalogo(item_id: String) -> Dictionary:
 	# Unidade e edifício viram a mesma forma para a fila e para o painel.
 	if catalogo_unidades.has(item_id):
@@ -540,7 +584,7 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 		return saida
 	var eh_cidade := String(alvo.tipo) == "cidade"
 	var d: Dictionary = alvo.dados
-	var forca_alvo: int = COMBATE.defesa_de_cidade(int(d.populacao)) if eh_cidade else int(d.forca)
+	var forca_alvo: int = _defesa_do_alvo(d) if eh_cidade else int(d.forca)
 	var pedido := {
 		"forca_atacante": int(u.forca), "vida_atacante": int(u.vida),
 		"forca_defensor": forca_alvo, "vida_defensor": int(d.vida),
@@ -673,7 +717,7 @@ func visao_rival(dono: int) -> Dictionary:
 		cs.append({
 			"id": int(c.id), "dono": int(c.dono), "tile": c.tile,
 			"nome": String(c.nome), "populacao": int(c.populacao),
-			"vida": int(c.vida), "defesa": COMBATE.defesa_de_cidade(int(c.populacao)),
+			"vida": int(c.vida), "defesa": _defesa_do_alvo(c),
 			"fila": String(c.get("fila", "")),
 		})
 
@@ -1036,3 +1080,113 @@ func retrato() -> Dictionary:
 		"pesquisa": pesquisa.duplicate(true),
 		"eventos": eventos.duplicate(true),
 	}
+
+
+# ------------------------------------------------------------------ salvar e carregar
+
+# O retrato guarda Vector2i e chaves inteiras, que JSON não carrega. Para arquivo,
+# toda casa vira {"x", "y"} e a volta converte de novo para Vector2i, senão a
+# unidade carregada anda para a casa zero.
+func retrato_para_arquivo() -> Dictionary:
+	var r: Dictionary = retrato()
+	r["largura"] = mapa.largura
+	r["altura"] = mapa.altura
+	r["proximo_id"] = _proximo_id
+	for u in r["unidades"]:
+		u["tile"] = _tile_para_dict(u["tile"])
+	for c in r["cidades"]:
+		c["tile"] = _tile_para_dict(c["tile"])
+	return r
+
+
+func _tile_para_dict(t) -> Dictionary:
+	var casa: Vector2i = t
+	return {"x": casa.x, "y": casa.y}
+
+
+func _dict_para_tile(d) -> Vector2i:
+	if d is Vector2i:
+		return d
+	if d is Dictionary:
+		return Vector2i(int(d.get("x", 0)), int(d.get("y", 0)))
+	if d is Array and d.size() >= 2:
+		return Vector2i(int(d[0]), int(d[1]))
+	return Vector2i.ZERO
+
+
+func _lista_de_strings(lista) -> Array:
+	var saida := []
+	for item in lista:
+		saida.append(String(item))
+	return saida
+
+
+# Devolve verdadeiro só quando a partida voltou inteira. O mapa é regerado da
+# semente porque ele não é estado, é consequência dela.
+func carregar_retrato(novo: Dictionary) -> bool:
+	if novo.is_empty():
+		return false
+	if not _carregar_catalogos():
+		return false
+	semente = int(novo.get("semente", 0))
+	mapa = MAPA.new()
+	mapa.gerar(semente, int(novo.get("largura", 34)), int(novo.get("altura", 24)))
+	turno = int(novo.get("turno", 1))
+
+	jogadores = []
+	for j in novo.get("jogadores", []):
+		var jd: Dictionary = j
+		jogadores.append({
+			"id": int(jd.get("id", 0)), "nome": String(jd.get("nome", "")),
+			"cor": String(jd.get("cor", "")), "ouro": int(jd.get("ouro", 0)),
+			"ciencia": int(jd.get("ciencia", CIENCIA_BASE)),
+			"cultura": int(jd.get("cultura", CULTURA_BASE)),
+		})
+
+	unidades = []
+	for u in novo.get("unidades", []):
+		var ud: Dictionary = u
+		unidades.append({
+			"id": int(ud.get("id", 0)), "dono": int(ud.get("dono", 0)),
+			"tipo": String(ud.get("tipo", "")), "tile": _dict_para_tile(ud.get("tile", {})),
+			"movimentos": int(ud.get("movimentos", 0)),
+			"movimentos_max": int(ud.get("movimentos_max", MOVIMENTOS_PADRAO)),
+			"vida": int(ud.get("vida", COMBATE.VIDA_MAX)),
+			"forca": int(ud.get("forca", 0)), "alcance": int(ud.get("alcance", 1)),
+		})
+
+	cidades = []
+	for c in novo.get("cidades", []):
+		var cd: Dictionary = c
+		cidades.append({
+			"id": int(cd.get("id", 0)), "dono": int(cd.get("dono", 0)),
+			"nome": String(cd.get("nome", "")), "tile": _dict_para_tile(cd.get("tile", {})),
+			"populacao": int(cd.get("populacao", 1)), "comida": int(cd.get("comida", 0)),
+			"vida": int(cd.get("vida", COMBATE.vida_de_cidade(1))),
+			"fila": String(cd.get("fila", "")), "progresso": int(cd.get("progresso", 0)),
+			"edificios": _lista_de_strings(cd.get("edificios", [])),
+			"travada": bool(cd.get("travada", false)),
+		})
+
+	# Chave de dicionário vira texto no JSON, e a simulação procura por inteiro.
+	pesquisa = {}
+	var salva: Dictionary = novo.get("pesquisa", {})
+	for chave in salva.keys():
+		var p: Dictionary = salva[chave]
+		pesquisa[int(String(chave))] = {
+			"atual": String(p.get("atual", "")),
+			"acumulado": int(p.get("acumulado", 0)),
+			"concluidas": _lista_de_strings(p.get("concluidas", [])),
+		}
+
+	eventos = []
+	for e in novo.get("eventos", []):
+		eventos.append(Dictionary(e).duplicate(true))
+
+	var maior := 0
+	for u in unidades:
+		maior = maxi(maior, int(u.id))
+	for c in cidades:
+		maior = maxi(maior, int(c.id))
+	_proximo_id = maxi(int(novo.get("proximo_id", 1)), maior + 1)
+	return not jogadores.is_empty() and not unidades.is_empty()

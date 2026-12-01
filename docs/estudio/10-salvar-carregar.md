@@ -1,0 +1,138 @@
+# Salvar e carregar
+
+Documento de integração da tarefa E5.2 do backlog. A camada de arquivo mora em `scripts/sim/salvar.gd` e
+não conhece `jogo.gd`, nem cena, nem botão: recebe dicionário, devolve dicionário. Quem chama é a cena,
+que é do lead.
+
+Regra de ouro: **o módulo não guarda estado.** As cinco funções são estáticas, não abrem nada sozinhas e
+nunca deixam exceção subir. Falha vira `{"ok": false, "motivo": "..."}`, com motivo curto em português.
+
+## 1. O envelope
+
+O arquivo gravado é um objeto JSON com três chaves, indentado com tabulação e sem BOM:
+
+```
+{
+	"versao": 1,
+	"gravado_em": "2026-12-01T20:49:53Z",
+	"estado": {
+		"semente": 20261201,
+		"turno": 12,
+		"unidades": [ ... ],
+		"cidades": [ ... ]
+	}
+}
+```
+
+| Chave | Tipo | O que é |
+|---|---|---|
+| `versao` | int | versão do formato, hoje 1, igual ao que `versao()` devolve |
+| `gravado_em` | String | hora UTC em ISO 8601, com o `Z` no fim, escrita por `montar` |
+| `estado` | Dictionary | cópia profunda do estado da partida no momento de `montar` |
+
+`montar` não altera o dicionário recebido e guarda uma cópia, então mexer no envelope depois não muda o
+estado original. Chave extra no envelope é ignorada na leitura, o que permite acrescentar campo novo sem
+subir a versão. Campo que muda de significado sobe a versão.
+
+Versão diferente da atual é recusada, não convertida. O motivo diz o número encontrado e o esperado, por
+exemplo `versao 2, esperada 1`. Migração de formato fica para quando existir a versão 2.
+
+## 2. O estado
+
+O estado é o retrato da partida. Hoje o candidato natural é `retrato()` de `jogo.gd`, que devolve
+`semente`, `turno`, `jogadores`, `unidades`, `cidades`, `pesquisa` e `eventos` (não existe `to_dict` no
+projeto). `conferir` exige só o mínimo para abrir partida:
+
+| Chave | Exigência |
+|---|---|
+| `turno` | inteiro (aceita float de valor inteiro vindo do JSON) |
+| `unidades` | Array; cada item com `id` numérico e `tile` com dois números |
+| `cidades` | Array (o conteúdo de cada cidade ainda não é conferido) |
+
+`tile` aceita `{"x": 8, "y": 5}`, `Vector2i` e `[8, 5]`. Como o JSON não carrega `Vector2i`, o estado que
+vai para o disco precisa de `tile` como `{"x", "y"}`: `gravar` devolve `ok=false` quando o envelope tem
+tipo que não vira JSON, em vez de gravar arquivo torto. Antes de gravar, quem chama converte o retrato.
+
+Detalhe do JSON: número inteiro volta como float na leitura, `12` vira `12.0`. Por isso `conferir` aceita
+float com parte fracionária zero. Sem essa tolerância, todo estado lido do disco seria recusado.
+
+## 3. A API
+
+Todas as funções são estáticas, em `scripts/sim/salvar.gd`, com `class_name Salvar`.
+
+| Função | Devolve | Comportamento |
+|---|---|---|
+| `versao() -> int` | 1 | versão do formato |
+| `montar(estado: Dictionary) -> Dictionary` | envelope | embrulha o estado com versão e data, sem mutar a entrada |
+| `gravar(caminho, envelope) -> Dictionary` | `{ok, motivo}` | grava JSON indentado, UTF-8 sem BOM, cria a pasta que falta |
+| `ler(caminho) -> Dictionary` | `{ok, motivo, estado}` | devolve o estado do envelope, ou o motivo da recusa |
+| `conferir(estado) -> Dictionary` | `{ok, motivo}` | confere o mínimo para abrir partida |
+
+`gravar` recusa caminho vazio, pasta bloqueada por arquivo, envelope que não vira JSON, arquivo que não
+abre e erro de escrita. `ler` recusa arquivo ausente, arquivo vazio, texto que não é JSON, JSON que não é
+objeto, envelope sem `versao`, envelope sem `estado`, versão diferente e `estado` que não é objeto. Nos
+casos de `ler`, `estado` volta como dicionário vazio para o chamador não precisar testar tipo.
+
+## 4. O que a suíte prova
+
+`tools/teste_salvar.gd` usa `SceneTree`, como as outras suítes, conta provas e sai com código 1 quando
+alguma falha. Roda sem tela:
+
+```
+Godot_v4.7.2-stable_win64_console.exe --headless --path . --script tools/teste_salvar.gd
+```
+
+Saída final esperada:
+
+```
+provas: 68 | falhas: 0
+TESTE DO SALVAR OK
+```
+
+As 68 provas cobrem:
+
+1. **Contrato do módulo (4).** `class_name` Salvar registrado, `versao()` devolve 1 e é int, todas as
+   funções são estáticas.
+2. **Envelope (8).** Três chaves exatas, versão 1, estado presente e igual ao recebido, `gravado_em` em
+   ISO 8601 UTC, `montar` não altera o dicionário recebido (hash igual antes e depois) e guarda cópia
+   profunda.
+3. **Ida e volta (16).** Estado de exemplo com 3 unidades e 1 cidade: `gravar` devolve `ok=true`, o
+   arquivo existe, não tem BOM, é JSON válido indentado com tabulação e guarda o envelope; `ler` devolve
+   `ok=true`, exatamente as três chaves e o estado igual ao original, com contagem de unidades e cidade e
+   acentuação preservada.
+4. **Pasta (3).** `gravar` cria a pasta que falta, o caminho intermediário existe e o arquivo da pasta
+   nova é lido de volta.
+5. **Arquivo ausente (3).** `ok=false`, motivo preenchido e `estado` vazio.
+6. **Lixo (5).** Texto que não é JSON, JSON que não é objeto e arquivo vazio devolvem `ok=false`, com
+   motivo que aponta o problema.
+7. **Versão diferente (5).** Envelope com `versao` 2 é gravado e recusado na leitura, e o motivo cita o
+   número 2 e a versão esperada, sem devolver estado.
+8. **Envelope sem estado (3).** Recusado com motivo que aponta a chave que falta.
+9. **Conferir (17).** Aceita estado bom e com motivo vazio; recusa sem `turno`, com `turno` que não é
+   número, sem `unidades`, com `unidades` que não é lista, sem `cidades`, unidade sem `id`, unidade sem
+   `tile`, `tile` com um número só; e aceita o estado lido do disco, com float no lugar de int.
+10. **Caminho impossível (3).** Arquivo onde deveria existir pasta devolve `ok=false` com motivo e não
+    cria nada.
+11. **Limpeza (1).** A pasta temporária `res://build/teste_salvar/` foi apagada no fim.
+
+A suíte escreve só dentro de `res://build/teste_salvar/`, que fica em `build/`, pasta ignorada pelo git.
+Ela apaga a própria pasta no começo e no fim, e nunca toca no executável exportado que mora em `build/`.
+
+## 5. O que ainda falta
+
+A integração com a cena é do lead e não está neste módulo:
+
+- **Botão e tela.** A tela T13 de salvar e carregar, com escolha de arquivo, confirmação de substituição
+  e aviso de sucesso ou falha, usando o `motivo` que o módulo devolve.
+- **Restaurar a partida.** `jogo.gd` não tem `from_dict` nem `restaurar`. Falta reconstruir `Jogo` a
+  partir do estado, recarregar os catálogos antes e converter `tile` de `{x, y}` de volta para `Vector2i`.
+- **Metadados de slot.** O envelope só tem data e estado inteiro. Menu de carregar precisa de nome do
+  slot, turno e talvez líder, que hoje só saem lendo o estado todo.
+- **Autosave e continuar.** Gravar ao encerrar turno, carregar ao abrir o jogo e decidir o que acontece
+  quando o arquivo está corrompido.
+- **Caminho de gravação do build.** Nos testes o caminho é `res://build/`, que funciona no projeto. Build
+  exportado tem `res://` somente leitura: o jogo tem que gravar em `user://` e o lead decide o nome.
+- **Prova com estado real.** A suíte monta o estado de exemplo à mão. Falta prova de ida e volta com o
+  `retrato()` de uma partida de 40 turnos de verdade.
+- **Migração e robustez.** Não existe conversão de versão antiga, checksum, teste de arquivo truncado no
+  meio, disco cheio nem permissão negada. É o próximo passo quando a versão 2 existir.
