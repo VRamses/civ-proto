@@ -10,7 +10,9 @@ Desde 29/11/2026 a regra saiu da cena e virou simulação pura em `scripts/sim/`
 
 Na rodada de 30/11/2026 a cidade passou a gastar a produção que rende: a fila acumula por turno e conclui unidade ou edifício quando o custo fecha, pelo comando `produzir`, e o painel T04 abre na tecla `C`.
 
-Não existe ainda: trabalho de tile mudando o rendimento, fronteira de território desenhada, névoa de guerra, rival com inteligência artificial, combate, tela de árvore de tecnologia e salvamento.
+Na rodada de 01/12/2026 entraram o combate e o rival que joga sozinho. `scripts/sim/combate.gd` guarda a matemática pura (dano de ataque, retaliação, defesa, vida e dano de cidade); `scripts/sim/ia_rival.gd` decide um turno inteiro a partir só da visão que a partida monta, sem sorteio e sem relógio, produzindo, fundando cidade, marchando, atacando e pesquisando. A cena mostra barra de vida em 3D sobre cada unidade, a prévia do ataque com dano no alvo e no atacante ao passar o mouse sobre o inimigo, e o painel de fim de partida com a fase e o motivo. `tools/teste_ia.gd` prova a decisão do rival e `tools/teste_partida.gd` prova uma partida inteira de 60 turnos.
+
+Não existe ainda: trabalho de tile mudando o rendimento, fronteira de território desenhada, névoa de guerra, tela de árvore de tecnologia e salvamento.
 
 ## Sprint 0, fundação (2 dias)
 
@@ -54,13 +56,21 @@ Ficaram fora desta rodada, e seguem pendentes: o trabalho de tile mudando o rend
 
 ## Sprint 3, unidades e combate (3 dias)
 
-| ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando |
-|---|---|---|---|---|---|---|
-| E3.1 | Unidade: força, vida, movimento, promoção | S | Simulação | E1.1 | 2 | Combate resolve em uma rodada |
-| E3.2 | Prévia de dano e de baixa | U | UX/UI | E3.1 | 1 | Número antes do clique bate com o resultado |
-| E3.3 | Rival com comportamento básico de expansão e guerra | S | Sistemas | E2.1, E3.1 | 2 | Rival funda cidade e ataca em 60 turnos |
-| E3.4 | Bárbaros por acampamento | S | Simulação | E3.1 | 1 | Acampamento gera unidade em 8 turnos |
-| E3.5 | Seleção múltipla e ordem em grupo | U | Apresentação | E3.1 | 1,5 | Duas unidades recebem a mesma ordem |
+Estado em 01/12/2026: **E3.1, E3.2 e E3.3 prontas**, E3.4 e E3.5 abertas.
+
+| ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando | Estado |
+|---|---|---|---|---|---|---|---|
+| E3.1 | Unidade: força, vida, movimento, promoção | S | Simulação | E1.1 | 2 | Combate resolve em uma rodada | feito, sem promoção |
+| E3.2 | Prévia de dano e de baixa | U | UX/UI | E3.1 | 1 | Número antes do clique bate com o resultado | feito |
+| E3.3 | Rival com comportamento básico de expansão e guerra | S | Sistemas | E2.1, E3.1 | 2 | Rival funda cidade e ataca em 60 turnos | feito e provado |
+| E3.4 | Bárbaros por acampamento | S | Simulação | E3.1 | 1 | Acampamento gera unidade em 8 turnos | aberto |
+| E3.5 | Seleção múltipla e ordem em grupo | U | Apresentação | E3.1 | 1,5 | Duas unidades recebem a mesma ordem | aberto |
+
+O que E3.1 a E3.3 entregaram, para não ser refeito: `scripts/sim/combate.gd` com as fórmulas
+puras de dano, retaliação e defesa de cidade; vida, força e alcance nas unidades e vida nas cidades;
+`previsao_ataque` que devolve o número antes do clique; captura de cidade com troca de dono; fim de
+partida com vitória e derrota por eliminação; `scripts/sim/ia_rival.gd` como função pura que expande,
+produz e guerra; e o contrato `08-contrato-combate-ia.md`, que é a fonte da verdade dos três.
 
 ## Sprint 4, agendas e diplomacia (3 dias)
 

@@ -8,6 +8,8 @@ Nada foi copiado do Unciv, do OpenCiv3 ou de qualquer outro projeto.
 
 ![Barra de recursos, pesquisa e avisos sobre o mapa](capturas/hud.png)
 
+![Prévia de ataque sobre um inimigo ferido](capturas/combate.png)
+
 Requer Godot 4.7 ou mais novo.
 
 ## Como abrir
@@ -31,6 +33,7 @@ Para exportar é preciso ter os templates de exportação do 4.7.2 em `%APPDATA%
 | Aproximar e afastar | roda do mouse (aproxima no ponto do cursor) |
 | Selecionar unidade | clique esquerdo |
 | Mover unidade | clique direito no destino |
+| Atacar | clique esquerdo ou direito sobre o inimigo com a prévia válida |
 | Fundar cidade | B, com uma unidade do jogador selecionada |
 | Abrir o painel da cidade | C |
 | Próximo turno | N ou o botão no canto |
@@ -49,7 +52,12 @@ Para exportar é preciso ter os templates de exportação do 4.7.2 em `%APPDATA%
 - Fila de produção na cidade: um item por vez acumula a produção do turno e sai como unidade ou edifício quando o custo fecha.
 - Pesquisa com as 30 tecnologias do contrato: pré-requisito, custo por era, conclusão automática e escolha da próxima.
 - HUD com turno, ouro, ciência por turno, cultura, cidades, cartão de pesquisa com progresso, avisos de evento, cartão da unidade com o botão de fundar e painel da cidade com a fila de produção na tecla `C`.
-- Captura de tela automática para conferência visual e teste da simulação sem abrir janela.
+- Combate: `scripts/sim/combate.gd` com a matemática pura do dano de ataque, da retaliação, da defesa, da vida e do tiro de cidade, tudo sem estado e sem arquivo.
+- Barra de vida em 3D sobre cada unidade, desenhada com `SurfaceTool` e virada para a câmera, com a cor mudando por faixa de vida e o mesmo tamanho na tela em qualquer zoom.
+- Prévia de ataque ao passar o mouse sobre um inimigo: dano no alvo, dano no atacante e se mata, com disco vermelho marcando o alvo; o clique confirma o ataque e a animação de golpe responde.
+- Rival que joga sozinho, em `scripts/sim/ia_rival.gd`: a cada turno produz, funda cidade até o limite, marcha para o alvo, ataca quando a conta fecha e escolhe pesquisa, decidindo só pela visão que a partida monta, sem sorteio e sem relógio.
+- Fim de partida: vitória por eliminação do rival, derrota por perda das cidades e limite de 300 turnos, com painel de fase, motivo e botão de nova partida.
+- Captura de tela automática para conferência visual (`--shot=arquivo.png`, com `--cidade` e `--combate` para abrir os painéis) e teste da simulação sem abrir janela.
 
 ## Estrutura
 
@@ -62,11 +70,16 @@ Para exportar é preciso ter os templates de exportação do 4.7.2 em `%APPDATA%
 | `shaders/terreno.gdshader` | rampa de luz em três bandas sobre a cor do vértice |
 | `scripts/sim/mapa.gd` | mapa da simulação: terreno, altura, custo de movimento e vizinhos |
 | `scripts/sim/jogo.gd` | estado da partida: jogadores, unidades, cidades, fila de produção, pesquisa, turnos |
+| `scripts/sim/combate.gd` | matemática do combate: dano, retaliação, defesa, vida e tiro de cidade |
+| `scripts/sim/ia_rival.gd` | decisão do rival para um turno, a partir da visão do estado |
 | `scripts/camera_rig.gd` | câmera de inclinação fixa com pan e zoom |
 | `data/schema/v1.json` | contrato dos dados de jogo, versão 1 |
 | `data/sim/` | conteúdo: tecnologias, edifícios e unidades |
 | `tools/validar.gd` | validador de dados, roda sem abrir janela |
 | `tools/teste_sim.gd` | teste da simulação, roda sem abrir janela |
+| `tools/teste_combate.gd` | teste da matemática do combate, roda sem abrir janela |
+| `tools/teste_ia.gd` | teste da decisão do rival, roda sem abrir janela |
+| `tools/teste_partida.gd` | teste de uma partida inteira de 60 turnos, roda sem abrir janela |
 | `validar.cmd` | atalho do validador na raiz |
 | `capturas/` | imagens de conferência |
 
@@ -74,13 +87,16 @@ Para exportar é preciso ter os templates de exportação do 4.7.2 em `%APPDATA%
 
 ```
 godot --headless --path . --quit-after 30
+godot --headless --path . --script tools/teste_combate.gd
 godot --headless --path . --script tools/teste_sim.gd
+godot --headless --path . --script tools/teste_ia.gd
+godot --headless --path . --script tools/teste_partida.gd
 godot --path . --autotest
 godot --path . --bench --resolution 1600x900
 validar.cmd
 ```
 
-O primeiro comando pega erro de script. O segundo roda as provas da simulação, incluindo a fila de produção (acumular, concluir unidade e concluir edifício), e termina com `TESTE DA SIMULAÇÃO OK`. O terceiro move uma unidade, funda cidade, vira doze turnos e imprime o estado, terminando com `AUTOTEST OK`. O quarto mede quadro por segundo da cena parada, um número por segundo. O quinto confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
+O primeiro comando pega erro de script. Os quatro seguintes rodam as baterias sem abrir janela: combate (63 provas), simulação (106), decisão do rival (84) e partida inteira (90), somando 343 provas. A partida inteira inclui o rival fundando cidade e produzindo em 60 turnos, e duas partidas com a mesma semente terminando com a mesma assinatura. O `--autotest` move uma unidade, funda cidade, vira doze turnos, mata um inimigo pela cena e imprime o estado, terminando com `AUTOTEST OK`. O `--bench` mede quadro por segundo da cena parada, um número por segundo. O `validar.cmd` confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
 
 ## Documentos do estúdio
 

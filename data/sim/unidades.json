@@ -1,10 +1,10 @@
 [
-  {"id":"guerreiro","nome":"Guerreiro","era":"antiga","classe":"militar","custo":15,"forca":8,"movimento":2},
-  {"id":"colono","nome":"Colono","era":"antiga","classe":"civil","custo":40,"forca":0,"movimento":2},
-  {"id":"trabalhador","nome":"Trabalhador","era":"antiga","classe":"civil","custo":25,"forca":0,"movimento":3},
-  {"id":"arqueiro","nome":"Arqueiro","era":"classica","classe":"militar","custo":40,"forca":10,"movimento":2},
-  {"id":"lanceiro","nome":"Lanceiro","era":"classica","classe":"militar","custo":55,"forca":12,"movimento":2},
-  {"id":"trirreme","nome":"Trirreme","era":"classica","classe":"naval","custo":70,"forca":0,"movimento":4},
-  {"id":"catapulta","nome":"Catapulta","era":"medieval","classe":"militar","custo":90,"forca":15,"movimento":2},
-  {"id":"cavaleiro","nome":"Cavaleiro","era":"medieval","classe":"militar","custo":120,"forca":20,"movimento":4}
+  {"id":"guerreiro","nome":"Guerreiro","era":"antiga","classe":"militar","custo":15,"forca":8,"alcance":1,"movimento":2},
+  {"id":"colono","nome":"Colono","era":"antiga","classe":"civil","custo":40,"forca":0,"alcance":1,"movimento":2},
+  {"id":"trabalhador","nome":"Trabalhador","era":"antiga","classe":"civil","custo":25,"forca":0,"alcance":1,"movimento":3},
+  {"id":"arqueiro","nome":"Arqueiro","era":"classica","classe":"militar","custo":40,"forca":10,"alcance":2,"movimento":2},
+  {"id":"lanceiro","nome":"Lanceiro","era":"classica","classe":"militar","custo":55,"forca":12,"alcance":1,"movimento":2},
+  {"id":"trirreme","nome":"Trirreme","era":"classica","classe":"naval","custo":70,"forca":0,"alcance":1,"movimento":4},
+  {"id":"catapulta","nome":"Catapulta","era":"medieval","classe":"militar","custo":90,"forca":15,"alcance":2,"movimento":2},
+  {"id":"cavaleiro","nome":"Cavaleiro","era":"medieval","classe":"militar","custo":120,"forca":20,"alcance":1,"movimento":4}
 ]

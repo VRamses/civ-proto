@@ -1,11 +1,12 @@
 extends CanvasLayer
-# Interface do jogo: barra de recursos, cartão de pesquisa, avisos, cartão da unidade
-# e painel da cidade.
+# Interface do jogo: barra de recursos, cartão de pesquisa, avisos, cartão da unidade,
+# prévia de ataque, painel da cidade e painel de fim de partida.
 # Só desenha o que a simulação informa; nenhuma regra mora aqui.
 
 signal pedido_turno
 signal pedido_fundar
 signal pedido_produzir(cidade_id: int, item: String)
+signal pedido_nova_partida
 
 const FUNDO := Color(0.106, 0.122, 0.141, 0.94)
 const CARTAO := Color(0.141, 0.165, 0.192, 0.96)
@@ -21,6 +22,9 @@ const VERMELHO := Color(0.753, 0.224, 0.169)
 const LARGURA := 1600.0
 const ALTURA := 900.0
 
+# Teto da barra de vida: a vida máxima que o contrato de combate fixa em 100.
+const VIDA_CHEIA := 100
+
 # Painel da cidade: sobreposição lateral direita, abaixo da barra superior e acima
 # do botão de turno, para não cobrir nenhum dos dois.
 const LARGURA_CIDADE := 380.0
@@ -30,6 +34,12 @@ const CIDADE_ALTURA := 700.0
 const CIDADE_MARGEM := 16.0
 const CIDADE_INTERNA := LARGURA_CIDADE - 2.0 * CIDADE_MARGEM
 const CIDADE_LINHA := 56.0
+
+# Painel de fim de partida: sobreposição única, cartão centrado no mapa.
+const FIM_LARGURA := 520.0
+const FIM_ALTURA := 272.0
+const FIM_X := (LARGURA - FIM_LARGURA) * 0.5
+const FIM_Y := (ALTURA - FIM_ALTURA) * 0.5
 
 var _lbl_turno: Label
 var _lbl_ouro: Label
@@ -42,10 +52,25 @@ var _lbl_pesq_valor: Label
 var _barra_pesquisa: Panel
 var _cartao_unidade: Panel
 var _lbl_unid_nome: Label
+var _lbl_unid_vida: Label
+var _trilho_unidade: Panel
+var _barra_unidade: Panel
 var _lbl_unid_detalhe: Label
 var _btn_fundar: Button
 var _pilha_avisos: VBoxContainer
 var _lbl_dica: Label
+var _lbl_rival: Label
+
+var _cartao_previa: Panel
+var _lbl_prev_alvo: Label
+var _lbl_prev_volta: Label
+var _lbl_prev_mata: Label
+var _lbl_prev_motivo: Label
+
+var _painel_fim: Panel
+var _lbl_fim_titulo: Label
+var _lbl_fim_motivo: Label
+var _btn_nova_partida: Button
 
 var _painel_cidade: Panel
 var _lbl_cid_nome: Label
@@ -60,6 +85,7 @@ var _lbl_cid_dica_fila: Label
 var _lbl_cid_vazio: Label
 var _lista_cidade: VBoxContainer
 var _cidade_id := -1
+var _unidade_em_exibicao := -1
 
 
 func montar() -> void:
@@ -72,8 +98,10 @@ func montar() -> void:
 	_cartao_pesquisa(raiz)
 	_area_avisos(raiz)
 	_cartao_da_unidade(raiz)
+	_cartao_da_previa(raiz)
 	_botao_turno(raiz)
 	_painel_da_cidade(raiz)
+	_painel_do_fim(raiz)
 
 
 # ------------------------------------------------------------------ montagem
@@ -102,8 +130,17 @@ func _barra_superior(raiz: Control) -> void:
 	_lbl_cidades.position = Vector2(670.0, 18.0)
 	barra.add_child(_lbl_cidades)
 
-	_lbl_dica = _rotulo("Clique numa unidade   ·   botão direito move   ·   B funda cidade   ·   C cidade   ·   N encerra o turno", 13, SECUNDARIO)
-	_lbl_dica.position = Vector2(880.0, 20.0)
+	# Resumo do rival no canto direito da barra: quantas cidades e quantas unidades ele
+	# ainda tem em campo, sem repetir o que já está nos cartões do canto inferior.
+	_lbl_rival = _rotulo("Rival", 13, SECUNDARIO)
+	_lbl_rival.position = Vector2(1290.0, 20.0)
+	_lbl_rival.size = Vector2(294.0, 20.0)
+	_lbl_rival.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lbl_rival.clip_text = true
+	barra.add_child(_lbl_rival)
+
+	_lbl_dica = _rotulo("Botão direito move   ·   B funda cidade   ·   C cidade   ·   N encerra o turno", 13, SECUNDARIO)
+	_lbl_dica.position = Vector2(780.0, 20.0)
 	barra.add_child(_lbl_dica)
 
 
@@ -148,23 +185,75 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	raiz.add_child(_cartao_unidade)
 
 	_lbl_unid_nome = _rotulo("Colono", 17, TEXTO)
-	_lbl_unid_nome.position = Vector2(16.0, 12.0)
+	_lbl_unid_nome.position = Vector2(16.0, 10.0)
+	_lbl_unid_nome.size = Vector2(200.0, 24.0)
+	_lbl_unid_nome.clip_text = true
 	_cartao_unidade.add_child(_lbl_unid_nome)
 
+	_lbl_unid_vida = _rotulo("", 13, SECUNDARIO)
+	_lbl_unid_vida.position = Vector2(216.0, 13.0)
+	_lbl_unid_vida.size = Vector2(148.0, 20.0)
+	_lbl_unid_vida.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_cartao_unidade.add_child(_lbl_unid_vida)
+
+	# Barra de vida: trilho fixo e preenchimento proporcional a VIDA_CHEIA.
+	_trilho_unidade = _painel(CONTROLE, 16.0, 40.0, 348.0, 4.0, 2, Color(1.0, 1.0, 1.0, 0.0))
+	_cartao_unidade.add_child(_trilho_unidade)
+
+	_barra_unidade = _painel(VERDE, 16.0, 40.0, 0.0, 4.0, 2, Color(1.0, 1.0, 1.0, 0.0))
+	_cartao_unidade.add_child(_barra_unidade)
+
 	_lbl_unid_detalhe = _rotulo("", 13, SECUNDARIO)
-	_lbl_unid_detalhe.position = Vector2(16.0, 36.0)
+	_lbl_unid_detalhe.position = Vector2(16.0, 52.0)
+	_lbl_unid_detalhe.size = Vector2(348.0, 20.0)
+	_lbl_unid_detalhe.clip_text = true
 	_cartao_unidade.add_child(_lbl_unid_detalhe)
 
 	_btn_fundar = _botao("Fundar cidade  B", true)
-	_btn_fundar.position = Vector2(16.0, 70.0)
+	_btn_fundar.position = Vector2(16.0, 78.0)
 	_btn_fundar.size = Vector2(168.0, 34.0)
 	_btn_fundar.pressed.connect(func(): pedido_fundar.emit())
 	_cartao_unidade.add_child(_btn_fundar)
 
 	var solta: Label = _rotulo("Escolha o destino com o botão direito", 12, FRACO)
-	solta.position = Vector2(196.0, 78.0)
+	solta.position = Vector2(196.0, 86.0)
 	solta.size = Vector2(172.0, 20.0)
 	_cartao_unidade.add_child(solta)
+
+
+func _cartao_da_previa(raiz: Control) -> void:
+	# Fica ao lado do cartão da unidade, na mesma linha de base: prévia e unidade se leem
+	# juntas, sem empilhar dois cartões no mesmo canto nem cobrir o mapa.
+	_cartao_previa = _painel(CARTAO, 412.0, 764.0, 380.0, 120.0, 10, BORDA)
+	_cartao_previa.visible = false
+	raiz.add_child(_cartao_previa)
+
+	var rotulo := _rotulo("PRÉVIA DO ATAQUE", 11, FRACO)
+	rotulo.position = Vector2(16.0, 10.0)
+	_cartao_previa.add_child(rotulo)
+
+	_lbl_prev_mata = _rotulo("MATA", 11, VERMELHO)
+	_lbl_prev_mata.position = Vector2(304.0, 10.0)
+	_lbl_prev_mata.size = Vector2(60.0, 18.0)
+	_lbl_prev_mata.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_cartao_previa.add_child(_lbl_prev_mata)
+
+	_lbl_prev_alvo = _rotulo("", 15, TEXTO)
+	_lbl_prev_alvo.position = Vector2(16.0, 32.0)
+	_lbl_prev_alvo.size = Vector2(348.0, 22.0)
+	_cartao_previa.add_child(_lbl_prev_alvo)
+
+	_lbl_prev_volta = _rotulo("", 13, SECUNDARIO)
+	_lbl_prev_volta.position = Vector2(16.0, 58.0)
+	_lbl_prev_volta.size = Vector2(348.0, 20.0)
+	_cartao_previa.add_child(_lbl_prev_volta)
+
+	# Com a previsão recusada, o motivo ocupa o lugar dos números, em texto apagado.
+	_lbl_prev_motivo = _rotulo("", 13, FRACO)
+	_lbl_prev_motivo.position = Vector2(16.0, 32.0)
+	_lbl_prev_motivo.size = Vector2(348.0, 76.0)
+	_lbl_prev_motivo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cartao_previa.add_child(_lbl_prev_motivo)
 
 
 func _botao_turno(raiz: Control) -> void:
@@ -176,6 +265,42 @@ func _botao_turno(raiz: Control) -> void:
 	b.offset_bottom = -20.0
 	b.pressed.connect(func(): pedido_turno.emit())
 	raiz.add_child(b)
+
+
+func _painel_do_fim(raiz: Control) -> void:
+	# Sobreposição única do jogo: escurece a tela e consome o clique para o mapa e os
+	# botões de trás não reagirem debaixo dela. A cortina é o FUNDO da barra com menos
+	# opacidade, para não entrar cor nova na paleta.
+	var cortina: Color = FUNDO
+	cortina.a = 0.72
+	_painel_fim = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, Color(1.0, 1.0, 1.0, 0.0))
+	_painel_fim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_painel_fim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_painel_fim.visible = false
+	raiz.add_child(_painel_fim)
+
+	var cartao := _painel(CARTAO, FIM_X, FIM_Y, FIM_LARGURA, FIM_ALTURA, 10, BORDA)
+	cartao.mouse_filter = Control.MOUSE_FILTER_STOP
+	_painel_fim.add_child(cartao)
+
+	_lbl_fim_titulo = _rotulo("", 22, TEXTO)
+	_lbl_fim_titulo.position = Vector2(24.0, 24.0)
+	_lbl_fim_titulo.size = Vector2(FIM_LARGURA - 48.0, 30.0)
+	_lbl_fim_titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cartao.add_child(_lbl_fim_titulo)
+
+	_lbl_fim_motivo = _rotulo("", 15, SECUNDARIO)
+	_lbl_fim_motivo.position = Vector2(32.0, 78.0)
+	_lbl_fim_motivo.size = Vector2(FIM_LARGURA - 64.0, 84.0)
+	_lbl_fim_motivo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_fim_motivo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cartao.add_child(_lbl_fim_motivo)
+
+	_btn_nova_partida = _botao("Nova partida", true)
+	_btn_nova_partida.position = Vector2((FIM_LARGURA - 200.0) * 0.5, 196.0)
+	_btn_nova_partida.size = Vector2(200.0, 44.0)
+	_btn_nova_partida.pressed.connect(_pedir_nova_partida)
+	cartao.add_child(_btn_nova_partida)
 
 
 func _painel_da_cidade(raiz: Control) -> void:
@@ -288,7 +413,8 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 	_lbl_ouro.text = "Ouro  %d   (+%d)" % [int(j.get("ouro", 0)), int(r.ouro)]
 	_lbl_ciencia.text = "Ciência  %d/turno" % int(r.ciencia)
 	_lbl_cultura.text = "Cultura  %d   (+%d)" % [int(j.get("cultura", 0)), int(r.cultura)]
-	_lbl_cidades.text = "Cidades  %d" % jogo.cidades.size()
+	_lbl_cidades.text = "Cidades  %d" % _contar_do_dono(jogo.cidades, 0)
+	_lbl_rival.text = _texto_do_rival(jogo)
 
 	var p: Dictionary = jogo.estado_pesquisa(0)
 	var atual := String(p.get("atual", ""))
@@ -306,15 +432,51 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 		var pct := 0.0 if custo <= 0 else clampf(float(acumulado) / float(custo), 0.0, 1.0)
 		_barra_pesquisa.size.x = roundf(328.0 * pct)
 
-	_cartao_unidade.visible = not selecionada.is_empty()
-	if not selecionada.is_empty():
-		var rotulo := String(selecionada.tipo).capitalize()
-		_lbl_unid_nome.text = "%s %d" % [rotulo, int(selecionada.id)]
-		_lbl_unid_detalhe.text = "%d de %d movimentos   ·   casa %d, %d" % [
-			int(selecionada.movimentos), int(selecionada.movimentos_max),
-			selecionada.tile.x, selecionada.tile.y,
-		]
+	if selecionada.is_empty():
+		esconder_unidade()
+	else:
+		# O cartão da unidade sai da mesma rota que a cena usa: mostrar_unidade.
+		mostrar_unidade({
+			"id": int(selecionada.id),
+			"nome": "%s %d" % [String(selecionada.tipo).capitalize(), int(selecionada.id)],
+			"vida": int(selecionada.get("vida", 0)),
+			"forca": int(selecionada.get("forca", 0)),
+			"movimentos": int(selecionada.movimentos),
+			"movimentos_max": int(selecionada.movimentos_max),
+			"casa": selecionada.tile,
+		})
 		_btn_fundar.disabled = String(selecionada.tipo) != "colono"
+
+
+func _texto_do_rival(jogo) -> String:
+	# Leitura do rival: quem ele é e quanto ainda tem em campo. O HUD só conta o que
+	# a simulação já informa, sem julgar se ele está perto da derrota.
+	var j: Dictionary = jogo.jogador(1)
+	var nome := "Rival"
+	if not j.is_empty():
+		nome = String(j.get("nome", "Rival"))
+	var cidades := _contar_do_dono(jogo.cidades, 1)
+	var unidades := _contar_do_dono(jogo.unidades, 1)
+	return "%s   ·   %d %s   ·   %d %s" % [
+		nome,
+		cidades, _plural(cidades, "cidade", "cidades"),
+		unidades, _plural(unidades, "unidade", "unidades"),
+	]
+
+
+func _contar_do_dono(lista: Array, dono: int) -> int:
+	var total := 0
+	for bruta in lista:
+		if not (bruta is Dictionary):
+			continue
+		var item: Dictionary = bruta
+		if int(item.get("dono", -1)) == dono:
+			total += 1
+	return total
+
+
+func _plural(quantidade: int, singular: String, plural: String) -> String:
+	return singular if quantidade == 1 else plural
 
 
 func avisar(texto: String, cor := TEXTO) -> void:
@@ -342,6 +504,104 @@ func avisar(texto: String, cor := TEXTO) -> void:
 		var velho := _pilha_avisos.get_child(0)
 		_pilha_avisos.remove_child(velho)
 		velho.queue_free()
+
+
+# ------------------------------------------------------------------ unidade e prévia
+
+func mostrar_unidade(dados: Dictionary) -> void:
+	# A cena entrega vida, força e movimentos prontos; o cartão só vira barra e texto.
+	if _cartao_unidade == null:
+		return
+	var id: int = int(dados.get("id", -1))
+	var nome := String(dados.get("nome", "")).strip_edges()
+	if nome == "":
+		if id >= 0:
+			nome = "Unidade %d" % id
+		else:
+			nome = "Unidade"
+	_lbl_unid_nome.text = nome
+
+	var vida: int = int(dados.get("vida", 0))
+	var pct := clampf(float(vida) / float(VIDA_CHEIA), 0.0, 1.0)
+	_lbl_unid_vida.text = "Vida  %d / %d" % [vida, VIDA_CHEIA]
+	_barra_unidade.size.x = roundf(348.0 * pct)
+	_pintar_barra(_barra_unidade, _cor_da_vida(pct))
+
+	var detalhe := "Força  %d   ·   %d de %d movimentos" % [
+		int(dados.get("forca", 0)),
+		int(dados.get("movimentos", 0)),
+		int(dados.get("movimentos_max", 0)),
+	]
+	# "casa" é opcional: só o retrato de atualizar manda o tile, a cena não precisa.
+	if dados.get("casa") is Vector2i:
+		var casa: Vector2i = dados["casa"]
+		detalhe += "   ·   casa %d, %d" % [casa.x, casa.y]
+	_lbl_unid_detalhe.text = detalhe
+
+	# Trocar de unidade invalida a prévia anterior: número de um ataque antigo ao lado
+	# de outra unidade é leitura errada. A cena pode chamar mostrar_previsao de novo.
+	if _unidade_em_exibicao != id:
+		esconder_previsao()
+	_unidade_em_exibicao = id
+
+	_cartao_unidade.visible = true
+
+
+func esconder_unidade() -> void:
+	_unidade_em_exibicao = -1
+	if _cartao_unidade == null:
+		return
+	_cartao_unidade.visible = false
+	# Sem unidade selecionada não existe ataque para pré-visualizar.
+	esconder_previsao()
+
+
+func _cor_da_vida(pct: float) -> Color:
+	# Faixa de leitura da barra, sem regra de jogo: cheia é verde, apertada é âmbar,
+	# perto de zero é vermelha.
+	if pct >= 0.6:
+		return VERDE
+	if pct >= 0.3:
+		return AMBAR
+	return VERMELHO
+
+
+func mostrar_previsao(dados: Dictionary) -> void:
+	# O número vem da mesma função que aplica o ataque; aqui ele só é desenhado.
+	if _cartao_previa == null:
+		return
+	var ok: bool = bool(dados.get("ok", false))
+	var mata: bool = bool(dados.get("mata", false))
+	_cartao_previa.visible = true
+	_lbl_prev_alvo.visible = ok
+	_lbl_prev_volta.visible = ok
+	_lbl_prev_mata.visible = ok and mata
+	_lbl_prev_motivo.visible = not ok
+
+	if not ok:
+		var motivo := String(dados.get("motivo", "")).strip_edges()
+		if motivo == "":
+			motivo = "Este ataque não pode ser feito agora."
+		_lbl_prev_motivo.text = motivo
+		_lbl_prev_alvo.text = ""
+		_lbl_prev_volta.text = ""
+		return
+
+	var dano_alvo: int = int(dados.get("dano_no_alvo", 0))
+	var dano_volta: int = int(dados.get("dano_no_atacante", 0))
+	_lbl_prev_alvo.text = "Alvo perde %d de vida" % dano_alvo
+	if dano_volta > 0:
+		_lbl_prev_volta.text = "Sua unidade perde %d de vida" % dano_volta
+		_lbl_prev_volta.add_theme_color_override("font_color", VERMELHO)
+	else:
+		_lbl_prev_volta.text = "Sua unidade não é atingida"
+		_lbl_prev_volta.add_theme_color_override("font_color", FRACO)
+
+
+func esconder_previsao() -> void:
+	if _cartao_previa == null:
+		return
+	_cartao_previa.visible = false
 
 
 # ------------------------------------------------------------------ painel da cidade
@@ -383,6 +643,44 @@ func esconder_cidade() -> void:
 
 func cidade_em_exibicao() -> int:
 	return _cidade_id
+
+
+# ------------------------------------------------------------------ fim de partida
+
+func mostrar_fim(fase: String, motivo: String) -> void:
+	# A fase e o motivo vêm de jogo.estado_partida(); o HUD só escolhe título e cor.
+	if _painel_fim == null:
+		return
+	var titulo := "Fim da partida"
+	var cor := TEXTO
+	if fase == "vitoria":
+		titulo = "Vitória"
+		cor = VERDE
+	elif fase == "derrota":
+		titulo = "Derrota"
+		cor = VERMELHO
+	_lbl_fim_titulo.text = titulo
+	_lbl_fim_titulo.add_theme_color_override("font_color", cor)
+
+	var texto := motivo.strip_edges()
+	if texto == "":
+		texto = "A partida terminou."
+	_lbl_fim_motivo.text = texto
+
+	# Uma sobreposição por vez: os cartões transitórios saem antes da tela final.
+	esconder_cidade()
+	esconder_previsao()
+	esconder_unidade()
+	_painel_fim.visible = true
+	if _btn_nova_partida != null:
+		_btn_nova_partida.grab_focus()
+
+
+func _pedir_nova_partida() -> void:
+	# O painel se fecha antes do aviso: se a cena trocar de partida sem recriar o HUD,
+	# a sobreposição não fica presa na tela.
+	_painel_fim.visible = false
+	pedido_nova_partida.emit()
 
 
 func _desenhar_fila(detalhe: Dictionary) -> void:

@@ -318,7 +318,10 @@ func _conferir_producao() -> void:
 	_ok(not bool(r3.ok), "produzir item inexistente é recusado")
 	_ok(String(r3.get("motivo", "")) == "item invalido",
 		"item inexistente falha com motivo item invalido, veio \"%s\"" % String(r3.get("motivo", "")))
-	var cid_rival := _fundar_cidade(j, 1)
+	# O rival joga sozinho a cada turno, então ele pode já ter fundado a cidade dele.
+	var cid_rival := _cidade_do(j, 1)
+	if cid_rival < 0:
+		cid_rival = _fundar_cidade(j, 1)
 	_ok(cid_rival > 0, "existe cidade do rival para o teste de produção, veio %d" % cid_rival)
 	if cid_rival > 0:
 		var rival: Dictionary = j.cidade_por_id(cid_rival)
@@ -447,13 +450,20 @@ func _fundar_cidade(j, dono: int) -> int:
 	if colono.is_empty():
 		return -1
 	var p: Vector2i = colono.tile
-	var r: Dictionary = j.executar({"tipo": "fundar", "unidade": int(colono.id)})
+	var r: Dictionary = j.executar({"tipo": "fundar", "unidade": int(colono.id), "jogador": dono})
 	if not bool(r.ok):
 		return -1
 	var c: Dictionary = j.cidade_no_tile(p)
 	if c.is_empty():
 		return -1
 	return int(c.id)
+
+
+func _cidade_do(j, dono: int) -> int:
+	for c in j.cidades:
+		if int(c.dono) == dono:
+			return int(c.id)
+	return -1
 
 
 func _fila_da(cidade: Dictionary) -> String:

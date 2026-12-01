@@ -10,6 +10,24 @@ const HudScript := preload("res://scripts/hud.gd")
 
 const CORES_DONO := [Color(0.18, 0.45, 0.22), Color(0.55, 0.18, 0.18)]
 
+# Dono do jogador humano, a mesma convenção que o resto da cena já usa. Só as peças
+# deste dono recebem comando; as do rival podem ser selecionadas apenas para leitura.
+const DONO_HUMANO := 0
+
+# Barra de vida: geometria própria em código, sem sprite e sem textura, sempre virada
+# para a câmera fixa. O teto da vida da unidade vem do contrato de combate.
+const VIDA_MAX_UNIDADE := 100
+const LARGURA_BARRA := 0.62
+const ALTURA_BARRA := 0.09
+const BORDA_BARRA := 0.05
+const BARRA_ALTURA_LOCAL := 0.60
+const BARRA_DISTANCIA_REFERENCIA := 24.0
+const COR_VIDA_CHEIA := Color(0.36, 0.74, 0.32)
+const COR_VIDA_MEDIA := Color(0.86, 0.68, 0.24)
+const COR_VIDA_BAIXA := Color(0.80, 0.24, 0.18)
+const COR_FUNDO_BARRA := Color(0.05, 0.06, 0.07, 0.9)
+const COR_ALVO := Color(0.86, 0.26, 0.20, 0.38)
+
 var grid
 var rig
 var sun: DirectionalLight3D
@@ -17,18 +35,26 @@ var hud
 
 var hover_marker: MeshInstance3D
 var select_marker: MeshInstance3D
+var alvo_marker: MeshInstance3D
 var hovered := Vector2i(-999, -999)
 
 var jogo
 var unidades_view := {}
 var cidades_view := {}
+var barras_vida := {}
 var selecionada := -1
 var seed_value := 20261129
 var busy := false
 var eventos_vistos := 0
+var partida_encerrada := false
+
+# Cache da última prévia entregue ao HUD, para não repintar a cada quadro.
+var _previa_chave := ""
+var _escala_barras := 0.0
 
 var shot_path := ""
 var cidade_na_captura := false
+var combate_na_captura := false
 
 
 func _ready() -> void:
@@ -40,6 +66,9 @@ func _ready() -> void:
 		elif arg == "--cidade":
 			# Só serve para a captura: abre o painel da cidade antes do quadro.
 			cidade_na_captura = true
+		elif arg == "--combate":
+			# Só serve para a captura: põe um inimigo ferido ao lado e mostra a prévia.
+			combate_na_captura = true
 		elif arg == "--autotest":
 			autotest = true
 		elif arg == "--bench":
@@ -128,6 +157,8 @@ func _setup_grid() -> void:
 func _setup_markers() -> void:
 	hover_marker = _make_marker(Color(1.0, 0.95, 0.84, 0.13))
 	select_marker = _make_marker(Color(1.0, 0.86, 0.30, 0.35))
+	# Disco vermelho no alvo: aparece só quando a prévia da simulação diz que o ataque vale.
+	alvo_marker = _make_marker(COR_ALVO)
 
 
 func _make_marker(color: Color) -> MeshInstance3D:
@@ -169,10 +200,12 @@ func _sincronizar_pecas() -> void:
 			unidades_view[id] = _criar_unidade_view(u)
 		else:
 			unidades_view[id].position = _unit_position(u.tile)
+		_atualizar_barra_vida(id, int(u.vida))
 	for id in unidades_view.keys():
 		if not vivos.has(id):
 			unidades_view[id].queue_free()
 			unidades_view.erase(id)
+			barras_vida.erase(id)
 
 	var cidades_vivas := {}
 	for c in jogo.cidades:
@@ -212,6 +245,9 @@ func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 	mi.material_override = mat
 	add_child(mi)
 	mi.position = _unit_position(u.tile)
+	var barra := _criar_barra_vida()
+	mi.add_child(barra.raiz)
+	barras_vida[int(u.id)] = barra
 	return mi
 
 
@@ -292,6 +328,225 @@ func _center_on(tile: Vector2i) -> void:
 	rig.global_position = world
 
 
+# ------------------------------------------------------------------ vida na tela
+
+func _criar_barra_vida() -> Dictionary:
+	# Fundo escuro com borda e, por cima, o preenchimento que cresce da esquerda.
+	# A raiz gira junto com a câmera fixa, então a barra fica sempre de frente para ela.
+	var raiz := Node3D.new()
+	raiz.name = "Vida"
+	raiz.position = Vector3(0.0, BARRA_ALTURA_LOCAL, 0.0)
+	raiz.rotation_degrees = Vector3(rig.pitch_deg, rig.yaw_deg, 0.0)
+	var escala := _escala_barras
+	if escala <= 0.0:
+		escala = 1.0
+	raiz.scale = Vector3(escala, escala, escala)
+
+	var malha := _build_barra_mesh()
+	var largura_fundo := LARGURA_BARRA + 2.0 * BORDA_BARRA
+	var altura_fundo := ALTURA_BARRA + 2.0 * BORDA_BARRA
+
+	var fundo := MeshInstance3D.new()
+	fundo.mesh = malha
+	fundo.material_override = _material_barra(COR_FUNDO_BARRA)
+	fundo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fundo.scale = Vector3(largura_fundo, altura_fundo, 1.0)
+	fundo.position = Vector3(-largura_fundo * 0.5, -altura_fundo * 0.5, 0.0)
+	raiz.add_child(fundo)
+
+	var cheio := MeshInstance3D.new()
+	cheio.mesh = malha
+	cheio.material_override = _material_barra(COR_VIDA_CHEIA)
+	cheio.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cheio.scale = Vector3(LARGURA_BARRA, ALTURA_BARRA, 1.0)
+	# Deslocamento mínimo no eixo da câmera para o preenchimento não brigar com o fundo.
+	cheio.position = Vector3(-LARGURA_BARRA * 0.5, -ALTURA_BARRA * 0.5, 0.01)
+	raiz.add_child(cheio)
+
+	return {"raiz": raiz, "cheio": cheio}
+
+
+func _build_barra_mesh() -> ArrayMesh:
+	# Quadrado de 1 x 1 com o canto inferior esquerdo na origem: escalar em x pela
+	# fração de vida faz a barra encolher da direita para a esquerda.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.add_vertex(Vector3(0.0, 0.0, 0.0))
+	st.add_vertex(Vector3(0.0, 1.0, 0.0))
+	st.add_vertex(Vector3(1.0, 1.0, 0.0))
+	st.add_vertex(Vector3(0.0, 0.0, 0.0))
+	st.add_vertex(Vector3(1.0, 1.0, 0.0))
+	st.add_vertex(Vector3(1.0, 0.0, 0.0))
+	st.generate_normals()
+	return st.commit()
+
+
+func _material_barra(cor: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = cor
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mat
+
+
+func _atualizar_barra_vida(id: int, vida: int) -> void:
+	var dados: Dictionary = barras_vida.get(id, {})
+	if dados.is_empty():
+		return
+	var cheio: MeshInstance3D = dados.cheio
+	var fracao := clampf(float(vida) / float(VIDA_MAX_UNIDADE), 0.0, 1.0)
+	cheio.scale = Vector3(LARGURA_BARRA * fracao, ALTURA_BARRA, 1.0)
+	var mat := cheio.material_override as StandardMaterial3D
+	if mat != null:
+		mat.albedo_color = _cor_da_vida(fracao)
+
+
+func _cor_da_vida(fracao: float) -> Color:
+	if fracao > 0.6:
+		return COR_VIDA_CHEIA
+	if fracao > 0.3:
+		return COR_VIDA_MEDIA
+	return COR_VIDA_BAIXA
+
+
+func _ajustar_barras() -> void:
+	# A barra mantém o mesmo tamanho na tela em qualquer zoom: a escala acompanha a distância.
+	if rig == null:
+		return
+	var fator := clampf(rig.distance / BARRA_DISTANCIA_REFERENCIA, 0.3, 2.4)
+	if is_equal_approx(fator, _escala_barras):
+		return
+	_escala_barras = fator
+	for id in barras_vida.keys():
+		var dados: Dictionary = barras_vida[id]
+		var raiz: Node3D = dados.raiz
+		if raiz != null and is_instance_valid(raiz):
+			raiz.scale = Vector3(fator, fator, fator)
+
+
+# ------------------------------------------------------------------ ataque
+
+func _tem_inimigo_em(tile: Vector2i) -> bool:
+	# Isto só decide se vale perguntar à simulação; quem julga o ataque é previsao_ataque.
+	# Unidade antes da cidade, na mesma ordem em que a simulação escolhe o alvo.
+	if selecionada < 0:
+		return false
+	var u: Dictionary = jogo.unidade_por_id(selecionada)
+	if u.is_empty() or int(u.dono) != DONO_HUMANO:
+		# Peça do rival está na tela só como leitura: não ataca e não move por esta via.
+		return false
+	var no_tile: Dictionary = jogo.unidade_no_tile(tile)
+	if no_tile.is_empty():
+		no_tile = jogo.cidade_no_tile(tile)
+	if no_tile.is_empty():
+		return false
+	return int(no_tile.dono) != int(u.dono)
+
+
+func _previa_de_ataque(tile: Vector2i) -> Dictionary:
+	if selecionada < 0:
+		return {}
+	return jogo.previsao_ataque(selecionada, tile)
+
+
+func _atualizar_previa() -> void:
+	# A prévia vem inteira da simulação: dano no alvo, dano no atacante, quem morre e o motivo.
+	if hud == null:
+		return
+	var previa := {}
+	var alvo := Vector2i(-999, -999)
+	if not partida_encerrada and selecionada >= 0 and grid.has_tile(hovered) and _tem_inimigo_em(hovered):
+		previa = _previa_de_ataque(hovered)
+		if bool(previa.get("ok", false)):
+			alvo = hovered
+	var chave := "%d,%d|%d|%s" % [hovered.x, hovered.y, selecionada, str(previa)]
+	if chave == _previa_chave:
+		return
+	_previa_chave = chave
+	_marcar_alvo(alvo)
+	if previa.is_empty():
+		hud.esconder_previsao()
+	else:
+		hud.mostrar_previsao(previa)
+
+
+func _marcar_alvo(tile: Vector2i) -> void:
+	if alvo_marker == null:
+		return
+	if not grid.has_tile(tile):
+		alvo_marker.visible = false
+		return
+	var world: Vector3 = grid.tile_to_world(tile.x, tile.y)
+	alvo_marker.position = world + Vector3(0.0, grid.tile_top(tile) + 0.07, 0.0)
+	alvo_marker.visible = true
+
+
+func _atacar_selecionada(alvo: Vector2i) -> void:
+	if busy or partida_encerrada or selecionada < 0:
+		return
+	var previa: Dictionary = _previa_de_ataque(alvo)
+	if not bool(previa.get("ok", false)):
+		var motivo := String(previa.get("motivo", ""))
+		if motivo == "":
+			motivo = "a simulação não permitiu"
+		hud.avisar("Ataque recusado: " + motivo, Color(0.85, 0.45, 0.42))
+		return
+	var atacante := selecionada
+	var res: Dictionary = jogo.executar({"tipo": "atacar", "unidade": atacante, "alvo": alvo})
+	if not bool(res.get("ok", false)):
+		var motivo := String(res.get("motivo", ""))
+		if motivo == "":
+			motivo = "a simulação não explicou"
+		hud.avisar("Ataque recusado: " + motivo, Color(0.85, 0.45, 0.42))
+		return
+	busy = true
+	hud.esconder_previsao()
+	_previa_chave = ""
+	await _animar_golpe(atacante, alvo)
+	busy = false
+	_publicar_avisos()
+	_sincronizar_pecas()
+	_verificar_fim()
+
+
+func _animar_golpe(atacante: int, alvo: Vector2i) -> void:
+	# Empurrão curto na direção do alvo e volta, só para o clique ter resposta na tela.
+	var node: MeshInstance3D = unidades_view.get(atacante)
+	if node == null or not is_instance_valid(node):
+		return
+	var origem: Vector3 = node.position
+	var destino: Vector3 = _unit_position(alvo)
+	var tween := create_tween()
+	tween.tween_property(node, "position", origem.lerp(destino, 0.42), 0.10)
+	tween.tween_property(node, "position", origem, 0.12)
+	await tween.finished
+
+
+# ------------------------------------------------------------------ fim de partida
+
+func _verificar_fim() -> void:
+	# A fase é da simulação; a view só abre o painel e para de aceitar comando.
+	if hud == null or partida_encerrada:
+		return
+	var estado: Dictionary = jogo.estado_partida()
+	var fase := String(estado.get("fase", "jogando"))
+	if fase == "jogando":
+		return
+	partida_encerrada = true
+	_previa_chave = ""
+	_marcar_alvo(Vector2i(-999, -999))
+	hud.esconder_previsao()
+	hud.esconder_unidade()
+	hud.mostrar_fim(fase, String(estado.get("motivo", "")))
+
+
+func _esconder_painel_fim() -> void:
+	# O HUD novo pode não ter este método: o painel também sabe se fechar no próprio botão.
+	if hud != null and hud.has_method("esconder_fim"):
+		hud.esconder_fim()
+
+
 # ------------------------------------------------------------------ interface
 
 func _setup_hud() -> void:
@@ -301,6 +556,9 @@ func _setup_hud() -> void:
 	hud.pedido_turno.connect(_next_turn)
 	hud.pedido_fundar.connect(_found_city)
 	hud.pedido_produzir.connect(_produzir)
+	# O sinal é do HUD novo; a checagem só evita quebrar a cena enquanto ele é escrito.
+	if hud.has_signal("pedido_nova_partida"):
+		hud.pedido_nova_partida.connect(_nova_partida)
 	_update_hud()
 	for e in jogo.eventos:
 		hud.avisar(String(e.texto))
@@ -314,7 +572,25 @@ func _update_hud() -> void:
 	if selecionada >= 0:
 		sel = jogo.unidade_por_id(selecionada)
 	hud.atualizar(jogo, sel)
+	if sel.is_empty():
+		hud.esconder_unidade()
+	else:
+		hud.mostrar_unidade(_cartao_da_unidade(sel))
 	_atualizar_painel_cidade()
+	_previa_chave = ""
+
+
+func _cartao_da_unidade(u: Dictionary) -> Dictionary:
+	# O HUD só desenha: todos os números vêm da simulação.
+	return {
+		"id": int(u.id),
+		"nome": "%s %d" % [String(u.tipo).capitalize(), int(u.id)],
+		"vida": int(u.vida),
+		"forca": int(u.forca),
+		"movimentos": int(u.movimentos),
+		"movimentos_max": int(u.movimentos_max),
+		"casa": u.tile,
+	}
 
 
 func _publicar_avisos() -> void:
@@ -387,6 +663,8 @@ func _produzir(cidade_id: int, item: String) -> void:
 
 func _process(delta: float) -> void:
 	_update_hover()
+	_atualizar_previa()
+	_ajustar_barras()
 	_handle_camera(delta)
 
 
@@ -409,6 +687,9 @@ func _handle_camera(delta: float) -> void:
 
 
 func _update_hover() -> void:
+	if combate_na_captura:
+		# Na captura do combate o alvo é escolhido a dedo, o mouse não manda.
+		return
 	var mouse := get_viewport().get_mouse_position()
 	var ray: Array = rig.ray_from_screen(mouse)
 	var hit = Plane(Vector3.UP, 0.0).intersects_ray(ray[0], ray[1])
@@ -428,6 +709,10 @@ func _update_hover() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if partida_encerrada:
+		# Partida encerrada: o mapa para de aceitar comando e só o painel do HUD responde,
+		# que é quem fecha a sobreposição e emite pedido_nova_partida.
+		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom(-1.0, event.position)
@@ -472,6 +757,11 @@ func _zoom(direction: float, screen_pos: Vector2) -> void:
 func _click_select() -> void:
 	if not grid.has_tile(hovered):
 		return
+	# Sobre inimigo com prévia válida, o clique esquerdo ataca em vez de trocar a seleção.
+	# Quem diz se o ataque vale é previsao_ataque, nunca esta função.
+	if selecionada >= 0 and _tem_inimigo_em(hovered) and bool(_previa_de_ataque(hovered).get("ok", false)):
+		_atacar_selecionada(hovered)
+		return
 	var u: Dictionary = jogo.unidade_no_tile(hovered)
 	_select(-1 if u.is_empty() else int(u.id))
 
@@ -493,9 +783,21 @@ func _atualizar_marcador() -> void:
 
 
 func _click_move() -> void:
-	if selecionada < 0 or busy:
+	if selecionada < 0 or busy or partida_encerrada:
 		return
 	if not grid.has_tile(hovered):
+		return
+	if _tem_inimigo_em(hovered):
+		# Sobre inimigo o botão direito vira ataque; sem prévia válida, avisa o motivo
+		# em vez de pedir um movimento que a simulação recusaria de qualquer jeito.
+		var previa: Dictionary = _previa_de_ataque(hovered)
+		if bool(previa.get("ok", false)):
+			_atacar_selecionada(hovered)
+			return
+		var motivo := String(previa.get("motivo", ""))
+		if motivo == "":
+			motivo = "a simulação não explicou"
+		hud.avisar("Ataque indisponível: " + motivo, Color(0.85, 0.45, 0.42))
 		return
 	_mover_selecionada(hovered)
 
@@ -525,7 +827,7 @@ func _mover_selecionada(destino: Vector2i) -> void:
 
 
 func _found_city() -> void:
-	if selecionada < 0:
+	if selecionada < 0 or partida_encerrada:
 		return
 	var u: Dictionary = jogo.unidade_por_id(selecionada)
 	if u.is_empty():
@@ -540,26 +842,46 @@ func _found_city() -> void:
 
 
 func _next_turn() -> void:
-	if busy:
+	if busy or partida_encerrada:
 		return
 	jogo.executar({"tipo": "turno"})
 	_publicar_avisos()
-	_atualizar_marcador()
-	_update_hud()
+	# O rival move, ataca e pode matar unidade do jogador: a cena inteira volta a sincronizar,
+	# inclusive posição e barra de vida de quem sobreviveu.
+	_sincronizar_pecas()
+	_verificar_fim()
+
+
+func _nova_partida() -> void:
+	# Pedido do painel de fim: zera a cena e começa outro mapa do zero.
+	_reiniciar_partida()
 
 
 func _regenerate() -> void:
 	seed_value = int(Time.get_unix_time_from_system()) % 100000
+	_reiniciar_partida()
+
+
+func _reiniciar_partida() -> void:
+	# Um caminho só para o R do teclado e para o botão do painel de fim.
+	busy = false
+	partida_encerrada = false
+	_previa_chave = ""
+	_esconder_painel_fim()
 	if hud != null:
 		hud.esconder_cidade()
+		hud.esconder_previsao()
+		hud.esconder_unidade()
 	for id in unidades_view.keys():
 		unidades_view[id].queue_free()
 	unidades_view.clear()
+	barras_vida.clear()
 	for id in cidades_view.keys():
 		cidades_view[id].queue_free()
 	cidades_view.clear()
 	selecionada = -1
 	select_marker.visible = false
+	_marcar_alvo(Vector2i(-999, -999))
 	jogo.iniciar(seed_value, 34, 24)
 	grid.generate(seed_value, 34, 24)
 	var bounds: Array = grid.map_bounds()
@@ -599,9 +921,47 @@ func _perparar_cidade_para_captura() -> void:
 	hud.mostrar_cidade(detalhe)
 
 
+func _perparar_combate_para_captura() -> void:
+	# Monta uma cena de combate só para o quadro: inimigo ferido ao lado do guerreiro do jogador.
+	var guerreiro := -1
+	for u in jogo.unidades:
+		if int(u.dono) == 0 and String(u.tipo) == "guerreiro":
+			guerreiro = int(u.id)
+			break
+	if guerreiro < 0:
+		return
+	var mim: Dictionary = jogo.unidade_por_id(guerreiro)
+	if mim.is_empty():
+		return
+	var casa := Vector2i(-999, -999)
+	for n in jogo.mapa.vizinhos(mim.tile):
+		var p: Vector2i = n
+		if not jogo.mapa.passavel(p):
+			continue
+		if not jogo.unidade_no_tile(p).is_empty() or not jogo.cidade_no_tile(p).is_empty():
+			continue
+		casa = p
+		break
+	if casa == Vector2i(-999, -999):
+		return
+	var rival: int = jogo._criar_unidade(1, "guerreiro", casa, 0)
+	var alvo: Dictionary = jogo.unidade_por_id(rival)
+	if alvo.is_empty():
+		return
+	alvo.vida = 55
+	mim.movimentos = 2
+	_sincronizar_pecas()
+	_center_on(mim.tile)
+	_select(guerreiro)
+	hovered = casa
+	_atualizar_previa()
+
+
 func _frame_for_shot() -> void:
 	if cidade_na_captura:
 		_perparar_cidade_para_captura()
+	if combate_na_captura:
+		_perparar_combate_para_captura()
 	await get_tree().create_timer(1.4).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
@@ -639,6 +999,7 @@ func _autotest() -> void:
 	print("turno final: ", jogo.turno, " | ouro=", jogo.jogador(0).ouro,
 		" | pesquisa=", jogo.estado_pesquisa(0).atual,
 		" | concluídas=", jogo.estado_pesquisa(0).concluidas.size())
+	await _autotest_combate()
 	print("assinatura final: ", jogo.assinatura().hash())
 	await get_tree().create_timer(0.4).timeout
 	if shot_path != "":
@@ -648,6 +1009,67 @@ func _autotest() -> void:
 		print("captura do teste: ", shot_path)
 	print("AUTOTEST OK")
 	get_tree().quit()
+
+
+func _autotest_combate() -> void:
+	# Combate pela cena: inimigo ferido ao lado, ataque de verdade, morte e casa liberada.
+	var guerreiro := -1
+	for uni in jogo.unidades:
+		if int(uni.dono) == 0 and String(uni.tipo) == "guerreiro":
+			guerreiro = int(uni.id)
+			break
+	if guerreiro < 0:
+		# O rival pode ter matado o guerreiro do jogador nos turnos anteriores: cria um.
+		var base := Vector2i(-999, -999)
+		for uni in jogo.unidades:
+			if int(uni.dono) == 0:
+				base = uni.tile
+				break
+		if base == Vector2i(-999, -999):
+			for c in jogo.cidades:
+				if int(c.dono) == 0:
+					base = c.tile
+					break
+		if base == Vector2i(-999, -999):
+			_ok_print(false, "há posição para o guerreiro do teste")
+			return
+		var livre := _terra_livre_perto(base)
+		guerreiro = jogo._criar_unidade(0, "guerreiro", livre, 2)
+		_sincronizar_pecas()
+	_ok_print(guerreiro >= 0, "o jogador tem guerreiro para o teste de combate")
+	if guerreiro < 0:
+		return
+	_select(guerreiro)
+	var mim: Dictionary = jogo.unidade_por_id(guerreiro)
+	var casa := _vizinho_livre(mim.tile)
+	if casa == Vector2i(-999, -999):
+		_ok_print(false, "há casa livre ao lado do guerreiro")
+		return
+	var rival: int = jogo._criar_unidade(1, "guerreiro", casa, 0)
+	var alvo: Dictionary = jogo.unidade_por_id(rival)
+	if alvo.is_empty():
+		_ok_print(false, "o inimigo do teste nasceu")
+		return
+	alvo.vida = 12
+	mim.movimentos = 2
+	_sincronizar_pecas()
+	var antes: int = jogo.unidades.size()
+	await _atacar_selecionada(casa)
+	_ok_print(jogo.unidade_por_id(rival).is_empty(), "o ataque pela cena mata o inimigo ferido")
+	_ok_print(jogo.unidades.size() == antes - 1, "a cena removeu a peça morta")
+	_ok_print(jogo.unidade_no_tile(casa).is_empty(), "a casa do morto ficou livre")
+	_ok_print(jogo.unidade_por_id(guerreiro).vida <= 100, "o atacante continua com vida válida")
+
+
+func _vizinho_livre(tile: Vector2i) -> Vector2i:
+	for n in jogo.mapa.vizinhos(tile):
+		var p: Vector2i = n
+		if not jogo.mapa.passavel(p):
+			continue
+		if not jogo.unidade_no_tile(p).is_empty() or not jogo.cidade_no_tile(p).is_empty():
+			continue
+		return p
+	return Vector2i(-999, -999)
 
 
 func _ok_print(condicao: bool, texto: String) -> void:

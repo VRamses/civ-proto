@@ -4,12 +4,15 @@ extends RefCounted
 # A view (main.gd) lê este objeto e desenha; ela não guarda verdade nenhuma.
 
 const MAPA := preload("res://scripts/sim/mapa.gd")
+const COMBATE := preload("res://scripts/sim/combate.gd")
+const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 const ARQUIVO_TECNOLOGIAS := "res://data/sim/tecnologias.json"
 const ARQUIVO_UNIDADES := "res://data/sim/unidades.json"
 const ARQUIVO_EDIFICIOS := "res://data/sim/edificios.json"
 
-# A interface joga pelo jogador 0; o rival ainda não dá ordens sozinho.
+# A interface joga pelo jogador 0; o rival (jogador 1) recebe ordens da IA no fim do turno.
 const DONO_DA_VEZ := 0
+const DONO_RIVAL := 1
 
 const OURO_BASE := 2
 const CIENCIA_BASE := 2
@@ -17,6 +20,8 @@ const CULTURA_BASE := 1
 const MOVIMENTOS_PADRAO := 2
 const CUSTO_CRESCIMENTO_BASE := 10
 const CUSTO_CRESCIMENTO_PASSO := 6
+const CURA_POR_TURNO := 5
+const TURNO_LIMITE := 300
 
 const NOMES := [
 	"Roma", "Ur", "Atenas", "Tebas", "Cartago", "Mênfis",
@@ -95,9 +100,13 @@ func _inicios() -> Array:
 func _criar_unidade(dono: int, tipo: String, p: Vector2i, movimentos: int) -> int:
 	var id := _proximo_id
 	_proximo_id += 1
+	var dados: Dictionary = catalogo_unidades.get(tipo, {})
 	unidades.append({
 		"id": id, "dono": dono, "tipo": tipo, "tile": p,
 		"movimentos": movimentos, "movimentos_max": movimentos,
+		"vida": COMBATE.VIDA_MAX,
+		"forca": int(dados.get("forca", 0)),
+		"alcance": int(dados.get("alcance", 1)),
 	})
 	return id
 
@@ -284,6 +293,8 @@ func executar(comando: Dictionary) -> Dictionary:
 			return _comando_pesquisar(comando)
 		"produzir":
 			return _comando_produzir(comando)
+		"atacar":
+			return _comando_atacar(comando)
 		"turno":
 			return avancar_turno()
 		_:
@@ -308,6 +319,8 @@ func _comando_mover(comando: Dictionary) -> Dictionary:
 	var u := unidade_por_id(int(comando.get("unidade", -1)))
 	if u.is_empty():
 		return _falha("unidade inexistente")
+	if int(u.dono) != int(comando.get("jogador", DONO_DA_VEZ)):
+		return _falha("unidade de outro jogador")
 	var destino := _ponto(comando.get("destino", null))
 	if not mapa.existe(destino) or not mapa.passavel(destino):
 		return _falha("destino inválido")
@@ -357,6 +370,8 @@ func _comando_fundar(comando: Dictionary) -> Dictionary:
 	var u := unidade_por_id(int(comando.get("unidade", -1)))
 	if u.is_empty():
 		return _falha("unidade inexistente")
+	if int(u.dono) != int(comando.get("jogador", DONO_DA_VEZ)):
+		return _falha("unidade de outro jogador")
 	if u.tipo != "colono":
 		return _falha("só o colono funda cidade")
 	var p: Vector2i = u.tile
@@ -370,7 +385,7 @@ func _comando_fundar(comando: Dictionary) -> Dictionary:
 	_proximo_id += 1
 	cidades.append({
 		"id": id, "dono": dono, "nome": nome, "tile": p,
-		"populacao": 1, "comida": 0,
+		"populacao": 1, "comida": 0, "vida": COMBATE.vida_de_cidade(1),
 		"fila": "", "progresso": 0, "edificios": [], "travada": false,
 	})
 	unidades.erase(u)
@@ -430,6 +445,9 @@ func _comando_produzir(comando: Dictionary) -> Dictionary:
 	for ed_id in c.get("edificios", []):
 		if String(ed_id) == item_id:
 			return _falha("item bloqueado")
+	# Repetir o pedido do item que ja esta na fila nao zera o progresso.
+	if String(c.get("fila", "")) == item_id and not bool(c.get("travada", false)):
+		return {"ok": true, "motivo": "", "eventos": []}
 	c.fila = item_id
 	c.progresso = 0
 	c.travada = false
@@ -451,6 +469,257 @@ func _item_do_catalogo(item_id: String) -> Dictionary:
 			"tipo": "edificio", "custo": int(e.custo),
 		}
 	return {}
+
+
+# ------------------------------------------------------------------ combate
+
+func _distancia_hex(a: Vector2i, b: Vector2i) -> int:
+	var dq := b.x - a.x
+	var dr := b.y - a.y
+	return int((absi(dq) + absi(dr) + absi(dq + dr)) / 2)
+
+
+func _alvo_em(p: Vector2i, dono: int) -> Dictionary:
+	# O que está no tile e não é do dono. Unidade vem antes da cidade: quem guarnece leva o golpe.
+	var u := unidade_no_tile(p)
+	if not u.is_empty() and int(u.dono) != dono:
+		return {"tipo": "unidade", "dados": u}
+	var c := cidade_no_tile(p)
+	if not c.is_empty() and int(c.dono) != dono:
+		return {"tipo": "cidade", "dados": c}
+	return {}
+
+
+func _motivo_do_ataque(u: Dictionary, alvo_tile: Vector2i) -> String:
+	if int(u.get("movimentos", 0)) <= 0:
+		return "sem movimento"
+	if int(u.get("forca", 0)) <= 0:
+		return "unidade civil nao ataca"
+	if not mapa.existe(alvo_tile):
+		return "alvo invalido"
+	if _distancia_hex(u.tile, alvo_tile) > int(u.get("alcance", 1)):
+		return "alvo fora de alcance"
+	if _alvo_em(alvo_tile, int(u.dono)).is_empty():
+		return "alvo invalido"
+	return ""
+
+
+func previsao_ataque(unidade_id: int, alvo_tile: Vector2i) -> Dictionary:
+	# Mesma função que aplica o ataque: o número mostrado antes do clique não pode divergir do resultado.
+	var vazio := {"ok": false, "motivo": "unidade inexistente", "dano_no_alvo": 0, "dano_no_atacante": 0, "mata": false}
+	var u := unidade_por_id(unidade_id)
+	if u.is_empty():
+		return vazio
+	var motivo := _motivo_do_ataque(u, alvo_tile)
+	if motivo != "":
+		vazio.motivo = motivo
+		return vazio
+	return _resolver_ataque(u, alvo_tile, false)
+
+
+func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dictionary:
+	var alvo := _alvo_em(alvo_tile, int(u.dono))
+	var saida := {
+		"ok": true, "motivo": "", "dano_no_alvo": 0, "dano_no_atacante": 0,
+		"mata": false, "capturou": false, "eventos": [],
+	}
+	if alvo.is_empty():
+		saida.ok = false
+		saida.motivo = "alvo invalido"
+		return saida
+	var eh_cidade := String(alvo.tipo) == "cidade"
+	var d: Dictionary = alvo.dados
+	var forca_alvo: int = COMBATE.defesa_de_cidade(int(d.populacao)) if eh_cidade else int(d.forca)
+	var pedido := {
+		"forca_atacante": int(u.forca), "vida_atacante": int(u.vida),
+		"forca_defensor": forca_alvo, "vida_defensor": int(d.vida),
+		"alcance": int(u.alcance), "alvo_e_cidade": eh_cidade,
+	}
+	var r: Dictionary = COMBATE.resolver(pedido)
+	saida.dano_no_alvo = int(r.dano_no_defensor)
+	saida.dano_no_atacante = int(r.dano_no_atacante)
+	saida.mata = bool(r.defensor_morreu)
+	if not aplicar:
+		return saida
+
+	u.vida = maxi(0, int(u.vida) - int(r.dano_no_atacante))
+	u.movimentos = maxi(0, int(u.movimentos) - 1)
+	var quem := String(jogador(int(u.dono)).get("nome", "?"))
+	var avisos: Array = saida.eventos
+
+	if not eh_cidade:
+		if bool(r.defensor_morreu):
+			unidades.erase(d)
+			_avisar("combate", "%s destruiu um %s." % [quem, String(d.tipo)])
+			avisos.append("combate")
+		else:
+			d.vida = maxi(1, int(d.vida) - int(r.dano_no_defensor))
+		if int(u.vida) <= 0:
+			unidades.erase(u)
+			_avisar("combate", "%s perdeu um %s em combate." % [quem, String(u.tipo)])
+			if not avisos.has("combate"):
+				avisos.append("baixa")
+		return saida
+
+	# Ataque a cidade: só captura quem é de corpo a corpo e mata a última defesa.
+	if bool(r.defensor_morreu) and int(u.alcance) <= 1 and _distancia_hex(u.tile, alvo_tile) == 1:
+		_capturar_cidade(d, int(u.dono))
+		u.tile = alvo_tile
+		u.movimentos = 0
+		saida.capturou = true
+		_avisar("conquista", "%s tomou %s." % [quem, String(d.nome)])
+		avisos.append("conquista")
+	else:
+		d.vida = maxi(0, int(d.vida) - int(r.dano_no_defensor))
+	if int(u.vida) <= 0:
+		unidades.erase(u)
+		if not avisos.has("conquista"):
+			_avisar("combate", "%s perdeu um %s diante de %s." % [quem, String(u.tipo), String(d.nome)])
+			avisos.append("baixa")
+	return saida
+
+
+func _capturar_cidade(c: Dictionary, novo_dono: int) -> void:
+	c.dono = novo_dono
+	c.populacao = maxi(1, int(c.populacao) / 2)
+	c.vida = maxi(1, COMBATE.vida_de_cidade(int(c.populacao)) / 2)
+	c.comida = 0
+	c.fila = ""
+	c.progresso = 0
+	c.travada = false
+
+
+func _comando_atacar(comando: Dictionary) -> Dictionary:
+	var u := unidade_por_id(int(comando.get("unidade", -1)))
+	if u.is_empty():
+		return _falha("unidade inexistente")
+	if int(u.dono) != int(comando.get("jogador", DONO_DA_VEZ)):
+		return _falha("unidade de outro jogador")
+	var alvo_tile := _ponto(comando.get("alvo", null))
+	var motivo := _motivo_do_ataque(u, alvo_tile)
+	if motivo != "":
+		return _falha(motivo)
+	return _resolver_ataque(u, alvo_tile, true)
+
+
+# ------------------------------------------------------------------ estado da partida
+
+func _tem_cidades_ou_unidades(dono: int) -> bool:
+	for c in cidades:
+		if int(c.dono) == dono:
+			return true
+	for u in unidades:
+		if int(u.dono) == dono:
+			return true
+	return false
+
+
+func estado_partida() -> Dictionary:
+	if not _tem_cidades_ou_unidades(DONO_RIVAL):
+		return {"fase": "vitoria", "motivo": "O rival perdeu a última cidade e a última unidade."}
+	if not _tem_cidades_ou_unidades(DONO_DA_VEZ):
+		return {"fase": "derrota", "motivo": "Você perdeu a última cidade e a última unidade."}
+	if turno > TURNO_LIMITE:
+		return {"fase": "derrota", "motivo": "O limite de %d turnos acabou sem vitória." % TURNO_LIMITE}
+	return {"fase": "jogando", "motivo": ""}
+
+
+# ------------------------------------------------------------------ rival
+
+func visao_rival(dono: int) -> Dictionary:
+	# Retrato somente leitura para a IA: ela não conhece este objeto nem a regra de vizinhança do hexágono.
+	var grade := {}
+	var vizinhos := {}
+	for linha in range(mapa.altura):
+		for coluna in range(mapa.largura):
+			var p := Vector2i(coluna, linha)
+			grade[p] = {"passavel": mapa.passavel(p), "custo": mapa.custo_movimento(p)}
+	for p in grade.keys():
+		if not bool(grade[p].passavel):
+			continue
+		var lista := []
+		for n in mapa.vizinhos(p):
+			if mapa.passavel(n):
+				lista.append(n)
+		vizinhos[p] = lista
+
+	var us := []
+	for u in unidades:
+		us.append({
+			"id": int(u.id), "dono": int(u.dono), "tipo": String(u.tipo),
+			"classe": String(catalogo_unidades.get(String(u.tipo), {}).get("classe", "")),
+			"tile": u.tile, "movimentos": int(u.movimentos),
+			"movimentos_max": int(u.movimentos_max), "vida": int(u.vida),
+			"forca": int(u.forca), "alcance": int(u.alcance),
+		})
+
+	var cs := []
+	for c in cidades:
+		cs.append({
+			"id": int(c.id), "dono": int(c.dono), "tile": c.tile,
+			"nome": String(c.nome), "populacao": int(c.populacao),
+			"vida": int(c.vida), "defesa": COMBATE.defesa_de_cidade(int(c.populacao)),
+			"fila": String(c.get("fila", "")),
+		})
+
+	var prod := {}
+	for c in cidades:
+		if int(c.dono) != dono:
+			continue
+		var lista := []
+		for op in opcoes_da_cidade(int(c.id)):
+			if String(op.get("bloqueio", "")) != "":
+				continue
+			var item_id := String(op.get("id", ""))
+			lista.append({
+				"id": item_id,
+				"tipo": String(op.get("tipo", "")),
+				"custo": int(op.get("custo", 0)),
+				"classe": String(catalogo_unidades.get(item_id, {}).get("classe", "")),
+			})
+		prod[int(c.id)] = lista
+
+	var atual: String = ""
+	if pesquisa.has(dono):
+		atual = String(pesquisa[dono].atual)
+
+	return {
+		"dono": dono, "turno": turno,
+		"largura": mapa.largura, "altura": mapa.altura,
+		"grade": grade, "vizinhos": vizinhos,
+		"unidades": us, "cidades": cs,
+		"producao_disponivel": prod,
+		"tecnologias": disponiveis(dono),
+		"pesquisa_atual": atual,
+	}
+
+
+func jogar_rival() -> Array:
+	# A IA devolve comandos; este método é o único que os aplica, e descarta o que for recusado.
+	var aplicados := []
+	var recusados := 0
+	var visao := visao_rival(DONO_RIVAL)
+	for cmd in IA_RIVAL.planejar(visao):
+		if typeof(cmd) != TYPE_DICTIONARY:
+			continue
+		# O rival joga como dono 1: sem isso, produzir e mover caem na validação do jogador 0.
+		var pedido: Dictionary = cmd.duplicate()
+		pedido["jogador"] = DONO_RIVAL
+		var res: Dictionary = executar(pedido)
+		if bool(res.get("ok", false)):
+			aplicados.append(pedido)
+		else:
+			recusados += 1
+	if not aplicados.is_empty():
+		var tipos := {}
+		for cmd in aplicados:
+			tipos[String(cmd.get("tipo", ""))] = int(tipos.get(String(cmd.get("tipo", "")), 0)) + 1
+		var partes := PackedStringArray()
+		for t in ["fundar", "produzir", "mover", "atacar", "pesquisar"]:
+			if tipos.has(t):
+				partes.append("%s %d" % [t, int(tipos[t])])
+		_avisar("rival", "O rival agiu: " + ", ".join(partes) + ".")
+	return aplicados
 
 
 # ------------------------------------------------------------------ turno
@@ -508,11 +777,41 @@ func avancar_turno() -> Dictionary:
 				if proxima == "":
 					break
 
+	_defender_cidades(avisos)
+
 	for u in unidades:
+		u.vida = mini(int(COMBATE.VIDA_MAX), int(u.vida) + CURA_POR_TURNO)
 		u.movimentos = int(u.movimentos_max)
 
+	jogar_rival()
+
+	var fim := estado_partida()
+	if String(fim.fase) != "jogando" and not avisos.has("fim"):
+		_avisar("fim", String(fim.motivo))
+		avisos.append("fim")
+
 	turno += 1
-	return {"ok": true, "motivo": "", "eventos": avisos}
+	return {"ok": true, "motivo": "", "eventos": avisos, "fase": String(fim.fase)}
+
+
+func _defender_cidades(avisos: Array) -> void:
+	# Cidade não troca golpe corpo a corpo: ela bate sozinha, por turno, em quem está encostado nela.
+	for c in cidades:
+		var dano := COMBATE.dano_de_cidade(int(c.populacao))
+		var alvos := []
+		for u in unidades:
+			if int(u.dono) == int(c.dono):
+				continue
+			if _distancia_hex(u.tile, c.tile) != 1:
+				continue
+			alvos.append(u)
+		for u in alvos:
+			u.vida = maxi(0, int(u.vida) - dano)
+			if int(u.vida) <= 0:
+				unidades.erase(u)
+				_avisar("combate", "%s derrubou um %s." % [String(c.nome), String(u.tipo)])
+				if not avisos.has("combate"):
+					avisos.append("combate")
 
 
 func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
@@ -634,6 +933,7 @@ func _carregar_unidades() -> bool:
 			"classe": String(item.get("classe", "")),
 			"custo": int(item.get("custo", 0)),
 			"forca": int(item.get("forca", 0)),
+			"alcance": int(item.get("alcance", 1)),
 			"movimento": int(item.get("movimento", MOVIMENTOS_PADRAO)),
 		}
 		catalogo_unidades[u.id] = u
@@ -681,7 +981,10 @@ func assinatura() -> String:
 	var us := unidades.duplicate()
 	us.sort_custom(func(a, b): return int(a.id) < int(b.id))
 	for u in us:
-		partes.append("u%d:%d:%s:%d,%d:%d" % [int(u.id), int(u.dono), u.tipo, u.tile.x, u.tile.y, int(u.movimentos)])
+		partes.append("u%d:%d:%s:%d,%d:%d:%d" % [
+			int(u.id), int(u.dono), u.tipo, u.tile.x, u.tile.y,
+			int(u.movimentos), int(u.vida),
+		])
 	var cs := cidades.duplicate()
 	cs.sort_custom(func(a, b): return int(a.id) < int(b.id))
 	for c in cs:
@@ -689,9 +992,9 @@ func assinatura() -> String:
 		for ed_id in c.get("edificios", []):
 			eds.append(String(ed_id))
 		eds.sort()
-		partes.append("c%d:%d:%s:%d,%d:%d:%d:%s:%d:%s" % [
+		partes.append("c%d:%d:%s:%d,%d:%d:%d:%d:%s:%d:%s" % [
 			int(c.id), int(c.dono), c.nome, c.tile.x, c.tile.y, int(c.populacao), int(c.comida),
-			String(c.get("fila", "")), int(c.get("progresso", 0)), ",".join(eds),
+			int(c.vida), String(c.get("fila", "")), int(c.get("progresso", 0)), ",".join(eds),
 		])
 	for dono in pesquisa.keys():
 		var p: Dictionary = pesquisa[dono]
