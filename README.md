@@ -57,7 +57,7 @@ Para exportar é preciso ter os templates de exportação do 4.7.2 em `%APPDATA%
 - Prévia de ataque ao passar o mouse sobre um inimigo: dano no alvo, dano no atacante e se mata, com disco vermelho marcando o alvo; o clique confirma o ataque e a animação de golpe responde.
 - Rival que joga sozinho, em `scripts/sim/ia_rival.gd`: a cada turno produz, funda cidade até o limite, marcha para o alvo, ataca quando a conta fecha e escolhe pesquisa, decidindo só pela visão que a partida monta, sem sorteio e sem relógio.
 - Fim de partida: vitória por eliminação do rival, derrota por perda das cidades e limite de 300 turnos, com painel de fase, motivo e botão de nova partida.
-- Captura de tela automática para conferência visual (`--shot=arquivo.png`, com `--cidade` e `--combate` para abrir os painéis) e teste da simulação sem abrir janela.
+- Captura de tela automática para conferência visual (`--shot=arquivo.png`, com `--cidade` e `--combate` para abrir os painéis) e teste da simulação sem abrir janela. No `build/CivProto.exe` o caminho relativo do `--shot` cai dentro de `build/`, então capture com caminho absoluto.
 
 ## Estrutura
 
