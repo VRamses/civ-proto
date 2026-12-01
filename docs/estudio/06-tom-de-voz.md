@@ -84,7 +84,7 @@ O guerreiro chegou ao destino.
 Estrutura fixa: o que impediu, em seguida o caminho.
 
 ```
-Não foi possível fundar: há uma cidade a menos de 3 casas.
+Não foi possível fundar: já existe cidade aqui.
 Escolha uma casa livre e tente de novo.
 ```
 
@@ -114,7 +114,7 @@ Frase curta, em primeira pessoa, com o motivo da opinião colado na fala. A fala
 ```
 "Você fundou cidade perto da minha fronteira. Isso me incomoda."
 ```
-Nesse caso a linha de motivo abaixo da fala é obrigatória: `Motivo: cidade a 3 casas da capital, menos 12 de opinião.`
+Nesse caso a linha de motivo abaixo da fala é obrigatória: `Motivo: fronteira disputada, menos 12 de opinião.`
 
 ## Números, datas e pontuação
 

@@ -432,8 +432,11 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 	var atual := String(p.get("atual", ""))
 	_atualizar_dica(jogo)
 	if atual == "":
-		_lbl_pesq_nome.text = "Escolha uma tecnologia"
-		_lbl_pesq_valor.text = ""
+		# A simulação escolhe a tecnologia sozinha (jogo.gd:81 e jogo.gd:817-822), então
+		# não existe tela de escolha: o cartão diz o que acontece em vez de pedir um
+		# clique que não existe.
+		_lbl_pesq_nome.text = "Pesquisa automática"
+		_lbl_pesq_valor.text = "a simulação escolhe a próxima"
 		_barra_pesquisa.size.x = 0.0
 	else:
 		var tec: Dictionary = jogo.tecnologias.get(atual, {})
@@ -643,10 +646,12 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 		return
 	_cidade_id = id
 	_painel_cidade.visible = true
-	# O painel ocupa a faixa onde os avisos nascem: com ele aberto, os avisos saem de cena
-	# em vez de aparecer cortados atrás do cartão. O texto continua no histórico da simulação.
+	# O painel ocupa a faixa onde os avisos nascem. Antes a pilha inteira desaparecia com
+	# o painel aberto, e era justo onde nascem "Produção recusada" e "Produção cancelada".
+	# Agora ela se muda para a esquerda do painel e continua visível.
 	if _pilha_avisos != null:
-		_pilha_avisos.visible = false
+		_pilha_avisos.position = Vector2(628.0, 72.0)
+		_pilha_avisos.visible = true
 
 	var rival := int(detalhe.get("dono", 0)) != 0
 	var producao := int(detalhe.get("producao", 0))
@@ -665,6 +670,7 @@ func esconder_cidade() -> void:
 	if _painel_cidade != null:
 		_painel_cidade.visible = false
 	if _pilha_avisos != null:
+		_pilha_avisos.position = Vector2(1040.0, 72.0)
 		_pilha_avisos.visible = true
 
 

@@ -632,11 +632,21 @@ func _cidade_em_foco() -> int:
 func _alternar_cidade() -> void:
 	if hud == null:
 		return
-	if hud.cidade_em_exibicao() >= 0:
+	var aberto: int = hud.cidade_em_exibicao()
+	var id := _cidade_em_foco()
+	if aberto >= 0:
+		# C com outra cidade em foco troca o painel em vez de fechar; com a mesma
+		# cidade em foco, fecha como antes.
+		if id >= 0 and id != aberto:
+			var trocado: Dictionary = jogo.cidade_detalhe(id)
+			if not trocado.is_empty():
+				hud.mostrar_cidade(trocado)
+				return
 		hud.esconder_cidade()
 		return
-	var id := _cidade_em_foco()
 	if id < 0:
+		# C sem cidade em foco respondia calado, e a dica da barra diz que C abre a cidade.
+		hud.avisar("Nenhuma cidade em foco: clique na cidade para abrir o painel.", Color(0.85, 0.70, 0.40))
 		return
 	var detalhe: Dictionary = jogo.cidade_detalhe(id)
 	if detalhe.is_empty():
@@ -735,8 +745,10 @@ func _update_hover() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if partida_encerrada:
-		# Partida encerrada: o mapa para de aceitar comando e só o painel do HUD responde,
-		# que é quem fecha a sobreposição e emite pedido_nova_partida.
+		# Partida encerrada: o mapa para de aceitar comando e quem responde é o painel do
+		# HUD. R continua valendo porque a dica do próprio painel promete R recomeça.
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+			_pedir_recomeco()
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -801,7 +813,12 @@ func _click_select() -> void:
 	# com o painel só de leitura, em vez de silêncio.
 	var cidade: Dictionary = jogo.cidade_no_tile(hovered)
 	if not cidade.is_empty():
-		_select(-1 if u.is_empty() else int(u.id))
+		# Guarnição do rival não entra na seleção: o cartão é do jogador e daria a
+		# impressão de que a unidade inimiga é dele.
+		var guarnicao := -1
+		if not u.is_empty() and int(u.get("dono", 0)) == 0:
+			guarnicao = int(u.id)
+		_select(guarnicao)
 		_alternar_cidade_do_tile(int(cidade.id))
 		return
 	if not u.is_empty():
@@ -1249,6 +1266,54 @@ func _autotest() -> void:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(shot_path)
 		print("captura do teste: ", shot_path)
+	# Avisos com o painel da cidade aberto: antes a pilha desaparecia atrás dele, e é
+	# ali que nascem as recusas de produção e o aviso de cancelamento.
+	var cidade_para_aviso: int = -1
+	for c in jogo.cidades:
+		if int(c.dono) == 0:
+			cidade_para_aviso = int(c.id)
+			break
+	if cidade_para_aviso >= 0 and hud._pilha_avisos != null:
+		hud.mostrar_cidade(jogo.cidade_detalhe(cidade_para_aviso))
+		hud.avisar("prova de aviso com o painel aberto")
+		_ok_print(hud._pilha_avisos.visible
+			and hud._pilha_avisos.position.x + hud._pilha_avisos.size.x <= 1204.0
+			and _ultimo_aviso(hud._pilha_avisos).contains("painel aberto"),
+			"o aviso aparece fora da área do painel da cidade em vez de sumir")
+		hud.esconder_cidade()
+	# C sem cidade em foco precisa responder, não voltar calado.
+	if hud._pilha_avisos != null:
+		_select(-1)
+		hovered = Vector2i(-1, -1)
+		_alternar_cidade()
+		_ok_print(_ultimo_aviso(hud._pilha_avisos).contains("Nenhuma cidade em foco"),
+			"C sem cidade em foco mostra um aviso na tela")
+	# Guarnição do rival não pode virar seleção do jogador.
+	var cidade_rival := Vector2i(-1, -1)
+	for c in jogo.cidades:
+		if int(c.dono) != 0:
+			cidade_rival = c.tile
+			break
+	if cidade_rival != Vector2i(-1, -1):
+		var unidade_rival: Dictionary = {}
+		for unid_rival in jogo.unidades:
+			if int(unid_rival.get("dono", 0)) != 0:
+				unidade_rival = unid_rival
+				break
+		if unidade_rival.is_empty():
+			_ok_print(false, "há unidade do rival para a prova de guarnição")
+		else:
+			var casa_original: Vector2i = unidade_rival.tile
+			unidade_rival.tile = cidade_rival
+			hovered = cidade_rival
+			_click_select()
+			_ok_print(selecionada < 0
+				and hud.cidade_em_exibicao() == int(jogo.cidade_no_tile(cidade_rival).get("id", -1)),
+				"clique na guarnição do rival abre a cidade sem selecionar a unidade dele")
+			unidade_rival.tile = casa_original
+			hud.esconder_cidade()
+	else:
+		_ok_print(false, "há cidade do rival para a prova de guarnição")
 	# R apaga a partida: o primeiro toque arma e não muda nada, o segundo em até
 	# quatro segundos recomeça. Fica por último porque zera o estado do teste.
 	var turno_antes_do_r: int = jogo.turno
@@ -1401,6 +1466,17 @@ func _vizinho_livre(tile: Vector2i) -> Vector2i:
 			continue
 		return p
 	return Vector2i(-999, -999)
+
+
+func _ultimo_aviso(pilha: VBoxContainer) -> String:
+	# A pilha guarda no máximo quatro cartões: o último filho é sempre o mais novo.
+	if pilha == null or pilha.get_child_count() == 0:
+		return ""
+	var cartao := pilha.get_child(pilha.get_child_count() - 1)
+	if cartao.get_child_count() == 0:
+		return ""
+	var rotulo := cartao.get_child(0) as Label
+	return "" if rotulo == null else rotulo.text
 
 
 func _ok_print(condicao: bool, texto: String) -> void:

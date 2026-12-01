@@ -35,10 +35,13 @@ Para exportar é preciso ter os templates de exportação do 4.7.2 em `%APPDATA%
 | Mover unidade | clique direito no destino |
 | Atacar | clique esquerdo ou direito sobre o inimigo com a prévia válida |
 | Fundar cidade | B, com uma unidade do jogador selecionada |
-| Abrir o painel da cidade | C |
+| Abrir o painel da cidade | clique na cidade ou C |
+| Escolher a produção | clique no item da lista do painel da cidade |
+| Cancelar a produção da fila | botão Cancelar, no rodapé do painel |
 | Próximo turno | N ou o botão no canto |
-| Novo mapa | R |
-| Cancelar seleção | Esc |
+| Salvar e carregar a partida | F5 salva, F9 carrega |
+| Novo mapa | R, e R de novo em até 4 segundos para confirmar |
+| Cancelar seleção | Esc, que também fecha o painel da cidade |
 
 ## O que já funciona
 
@@ -96,7 +99,7 @@ godot --path . --bench --resolution 1600x900
 validar.cmd
 ```
 
-O primeiro comando pega erro de script. Os quatro seguintes rodam as baterias sem abrir janela: combate (63 provas), simulação (120), decisão do rival (99) e partida inteira (104), somando 386 provas. A partida inteira inclui o rival fundando cidade e produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem recusada, e duas partidas com a mesma semente terminando com a mesma assinatura. O `--autotest` roda 20 provas de cena: confere que o raio do clique devolve a mesma casa que está desenhada nas 275 casas visíveis, move a unidade pela função que o botão direito chama, aciona as teclas N e B pelo mesmo `_unhandled_input` do jogo, e prova que o clique na cidade abre, fecha e reabre o painel e que escolher a produção põe o item na fila, além de fundar cidade, virar doze turnos e matar um inimigo pela cena. Termina com `AUTOTEST OK` e código de saída 0, ou `AUTOTEST FALHOU` e código 1 quando alguma prova cai. O `--bench` mede quadro por segundo da cena parada, um número por segundo. O `validar.cmd` confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
+O primeiro comando pega erro de script. Os cinco seguintes rodam as baterias sem abrir janela: combate (63 provas), simulação (120), salvar e carregar (68), cidade e produção (94), decisão do rival (99) e partida inteira (104), somando 548 provas. A partida inteira inclui o rival fundando cidade e produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem recusada, e duas partidas com a mesma semente terminando com a mesma assinatura. Salvar e carregar prova ida e volta do retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o cancelamento da fila, a recusa em cidade do rival, o motivo de cidade travada, o rendimento dos edifícios e o bônus de muralha e quartel na defesa. O `--autotest` roda 40 provas de cena: confere que o raio do clique devolve a mesma casa que está desenhada nas 275 casas visíveis, move a unidade pela função que o botão direito chama, aciona as teclas N e B pelo mesmo `_unhandled_input` do jogo, prova que o clique na cidade abre, fecha e reabre o painel, que escolher a produção põe o item na fila e que o botão Cancelar limpa fila e progresso, que o aviso aparece fora da área do painel em vez de sumir atrás dele, que C sem cidade em foco avisa, que a guarnição do rival não entra na seleção do jogador, que o R só recomeça no segundo toque, e ainda funda cidade, vira doze turnos e mata um inimigo pela cena. Termina com `AUTOTEST OK` e código de saída 0, ou `AUTOTEST FALHOU` e código 1 quando alguma prova cai. O `--bench` mede quadro por segundo da cena parada, um número por segundo. O `validar.cmd` confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
 
 ## Documentos do estúdio
 
@@ -114,6 +117,11 @@ O plano de produção fica em `docs/estudio/`. É o contrato de trabalho das fai
 | [Tom de voz](docs/estudio/06-tom-de-voz.md) | Regras de texto, vocabulário oficial e exemplos de antes e depois |
 | [Testes](docs/estudio/07-testes.md) | Verificação automática, plano de usabilidade e escala de severidade |
 | [Componentes](docs/estudio/08-componentes.md) | Os 12 componentes de interface, com tokens, medida e teclado |
+| [Contrato de combate e IA](docs/estudio/08-contrato-combate-ia.md) | Fórmulas, faixas e o que a cena espera da simulação |
+| [Salvar e carregar](docs/estudio/10-salvar-carregar.md) | Formato do arquivo, versão, o que entra no retrato e como se prova |
+| [Roteiro do jogador](docs/estudio/11-roteiro-jogador.md) | Os primeiros 15 minutos, passo a passo, com as lacunas numeradas |
+| [Painel da cidade](docs/estudio/12-painel-cidade.md) | Medidas, estados, fila, produção travada e o que cada clique faz |
+| [Auditoria de entrada](docs/estudio/13-auditoria-entrada.md) | Os 59 caminhos de teclado e mouse, com o que responde e o que ficou calado |
 
 ## Licença
 
@@ -122,6 +130,7 @@ O texto está em `LICENSE`, os componentes de terceiros e suas licenças em `CRE
 
 ## Próximos passos
 
-1. Tiles trabalhados: textura procedural do terreno, altura por tile e props.
-2. Território e tiles trabalhados da cidade, com a fronteira desenhada e o rendimento vindo do tile.
-3. Só depois disso: IA, combate e save.
+1. Tela de escolha de tecnologia, que hoje é automática e só mostra o que está em pesquisa.
+2. Tiles trabalhados: textura procedural do terreno, altura por tile e props.
+3. Território e tiles trabalhados da cidade, com a fronteira desenhada e o rendimento vindo do tile.
+4. Menu de partida para salvar e carregar sem depender de F5 e F9.
