@@ -13,11 +13,11 @@ Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente 
 | `... --headless --path . --script tools/teste_combate.gd` | 63 provas das fórmulas de combate, termina com `TESTE DO COMBATE OK` | passa |
 | `... --headless --path . --script tools/teste_ia.gd` | 99 provas da IA do rival, termina com `TESTE DA IA OK` | passa |
 | `... --headless --path . --script tools/teste_partida.gd` | 104 provas de partida inteira, termina com `TESTE DA PARTIDA OK` | passa |
-| `... --path . --autotest` | a cena move unidade, funda cidade, vira doze turnos e imprime o estado, termina com `AUTOTEST OK` | passa |
+| `... --path . --autotest` | 15 provas de cena, incluindo o raio de clique sobre as 275 casas visíveis, o clique direito movendo pela função do mouse e as teclas N e B pelo `_unhandled_input`; termina com `AUTOTEST OK` e código de saída 0 | passa |
 | `... --path . --bench --resolution 1600x900` | cinco segundos de cena parada, um número de quadro por segundo por segundo | 60 fps com vsync depois do primeiro segundo |
 | `.\validar.cmd` | o conteúdo de `data/sim/` obedece ao contrato `v1.json` | passa, com 1 aviso: `lider` sem arquivo |
 
-Somadas, as quatro suítes headless dão **386 provas** e nenhuma falha.
+Somadas, as quatro suítes headless dão **386 provas** e nenhuma falha, e o autoteste de cena dá mais **15 provas** do caminho de entrada e da animação. Qualquer prova de cena que falhe derruba o código de saída do `--autotest`, então `AUTOTEST OK` só aparece com zero falhas.
 
 O que o teste da simulação cobre, por grupo:
 

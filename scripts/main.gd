@@ -56,6 +56,9 @@ var shot_path := ""
 var cidade_na_captura := false
 var combate_na_captura := false
 
+# Quantas provas do --autotest falharam: qualquer uma derruba o código de saída.
+var autotest_falhas := 0
+
 
 func _ready() -> void:
 	var autotest := false
@@ -974,6 +977,7 @@ func _autotest() -> void:
 	await get_tree().create_timer(0.4).timeout
 	print("unidades no início: ", jogo.unidades.size(), " cidades: ", jogo.cidades.size())
 	print("assinatura inicial: ", jogo.assinatura().hash())
+	await _autotest_ponteiro()
 
 	var u: Dictionary = jogo.unidade_por_id(selecionada)
 	_ok_print(not u.is_empty(), "há unidade selecionada")
@@ -992,7 +996,14 @@ func _autotest() -> void:
 	_ok_print(colono_id >= 0, "o jogador tem colono")
 	if colono_id >= 0:
 		_select(colono_id)
-		_found_city()
+		var cidades_antes: int = jogo.cidades.size()
+		# A tecla passa pelo _unhandled_input de verdade, não por chamada direta.
+		var tecla_b := InputEventKey.new()
+		tecla_b.keycode = KEY_B
+		tecla_b.pressed = true
+		Input.parse_input_event(tecla_b)
+		await get_tree().process_frame
+		_ok_print(jogo.cidades.size() == cidades_antes + 1, "tecla B funda cidade pelo caminho do teclado")
 	print("após fundar: cidades=", jogo.cidades.size(), " unidades=", jogo.unidades.size())
 	for i in range(12):
 		_next_turn()
@@ -1007,8 +1018,89 @@ func _autotest() -> void:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(shot_path)
 		print("captura do teste: ", shot_path)
+	if autotest_falhas > 0:
+		print("AUTOTEST FALHOU: ", autotest_falhas, " prova(s)")
+		get_tree().quit(1)
+		return
 	print("AUTOTEST OK")
 	get_tree().quit()
+
+
+func _autotest_ponteiro() -> void:
+	# Prova do caminho de entrada: o clique e a tecla que o jogador usa, passando pelas
+	# mesmas funções da cena. Um hexágono na tela tem de voltar para si mesmo no raio.
+	var total: int = grid.width * grid.height
+	var visiveis := 0
+	var erros_centro := 0
+	var erros_topo := 0
+	var desvio_max := 0.0
+	var area: Vector2 = get_viewport().get_visible_rect().size
+	for col in range(grid.width):
+		for row in range(grid.height):
+			var casa := Vector2i(col, row)
+			if not grid.has_tile(casa):
+				continue
+			var base: Vector3 = grid.tile_to_world(col, row)
+			var tela: Vector2 = rig.cam.unproject_position(base)
+			if tela.x < 0.0 or tela.y < 0.0 or tela.x > area.x or tela.y > area.y:
+				continue
+			visiveis += 1
+			var raio: Array = rig.ray_from_screen(tela)
+			var acerto = Plane(Vector3.UP, 0.0).intersects_ray(raio[0], raio[1])
+			if acerto == null or grid.world_to_tile(acerto) != casa:
+				erros_centro += 1
+				continue
+			# O olho mira o alto do hexágono, não o chão: o desvio que isso causa
+			# não pode jogar o clique para a casa vizinha.
+			var topo: Vector3 = base + Vector3(0.0, grid.tile_top(casa), 0.0)
+			var raio_topo: Array = rig.ray_from_screen(rig.cam.unproject_position(topo))
+			var acerto_topo = Plane(Vector3.UP, 0.0).intersects_ray(raio_topo[0], raio_topo[1])
+			if acerto_topo == null or grid.world_to_tile(acerto_topo) != casa:
+				erros_topo += 1
+			else:
+				desvio_max = maxf(desvio_max,
+					Vector2(acerto_topo.x - acerto.x, acerto_topo.z - acerto.z).length())
+	print("ponteiro: %d casas no mapa, %d dentro da tela, desvio do topo %.2f" %
+		[total, visiveis, desvio_max])
+	_ok_print(visiveis > 100, "há casas na tela para conferir o ponteiro")
+	_ok_print(erros_centro == 0,
+		"clique no centro acerta a própria casa em %d casas" % visiveis)
+	_ok_print(erros_topo == 0,
+		"clique no alto aparente ainda cai na mesma casa em %d casas" % visiveis)
+
+	# Clique direito pela função que o mouse chama, não pela conveniência do teste.
+	var u: Dictionary = jogo.unidade_por_id(selecionada)
+	_ok_print(not u.is_empty(), "o ponteiro tem unidade selecionada para mover")
+	if u.is_empty():
+		return
+	var origem: Vector2i = u.tile
+	var destino := Vector2i(-999, -999)
+	for vizinho in grid.neighbors(origem):
+		var v: Vector2i = vizinho
+		if grid.is_passable(v) and jogo.unidade_no_tile(v).is_empty():
+			destino = v
+			break
+	_ok_print(destino != Vector2i(-999, -999), "há casa vizinha livre para o clique mover")
+	if destino == Vector2i(-999, -999):
+		return
+	hovered = destino
+	_click_move()
+	await get_tree().process_frame
+	var depois: Dictionary = jogo.unidade_por_id(selecionada)
+	_ok_print(Vector2i(depois.tile) == destino,
+		"clique direito move a unidade pela função do mouse")
+
+	# Teclado pelo mesmo _unhandled_input do jogo. A espera é porque o movimento
+	# do clique ainda está animando e o turno não anda com a cena ocupada.
+	while busy:
+		await get_tree().process_frame
+	var turno_antes: int = jogo.turno
+	var tecla_n := InputEventKey.new()
+	tecla_n.keycode = KEY_N
+	tecla_n.pressed = true
+	Input.parse_input_event(tecla_n)
+	await get_tree().process_frame
+	_ok_print(jogo.turno == turno_antes + 1, "tecla N encerra o turno pelo caminho do teclado")
 
 
 func _autotest_combate() -> void:
@@ -1076,6 +1168,7 @@ func _ok_print(condicao: bool, texto: String) -> void:
 	if condicao:
 		print("ok: ", texto)
 	else:
+		autotest_falhas += 1
 		print("FALHOU: ", texto)
 
 
