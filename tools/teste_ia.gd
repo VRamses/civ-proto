@@ -33,8 +33,12 @@ func _initialize() -> void:
 	_conferir_fundacao()
 	_conferir_limite_de_cidades()
 	_conferir_colono_caminha()
+	_conferir_colono_respeita_espaco()
 	_conferir_marcha()
+	_conferir_casa_do_inimigo()
+	_conferir_trabalhador_anda()
 	_conferir_guarnicao()
+	_conferir_guarnicao_por_unidade()
 	_conferir_pesquisa()
 	_conferir_prioridade()
 	_conferir_comandos_validos()
@@ -538,6 +542,21 @@ func _conferir_colono_caminha() -> void:
 	_ok(_dist_min_cidades(viz, destino, cidades) > _dist_min_cidades(viz, Vector2i(3, 3), cidades), "o colono caminha para longe das cidades existentes")
 
 
+func _conferir_colono_respeita_espaco() -> void:
+	# Colono encostado numa cidade não funda ali; o destino não pode ser tile onde fundar é recusado.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [_cidade(10, 1, Vector2i(2, 2), 2, -1, "")]
+	var unidades := [_unidade(7, 1, "colono", "civil", Vector2i(2, 3), 2, 100, 0)]
+	var r: Array = IA.planejar(_visao(grade, viz, unidades, cidades))
+	_ok(_comandos(r, "fundar").is_empty(), "colono encostado na própria cidade não funda no tile atual")
+	var mov := _comandos(r, "mover")
+	_ok(mov.size() == 1, "colono sem espaço para fundar caminha para longe")
+	if mov.size() == 1:
+		var destino: Vector2i = mov[0].get("destino", Vector2i(-1, -1))
+		_ok(_dist_min_cidades(viz, destino, cidades) >= 2, "o destino do colono respeita o espaço mínimo entre cidades")
+
+
 func _conferir_marcha() -> void:
 	var grade := _grade()
 	var viz := _vizinhos_de(grade)
@@ -556,6 +575,42 @@ func _conferir_marcha() -> void:
 		_ok(_passos(viz, destino, Vector2i(7, 7)) < _passos(viz, Vector2i(1, 7), Vector2i(7, 7)), "a marcha encurta a distância até a cidade inimiga")
 
 
+func _conferir_casa_do_inimigo() -> void:
+	# Entrar na casa do inimigo é atacar, não andar. Antes, a marcha escolhia justamente o tile
+	# do alvo, o jogo recusava o movimento e a mesma unidade repetia a ordem todo turno.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var unidades := [
+		_unidade(5, 1, "guerreiro", "militar", Vector2i(3, 5), 2, 30, 8),
+		_unidade(20, 0, "guerreiro", "militar", Vector2i(3, 3), 2, 100, 8),
+	]
+	var r: Array = IA.planejar(_visao(grade, viz, unidades, []))
+	_ok(_comandos(r, "atacar").is_empty(), "guerreiro ferido não ataca alvo inteiro")
+	var mov := _comandos(r, "mover")
+	_ok(mov.size() == 1, "o guerreiro ferido recebe ordem de marcha, veio %d" % mov.size())
+	for bruto in mov:
+		var cmd: Dictionary = bruto
+		var destino: Vector2i = cmd.get("destino", Vector2i(-1, -1))
+		_ok(destino != Vector2i(3, 3), "a marcha não entra na casa do inimigo")
+		_ok(_passavel(grade, destino), "o destino da marcha contra inimigo é passável")
+		_ok(_custo_min(grade, viz, Vector2i(3, 5), destino) <= 2, "a marcha contra inimigo cabe nos movimentos")
+
+
+func _conferir_trabalhador_anda() -> void:
+	# Trabalhador é civil e tem força 0: não ataca, mas não pode ficar sem ordem nenhuma.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [_cidade(10, 1, Vector2i(2, 2), 2, -1, "")]
+	var unidades := [_unidade(8, 1, "trabalhador", "civil", Vector2i(6, 6), 2, 100, 0)]
+	var r: Array = IA.planejar(_visao(grade, viz, unidades, cidades))
+	var mov := _comandos(r, "mover")
+	_ok(mov.size() == 1, "trabalhador civil recebe ordem de movimento mesmo com força 0")
+	_ok(_comandos(r, "atacar").is_empty(), "trabalhador civil nunca recebe ordem de ataque")
+	if mov.size() == 1:
+		var destino: Vector2i = mov[0].get("destino", Vector2i(-1, -1))
+		_ok(_passos(viz, destino, Vector2i(2, 2)) < _passos(viz, Vector2i(6, 6), Vector2i(2, 2)), "o trabalhador volta para a própria cidade mais próxima")
+
+
 func _conferir_guarnicao() -> void:
 	var grade := _grade()
 	var viz := _vizinhos_de(grade)
@@ -570,6 +625,38 @@ func _conferir_guarnicao() -> void:
 	if mov.size() == 1:
 		var destino: Vector2i = mov[0].get("destino", Vector2i(-1, -1))
 		_ok(_passos(viz, destino, Vector2i(2, 2)) < _passos(viz, Vector2i(6, 6), Vector2i(2, 2)), "o destino da guarnição fica mais perto da própria cidade")
+
+
+func _conferir_guarnicao_por_unidade() -> void:
+	# Duas cidades próprias ameaçadas e dois militares: cada um volta para a mais próxima dele.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [
+		_cidade(10, 1, Vector2i(1, 1), 2, -1, ""),
+		_cidade(11, 1, Vector2i(6, 1), 2, -1, ""),
+	]
+	var unidades := [
+		_unidade(5, 1, "guerreiro", "militar", Vector2i(1, 6), 2, 100, 8),
+		_unidade(6, 1, "guerreiro", "militar", Vector2i(6, 6), 2, 100, 8),
+		_unidade(20, 0, "guerreiro", "militar", Vector2i(1, 3), 2, 100, 8),
+		_unidade(21, 0, "guerreiro", "militar", Vector2i(6, 3), 2, 100, 8),
+	]
+	var r: Array = IA.planejar(_visao(grade, viz, unidades, cidades))
+	var mov := _comandos(r, "mover")
+	_ok(mov.size() == 2, "as duas unidades militares recebem destino de guarnição")
+	if mov.size() != 2:
+		return
+	var destinos := {}
+	for bruto in mov:
+		var cmd: Dictionary = bruto
+		destinos[int(cmd.get("unidade", -1))] = Vector2i(cmd.get("destino", Vector2i(-1, -1)))
+	_ok(destinos.has(5) and destinos.has(6), "cada militar recebe o seu próprio destino")
+	if not (destinos.has(5) and destinos.has(6)):
+		return
+	var d5: Vector2i = destinos[5]
+	var d6: Vector2i = destinos[6]
+	_ok(_passos(viz, d5, Vector2i(1, 1)) < _passos(viz, Vector2i(1, 6), Vector2i(1, 1)), "o militar perto da cidade 10 se aproxima da cidade 10")
+	_ok(_passos(viz, d6, Vector2i(6, 1)) < _passos(viz, Vector2i(6, 6), Vector2i(6, 1)), "o militar perto da cidade 11 se aproxima da cidade 11")
 
 
 func _conferir_pesquisa() -> void:

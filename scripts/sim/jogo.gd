@@ -70,7 +70,11 @@ func iniciar(semente_nova: int, largura := 34, altura := 24) -> bool:
 	for i in range(inicios.size()):
 		var p: Vector2i = inicios[i]
 		_criar_unidade(i, "colono", p, 2)
-		_criar_unidade(i, "guerreiro", p, 2)
+		# Guerreiro em casa vizinha livre: duas unidades no mesmo tile fazem o de baixo
+		# ficar inalcançável pelo clique e imune a ataque, porque a busca acha só a primeira.
+		var vizinha: Array = _tile_livre_proximo(p)
+		var casa_guerreiro: Vector2i = vizinha[0] if not vizinha.is_empty() else p
+		_criar_unidade(i, "guerreiro", casa_guerreiro, 2)
 		_escolher_pesquisa(i, _melhor_pesquisa(i))
 	_avisar("inicio", "Você começa com um colono e um guerreiro.")
 	return true
@@ -326,6 +330,13 @@ func _comando_mover(comando: Dictionary) -> Dictionary:
 		return _falha("destino inválido")
 	if destino == u.tile:
 		return _falha("destino igual à origem")
+	var ocupante: Dictionary = unidade_no_tile(destino)
+	if not ocupante.is_empty() and int(ocupante.id) != int(u.id):
+		return _falha("casa ocupada")
+	if not cidade_no_tile(destino).is_empty():
+		var c: Dictionary = cidade_no_tile(destino)
+		if int(c.get("dono", -1)) != int(u.dono):
+			return _falha("casa ocupada")
 	if int(u.movimentos) <= 0:
 		return _falha("unidade sem movimentos")
 	var caminho := _caminho(u.tile, destino, int(u.movimentos))
@@ -539,6 +550,10 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 	saida.dano_no_alvo = int(r.dano_no_defensor)
 	saida.dano_no_atacante = int(r.dano_no_atacante)
 	saida.mata = bool(r.defensor_morreu)
+	# Cidade não morre: ela é tomada, e só por quem está encostado. Sem isto a prévia
+	# de um arqueiro a dois tiles anunciaria a morte de um alvo que continua de pé.
+	if eh_cidade and not (int(u.alcance) <= 1 and _distancia_hex(u.tile, alvo_tile) == 1):
+		saida.mata = false
 	if not aplicar:
 		return saida
 
@@ -562,7 +577,7 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 		return saida
 
 	# Ataque a cidade: só captura quem é de corpo a corpo e mata a última defesa.
-	if bool(r.defensor_morreu) and int(u.alcance) <= 1 and _distancia_hex(u.tile, alvo_tile) == 1:
+	if bool(saida.mata):
 		_capturar_cidade(d, int(u.dono))
 		u.tile = alvo_tile
 		u.movimentos = 0
@@ -718,7 +733,11 @@ func jogar_rival() -> Array:
 		for t in ["fundar", "produzir", "mover", "atacar", "pesquisar"]:
 			if tipos.has(t):
 				partes.append("%s %d" % [t, int(tipos[t])])
-		_avisar("rival", "O rival agiu: " + ", ".join(partes) + ".")
+		var texto := "O rival agiu: " + ", ".join(partes) + "."
+		if recusados > 0:
+			# Visível de propósito: ordem recusada é sintoma de IA desalinhada com a regra.
+			texto += " %d ordem(ns) recusada(s)." % recusados
+		_avisar("rival", texto)
 	return aplicados
 
 
@@ -844,7 +863,9 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 				avisos.append("sem espaco")
 			return
 		var destino: Vector2i = livres[0]
-		_criar_unidade(int(c.dono), item_id, destino, MOVIMENTOS_PADRAO)
+		# O movimento vem do catálogo: cavaleiro e trirreme andam 4, o trabalhador anda 3.
+		var passos: int = int(catalogo_unidades.get(item_id, {}).get("movimento", MOVIMENTOS_PADRAO))
+		_criar_unidade(int(c.dono), item_id, destino, passos)
 		_avisar("cidade", "Unidade pronta em %s." % nome)
 	else:
 		var lista: Array = c.get("edificios", [])

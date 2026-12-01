@@ -143,9 +143,21 @@ Prioridade de decisão, nesta ordem, uma passada por turno:
    tile livre de raio 2 longe das cidades que já existem. Limite de 4 cidades por rival.
 4. **Colono sem alvo** caminha para o tile passável mais distante das cidades existentes, com BFS pela
    `grade` respeitando `custo` e `movimentos`.
-5. **Militar sem inimigo por perto** caminha para a cidade inimiga mais próxima; se a própria cidade mais
-   próxima tem inimigo a até 3 tiles, volta para guarnecer.
-6. **Pesquisa** só é mandada quando a tecnologia atual é vazia; caso contrário `jogo.gd` já escolhe.
+5. **Militar sem inimigo por perto** caminha para a cidade inimiga mais próxima; se alguma própria cidade
+   tem inimigo a até 3 tiles, volta para guarnecer a **mais próxima dele** entre as ameaçadas, não a
+   primeira da lista.
+6. **Civil que não é colono** (trabalhador, classe `civil`, força 0) não recebe `atacar`: recolhe para a
+   própria cidade mais próxima, para não ficar sem ordem nenhuma.
+7. **Pesquisa** só é mandada quando a tecnologia atual é vazia; caso contrário `jogo.gd` já escolhe.
+
+Regras de casa no plano, válidas para todos os passos acima:
+
+- Nenhuma ordem de `mover` aponta para tile ocupado por unidade, por cidade, nem para a casa do inimigo
+  (entrar na casa do inimigo é `atacar`, não `mover`; `jogo.gd` recusa como "casa ocupada").
+- Duas ordens de `mover` do mesmo turno nunca apontam para a mesma casa: o filtro `_uma_casa_por_movimento`
+  mantém a primeira e descarta a repetida, porque a segunda seria recusada pelo jogo.
+- Colono só escolhe destino que passe por `_espaco_para_cidade`: nunca funda nem estaciona a menos de
+  2 tiles de uma cidade existente.
 
 Proibido nesta função, e a prova tem de cobrir: `randi`, `randf`, relógio, `print` e qualquer acesso a
 `jogo`. A mesma `visao` tem de devolver a mesma lista, sempre.
@@ -170,6 +182,12 @@ Comando novo: `{"tipo": "atacar", "unidade": id, "alvo": Vector2i}`. A unidade t
 e o alvo tem de estar a até `alcance` tiles. Consome 1 movimento. Recusas: `"sem movimento"`,
 `"alvo fora de alcance"`, `"alvo invalido"`, `"unidade civil nao ataca"`.
 
+Regra de casa do movimento: `mover` recusa destino ocupado por unidade ou por cidade de outro dono com o
+motivo `"casa ocupada"`, e o estado não muda (nem movimento gasto, nem posição). Entrar na casa do inimigo
+é só por `atacar`; quando o ataque mata o defensor, o atacante ocupa o tile, e quando o ataque toma a
+cidade no corpo a corpo, a cidade muda de dono. Unidade produzida nasce com o `movimento` do catálogo
+(`data/sim/unidades.json`), não com um valor fixo.
+
 Funções de leitura novas, que o HUD vai consumir:
 
 ```
@@ -179,7 +197,13 @@ func previsao_ataque(unidade_id: int, alvo: Vector2i) -> Dictionary
 
 `previsao_ataque` devolve `{"ok": bool, "motivo": String, "dano_no_alvo": int, "dano_no_atacante": int,
 "mata": bool}` e usa **a mesma** função `Combate.resolver` que aplica o ataque, para o número mostrado
-antes do clique não poder divergir do resultado.
+antes do clique não poder divergir do resultado. Cidade não entra em `mata` quando o ataque não pode
+tomá-la: `mata` só é verdadeiro para unidade que morre ou para cidade que será capturada, isto é, ataque
+de corpo a corpo (`alcance == 1`) a um tile de distância.
 
 Eliminação: um jogador sem cidade e sem unidade é eliminado no fim do turno. Rival eliminado dá
 `vitoria`; jogador 0 eliminado dá `derrota`.
+
+Limite de turnos: a partida é decidida em no máximo 300 turnos (`TURNO_LIMITE`). Passado o limite sem
+eliminação, a fase é `derrota`, com motivo dizendo que o limite acabou sem vitória. É regra de brinquedo
+para a partida não ficar aberta para sempre, e não vitória por pontuação: pontuação não existe ainda.

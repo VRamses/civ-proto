@@ -17,8 +17,10 @@ func _initialize() -> void:
 	_conferir_dano()
 	_conferir_morte()
 	_conferir_cidade()
+	_conferir_tiro_a_distancia()
 	_conferir_captura()
 	_conferir_fim()
+	_conferir_rival_sem_recusa()
 	_conferir_rival_joga()
 	_conferir_determinismo()
 	print("")
@@ -221,6 +223,60 @@ func _conferir_cidade() -> void:
 	_ok(depois_unidade <= antes_unidade, "a cidade machuca quem esta encostado nela, %d para %d" % [antes_unidade, depois_unidade])
 
 
+func _conferir_tiro_a_distancia() -> void:
+	# Cidade nao morre: ela e tomada, e so por quem esta encostado. A previa de um arqueiro a dois
+	# tiles nao pode anunciar morte, senao o numero mostrado antes do clique diverge do resultado.
+	var j = _novo()
+	var tiles := _dois_tiles_livres(j)
+	if tiles.size() != 2:
+		_ok(false, "sem tiles livres para o teste de tiro a distancia")
+		return
+	var colono := j._criar_unidade(1, "colono", tiles[0], 2)
+	j.executar({"tipo": "fundar", "unidade": colono, "jogador": 1})
+	var cidade: Dictionary = j.cidade_no_tile(tiles[0])
+	if cidade.is_empty():
+		_ok(false, "sem cidade do rival para o teste de tiro a distancia")
+		return
+	var longe := Vector2i(-9999, -9999)
+	for n in j.mapa.vizinhos(tiles[0]):
+		for m in j.mapa.vizinhos(n):
+			if m == tiles[0] or j._distancia_hex(m, tiles[0]) != 2:
+				continue
+			if not j.mapa.passavel(m) or not j.unidade_no_tile(m).is_empty():
+				continue
+			if not j.cidade_no_tile(m).is_empty():
+				continue
+			longe = m
+			break
+		if longe != Vector2i(-9999, -9999):
+			break
+	_ok(longe != Vector2i(-9999, -9999), "existe tile livre a 2 de distancia da cidade")
+	if longe == Vector2i(-9999, -9999):
+		return
+
+	# Mover para o tile da cidade inimiga e recusado: casa de cidade nao e casa de passagem.
+	var atacante := j._criar_unidade(0, "guerreiro", tiles[1], 2)
+	var rm: Dictionary = j.executar({"tipo": "mover", "unidade": atacante, "destino": tiles[0]})
+	_ok(not bool(rm.ok), "mover para o tile de cidade inimiga e recusado")
+	_ok(String(rm.get("motivo", "")) == "casa ocupada",
+		"cidade inimiga recusa com motivo casa ocupada, veio \"%s\"" % String(rm.get("motivo", "")))
+
+	var arqueiro := j._criar_unidade(0, "arqueiro", longe, 2)
+	var arq: Dictionary = j.unidade_por_id(arqueiro)
+	_ok(int(arq.get("alcance", 1)) >= 2, "o arqueiro tem alcance 2, veio %d" % int(arq.get("alcance", 1)))
+	if int(arq.get("alcance", 1)) < 2:
+		return
+	cidade.vida = 1
+	var previa: Dictionary = j.previsao_ataque(arqueiro, tiles[0])
+	_ok(bool(previa.get("ok", false)), "a previa do tiro a distancia e valida: " + String(previa.get("motivo", "")))
+	_ok(not bool(previa.get("mata", true)), "a previa do tiro a distancia nao anuncia morte de cidade")
+	var tiro: Dictionary = j.executar({"tipo": "atacar", "unidade": arqueiro, "alvo": tiles[0]})
+	_ok(bool(tiro.get("ok", false)), "o tiro a distancia e aceito: " + String(tiro.get("motivo", "")))
+	_ok(not bool(tiro.get("capturou", false)), "tiro a distancia nao captura cidade nem com 1 de vida")
+	_ok(int(cidade.dono) == 1, "a cidade continua do rival depois do tiro, dono %d" % int(cidade.dono))
+	_ok(int(cidade.vida) == 0, "o tiro zera a vida da cidade, veio %d" % int(cidade.vida))
+
+
 func _conferir_captura() -> void:
 	var j = _novo()
 	var tiles := _dois_tiles_livres(j)
@@ -244,6 +300,22 @@ func _conferir_captura() -> void:
 	_ok(int(cidade.vida) >= 1, "a cidade capturada nao fica com vida zero")
 	_ok(String(cidade.fila) == "", "a cidade capturada perde a fila")
 	_ok(not j.cidade_no_tile(tiles[0]).is_empty(), "a capital capturada continua no mapa")
+
+
+func _conferir_rival_sem_recusa() -> void:
+	# Ordem recusada pelo jogo vira aviso na tela do jogador ("ordem recusada"). O plano do
+	# rival tem que caber inteiro: em quarenta turnos nenhuma ordem dele pode ser recusada.
+	var j = _novo()
+	var turnos := 0
+	while turnos < 40 and String(j.estado_partida().fase) == "jogando":
+		j.avancar_turno()
+		turnos += 1
+	var recusas := 0
+	for e in j.eventos:
+		if String(e.get("texto", "")).contains("recusada"):
+			recusas += 1
+	_ok(recusas == 0, "nenhuma ordem do rival e recusada em %d turnos, recusas %d" % [turnos, recusas])
+	_ok(turnos >= 20, "o teste do rival sem recusa rodou turnos suficientes, rodou %d" % turnos)
 
 
 func _conferir_fim() -> void:

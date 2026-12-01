@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_conferir_sementes_diferentes()
 	_conferir_turnos()
 	_conferir_movimento()
+	_conferir_casa()
 	_conferir_fundacao()
 	_conferir_pesquisa()
 	_conferir_producao()
@@ -180,6 +181,79 @@ func _conferir_movimento() -> void:
 		var r: Dictionary = j.executar(cmd)
 		_ok(not bool(r.ok), "comando recusado: %s" % String(cmd.get("tipo", "")))
 		_ok(j.assinatura() == depois, "estado intacto depois de recusa de %s" % String(cmd.get("tipo", "")))
+
+
+func _conferir_casa() -> void:
+	# Casa é de uma unidade só. Duas no mesmo tile escondiam a de baixo do clique e do ataque,
+	# porque a busca por tile devolve só a primeira da lista.
+	var j = _novo()
+	var casas := {}
+	var repetida := false
+	for u in j.unidades:
+		if casas.has(u.tile):
+			repetida = true
+		casas[u.tile] = true
+	_ok(not repetida, "nenhuma casa começa com duas unidades, casas %d" % casas.size())
+	_ok(casas.size() == j.unidades.size(),
+		"cada unidade começa na própria casa, casas %d e unidades %d" % [casas.size(), j.unidades.size()])
+
+	# Mover para casa ocupada é recusado, e a recusa não mexe no estado.
+	var colono: Dictionary = {}
+	var outro: Dictionary = {}
+	for u in j.unidades:
+		if int(u.dono) != 0:
+			continue
+		if String(u.tipo) == "colono":
+			colono = u
+		else:
+			outro = u
+	_ok(not colono.is_empty() and not outro.is_empty(), "o jogador tem colono e mais uma unidade")
+	if colono.is_empty() or outro.is_empty():
+		return
+	var antes_recusa := j.assinatura()
+	var r: Dictionary = j.executar({"tipo": "mover", "unidade": int(colono.id), "destino": outro.tile})
+	_ok(not bool(r.ok), "mover para casa ocupada por outra unidade é recusado")
+	_ok(String(r.get("motivo", "")) == "casa ocupada",
+		"casa ocupada falha com motivo casa ocupada, veio \"%s\"" % String(r.get("motivo", "")))
+	_ok(j.assinatura() == antes_recusa, "estado intacto depois da recusa de casa ocupada")
+
+	# A unidade produzida nasce com o movimento do catálogo, não com o padrão de 2.
+	var k = _novo()
+	var cid := _fundar_cidade(k, 0)
+	_ok(cid > 0, "existe cidade do jogador para o teste de movimento do catálogo, veio %d" % cid)
+	if cid <= 0:
+		return
+	var escolhida: Dictionary = {}
+	for op in k.opcoes_producao(0):
+		if String(op.get("tipo", "")) != "unidade" or not _livre(op):
+			continue
+		if int(k.catalogo_unidades.get(String(op.id), {}).get("movimento", 2)) != 2:
+			escolhida = op
+			break
+	_ok(not escolhida.is_empty(), "há unidade com movimento diferente de 2 disponível")
+	if escolhida.is_empty():
+		return
+	var rp: Dictionary = k.executar({"tipo": "produzir", "cidade": cid, "item": String(escolhida.id)})
+	_ok(bool(rp.ok), "enfileirar a unidade de movimento próprio é aceito: " + String(rp.motivo))
+	var cidade: Dictionary = k.cidade_por_id(cid)
+	cidade.progresso = int(escolhida.custo)
+	var antes_ids := {}
+	for u in k.unidades:
+		antes_ids[int(u.id)] = true
+	k.avancar_turno()
+	var criada: Dictionary = {}
+	for u in k.unidades:
+		if antes_ids.has(int(u.id)) or int(u.dono) != 0:
+			continue
+		if String(u.tipo) == String(escolhida.id):
+			criada = u
+	_ok(not criada.is_empty(), "a unidade de movimento próprio saiu da fila")
+	var esperado: int = int(k.catalogo_unidades.get(String(escolhida.id), {}).get("movimento", 2))
+	if not criada.is_empty():
+		_ok(int(criada.movimentos_max) == esperado,
+			"a unidade nasce com %d movimentos do catálogo, veio %d" % [esperado, int(criada.movimentos_max)])
+		_ok(int(criada.movimentos) == esperado,
+			"a unidade nasce com os movimentos cheios, veio %d" % int(criada.movimentos))
 
 
 func _conferir_view_igual() -> void:

@@ -96,7 +96,7 @@ godot --path . --bench --resolution 1600x900
 validar.cmd
 ```
 
-O primeiro comando pega erro de script. Os quatro seguintes rodam as baterias sem abrir janela: combate (63 provas), simulação (106), decisão do rival (84) e partida inteira (90), somando 343 provas. A partida inteira inclui o rival fundando cidade e produzindo em 60 turnos, e duas partidas com a mesma semente terminando com a mesma assinatura. O `--autotest` move uma unidade, funda cidade, vira doze turnos, mata um inimigo pela cena e imprime o estado, terminando com `AUTOTEST OK`. O `--bench` mede quadro por segundo da cena parada, um número por segundo. O `validar.cmd` confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
+O primeiro comando pega erro de script. Os quatro seguintes rodam as baterias sem abrir janela: combate (63 provas), simulação (120), decisão do rival (99) e partida inteira (104), somando 386 provas. A partida inteira inclui o rival fundando cidade e produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem recusada, e duas partidas com a mesma semente terminando com a mesma assinatura. O `--autotest` move uma unidade, funda cidade, vira doze turnos, mata um inimigo pela cena e imprime o estado, terminando com `AUTOTEST OK`. O `--bench` mede quadro por segundo da cena parada, um número por segundo. O `validar.cmd` confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
 
 ## Documentos do estúdio
 

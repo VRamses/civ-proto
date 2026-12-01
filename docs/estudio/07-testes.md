@@ -9,27 +9,27 @@ Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente 
 | Comando | O que prova | Estado em 01/12/2026 |
 |---|---|---|
 | `Godot_v4.7.2-stable_win64_console.exe --headless --path . --quit-after 30` | toda cena e todo script carregam sem erro de compilação | passa |
-| `... --headless --path . --script tools/teste_sim.gd` | 106 provas da simulação, termina com `provas: 106 \| falhas: 0` e `TESTE DA SIMULAÇÃO OK` | passa |
+| `... --headless --path . --script tools/teste_sim.gd` | 120 provas da simulação, termina com `provas: 120 \| falhas: 0` e `TESTE DA SIMULAÇÃO OK` | passa |
 | `... --headless --path . --script tools/teste_combate.gd` | 63 provas das fórmulas de combate, termina com `TESTE DO COMBATE OK` | passa |
-| `... --headless --path . --script tools/teste_ia.gd` | 43 provas da IA do rival, termina com `TESTE DA IA OK` | passa |
-| `... --headless --path . --script tools/teste_partida.gd` | 90 provas de partida inteira, termina com `TESTE DA PARTIDA OK` | passa |
+| `... --headless --path . --script tools/teste_ia.gd` | 99 provas da IA do rival, termina com `TESTE DA IA OK` | passa |
+| `... --headless --path . --script tools/teste_partida.gd` | 104 provas de partida inteira, termina com `TESTE DA PARTIDA OK` | passa |
 | `... --path . --autotest` | a cena move unidade, funda cidade, vira doze turnos e imprime o estado, termina com `AUTOTEST OK` | passa |
 | `... --path . --bench --resolution 1600x900` | cinco segundos de cena parada, um número de quadro por segundo por segundo | 60 fps com vsync depois do primeiro segundo |
 | `.\validar.cmd` | o conteúdo de `data/sim/` obedece ao contrato `v1.json` | passa, com 1 aviso: `lider` sem arquivo |
 
-Somadas, as quatro suítes headless dão **302 provas** e nenhuma falha.
+Somadas, as quatro suítes headless dão **386 provas** e nenhuma falha.
 
 O que o teste da simulação cobre, por grupo:
 
 1. **Determinismo.** Mesma semente gera a mesma assinatura de mapa e de partida; seis comandos recusados não alteram a assinatura em um byte; sementes diferentes geram mapas diferentes.
 2. **Turno e rendimento.** Ouro acumula, ciência é taxa e não estoque, cidade cresce por comida, 60 turnos fecham pelo menos três tecnologias com o conjunto de pré-requisitos fechado.
-3. **Movimento.** Vizinho aceito gasta movimento, destino inalcançável é recusado com motivo, caminho respeita custo de terreno.
+3. **Movimento.** Vizinho aceito gasta movimento, destino inalcançável é recusado com motivo, destino já ocupado por unidade ou por cidade de outro dono é recusado com "casa ocupada" e o estado não muda, caminho respeita custo de terreno, e a unidade produzida nasce com o movimento do catálogo (trabalhador 3, trirreme e cavaleiro 4).
 4. **Fundação.** Guerreiro não funda, colono é consumido, cidade a menos de 3 casas é recusada, fundar aumenta rendimento.
 5. **Pesquisa.** Tecnologia sem pré-requisito fica disponível, com pré-requisito fica bloqueada, troca de pesquisa zera o acumulado.
 6. **Contrato entre camadas.** Tipo de terreno e altura relativa calculados pela simulação são idênticos aos do renderizador nas 816 casas.
 7. **Combate** (`teste_combate.gd`). Dano sobe com a força e com a vida do atacante, fica preso entre 5 e 100, retaliação só acontece com alcance 1 e alvo que não é cidade e não morreu, vida 0 nunca aparece, e a defesa de cidade cresce com a população.
-8. **IA do rival** (`teste_ia.gd`). Cidade com fila andando nunca é reenfileirada, cidade ameaçada produz militar, expansão respeita o teto de 4 cidades, colono funda e não funda nos casos previstos, militar com vida baixa não ataca alvo forte, marcha aproxima do objetivo, e a mesma visão devolve exatamente a mesma lista de comandos, sem `rand`, relógio, `print` ou acesso ao núcleo.
-9. **Partida inteira** (`teste_partida.gd`). Recusas do combate com motivo certo, morte de unidade e liberação do tile, retaliação e dano de cidade, captura de cidade inclusive contra o jogador, vitória e derrota por eliminação, o rival jogando 60 turnos de verdade (funda cidade e chega a pelo menos duas unidades) e duas partidas de mesma semente terminando com a mesma assinatura.
+8. **IA do rival** (`teste_ia.gd`). Cidade com fila andando nunca é reenfileirada, cidade ameaçada produz militar, expansão respeita o teto de 4 cidades, colono funda e não funda nos casos previstos, militar com vida baixa não ataca alvo forte, marcha aproxima do objetivo, cada militar guarnece a cidade ameaçada mais perto dele (e não a primeira da lista), nenhuma ordem de mover do plano entra em casa ocupada nem na casa do inimigo, o civil não combatente recolhe para a cidade em vez de ficar sem ordem, e a mesma visão devolve exatamente a mesma lista de comandos, sem `rand`, relógio, `print` ou acesso ao núcleo.
+9. **Partida inteira** (`teste_partida.gd`). Recusas do combate com motivo certo, morte de unidade e liberação do tile, retaliação e dano de cidade, captura de cidade inclusive contra o jogador, tiro a distância contra cidade que não captura e não promete captura na prévia, vitória e derrota por eliminação, quarenta turnos do rival sem nenhuma ordem recusada, o rival jogando 60 turnos de verdade (funda cidade e chega a pelo menos duas unidades) e duas partidas de mesma semente terminando com a mesma assinatura.
 
 O que ele **não** cobre, e não pode ser vendido como coberto: desenho de tela, legibilidade de cor, texto que corta, clique que não responde, prazer de jogar, balanceamento e nada de áudio.
 

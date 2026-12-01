@@ -31,9 +31,30 @@ static func planejar(visao: Dictionary) -> Array:
 	saida.append_array(_fundacoes(visao, unidades, cidades, cidades_inimigas, usados))
 	saida.append_array(_caminhadas(visao, unidades, cidades, cidades_inimigas, usados))
 	saida.append_array(_marchas(visao, unidades, cidades, cidades_inimigas, inimigos, usados))
+	saida = _uma_casa_por_movimento(saida)
 	var pesquisa := _pesquisa(visao, dono)
 	if not pesquisa.is_empty():
 		saida.append(pesquisa)
+	return saida
+
+
+# ------------------------------------------------------------------ casa única
+
+static func _uma_casa_por_movimento(comandos: Array) -> Array:
+	# Uma casa por unidade no fim do turno. Duas ordens de mover para o mesmo tile seriam a
+	# segunda recusada pelo jogo, e a recusa vira aviso na tela do jogador. Fica a primeira,
+	# que é a da fase de maior prioridade (colono antes de militar), e o resto do plano não muda.
+	var reservadas := {}
+	var saida: Array = []
+	for bruto in comandos:
+		if typeof(bruto) != TYPE_DICTIONARY or String(bruto.get("tipo", "")) != "mover":
+			saida.append(bruto)
+			continue
+		var destino: Vector2i = bruto.get("destino", Vector2i(-1, -1))
+		if reservadas.has(destino):
+			continue
+		reservadas[destino] = true
+		saida.append(bruto)
 	return saida
 
 
@@ -278,6 +299,8 @@ static func _caminhadas(visao: Dictionary, unidades: Array, cidades: Array, cida
 				continue
 			if ocupados.has(p):
 				continue
+			if not _espaco_para_cidade(visao, p, todas):
+				continue
 			var nota := int(mapa_cidades.get(p, LONGE))
 			if nota > melhor_nota:
 				melhor_nota = nota
@@ -293,7 +316,12 @@ static func _caminhadas(visao: Dictionary, unidades: Array, cidades: Array, cida
 static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades_inimigas: Array, inimigos: Array, usados: Dictionary) -> Array:
 	var saida: Array = []
 	var ocupados := _tiles_ocupados(cidades, cidades_inimigas, unidades)
-	var guarnicao := _cidade_ameacada(visao, cidades, inimigos)
+	# Casa de inimigo também está ocupada: entrar nela é atacar, e atacar é a fase de ataque.
+	# Sem isto a marcha escolhia o tile do alvo, o jogo recusava o movimento e a unidade ficava
+	# parada ali para sempre, tentando de novo todo turno.
+	for bruto in inimigos:
+		var inimigo: Dictionary = bruto
+		ocupados[Vector2i(inimigo.get("tile", Vector2i(-1, -1)))] = true
 	for bruto in unidades:
 		var u: Dictionary = bruto
 		var id := int(u.get("id", -1))
@@ -301,13 +329,17 @@ static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades
 			continue
 		if String(u.get("tipo", "")) == "colono":
 			continue
-		if int(u.get("forca", 0)) <= 0:
-			continue
 		var movimentos := int(u.get("movimentos", 0))
 		if movimentos <= 0:
 			continue
 		var pos: Vector2i = u.get("tile", Vector2i(-1, -1))
-		var alvo := _alvo_da_marcha(visao, pos, cidades, cidades_inimigas, inimigos, guarnicao)
+		var alvo := Vector2i(-1, -1)
+		if String(u.get("classe", "")) == "militar":
+			var guarnicao := _cidade_ameacada(visao, pos, cidades, inimigos)
+			alvo = _alvo_da_marcha(visao, pos, cidades, cidades_inimigas, inimigos, guarnicao)
+		else:
+			# Civil fora do colono (trabalhador) não combate: volta para a cidade mais próxima.
+			alvo = _mais_proximo(visao, pos, cidades)
 		if alvo.x < 0:
 			continue
 		var destino := _aproximar(visao, pos, alvo, movimentos, ocupados)
@@ -318,19 +350,33 @@ static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades
 	return saida
 
 
-static func _cidade_ameacada(visao: Dictionary, cidades: Array, inimigos: Array) -> Vector2i:
-	if inimigos.is_empty():
+static func _cidade_ameacada(visao: Dictionary, pos: Vector2i, cidades: Array, inimigos: Array) -> Vector2i:
+	# Guarnecer a própria cidade ameaçada mais próxima desta unidade.
+	if inimigos.is_empty() or cidades.is_empty():
 		return Vector2i(-1, -1)
+	var passos_da_unidade := _passos(visao, pos)
+	var melhor := Vector2i(-1, -1)
+	var melhor_dist := LONGE
 	for bruto in cidades:
 		var cidade: Dictionary = bruto
 		var tile: Vector2i = cidade.get("tile", Vector2i(-1, -1))
-		var passos := _passos(visao, tile)
-		for inimigo_bruto in inimigos:
-			var inimigo: Dictionary = inimigo_bruto
-			var outro: Vector2i = inimigo.get("tile", Vector2i(-1, -1))
-			if int(passos.get(outro, LONGE)) <= RAIO_GUARNICAO:
-				return tile
-	return Vector2i(-1, -1)
+		if not _cidade_sob_ameaca(visao, tile, inimigos):
+			continue
+		var d := int(passos_da_unidade.get(tile, LONGE))
+		if d < melhor_dist or (d == melhor_dist and _antes(tile, melhor)):
+			melhor_dist = d
+			melhor = tile
+	return melhor
+
+
+static func _cidade_sob_ameaca(visao: Dictionary, tile: Vector2i, inimigos: Array) -> bool:
+	var passos := _passos(visao, tile)
+	for bruto in inimigos:
+		var inimigo: Dictionary = bruto
+		var outro: Vector2i = inimigo.get("tile", Vector2i(-1, -1))
+		if int(passos.get(outro, LONGE)) <= RAIO_GUARNICAO:
+			return true
+	return false
 
 
 static func _alvo_da_marcha(visao: Dictionary, pos: Vector2i, cidades: Array, cidades_inimigas: Array, inimigos: Array, guarnicao: Vector2i) -> Vector2i:
