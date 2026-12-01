@@ -139,8 +139,8 @@ func _barra_superior(raiz: Control) -> void:
 	_lbl_rival.clip_text = true
 	barra.add_child(_lbl_rival)
 
-	_lbl_dica = _rotulo("Botão direito move   ·   B funda cidade   ·   C cidade   ·   N encerra o turno", 13, SECUNDARIO)
-	_lbl_dica.position = Vector2(780.0, 20.0)
+	_lbl_dica = _rotulo("Botão direito move   ·   B funda cidade   ·   clique na cidade   ·   N turno", 12, SECUNDARIO)
+	_lbl_dica.position = Vector2(780.0, 21.0)
 	barra.add_child(_lbl_dica)
 
 

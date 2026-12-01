@@ -766,7 +766,33 @@ func _click_select() -> void:
 		_atacar_selecionada(hovered)
 		return
 	var u: Dictionary = jogo.unidade_no_tile(hovered)
-	_select(-1 if u.is_empty() else int(u.id))
+	# Cidade na casa vem antes da unidade: com guarnição em cima, clicar na cidade
+	# abriria nada se a unidade tivesse prioridade. Cidade do rival também responde,
+	# com o painel só de leitura, em vez de silêncio.
+	var cidade: Dictionary = jogo.cidade_no_tile(hovered)
+	if not cidade.is_empty():
+		_select(-1 if u.is_empty() else int(u.id))
+		_alternar_cidade_do_tile(int(cidade.id))
+		return
+	if not u.is_empty():
+		_select(int(u.id))
+		return
+	_select(-1)
+	if hud != null and hud.cidade_em_exibicao() >= 0:
+		hud.esconder_cidade()
+
+
+func _alternar_cidade_do_tile(id: int) -> void:
+	# Mesma regra para o painel aberto pela cidade e pelo C: o segundo toque fecha.
+	if hud == null or id < 0:
+		return
+	if hud.cidade_em_exibicao() == id:
+		hud.esconder_cidade()
+		return
+	var detalhe: Dictionary = jogo.cidade_detalhe(id)
+	if detalhe.is_empty():
+		return
+	hud.mostrar_cidade(detalhe)
 
 
 func _select(id: int) -> void:
@@ -1005,6 +1031,26 @@ func _autotest() -> void:
 		await get_tree().process_frame
 		_ok_print(jogo.cidades.size() == cidades_antes + 1, "tecla B funda cidade pelo caminho do teclado")
 	print("após fundar: cidades=", jogo.cidades.size(), " unidades=", jogo.unidades.size())
+	# O jogador clica na cidade que acabou de nascer. Se o clique não abrir o painel,
+	# não há como escolher produção sem descobrir a tecla C.
+	if jogo.cidades.size() > 0:
+		var cidade: Dictionary = jogo.cidades[0]
+		var casa_cidade: Vector2i = cidade.tile
+		hovered = casa_cidade
+		_click_select()
+		_ok_print(hud.cidade_em_exibicao() == int(cidade.id), "clique na cidade abre o painel")
+		_click_select()
+		_ok_print(hud.cidade_em_exibicao() == -1, "segundo clique na cidade fecha o painel")
+		_click_select()
+		_ok_print(hud.cidade_em_exibicao() == int(cidade.id), "terceiro clique abre de novo")
+		var opcoes: Array = jogo.cidade_detalhe(int(cidade.id)).get("opcoes", [])
+		_ok_print(not opcoes.is_empty(), "o painel da cidade tem opção de produção para escolher")
+		if not opcoes.is_empty():
+			var escolha: Dictionary = opcoes[0]
+			_produzir(int(cidade.id), String(escolha.id))
+			var fila := String(jogo.cidade_detalhe(int(cidade.id)).get("fila", ""))
+			_ok_print(fila == String(escolha.id), "escolher a produção pela cidade entra na fila")
+	hovered = Vector2i(-1, -1)
 	for i in range(12):
 		_next_turn()
 	print("turno final: ", jogo.turno, " | ouro=", jogo.jogador(0).ouro,
