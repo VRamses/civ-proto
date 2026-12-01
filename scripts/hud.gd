@@ -215,7 +215,7 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	_btn_fundar.pressed.connect(func(): pedido_fundar.emit())
 	_cartao_unidade.add_child(_btn_fundar)
 
-	var solta: Label = _rotulo("Escolha o destino com o botão direito", 12, FRACO)
+	var solta: Label = _rotulo("Botão direito move", 12, FRACO)
 	solta.position = Vector2(196.0, 86.0)
 	solta.size = Vector2(172.0, 20.0)
 	_cartao_unidade.add_child(solta)

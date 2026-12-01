@@ -137,7 +137,8 @@ Prioridade de decisão, nesta ordem, uma passada por turno:
    o militar mais barato disponível; senão, se ainda pode fundar cidade e não tem colono vivo, produz o
    item de id `colono`; senão produz o item mais barato que não esteja construído.
 2. **Militar adjacente a inimigo ataca** quando `vida >= 60` ou quando o alvo tem vida menor que 40.
-   Sempre ataca cidade inimiga com vida baixa, se estiver adjacente.
+   Sempre ataca cidade inimiga com vida baixa, se estiver adjacente. "Vida baixa" é o mesmo limiar
+   das unidades: menor que 40, comparado com o campo `vida` que a cidade traz na visão.
 3. **Colono funda** quando está num tile sem cidade e sem unidade própria por perto e tem pelo menos um
    tile livre de raio 2 longe das cidades que já existem. Limite de 4 cidades por rival.
 4. **Colono sem alvo** caminha para o tile passável mais distante das cidades existentes, com BFS pela
@@ -159,6 +160,11 @@ Campo novo na cidade: `vida` (começa em `Combate.vida_de_cidade(populacao)`).
 A `visao` da seção 2 é montada em `jogo.gd`: `grade` sai de `mapa`, e `vizinhos` sai da vizinhança de
 hexágono que `mapa.gd` já resolve, filtrada por `passavel`. A IA não conhece a regra de vizinhança do
 hexágono, de propósito: ela recebe a lista pronta e só faz BFS.
+
+Divisão de responsabilidade no alcance: a IA mede distância em passos sobre `vizinhos` e não valida
+alcance de ataque; quem decide se o golpe vale é `jogo.gd`, que usa a distância hexagonal da própria
+`mapa`. As duas contas batem porque saem do mesmo mapa, então a IA pode errar o alvo que o comando só
+é recusado e descartado, sem corromper o estado.
 
 Comando novo: `{"tipo": "atacar", "unidade": id, "alvo": Vector2i}`. A unidade tem de ter `movimentos > 0`
 e o alvo tem de estar a até `alcance` tiles. Consome 1 movimento. Recusas: `"sem movimento"`,
