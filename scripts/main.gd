@@ -12,6 +12,7 @@ const TecnologiasScript := preload("res://scripts/sim/tecnologias.gd")
 const FronteiraScript := preload("res://scripts/fronteira3d.gd")
 const TutorialScript := preload("res://scripts/sim/tutorial.gd")
 const DiplomaciaScript := preload("res://scripts/sim/diplomacia.gd")
+const ConstrucaoScript := preload("res://scripts/construcao.gd")
 
 const CORES_DONO := [Color(0.18, 0.45, 0.22), Color(0.55, 0.18, 0.18)]
 
@@ -59,7 +60,10 @@ var fronteira
 var _fronteira_digital := ""
 var unidades_view := {}
 var cidades_view := {}
+var cidades_assinatura := {}
 var barras_vida := {}
+var construcao := ConstrucaoScript.new()
+var vila_na_captura := false
 var selecionada := -1
 var seed_value := 20261129
 var busy := false
@@ -102,12 +106,16 @@ func _ready() -> void:
 	var autotest := false
 	var bench := false
 	var so_textura := false
+	var so_construcao := false
 	for arg in OS.get_cmdline_args():
 		if arg.begins_with("--shot="):
 			shot_path = arg.substr(7)
 		elif arg == "--cidade":
 			# Só serve para a captura: abre o painel da cidade antes do quadro.
 			cidade_na_captura = true
+		elif arg == "--vila":
+			# Só serve para a captura: funda uma cidade grande, sem painel, e fecha o zoom nela.
+			vila_na_captura = true
 		elif arg == "--combate":
 			# Só serve para a captura: põe um inimigo ferido ao lado e mostra a prévia.
 			combate_na_captura = true
@@ -128,6 +136,9 @@ func _ready() -> void:
 		elif arg == "--menu":
 			# So serve para a captura: abre o menu inicial antes do quadro.
 			menu_na_captura = true
+		elif arg == "--so-construcao":
+			# Roda só as provas de cena da cidade e sai: serve para quem mexe em construcao.gd.
+			so_construcao = true
 		elif arg == "--bench":
 			bench = true
 		elif arg == "--so-textura":
@@ -150,7 +161,7 @@ func _ready() -> void:
 	_sincronizar_pecas()
 	_centralizar_no_inicio()
 
-	if not bench and not autotest and not so_textura and shot_path == "":
+	if not bench and not autotest and not so_textura and not so_construcao and shot_path == "":
 		# O jogo abre no menu; a partida já está montada atrás dele.
 		_abrir_menu()
 
@@ -158,6 +169,8 @@ func _ready() -> void:
 		_bench()
 	elif so_textura:
 		_so_textura()
+	elif so_construcao:
+		_so_construcao()
 	elif autotest:
 		_autotest()
 	elif shot_path != "":
@@ -333,12 +346,19 @@ func _sincronizar_pecas() -> void:
 	for c in jogo.cidades:
 		var id := int(c.id)
 		cidades_vivas[id] = true
-		if not cidades_view.has(id):
+		# A cidade cresce: mais população e mais edifício mudam o desenho, então a peça é refeita
+		# quando a assinatura muda. É barato, são poucas cidades.
+		var assinatura := _assinatura_da_cidade(c)
+		if not cidades_view.has(id) or cidades_assinatura.get(id, "") != assinatura:
+			if cidades_view.has(id):
+				cidades_view[id].queue_free()
 			cidades_view[id] = _criar_cidade_view(c)
+			cidades_assinatura[id] = assinatura
 	for id in cidades_view.keys():
 		if not cidades_vivas.has(id):
 			cidades_view[id].queue_free()
 			cidades_view.erase(id)
+			cidades_assinatura.erase(id)
 
 	if selecionada >= 0 and jogo.unidade_por_id(selecionada).is_empty():
 		selecionada = -1
@@ -375,50 +395,36 @@ func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 
 func _criar_cidade_view(c: Dictionary) -> Node3D:
 	var tile: Vector2i = c.tile
+	var cor_do_dono := _cor_do_dono(int(c.dono))
 	var node := Node3D.new()
 	node.position = grid.tile_to_world(tile.x, tile.y) + Vector3(0.0, grid.tile_top(tile), 0.0)
+	# A cidade transborda a casa, como em Civ: de longe ela tem que se ler como cidade, não como
+	# um detalhe em cima do hexágono.
+	node.scale = Vector3(1.30, 1.30, 1.30)
 	add_child(node)
 
-	var base := _caixa(Vector3(0.86, 0.30, 0.86), Color(0.82, 0.76, 0.60))
-	base.position = Vector3(0.0, 0.15, 0.0)
-	node.add_child(base)
+	# Praça hexagonal elevada: assenta a vila no tampo sem flutuar e mostra o dono pelo piso.
+	var praca := MeshInstance3D.new()
+	praca.mesh = construcao.praca(cor_do_dono)
+	praca.material_override = construcao.material_unico()
+	node.add_child(praca)
 
-	# Anel na cor do dono, para saber de quem é a cidade de longe.
-	var anel := _caixa(Vector3(0.92, 0.06, 0.92), _cor_do_dono(int(c.dono)).lightened(0.15))
-	anel.position = Vector3(0.0, 0.33, 0.0)
-	node.add_child(anel)
-
-	var torre := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.16
-	cyl.bottom_radius = 0.20
-	cyl.height = 0.78
-	torre.mesh = cyl
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.78, 0.72, 0.58)
-	mat.roughness = 0.8
-	torre.material_override = mat
-	torre.position = Vector3(0.18, 0.72, -0.16)
-	node.add_child(torre)
-
-	var telhado := MeshInstance3D.new()
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0
-	cone.bottom_radius = 0.26
-	cone.height = 0.34
-	telhado.mesh = cone
-	var mat2 := StandardMaterial3D.new()
-	mat2.albedo_color = _cor_do_dono(int(c.dono)).lerp(Color(0.60, 0.26, 0.18), 0.45)
-	mat2.roughness = 0.7
-	telhado.material_override = mat2
-	telhado.position = Vector3(0.18, 1.28, -0.16)
-	node.add_child(telhado)
-
-	var casa := _caixa(Vector3(0.30, 0.26, 0.30), Color(0.88, 0.82, 0.66))
-	casa.position = Vector3(-0.22, 0.43, 0.20)
-	node.add_child(casa)
+	# Os prédios vêm da vista da cidade (scripts/construcao.gd), que só lê o estado:
+	# população vira casa, cada edifício vira um arquétipo. Nada de regra nova aqui.
+	var predios := Node3D.new()
+	node.add_child(predios)
+	construcao.montar(predios, c, cor_do_dono)
 	return node
 
+func _assinatura_da_cidade(c: Dictionary) -> String:
+	# O que muda o desenho de uma cidade: quem é o dono (a cor da praça e do telhado sai dele),
+	# a população (vira casa) e a lista de edifícios (vira arquétipo). Sem o dono na assinatura a
+	# cidade tomada pelo rival continuava com a cor do dono anterior.
+	return "%d|%d|%s" % [
+		int(c.get("dono", 0)),
+		int(c.get("populacao", 1)),
+		str(c.get("edificios", [])),
+	]
 
 func _caixa(tamanho: Vector3, cor: Color) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -1812,6 +1818,26 @@ func _perparar_cidade_para_captura() -> void:
 	hud.mostrar_cidade(detalhe)
 
 
+func _perparar_vila_para_captura() -> void:
+	# Captura da arte: funda a cidade, cresce a população e dá três edifícios, sem abrir painel
+	# nenhum, para a vila ocupar o quadro. Só a vista é montada aqui; a simulação é a de sempre.
+	for u in jogo.unidades:
+		if int(u.dono) == 0 and String(u.tipo) == "colono":
+			jogo.executar({"tipo": "fundar", "unidade": int(u.id)})
+			break
+	var vila: Dictionary = {}
+	for cand in jogo.cidades:
+		if int(cand.dono) == 0:
+			vila = cand
+			break
+	if vila.is_empty():
+		return
+	vila["populacao"] = 3
+	vila["edificios"] = ["monumento", "biblioteca", "mercado"]
+	_sincronizar_pecas()
+	_center_on(vila["tile"])
+	rig.set_distance(7.5)
+
 func _perparar_casa_para_captura() -> void:
 	# Monta o estado da ficha do painel da casa: cidade fundada, ouro para a compra e o
 	# ponteiro sobre uma casa livre encostada nela.
@@ -1891,6 +1917,8 @@ func _frame_for_shot() -> void:
 	hud.captura = true
 	if cidade_na_captura:
 		_perparar_cidade_para_captura()
+	if vila_na_captura:
+		_perparar_vila_para_captura()
 	if tecnologia_na_captura:
 		# Mesma porta do jogador (T) e o mesmo estado que a tela recebe em partida.
 		_tecla_do_teste(KEY_T)
@@ -2119,6 +2147,9 @@ func _autotest() -> void:
 	await _autotest_casa()
 	# Economia da fase 11 na tela: felicidade da cidade, conta da produção e ouro líquido.
 	await _autotest_economia()
+	# Cidade desenhada: a peça da cena nasce do modelo, senta no tampo do hexágono, cabe no
+	# orçamento de triângulo e é refeita quando muda o que ela desenha.
+	await _autotest_cidade()
 	# Fronteira desenhada no mapa: malha por aresta, reconstrução só quando muda e
 	# malha vazia quando não há território.
 	await _autotest_fronteira()
@@ -2143,6 +2174,77 @@ func _autotest() -> void:
 		return
 	print("AUTOTEST OK")
 	get_tree().quit()
+
+
+func _autotest_cidade() -> void:
+	# A cidade desenhada é vista, não regra: as provas conferem que a peça da cena nasce do
+	# modelo, assenta no tampo do hexágono, gasta o que o contrato permite e é refeita quando
+	# muda o que ela desenha. Nenhuma delas lê tabela chumbada: o número sai da malha montada.
+	var c: Dictionary = _cidade_do_jogador()
+	_ok_print(not c.is_empty(), "há cidade do jogador para a prova da vista")
+	if c.is_empty():
+		return
+	var id := int(c.id)
+	var tile: Vector2i = c.tile
+	_ok_print(cidades_view.has(id), "a cidade do jogador tem peça na cena")
+	if not cidades_view.has(id):
+		return
+	var node: Node3D = cidades_view[id]
+	var esperado: Vector3 = grid.tile_to_world(tile.x, tile.y) + Vector3(0.0, grid.tile_top(tile), 0.0)
+	_ok_print(node.position.distance_to(esperado) < 0.001,
+		"a peça da cidade assenta no tampo do hexágono, sem flutuar")
+	_ok_print(is_equal_approx(node.scale.x, 1.30) and is_equal_approx(node.scale.y, node.scale.z),
+		"a cidade é desenhada maior que a casa, com escala uniforme")
+	_ok_print(node.get_child_count() == 2, "a peça da cidade tem a praça e o nó dos prédios")
+	if node.get_child_count() < 2:
+		return
+	var praca := node.get_child(0) as MeshInstance3D
+	_ok_print(praca != null and praca.mesh != null, "a cidade tem a praça hexagonal no chão")
+	if praca != null and praca.mesh != null:
+		var faces_da_praca: int = (praca.mesh as ArrayMesh).get_faces().size() / 3
+		_ok_print(faces_da_praca == 18, "a praça hexagonal custa dezoito triângulos")
+		_ok_print(praca.material_override == construcao.material_unico(),
+			"a praça usa o mesmo material único da cidade")
+	var predios := node.get_child(1) as Node3D
+	var quantos: int = construcao.predios(c).size()
+	_ok_print(predios != null and predios.get_child_count() == quantos,
+		"a cidade desenha um prédio para cada item da vista")
+	if predios == null:
+		return
+	var um_material := true
+	var acima_da_praca := true
+	var soma := 0
+	for filho in predios.get_children():
+		var mi := filho as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			um_material = false
+			continue
+		if mi.material_override != construcao.material_unico():
+			um_material = false
+		if mi.position.y < ConstrucaoScript.PRACA_ALTURA - 0.001:
+			acima_da_praca = false
+		soma += (mi.mesh as ArrayMesh).get_faces().size() / 3
+	_ok_print(um_material, "toda a cidade sai com um material só, a cor viaja no vértice")
+	_ok_print(acima_da_praca, "nenhum prédio afunda abaixo do piso da praça")
+	_ok_print(soma <= ConstrucaoScript.TETO_TRIANGULOS,
+		"a cidade inteira cabe no teto de triângulo da vista")
+	_ok_print(soma == construcao.triangulos(c, _cor_do_dono(int(c.dono))),
+		"o triângulo contado na cena é o mesmo que a vista promete")
+	# A assinatura é o que decide refazer a peça: dono e população têm de mexer nela, senão a
+	# cidade tomada pelo rival continua na cor antiga e a que cresceu continua pequena.
+	var outro_dono: Dictionary = c.duplicate()
+	outro_dono["dono"] = 1 - int(c.get("dono", 0))
+	_ok_print(_assinatura_da_cidade(outro_dono) != _assinatura_da_cidade(c),
+		"a assinatura da cidade muda quando muda o dono")
+	var maior: Dictionary = c.duplicate()
+	maior["populacao"] = int(c.get("populacao", 1)) + 1
+	_ok_print(_assinatura_da_cidade(maior) != _assinatura_da_cidade(c),
+		"a assinatura da cidade muda quando a população cresce")
+	# A vista de outra cidade nasce com o mesmo contrato, sem depender da peça que já está na cena.
+	var extra := _criar_cidade_view(maior)
+	_ok_print(extra.get_child(1).get_child_count() == construcao.predios(maior).size(),
+		"a vista de uma cidade maior segue a mesma regra de contagem")
+	extra.free()
 
 
 func _autotest_menu() -> void:
@@ -3388,6 +3490,16 @@ func _autotest_economia() -> void:
 	hud.atualizar(jogo, {})
 	_ok_print(not hud._lbl_ouro.text.contains("manutenção"),
 		"sem o exército a barra volta a mostrar só o saldo")
+
+
+func _so_construcao() -> void:
+	# Roda só as provas de cena da cidade e sai: quem mexe em scripts/construcao.gd ajusta a vista
+	# em segundos. Funda a cidade primeiro, que é o estado que a prova precisa ver desenhado.
+	_perparar_vila_para_captura()
+	await get_tree().create_timer(0.2).timeout
+	await _autotest_cidade()
+	print("log provas_ok=", autotest_oks, " falhas=", autotest_falhas)
+	get_tree().quit(1 if autotest_falhas > 0 else 0)
 
 
 func _so_textura() -> void:

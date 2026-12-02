@@ -7,7 +7,7 @@ if not exist "%GODOT%" (
 )
 set "TOTAL=0"
 set "FALHAS=0"
-for %%F in (acessibilidade cidade combate conteudo diplomacia economia fronteira ia partida salvar sim tecnologias territorio textura tutorial vitoria) do (
+for %%F in (acessibilidade cidade combate construcao conteudo diplomacia economia fronteira ia partida salvar sim tecnologias territorio textura tutorial vitoria) do (
   echo --- teste_%%F
   "%GODOT%" --headless --path "%~dp0." --script res://tools/teste_%%F.gd --quit
   if errorlevel 1 (

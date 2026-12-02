@@ -83,9 +83,9 @@ Objetivo: fechar contrato antes de escrever regra nova.
 | E1.3 | Barra superior de HUD com 5 recursos e botão de turno | U | Apresentação | E0.2 | 1,5 | Valores atualizam a cada turno | feito: `scripts/hud.gd` com turno, ouro, ciência, cultura, cidades, cartão de pesquisa e botão |
 | E1.4 | Shader de terreno com rampa de 3 bandas | R | Arte técnica | E0.1 | 2 | Mapa antigo com cara nova, sem queda de quadro | feito: `shaders/terreno.gdshader` com três bandas e função de luz própria; 60 fps em 1600 por 900 com vsync, medido em 5 segundos parados no modo `--bench` |
 | E1.5 | Fila de notificação e relatório de fim de turno | U | UX/UI | E1.3 | 1 | Evento do turno aparece e some sem travar | feito: fila de quatro avisos alimentada pelos eventos da simulação; relatório completo fica para o painel de cidade |
-| E1.6 | Escolher e importar um kit CC0 de construção, com decimação e crédito | R | Arte técnica | E0.1 | 1 | Kit único escolhido, listado em `CREDITOS.md` e dentro do teto de triângulo | pendente |
+| E1.6 | Escolher e importar um kit CC0 de construção, com decimação e crédito | R | Arte técnica | E0.1 | 1 | Kit único escolhido, listado em `CREDITOS.md` e dentro do teto de triângulo | feito: Kenney Castle Kit 2.0, CC0, 64 peças em `assets/kits/kenney-castelo/`, 11.606 triângulos no pacote e nenhuma peça acima de 556; duas decimadas na importação; crédito e regra de licença em `CREDITOS.md`, medição e receitas de composição no `LEIA.md` da pasta, contrato em `26-contrato-fase-13.md`. A cidade do mapa ainda é desenhada em código, e o motivo está na seção 4.3 do contrato |
 
-Observação de 30/11/2026, atualizada em 02/12/2026: a textura procedural do terreno foi adiada naquele dia e ficou pronta na fase 12, gerada no fragmento do shader a partir do UV2 do vértice (camada do bioma e variação de tom do hexágono), sem nenhum arquivo de imagem; o contrato com os números e as provas é `25-contrato-fase-12.md`. Em 02/12/2026 ela foi revisada, porque o autor julgou o resultado bem ruim: o defeito principal era a normal média entre tampo e parede, que fazia cada hexágono parecer uma bolha, e o resto do ajuste está na seção 7 do mesmo contrato. Na ordem de retomada sobram pendentes a altura por hex e depois o kit de asset, que é o E1.6.
+Observação de 30/11/2026, atualizada em 02/12/2026: a textura procedural do terreno foi adiada naquele dia e ficou pronta na fase 12, gerada no fragmento do shader a partir do UV2 do vértice (camada do bioma e variação de tom do hexágono), sem nenhum arquivo de imagem; o contrato com os números e as provas é `25-contrato-fase-12.md`. Em 02/12/2026 ela foi revisada, porque o autor julgou o resultado bem ruim: o defeito principal era a normal média entre tampo e parede, que fazia cada hexágono parecer uma bolha, e o resto do ajuste está na seção 7 do mesmo contrato. A ordem de retomada ficou fechada em 02/12/2026: a altura por hex saiu na fase 13 e o kit de asset é o E1.6, entregue no mesmo dia.
 
 ## Sprint 2, a cidade produz
 
@@ -188,7 +188,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 ## Em aberto
 
 1. **Nome do jogo.** O repositório segue como `civ-proto`. Renomear preserva issues, ajustes e clones.
-2. **Kit de asset.** Pendente na tarefa E1.6 do Sprint 1, entre Kenney, KayKit, Quaternius e Poly Pizza, depois da altura por hex.
+2. **Kit de asset desenhado no mapa.** O kit foi escolhido, importado, decimado e creditado na tarefa E1.6 em 02/12/2026, mas a cidade do mapa ainda é a malha em código de `scripts/construcao.gd`. Falta o shader de paleta, que é o que deixa uma peça do kit entrar no jogo sem material próprio, e a troca por arquétipo descrita na seção 4.3 de `26-contrato-fase-13.md`.
 3. **Registro de marca no INPI.** Opcional e independente do código. Custa taxa por classe, que eu levanto se você quiser seguir.
 4. **Campo de efeito no contrato dos dados.** Resolvido em parte na fase 11: a versão 2 do schema tem
    `defesa` e `manutencao` no edifício e `manutencao` na unidade, e o validador confere os dois. Continua

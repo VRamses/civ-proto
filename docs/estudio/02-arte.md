@@ -161,6 +161,69 @@ Valor medido no render, a maior componente do pixel médio em sRGB, contra a fai
 A montanha não estava na tabela porque o mapa não gerava nenhuma casa de montanha antes da correção da forma do continente. Com o mapa novo ela entra com 52% de albedo, logo abaixo do campo, e é a casa de terra mais clara do quadro: rocha clara lê melhor que cinza neutro, que lia como gelo.
 
 
+### A cidade em 3D no mapa, feita em código
+
+A cidade entrou no mapa na fase 13: fundar cidade passou a desenhar um povoado de três dimensões
+sobre o hexágono, em vez de só acender um ícone no painel. A vista mora em `scripts/construcao.gd` e
+não decide nada: ela lê `dono`, `populacao` e a lista `edificios` que a simulação já guarda, e
+devolve prédios. `_criar_cidade_view` em `scripts/main.gd` assenta essa lista no tampo da casa. O
+contrato com as provas e o orçamento é [26-contrato-fase-13.md](26-contrato-fase-13.md).
+
+**Seis arquétipos para vinte e quatro edifícios.** O catálogo `data/sim/edificios.json` tem 24 ids e
+o desenho tem seis formas: torre, muro, mercado, oficina, estudo e casa. O mapa entre id e arquétipo
+está em `construcao.gd`, const `ARQUETIPO`, e nenhum id do catálogo fica sem forma. A população vira
+casa, até três; cada edifício da lista vira um arquétipo, até três, no lugar fixo do hexágono que a
+ordem da lista dá. O resto da lista continua só no painel, para o mapa não virar metrópole.
+
+**Cor por vértice e um material só.** Cada prédio tem paredes claras, telhado escuro com um toque da
+cor do dono e chaminé de pedra. Nada de textura: a cor viaja no vértice da malha, e a cidade inteira
+sai com um `StandardMaterial3D` só, com `vertex_color_use_as_albedo` ligado. Custa uma chamada de
+desenho por cidade, não uma por prédio.
+
+**A praça é hexagonal, de propósito.** O primeiro desenho tinha um tabuleiro quadrado de terra
+batida, e ele lia como uma placa estrangeira em cima de um mapa de hexágonos. Hoje é um prisma
+hexagonal de dezoito triângulos, a `PRACA_ALTURA` 0,15, acima do miolo do tampo que fica em 0,12,
+com o piso puxado para a cor do dono. É o piso que diz de quem é a cidade, e é por isso que o dono
+entra na assinatura que decide refazer a peça.
+
+**Medido, não estimado.** Os números abaixo saíram da malha montada, contando
+`get_faces().size() / 3`, no medidor `build/sonda_construcao.gd`:
+
+| Peça | Triângulos |
+|---|---|
+| casa | 30 |
+| torre | 16 |
+| muro | 36 |
+| mercado | 24 |
+| oficina | 24 |
+| estudo | 18 |
+| praça hexagonal | 18 |
+
+| Cidade | Prédios | Triângulos |
+|---|---|---|
+| população 1, sem edifício | 1 | 30 |
+| população 2, dois edifícios | 4 | 114 |
+| população 5, cinco edifícios | 6 | 154 |
+
+O teto do arquivo é `TETO_POR_PREDIO` 40 e `TETO_TRIANGULOS` 192 por cidade, e a pior cidade medida
+gasta 154. A captura de referência é `capturas/cidade-3d.png`, feita com `--vila`, população 3 e os
+edifícios monumento, biblioteca e mercado.
+
+**A lição de cor desta fase.** Cor de vértice é linear e a luz da cena é forte: o que se escreve no
+arquivo aparece bem mais claro na tela. A primeira paleta de parede, 0,55, saía branca estourada, e a
+parede só leu como massa creme com 0,30. Telhado e praça foram pelo mesmo caminho, e a praça ficou em
+0,115 puxada para o dono. Quem for ajustar cor aqui não deve confiar no valor escrito: o caminho
+curto é `build/vista_quadro.gd`, que desenha três cidades isoladas, sem terreno nem HUD, num Godot
+sem janela de jogo.
+
+**O kit está comprado e não está desenhado.** O Kenney Castle Kit 2.0 é CC0, está em
+`assets/kits/kenney-castelo/` e tem receitas de composição medidas, mas nenhuma peça dele aparece no
+mapa ainda. O motivo é a regra desta bíblia: nenhum modelo entra com o material dele. As peças vêm
+com uma paleta de 512 por 512 em `Textures/colormap.png`, e usar essa paleta exige um shader próprio
+que amostre a paleta pelo UV da peça e aplique a luz do estúdio por cima. Enquanto esse shader não
+existe, o mapa desenha a malha em código, que é a ponte declarada da fase, e o kit fica como reserva
+medida e creditada. A ordem para trocar está na seção 4.3 do contrato da fase 13.
+
 ## Bíblia de arte v0.1
 
 ### Paleta de bioma
