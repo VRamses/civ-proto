@@ -1,6 +1,6 @@
 extends CanvasLayer
 # Interface do jogo: barra de recursos, cartão de pesquisa, avisos, cartão da unidade,
-# prévia de ataque, painel da cidade e painel de fim de partida.
+# prévia de ataque, painel da cidade, tela de tecnologia e painel de fim de partida.
 # Só desenha o que a simulação informa; nenhuma regra mora aqui.
 
 signal pedido_turno
@@ -8,6 +8,8 @@ signal pedido_fundar
 signal pedido_produzir(cidade_id: int, item: String)
 signal pedido_nova_partida
 signal pedido_cancelar(cidade_id: int)
+signal pedido_pesquisar(tecnologia: String)
+signal pedido_pesquisa_automatica
 
 const FUNDO := Color(0.106, 0.122, 0.141, 0.94)
 const CARTAO := Color(0.141, 0.165, 0.192, 0.96)
@@ -41,6 +43,22 @@ const FIM_LARGURA := 520.0
 const FIM_ALTURA := 272.0
 const FIM_X := (LARGURA - FIM_LARGURA) * 0.5
 const FIM_Y := (ALTURA - FIM_ALTURA) * 0.5
+
+# Tela de tecnologia: sobreposição única, cartão grande com uma coluna por era.
+# Cinco colunas de 264 px com 18 px de espaço ocupam 1392 px dentro dos 1440 do cartão.
+const TEC_X := 80.0
+const TEC_Y := 60.0
+const TEC_LARGURA := 1440.0
+const TEC_ALTURA := 780.0
+const TEC_MARGEM := 24.0
+const TEC_COLUNA := 264.0
+const TEC_ESPACO := 18.0
+const TEC_NO_ALTURA := 88.0
+const TEC_NO_ESPACO := 10.0
+const TEC_ERA_Y := 88.0
+const TEC_NOS_Y := 108.0
+const TEC_DIVISOR_Y := 700.0
+const TEC_RODAPE_Y := 722.0
 
 var _lbl_turno: Label
 var _lbl_ouro: Label
@@ -92,6 +110,20 @@ var _btn_cancelar_fila: Button
 var _cidade_id := -1
 var _unidade_em_exibicao := -1
 
+var _painel_tec: Panel
+var _cartao_tec: Panel
+var _corpo_tec: Control
+var _lbl_tec_titulo: Label
+var _lbl_tec_status: Label
+var _lbl_tec_aviso: Label
+var _lbl_tec_teclas: Label
+var _lbl_tec_rodape: Label
+var _btn_tec_auto: Button
+var _botoes_tec := {}
+var _estados_tec := {}
+var _tec_aberto := false
+var _tec_eras_desenhadas := 0
+
 
 func montar() -> void:
 	var raiz := Control.new()
@@ -107,6 +139,9 @@ func montar() -> void:
 	_botao_turno(raiz)
 	_painel_da_cidade(raiz)
 	_painel_do_fim(raiz)
+	# A tela de tecnologia é a última da árvore: fica por cima de tudo e a abertura
+	# dela fecha o painel da cidade, para nunca haver duas sobreposições abertas.
+	_tela_da_tecnologia(raiz)
 
 
 # ------------------------------------------------------------------ montagem
@@ -547,6 +582,10 @@ func avisar(texto: String, cor := TEXTO) -> void:
 		var velho := _pilha_avisos.get_child(0)
 		_pilha_avisos.remove_child(velho)
 		velho.queue_free()
+	if _tec_aberto and _lbl_tec_aviso != null:
+		# A tela de tecnologia cobre a pilha: a mesma frase aparece dentro dela.
+		_lbl_tec_aviso.text = texto
+		_pintar_texto(_lbl_tec_aviso, cor)
 
 
 # ------------------------------------------------------------------ unidade e prévia
@@ -653,6 +692,8 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 	# O chamador entrega o que jogo.cidade_detalhe devolveu; o painel só desenha.
 	if _painel_cidade == null:
 		return
+	# Duas sobreposições nunca ficam abertas juntas: abrir a cidade fecha a tecnologia.
+	esconder_tecnologia()
 	var id := int(detalhe.get("id", -1))
 	if id < 0:
 		esconder_cidade()
@@ -691,6 +732,272 @@ func cidade_em_exibicao() -> int:
 	return _cidade_id
 
 
+# ------------------------------------------------------------------ tela de tecnologia
+
+func _tela_da_tecnologia(raiz: Control) -> void:
+	# Cortina escura sobre o mapa: com a tela aberta o clique não chega ao mundo 3D.
+	var cortina := FUNDO
+	cortina.a = 0.78
+	_painel_tec = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, Color(1.0, 1.0, 1.0, 0.0))
+	_painel_tec.mouse_filter = Control.MOUSE_FILTER_STOP
+	_painel_tec.visible = false
+	raiz.add_child(_painel_tec)
+
+	_cartao_tec = _painel(CARTAO, TEC_X, TEC_Y, TEC_LARGURA, TEC_ALTURA, 10, BORDA)
+	_cartao_tec.mouse_filter = Control.MOUSE_FILTER_STOP
+	_painel_tec.add_child(_cartao_tec)
+
+	_lbl_tec_titulo = _rotulo("Tecnologia", 22, TEXTO)
+	_lbl_tec_titulo.position = Vector2(TEC_MARGEM, 14.0)
+	_cartao_tec.add_child(_lbl_tec_titulo)
+
+	_lbl_tec_status = _rotulo("", 13, SECUNDARIO)
+	_lbl_tec_status.position = Vector2(TEC_MARGEM, 46.0)
+	_lbl_tec_status.size = Vector2(TEC_LARGURA - 2.0 * TEC_MARGEM, 20.0)
+	_lbl_tec_status.clip_text = true
+	_cartao_tec.add_child(_lbl_tec_status)
+
+	# Cópia do último aviso: a pilha de avisos nasce atrás deste cartão, e a resposta
+	# de um clique precisa aparecer na tela que recebeu o clique.
+	_lbl_tec_aviso = _rotulo("", 12, FRACO)
+	_lbl_tec_aviso.position = Vector2(TEC_MARGEM, 66.0)
+	_lbl_tec_aviso.size = Vector2(TEC_LARGURA - 2.0 * TEC_MARGEM, 18.0)
+	_lbl_tec_aviso.clip_text = true
+	_cartao_tec.add_child(_lbl_tec_aviso)
+
+	_cartao_tec.add_child(_painel(BORDA, TEC_MARGEM, 86.0, TEC_LARGURA - 2.0 * TEC_MARGEM,
+		1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+
+	_corpo_tec = Control.new()
+	_corpo_tec.position = Vector2.ZERO
+	_corpo_tec.size = Vector2(TEC_LARGURA, TEC_DIVISOR_Y)
+	_corpo_tec.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cartao_tec.add_child(_corpo_tec)
+
+	_cartao_tec.add_child(_painel(BORDA, TEC_MARGEM, TEC_DIVISOR_Y,
+		TEC_LARGURA - 2.0 * TEC_MARGEM, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+
+	_btn_tec_auto = _botao("Voltar à pesquisa automática", false)
+	_btn_tec_auto.position = Vector2(TEC_MARGEM, TEC_RODAPE_Y)
+	_btn_tec_auto.size = Vector2(272.0, 34.0)
+	_btn_tec_auto.pressed.connect(_pedir_pesquisa_automatica)
+	_cartao_tec.add_child(_btn_tec_auto)
+
+	_lbl_tec_teclas = _rotulo("T e Esc fecham a tela   ·   N continua virando o turno", 12, FRACO)
+	_lbl_tec_teclas.position = Vector2(312.0, TEC_RODAPE_Y + 9.0)
+	_cartao_tec.add_child(_lbl_tec_teclas)
+
+	_lbl_tec_rodape = _rotulo("", 12, SECUNDARIO)
+	_lbl_tec_rodape.position = Vector2(TEC_LARGURA - TEC_MARGEM - 320.0, TEC_RODAPE_Y + 9.0)
+	_lbl_tec_rodape.size = Vector2(320.0, 18.0)
+	_lbl_tec_rodape.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_cartao_tec.add_child(_lbl_tec_rodape)
+
+
+func _pedir_pesquisa_automatica() -> void:
+	pedido_pesquisa_automatica.emit()
+
+
+func mostrar_tecnologia(dados: Dictionary) -> void:
+	# A cena entrega eras e nós prontos; esta tela só escolhe cor, texto e posição.
+	if _painel_tec == null:
+		return
+	# Duas sobreposições nunca ficam abertas juntas: abrir tecnologia fecha a cidade.
+	esconder_cidade()
+	_tec_aberto = true
+	_painel_tec.visible = true
+	_desenhar_tecnologia(dados)
+
+
+func esconder_tecnologia() -> void:
+	_tec_aberto = false
+	_botoes_tec.clear()
+	_estados_tec.clear()
+	_tec_eras_desenhadas = 0
+	if _painel_tec != null:
+		_painel_tec.visible = false
+	if _lbl_tec_aviso != null:
+		_lbl_tec_aviso.text = ""
+
+
+func tecnologia_em_exibicao() -> bool:
+	return _tec_aberto
+
+
+func estado_do_no(tec_id: String) -> String:
+	return String(_estados_tec.get(tec_id, ""))
+
+
+func texto_do_no(tec_id: String) -> String:
+	# Junta o que o nó está desenhando: serve para o teste ler a tela, como o painel
+	# da cidade já faz com a lista de produção.
+	var bruto = _botoes_tec.get(tec_id)
+	if bruto == null or not (bruto is Button):
+		return ""
+	var botao: Button = bruto
+	var texto := ""
+	for filho in botao.get_children():
+		var rotulo := filho as Label
+		if rotulo != null:
+			texto += rotulo.text + " "
+	return texto
+
+
+func _desenhar_tecnologia(dados: Dictionary) -> void:
+	if _corpo_tec == null:
+		return
+	for filho in _corpo_tec.get_children():
+		_corpo_tec.remove_child(filho)
+		filho.queue_free()
+	_botoes_tec.clear()
+	_estados_tec.clear()
+	_tec_eras_desenhadas = 0
+
+	var bruto_atual = dados.get("atual", {})
+	var atual: Dictionary = bruto_atual if bruto_atual is Dictionary else {}
+	var estado_pesquisa: Dictionary = _texto_da_pesquisa(atual)
+	_lbl_tec_status.text = String(estado_pesquisa.get("texto", ""))
+	var cor_status: Color = estado_pesquisa.get("cor", SECUNDARIO)
+	_pintar_texto(_lbl_tec_status, cor_status)
+
+	var bruto_eras = dados.get("eras", [])
+	var eras: Array = bruto_eras if bruto_eras is Array else []
+	var concluidas := 0
+	var total := 0
+	for posicao in range(eras.size()):
+		var bruto_era = eras[posicao]
+		if not (bruto_era is Dictionary):
+			continue
+		var era: Dictionary = bruto_era
+		var x := TEC_MARGEM + float(posicao) * (TEC_COLUNA + TEC_ESPACO)
+		var bruto_nos = era.get("tecnologias", [])
+		var nos: Array = bruto_nos if bruto_nos is Array else []
+		var feitas := 0
+		for bruto_no in nos:
+			if bruto_no is Dictionary and String(bruto_no.get("estado", "")) == "concluida":
+				feitas += 1
+		concluidas += feitas
+		total += nos.size()
+
+		var cabecalho := _rotulo(_texto_da_era(String(era.get("nome", "")), feitas, nos.size()),
+			11, FRACO)
+		cabecalho.position = Vector2(x, TEC_ERA_Y)
+		cabecalho.size = Vector2(TEC_COLUNA, 16.0)
+		cabecalho.clip_text = true
+		_corpo_tec.add_child(cabecalho)
+		_tec_eras_desenhadas += 1
+
+		for linha in range(nos.size()):
+			var bruto_no = nos[linha]
+			if not (bruto_no is Dictionary):
+				continue
+			var y := TEC_NOS_Y + float(linha) * (TEC_NO_ALTURA + TEC_NO_ESPACO)
+			_corpo_tec.add_child(_no_da_tecnologia(bruto_no, x, y))
+
+	_lbl_tec_rodape.text = "%d de %d concluídas" % [concluidas, total]
+
+
+func _texto_da_pesquisa(atual: Dictionary) -> Dictionary:
+	# Mesma conta da simulação para os turnos restantes: falta dividida pela ciência
+	# do turno, arredondada para cima. Sem pesquisa, quem escolhe é a simulação.
+	var tec_id := String(atual.get("id", ""))
+	if tec_id == "":
+		return {"texto": "Pesquisa automática: a simulação escolhe a próxima tecnologia.",
+			"cor": SECUNDARIO}
+	var nome := String(atual.get("nome", tec_id))
+	var acumulado := int(atual.get("acumulado", 0))
+	var custo := int(atual.get("custo", 0))
+	var turnos := int(atual.get("turnos", 0))
+	var falta := ""
+	if turnos <= 0:
+		falta = "conclui neste turno"
+	elif turnos == 1:
+		falta = "falta 1 turno"
+	else:
+		falta = "faltam %d turnos" % turnos
+	return {"texto": "Em pesquisa: %s   ·   %d de %d acumulados   ·   %s" % [nome, acumulado, custo, falta],
+		"cor": AMBAR}
+
+
+func _texto_da_era(nome: String, feitas: int, total: int) -> String:
+	var titulo := nome.to_upper()
+	if titulo == "":
+		titulo = "SEM ERA"
+	return "%s   %d de %d" % [titulo, feitas, total]
+
+
+func _no_da_tecnologia(no: Dictionary, x: float, y: float) -> Button:
+	# Todo nó é clicável, inclusive o bloqueado e o de fora do alcance: o clique
+	# precisa responder o motivo em vez de sumir calado.
+	var tec_id := String(no.get("id", ""))
+	var estado := String(no.get("estado", "disponivel"))
+	var detalhe := String(no.get("detalhe", ""))
+
+	var botao := _botao_linha()
+	botao.position = Vector2(x, y)
+	botao.size = Vector2(TEC_COLUNA, TEC_NO_ALTURA)
+	botao.custom_minimum_size = Vector2(TEC_COLUNA, TEC_NO_ALTURA)
+	botao.pressed.connect(func() -> void: pedido_pesquisar.emit(tec_id))
+
+	var cor_nome := SECUNDARIO
+	var cor_detalhe := FRACO
+	match estado:
+		"concluida":
+			cor_nome = VERDE
+			cor_detalhe = VERDE
+		"em_pesquisa":
+			cor_nome = AMBAR
+			cor_detalhe = AMBAR
+		"confirmar":
+			cor_nome = AMBAR
+			cor_detalhe = AMBAR
+		"disponivel":
+			cor_nome = TEXTO
+			cor_detalhe = SECUNDARIO
+		"bloqueada":
+			cor_nome = SECUNDARIO
+			cor_detalhe = VERMELHO
+		"fora_de_alcance":
+			cor_nome = FRACO
+			cor_detalhe = FRACO
+			botao.modulate = Color(1.0, 1.0, 1.0, 0.55)
+
+	var rotulo_nome := _rotulo(String(no.get("nome", tec_id)), 15, cor_nome)
+	rotulo_nome.position = Vector2(12.0, 8.0)
+	rotulo_nome.size = Vector2(TEC_COLUNA - 24.0, 20.0)
+	rotulo_nome.clip_text = true
+	botao.add_child(rotulo_nome)
+
+	var rotulo_custo := _rotulo("Custo %d" % int(no.get("custo", 0)), 12, AMBAR)
+	rotulo_custo.position = Vector2(12.0, 31.0)
+	rotulo_custo.size = Vector2(TEC_COLUNA - 24.0, 18.0)
+	rotulo_custo.clip_text = true
+	botao.add_child(rotulo_custo)
+
+	var rotulo_detalhe := _rotulo(detalhe, 12, cor_detalhe)
+	rotulo_detalhe.position = Vector2(12.0, 52.0)
+	rotulo_detalhe.size = Vector2(TEC_COLUNA - 24.0, 15.0)
+	rotulo_detalhe.clip_text = true
+	rotulo_detalhe.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	botao.add_child(rotulo_detalhe)
+
+	# O que a tecnologia destrava fica no próprio nó: escolher sem saber o que ganha
+	# seria escolher no escuro, e o resto da tela não tem espaço para essa lista.
+	var libera := String(no.get("libera", ""))
+	if libera != "":
+		var rotulo_libera := _rotulo(libera, 11, FRACO)
+		rotulo_libera.position = Vector2(12.0, 68.0)
+		rotulo_libera.size = Vector2(TEC_COLUNA - 24.0, 16.0)
+		rotulo_libera.clip_text = true
+		rotulo_libera.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		botao.add_child(rotulo_libera)
+		botao.tooltip_text = libera
+
+	_botoes_tec[tec_id] = botao
+	_estados_tec[tec_id] = estado
+	return botao
+
+
 # ------------------------------------------------------------------ fim de partida
 
 func mostrar_fim(fase: String, motivo: String) -> void:
@@ -715,6 +1022,7 @@ func mostrar_fim(fase: String, motivo: String) -> void:
 
 	# Uma sobreposição por vez: os cartões transitórios saem antes da tela final.
 	esconder_cidade()
+	esconder_tecnologia()
 	esconder_previsao()
 	esconder_unidade()
 	_painel_fim.visible = true

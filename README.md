@@ -10,6 +10,8 @@ Nada foi copiado do Unciv, do OpenCiv3 ou de qualquer outro projeto.
 
 ![Prévia de ataque sobre um inimigo ferido](capturas/combate.png)
 
+![Tela de tecnologia com as 30 tecnologias nas cinco eras](capturas/painel-tecnologia.png)
+
 Requer Godot 4.7 ou mais novo.
 
 ## Como abrir
@@ -54,7 +56,8 @@ Para exportar é preciso ter os templates de exportação do 4.7.2 em `%APPDATA%
 - Fundação de cidade, crescimento por comida, rendimento de ouro, ciência, cultura e produção por cidade.
 - Fila de produção na cidade: um item por vez acumula a produção do turno e sai como unidade ou edifício quando o custo fecha.
 - Pesquisa com as 30 tecnologias do contrato: pré-requisito, custo por era, conclusão automática e escolha da próxima.
-- HUD com turno, ouro, ciência por turno, cultura, cidades, cartão de pesquisa com progresso, avisos de evento, cartão da unidade com o botão de fundar e painel da cidade com a fila de produção na tecla `C`.
+- Tela de tecnologia na tecla `T`: as 30 tecnologias em cinco eras, com custo, pré-requisito que falta, o que cada uma destrava, confirmação antes de zerar o acumulado e o botão que devolve a escolha para a simulação.
+- HUD com turno, ouro, ciência por turno, cultura, cidades, cartão de pesquisa com progresso, avisos de evento, cartão da unidade com o botão de fundar, painel da cidade com a fila de produção na tecla `C` e tela de tecnologia na tecla `T`.
 - Combate: `scripts/sim/combate.gd` com a matemática pura do dano de ataque, da retaliação, da defesa, da vida e do tiro de cidade, tudo sem estado e sem arquivo.
 - Barra de vida em 3D sobre cada unidade, desenhada com `SurfaceTool` e virada para a câmera, com a cor mudando por faixa de vida e o mesmo tamanho na tela em qualquer zoom.
 - Prévia de ataque ao passar o mouse sobre um inimigo: dano no alvo, dano no atacante e se mata, com disco vermelho marcando o alvo; o clique confirma o ataque e a animação de golpe responde.
@@ -99,7 +102,7 @@ godot --path . --bench --resolution 1600x900
 validar.cmd
 ```
 
-O primeiro comando pega erro de script. Os seis seguintes rodam as baterias sem abrir janela: combate (63 provas), simulação (120), salvar e carregar (68), cidade e produção (94), decisão do rival (99), partida inteira (104) e árvore de tecnologia (60), somando 608 provas. A partida inteira inclui o rival fundando cidade e produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem recusada, e duas partidas com a mesma semente terminando com a mesma assinatura. Salvar e carregar prova ida e volta do retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o cancelamento da fila, a recusa em cidade do rival, o motivo de cidade travada, o rendimento dos edifícios e o bônus de muralha e quartel na defesa. O `--autotest` roda 61 provas de cena: confere que o raio do clique devolve a mesma casa que está desenhada nas 275 casas visíveis, move a unidade pela função que o botão direito chama, aciona as teclas N e B pelo mesmo `_unhandled_input` do jogo, prova que o clique na cidade abre, fecha e reabre o painel, que escolher a produção põe o item na fila e que o botão Cancelar limpa fila e progresso, que o aviso aparece fora da área do painel em vez de sumir atrás dele, que C sem cidade em foco avisa, que a guarnição do rival não entra na seleção do jogador, que o R só recomeça no segundo toque, que clique e tecla durante a animação avisam em vez de calar, que clique fora do mapa avisa, que a partida encerrada responde N e B com o motivo e continua aceitando R e Esc, que o botão Fundar apagado diz o motivo no cartão, e ainda funda cidade, vira doze turnos e mata um inimigo pela cena. Termina com `AUTOTEST OK` e código de saída 0, ou `AUTOTEST FALHOU` e código 1 quando alguma prova cai. O `--bench` mede quadro por segundo da cena parada, um número por segundo. O `validar.cmd` confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
+O primeiro comando pega erro de script. Os seis seguintes rodam as baterias sem abrir janela: combate (63 provas), simulação (120), salvar e carregar (68), cidade e produção (94), decisão do rival (99), partida inteira (104) e árvore de tecnologia (60), somando 608 provas. A partida inteira inclui o rival fundando cidade e produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem recusada, e duas partidas com a mesma semente terminando com a mesma assinatura. Salvar e carregar prova ida e volta do retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o cancelamento da fila, a recusa em cidade do rival, o motivo de cidade travada, o rendimento dos edifícios e o bônus de muralha e quartel na defesa. O `--autotest` roda 87 provas de cena: confere que o raio do clique devolve a mesma casa que está desenhada nas 275 casas visíveis, move a unidade pela função que o botão direito chama, aciona as teclas N e B pelo mesmo `_unhandled_input` do jogo, prova que o clique na cidade abre, fecha e reabre o painel, que escolher a produção põe o item na fila e que o botão Cancelar limpa fila e progresso, que o aviso aparece fora da área do painel em vez de sumir atrás dele, que C sem cidade em foco avisa, que a guarnição do rival não entra na seleção do jogador, que o R só recomeça no segundo toque, que clique e tecla durante a animação avisam em vez de calar, que clique fora do mapa avisa, que a partida encerrada responde N e B com o motivo e continua aceitando R e Esc, que o botão Fundar apagado diz o motivo no cartão, que a tecla T abre e fecha a tela de tecnologia com os 30 nós e o que cada um destrava, que clicar num nó manda a pesquisa pela simulação, que trocar com acumulado pede confirmação e que o rodapé devolve a escolha à simulação, e ainda funda cidade, vira doze turnos e mata um inimigo pela cena. Termina com `AUTOTEST OK` e código de saída 0, ou `AUTOTEST FALHOU` e código 1 quando alguma prova cai. O `--bench` mede quadro por segundo da cena parada, um número por segundo. O `validar.cmd` confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
 
 ## Documentos do estúdio
 
@@ -131,10 +134,10 @@ O texto está em `LICENSE`, os componentes de terceiros e suas licenças em `CRE
 
 ## Próximos passos
 
-1. Avisos e recusas da F3, para nenhum clique ficar em silêncio.
-2. Tela de escolha de tecnologia, que hoje é automática e só mostra o que está em pesquisa.
-3. Tiles trabalhados: textura procedural do terreno, altura por tile e props.
-4. Território e tiles trabalhados da cidade, com a fronteira desenhada e o rendimento vindo do tile.
-5. Menu de partida para salvar e carregar sem depender de F5 e F9.
+1. Tiles trabalhados: textura procedural do terreno, altura por tile e props.
+2. Território e tiles trabalhados da cidade, com a fronteira desenhada e o rendimento vindo do tile.
+3. Menu de partida para salvar e carregar sem depender de F5 e F9.
+4. Controles de câmera que faltam: arrastar para deslocar mantendo a inclinação fixa, e a borda da tela como atalho.
+5. Conteúdo da v1: a proposta de 12 edifícios, 12 unidades, 6 maravilhas e 12 recursos está validada em `data/sim/propostas/` e ainda não entrou no jogo.
 
 A ordem, o esforço e o que fica de fora de cada etapa estão em [docs/estudio/14-fases-e-estimativa.md](docs/estudio/14-fases-e-estimativa.md).

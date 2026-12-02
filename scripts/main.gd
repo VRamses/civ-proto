@@ -8,6 +8,7 @@ const CameraRigScript := preload("res://scripts/camera_rig.gd")
 const JogoScript := preload("res://scripts/sim/jogo.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const SalvarScript := preload("res://scripts/sim/salvar.gd")
+const TecnologiasScript := preload("res://scripts/sim/tecnologias.gd")
 
 const CORES_DONO := [Color(0.18, 0.45, 0.22), Color(0.55, 0.18, 0.18)]
 
@@ -30,6 +31,11 @@ const COR_FUNDO_BARRA := Color(0.05, 0.06, 0.07, 0.9)
 const COR_ALVO := Color(0.86, 0.26, 0.20, 0.38)
 # Partida salva em user:// porque o build é só leitura e o jogador não tem pasta de dados.
 const CAMINHO_SALVO := "user://partida.json"
+
+# Cores dos avisos da cena: âmbar para espera, vermelho para recusa. A tela de
+# tecnologia usa as mesmas para o espelho do aviso.
+const COR_ESPERA := Color(0.85, 0.70, 0.40)
+const COR_RECUSA := Color(0.85, 0.45, 0.42)
 
 var grid
 var rig
@@ -56,9 +62,13 @@ var _previa_chave := ""
 var _escala_barras := 0.0
 # Quando o R foi armado pela primeira vez; zero quer dizer desarmado.
 var _recomeco_armado_em := 0.0
+# Tecnologia que espera o segundo clique para trocar a pesquisa e zerar o acumulado.
+var _tec_confirmacao := ""
 
 var shot_path := ""
 var cidade_na_captura := false
+# Só serve para a captura: abre a tela de tecnologia antes do quadro.
+var tecnologia_na_captura := false
 var combate_na_captura := false
 
 # Quantas provas do --autotest falharam: qualquer uma derruba o código de saída.
@@ -79,6 +89,9 @@ func _ready() -> void:
 		elif arg == "--combate":
 			# Só serve para a captura: põe um inimigo ferido ao lado e mostra a prévia.
 			combate_na_captura = true
+		elif arg == "--tecnologia":
+			# Só serve para a captura: abre a tela de tecnologia antes do quadro.
+			tecnologia_na_captura = true
 		elif arg == "--autotest":
 			autotest = true
 		elif arg == "--bench":
@@ -576,6 +589,10 @@ func _setup_hud() -> void:
 		hud.pedido_nova_partida.connect(_nova_partida)
 	if hud.has_signal("pedido_cancelar"):
 		hud.pedido_cancelar.connect(_cancelar)
+	if hud.has_signal("pedido_pesquisar"):
+		hud.pedido_pesquisar.connect(_pedir_pesquisa)
+	if hud.has_signal("pedido_pesquisa_automatica"):
+		hud.pedido_pesquisa_automatica.connect(_voltar_pesquisa_automatica)
 	_update_hud()
 	for e in jogo.eventos:
 		hud.avisar(String(e.texto))
@@ -594,6 +611,7 @@ func _update_hud() -> void:
 	else:
 		hud.mostrar_unidade(_cartao_da_unidade(sel))
 	_atualizar_painel_cidade()
+	_atualizar_tela_tecnologia()
 	_previa_chave = ""
 
 
@@ -676,6 +694,258 @@ func _atualizar_painel_cidade() -> void:
 		hud.esconder_cidade()
 		return
 	hud.mostrar_cidade(detalhe)
+
+
+# ------------------------------------------------------------------ tela de tecnologia
+
+func _alternar_tecnologia() -> void:
+	# T é a única porta da tela: abre e fecha, e nunca deixa duas sobreposições
+	# abertas, porque o HUD fecha a cidade ao abrir a tecnologia.
+	if hud == null:
+		return
+	if hud.tecnologia_em_exibicao():
+		_fechar_tecnologia()
+		return
+	_tec_confirmacao = ""
+	hud.mostrar_tecnologia(_dados_da_tecnologia())
+
+
+func _fechar_tecnologia() -> void:
+	# Fechar apaga a confirmação pendente: o próximo clique começa a conversa do zero.
+	_tec_confirmacao = ""
+	if hud != null:
+		hud.esconder_tecnologia()
+
+
+func _atualizar_tela_tecnologia() -> void:
+	# Repinta só com a tela aberta: fechada, nem consulta a simulação à toa.
+	if hud == null:
+		return
+	if not hud.tecnologia_em_exibicao():
+		_tec_confirmacao = ""
+		return
+	hud.mostrar_tecnologia(_dados_da_tecnologia())
+
+
+func _dados_da_tecnologia() -> Dictionary:
+	# Monta o que a tela desenha: eras na ordem do arquivo, um nó por tecnologia com o
+	# estado e o motivo, e o cabeçalho com a pesquisa em andamento e os turnos que faltam.
+	var estado: Dictionary = jogo.estado_pesquisa(DONO_HUMANO)
+	var atual := String(estado.get("atual", ""))
+	var acumulado := int(estado.get("acumulado", 0))
+	var bruto_concluidas = estado.get("concluidas", [])
+	var concluidas: Array = bruto_concluidas if bruto_concluidas is Array else []
+	var tecno: Dictionary = jogo.tecnologias
+	var eras: Array = TecnologiasScript.eras(tecno)
+	var arvore: Dictionary = TecnologiasScript.arvore(tecno)
+	var indice_alcance: int = eras.find(_era_de_alcance(eras, arvore, tecno, atual))
+
+	var custo := 0
+	var turnos := 0
+	if atual != "":
+		custo = jogo.custo_pesquisa(atual)
+		var ciencia := int(jogo.rendimento(DONO_HUMANO).get("ciencia", 0))
+		# Mesma conta da prévia de produção na simulação: falta dividida pelo
+		# rendimento do turno, arredondada para cima e com piso de um turno.
+		turnos = int(ceil(float(maxi(custo - acumulado, 0)) / float(maxi(ciencia, 1))))
+
+	var lista: Array = []
+	for posicao in range(eras.size()):
+		var era := String(eras[posicao])
+		var bruto_ids = arvore.get(era, [])
+		var ids: Array = bruto_ids if bruto_ids is Array else []
+		var nos: Array = []
+		for bruto_id in ids:
+			nos.append(_no_da_arvore(String(bruto_id), tecno, concluidas, atual,
+				posicao <= indice_alcance))
+		lista.append({"nome": era, "tecnologias": nos})
+
+	return {
+		"atual": {
+			"id": atual,
+			"nome": _nome_da_tecnologia(atual),
+			"acumulado": acumulado,
+			"custo": custo,
+			"turnos": turnos,
+		},
+		"eras": lista,
+	}
+
+
+func _lista_em_portugues(itens: Array) -> String:
+	# Ids do arquivo de dados viram texto de tela: underline para espaço e a primeira
+	# letra maiúscula, porque o jogador lê "Celeiro, Colono" e não "celeiro, colono".
+	var partes: Array = []
+	for bruto in itens:
+		var id := String(bruto).strip_edges()
+		if id == "":
+			continue
+		var limpo := id.replace("_", " ")
+		partes.append(limpo.substr(0, 1).to_upper() + limpo.substr(1))
+	return ", ".join(partes)
+
+
+func _era_de_alcance(eras: Array, arvore: Dictionary, tecno: Dictionary, atual: String) -> String:
+	# A era do alcance é a da pesquisa em andamento, e as colunas seguintes ficam
+	# apagadas. Sem pesquisa, vale a primeira era que ainda tem tecnologia disponível,
+	# para o jogador nunca abrir a tela sem nenhum nó aceso.
+	if atual != "":
+		var bruto_no = tecno.get(atual, {})
+		if bruto_no is Dictionary:
+			var era_do_no := String(bruto_no.get("era", ""))
+			if era_do_no != "":
+				return era_do_no
+	var disponiveis: Array = jogo.disponiveis(DONO_HUMANO)
+	for bruta_era in eras:
+		var era := String(bruta_era)
+		var bruto_ids = arvore.get(era, [])
+		var ids: Array = bruto_ids if bruto_ids is Array else []
+		for bruto_id in ids:
+			if disponiveis.has(String(bruto_id)):
+				return era
+	if eras.is_empty():
+		return ""
+	return String(eras[eras.size() - 1])
+
+
+func _no_da_arvore(tec_id: String, tecno: Dictionary, concluidas: Array, atual: String,
+		dentro_do_alcance: bool) -> Dictionary:
+	# Um estado por nó, na ordem de leitura: concluída, em pesquisa, disponível,
+	# bloqueada (com o que falta) e fora do alcance da era.
+	var bruto_no = tecno.get(tec_id, {})
+	var no: Dictionary = bruto_no if bruto_no is Dictionary else {}
+	var estado := "disponivel"
+	var detalhe := "Clique para pesquisar"
+	if concluidas.has(tec_id):
+		estado = "concluida"
+		detalhe = "Concluída"
+	elif tec_id == atual:
+		estado = "em_pesquisa"
+		detalhe = "Em pesquisa"
+	elif TecnologiasScript.disponivel(tecno, tec_id, concluidas):
+		if tec_id == _tec_confirmacao:
+			estado = "confirmar"
+			detalhe = "Clique de novo para confirmar"
+	else:
+		var faltando: Array = TecnologiasScript.requisitos_faltando(tecno, tec_id, concluidas)
+		var nomes := _nomes_das_tecnologias(faltando)
+		if dentro_do_alcance and nomes != "":
+			estado = "bloqueada"
+			detalhe = "Falta " + nomes
+		else:
+			estado = "fora_de_alcance"
+			detalhe = "Fora do alcance desta era"
+	var libera := ""
+	var bruto_libera: Array = TecnologiasScript.destrava(tecno, tec_id)
+	if not bruto_libera.is_empty():
+		libera = "Libera: " + _lista_em_portugues(bruto_libera)
+	return {
+		"id": tec_id,
+		"nome": String(no.get("nome", tec_id)),
+		"custo": int(no.get("custo", 0)),
+		"estado": estado,
+		"detalhe": detalhe,
+		"libera": libera,
+	}
+
+
+func _nome_da_tecnologia(tec_id: String) -> String:
+	if tec_id == "":
+		return ""
+	var bruto_no = jogo.tecnologias.get(tec_id, {})
+	var no: Dictionary = bruto_no if bruto_no is Dictionary else {}
+	return String(no.get("nome", tec_id))
+
+
+func _nomes_das_tecnologias(ids: Array) -> String:
+	var partes := PackedStringArray()
+	for bruto_id in ids:
+		var nome := _nome_da_tecnologia(String(bruto_id))
+		if nome != "":
+			partes.append(nome)
+	return ", ".join(partes)
+
+
+func _pedir_pesquisa(tec_id: String) -> void:
+	# O clique é só um pedido: quem decide se a troca vale é a simulação. A cena
+	# pergunta antes de zerar um acumulado que já rendeu.
+	if hud == null:
+		return
+	if busy:
+		# Clique no meio da animação não pode voltar calado.
+		hud.avisar("O turno está em andamento: aguarde a animação terminar.", COR_ESPERA)
+		return
+	if partida_encerrada:
+		hud.avisar("A partida acabou: a pesquisa não muda mais.", COR_RECUSA)
+		return
+	if tec_id == "" or not jogo.tecnologias.has(tec_id):
+		hud.avisar("Essa tecnologia não existe na árvore do jogo.", COR_RECUSA)
+		return
+	var estado: Dictionary = jogo.estado_pesquisa(DONO_HUMANO)
+	var atual := String(estado.get("atual", ""))
+	var acumulado := int(estado.get("acumulado", 0))
+	var bruto_concluidas = estado.get("concluidas", [])
+	var concluidas: Array = bruto_concluidas if bruto_concluidas is Array else []
+	var nome := _nome_da_tecnologia(tec_id)
+	if concluidas.has(tec_id):
+		_tec_confirmacao = ""
+		_atualizar_tela_tecnologia()
+		hud.avisar("%s já foi concluída." % nome, COR_ESPERA)
+		return
+	if tec_id == atual:
+		_tec_confirmacao = ""
+		_atualizar_tela_tecnologia()
+		hud.avisar("%s já está em pesquisa." % nome, COR_ESPERA)
+		return
+	var faltando: Array = TecnologiasScript.requisitos_faltando(jogo.tecnologias, tec_id, concluidas)
+	if not faltando.is_empty():
+		_tec_confirmacao = ""
+		_atualizar_tela_tecnologia()
+		hud.avisar("Falta concluir %s para pesquisar %s." % [
+			_nomes_das_tecnologias(faltando), nome], COR_RECUSA)
+		return
+	if acumulado > 0 and _tec_confirmacao != tec_id:
+		# Primeiro clique com acumulado só pergunta; o segundo no mesmo nó troca.
+		_tec_confirmacao = tec_id
+		_atualizar_tela_tecnologia()
+		hud.avisar("Trocar para %s zera os %d acumulados: clique de novo para confirmar." % [
+			nome, acumulado], COR_ESPERA)
+		return
+	_tec_confirmacao = ""
+	var resposta: Dictionary = jogo.executar({
+		"tipo": "pesquisar", "tecnologia": tec_id, "jogador": DONO_HUMANO})
+	if not bool(resposta.get("ok", false)):
+		var motivo := String(resposta.get("motivo", ""))
+		if motivo == "":
+			motivo = "a simulação não permitiu"
+		_atualizar_tela_tecnologia()
+		hud.avisar("Pesquisa recusada: " + motivo, COR_RECUSA)
+		return
+	_sincronizar_pecas()
+	hud.avisar("Pesquisa agora é %s." % nome)
+
+
+func _voltar_pesquisa_automatica() -> void:
+	# Voltar ao automático é devolver a escolha para a simulação: o estado de pesquisa
+	# fica sem tecnologia e o próximo turno escolhe a mais barata disponível.
+	if hud == null:
+		return
+	if busy:
+		hud.avisar("O turno está em andamento: aguarde a animação terminar.", COR_ESPERA)
+		return
+	if partida_encerrada:
+		hud.avisar("A partida acabou: a pesquisa não muda mais.", COR_RECUSA)
+		return
+	_tec_confirmacao = ""
+	var estado: Dictionary = jogo.estado_pesquisa(DONO_HUMANO)
+	if String(estado.get("atual", "")) == "":
+		_atualizar_tela_tecnologia()
+		hud.avisar("A pesquisa já está automática: a simulação escolhe a próxima.", COR_ESPERA)
+		return
+	estado.atual = ""
+	estado.acumulado = 0
+	_atualizar_tela_tecnologia()
+	hud.avisar("Pesquisa automática: a simulação volta a escolher a próxima tecnologia.")
 
 
 func _produzir(cidade_id: int, item: String) -> void:
@@ -762,14 +1032,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			match event.keycode:
 				KEY_R:
 					_pedir_recomeco()
+				KEY_T:
+					# A tela de tecnologia também é leitura: abrir e fechar continua
+					# valendo, mas ela já avisa que a partida acabou em cada clique.
+					_alternar_tecnologia()
 				KEY_ESCAPE:
 					# Esc continua fechando painel, como na partida em andamento.
-					if hud != null and hud.cidade_em_exibicao() >= 0:
+					if hud != null and hud.tecnologia_em_exibicao():
+						_fechar_tecnologia()
+					elif hud != null and hud.cidade_em_exibicao() >= 0:
 						hud.esconder_cidade()
 				KEY_N, KEY_B, KEY_C, KEY_F5, KEY_F9:
 					if hud != null:
 						hud.avisar("A partida acabou: R recomeça ou o painel abre outra partida.",
-							Color(0.85, 0.70, 0.40))
+							COR_ESPERA)
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -788,6 +1064,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_found_city()
 			KEY_C:
 				_alternar_cidade()
+			KEY_T:
+				_alternar_tecnologia()
 			KEY_R:
 				_pedir_recomeco()
 			KEY_F5:
@@ -795,8 +1073,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F9:
 				_carregar_partida()
 			KEY_ESCAPE:
-				# Esc fecha o painel da cidade antes de mexer na seleção.
-				if hud != null and hud.cidade_em_exibicao() >= 0:
+				# Esc fecha a tela de tecnologia primeiro, depois o painel da cidade e,
+				# por último, limpa a seleção.
+				if hud != null and hud.tecnologia_em_exibicao():
+					_fechar_tecnologia()
+				elif hud != null and hud.cidade_em_exibicao() >= 0:
 					hud.esconder_cidade()
 				else:
 					_select(-1)
@@ -1022,6 +1303,7 @@ func _reiniciar_partida() -> void:
 	_esconder_painel_fim()
 	if hud != null:
 		hud.esconder_cidade()
+		hud.esconder_tecnologia()
 		hud.esconder_previsao()
 		hud.esconder_unidade()
 	_destruir_pecas()
@@ -1077,6 +1359,7 @@ func _carregar_partida() -> void:
 	_esconder_painel_fim()
 	if hud != null:
 		hud.esconder_cidade()
+		hud.esconder_tecnologia()
 		hud.esconder_previsao()
 		hud.esconder_unidade()
 	selecionada = -1
@@ -1164,6 +1447,9 @@ func _perparar_combate_para_captura() -> void:
 func _frame_for_shot() -> void:
 	if cidade_na_captura:
 		_perparar_cidade_para_captura()
+	if tecnologia_na_captura:
+		# Mesma porta do jogador (T) e o mesmo estado que a tela recebe em partida.
+		_tecla_do_teste(KEY_T)
 	if combate_na_captura:
 		_perparar_combate_para_captura()
 	await get_tree().create_timer(1.4).timeout
@@ -1359,6 +1645,9 @@ func _autotest() -> void:
 		_ok_print(false, "há cidade do rival para a prova de guarnição")
 	# Caminhos de entrada que antes voltavam calados: cada um tem de deixar aviso na tela.
 	await _autotest_entrada()
+	# Tela de tecnologia: teclas, exclusão mútua com a cidade, os cinco estados dos nós,
+	# o comando que passa pela simulação, a confirmação de troca e a volta ao automático.
+	await _autotest_tecnologia()
 	# R apaga a partida: o primeiro toque arma e não muda nada, o segundo em até
 	# quatro segundos recomeça. Fica por último porque zera o estado do teste.
 	var turno_antes_do_r: int = jogo.turno
@@ -1560,6 +1849,239 @@ func _autotest_entrada() -> void:
 	_ok_print(_ultimo_aviso(pilha).contains("não existe mais"),
 		"clique direito com unidade que sumiu avisa que ela nao existe mais")
 	selecionada = selecionada_antes
+	_select(-1)
+
+
+func _autotest_tecnologia() -> void:
+	# Prova da tela de tecnologia pela mesma porta do jogador: tecla, clique no nó,
+	# botão do rodapé e aviso. O estado é restaurado no fim para o R que zera a
+	# partida continuar valendo.
+	var pilha: VBoxContainer = hud._pilha_avisos
+	_ok_print(pilha != null, "a pilha de avisos existe para as provas da tela de tecnologia")
+	if pilha == null:
+		return
+	busy = false
+	partida_encerrada = false
+	_tec_confirmacao = ""
+	hud.esconder_cidade()
+	hud.esconder_tecnologia()
+	_select(-1)
+
+	# 1. T abre a tela.
+	_tecla_do_teste(KEY_T)
+	await get_tree().process_frame
+	_ok_print(hud.tecnologia_em_exibicao(), "a tecla T abre a tela de tecnologia")
+
+	# 2. A tela desenha todas as tecnologias do arquivo, agrupadas pelas eras.
+	var total_tecnologias: int = jogo.tecnologias.size()
+	_ok_print(hud._botoes_tec.size() == total_tecnologias and hud._tec_eras_desenhadas == 5,
+		"a tela desenha as 30 tecnologias nas 5 eras do arquivo")
+
+	# 2b. O nó diz o que a tecnologia destrava, não só o nome e o custo.
+	var no_com_libera := ""
+	for bruto_no in jogo.tecnologias.values():
+		var dados_no: Dictionary = bruto_no
+		var bruto_alvos: Array = dados_no.get("desbloqueia", [])
+		if not bruto_alvos.is_empty():
+			no_com_libera = String(dados_no.get("id", ""))
+			break
+	var texto_do_no := ""
+	if no_com_libera != "" and hud._botoes_tec.has(no_com_libera):
+		var botao_no: Button = hud._botoes_tec[no_com_libera]
+		for filho in botao_no.get_children():
+			var rotulo_no := filho as Label
+			if rotulo_no != null:
+				texto_do_no += rotulo_no.text + " "
+	_ok_print(texto_do_no.contains("Libera: "),
+		"o no da tecnologia escreve o que ela destrava")
+
+	# 3. T fecha a tela.
+	_tecla_do_teste(KEY_T)
+	await get_tree().process_frame
+	_ok_print(not hud.tecnologia_em_exibicao(), "a tecla T fecha a tela de tecnologia")
+
+	# 4. Esc fecha a tela antes de mexer na seleção.
+	var unidade_da_prova := -1
+	for uni in jogo.unidades:
+		if int(uni.dono) == DONO_HUMANO:
+			unidade_da_prova = int(uni.id)
+			break
+	if unidade_da_prova >= 0:
+		_select(unidade_da_prova)
+	_tecla_do_teste(KEY_T)
+	await get_tree().process_frame
+	_tecla_do_teste(KEY_ESCAPE)
+	await get_tree().process_frame
+	_ok_print(not hud.tecnologia_em_exibicao() and selecionada == unidade_da_prova,
+		"Esc fecha a tela de tecnologia antes de limpar a seleção")
+	_select(-1)
+
+	# 5. As duas sobreposições nunca ficam abertas juntas.
+	var cidade_da_prova := {"id": 1, "nome": "Cidade da prova", "dono": 0, "pop": 1,
+		"tile": Vector2i(0, 0), "producao": 1, "fila": "", "progresso": 0,
+		"custo": 0, "turnos_restantes": 0, "opcoes": []}
+	hud.mostrar_cidade(cidade_da_prova)
+	_tecla_do_teste(KEY_T)
+	await get_tree().process_frame
+	_ok_print(hud.tecnologia_em_exibicao() and hud.cidade_em_exibicao() < 0,
+		"abrir a tela de tecnologia fecha o painel da cidade")
+	hud.mostrar_cidade(cidade_da_prova)
+	_ok_print(not hud.tecnologia_em_exibicao() and hud.cidade_em_exibicao() == 1,
+		"abrir o painel da cidade fecha a tela de tecnologia")
+	hud.esconder_cidade()
+	hud.esconder_tecnologia()
+
+	# Reabre para as provas dos nós.
+	_tecla_do_teste(KEY_T)
+	await get_tree().process_frame
+
+	# 6. Nó concluído: o texto e o estado vêm da simulação.
+	var estado: Dictionary = jogo.estado_pesquisa(DONO_HUMANO)
+	var bruto_concluidas = estado.get("concluidas", [])
+	var concluidas: Array = bruto_concluidas if bruto_concluidas is Array else []
+	if concluidas.is_empty():
+		# Partida curta pode não ter concluído nada: conclui uma tecnologia só para a
+		# prova do desenho. O R do fim do autoteste apaga o estado forjado.
+		var atual_forjado := String(estado.get("atual", ""))
+		for chave in jogo.tecnologias.keys():
+			if String(chave) != atual_forjado:
+				concluidas.append(String(chave))
+				break
+		_atualizar_tela_tecnologia()
+	_ok_print(not concluidas.is_empty(), "há tecnologia concluída para a prova do nó")
+	if not concluidas.is_empty():
+		var concluida := String(concluidas[0])
+		_ok_print(hud.estado_do_no(concluida) == "concluida"
+			and hud.texto_do_no(concluida).contains("Concluída"),
+			"o nó concluído escreve Concluída")
+
+	# 7. Nó bloqueado: o clique não muda a pesquisa e o aviso diz o que falta.
+	var bloqueada := ""
+	for chave in hud._botoes_tec.keys():
+		if hud.estado_do_no(String(chave)) == "bloqueada":
+			bloqueada = String(chave)
+			break
+	_ok_print(bloqueada != "", "há tecnologia bloqueada para a prova do clique")
+	if bloqueada != "":
+		_ok_print(hud.texto_do_no(bloqueada).contains("Falta"),
+			"o nó bloqueado escreve o pré-requisito que falta")
+		var atual_bloqueio := String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", ""))
+		hud._botoes_tec[bloqueada].pressed.emit()
+		_ok_print(String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", "")) == atual_bloqueio
+			and _ultimo_aviso(pilha).contains("Falta concluir"),
+			"clique no nó bloqueado não muda a pesquisa e avisa o que falta")
+	else:
+		_ok_print(false, "o nó bloqueado escreve o pré-requisito que falta")
+		_ok_print(false, "clique no nó bloqueado não muda a pesquisa e avisa o que falta")
+
+	# 8. Nó disponível: o clique passa pelo comando da simulação.
+	var atual_agora := String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", ""))
+	var alvo := ""
+	for bruto_id in jogo.disponiveis(DONO_HUMANO):
+		if String(bruto_id) != atual_agora:
+			alvo = String(bruto_id)
+			break
+	_ok_print(alvo != "", "há tecnologia disponível para a prova do clique")
+	if alvo != "":
+		# Acumulado zerado: o clique é escolha limpa, não troca a confirmar.
+		estado.acumulado = 0
+		_atualizar_tela_tecnologia()
+		hud._botoes_tec[alvo].pressed.emit()
+		var depois: Dictionary = jogo.estado_pesquisa(DONO_HUMANO)
+		_ok_print(String(depois.get("atual", "")) == alvo and int(depois.get("acumulado", 0)) == 0,
+			"clicar num nó disponível emite o comando e a simulação pesquisa a tecnologia")
+	else:
+		_ok_print(false, "clicar num nó disponível emite o comando e a simulação pesquisa a tecnologia")
+
+	# 9. Troca com acumulado: o primeiro clique pergunta, o segundo troca.
+	var atual_troca := String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", ""))
+	var alternativa := ""
+	for bruto_id in jogo.disponiveis(DONO_HUMANO):
+		if String(bruto_id) != atual_troca:
+			alternativa = String(bruto_id)
+			break
+	if alternativa == "" and not jogo.disponiveis(DONO_HUMANO).is_empty():
+		# Sem segunda opção disponível, a troca é de "nada" para a única tecnologia.
+		estado.atual = ""
+		alternativa = String(jogo.disponiveis(DONO_HUMANO)[0])
+	_ok_print(alternativa != "", "há tecnologia para a prova da confirmação de troca")
+	if alternativa != "":
+		estado.acumulado = 30
+		_atualizar_tela_tecnologia()
+		hud._botoes_tec[alternativa].pressed.emit()
+		_ok_print(String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", "")) != alternativa
+			and _ultimo_aviso(pilha).contains("clique de novo"),
+			"trocar com acumulado pede confirmação em vez de zerar calado")
+		hud._botoes_tec[alternativa].pressed.emit()
+		var confirmado: Dictionary = jogo.estado_pesquisa(DONO_HUMANO)
+		_ok_print(String(confirmado.get("atual", "")) == alternativa
+			and int(confirmado.get("acumulado", 0)) == 0,
+			"o segundo clique no mesmo nó troca a pesquisa e zera o acumulado")
+	else:
+		_ok_print(false, "trocar com acumulado pede confirmação em vez de zerar calado")
+		_ok_print(false, "o segundo clique no mesmo nó troca a pesquisa e zera o acumulado")
+
+	# 10. Rodapé: concluídas sobre o total de tecnologias do arquivo.
+	var bruto_feitas = jogo.estado_pesquisa(DONO_HUMANO).get("concluidas", [])
+	var feitas: Array = bruto_feitas if bruto_feitas is Array else []
+	_ok_print(hud._lbl_tec_rodape.text == "%d de %d concluídas" % [feitas.size(), total_tecnologias],
+		"o rodapé mostra as concluídas sobre o total de tecnologias")
+
+	# 11. O botão do rodapé devolve a escolha para a simulação.
+	_ok_print(hud._btn_tec_auto != null
+		and hud._btn_tec_auto.text == "Voltar à pesquisa automática",
+		"o botão do rodapé tem o texto de voltar à pesquisa automática")
+	hud._btn_tec_auto.pressed.emit()
+	_ok_print(String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", "")) == "",
+		"o botão volta à pesquisa automática e limpa a escolha")
+
+	# 12. No turno seguinte a simulação escolhe sozinha de novo.
+	var turno_antes_do_auto: int = jogo.turno
+	_next_turn()
+	var escolhida := String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", ""))
+	var mais_barata := ""
+	for bruto_id in jogo.disponiveis(DONO_HUMANO):
+		var candidata := String(bruto_id)
+		if mais_barata == "" or jogo.custo_pesquisa(candidata) < jogo.custo_pesquisa(mais_barata):
+			mais_barata = candidata
+	_ok_print(jogo.turno == turno_antes_do_auto + 1 and escolhida != "" and escolhida == mais_barata,
+		"o turno seguinte volta a escolher a pesquisa automática mais barata")
+
+	# 13. Com a animação em andamento o clique avisa em vez de calar.
+	var atual_pausado := String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", ""))
+	var chave_pausada := ""
+	if not hud._botoes_tec.is_empty():
+		chave_pausada = String(hud._botoes_tec.keys()[0])
+	busy = true
+	if chave_pausada != "":
+		hud._botoes_tec[chave_pausada].pressed.emit()
+	_ok_print(_ultimo_aviso(pilha).contains("em andamento")
+		and String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", "")) == atual_pausado,
+		"clique com o turno em andamento avisa e não muda a pesquisa")
+	busy = false
+
+	# 14. Com a partida encerrada o clique avisa em vez de calar.
+	partida_encerrada = true
+	if chave_pausada != "":
+		hud._botoes_tec[chave_pausada].pressed.emit()
+	_ok_print(_ultimo_aviso(pilha).contains("A partida acabou")
+		and String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", "")) == atual_pausado,
+		"clique com a partida encerrada avisa e não muda a pesquisa")
+
+	# 15. T e Esc continuam valendo com a partida encerrada.
+	_tecla_do_teste(KEY_ESCAPE)
+	await get_tree().process_frame
+	_ok_print(not hud.tecnologia_em_exibicao(),
+		"Esc fecha a tela de tecnologia na partida encerrada")
+	_tecla_do_teste(KEY_T)
+	await get_tree().process_frame
+	_ok_print(hud.tecnologia_em_exibicao(),
+		"T abre a tela de tecnologia na partida encerrada")
+
+	partida_encerrada = false
+	_tec_confirmacao = ""
+	busy = false
+	_fechar_tecnologia()
 	_select(-1)
 
 
