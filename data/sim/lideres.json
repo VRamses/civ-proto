@@ -1,0 +1,146 @@
+[
+  {
+    "id": "rainha_do_rio",
+    "nome": "A Rainha do Rio",
+    "titulo": "A Fiandeira de Rotas",
+    "eixos": {
+      "expansao": 5,
+      "militar": 2,
+      "ciencia": 4,
+      "cultura": 7,
+      "fe": 3,
+      "comercio": 9,
+      "industria": 4,
+      "ecologia": 6
+    },
+    "promessa": "Mantenha a paz e a rota do rio aberta comigo pelos próximos 14 turnos, e meu mercado seguirá de portas abertas para você.",
+    "prazo_promessa": 14,
+    "segredo": "Ela esconde que paga 20% a mais por recurso de luxo, então cada entrega sua rende um quinto extra de ouro."
+  },
+  {
+    "id": "general_de_ferro",
+    "nome": "O General de Ferro",
+    "titulo": "O Senhor das Forjas",
+    "eixos": {
+      "expansao": 4,
+      "militar": 9,
+      "ciencia": 3,
+      "cultura": 1,
+      "fe": 2,
+      "comercio": 2,
+      "industria": 6,
+      "ecologia": 1
+    },
+    "promessa": "Não declare guerra a mim pelos próximos 10 turnos, e nenhuma das minhas legiões marchará contra as suas fronteiras.",
+    "prazo_promessa": 10,
+    "segredo": "Ele esconde uma mobilização acelerada: leva 3 turnos para levantar um exército, e não os 5 que anuncia nos relatórios."
+  },
+  {
+    "id": "guardia_do_bosque",
+    "nome": "A Guardiã do Bosque",
+    "titulo": "A Voz das Raízes",
+    "eixos": {
+      "expansao": 2,
+      "militar": 2,
+      "ciencia": 3,
+      "cultura": 6,
+      "fe": 7,
+      "comercio": 2,
+      "industria": 1,
+      "ecologia": 9
+    },
+    "promessa": "Não funde cidade perto da minha fronteira pelos próximos 16 turnos, e deixo o bosque abençoar a sua colheita.",
+    "prazo_promessa": 16,
+    "segredo": "Ela esconde que cada floresta intocada em seu território rende cultura por turno, e por isso nunca derruba árvores."
+  },
+  {
+    "id": "senhora_das_estradas",
+    "nome": "A Senhora das Estradas",
+    "titulo": "A Bússola Errante",
+    "eixos": {
+      "expansao": 9,
+      "militar": 3,
+      "ciencia": 4,
+      "cultura": 3,
+      "fe": 2,
+      "comercio": 6,
+      "industria": 5,
+      "ecologia": 2
+    },
+    "promessa": "Não funde cidade a menos de três casas da minha fronteira pelos próximos 12 turnos, e a estrada segue livre para as suas caravanas.",
+    "prazo_promessa": 12,
+    "segredo": "Ela esconde que a primeira cidade fundada perto de você ganha um colono de graça, o que dobra o alcance da expansão dela."
+  },
+  {
+    "id": "mestre_dos_astros",
+    "nome": "O Mestre dos Astros",
+    "titulo": "O Cartógrafo dos Céus",
+    "eixos": {
+      "expansao": 4,
+      "militar": 3,
+      "ciencia": 9,
+      "cultura": 5,
+      "fe": 2,
+      "comercio": 4,
+      "industria": 6,
+      "ecologia": 3
+    },
+    "promessa": "Não deixe unidade militar dentro da minha fronteira pelos próximos 12 turnos, e meus telescópios seguirão apontados para longe da sua terra.",
+    "prazo_promessa": 12,
+    "segredo": "Ele esconde que espia a tecnologia que você pesquisa e adianta a pesquisa equivalente, encurtando em um terço o tempo do próximo avanço dele."
+  },
+  {
+    "id": "arauto_do_templo",
+    "nome": "O Arauto do Templo",
+    "titulo": "A Voz do Santuário",
+    "eixos": {
+      "expansao": 3,
+      "militar": 2,
+      "ciencia": 4,
+      "cultura": 6,
+      "fe": 9,
+      "comercio": 3,
+      "industria": 4,
+      "ecologia": 5
+    },
+    "promessa": "Não declare guerra a mim pelos próximos 15 turnos, e os sinos do meu templo tocarão em nome da sua casa.",
+    "prazo_promessa": 15,
+    "segredo": "Ele esconde que converte uma cidade sua para a fé dele quando a opinião cai abaixo de 30, e você perde a cidade sem batalha."
+  },
+  {
+    "id": "forjador_do_vale",
+    "nome": "O Forjador do Vale",
+    "titulo": "O Artesão do Aço",
+    "eixos": {
+      "expansao": 4,
+      "militar": 6,
+      "ciencia": 3,
+      "cultura": 2,
+      "fe": 3,
+      "comercio": 5,
+      "industria": 9,
+      "ecologia": 2
+    },
+    "promessa": "Não deixe tropa dentro da minha fronteira pelos próximos 9 turnos, e as minhas forjas fornecerão aço para a sua obra.",
+    "prazo_promessa": 9,
+    "segredo": "Ele esconde que a primeira oficina dele custa metade do preço, o que dobra a produção dele nos primeiros turnos."
+  },
+  {
+    "id": "patrono_das_artes",
+    "nome": "O Patrono das Artes",
+    "titulo": "O Mecenas Eterno",
+    "eixos": {
+      "expansao": 3,
+      "militar": 1,
+      "ciencia": 4,
+      "cultura": 9,
+      "fe": 3,
+      "comercio": 6,
+      "industria": 4,
+      "ecologia": 5
+    },
+    "promessa": "Mantenha o tratado comigo pelos próximos 20 turnos, e as suas obras terão lugar de honra no meu salão.",
+    "prazo_promessa": 20,
+    "segredo": "Ele esconde que ganha o dobro de cultura nos turnos sem guerra, e por isso troca qualquer conquista por um tratado."
+  }
+]

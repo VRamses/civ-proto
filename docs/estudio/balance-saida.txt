@@ -1,0 +1,55 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+balance: 20 partidas, semente base 20261201
+semente 20261201 | turno 146 | vitoria  cultura   | cidades 5/3 | unid 164/18 | pop 133/94 | tech 11/11 | placar 903/648 | legado 1982/1824
+  partida 1 de 20 em 44771 ms
+semente 20261208 | turno 133 | vitoria  cultura   | cidades 5/4 | unid 74/48 | pop 114/101 | tech 11/11 | placar 901/586 | legado 2014/1748
+  partida 2 de 20 em 31903 ms
+semente 20261215 | turno 184 | derrota  cultura   | cidades 4/4 | unid 154/49 | pop 149/138 | tech 13/13 | placar 845/904 | legado 2097/2630
+  partida 3 de 20 em 88287 ms
+semente 20261222 | turno 153 | derrota  cultura   | cidades 4/4 | unid 114/38 | pop 114/113 | tech 12/12 | placar 739/904 | legado 1773/2045
+  partida 4 de 20 em 47975 ms
+semente 20261229 | turno  89 | vitoria  dominacao | cidades 7/0 | unid 112/0 | pop 98/0 | tech 9/7 | placar 570/254 | legado 1842/455
+  partida 5 de 20 em 9381 ms
+semente 20261236 | turno  92 | vitoria  dominacao | cidades 9/0 | unid 168/0 | pop 141/0 | tech 10/7 | placar 557/267 | legado 2332/492
+  partida 6 de 20 em 17345 ms
+semente 20261243 | turno 194 | vitoria  cultura   | cidades 4/4 | unid 121/50 | pop 152/149 | tech 13/13 | placar 903/889 | legado 2120/2784
+  partida 7 de 20 em 79093 ms
+semente 20261250 | turno  59 | vitoria  dominacao | cidades 6/0 | unid 61/0 | pop 58/0 | tech 7/5 | placar 315/123 | legado 1359/269
+  partida 8 de 20 em 4033 ms
+semente 20261257 | turno 178 | vitoria  cultura   | cidades 4/4 | unid 163/24 | pop 137/134 | tech 13/12 | placar 901/875 | legado 2197/2488
+  partida 9 de 20 em 65340 ms
+semente 20261264 | turno 301 | vitoria  legado    | cidades 0/0 | unid 2/2 | pop 0/0 | tech 10/10 | placar 301/301 | legado 554/554
+  partida 10 de 20 em 3088 ms
+semente 20261271 | turno 117 | vitoria  cultura   | cidades 4/4 | unid 119/32 | pop 80/90 | tech 10/10 | placar 901/495 | legado 1523/1672
+  partida 11 de 20 em 28628 ms
+semente 20261278 | turno 301 | vitoria  legado    | cidades 0/0 | unid 2/2 | pop 0/0 | tech 10/10 | placar 301/301 | legado 554/554
+  partida 12 de 20 em 3559 ms
+semente 20261285 | turno 155 | vitoria  cultura   | cidades 4/4 | unid 142/27 | pop 124/111 | tech 12/12 | placar 908/709 | legado 1836/2178
+  partida 13 de 20 em 50057 ms
+semente 20261292 | turno 301 | vitoria  legado    | cidades 0/0 | unid 2/2 | pop 0/0 | tech 10/10 | placar 301/301 | legado 554/554
+  partida 14 de 20 em 3544 ms
+semente 20261299 | turno 194 | vitoria  cultura   | cidades 4/4 | unid 110/24 | pop 168/146 | tech 13/13 | placar 900/898 | legado 2343/2816
+  partida 15 de 20 em 39000 ms
+semente 20261306 | turno 158 | vitoria  cultura   | cidades 5/2 | unid 93/0 | pop 134/62 | tech 12/11 | placar 904/578 | legado 2386/1567
+  partida 16 de 20 em 17487 ms
+semente 20261313 | turno 301 | derrota  legado    | cidades 0/1 | unid 2/1 | pop 0/53 | tech 10/12 | placar 301/600 | legado 554/2595
+  partida 17 de 20 em 6009 ms
+semente 20261320 | turno 301 | vitoria  legado    | cidades 0/0 | unid 2/2 | pop 0/0 | tech 10/10 | placar 301/301 | legado 554/554
+  partida 18 de 20 em 4407 ms
+semente 20261327 | turno 116 | vitoria  dominacao | cidades 7/0 | unid 121/0 | pop 128/0 | tech 10/8 | placar 608/336 | legado 2213/629
+  partida 19 de 20 em 15284 ms
+semente 20261334 | turno 196 | vitoria  cultura   | cidades 5/2 | unid 159/2 | pop 179/83 | tech 13/12 | placar 901/728 | legado 2795/2201
+  partida 20 de 20 em 51429 ms
+---
+turno: menor 59, mediana 178, media 183.4, maior 301
+vitorias do jogador 0: 17 | do rival: 3 | partidas sem fim: 0
+  vitoria/cultura: 9
+  derrota/cultura: 2
+  vitoria/dominacao: 4
+  vitoria/legado: 4
+  derrota/legado: 1
+tempo: 610656 ms
+tecnologias do jogador 0 no fim: menor 7, mediana 11, maior 13
+placar de cultura do jogador 0 no fim: menor 301, mediana 845, maior 908
+BALANCE OK

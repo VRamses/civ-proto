@@ -27,7 +27,10 @@ static func planejar(visao: Dictionary) -> Array:
 	var usados := {}
 	var saida: Array = []
 	saida.append_array(_producao(visao, cidades, unidades, inimigos))
-	saida.append_array(_ataques(visao, unidades, cidades_inimigas, inimigos, usados))
+	# Tratado em vigor fecha o ataque para os dois lados no motor: planejar ataque agora só
+	# produziria ordem recusada, que aparece na tela como IA desalinhada.
+	if not bool(visao.get("tratado", false)):
+		saida.append_array(_ataques(visao, unidades, cidades_inimigas, inimigos, usados))
 	saida.append_array(_fundacoes(visao, unidades, cidades, cidades_inimigas, usados))
 	saida.append_array(_caminhadas(visao, unidades, cidades, cidades_inimigas, usados))
 	saida.append_array(_marchas(visao, unidades, cidades, cidades_inimigas, inimigos, usados))

@@ -10,6 +10,7 @@ signal pedido_nova_partida
 signal pedido_cancelar(cidade_id: int)
 signal pedido_pesquisar(tecnologia: String)
 signal pedido_pesquisa_automatica
+signal pedido_diplomacia(acao: String)
 signal pedido_comprar_tile(cidade_id: int, alvo: Vector2i)
 signal pedido_menu_nova
 signal pedido_menu_continuar
@@ -20,6 +21,7 @@ signal pedido_menu_sair
 # A meta de cultura vem do módulo de vitória para a barra poder mostrar o placar
 # acumulado contra ela; número solto aqui voltaria a divergir com o tempo.
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
+const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
 
 const FUNDO := Color(0.106, 0.122, 0.141, 0.94)
 const CARTAO := Color(0.141, 0.165, 0.192, 0.96)
@@ -92,6 +94,27 @@ const TEC_ERA_Y := 88.0
 const TEC_NOS_Y := 108.0
 const TEC_DIVISOR_Y := 700.0
 const TEC_RODAPE_Y := 722.0
+
+# Tela de diplomacia: um cartão só, com opinião, motivos, promessa, tratado e as seis
+# ações. Medidas fechadas para o texto nunca empurrar botão para fora do cartão.
+const DIP_LARGURA := 1200.0
+const DIP_ALTURA := 700.0
+const DIP_X := (LARGURA - DIP_LARGURA) * 0.5
+const DIP_Y := 60.0
+const DIP_MARGEM := 24.0
+const DIP_INTERNA := DIP_LARGURA - 2.0 * DIP_MARGEM
+const DIP_COLUNA := (DIP_INTERNA - 24.0) * 0.5
+const DIP_BOTAO_L := 250.0
+const DIP_MOTIVO_X := DIP_COLUNA + 24.0
+const DIP_MOTIVO_L := DIP_COLUNA - DIP_BOTAO_L - 12.0
+const DIP_MOTIVOS_Y := 134.0
+const DIP_MOTIVO_LINHA := 20.0
+const DIP_PROMESSA_Y := 306.0
+const DIP_TRATADO_Y := 376.0
+const DIP_BOTOES_Y := 444.0
+const DIP_BOTAO_ALTURA := 40.0
+const DIP_BOTAO_ESPACO := 50.0
+const DIP_RODAPE_Y := 608.0
 
 var _lbl_turno: Label
 var _lbl_ouro: Label
@@ -182,6 +205,24 @@ var captura := false
 var _tec_aberto := false
 var _tec_eras_desenhadas := 0
 
+var _painel_dip: Panel
+var _cartao_dip: Panel
+var _corpo_dip_motivos: Control
+var _lbl_dip_titulo: Label
+var _lbl_dip_lider: Label
+var _lbl_dip_opiniao: Label
+var _lbl_dip_promessa: Label
+var _lbl_dip_promessa_texto: Label
+var _lbl_dip_tratado: Label
+var _lbl_dip_segredo: Label
+var _lbl_dip_aviso: Label
+var _btn_dip_fechar: Button
+var _botoes_dip := {}
+var _motivos_dip := {}
+var _estados_dip := {}
+var _motivos_dip_texto: Array[String] = []
+var _dip_aberto := false
+
 
 func montar() -> void:
 	var raiz := Control.new()
@@ -203,6 +244,9 @@ func montar() -> void:
 	# A tela de tecnologia é a última da árvore: fica por cima de tudo e a abertura
 	# dela fecha o painel da cidade, para nunca haver duas sobreposições abertas.
 	_tela_da_tecnologia(raiz)
+	# A diplomacia entra depois, e por isso cobre até a tela de tecnologia: quem abre
+	# uma fecha a outra, mas a ordem de desenho tem que bater com essa promessa.
+	_tela_da_diplomacia(raiz)
 
 
 # ------------------------------------------------------------------ montagem
@@ -682,6 +726,11 @@ func avisar(texto: String, cor := TEXTO) -> void:
 		# A tela de tecnologia cobre a pilha: a mesma frase aparece dentro dela.
 		_lbl_tec_aviso.text = texto
 		_pintar_texto(_lbl_tec_aviso, cor)
+	if _dip_aberto and _lbl_dip_aviso != null:
+		# Mesma regra da tecnologia: a resposta de um clique tem que aparecer na tela
+		# que recebeu o clique, e não atrás dela.
+		_lbl_dip_aviso.text = texto
+		_pintar_texto(_lbl_dip_aviso, cor)
 
 
 # ------------------------------------------------------------------ unidade e prévia
@@ -788,8 +837,9 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 	# O chamador entrega o que jogo.cidade_detalhe devolveu; o painel só desenha.
 	if _painel_cidade == null:
 		return
-	# Duas sobreposições nunca ficam abertas juntas: abrir a cidade fecha a tecnologia
-	# e o painel da casa.
+	# Duas sobreposições nunca ficam abertas juntas: abrir a cidade fecha a diplomacia,
+	# a tecnologia e o painel da casa.
+	esconder_diplomacia()
 	esconder_tecnologia()
 	esconder_casa()
 	var id := int(detalhe.get("id", -1))
@@ -911,8 +961,9 @@ func _painel_da_casa(raiz: Control) -> void:
 func mostrar_casa(dados: Dictionary) -> void:
 	if _painel_casa == null:
 		return
-	# Uma sobreposição por vez: abrir a casa fecha o painel da cidade e a tecnologia.
+	# Uma sobreposição por vez: abrir a casa fecha a cidade, a diplomacia e a tecnologia.
 	esconder_cidade()
+	esconder_diplomacia()
 	esconder_tecnologia()
 	var alvo := Vector2i(-1, -1)
 	var bruto: Variant = dados.get("alvo", null)
@@ -1071,10 +1122,11 @@ func mostrar_tecnologia(dados: Dictionary) -> void:
 	# A cena entrega eras e nós prontos; esta tela só escolhe cor, texto e posição.
 	if _painel_tec == null:
 		return
-	# Duas sobreposições nunca ficam abertas juntas: abrir tecnologia fecha a cidade
-	# e o painel da casa.
+	# Duas sobreposições nunca ficam abertas juntas: abrir tecnologia fecha a cidade,
+	# o painel da casa e a diplomacia.
 	esconder_cidade()
 	esconder_casa()
+	esconder_diplomacia()
 	_tec_aberto = true
 	_painel_tec.visible = true
 	_desenhar_tecnologia(dados)
@@ -1274,6 +1326,377 @@ func _no_da_tecnologia(no: Dictionary, x: float, y: float) -> Button:
 	_botoes_tec[tec_id] = botao
 	_estados_tec[tec_id] = estado
 	return botao
+
+
+# ------------------------------------------------------------------ diplomacia
+
+func _tela_da_diplomacia(raiz: Control) -> void:
+	var cortina := FUNDO
+	cortina.a = 0.82
+	_painel_dip = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, Color(1.0, 1.0, 1.0, 0.0))
+	_painel_dip.mouse_filter = Control.MOUSE_FILTER_STOP
+	_painel_dip.visible = false
+	raiz.add_child(_painel_dip)
+
+	_cartao_dip = _painel(CARTAO, DIP_X, DIP_Y, DIP_LARGURA, DIP_ALTURA, 10, BORDA)
+	_cartao_dip.mouse_filter = Control.MOUSE_FILTER_STOP
+	_painel_dip.add_child(_cartao_dip)
+
+	_lbl_dip_titulo = _rotulo("Diplomacia", 22, TEXTO)
+	_lbl_dip_titulo.position = Vector2(DIP_MARGEM, 14.0)
+	_cartao_dip.add_child(_lbl_dip_titulo)
+
+	_lbl_dip_lider = _rotulo("", 14, SECUNDARIO)
+	_lbl_dip_lider.position = Vector2(DIP_MARGEM, 46.0)
+	_lbl_dip_lider.size = Vector2(DIP_INTERNA, 20.0)
+	_lbl_dip_lider.clip_text = true
+	_lbl_dip_lider.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_cartao_dip.add_child(_lbl_dip_lider)
+
+	_lbl_dip_opiniao = _rotulo("", 18, TEXTO)
+	_lbl_dip_opiniao.position = Vector2(DIP_MARGEM, 72.0)
+	_lbl_dip_opiniao.size = Vector2(DIP_INTERNA, 26.0)
+	_cartao_dip.add_child(_lbl_dip_opiniao)
+
+	_cartao_dip.add_child(_painel(BORDA, DIP_MARGEM, 104.0, DIP_INTERNA, 1.0, 0,
+		Color(1.0, 1.0, 1.0, 0.0)))
+
+	var titulo_motivos := _rotulo("Por que ele pensa isso", 13, FRACO)
+	titulo_motivos.position = Vector2(DIP_MARGEM, 112.0)
+	_cartao_dip.add_child(titulo_motivos)
+
+	# Os motivos ficam num Control próprio: redesenhar a tela troca a lista inteira
+	# sem tocar no resto do cartão.
+	_corpo_dip_motivos = Control.new()
+	_corpo_dip_motivos.position = Vector2(DIP_MARGEM, DIP_MOTIVOS_Y)
+	_corpo_dip_motivos.size = Vector2(DIP_INTERNA, 8.0 * DIP_MOTIVO_LINHA)
+	_corpo_dip_motivos.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cartao_dip.add_child(_corpo_dip_motivos)
+
+	var titulo_promessa := _rotulo("Promessa", 13, FRACO)
+	titulo_promessa.position = Vector2(DIP_MARGEM, DIP_PROMESSA_Y)
+	_cartao_dip.add_child(titulo_promessa)
+
+	_lbl_dip_promessa = _rotulo("", 14, TEXTO)
+	_lbl_dip_promessa.position = Vector2(DIP_MARGEM, DIP_PROMESSA_Y + 20.0)
+	_lbl_dip_promessa.size = Vector2(DIP_INTERNA, 20.0)
+	_lbl_dip_promessa.clip_text = true
+	_lbl_dip_promessa.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_cartao_dip.add_child(_lbl_dip_promessa)
+
+	_lbl_dip_promessa_texto = _rotulo("", 12, SECUNDARIO)
+	_lbl_dip_promessa_texto.position = Vector2(DIP_MARGEM, DIP_PROMESSA_Y + 42.0)
+	_lbl_dip_promessa_texto.size = Vector2(DIP_INTERNA, 18.0)
+	_lbl_dip_promessa_texto.clip_text = true
+	_lbl_dip_promessa_texto.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_cartao_dip.add_child(_lbl_dip_promessa_texto)
+
+	var titulo_tratado := _rotulo("Tratado, guerra e segredo", 13, FRACO)
+	titulo_tratado.position = Vector2(DIP_MARGEM, DIP_TRATADO_Y)
+	_cartao_dip.add_child(titulo_tratado)
+
+	_lbl_dip_tratado = _rotulo("", 14, TEXTO)
+	_lbl_dip_tratado.position = Vector2(DIP_MARGEM, DIP_TRATADO_Y + 20.0)
+	_lbl_dip_tratado.size = Vector2(DIP_INTERNA, 20.0)
+	_lbl_dip_tratado.clip_text = true
+	_lbl_dip_tratado.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_cartao_dip.add_child(_lbl_dip_tratado)
+
+	_lbl_dip_segredo = _rotulo("", 12, FRACO)
+	_lbl_dip_segredo.position = Vector2(DIP_MARGEM, DIP_TRATADO_Y + 42.0)
+	_lbl_dip_segredo.size = Vector2(DIP_INTERNA, 18.0)
+	_lbl_dip_segredo.clip_text = true
+	_lbl_dip_segredo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_cartao_dip.add_child(_lbl_dip_segredo)
+
+	# Seis ações em duas colunas de três: o botão à esquerda, o porquê à direita. Quem
+	# não pode ser feito fica desabilitado e diz o motivo por extenso, nunca só cinza.
+	var ordem := [DIPLOMACIA.TRATADO, DIPLOMACIA.TRIBUTO, DIPLOMACIA.PROMETER,
+		DIPLOMACIA.RECUSAR, DIPLOMACIA.DENUNCIA, DIPLOMACIA.GUERRA]
+	for i in ordem.size():
+		var acao := String(ordem[i])
+		var coluna := 0.0 if i % 2 == 0 else DIP_MOTIVO_X
+		var linha := DIP_BOTOES_Y + floorf(float(i) / 2.0) * DIP_BOTAO_ESPACO
+		var b := _botao(_nome_da_acao(acao), acao == DIPLOMACIA.GUERRA)
+		b.position = Vector2(coluna, linha)
+		b.size = Vector2(DIP_BOTAO_L, DIP_BOTAO_ALTURA)
+		b.pressed.connect(_pedir_diplomacia.bind(acao))
+		_cartao_dip.add_child(b)
+		_botoes_dip[acao] = b
+
+		var motivo := _rotulo("", 12, FRACO)
+		motivo.position = Vector2(coluna + DIP_BOTAO_L + 12.0, linha + 4.0)
+		motivo.size = Vector2(DIP_MOTIVO_L, DIP_BOTAO_ALTURA - 8.0)
+		motivo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_cartao_dip.add_child(motivo)
+		_motivos_dip[acao] = motivo
+
+	_cartao_dip.add_child(_painel(BORDA, DIP_MARGEM, DIP_RODAPE_Y - 16.0, DIP_INTERNA, 1.0, 0,
+		Color(1.0, 1.0, 1.0, 0.0)))
+
+	_btn_dip_fechar = _botao("Fechar", false)
+	_btn_dip_fechar.position = Vector2(DIP_MARGEM, DIP_RODAPE_Y)
+	_btn_dip_fechar.size = Vector2(160.0, 36.0)
+	_btn_dip_fechar.pressed.connect(_pedir_fechar_diplomacia)
+	_cartao_dip.add_child(_btn_dip_fechar)
+
+	var teclas := _rotulo("D e Esc fecham a tela   ·   N continua virando o turno", 12, FRACO)
+	teclas.position = Vector2(DIP_MARGEM + 176.0, DIP_RODAPE_Y + 9.0)
+	_cartao_dip.add_child(teclas)
+
+	_lbl_dip_aviso = _rotulo("", 12, FRACO)
+	_lbl_dip_aviso.position = Vector2(DIP_MARGEM, DIP_RODAPE_Y + 40.0)
+	_lbl_dip_aviso.size = Vector2(DIP_INTERNA, 18.0)
+	_lbl_dip_aviso.clip_text = true
+	_lbl_dip_aviso.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_cartao_dip.add_child(_lbl_dip_aviso)
+
+
+func _nome_da_acao(acao: String) -> String:
+	match acao:
+		DIPLOMACIA.TRATADO:
+			return "Propor tratado"
+		DIPLOMACIA.TRIBUTO:
+			return "Pagar tributo"
+		DIPLOMACIA.PROMETER:
+			return "Aceitar promessa"
+		DIPLOMACIA.RECUSAR:
+			return "Recusar promessa"
+		DIPLOMACIA.DENUNCIA:
+			return "Denunciar tratado"
+		DIPLOMACIA.GUERRA:
+			return "Declarar guerra"
+	return acao
+
+
+func _cor_da_faixa(nome_da_faixa: String) -> Color:
+	# A cor acompanha a palavra, nunca a substitui: quem não distingue cor lê o mesmo.
+	match nome_da_faixa:
+		DIPLOMACIA.HOSTIL:
+			return VERMELHO
+		DIPLOMACIA.CAUTELOSO:
+			return AMBAR
+		DIPLOMACIA.CORDIAL, DIPLOMACIA.ALIADO:
+			return VERDE
+	return SECUNDARIO
+
+
+func _pedir_diplomacia(acao: String) -> void:
+	pedido_diplomacia.emit(acao)
+
+
+func _pedir_fechar_diplomacia() -> void:
+	pedido_diplomacia.emit("")
+
+
+func mostrar_diplomacia(dados: Dictionary) -> void:
+	if _painel_dip == null:
+		return
+	# Como a tecnologia: abrir uma sobreposição fecha as outras, para o jogador nunca
+	# ficar com dois cartões acesos e sem saber qual responde ao teclado.
+	esconder_cidade()
+	esconder_casa()
+	esconder_tecnologia()
+	_dip_aberto = true
+	_painel_dip.visible = true
+	_desenhar_diplomacia(dados)
+
+
+func esconder_diplomacia() -> void:
+	_dip_aberto = false
+	# Os botões e os rótulos de motivo são fixos do cartão: continuam existindo, então os
+	# mapas que apontam para eles ficam como estão. Limpar aqui deixaria a tela sem botão
+	# nenhum na segunda abertura.
+	_estados_dip.clear()
+	_motivos_dip_texto.clear()
+	if _corpo_dip_motivos != null:
+		for filho in _corpo_dip_motivos.get_children():
+			_corpo_dip_motivos.remove_child(filho)
+			filho.queue_free()
+	if _painel_dip != null:
+		_painel_dip.visible = false
+	if _lbl_dip_aviso != null:
+		_lbl_dip_aviso.text = ""
+
+
+func diplomacia_em_exibicao() -> bool:
+	return _dip_aberto
+
+
+func _desenhar_diplomacia(dados: Dictionary) -> void:
+	var nome := String(dados.get("nome", "Rival"))
+	var titulo := String(dados.get("titulo", ""))
+	_lbl_dip_titulo.text = "Diplomacia"
+	_lbl_dip_lider.text = nome if titulo == "" else "%s, %s" % [nome, titulo]
+
+	var opiniao := int(dados.get("opiniao", 50))
+	var faixa := String(dados.get("faixa", DIPLOMACIA.NEUTRO))
+	_lbl_dip_opiniao.text = "Opinião: %d de 100 (%s)" % [opiniao, faixa]
+	_pintar_texto(_lbl_dip_opiniao, _cor_da_faixa(faixa))
+
+	_desenhar_motivos(dados.get("motivos", []))
+	_desenhar_promessa(dados)
+	_desenhar_tratado(dados)
+	_desenhar_acoes(dados.get("acoes", {}))
+
+
+func _desenhar_motivos(brutos: Array) -> void:
+	_motivos_dip_texto.clear()
+	for filho in _corpo_dip_motivos.get_children():
+		_corpo_dip_motivos.remove_child(filho)
+		filho.queue_free()
+	if brutos.is_empty():
+		var vazio := _rotulo("Nada ainda: ele não tem motivo para gostar ou desgostar de você.",
+			13, SECUNDARIO)
+		vazio.position = Vector2(0.0, 0.0)
+		_corpo_dip_motivos.add_child(vazio)
+		return
+	var indice := 0
+	for bruto in brutos:
+		var motivo: Dictionary = bruto
+		var delta := int(motivo.get("delta", 0))
+		var sinal := ("+%d" % delta) if delta > 0 else str(delta)
+		var texto := "Turno %d · %s (%s)" % [int(motivo.get("turno", 0)),
+			String(motivo.get("texto", "")), sinal]
+		var linha := _rotulo(texto, 13, VERDE if delta > 0 else VERMELHO)
+		linha.position = Vector2(0.0, float(indice) * DIP_MOTIVO_LINHA)
+		linha.size = Vector2(DIP_INTERNA, DIP_MOTIVO_LINHA)
+		linha.clip_text = true
+		linha.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_corpo_dip_motivos.add_child(linha)
+		if not captura:
+			linha.tooltip_text = texto
+		_motivos_dip_texto.append(texto)
+		indice += 1
+
+
+func _desenhar_promessa(dados: Dictionary) -> void:
+	var promessa: Dictionary = dados.get("promessa", {})
+	var estado := String(promessa.get("estado", ""))
+	var proposta := String(dados.get("promessa_proposta", ""))
+	match estado:
+		"correndo":
+			var faltam := int(promessa.get("faltam", 0))
+			_lbl_dip_promessa.text = "Promessa em curso: faltam %d turnos, até o turno %d." % [
+				faltam, int(promessa.get("fim", 0))]
+			_pintar_texto(_lbl_dip_promessa, AMBAR)
+		"cumprida":
+			_lbl_dip_promessa.text = "Promessa cumprida: ele guardou a palavra dada."
+			_pintar_texto(_lbl_dip_promessa, VERDE)
+		"quebrada":
+			_lbl_dip_promessa.text = "Promessa quebrada no turno %d." % int(promessa.get("quebrada_em", 0))
+			_pintar_texto(_lbl_dip_promessa, VERMELHO)
+		_:
+			_lbl_dip_promessa.text = "Nenhuma promessa em curso."
+			_pintar_texto(_lbl_dip_promessa, TEXTO)
+	_lbl_dip_promessa_texto.text = "Ele pede: " + proposta if proposta != "" else ""
+
+
+func _desenhar_tratado(dados: Dictionary) -> void:
+	var turno := int(dados.get("turno", 0))
+	var trava := int(dados.get("trava_ate", 0))
+	if bool(dados.get("tratado_ativo", false)):
+		_lbl_dip_tratado.text = "Tratado em vigor desde o turno %d." % int(dados.get("tratado_desde", 0))
+		_pintar_texto(_lbl_dip_tratado, VERDE)
+	elif trava > turno:
+		_lbl_dip_tratado.text = "Sem tratado: ele não assina nada até o turno %d." % trava
+		_pintar_texto(_lbl_dip_tratado, AMBAR)
+	else:
+		_lbl_dip_tratado.text = "Sem tratado com ele."
+		_pintar_texto(_lbl_dip_tratado, TEXTO)
+
+	var partes := ["Em guerra." if bool(dados.get("guerra", false)) else "Em paz."]
+	if bool(dados.get("segredo_revelado", false)):
+		partes.append("Segredo revelado: " + String(dados.get("segredo", "")))
+	else:
+		partes.append("Ele ainda guarda um segredo.")
+	_lbl_dip_segredo.text = "   ".join(partes)
+
+
+func _desenhar_acoes(acoes: Dictionary) -> void:
+	var primeiro: Button = null
+	for acao in [DIPLOMACIA.TRATADO, DIPLOMACIA.TRIBUTO, DIPLOMACIA.PROMETER,
+			DIPLOMACIA.RECUSAR, DIPLOMACIA.DENUNCIA, DIPLOMACIA.GUERRA]:
+		var permissao: Dictionary = acoes.get(acao, {"ok": false, "motivo": "Sem resposta."})
+		var botao: Button = _botoes_dip.get(acao)
+		var motivo: Label = _motivos_dip.get(acao)
+		if botao == null or motivo == null:
+			continue
+		var liberado := bool(permissao.get("ok", false))
+		var custo := int(permissao.get("custo", 0))
+		botao.disabled = not liberado
+		_estados_dip[acao] = "ok" if liberado else "recusada"
+		if liberado:
+			motivo.text = "custa %d de ouro" % custo if custo > 0 else "sem custo"
+			_pintar_texto(motivo, SECUNDARIO)
+		else:
+			motivo.text = String(permissao.get("motivo", ""))
+			_pintar_texto(motivo, FRACO)
+		if not captura:
+			# A frase inteira também cabe no ponteiro: a linha da direita corta em 12 px.
+			botao.tooltip_text = motivo.text
+		if liberado and primeiro == null:
+			primeiro = botao
+	# Foco começa na primeira ação possível: quem joga de teclado não precisa caçar.
+	if primeiro != null and _dip_aberto:
+		primeiro.grab_focus()
+	elif _btn_dip_fechar != null and _dip_aberto:
+		_btn_dip_fechar.grab_focus()
+
+
+# Leituras da tela para o teste: o que está desenhado, sem recalcular nada.
+func texto_da_opiniao() -> String:
+	return _lbl_dip_opiniao.text if _lbl_dip_opiniao != null else ""
+
+
+func texto_do_lider() -> String:
+	return _lbl_dip_lider.text if _lbl_dip_lider != null else ""
+
+
+func texto_da_promessa() -> String:
+	if _lbl_dip_promessa == null:
+		return ""
+	return _lbl_dip_promessa.text + " " + _lbl_dip_promessa_texto.text
+
+
+func texto_do_tratado() -> String:
+	return _lbl_dip_tratado.text if _lbl_dip_tratado != null else ""
+
+
+func texto_da_guerra() -> String:
+	return _lbl_dip_segredo.text if _lbl_dip_segredo != null else ""
+
+
+func motivos_na_tela() -> int:
+	return _motivos_dip_texto.size()
+
+
+func texto_do_motivo(indice: int) -> String:
+	if indice < 0 or indice >= _motivos_dip_texto.size():
+		return ""
+	return _motivos_dip_texto[indice]
+
+
+func estado_do_botao_diplomacia(acao: String) -> String:
+	return String(_estados_dip.get(acao, ""))
+
+
+func texto_do_botao_diplomacia(acao: String) -> String:
+	var botao: Button = _botoes_dip.get(acao)
+	return botao.text if botao != null else ""
+
+
+func motivo_do_botao_diplomacia(acao: String) -> String:
+	var motivo: Label = _motivos_dip.get(acao)
+	return motivo.text if motivo != null else ""
+
+
+func botao_diplomacia(acao: String) -> Button:
+	return _botoes_dip.get(acao)
+
+
+func texto_do_aviso_da_diplomacia() -> String:
+	return _lbl_dip_aviso.text if _lbl_dip_aviso != null else ""
 
 
 # ------------------------------------------------------------------ menu inicial

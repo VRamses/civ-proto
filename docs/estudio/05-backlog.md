@@ -35,15 +35,20 @@ texto do HUD foi clareada nas três cores, com o contraste medido sobre o cartã
 no texto fraco, de 5,66 para 7,93 no secundário e de 2,66 para 4,70 no vermelho; entraram também a fonte
 mínima de 12 px, alvos de 32 a 40 px, anel de foco de 2 px, reticências
 nos rótulos cortados e o motivo do fim na segunda pessoa, tudo provado por `tools/teste_acessibilidade.gd`
-(162 provas, incluindo seis da barra de cultura). O balanceamento saiu de estimativa para medição: `tools/balance.gd` joga 20 partidas com
+(188 provas, incluindo as da barra de cultura e as da tela de diplomacia). O balanceamento saiu de estimativa para medição: `tools/balance.gd` joga 20 partidas com
 sementes fixas e o resultado está em `21-relatorio-balance.md`, 11 fechando por cultura, 4 por dominação
 e 5 pelo Legado no limite. A medição obrigou dois consertos de regra: o placar de cultura passou a ser o
 acumulado `cultura_total`, porque o saldo era gasto pela expansão e a barra andava para trás, e o limite
 de turnos passou a fechar por Legado com vencedor em vez de declarar derrota sem vencedor. A entrega
-ficou com `rodar_testes.cmd` (treze suítes), `exportar.cmd`, versão na tela e o aviso do SmartScreen
+ficou com `rodar_testes.cmd` (catorze suítes), `exportar.cmd`, versão na tela e o aviso do SmartScreen
 escrito no `README.md`. O contrato e o registro de desvios estão em `20-contrato-fase-9.md`.
 
-Não existe ainda: névoa de guerra, maravilhas e recursos, diplomacia, opções de tela além da alternância
+Em 02/12/2026 a fase 7 fechou a diplomacia: `scripts/sim/diplomacia.gd` com as quatro camadas do
+`04-sistemas.md`, oito líderes em `data/sim/lideres.json` aprovados pelo validador, a tela de diplomacia na
+tecla D com motivo escrito para cada variação de opinião, 643 provas headless e a suíte de cena de 160 para
+184. O registro, com a simplificação de um rival por partida, está em `22-contrato-fase-7.md`.
+
+Não existe ainda: névoa de guerra, maravilhas e recursos, opções de tela além da alternância
 entre janela e tela cheia, e o teste de usabilidade com uma pessoa de fora, adiado pelo autor. O plano das
 fases restantes, com esforço medido em dias de agente, está em `14-fases-e-estimativa.md`, que substitui
 a conta de custo do fim deste
@@ -57,7 +62,7 @@ Objetivo: fechar contrato antes de escrever regra nova.
 |---|---|---|---|---|---|---|---|
 | E0.1 | Bíblia de arte v0.1 com paleta, orçamento e regra de consistência | R | Direção de arte | nada | 1 | `02-arte.md` publicado | feito |
 | E0.2 | Seis wireframes em baixa fidelidade e biblioteca de 12 componentes | U | UX/UI | E0.1 | 2 | Wireframes anexados e componentes nomeados | feito: 6 wireframes em `03-ux-wireframes.md`, 6 imagens em `telas/` e 12 componentes em `08-componentes.md` |
-| E0.3 | Schema JSON de tecnologia, edifício, unidade, líder e agenda | D | Ferramentas | E0.4 | 1 | Schema versionado em `data/schema/` | parcial: 4 entidades em `v1.json`, agenda pendente |
+| E0.3 | Schema JSON de tecnologia, edifício, unidade, líder e agenda | D | Ferramentas | E0.4 | 1 | Schema versionado em `data/schema/` | feito: 4 entidades em `v1.json`, todas com arquivo em uso e aprovadas sem aviso; agenda não virou entidade própria, é o eixo dominante do líder |
 | E0.4 | Inventário de sistemas fechado, com corte e número alvo | S | Sistemas | nada | 1 | `04-sistemas.md` publicado | feito |
 | E0.5 | Contratos C1 a C7 e backlog priorizado | P | Produção | E0.4 | 0,5 | `01-equipe.md` e este arquivo publicados | feito |
 | E0.6 | Validador de conteúdo por linha de comando | D | Ferramentas | E0.3 | 1 | `tools/validar.gd` reprova JSON inválido e aprova o exemplo | feito: 5 defeitos plantados reprovados, `validar.cmd` na raiz |
@@ -116,6 +121,12 @@ produz e guerra; e o contrato `08-contrato-combate-ia.md`, que é a fonte da ver
 | E4.3 | Tela de diplomacia com humor, memória e promessa | U | UX/UI | E4.1 | 2 | Toda variação de opinião tem frase de motivo |
 | E4.4 | Tratado, tributo, denúncia e guerra | S | Simulação | E4.1 | 1,5 | Cada ação muda opinião e é registrada |
 | E4.5 | Oito líderes com perfil, promessa e segredo | D | Sistemas | E4.1 | 1,5 | Validador aprova os oito e nenhum repete gatilho |
+
+Status em 02/12/2026: **sprint fechado na fase 7**, com `scripts/sim/diplomacia.gd` (643 provas em
+`tools/teste_diplomacia.gd`), oito líderes em `data/sim/lideres.json`, a tela de diplomacia no `hud.gd` e a
+ligação com a partida em `jogo.gd`. As tarefas E4.1 a E4.5 estão todas de pé, com duas diferenças em
+relação ao que está escrito aqui: a partida usa um líder por vez, sorteado pela semente, e a agenda é o
+eixo dominante do líder. O registro completo está em `22-contrato-fase-7.md`.
 
 ## Sprint 5, fechamento (3 dias)
 

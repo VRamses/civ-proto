@@ -13,8 +13,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\rodar_balance.ps1
 
 O script roda `tools/balance.gd` em um processo só e grava a saída bruta em
 `docs/estudio/balance-saida.txt`. Para uma amostra curta, `-Sementes "20261201,20261250"` joga só
-essas sementes. O lote inteiro leva cerca de vinte minutos; a partida mais rápida (59 turnos) fecha
-em menos de um minuto e a mais longa (301 turnos) leva por volta de dois minutos e meio.
+essas sementes. O lote inteiro levou 611 s na repetição de 02/12/2026, perto de dez minutos; a partida mais
+rápida (59 turnos) fecha em menos de um minuto e a mais longa (301 turnos) leva por volta de dois minutos e
+meio.
 
 ## As 20 partidas
 
@@ -122,6 +123,18 @@ partidas usam esse caminho, todas com motivo e vencedor preenchidos.
    cada uma.
 4. **Compensar a segunda posição do rival.** O jogador 0 vence 17 de 20 porque joga primeiro e ataca
    primeiro. Antes de mexer no número de unidades, vale testar ordens alternadas de ataque por turno.
+
+## Repetição depois da fase 7
+
+O lote foi rodado de novo em 02/12/2026, com a diplomacia já no código, para conferir que a fase nova não
+mexeu no balanceamento sem querer. Mesmas 20 sementes, mesma versão de motor: a tabela saiu igual, linha
+por linha, e o resumo também (17 vitórias do jogador 0, 3 do rival, mediana 178, nenhuma partida sem fim).
+O lote levou 611 s, perto de dez minutos.
+
+A explicação é a regra que a fase 7 fixou: a diplomacia muda o comportamento da IA em um ponto só, o rival
+não atacar com tratado em vigor, e a partida começa sem tratado. Como nenhuma das 20 sementes assina
+tratado, o lote mede o mesmo jogo de antes. Se a F7 tivesse mexido na agressão do rival por outro caminho,
+a repetição teria acusado.
 
 ## O que esta medição não cobre
 

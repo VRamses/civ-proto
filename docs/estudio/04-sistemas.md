@@ -106,3 +106,15 @@ Quatro camadas, todas visíveis na tela de diplomacia:
 ### Custo e risco
 
 O sistema completo, com memória, promessa, explicação e efeito na IA, custa de 3 a 4 dias de trabalho e depende de três coisas já contratadas: o registro de eventos da simulação, o diário de diplomacia no save e a tela T07. O risco é o de sempre em sistema de opinião: virar caixa-preta. A mitigação é a regra de explicação obrigatória, que é também o que dá identidade ao jogo.
+
+### Estado em 02/12/2026
+
+Feito em `scripts/sim/diplomacia.gd`, com a tela em `scripts/hud.gd` e as oito personalidades em
+`data/sim/lideres.json`. As quatro camadas estão de pé: eixos com traço ponderado, memória de 12 registros
+com meia-vida de 20 turnos e teto de dano em -40, promessa com prazo verificada pela memória e segredo
+revelado na quebra. Toda variação de opinião sai com turno e frase, e a tela escreve o número e a faixa,
+nunca só a cor.
+
+Duas diferenças em relação ao que está escrito acima, registradas em `22-contrato-fase-7.md`: existe um
+rival por partida, sorteado pela semente entre as oito personalidades, então o conflito entre dois líderes
+não acontece; e a agenda é o eixo dominante do líder, não uma camada separada.

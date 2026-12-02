@@ -8,9 +8,11 @@ const COMBATE := preload("res://scripts/sim/combate.gd")
 const TERRITORIO := preload("res://scripts/sim/territorio.gd")
 const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
+const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
 const ARQUIVO_TECNOLOGIAS := "res://data/sim/tecnologias.json"
 const ARQUIVO_UNIDADES := "res://data/sim/unidades.json"
 const ARQUIVO_EDIFICIOS := "res://data/sim/edificios.json"
+const ARQUIVO_LIDERES := "res://data/sim/lideres.json"
 
 # A interface joga pelo jogador 0; o rival (jogador 1) recebe ordens da IA no fim do turno.
 const DONO_DA_VEZ := 0
@@ -43,6 +45,10 @@ var pesquisa := {}
 var tecnologias := {}
 var catalogo_unidades := {}
 var catalogo_edificios := {}
+var lideres := {}
+# Um líder por partida, sorteado da semente, e o diário da relação com ele.
+var lider_atual := ""
+var relacao := {}
 var eventos := []
 var _proximo_id := 1
 
@@ -70,6 +76,14 @@ func iniciar(semente_nova: int, largura := 34, altura := 24) -> bool:
 	]
 	for j in jogadores:
 		pesquisa[j.id] = {"atual": "", "acumulado": 0, "concluidas": []}
+
+	# O rival desta partida tem nome, título e perfil: a semente decide qual dos oito.
+	_escolher_lider()
+	relacao = DIPLOMACIA.nova_relacao(lider_atual, turno) if lider_atual != "" else {}
+	if not lider_atual == "":
+		var perfil := lider()
+		_avisar("diplomacia", "O rival é %s, %s." % [
+			String(perfil.get("nome", "um líder")), String(perfil.get("titulo", "sem título"))])
 
 	var inicios := _inicios()
 	for i in range(inicios.size()):
@@ -564,6 +578,8 @@ func executar(comando: Dictionary) -> Dictionary:
 			return _comando_atacar(comando)
 		"comprar_tile":
 			return _comando_comprar_tile(comando)
+		"diplomacia":
+			return _comando_diplomacia(comando)
 		"turno":
 			return avancar_turno()
 		_:
@@ -670,6 +686,10 @@ func _comando_fundar(comando: Dictionary) -> Dictionary:
 	})
 	unidades.erase(u)
 	_avisar("cidade", "A cidade de %s foi fundada." % nome)
+	# Fundar perto da fronteira dele é ato que ele guarda: expansão tem preço na memória.
+	if dono == DONO_DA_VEZ and not relacao.is_empty():
+		DIPLOMACIA.registrar_cidade_fundada(relacao, lider(), turno,
+			_perto_da_fronteira_rival(p, 3), nome)
 	return {"ok": true, "motivo": "", "eventos": ["cidade"]}
 
 
@@ -840,6 +860,9 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 	if not aplicar:
 		return saida
 
+	# O ato existe a partir daqui: a simulação vai aplicar o dano de verdade.
+	_registrar_guerra_do_ataque(int(u.dono), int(d.get("dono", -1)))
+
 	u.vida = maxi(0, int(u.vida) - int(r.dano_no_atacante))
 	u.movimentos = maxi(0, int(u.movimentos) - 1)
 	var quem := String(jogador(int(u.dono)).get("nome", "?"))
@@ -862,6 +885,8 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 	# Ataque a cidade: só captura quem é de corpo a corpo e mata a última defesa.
 	if bool(saida.mata):
 		_capturar_cidade(d, int(u.dono))
+		if int(u.dono) == DONO_DA_VEZ and not relacao.is_empty():
+			DIPLOMACIA.registrar_cidade_capturada(relacao, lider(), turno, String(d.nome))
 		u.tile = alvo_tile
 		u.movimentos = 0
 		saida.capturou = true
@@ -893,11 +918,22 @@ func _comando_atacar(comando: Dictionary) -> Dictionary:
 		return _falha("unidade inexistente")
 	if int(u.dono) != int(comando.get("jogador", DONO_DA_VEZ)):
 		return _falha("unidade de outro jogador")
+	# Tratado em vigor fecha o ataque dos dois lados: romper exige denúncia, e a denúncia
+	# é ato com preço na memória dele. Sem isso o tratado não seria tratado.
+	if _tem_tratado():
+		return _falha("Há tratado com %s: denuncie antes de atacar." % String(lider().get("nome", "o rival")))
 	var alvo_tile := _ponto(comando.get("alvo", null))
 	var motivo := _motivo_do_ataque(u, alvo_tile)
 	if motivo != "":
 		return _falha(motivo)
 	return _resolver_ataque(u, alvo_tile, true)
+
+
+func _tem_tratado() -> bool:
+	if relacao.is_empty():
+		return false
+	var tratado: Dictionary = relacao.get("tratado", {})
+	return bool(tratado.get("ativo", false))
 
 
 # ------------------------------------------------------------------ estado da partida
@@ -931,7 +967,9 @@ func estado_para_vitoria() -> Dictionary:
 		lista_cidades.append({"dono": int(c.dono), "populacao": int(c.populacao), "tiles": c.tiles})
 	var lista_unidades := []
 	for u in unidades:
-		lista_unidades.append({"dono": int(u.dono)})
+		# A classe importa para a diplomacia: o líder cobra tropa na fronteira, e civil
+		# não conta como tropa.
+		lista_unidades.append({"dono": int(u.dono), "classe": _classe_de(String(u.tipo))})
 	return {
 		"turno": turno,
 		"jogadores": lista_jogadores,
@@ -939,6 +977,11 @@ func estado_para_vitoria() -> Dictionary:
 		"unidades": lista_unidades,
 		"pesquisa": pesquisa,
 	}
+
+
+func _classe_de(tipo: String) -> String:
+	var dados: Dictionary = catalogo_unidades.get(tipo, {})
+	return String(dados.get("classe", "militar"))
 
 
 func avaliacao_de_vitoria() -> Dictionary:
@@ -960,6 +1003,80 @@ func resumo_de_vitoria() -> Dictionary:
 # A fase é da simulação, e agora ela lê o módulo de vitória: dominação, ciência e cultura
 # decidem aqui, na ordem do módulo. O limite de turnos continua valendo como derrota para
 # a partida não ficar sem fim quando ninguém fecha condição nenhuma.
+# O que a tela de diplomacia desenha: nome, faixa, opinião, motivos com turno, promessa,
+# tratado e o motivo de cada ação aceita ou recusada. A cena não recalcula nada.
+func visao_diplomacia() -> Dictionary:
+	if relacao.is_empty() or lider_atual == "":
+		return {"ok": false, "motivo": "Nenhum líder nesta partida."}
+	var resumo: Dictionary = DIPLOMACIA.resumo(estado_para_vitoria(), relacao, lider(), turno)
+	resumo["ok"] = true
+	resumo["motivo"] = ""
+	resumo["turno"] = turno
+	return resumo
+
+
+func executar_diplomacia(acao: String) -> Dictionary:
+	var resultado: Dictionary = executar({"tipo": "diplomacia", "acao": acao, "jogador": DONO_DA_VEZ})
+	return resultado
+
+
+func _comando_diplomacia(comando: Dictionary) -> Dictionary:
+	# Só o jogador negocia: o rival responde pelo perfil, não por comando.
+	if int(comando.get("jogador", DONO_DA_VEZ)) != DONO_DA_VEZ:
+		return _falha("só o jogador conduz a diplomacia")
+	if relacao.is_empty() or lider_atual == "":
+		return _falha("nenhum líder nesta partida")
+	var acao := String(comando.get("acao", ""))
+	if not DIPLOMACIA.ACOES.has(acao):
+		return _falha("ação diplomática desconhecida: " + acao)
+	var retrato: Dictionary = estado_para_vitoria()
+	var permissao: Dictionary = DIPLOMACIA.aceitaria(retrato, relacao, lider(), acao, turno)
+	if not bool(permissao.get("ok", false)):
+		return _falha(String(permissao.get("motivo", "")))
+	var custo := int(permissao.get("custo", 0))
+	if custo > int(jogadores[DONO_DA_VEZ].get("ouro", 0)):
+		return _falha("Ouro insuficiente: %s custa %d de ouro." % [acao, custo])
+	var resultado: Dictionary = DIPLOMACIA.aplicar(retrato, relacao, lider(), acao, turno)
+	if not bool(resultado.get("ok", false)):
+		return _falha(String(resultado.get("motivo", "")))
+	if custo > 0:
+		jogadores[DONO_DA_VEZ].ouro = int(jogadores[DONO_DA_VEZ].get("ouro", 0)) - custo
+		if acao == DIPLOMACIA.TRIBUTO:
+			jogadores[DONO_RIVAL].ouro = int(jogadores[DONO_RIVAL].get("ouro", 0)) + custo
+	var marcadores := []
+	for texto_bruto in resultado.get("eventos", []):
+		_avisar("diplomacia", String(texto_bruto))
+		marcadores.append("diplomacia")
+	return {"ok": true, "motivo": "", "eventos": marcadores, "custo": custo}
+
+
+# Fronteira do rival em casas do mapa: a promessa de expansão fala de cidade fundada perto,
+# e o que conta é a distância até o território dele, não até o centro.
+func _perto_da_fronteira_rival(p: Vector2i, raio: int) -> bool:
+	for c in cidades:
+		if int(c.dono) != DONO_RIVAL:
+			continue
+		for casa_bruta in c.get("tiles", []):
+			var casa: Vector2i = casa_bruta
+			if _distancia_hex(p, casa) <= raio:
+				return true
+	return false
+
+
+# Registra a guerra do ponto de vista da relação. Ataque do jogador entra na memória uma
+# vez por turno (registrar descarta repetição no mesmo turno); ataque do rival só liga o
+# estado de guerra, porque a frase culpada é a do jogador e não a dele.
+func _registrar_guerra_do_ataque(dono_atacante: int, dono_alvo: int) -> void:
+	if relacao.is_empty() or dono_atacante == dono_alvo:
+		return
+	if dono_atacante != DONO_DA_VEZ and dono_alvo != DONO_DA_VEZ:
+		return
+	if dono_atacante == DONO_DA_VEZ:
+		DIPLOMACIA.registrar_ataque(relacao, lider(), turno)
+	else:
+		relacao["guerra"] = true
+
+
 func estado_partida() -> Dictionary:
 	var estado: Dictionary = estado_para_vitoria()
 	var avaliacao: Dictionary = VITORIA.avaliar(estado)
@@ -1069,6 +1186,8 @@ func visao_rival(dono: int) -> Dictionary:
 		"producao_disponivel": prod,
 		"tecnologias": disponiveis(dono),
 		"pesquisa_atual": atual,
+		# Tratado em vigor: a IA não planeja ataque, senão a ordem seria recusada no motor.
+		"tratado": _tem_tratado(),
 	}
 
 
@@ -1175,6 +1294,13 @@ func avancar_turno() -> Dictionary:
 		u.movimentos = int(u.movimentos_max)
 
 	jogar_rival()
+
+	# Promessa vencida fecha no fim do turno: cumprida vira crédito, quebrada vira trava.
+	if not relacao.is_empty():
+		for texto_promessa in DIPLOMACIA.fechar_promessas(relacao, lider(), turno):
+			_avisar("diplomacia", String(texto_promessa))
+			if not avisos.has("diplomacia"):
+				avisos.append("diplomacia")
 
 	var fim := estado_partida()
 	if String(fim.fase) != "jogando" and not avisos.has("fim"):
@@ -1304,7 +1430,8 @@ func _carregar_catalogos() -> bool:
 	var ok_tecnologias := _carregar_tecnologias()
 	var ok_unidades := _carregar_unidades()
 	var ok_edificios := _carregar_edificios()
-	return ok_tecnologias and ok_unidades and ok_edificios
+	var ok_lideres := _carregar_lideres()
+	return ok_tecnologias and ok_unidades and ok_edificios and ok_lideres
 
 
 func _carregar_unidades() -> bool:
@@ -1333,6 +1460,53 @@ func _carregar_unidades() -> bool:
 	return not catalogo_unidades.is_empty()
 
 
+func _carregar_lideres() -> bool:
+	if not lideres.is_empty():
+		return true
+	var bruto := FileAccess.get_file_as_string(ARQUIVO_LIDERES)
+	if bruto == "":
+		push_error("não consegui ler " + ARQUIVO_LIDERES)
+		return false
+	var lista = JSON.parse_string(bruto)
+	if lista == null or not (lista is Array):
+		push_error("json inválido em " + ARQUIVO_LIDERES)
+		return false
+	for item in lista:
+		var eixos: Dictionary = item.get("eixos", {})
+		var eixos_limpos := {}
+		for eixo_bruto in DIPLOMACIA.EIXOS:
+			var eixo: String = eixo_bruto
+			eixos_limpos[eixo] = clampi(int(eixos.get(eixo, 0)), 0, 10)
+		var l := {
+			"id": String(item.id),
+			"nome": String(item.nome),
+			"titulo": String(item.get("titulo", "")),
+			"eixos": eixos_limpos,
+			"promessa": String(item.get("promessa", "")),
+			"prazo_promessa": clampi(int(item.get("prazo_promessa", 10)), 5, 30),
+			"segredo": String(item.get("segredo", "")),
+		}
+		lideres[l.id] = l
+	return not lideres.is_empty()
+
+
+# O líder da partida sai da semente, em ordem de id: a mesma semente da sempre o mesmo
+# rival, que e o que deixa balance e teste reproduzirem a partida.
+func _escolher_lider() -> void:
+	var ids := []
+	for id_bruto in lideres.keys():
+		ids.append(String(id_bruto))
+	ids.sort()
+	if ids.is_empty():
+		lider_atual = ""
+		relacao = {}
+		return
+	var indice := absi(semente) % ids.size()
+	lider_atual = String(ids[indice])
+
+
+func lider() -> Dictionary:
+	return lideres.get(lider_atual, {})
 func _carregar_edificios() -> bool:
 	if not catalogo_edificios.is_empty():
 		return true
@@ -1400,6 +1574,24 @@ func assinatura() -> String:
 		concluidas.sort()
 		partes.append("p%d:%s:%d:%s" % [int(dono), String(p.atual), int(p.acumulado), ",".join(concluidas)])
 	partes.append("eventos=%d" % eventos.size())
+	partes.append("lider=%s" % lider_atual)
+	var tratado_assinatura: Dictionary = relacao.get("tratado", {})
+	partes.append("diplomacia:guerra=%s:tratado=%s:%d:%d:segredo=%s" % [
+		str(bool(relacao.get("guerra", false))), str(bool(tratado_assinatura.get("ativo", false))),
+		int(tratado_assinatura.get("desde", 0)), int(tratado_assinatura.get("trava_ate", 0)),
+		str(bool(relacao.get("segredo_revelado", false))),
+	])
+	var promessa: Dictionary = relacao.get("promessa", {})
+	partes.append("promessa=%s:%d:%d:%s" % [
+		String(promessa.get("tipo", "")), int(promessa.get("inicio", 0)),
+		int(promessa.get("prazo", 0)), str(bool(relacao.get("promessa_fechada", false)))])
+	var memoria := PackedStringArray()
+	for bruto_memoria in relacao.get("memoria", []):
+		var registro: Dictionary = bruto_memoria
+		memoria.append("%s:%d:%d" % [
+			String(registro.get("tipo", "")), int(registro.get("turno", 0)), int(registro.get("peso", 0))])
+	memoria.sort()
+	partes.append("memoria=" + ",".join(memoria))
 	return "\n".join(partes)
 
 
@@ -1412,6 +1604,8 @@ func retrato() -> Dictionary:
 		"cidades": cidades.duplicate(true),
 		"pesquisa": pesquisa.duplicate(true),
 		"eventos": eventos.duplicate(true),
+		"lider": lider_atual,
+		"relacao": relacao.duplicate(true),
 	}
 
 
@@ -1471,6 +1665,40 @@ func _lista_de_strings(lista) -> Array:
 	for item in lista:
 		saida.append(String(item))
 	return saida
+
+
+# Relação que volta do arquivo: o JSON devolve número como float e chave como texto, então
+# cada campo é reescrito no tipo que o módulo de diplomacia espera. Campo que falta recebe
+# o valor neutro em vez de derrubar o carregamento.
+func _relacao_do_arquivo(salva: Dictionary, lider_id: String, turno_atual: int) -> Dictionary:
+	var relacao_nova: Dictionary = DIPLOMACIA.nova_relacao(lider_id, turno_atual)
+	var memoria := []
+	for bruto in salva.get("memoria", []):
+		if typeof(bruto) != TYPE_DICTIONARY:
+			continue
+		var r: Dictionary = bruto
+		memoria.append({
+			"tipo": String(r.get("tipo", "")), "turno": int(r.get("turno", 0)),
+			"peso": int(r.get("peso", 0)), "texto": String(r.get("texto", "")),
+		})
+	while memoria.size() > DIPLOMACIA.MEMORIA_MAX:
+		memoria.pop_front()
+	relacao_nova["memoria"] = memoria
+	var promessa: Dictionary = salva.get("promessa", {})
+	relacao_nova["promessa"] = promessa.duplicate(true) if not promessa.is_empty() else {}
+	var tratado: Dictionary = salva.get("tratado", {})
+	relacao_nova["tratado"] = {
+		"ativo": bool(tratado.get("ativo", false)),
+		"desde": int(tratado.get("desde", 0)),
+		"trava_ate": int(tratado.get("trava_ate", 0)),
+	}
+	relacao_nova["opiniao"] = clampi(int(salva.get("opiniao", DIPLOMACIA.OPINIAO_INICIAL)),
+		DIPLOMACIA.OPINIAO_MIN, DIPLOMACIA.OPINIAO_MAX)
+	relacao_nova["guerra"] = bool(salva.get("guerra", false))
+	relacao_nova["segredo_revelado"] = bool(salva.get("segredo_revelado", false))
+	relacao_nova["ultimo_tributo"] = int(salva.get("ultimo_tributo", 0))
+	relacao_nova["ultima_acao"] = int(salva.get("ultima_acao", 0))
+	return relacao_nova
 
 
 # Devolve verdadeiro só quando a partida voltou inteira. O mapa é regerado da
@@ -1550,6 +1778,19 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	eventos = []
 	for e in novo.get("eventos", []):
 		eventos.append(Dictionary(e).duplicate(true))
+
+	# Diplomacia: save antigo não traz relação, e nesse caso ela nasce neutra com o líder
+	# sorteado da semente, para a partida carregada não ficar sem tela de diplomacia.
+	var lider_salvo := String(novo.get("lider", ""))
+	if lider_salvo == "" or not lideres.has(lider_salvo):
+		_escolher_lider()
+	else:
+		lider_atual = lider_salvo
+	var relacao_salva: Dictionary = novo.get("relacao", {})
+	if relacao_salva.is_empty() or lider_atual == "":
+		relacao = DIPLOMACIA.nova_relacao(lider_atual, turno) if lider_atual != "" else {}
+	else:
+		relacao = _relacao_do_arquivo(relacao_salva, lider_atual, turno)
 
 	var maior := 0
 	for u in unidades:

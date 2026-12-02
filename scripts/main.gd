@@ -11,6 +11,7 @@ const SalvarScript := preload("res://scripts/sim/salvar.gd")
 const TecnologiasScript := preload("res://scripts/sim/tecnologias.gd")
 const FronteiraScript := preload("res://scripts/fronteira3d.gd")
 const TutorialScript := preload("res://scripts/sim/tutorial.gd")
+const DiplomaciaScript := preload("res://scripts/sim/diplomacia.gd")
 
 const CORES_DONO := [Color(0.18, 0.45, 0.22), Color(0.55, 0.18, 0.18)]
 
@@ -79,6 +80,8 @@ var shot_path := ""
 var cidade_na_captura := false
 # Só serve para a captura: abre a tela de tecnologia antes do quadro.
 var tecnologia_na_captura := false
+# Só serve para a captura: abre a tela de diplomacia antes do quadro.
+var diplomacia_na_captura := false
 var combate_na_captura := false
 # Só serve para a captura: abre o painel da casa sobre uma casa comprável.
 var casa_na_captura := false
@@ -111,6 +114,9 @@ func _ready() -> void:
 		elif arg == "--tecnologia":
 			# Só serve para a captura: abre a tela de tecnologia antes do quadro.
 			tecnologia_na_captura = true
+		elif arg == "--diplomacia":
+			# Só serve para a captura: abre a tela de diplomacia antes do quadro.
+			diplomacia_na_captura = true
 		elif arg == "--autotest":
 			autotest = true
 		elif arg == "--fim":
@@ -675,6 +681,8 @@ func _setup_hud() -> void:
 		hud.pedido_pesquisa_automatica.connect(_voltar_pesquisa_automatica)
 	if hud.has_signal("pedido_comprar_tile"):
 		hud.pedido_comprar_tile.connect(_comprar_casa)
+	if hud.has_signal("pedido_diplomacia"):
+		hud.pedido_diplomacia.connect(_pedir_diplomacia)
 	_update_hud()
 	for e in jogo.eventos:
 		hud.avisar(String(e.texto))
@@ -693,6 +701,7 @@ func _abrir_menu() -> void:
 	hud.esconder_cidade()
 	hud.esconder_casa()
 	hud.esconder_tecnologia()
+	hud.esconder_diplomacia()
 	hud.esconder_progresso()
 	hud.mostrar_menu(_tem_jogo_salvo())
 
@@ -750,6 +759,7 @@ func _update_hud() -> void:
 	_atualizar_painel_cidade()
 	_atualizar_painel_casa()
 	_atualizar_tela_tecnologia()
+	_atualizar_tela_diplomacia()
 	_atualizar_fronteira()
 	_previa_chave = ""
 
@@ -1206,6 +1216,73 @@ func _voltar_pesquisa_automatica() -> void:
 	hud.avisar("Pesquisa automática: a simulação volta a escolher a próxima tecnologia.")
 
 
+# ------------------------------------------------------------------ tela de diplomacia
+
+func _alternar_diplomacia() -> void:
+	# D é a única porta da tela. Com a partida encerrada ela ainda abre, porque ler a
+	# relação final faz sentido, mas cada ação avisa que o jogo acabou.
+	if hud == null:
+		return
+	if hud.diplomacia_em_exibicao():
+		_fechar_diplomacia()
+		return
+	hud.mostrar_diplomacia(_dados_da_diplomacia())
+
+
+func _fechar_diplomacia() -> void:
+	if hud != null:
+		hud.esconder_diplomacia()
+
+
+func _atualizar_tela_diplomacia() -> void:
+	# Repinta só com a tela aberta: fechada, nem consulta a simulação à toa.
+	if hud == null:
+		return
+	if not hud.diplomacia_em_exibicao():
+		return
+	hud.mostrar_diplomacia(_dados_da_diplomacia())
+
+
+func _dados_da_diplomacia() -> Dictionary:
+	# A simulação já entrega a tela pronta: nome, título, opinião com faixa, motivos
+	# com turno e frase, promessa, tratado e a permissão de cada uma das seis ações.
+	var visao: Dictionary = jogo.visao_diplomacia()
+	if not bool(visao.get("ok", false)):
+		return {
+			"nome": "Rival", "titulo": "", "opiniao": 50, "faixa": "neutro",
+			"motivos": [], "promessa": {}, "promessa_proposta": "", "segredo": "",
+			"segredo_revelado": false, "tratado_ativo": false, "tratado_desde": 0,
+			"trava_ate": 0, "guerra": false, "turno": int(jogo.turno), "acoes": {},
+		}
+	return visao
+
+
+func _pedir_diplomacia(acao: String) -> void:
+	if hud == null:
+		return
+	if acao == "":
+		# O botão Fechar da tela entra por aqui, com ação vazia.
+		_fechar_diplomacia()
+		return
+	if busy:
+		hud.avisar("O turno está em andamento: aguarde a animação terminar.", COR_ESPERA)
+		return
+	if partida_encerrada:
+		hud.avisar("A partida acabou: a diplomacia não muda mais nada.", COR_RECUSA)
+		return
+	var res: Dictionary = jogo.executar_diplomacia(acao)
+	if not bool(res.get("ok", false)):
+		var motivo := String(res.get("motivo", ""))
+		if motivo == "":
+			motivo = "a simulação não disse o motivo"
+		hud.avisar("Diplomacia recusada: " + motivo, COR_RECUSA)
+		_atualizar_tela_diplomacia()
+		return
+	# Ouro, tratado, guerra e a memória mudam o cabeçalho e a própria tela: repinta os dois.
+	_publicar_avisos()
+	_update_hud()
+
+
 func _produzir(cidade_id: int, item: String) -> void:
 	var res: Dictionary = jogo.executar({"tipo": "produzir", "cidade": cidade_id, "item": item})
 	if not bool(res.get("ok", false)):
@@ -1308,9 +1385,14 @@ func _unhandled_input(event: InputEvent) -> void:
 					# A tela de tecnologia também é leitura: abrir e fechar continua
 					# valendo, mas ela já avisa que a partida acabou em cada clique.
 					_alternar_tecnologia()
+				KEY_D:
+					# Mesma regra: ler a relação final continua valendo, agir não.
+					_alternar_diplomacia()
 				KEY_ESCAPE:
 					# Esc continua fechando painel, como na partida em andamento.
-					if hud != null and hud.tecnologia_em_exibicao():
+					if hud != null and hud.diplomacia_em_exibicao():
+						_fechar_diplomacia()
+					elif hud != null and hud.tecnologia_em_exibicao():
 						_fechar_tecnologia()
 					elif hud != null and hud.cidade_em_exibicao() >= 0:
 						hud.esconder_cidade()
@@ -1348,6 +1430,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_alternar_cidade()
 			KEY_T:
 				_alternar_tecnologia()
+			KEY_D:
+				_alternar_diplomacia()
 			KEY_I:
 				_alternar_casa()
 			KEY_R:
@@ -1365,9 +1449,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					var visivel: bool = hud.alternar_progresso()
 					hud.avisar("Dica do tutorial visivel" if visivel else "Dica do tutorial escondida", COR_ESPERA)
 			KEY_ESCAPE:
-				# Esc fecha a tela de tecnologia primeiro, depois o painel da cidade,
-				# depois o painel da casa e, por último, limpa a seleção.
-				if hud != null and hud.tecnologia_em_exibicao():
+				# Esc fecha a tela de diplomacia primeiro, depois a de tecnologia, depois
+				# o painel da cidade, o da casa e, por último, limpa a seleção.
+				if hud != null and hud.diplomacia_em_exibicao():
+					_fechar_diplomacia()
+				elif hud != null and hud.tecnologia_em_exibicao():
 					_fechar_tecnologia()
 				elif hud != null and hud.cidade_em_exibicao() >= 0:
 					hud.esconder_cidade()
@@ -1598,6 +1684,7 @@ func _reiniciar_partida() -> void:
 	if hud != null:
 		hud.esconder_cidade()
 		hud.esconder_tecnologia()
+		hud.esconder_diplomacia()
 		hud.esconder_previsao()
 		hud.esconder_unidade()
 	_destruir_pecas()
@@ -1656,6 +1743,7 @@ func _carregar_partida() -> void:
 	if hud != null:
 		hud.esconder_cidade()
 		hud.esconder_tecnologia()
+		hud.esconder_diplomacia()
 		hud.esconder_previsao()
 		hud.esconder_unidade()
 	selecionada = -1
@@ -1786,6 +1874,10 @@ func _frame_for_shot() -> void:
 	if tecnologia_na_captura:
 		# Mesma porta do jogador (T) e o mesmo estado que a tela recebe em partida.
 		_tecla_do_teste(KEY_T)
+	if diplomacia_na_captura:
+		# Mesma porta do jogador (D). A captura mostra o retrato de abertura: opinião
+		# neutra, sem memória, com a proposta de promessa e as ações que já cabem.
+		_tecla_do_teste(KEY_D)
 	if combate_na_captura:
 		_perparar_combate_para_captura()
 	if casa_na_captura:
@@ -1991,6 +2083,10 @@ func _autotest() -> void:
 	# Tela de tecnologia: teclas, exclusão mútua com a cidade, os cinco estados dos nós,
 	# o comando que passa pela simulação, a confirmação de troca e a volta ao automático.
 	await _autotest_tecnologia()
+	# Tela de diplomacia: a tecla D, o líder com nome e título, a opinião com a palavra da
+	# faixa, os motivos com turno, as seis ações com motivo de recusa e o comando que passa
+	# pela simulação sem cobrar quando ela recusa.
+	await _autotest_diplomacia()
 	# Painel da casa na tecla I, o rendimento que ele mostra, a compra passando pela
 	# simulação e a exclusão mútua com o painel da cidade.
 	await _autotest_casa()
@@ -2595,6 +2691,165 @@ func _autotest_tecnologia() -> void:
 	busy = false
 	_fechar_tecnologia()
 	_select(-1)
+
+
+func _autotest_diplomacia() -> void:
+	# Prova a tela pela mesma porta do jogador: tecla de verdade, clique de verdade e o
+	# aviso que aparece na pilha. Guarda ouro e relação no começo e devolve no fim, para
+	# não contaminar as provas que vêm depois.
+	var pilha: VBoxContainer = hud._pilha_avisos
+	if pilha == null:
+		_ok_print(false, "a pilha de avisos existe para as provas da diplomacia")
+		return
+	var ouro_antes := int(jogo.jogadores[DONO_HUMANO].get("ouro", 0))
+	var relacao_antes: Dictionary = jogo.relacao.duplicate(true)
+	var turno_antes: int = jogo.turno
+
+	# A relação desta partida chega aqui marcada pelo combate das provas anteriores. A tela
+	# se prova sobre uma relação limpa, com memória positiva conhecida, para cada prova
+	# saber o que devia aparecer em vez de adivinhar o histórico.
+	jogo.relacao = DiplomaciaScript.nova_relacao(String(jogo.lider().get("id", "")), jogo.turno)
+	DiplomaciaScript.registrar(jogo.relacao, "tratado_aberto", 40, jogo.turno,
+		"Assinou tratado com você.")
+	jogo.jogadores[DONO_HUMANO].ouro = maxi(ouro_antes, 100)
+
+	# 1. D abre a tela com o líder desta partida: nome, título, opinião com número e a
+	# palavra da faixa (quem não distingue cor lê a mesma informação).
+	_tecla_do_teste(KEY_D)
+	await get_tree().process_frame
+	_ok_print(hud.diplomacia_em_exibicao(), "D abre a tela de diplomacia")
+	var lider: Dictionary = jogo.lider()
+	var nome_do_lider := String(lider.get("nome", ""))
+	var texto_lider: String = hud.texto_do_lider()
+	_ok_print(nome_do_lider != "" and texto_lider.contains(nome_do_lider)
+		and texto_lider.contains(String(lider.get("titulo", ""))),
+		"a tela mostra o nome e o título do líder")
+	# A opinião que a tela mostra é a avaliada pela simulação, não o campo cru da relação:
+	# a prova confere contra a mesma visão que a tela recebeu.
+	var visao: Dictionary = jogo.visao_diplomacia()
+	var texto_opiniao: String = hud.texto_da_opiniao()
+	var opiniao_esperada := "Opinião: %d de 100 (%s)" % [int(visao.get("opiniao", 0)),
+		String(visao.get("faixa", ""))]
+	_ok_print(texto_opiniao == opiniao_esperada,
+		"a opinião aparece como número e com a palavra da faixa, não só a cor")
+
+	# 2. As seis ações estão na tela, cada uma com nome e com o motivo escrito.
+	var nomes_na_tela: Array[String] = []
+	for acao in DiplomaciaScript.ACOES:
+		var botao: Button = hud.botao_diplomacia(acao)
+		var motivo: String = hud.motivo_do_botao_diplomacia(acao)
+		if botao != null and botao.text != "" and motivo != "":
+			nomes_na_tela.append(acao)
+	_ok_print(nomes_na_tela.size() == DiplomaciaScript.ACOES.size(),
+		"as seis ações aparecem com nome e com motivo escrito")
+	_ok_print(hud.estado_do_botao_diplomacia(DiplomaciaScript.DENUNCIA) == "recusada"
+		and hud.motivo_do_botao_diplomacia(DiplomaciaScript.DENUNCIA).contains("tratado"),
+		"sem tratado, denunciar fica recusado e diz por quê")
+
+	# 3. Uma sobreposição por vez: a tela de tecnologia fecha a diplomacia e o painel da
+	# cidade também.
+	_tecla_do_teste(KEY_T)
+	await get_tree().process_frame
+	_ok_print(not hud.diplomacia_em_exibicao() and hud.tecnologia_em_exibicao(),
+		"abrir a tela de tecnologia fecha a diplomacia")
+	_tecla_do_teste(KEY_D)
+	await get_tree().process_frame
+	_ok_print(hud.diplomacia_em_exibicao() and not hud.tecnologia_em_exibicao(),
+		"abrir a diplomacia fecha a tela de tecnologia")
+	if not jogo.cidades.is_empty():
+		hud.mostrar_cidade(jogo.cidade_detalhe(int(jogo.cidades[0].get("id", -1))))
+		_ok_print(not hud.diplomacia_em_exibicao() and hud.cidade_em_exibicao() >= 0,
+			"abrir o painel da cidade fecha a diplomacia")
+		hud.esconder_cidade()
+	_tecla_do_teste(KEY_D)
+	await get_tree().process_frame
+
+	# 4. A promessa proposta aparece escrita, para o botão de aceitar ter contexto.
+	_ok_print(hud.texto_da_promessa().contains("Ele pede:"),
+		"a tela escreve a promessa que ele propõe")
+
+	# 5. Propor tratado passa pela simulação: o tratado fica ativo, o ouro cai o custo e
+	# o aviso sai na tela da própria sobreposição.
+	var custo_tratado := int(DiplomaciaScript.CUSTO_DO_TRATADO)
+	var ouro_do_tratado := int(jogo.jogadores[DONO_HUMANO].get("ouro", 0))
+	var botao_tratado: Button = hud.botao_diplomacia(DiplomaciaScript.TRATADO)
+	_ok_print(botao_tratado != null and not botao_tratado.disabled,
+		"com a relação limpa e ouro, propor tratado fica liberado")
+	if botao_tratado != null and not botao_tratado.disabled:
+		botao_tratado.pressed.emit()
+	await get_tree().process_frame
+	_ok_print(bool(jogo.relacao.get("tratado", {}).get("ativo", false)),
+		"o clique em propor tratado assina o tratado na simulação")
+	_ok_print(int(jogo.jogadores[DONO_HUMANO].get("ouro", 0)) == ouro_do_tratado - custo_tratado,
+		"o tratado cobra o custo em ouro")
+	_ok_print(hud.texto_do_aviso_da_diplomacia() != "",
+		"a resposta do clique aparece no aviso da própria tela")
+	_ok_print(hud.texto_do_tratado().contains("em vigor"),
+		"a tela passa a dizer que o tratado está em vigor")
+	_ok_print(hud.estado_do_botao_diplomacia(DiplomaciaScript.DENUNCIA) == "ok",
+		"com tratado, denunciar fica liberado")
+	_ok_print(hud.estado_do_botao_diplomacia(DiplomaciaScript.TRATADO) == "recusada",
+		"e propor tratado de novo fica recusado")
+
+	# 6. Pagar tributo entra na memória da relação, e a tela mostra o motivo com o turno.
+	var ouro_do_tributo := int(jogo.jogadores[DONO_HUMANO].get("ouro", 0))
+	var botao_tributo: Button = hud.botao_diplomacia(DiplomaciaScript.TRIBUTO)
+	_ok_print(botao_tributo != null and not botao_tributo.disabled,
+		"pagar tributo fica liberado com ouro no bolso")
+	if botao_tributo != null and not botao_tributo.disabled:
+		botao_tributo.pressed.emit()
+		await get_tree().process_frame
+	var achou_tributo := false
+	for i in hud.motivos_na_tela():
+		var linha: String = hud.texto_do_motivo(i)
+		if linha.contains("tributo") and linha.contains("Turno"):
+			achou_tributo = true
+	_ok_print(achou_tributo, "o tributo vira motivo na memória, escrito com o turno")
+	_ok_print(int(jogo.jogadores[DONO_HUMANO].get("ouro", 0))
+		== ouro_do_tributo - int(DiplomaciaScript.CUSTO_DO_TRIBUTO),
+		"e o tributo sai do ouro do jogador")
+
+	# 7. Sem ouro o botão fica recusado e o motivo na tela fala em ouro: nada é cobrado.
+	jogo.jogadores[DONO_HUMANO].ouro = 0
+	jogo.relacao["ultimo_tributo"] = 0
+	_atualizar_tela_diplomacia()
+	await get_tree().process_frame
+	_ok_print(hud.estado_do_botao_diplomacia(DiplomaciaScript.TRIBUTO) == "recusada"
+		and hud.motivo_do_botao_diplomacia(DiplomaciaScript.TRIBUTO).contains("ouro"),
+		"sem ouro, o tributo fica recusado e o motivo na tela fala em ouro")
+
+	# 8. Com o turno em andamento o clique avisa e não muda a relação.
+	busy = true
+	var botao_prometer: Button = hud.botao_diplomacia(DiplomaciaScript.PROMETER)
+	if botao_prometer != null:
+		botao_prometer.pressed.emit()
+	await get_tree().process_frame
+	_ok_print(_ultimo_aviso(pilha).contains("em andamento")
+		and jogo.relacao.get("promessa", {}).is_empty(),
+		"clique com o turno em andamento avisa e não aceita a promessa")
+	busy = false
+
+	# 9. Com a partida encerrada a tela continua abrindo e fechando, mas agir só avisa.
+	partida_encerrada = true
+	_tecla_do_teste(KEY_ESCAPE)
+	await get_tree().process_frame
+	_ok_print(not hud.diplomacia_em_exibicao(), "Esc fecha a diplomacia")
+	_tecla_do_teste(KEY_D)
+	await get_tree().process_frame
+	_ok_print(hud.diplomacia_em_exibicao(), "D abre a diplomacia na partida encerrada")
+	var botao_prometer_fim: Button = hud.botao_diplomacia(DiplomaciaScript.PROMETER)
+	if botao_prometer_fim != null:
+		botao_prometer_fim.pressed.emit()
+	await get_tree().process_frame
+	_ok_print(_ultimo_aviso(pilha).contains("A partida acabou"),
+		"clique com a partida encerrada avisa e não age")
+	partida_encerrada = false
+
+	# Devolve o estado que as provas seguintes esperam.
+	jogo.relacao = relacao_antes
+	jogo.jogadores[DONO_HUMANO].ouro = ouro_antes
+	jogo.turno = turno_antes
+	_fechar_diplomacia()
 
 
 class SimSemCidade:

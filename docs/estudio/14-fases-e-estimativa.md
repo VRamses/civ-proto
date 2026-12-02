@@ -105,6 +105,17 @@ Prova: prova headless de opinião, decaimento e memória; prova de cena de cada 
 
 Esforço: **6 dias de agente**. Risco: alto, é o sistema com mais regra subjetiva.
 
+Fechada em 02/12/2026, dentro do esforço previsto. Entraram `scripts/sim/diplomacia.gd`, as oito
+personalidades em `data/sim/lideres.json` (o validador passa sem aviso), a tela de diplomacia no
+`hud.gd` com motivo escrito para cada variação de opinião e a ligação com a partida no `jogo.gd`. A suíte
+headless nova é `tools/teste_diplomacia.gd`, com 643 provas, e a de cena foi de 160 para 184, com a tela
+aberta, fechada e clicada de verdade. O registro completo, com as simplificações, está em
+`22-contrato-fase-7.md`.
+
+O que não foi feito do escopo, de propósito: existe um rival só por partida, sorteado pela semente entre
+as oito personalidades, então o conflito entre dois líderes que `04-sistemas.md` descreve não acontece; e
+o segredo é informação revelada na quebra, sem esconder peso mecânico enquanto oculto.
+
 ### F8. Vitória, Legado, menu e tutorial
 
 Escopo: três condições de vitória (dominação, ciência e cultura) com motivo na tela, pontuação única de Legado para desempate, menu de partida com nova partida, continuar, carregar e sair, opções de tela, e tutorial de cinco passos que ensina fundar cidade, escolher produção e virar turno sem ajuda externa.
@@ -148,7 +159,7 @@ o aviso do SmartScreen no `README.md`. O registro completo, com o que não passo
 | F4, tela de tecnologia e fim de partida | 3 | médio |
 | F5, tile, território e fronteira | 6 | alto |
 | F6, conteúdo e progressão | 8 | médio a alto |
-| F7, diplomacia e agendas | 6 | alto |
+| F7, diplomacia e agendas | 6 | alto | feita em 02/12/2026, 2193 provas headless e 184 de cena |
 | F8, vitória, Legado, menu e tutorial | 5 | médio | feita em 02/12/2026, 1348 provas headless e 158 de cena |
 | F9, polimento e entrega | 5 | médio | feita em 02/12/2026, 1524 provas headless, 160 de cena e 20 partidas de balance |
 | **Total daqui para a frente** | **35** | |
@@ -156,7 +167,9 @@ o aviso do SmartScreen no `README.md`. O registro completo, com o que não passo
 
 Já gasto até 01/12/2026, medido pelas rodadas do item 1: **12 a 14 dias de agente**.
 
-**Projeto inteiro, de zero até a versão 1 do `04-sistemas.md`: 45 a 55 dias de agente.** Com a F9 fechada, falta a F7, diplomacia e agendas, de 6 dias de agente.
+**Projeto inteiro, de zero até a versão 1 do `04-sistemas.md`: 45 a 55 dias de agente.** Com a F7 e a F9
+fechadas, as sete fases estão entregues; o que resta do documento de sistemas é o que cada contrato de
+fase listou como fora de escopo, mais o teste de usabilidade com uma pessoa de fora.
 
 Em calendário, no ritmo observado de 3 a 4 sessões por semana, os 35 dias que faltam viram **8 a 12 semanas**. Se o ritmo cair para uma sessão por dia em dias úteis, fica perto de **7 semanas**.
 
