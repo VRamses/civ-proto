@@ -345,7 +345,7 @@ func _conferir_custo() -> void:
 # ------------------------------------------------------------------ destrava
 
 func _conferir_destrava() -> void:
-	_mesmo(TEC.destrava(tecno, "agricultura"), ["celeiro", "colono"], "agricultura libera celeiro e colono")
+	_mesmo(TEC.destrava(tecno, "agricultura"), ["celeiro", "colono", "granja"], "agricultura libera celeiro, colono e granja")
 	_ok(TEC.destrava(tecno, "matematica").is_empty(), "matematica nao libera nada", str(TEC.destrava(tecno, "matematica")))
 	_ok(TEC.destrava(tecno, "nao_existe").is_empty(), "destrava de id inexistente e vazio", str(TEC.destrava(tecno, "nao_existe")))
 

@@ -1,6 +1,6 @@
 {
   "versao": 1,
-  "atualizado_em": "2026-11-29",
+  "atualizado_em": "2026-12-02",
   "nota": "Contrato C1. Formato proprio, subconjunto de JSON Schema. O validador em tools/validar.gd entende exatamente estes campos e nada alem.",
   "tipos_validos": ["texto", "inteiro", "lista_texto", "mapa_inteiro"],
   "entidades": {
@@ -23,7 +23,7 @@
           }
         },
         "requer": { "tipo": "lista_texto", "obrigatorio": true, "ref": "tecnologia", "max_itens": 2 },
-        "desbloqueia": { "tipo": "lista_texto", "obrigatorio": true, "ref": ["edificio", "unidade"], "max_itens": 2 }
+        "desbloqueia": { "tipo": "lista_texto", "obrigatorio": true, "ref": ["edificio", "unidade"], "max_itens": 3 }
       },
       "checagens": ["sem_ciclo_em_requer", "era_nao_regride"]
     },

@@ -121,6 +121,7 @@ var _lbl_tec_rodape: Label
 var _btn_tec_auto: Button
 var _botoes_tec := {}
 var _estados_tec := {}
+var captura := false
 var _tec_aberto := false
 var _tec_eras_desenhadas := 0
 
@@ -991,7 +992,10 @@ func _no_da_tecnologia(no: Dictionary, x: float, y: float) -> Button:
 		rotulo_libera.clip_text = true
 		rotulo_libera.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		botao.add_child(rotulo_libera)
-		botao.tooltip_text = libera
+		# Na captura de tela a dica do ponteiro sai pendurada no meio do painel, porque o
+		# ponteiro do sistema fica onde estava quando a janela abriu sem foco.
+		if not captura:
+			botao.tooltip_text = libera
 
 	_botoes_tec[tec_id] = botao
 	_estados_tec[tec_id] = estado

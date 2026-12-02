@@ -772,16 +772,33 @@ func _dados_da_tecnologia() -> Dictionary:
 	}
 
 
+func _nome_de_conteudo(id: String) -> String:
+	# O nome bonito mora no arquivo de dados, com acento e preposição: "Estação
+	# Ferroviária", "Escola de Escribas". O id é só o plano B, para id que ainda não
+	# tem entrada em data/sim/.
+	var bruto_ed: Variant = jogo.catalogo_edificios.get(id, {})
+	if bruto_ed is Dictionary:
+		var edif: Dictionary = bruto_ed
+		if edif.has("nome"):
+			return String(edif["nome"])
+	var bruto_un: Variant = jogo.catalogo_unidades.get(id, {})
+	if bruto_un is Dictionary:
+		var unid: Dictionary = bruto_un
+		if unid.has("nome"):
+			return String(unid["nome"])
+	var limpo := id.replace("_", " ")
+	return limpo.substr(0, 1).to_upper() + limpo.substr(1)
+
+
 func _lista_em_portugues(itens: Array) -> String:
-	# Ids do arquivo de dados viram texto de tela: underline para espaço e a primeira
-	# letra maiúscula, porque o jogador lê "Celeiro, Colono" e não "celeiro, colono".
+	# Ids do arquivo de dados viram texto de tela, com o nome do arquivo quando existe,
+	# porque o jogador lê "Celeiro, Colono" e não "celeiro, colono".
 	var partes: Array = []
 	for bruto in itens:
 		var id := String(bruto).strip_edges()
 		if id == "":
 			continue
-		var limpo := id.replace("_", " ")
-		partes.append(limpo.substr(0, 1).to_upper() + limpo.substr(1))
+		partes.append(_nome_de_conteudo(id))
 	return ", ".join(partes)
 
 
@@ -1445,6 +1462,9 @@ func _perparar_combate_para_captura() -> void:
 
 
 func _frame_for_shot() -> void:
+	# A captura nao quer dica de ponteiro pendurada no meio da imagem: o texto do Libera ja
+	# aparece na linha do proprio no, entao o HUD desliga a dica enquanto fotografia.
+	hud.captura = true
 	if cidade_na_captura:
 		_perparar_cidade_para_captura()
 	if tecnologia_na_captura:

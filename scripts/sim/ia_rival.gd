@@ -137,6 +137,12 @@ static func _antes_texto(a: String, b: String) -> bool:
 
 static func _ataques(visao: Dictionary, unidades: Array, cidades_inimigas: Array, inimigos: Array, usados: Dictionary) -> Array:
 	var saida: Array = []
+	# O jogo aplica as ordens em sequencia: o alvo de um ataque pode morrer antes do proximo,
+	# e o tile vazio faz a segunda ordem ser recusada e virar aviso na tela do jogador. A IA
+	# planeja o turno inteiro de uma vez, entao considera o tile atacado consumido e nunca
+	# emite segundo ataque para o mesmo alvo, do mesmo jeito que _uma_casa_por_movimento
+	# reserva uma casa por unidade.
+	var alvos_consumidos := {}
 	for bruto in unidades:
 		var u: Dictionary = bruto
 		var id := int(u.get("id", -1))
@@ -148,21 +154,24 @@ static func _ataques(visao: Dictionary, unidades: Array, cidades_inimigas: Array
 			continue
 		var origem: Vector2i = u.get("tile", Vector2i(-1, -1))
 		var passos := _passos(visao, origem)
-		var alvo := _escolher_alvo(u, passos, cidades_inimigas, inimigos)
+		var alvo := _escolher_alvo(u, passos, cidades_inimigas, inimigos, alvos_consumidos)
 		if alvo.x < 0:
 			continue
 		saida.append({"tipo": "atacar", "unidade": id, "alvo": alvo})
+		alvos_consumidos[alvo] = true
 		usados[id] = true
 	return saida
 
 
-static func _escolher_alvo(u: Dictionary, passos: Dictionary, cidades_inimigas: Array, inimigos: Array) -> Vector2i:
+static func _escolher_alvo(u: Dictionary, passos: Dictionary, cidades_inimigas: Array, inimigos: Array, alvos_consumidos: Dictionary) -> Vector2i:
 	var vida := int(u.get("vida", 0))
 	var alcance := int(u.get("alcance", 1))
 	var escolhido := {}
 	for bruto in inimigos:
 		var inimigo: Dictionary = bruto
 		var tile: Vector2i = inimigo.get("tile", Vector2i(-1, -1))
+		if alvos_consumidos.has(tile):
+			continue
 		var dist := int(passos.get(tile, LONGE))
 		if dist > alcance:
 			continue
@@ -174,6 +183,8 @@ static func _escolher_alvo(u: Dictionary, passos: Dictionary, cidades_inimigas: 
 	for bruto in cidades_inimigas:
 		var cidade: Dictionary = bruto
 		var tile: Vector2i = cidade.get("tile", Vector2i(-1, -1))
+		if alvos_consumidos.has(tile):
+			continue
 		var dist := int(passos.get(tile, LONGE))
 		if dist > alcance:
 			continue

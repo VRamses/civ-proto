@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_conferir_ataque_cidade_fraca()
 	_conferir_ataque_alcance()
 	_conferir_ataque_sem_movimento()
+	_conferir_ataque_alvo_consumido()
 	_conferir_adjacencia_da_visao()
 	_conferir_fundacao()
 	_conferir_limite_de_cidades()
@@ -473,6 +474,38 @@ func _conferir_ataque_sem_movimento() -> void:
 	var r: Array = IA.planejar(_visao(grade, viz, unidades, []))
 	_ok(_comandos(r, "atacar").is_empty(), "unidade sem movimento não ataca")
 	_ok(_comandos(r, "mover").is_empty(), "unidade sem movimento também não anda")
+
+
+func _conferir_ataque_alvo_consumido() -> void:
+	# Dois militares do rival adjacentes ao mesmo inimigo: o jogo aplica as ordens em
+	# sequência e o primeiro ataque pode matar o alvo. O segundo não pode reemitir o ataque
+	# para o tile já vazio, senão a ordem é recusada e vira aviso na tela do jogador.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var unidades := [
+		_unidade(5, 1, "guerreiro", "militar", Vector2i(4, 5), 2, 100, 8),
+		_unidade(6, 1, "guerreiro", "militar", Vector2i(6, 5), 2, 100, 8),
+		_unidade(7, 0, "guerreiro", "militar", Vector2i(5, 5), 2, 30, 8),
+	]
+	var r: Array = IA.planejar(_visao(grade, viz, unidades, []))
+	var ataques := _comandos(r, "atacar")
+	_ok(ataques.size() == 1, "dois militares no mesmo alvo emitem um unico ataque")
+	if ataques.size() == 1:
+		_ok(Vector2i(ataques[0].get("alvo", Vector2i(-1, -1))) == Vector2i(5, 5), "o ataque unico aponta o alvo disputado")
+		_ok(int(ataques[0].get("unidade", -1)) == 5, "quem ataca e o primeiro militar na ordem da visao")
+	var outros := [
+		_unidade(5, 1, "guerreiro", "militar", Vector2i(4, 4), 2, 100, 8),
+		_unidade(6, 1, "guerreiro", "militar", Vector2i(4, 6), 2, 100, 8),
+		_unidade(7, 0, "guerreiro", "militar", Vector2i(5, 4), 2, 30, 8),
+		_unidade(8, 0, "guerreiro", "militar", Vector2i(5, 6), 2, 30, 8),
+	]
+	var r2: Array = IA.planejar(_visao(grade, viz, outros, []))
+	var ataques2 := _comandos(r2, "atacar")
+	var alvos := {}
+	for bruto in ataques2:
+		var cmd: Dictionary = bruto
+		alvos[Vector2i(cmd.get("alvo", Vector2i(-1, -1)))] = true
+	_ok(ataques2.size() == 2 and alvos.size() == 2, "alvos distintos recebem um ataque cada")
 
 
 func _conferir_adjacencia_da_visao() -> void:

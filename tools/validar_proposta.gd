@@ -29,6 +29,10 @@ var campos_un: Dictionary[String, bool] = {}
 var ids_em_uso: Dictionary[String, bool] = {}
 var tecnologias: Dictionary[String, String] = {}
 var desbloqueios: Dictionary[String, bool] = {}
+var desbloqueia_contagem: Dictionary[String, int] = {}
+var desbloqueia_da_tech: Dictionary[String, String] = {}
+var ids_ed: Dictionary[String, bool] = {}
+var ids_un: Dictionary[String, bool] = {}
 var sobrepostos: Array[String] = []
 var custo_min: int = 0
 var custo_max: int = 0
@@ -49,7 +53,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	_provar_estrutura(); _provar_ids(); _provar_campos(); _provar_tecnologias()
-	_provar_numeros(); _provar_textos(); _provar_nao_integrada()
+	_provar_numeros(); _provar_textos(); _provar_integrada()
 	_relatorio()
 	quit(0 if falhas == 0 else 1)
 func _ok(condicao: bool, frase: String, motivo: String = "") -> void:
@@ -78,6 +82,7 @@ func _carregar_uso() -> bool:
 	if eds.is_empty() or uns.is_empty() or tcs.is_empty(): return false
 	for item: Dictionary in eds:
 		_anotar(item, campos_ed, ids_em_uso)
+		_anotar(item, campos_ed, ids_ed)
 		var custo: Variant = item.get("custo", null)
 		if not _e_inteiro(custo): continue
 		var numero: int = int(custo)
@@ -85,13 +90,18 @@ func _carregar_uso() -> bool:
 		custo_max = maxi(custo_max, numero)
 	for item: Dictionary in uns:
 		_anotar(item, campos_un, ids_em_uso)
+		_anotar(item, campos_un, ids_un)
 	for item: Dictionary in tcs:
 		var ident: String = String(item.get("id", ""))
 		if ident.is_empty(): continue
 		tecnologias[ident] = String(item.get("era", ""))
 		var alvos: Variant = item.get("desbloqueia", null)
 		if typeof(alvos) != TYPE_ARRAY: continue
-		for alvo_variante: Variant in (alvos as Array): desbloqueios[String(alvo_variante)] = true
+		for alvo_variante: Variant in (alvos as Array):
+			var alvo: String = String(alvo_variante)
+			desbloqueios[alvo] = true
+			desbloqueia_contagem[alvo] = int(desbloqueia_contagem.get(alvo, 0)) + 1
+			desbloqueia_da_tech[alvo] = ident
 	return ids_em_uso.size() > 0 and tecnologias.size() > 0
 func _anotar(item: Dictionary, campos: Dictionary[String, bool], ids: Dictionary[String, bool]) -> void:
 	for chave_variante: Variant in item.keys(): campos[String(chave_variante)] = true
@@ -141,18 +151,19 @@ func _provar_ids() -> void:
 	var vistos: Dictionary[String, bool] = {}
 	var repetidos: Array[String] = []
 	var ruins: Array[String] = []
-	var colisoes: Array[String] = []
+	var fora: Array[String] = []
 	for nome: String in LISTAS:
 		for item: Dictionary in _itens(nome):
 			var ident: String = String(item.get("id", ""))
 			if padrao_id.search(ident) == null: ruins.append(ident)
 			if vistos.has(ident): repetidos.append(ident)
 			else: vistos[ident] = true
-			if ids_em_uso.has(ident): colisoes.append(ident)
+			if nome == "edificios" and not ids_ed.has(ident): fora.append(ident)
+			if nome == "unidades" and not ids_un.has(ident): fora.append(ident)
 			if tecnologias.has(ident) and not sobrepostos.has(ident): sobrepostos.append(ident)
 	_ok(ruins.is_empty(), "todo id e snake_case ascii", _j(ruins))
 	_ok(repetidos.is_empty(), "ids nao repetem entre as quatro listas", _j(repetidos))
-	_ok(colisoes.is_empty(), "ids novos nao colidem com ids em uso", _j(colisoes))
+	_ok(fora.is_empty(), "todo id de edificio e unidade da proposta ja esta nos dados em uso", _j(fora))
 func _provar_campos() -> void:
 	var ed: Array[String] = _extras(lista_ed, campos_ed)
 	_ok(ed.is_empty(), "campos dos edificios sao subconjunto dos campos em uso", _j(ed))
@@ -214,13 +225,30 @@ func _provar_textos() -> void:
 	_ok(travessoes.is_empty(), "nenhum texto contem travessao U+2014", _j(travessoes))
 	_ok(vazios.is_empty(), "nenhum texto esta vazio", _j(vazios))
 	_ok(longos.is_empty(), "nenhum texto passa de 80 caracteres", _j(longos))
-func _provar_nao_integrada() -> void:
+func _provar_integrada() -> void:
+	# A proposta ja esta nos dados em uso: cada item que declara requer_tecnologia tem de
+	# aparecer em exatamente um desbloqueia, e no da tecnologia declarada. Item sem
+	# requer_tecnologia (as unidades) nao pode ganhar tecnologia inventada, entao fica fora.
 	_ok(desbloqueios.size() > 0, "desbloqueia lido de tecnologias.json", "lista vazia")
-	var integrados: Array[String] = []
-	for item: Dictionary in _todos():
+	var sem_lugar: Array[String] = []
+	var repetidos: Array[String] = []
+	var tech_errada: Array[String] = []
+	for item: Dictionary in lista_ed:
 		var ident: String = String(item.get("id", ""))
-		if desbloqueios.has(ident): integrados.append(ident)
-	_ok(integrados.is_empty(), "nenhum id novo aparece em desbloqueia", _j(integrados))
+		var tech: String = String(item.get("requer_tecnologia", ""))
+		var quantos: int = int(desbloqueia_contagem.get(ident, 0))
+		if quantos == 0: sem_lugar.append(ident)
+		elif quantos > 1: repetidos.append(ident)
+		if quantos == 1 and tech != "" and String(desbloqueia_da_tech.get(ident, "")) != tech:
+			tech_errada.append("%s->%s" % [ident, tech])
+	var fora: Array[String] = []
+	for item: Dictionary in lista_un:
+		var ident: String = String(item.get("id", ""))
+		if int(desbloqueia_contagem.get(ident, 0)) != 0: fora.append(ident)
+	_ok(sem_lugar.is_empty(), "todo edificio novo aparece em um desbloqueia", _j(sem_lugar))
+	_ok(repetidos.is_empty(), "nenhum id novo aparece em mais de um desbloqueia", _j(repetidos))
+	_ok(tech_errada.is_empty(), "cada edificio novo esta no desbloqueia da tecnologia declarada", _j(tech_errada))
+	_ok(fora.is_empty(), "unidade sem requer_tecnologia nao ganhou tecnologia inventada", _j(fora))
 func _relatorio() -> void:
 	var techs: Dictionary[String, bool] = {}
 	var eras: Array[String] = []
@@ -239,7 +267,7 @@ func _relatorio() -> void:
 	print("eras das tecnologias dos edificios: " + _j(eras))
 	if not sobrepostos.is_empty():
 		print("nota: ids de conteudo iguais a ids de tecnologia (espacos distintos): " + _j(sobrepostos))
-	print("para integrar: %d edificios em %d eras, %d unidades, %d maravilhas, %d recursos" % [lista_ed.size(), eras.size(), lista_un.size(), lista_mar.size(), lista_rec.size()])
+	print("proposta: %d edificios em %d eras, %d unidades, %d maravilhas, %d recursos (integrada nos dados em uso)" % [lista_ed.size(), eras.size(), lista_un.size(), lista_mar.size(), lista_rec.size()])
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	print("PROPOSTA VALIDA OK" if falhas == 0 else "PROPOSTA INVALIDA: %d falhas" % falhas)
 func _e_inteiro(valor: Variant) -> bool:

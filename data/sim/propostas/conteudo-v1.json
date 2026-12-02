@@ -142,9 +142,9 @@
     },
     {
       "id": "observatorio",
-      "nome": "ObservatÃ³rio",
+      "nome": "Observatório",
       "era": "renascentista",
-      "custo": 250,
+      "custo": 240,
       "rendimento": {
         "ouro": 0,
         "ciencia": 5,
@@ -156,7 +156,7 @@
     },
     {
       "id": "estacao_ferroviaria",
-      "nome": "EstaÃ§Ã£o FerroviÃ¡ria",
+      "nome": "Estação Ferroviária",
       "era": "industrial",
       "custo": 300,
       "rendimento": {
@@ -175,14 +175,14 @@
       "nome": "Batedor",
       "era": "antiga",
       "classe": "militar",
-      "custo": 10,
+      "custo": 15,
       "forca": 5,
       "alcance": 1,
       "movimento": 3
     },
     {
       "id": "fundibulario",
-      "nome": "FundibulÃ¡rio",
+      "nome": "Fundibulário",
       "era": "antiga",
       "classe": "militar",
       "custo": 25,
@@ -265,7 +265,7 @@
       "nome": "Caravela",
       "era": "renascentista",
       "classe": "naval",
-      "custo": 110,
+      "custo": 120,
       "forca": 10,
       "alcance": 1,
       "movimento": 4
@@ -285,7 +285,7 @@
       "nome": "Artilharia",
       "era": "industrial",
       "classe": "militar",
-      "custo": 250,
+      "custo": 240,
       "forca": 30,
       "alcance": 3,
       "movimento": 2
@@ -294,10 +294,10 @@
   "maravilhas": [
     {
       "id": "grandes_piramides",
-      "nome": "Grandes PirÃ¢mides",
+      "nome": "Grandes Pirâmides",
       "custo": 200,
       "requer_tecnologia": "alvenaria",
-      "efeito": "Aumenta a velocidade de construÃ§Ã£o de trabalhadores."
+      "efeito": "Aumenta a velocidade de construção de trabalhadores."
     },
     {
       "id": "jardins_suspensos",
@@ -318,7 +318,7 @@
       "nome": "Universidade de Oxford",
       "custo": 400,
       "requer_tecnologia": "filosofia",
-      "efeito": "Aumenta a produÃ§Ã£o de ciÃªncia em todo o impÃ©rio."
+      "efeito": "Aumenta a produção de ciência em todo o império."
     },
     {
       "id": "catedral_notre_dame",
@@ -329,10 +329,10 @@
     },
     {
       "id": "maquina_antikythera",
-      "nome": "MÃ¡quina de Antikythera",
+      "nome": "Máquina de Antikythera",
       "custo": 350,
       "requer_tecnologia": "astronomia",
-      "efeito": "Aumenta a velocidade de pesquisa cientÃ­fica."
+      "efeito": "Aumenta a velocidade de pesquisa científica."
     }
   ],
   "recursos": [
@@ -340,13 +340,13 @@
       "id": "trigo",
       "nome": "Trigo",
       "tipo": "bonus",
-      "efeito": "Aumenta a produÃ§Ã£o de comida na cidade."
+      "efeito": "Aumenta a produção de comida na cidade."
     },
     {
       "id": "pedra",
       "nome": "Pedra",
       "tipo": "bonus",
-      "efeito": "Aumenta a produÃ§Ã£o de construÃ§Ã£o."
+      "efeito": "Aumenta a produção de construção."
     },
     {
       "id": "peixe",
@@ -358,13 +358,13 @@
       "id": "veio_de_ouro",
       "nome": "Ouro",
       "tipo": "luxo",
-      "efeito": "Aumenta a felicidade da populaÃ§Ã£o."
+      "efeito": "Aumenta a felicidade da população."
     },
     {
       "id": "prata",
       "nome": "Prata",
       "tipo": "luxo",
-      "efeito": "Aumenta a felicidade e o comÃ©rcio."
+      "efeito": "Aumenta a felicidade e o comércio."
     },
     {
       "id": "gemas",
@@ -376,19 +376,19 @@
       "id": "ferro",
       "nome": "Ferro",
       "tipo": "estrategico",
-      "efeito": "NecessÃ¡rio para treinar unidades militares avanÃ§adas."
+      "efeito": "Necessário para treinar unidades militares avançadas."
     },
     {
       "id": "cavalos",
       "nome": "Cavalos",
       "tipo": "estrategico",
-      "efeito": "NecessÃ¡rio para unidades de cavalaria."
+      "efeito": "Necessário para unidades de cavalaria."
     },
     {
       "id": "carvao",
-      "nome": "CarvÃ£o",
+      "nome": "Carvão",
       "tipo": "estrategico",
-      "efeito": "NecessÃ¡rio para fÃ¡bricas e unidades industriais."
+      "efeito": "Necessário para fábricas e unidades industriais."
     },
     {
       "id": "especiarias",
@@ -404,9 +404,9 @@
     },
     {
       "id": "petroleo",
-      "nome": "PetrÃ³leo",
+      "nome": "Petróleo",
       "tipo": "estrategico",
-      "efeito": "CombustÃ­vel essencial para a era industrial."
+      "efeito": "Combustível essencial para a era industrial."
     }
   ]
 }

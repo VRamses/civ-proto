@@ -6,20 +6,22 @@ Duas camadas de teste, com papéis diferentes: a automática prova que a regra n
 
 Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente confere antes de dizer que terminou.
 
-| Comando | O que prova | Estado em 01/12/2026 |
+| Comando | O que prova | Estado em 02/12/2026 |
 |---|---|---|
 | `Godot_v4.7.2-stable_win64_console.exe --headless --path . --quit-after 30` | toda cena e todo script carregam sem erro de compilação | passa |
 | `... --headless --path . --script tools/teste_sim.gd` | 120 provas da simulação, termina com `provas: 120 \| falhas: 0` e `TESTE DA SIMULAÇÃO OK` | passa |
 | `... --headless --path . --script tools/teste_combate.gd` | 63 provas das fórmulas de combate, termina com `TESTE DO COMBATE OK` | passa |
-| `... --headless --path . --script tools/teste_ia.gd` | 99 provas da IA do rival, termina com `TESTE DA IA OK` | passa |
+| `... --headless --path . --script tools/teste_ia.gd` | 103 provas da IA do rival, incluindo a que exige que o rival nunca ataque duas vezes o mesmo alvo no mesmo turno, termina com `TESTE DA IA RIVAL OK` | passa |
 | `... --headless --path . --script tools/teste_partida.gd` | 104 provas de partida inteira, termina com `TESTE DA PARTIDA OK` | passa |
 | `... --headless --path . --script tools/teste_salvar.gd` | 68 provas de salvar e carregar: ida e volta do retrato, versão, arquivo inválido e assinatura igual depois de recarregar, termina com `TESTE DE SALVAR OK` | passa |
 | `... --headless --path . --script tools/teste_cidade.gd` | 94 provas da cidade: cancelar a fila, recusa em cidade do rival e em fila vazia, motivo de cidade travada, rendimento dos edifícios e bônus de muralha e quartel na defesa, termina com `TESTE DA CIDADE OK` | passa |
 | `... --path . --autotest` | 87 provas de cena: raio de clique sobre as 275 casas visíveis, clique direito movendo pela função do mouse, teclas N e B pelo `_unhandled_input`, clique na cidade abrindo, fechando e reabrindo o painel, escolha de produção entrando na fila, botão Cancelar limpando fila e progresso, aviso visível fora da área do painel, C sem cidade em foco avisando, guarnição do rival fora da seleção, R recomeçando só no segundo toque, dezenove provas de caminho de entrada que antes calava (clique e tecla durante a animação, clique fora do mapa, unidade morta, partida encerrada respondendo N, B, C, F5 e F9), motivo no botão Fundar apagado, a tela de tecnologia na tecla T com 30 nós, o que cada nó destrava, o clique que escolhe a pesquisa pela simulação, a confirmação antes de zerar o acumulado, o rodapé que devolve a escolha à simulação, clique durante a animação e na partida encerrada avisando, `mata` em minúscula e `Já construído` acentuado; termina com `AUTOTEST OK` e código de saída 0 | passa |
 | `... --path . --bench --resolution 1600x900` | cinco segundos de cena parada, um número de quadro por segundo por segundo | 60 fps com vsync depois do primeiro segundo |
+| `... --headless --path . --script tools/teste_conteudo.gd` | 22 provas do conteúdo integrado: os 12 edifícios e as 12 unidades novos existem nos dados em uso, cada um é citado no `desbloqueia` da tecnologia que declara e nenhum id se repete, termina com `CONTEUDO OK` | passa |
+| `... --headless --path . --script tools/validar_proposta.gd` | 25 provas da proposta de conteúdo contra o contrato e contra os dados em uso, termina com `PROPOSTA VALIDA OK` | passa |
 | `.\validar.cmd` | o conteúdo de `data/sim/` obedece ao contrato `v1.json` | passa, com 1 aviso: `lider` sem arquivo |
 
-Somadas, as sete suítes headless dão **608 provas** e nenhuma falha (simulação 120, partida 104, rival 99, salvar 68, cidade 94, combate 63, tecnologia 60), e o autoteste de cena dá mais **87 provas** do caminho de entrada, do painel da cidade, da tela de tecnologia e da animação. Qualquer prova de cena que falhe derruba o código de saída do `--autotest`, então `AUTOTEST OK` só aparece com zero falhas.
+Somadas, as oito suítes headless dão **634 provas** e nenhuma falha (simulação 120, partida 104, rival 103, cidade 94, salvar 68, combate 63, tecnologia 60, conteúdo 22); com as **25 provas** do validador da proposta o total de script é **659**, e o autoteste de cena dá mais **87 provas** do caminho de entrada, do painel da cidade, da tela de tecnologia e da animação. Qualquer prova de cena que falhe derruba o código de saída do `--autotest`, então `AUTOTEST OK` só aparece com zero falhas.
 
 O que o teste da simulação cobre, por grupo:
 
