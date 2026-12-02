@@ -12,11 +12,22 @@ Na rodada de 30/11/2026 a cidade passou a gastar a produção que rende: a fila 
 
 Na rodada de 01/12/2026 entraram o combate e o rival que joga sozinho. `scripts/sim/combate.gd` guarda a matemática pura (dano de ataque, retaliação, defesa, vida e dano de cidade); `scripts/sim/ia_rival.gd` decide um turno inteiro a partir só da visão que a partida monta, sem sorteio e sem relógio, produzindo, fundando cidade, marchando, atacando e pesquisando. A cena mostra barra de vida em 3D sobre cada unidade, a prévia do ataque com dano no alvo e no atacante ao passar o mouse sobre o inimigo, e o painel de fim de partida com a fase e o motivo. `tools/teste_ia.gd` prova a decisão do rival e `tools/teste_partida.gd` prova uma partida inteira de 60 turnos.
 
-Ainda em 01/12/2026 entraram o painel da cidade por clique, o botão Cancelar com aviso de perda do acumulado, o salvar e carregar com F5 e F9, a suíte `tools/teste_cidade.gd` e o fechamento dos caminhos de entrada silenciosos do documento 13: clique e tecla durante a animação agora explicam a espera, clique fora do mapa avisa, tecla com unidade morta avisa, e a partida encerrada responde N, B, C, F5 e F9 com o motivo em vez de silêncio. O estado honesto das provas está em `07-testes.md`: 634 provas headless em oito suítes e 87 provas de cena, todas rodando também no executável exportado. A tela de escolha de tecnologia entrou na tecla T, com as 30 tecnologias nas cinco eras do arquivo, o que cada uma destrava, confirmação antes de zerar o acumulado e o botão que devolve a escolha à simulação.
+Ainda em 01/12/2026 entraram o painel da cidade por clique, o botão Cancelar com aviso de perda do acumulado, o salvar e carregar com F5 e F9, a suíte `tools/teste_cidade.gd` e o fechamento dos caminhos de entrada silenciosos do documento 13: clique e tecla durante a animação agora explicam a espera, clique fora do mapa avisa, tecla com unidade morta avisa, e a partida encerrada responde N, B, C, F5 e F9 com o motivo em vez de silêncio. O estado honesto das provas está em `07-testes.md`: 1067 provas headless em dez suítes e 112 provas de cena, todas rodando também no executável exportado. A tela de escolha de tecnologia entrou na tecla T, com as 30 tecnologias nas cinco eras do arquivo, o que cada uma destrava, confirmação antes de zerar o acumulado e o botão que devolve a escolha à simulação.
 
 Em 02/12/2026 entrou o conteúdo da v1: os 12 edifícios e as 12 unidades da proposta viraram dado em uso (24 edifícios e 20 unidades), cada edifício ligado à tecnologia que declara, com o teto de itens de `desbloqueia` subindo de 2 para 3 no contrato e quatro custos acertados para dentro da faixa da era. A integração expôs e consertou um defeito real do rival, que planejava dois ataques para o mesmo tile no mesmo turno e tinha a segunda ordem recusada como alvo inválido. Entraram também as suítes `tools/teste_conteudo.gd` (22 provas) e `tools/validar_proposta.gd` (25 provas), e o detalhe está em `16-conteudo-integrado.md`. Maravilhas e recursos continuam fora porque o projeto não tem contrato nem código para eles.
 
-Não existe ainda: trabalho de tile mudando o rendimento, fronteira de território desenhada, névoa de guerra, maravilhas e recursos, diplomacia, condições de vitória por ciência e cultura, pontuação de Legado, menu de partida e tutorial. O plano das fases restantes, com esforço medido em dias de agente, está em `14-fases-e-estimativa.md`, que substitui a conta de custo do fim deste arquivo.
+Em 02/12/2026 entrou também a fase 5: território por cidade (`scripts/sim/territorio.gd`, com casas por
+raio, melhores casas e curvas de compra e de cultura), compra de casa com ouro pelo painel da casa na
+tecla `I`, expansão por cultura no fechamento do turno, fronteira 3D desenhada entre donos diferentes
+(`scripts/fronteira3d.gd`) e o save na versão 2 com migração da versão 1. As suítes novas são
+`tools/teste_territorio.gd` (76 provas) e `tools/teste_fronteira.gd` (58), `teste_cidade.gd` subiu para
+178, `teste_sim.gd` para 220 e `teste_salvar.gd` para 183; o contrato e o registro de desvios estão em
+`18-contrato-fase-5.md`.
+
+Não existe ainda: névoa de guerra, maravilhas e recursos, diplomacia, condições de vitória por ciência e
+cultura, pontuação de Legado, menu de partida e tutorial. O plano das fases restantes, com esforço medido
+em dias de agente, está em `14-fases-e-estimativa.md`, que substitui a conta de custo do fim deste
+arquivo.
 
 ## Sprint 0, fundação (2 dias)
 
@@ -91,7 +102,8 @@ produz e guerra; e o contrato `08-contrato-combate-ia.md`, que é a fonte da ver
 | ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando |
 |---|---|---|---|---|---|---|
 | E5.1 | Três condições de vitória e pontuação de Legado | S | Sistemas | E2.1, E3.1, E4.1 | 2 | Partida termina e mostra motivo |
-| E5.2 | Salvar e carregar com versão de formato | S | Simulação | E1.1 | 1,5 | Salva, fecha, abre e continua igual | feito: `scripts/sim/salvar.gd`, atalhos F5 e F9 na cena, 68 provas em `tools/teste_salvar.gd` |
+| E5.2 | Salvar e carregar com versão de formato | S | Simulação | E1.1 | 1,5 | Salva, fecha, abre e continua igual | feito: `scripts/sim/salvar.gd` na versão 2 com migração da 1, atalhos F5 e F9 na cena, 183 provas em `tools/teste_salvar.gd` |
+| E5.6 | Tile, território, fronteira e painel da casa | S + U + R | Simulação, UI e render | E1.1, E2.2 | 6 | Cidade com casas próprias, compra de casa e fronteira desenhada | feito na fase 5: `scripts/sim/territorio.gd` (76 provas), `scripts/fronteira3d.gd` (58 provas), painel da casa na tecla `I`, save v2, 112 provas de cena |
 | E5.3 | Tutorial em cinco passos | U | UX/UI | E1.3, E2.2 | 1,5 | Jogador novo funda cidade sem ajuda externa |
 | E5.4 | Revisão de consistência visual em todas as telas | R + U | Direção de arte | todas | 1 | Nenhuma tela viola as cinco regras da bíblia |
 | E5.5 | Relatório de balance com 20 partidas automáticas | Q | QA | E5.1 | 1,5 | Planilha com turno de vitória e gargalo por era |

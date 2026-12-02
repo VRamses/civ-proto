@@ -9,6 +9,7 @@ const JogoScript := preload("res://scripts/sim/jogo.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const SalvarScript := preload("res://scripts/sim/salvar.gd")
 const TecnologiasScript := preload("res://scripts/sim/tecnologias.gd")
+const FronteiraScript := preload("res://scripts/fronteira3d.gd")
 
 const CORES_DONO := [Color(0.18, 0.45, 0.22), Color(0.55, 0.18, 0.18)]
 
@@ -46,8 +47,14 @@ var hover_marker: MeshInstance3D
 var select_marker: MeshInstance3D
 var alvo_marker: MeshInstance3D
 var hovered := Vector2i(-999, -999)
+# Travamento do ponteiro só para as provas: em headless o mouse fica no canto da tela e
+# _update_hover sobrescreveria a casa que a prova acabou de escolher.
+var hover_travado := false
 
 var jogo
+var fronteira
+# Digital das posses da última malha de fronteira: só reconstrói quando muda.
+var _fronteira_digital := ""
 var unidades_view := {}
 var cidades_view := {}
 var barras_vida := {}
@@ -70,6 +77,8 @@ var cidade_na_captura := false
 # Só serve para a captura: abre a tela de tecnologia antes do quadro.
 var tecnologia_na_captura := false
 var combate_na_captura := false
+# Só serve para a captura: abre o painel da casa sobre uma casa comprável.
+var casa_na_captura := false
 
 # Quantas provas do --autotest falharam: qualquer uma derruba o código de saída.
 var autotest_falhas := 0
@@ -89,6 +98,9 @@ func _ready() -> void:
 		elif arg == "--combate":
 			# Só serve para a captura: põe um inimigo ferido ao lado e mostra a prévia.
 			combate_na_captura = true
+		elif arg == "--casa":
+			# Só serve para a captura: abre o painel da casa sobre uma casa comprável.
+			casa_na_captura = true
 		elif arg == "--tecnologia":
 			# Só serve para a captura: abre a tela de tecnologia antes do quadro.
 			tecnologia_na_captura = true
@@ -105,6 +117,7 @@ func _ready() -> void:
 	_setup_environment()
 	_setup_grid()
 	_setup_markers()
+	_setup_fronteira()
 	_setup_hud()
 	_sincronizar_pecas()
 	_centralizar_no_inicio()
@@ -175,6 +188,45 @@ func _setup_grid() -> void:
 	rig.target = center
 	rig.global_position = center
 	rig.set_distance(24.0)
+
+
+func _setup_fronteira() -> void:
+	# Uma malha só para todo o mapa, refeita só quando alguma casa muda de dono.
+	fronteira = FronteiraScript.new()
+	fronteira.construir(grid, grid)
+	_atualizar_fronteira(true)
+
+
+func _atualizar_fronteira(forcar := false) -> void:
+	# A reconstrução custa uma volta nas casas conhecidas e a montagem da malha, então
+	# roda só quando a digital das posses muda, e não a cada quadro.
+	if fronteira == null or grid == null or jogo == null:
+		return
+	var digital := _digital_das_posses()
+	if digital == _fronteira_digital and not forcar:
+		return
+	_fronteira_digital = digital
+	fronteira.atualizar(jogo, grid)
+
+
+func _digital_das_posses() -> String:
+	# Barata de propósito: id, dono e quantidade de casas de cada cidade bastam para
+	# saber que a fronteira mudou, sem varrer as casas a cada quadro.
+	var partes := PackedStringArray()
+	var cidades: Array = jogo.cidades
+	for c in cidades:
+		var cidade: Dictionary = c
+		var casas: Array = cidade.get("tiles", [])
+		# O somatório das coordenadas entra na digital: carregar uma partida pode manter
+		# o mesmo número de casas com a fronteira em outro lugar.
+		var soma := 0
+		for casa_bruta in casas:
+			if casa_bruta is Vector2i:
+				var casa: Vector2i = casa_bruta
+				soma += casa.x * 31 + casa.y * 7
+		partes.append("%d:%d:%d:%d" % [int(cidade.get("id", -1)), int(cidade.get("dono", -1)),
+			casas.size(), soma])
+	return "|".join(partes)
 
 
 func _setup_markers() -> void:
@@ -593,6 +645,8 @@ func _setup_hud() -> void:
 		hud.pedido_pesquisar.connect(_pedir_pesquisa)
 	if hud.has_signal("pedido_pesquisa_automatica"):
 		hud.pedido_pesquisa_automatica.connect(_voltar_pesquisa_automatica)
+	if hud.has_signal("pedido_comprar_tile"):
+		hud.pedido_comprar_tile.connect(_comprar_casa)
 	_update_hud()
 	for e in jogo.eventos:
 		hud.avisar(String(e.texto))
@@ -611,7 +665,9 @@ func _update_hud() -> void:
 	else:
 		hud.mostrar_unidade(_cartao_da_unidade(sel))
 	_atualizar_painel_cidade()
+	_atualizar_painel_casa()
 	_atualizar_tela_tecnologia()
+	_atualizar_fronteira()
 	_previa_chave = ""
 
 
@@ -694,6 +750,48 @@ func _atualizar_painel_cidade() -> void:
 		hud.esconder_cidade()
 		return
 	hud.mostrar_cidade(detalhe)
+
+
+# ------------------------------------------------------------------ painel da casa
+
+func _alternar_casa() -> void:
+	# I abre e fecha o painel da casa sob o ponteiro, no mesmo padrão dos outros painéis.
+	if hud == null:
+		return
+	if not grid.has_tile(hovered):
+		if hud.casa_em_exibicao().x >= 0:
+			hud.esconder_casa()
+		else:
+			hud.avisar("O painel da casa abre com o ponteiro sobre uma casa do mapa.",
+				Color(0.85, 0.70, 0.40))
+		return
+	if hud.casa_em_exibicao() == hovered:
+		hud.esconder_casa()
+		return
+	hud.mostrar_casa(jogo.dados_da_casa(hovered, DONO_HUMANO))
+
+
+func _comprar_casa(cidade_id: int, alvo: Vector2i) -> void:
+	# O botão do painel manda o comando pela simulação, como todo o resto da interface.
+	var r: Dictionary = jogo.executar({"tipo": "comprar_tile", "cidade": cidade_id,
+		"alvo": alvo, "jogador": DONO_HUMANO})
+	if not bool(r.get("ok", false)):
+		hud.avisar("Compra recusada: " + String(r.get("motivo", "")), Color(0.85, 0.45, 0.42))
+		hud.mostrar_casa(jogo.dados_da_casa(alvo, DONO_HUMANO))
+		return
+	_publicar_avisos()
+	_update_hud()
+	hud.mostrar_casa(jogo.dados_da_casa(alvo, DONO_HUMANO))
+
+
+func _atualizar_painel_casa() -> void:
+	# Repinta só com o painel aberto, e fecha se a casa saiu do mapa.
+	if hud == null:
+		return
+	var casa: Vector2i = hud.casa_em_exibicao()
+	if casa.x < 0:
+		return
+	hud.mostrar_casa(jogo.dados_da_casa(casa, DONO_HUMANO))
 
 
 # ------------------------------------------------------------------ tela de tecnologia
@@ -1019,6 +1117,9 @@ func _handle_camera(delta: float) -> void:
 
 
 func _update_hover() -> void:
+	if hover_travado:
+		# Prova do painel da casa: a casa vem da prova, não do mouse.
+		return
 	if combate_na_captura:
 		# Na captura do combate o alvo é escolhido a dedo, o mouse não manda.
 		return
@@ -1059,6 +1160,16 @@ func _unhandled_input(event: InputEvent) -> void:
 						_fechar_tecnologia()
 					elif hud != null and hud.cidade_em_exibicao() >= 0:
 						hud.esconder_cidade()
+					elif hud != null:
+						hud.esconder_casa()
+				KEY_I:
+					# O painel da casa é leitura: fecha, mas não abre mais compra com a
+					# partida encerrada.
+					if hud != null and hud.casa_em_exibicao().x >= 0:
+						hud.esconder_casa()
+					elif hud != null:
+						hud.avisar("A partida acabou: R recomeça ou o painel abre outra partida.",
+							COR_ESPERA)
 				KEY_N, KEY_B, KEY_C, KEY_F5, KEY_F9:
 					if hud != null:
 						hud.avisar("A partida acabou: R recomeça ou o painel abre outra partida.",
@@ -1083,6 +1194,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_alternar_cidade()
 			KEY_T:
 				_alternar_tecnologia()
+			KEY_I:
+				_alternar_casa()
 			KEY_R:
 				_pedir_recomeco()
 			KEY_F5:
@@ -1090,12 +1203,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F9:
 				_carregar_partida()
 			KEY_ESCAPE:
-				# Esc fecha a tela de tecnologia primeiro, depois o painel da cidade e,
-				# por último, limpa a seleção.
+				# Esc fecha a tela de tecnologia primeiro, depois o painel da cidade,
+				# depois o painel da casa e, por último, limpa a seleção.
 				if hud != null and hud.tecnologia_em_exibicao():
 					_fechar_tecnologia()
 				elif hud != null and hud.cidade_em_exibicao() >= 0:
 					hud.esconder_cidade()
+				elif hud != null and hud.casa_em_exibicao().x >= 0:
+					hud.esconder_casa()
 				else:
 					_select(-1)
 
@@ -1425,6 +1540,43 @@ func _perparar_cidade_para_captura() -> void:
 	hud.mostrar_cidade(detalhe)
 
 
+func _perparar_casa_para_captura() -> void:
+	# Monta o estado da ficha do painel da casa: cidade fundada, ouro para a compra e o
+	# ponteiro sobre uma casa livre encostada nela.
+	for u in jogo.unidades:
+		if int(u.dono) == 0 and String(u.tipo) == "colono":
+			jogo.executar({"tipo": "fundar", "unidade": int(u.id)})
+			break
+	var id := -1
+	for c in jogo.cidades:
+		if int(c.dono) == 0:
+			id = int(c.id)
+			break
+	if id < 0:
+		return
+	jogo.jogador(0).ouro = 400
+	var alvo := Vector2i(-999, -999)
+	for casa_bruta in jogo.tiles_da_cidade(id):
+		var casa: Vector2i = casa_bruta
+		for vizinha_bruta in jogo.mapa.vizinhos(casa):
+			var vizinha: Vector2i = vizinha_bruta
+			if jogo.cidade_do_tile(vizinha) >= 0:
+				continue
+			var dados: Dictionary = jogo.dados_da_casa(vizinha, DONO_HUMANO)
+			if bool(dados.get("pode_comprar", false)):
+				alvo = vizinha
+				break
+		if alvo.x >= 0:
+			break
+	_sincronizar_pecas()
+	if alvo.x < 0:
+		return
+	_center_on(alvo)
+	hovered = alvo
+	_atualizar_fronteira(true)
+	hud.mostrar_casa(jogo.dados_da_casa(alvo, DONO_HUMANO))
+
+
 func _perparar_combate_para_captura() -> void:
 	# Monta uma cena de combate só para o quadro: inimigo ferido ao lado do guerreiro do jogador.
 	var guerreiro := -1
@@ -1472,6 +1624,8 @@ func _frame_for_shot() -> void:
 		_tecla_do_teste(KEY_T)
 	if combate_na_captura:
 		_perparar_combate_para_captura()
+	if casa_na_captura:
+		_perparar_casa_para_captura()
 	await get_tree().create_timer(1.4).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
@@ -1668,6 +1822,12 @@ func _autotest() -> void:
 	# Tela de tecnologia: teclas, exclusão mútua com a cidade, os cinco estados dos nós,
 	# o comando que passa pela simulação, a confirmação de troca e a volta ao automático.
 	await _autotest_tecnologia()
+	# Painel da casa na tecla I, o rendimento que ele mostra, a compra passando pela
+	# simulação e a exclusão mútua com o painel da cidade.
+	await _autotest_casa()
+	# Fronteira desenhada no mapa: malha por aresta, reconstrução só quando muda e
+	# malha vazia quando não há território.
+	await _autotest_fronteira()
 	# R apaga a partida: o primeiro toque arma e não muda nada, o segundo em até
 	# quatro segundos recomeça. Fica por último porque zera o estado do teste.
 	var turno_antes_do_r: int = jogo.turno
@@ -2139,6 +2299,222 @@ func _texto_da_lista_cidade(lista: VBoxContainer) -> String:
 			if rotulo != null:
 				texto += rotulo.text + " "
 	return texto
+
+
+func _autotest_casa() -> void:
+	# Painel da casa: a tecla I, o rendimento que ele escreve, o botão que manda a
+	# compra pela simulação e a exclusão mútua com o painel da cidade.
+	if hud == null or jogo.cidades.is_empty():
+		_ok_print(false, "há cidade para as provas do painel da casa")
+		return
+	hud.esconder_cidade()
+	hud.esconder_tecnologia()
+	hud.esconder_casa()
+	# Sem janela o mouse fica parado no canto e _update_hover desfaria a casa escolhida
+	# pela prova antes da tecla chegar.
+	hover_travado = true
+
+	var cidade_jogador := -1
+	for c in jogo.cidades:
+		if int(c.dono) == 0:
+			cidade_jogador = int(c.id)
+			break
+	_ok_print(cidade_jogador >= 0, "há cidade do jogador para o painel da casa")
+	if cidade_jogador < 0:
+		hover_travado = false
+		return
+
+	var centro: Vector2i = jogo.cidade_por_id(cidade_jogador).tile
+	hovered = centro
+	_tecla_do_teste(KEY_I)
+	await get_tree().process_frame
+	_ok_print(hud.casa_em_exibicao() == centro, "I abre o painel da casa sob o ponteiro")
+	_ok_print(hud._lbl_casa_titulo.text == "Casa %d, %d" % [centro.x, centro.y],
+		"o painel escreve a casa aberta no título")
+	var dados_centro: Dictionary = jogo.dados_da_casa(centro, 0)
+	var renda: Dictionary = dados_centro.get("rendimento", {})
+	var chaves := ["comida", "producao", "ouro", "ciencia", "cultura"]
+	var renda_certa := true
+	for i in range(chaves.size()):
+		if hud._lbl_casa_renda[i].text != "+%d" % int(renda.get(chaves[i], 0)):
+			renda_certa = false
+	_ok_print(renda_certa, "as cinco linhas do painel são o rendimento da casa")
+	_ok_print(hud._lbl_casa_dono.text.contains(String(jogo.cidade_por_id(cidade_jogador).nome)),
+		"o painel diz de que cidade é a casa")
+	_tecla_do_teste(KEY_I)
+	await get_tree().process_frame
+	_ok_print(hud.casa_em_exibicao() == Vector2i(-1, -1), "I de novo fecha o painel da casa")
+	_tecla_do_teste(KEY_I)
+	await get_tree().process_frame
+	_tecla_do_teste(KEY_ESCAPE)
+	await get_tree().process_frame
+	_ok_print(hud.casa_em_exibicao() == Vector2i(-1, -1), "Esc fecha o painel da casa")
+
+	# Uma casa livre encostada na cidade, achada pelo painel: sem botão de compra
+	# escondido, o jogador tem de ver o preço e o botão habilitado.
+	var alvo_livre := Vector2i(-1, -1)
+	for casa_bruta in jogo.tiles_da_cidade(cidade_jogador):
+		var casa: Vector2i = casa_bruta
+		for vizinha_bruta in jogo.mapa.vizinhos(casa):
+			var vizinha: Vector2i = vizinha_bruta
+			if jogo.cidade_do_tile(vizinha) >= 0:
+				continue
+			var dados_vizinha: Dictionary = jogo.dados_da_casa(vizinha, 0)
+			if bool(dados_vizinha.get("pode_comprar", false)) or int(dados_vizinha.get("preco", 0)) > 0:
+				alvo_livre = vizinha
+				break
+		if alvo_livre.x >= 0:
+			break
+	_ok_print(alvo_livre.x >= 0, "há casa livre encostada na cidade para a prova de compra")
+	if alvo_livre.x >= 0:
+		# Ouro suficiente para a prova não depender do turno em que o teste caiu.
+		jogo.jogador(0).ouro = 500
+		hovered = alvo_livre
+		_tecla_do_teste(KEY_I)
+		await get_tree().process_frame
+		var dados_alvo: Dictionary = jogo.dados_da_casa(alvo_livre, 0)
+		var preco := int(dados_alvo.get("preco", 0))
+		_ok_print(hud._btn_comprar_casa.visible and not hud._btn_comprar_casa.disabled
+			and hud._btn_comprar_casa.text.contains(str(preco)),
+			"o painel mostra o botão de compra com o preço da casa")
+		var ouro_antes := int(jogo.jogador(0).ouro)
+		# O clique passa pelo sinal do botão, não por chamada direta à simulação.
+		hud._btn_comprar_casa.emit_signal("pressed")
+		await get_tree().process_frame
+		_ok_print(jogo.cidade_do_tile(alvo_livre) == cidade_jogador,
+			"o botão do painel compra a casa pela simulação")
+		_ok_print(int(jogo.jogador(0).ouro) == ouro_antes - preco,
+			"a compra pelo painel cobra o preço do ouro")
+		_ok_print(hud._lbl_casa_dono.text.contains(String(jogo.cidade_por_id(cidade_jogador).nome)),
+			"o painel repinta a casa já com o nome da cidade depois da compra")
+		_ok_print(not hud._btn_comprar_casa.visible,
+			"casa comprada não oferece mais o botão de compra")
+
+	# Casa livre sem cidade encostada: o botão continua na tela, apagado, com o motivo.
+	var longe := Vector2i(-1, -1)
+	var vazio: Vector2i = jogo.cidades[0].tile
+	for passo in range(1, 40):
+		var tentativa := Vector2i(vazio.x + passo, vazio.y)
+		if not jogo.mapa.existe(tentativa):
+			continue
+		var dados_longe: Dictionary = jogo.dados_da_casa(tentativa, 0)
+		if int(dados_longe.get("preco", 0)) == 0 and int(dados_longe.get("dono", -1)) < 0 \
+			and String(dados_longe.get("motivo", "")) != "":
+			longe = tentativa
+			break
+	if longe.x >= 0:
+		hovered = longe
+		_tecla_do_teste(KEY_I)
+		await get_tree().process_frame
+		_ok_print(hud._btn_comprar_casa.visible and hud._btn_comprar_casa.disabled
+			and hud._lbl_casa_motivo.text != "",
+			"casa sem cidade encostada mantém o botão na tela com o motivo")
+		_tecla_do_teste(KEY_I)
+		await get_tree().process_frame
+
+	# Exclusão mútua: abrir a cidade fecha o painel da casa e o contrário também.
+	hovered = centro
+	hud.mostrar_casa(jogo.dados_da_casa(centro, 0))
+	hud.mostrar_cidade(jogo.cidade_detalhe(cidade_jogador))
+	_ok_print(hud.cidade_em_exibicao() == cidade_jogador and hud.casa_em_exibicao().x < 0,
+		"abrir a cidade fecha o painel da casa")
+	hovered = centro
+	_tecla_do_teste(KEY_I)
+	await get_tree().process_frame
+	_ok_print(hud.casa_em_exibicao() == centro and hud.cidade_em_exibicao() < 0,
+		"abrir o painel da casa fecha o painel da cidade")
+	hud.esconder_casa()
+	hovered = Vector2i(-1, -1)
+	hover_travado = false
+
+
+func _autotest_fronteira() -> void:
+	# A fronteira é malha desenhada, não texto: a prova lê o MeshInstance3D do mapa.
+	if fronteira == null or grid == null:
+		_ok_print(false, "a fronteira foi montada na cena")
+		return
+	_atualizar_fronteira(true)
+	# A malha usa o mapa conhecido inteiro, com -1 nas casas sem dono, para a borda
+	# externa do território aparecer: a prova monta o mesmo dicionário.
+	var posses: Dictionary = fronteira.posses_do_jogo(jogo)
+	for chave in grid.tiles.keys():
+		if not posses.has(chave):
+			posses[chave] = -1
+	var arestas: Array = fronteira.arestas_de_fronteira(posses)
+	_ok_print(not arestas.is_empty(), "há aresta de fronteira entre casas de donos diferentes")
+	var malha: ArrayMesh = null
+	var no_da_malha := grid.get_node_or_null("Fronteira") as MeshInstance3D
+	if no_da_malha != null:
+		malha = no_da_malha.mesh as ArrayMesh
+	if malha == null:
+		# O nó pode ter outro nome se o módulo mudar: procura o primeiro MeshInstance3D
+		# filho da grade que tenha superfície desenhada e material de vértice.
+		for filho in grid.get_children():
+			var mi := filho as MeshInstance3D
+			if mi != null and mi.mesh is ArrayMesh and mi.mesh.get_surface_count() > 0:
+				malha = mi.mesh as ArrayMesh
+				break
+	_ok_print(malha != null and malha.get_surface_count() > 0,
+		"a malha da fronteira tem superfície para desenhar")
+	if malha == null:
+		return
+	var vertices: int = malha.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()
+	_ok_print(vertices > 0 and vertices % 6 == 0,
+		"cada aresta da fronteira gasta seis vértices")
+	_ok_print(vertices == arestas.size() * 6,
+		"a malha desenha uma aresta por aresta de fronteira")
+	# Comprar uma casa muda a fronteira e a malha precisa ser refeita na hora.
+	var cidade_jogador := -1
+	for c in jogo.cidades:
+		if int(c.dono) == 0:
+			cidade_jogador = int(c.id)
+			break
+	var comprou := false
+	if cidade_jogador >= 0:
+		var centro: Vector2i = jogo.cidade_por_id(cidade_jogador).tile
+		for casa_bruta in jogo.tiles_da_cidade(cidade_jogador):
+			var casa: Vector2i = casa_bruta
+			for vizinha_bruta in jogo.mapa.vizinhos(casa):
+				var vizinha: Vector2i = vizinha_bruta
+				if jogo.cidade_do_tile(vizinha) >= 0:
+					continue
+				jogo.jogador(0).ouro = 500
+				if bool(jogo.dados_da_casa(vizinha, 0).get("pode_comprar", false)):
+					comprou = bool(jogo.executar({"tipo": "comprar_tile",
+						"cidade": cidade_jogador, "alvo": vizinha, "jogador": 0}).get("ok", false))
+					break
+			if comprou:
+				break
+		_ok_print(comprou, "a prova de fronteira consegue comprar uma casa")
+		if comprou:
+			_atualizar_fronteira()
+			var depois: int = 0
+			if no_da_malha != null and no_da_malha.mesh != null:
+				var m2 := no_da_malha.mesh as ArrayMesh
+				if m2 != null and m2.get_surface_count() > 0:
+					depois = m2.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()
+			_ok_print(depois != vertices,
+				"comprar uma casa reconstrói a malha da fronteira")
+			# Segundo update sem mudança não refaz nada: a digital segura a reconstrução.
+			var digital_antes := _fronteira_digital
+			_atualizar_fronteira()
+			_ok_print(_fronteira_digital == digital_antes,
+				"sem mudança de posse a fronteira não é reconstruída")
+	# Sem território nenhum a malha fica vazia e o nó invisível, em vez de desenhar lixo.
+	if no_da_malha != null and jogo.cidades.size() > 0:
+		var guardadas := []
+		for c in jogo.cidades:
+			var cidade: Dictionary = c
+			guardadas.append(cidade.get("tiles", []).duplicate())
+			cidade.tiles = []
+		_atualizar_fronteira(true)
+		_ok_print(not no_da_malha.visible or no_da_malha.mesh == null
+			or no_da_malha.mesh.get_surface_count() == 0,
+			"sem território a fronteira some do mapa")
+		for i in range(jogo.cidades.size()):
+			jogo.cidades[i].tiles = guardadas[i]
+		_atualizar_fronteira(true)
+		_ok_print(no_da_malha.visible, "com o território de volta a fronteira reaparece")
 
 
 func _autotest_ponteiro() -> void:

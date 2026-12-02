@@ -9,19 +9,26 @@ Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente 
 | Comando | O que prova | Estado em 02/12/2026 |
 |---|---|---|
 | `Godot_v4.7.2-stable_win64_console.exe --headless --path . --quit-after 30` | toda cena e todo script carregam sem erro de compilação | passa |
-| `... --headless --path . --script tools/teste_sim.gd` | 120 provas da simulação, termina com `provas: 120 \| falhas: 0` e `TESTE DA SIMULAÇÃO OK` | passa |
+| `... --headless --path . --script tools/teste_sim.gd` | 220 provas da simulação, termina com `provas: 220 \| falhas: 0` e `TESTE DA SIMULAÇÃO OK` | passa |
 | `... --headless --path . --script tools/teste_combate.gd` | 63 provas das fórmulas de combate, termina com `TESTE DO COMBATE OK` | passa |
 | `... --headless --path . --script tools/teste_ia.gd` | 103 provas da IA do rival, incluindo a que exige que o rival nunca ataque duas vezes o mesmo alvo no mesmo turno, termina com `TESTE DA IA RIVAL OK` | passa |
 | `... --headless --path . --script tools/teste_partida.gd` | 104 provas de partida inteira, termina com `TESTE DA PARTIDA OK` | passa |
-| `... --headless --path . --script tools/teste_salvar.gd` | 68 provas de salvar e carregar: ida e volta do retrato, versão, arquivo inválido e assinatura igual depois de recarregar, termina com `TESTE DE SALVAR OK` | passa |
-| `... --headless --path . --script tools/teste_cidade.gd` | 94 provas da cidade: cancelar a fila, recusa em cidade do rival e em fila vazia, motivo de cidade travada, rendimento dos edifícios e bônus de muralha e quartel na defesa, termina com `TESTE DA CIDADE OK` | passa |
-| `... --path . --autotest` | 87 provas de cena: raio de clique sobre as 275 casas visíveis, clique direito movendo pela função do mouse, teclas N e B pelo `_unhandled_input`, clique na cidade abrindo, fechando e reabrindo o painel, escolha de produção entrando na fila, botão Cancelar limpando fila e progresso, aviso visível fora da área do painel, C sem cidade em foco avisando, guarnição do rival fora da seleção, R recomeçando só no segundo toque, dezenove provas de caminho de entrada que antes calava (clique e tecla durante a animação, clique fora do mapa, unidade morta, partida encerrada respondendo N, B, C, F5 e F9), motivo no botão Fundar apagado, a tela de tecnologia na tecla T com 30 nós, o que cada nó destrava, o clique que escolhe a pesquisa pela simulação, a confirmação antes de zerar o acumulado, o rodapé que devolve a escolha à simulação, clique durante a animação e na partida encerrada avisando, `mata` em minúscula e `Já construído` acentuado; termina com `AUTOTEST OK` e código de saída 0 | passa |
-| `... --path . --bench --resolution 1600x900` | cinco segundos de cena parada, um número de quadro por segundo por segundo | 60 fps com vsync depois do primeiro segundo |
+| `... --headless --path . --script tools/teste_salvar.gd` | 183 provas de salvar e carregar: ida e volta do retrato com território, versão 2, migração da versão 1, recusa de arquivo inválido e de versão acima da atual, termina com `TESTE DO SALVAR OK` | passa |
+| `... --headless --path . --script tools/teste_territorio.gd` | 76 provas do módulo puro de território: casas por raio, ordem determinística, melhores casas, curvas de custo e ausência de estado, termina com `TESTE DO TERRITORIO OK` | passa |
+| `... --headless --path . --script tools/teste_fronteira.gd` | 58 provas da fronteira pura: aresta entre donos diferentes, uma aresta por par, ordem estável sem repetida, cor por dono e propriedade do dicionário de posse | passa |
+| `... --headless --path . --script tools/teste_cidade.gd` | 178 provas da cidade: cancelar a fila, recusa em cidade do rival e em fila vazia, motivo de cidade travada, rendimento dos edifícios e bônus de muralha e quartel na defesa, casas trabalhadas crescendo com população, compra de casa e piso de 1 por moeda, termina com `TESTE DA CIDADE OK` | passa |
+| `... --path . --autotest` | 112 provas de cena: raio de clique sobre as 275 casas visíveis, clique direito movendo pela função do mouse, teclas N e B pelo `_unhandled_input`, clique na cidade abrindo, fechando e reabrindo o painel, escolha de produção entrando na fila, botão Cancelar limpando fila e progresso, aviso visível fora da área do painel, C sem cidade em foco avisando, guarnição do rival fora da seleção, R recomeçando só no segundo toque, dezenove provas de caminho de entrada que antes calava (clique e tecla durante a animação, clique fora do mapa, unidade morta, partida encerrada respondendo N, B, C, F5 e F9), motivo no botão Fundar apagado, a tela de tecnologia na tecla T com 30 nós, o que cada nó destrava, o clique que escolhe a pesquisa pela simulação, a confirmação antes de zerar o acumulado, o rodapé que devolve a escolha à simulação, painel da casa na tecla I com rendimento, dono e compra pelo botão, malha da fronteira com seis vértices por aresta, reconstrução só quando a posse muda e sumiço quando não há território; termina com `AUTOTEST OK` e código de saída 0 | passa |
+| `... --path . --bench --resolution 1600x900` | cinco segundos de cena parada com a fronteira desenhada, um número de quadro por segundo por segundo | 60 fps com vsync depois do primeiro segundo |
 | `... --headless --path . --script tools/teste_conteudo.gd` | 22 provas do conteúdo integrado: os 12 edifícios e as 12 unidades novos existem nos dados em uso, cada um é citado no `desbloqueia` da tecnologia que declara e nenhum id se repete, termina com `CONTEUDO OK` | passa |
 | `... --headless --path . --script tools/validar_proposta.gd` | 25 provas da proposta de conteúdo contra o contrato e contra os dados em uso, termina com `PROPOSTA VALIDA OK` | passa |
 | `.\validar.cmd` | o conteúdo de `data/sim/` obedece ao contrato `v1.json` | passa, com 1 aviso: `lider` sem arquivo |
 
-Somadas, as oito suítes headless dão **634 provas** e nenhuma falha (simulação 120, partida 104, rival 103, cidade 94, salvar 68, combate 63, tecnologia 60, conteúdo 22); com as **25 provas** do validador da proposta o total de script é **659**, e o autoteste de cena dá mais **87 provas** do caminho de entrada, do painel da cidade, da tela de tecnologia e da animação. Qualquer prova de cena que falhe derruba o código de saída do `--autotest`, então `AUTOTEST OK` só aparece com zero falhas.
+Somadas, as dez suítes headless dão **1067 provas** e nenhuma falha (simulação 220, salvar 183, cidade
+178, partida 104, rival 103, território 76, combate 63, tecnologia 60, fronteira 58, conteúdo 22); com as
+**25 provas** do validador da proposta o total de script é **1092**, e o autoteste de cena dá mais **112
+provas** do caminho de entrada, do painel da cidade, da tela de tecnologia, do painel da casa e da
+fronteira 3D, somando **1204 provas**. Qualquer prova de cena que falhe derruba o código de saída do
+`--autotest`, então `AUTOTEST OK` só aparece com zero falhas.
 
 O que o teste da simulação cobre, por grupo:
 
@@ -34,8 +41,25 @@ O que o teste da simulação cobre, por grupo:
 7. **Combate** (`teste_combate.gd`). Dano sobe com a força e com a vida do atacante, fica preso entre 5 e 100, retaliação só acontece com alcance 1 e alvo que não é cidade e não morreu, vida 0 nunca aparece, e a defesa de cidade cresce com a população.
 8. **IA do rival** (`teste_ia.gd`). Cidade com fila andando nunca é reenfileirada, cidade ameaçada produz militar, expansão respeita o teto de 4 cidades, colono funda e não funda nos casos previstos, militar com vida baixa não ataca alvo forte, marcha aproxima do objetivo, cada militar guarnece a cidade ameaçada mais perto dele (e não a primeira da lista), nenhuma ordem de mover do plano entra em casa ocupada nem na casa do inimigo, o civil não combatente recolhe para a cidade em vez de ficar sem ordem, e a mesma visão devolve exatamente a mesma lista de comandos, sem `rand`, relógio, `print` ou acesso ao núcleo.
 9. **Partida inteira** (`teste_partida.gd`). Recusas do combate com motivo certo, morte de unidade e liberação do tile, retaliação e dano de cidade, captura de cidade inclusive contra o jogador, tiro a distância contra cidade que não captura e não promete captura na prévia, vitória e derrota por eliminação, quarenta turnos do rival sem nenhuma ordem recusada, o rival jogando 60 turnos de verdade (funda cidade e chega a pelo menos duas unidades) e duas partidas de mesma semente terminando com a mesma assinatura.
-10. **Salvar e carregar** (`teste_salvar.gd`). O envelope leva versão e retrato, gravar e ler devolve o mesmo estado, a assinatura da partida é idêntica antes e depois de recarregar, arquivo sem envelope, com versão diferente ou truncado é recusado com motivo em vez de derrubar o jogo, e carregar não deixa o arquivo pela metade.
-11. **Cidade e produção** (`teste_cidade.gd`). Cancelar limpa fila e progresso da cidade do jogador, cancelar cidade do rival devolve "cidade invalida" sem tocar na fila dele, cancelar fila vazia devolve "nada na fila", `cidade_detalhe` entrega `travada` e `motivo_travada` coerentes, `rendimento` soma ouro, ciência e cultura dos edifícios, `defesa_da_cidade` soma muralha 3 e quartel 2 sobre a base da população, e edifício desconhecido não quebra nenhuma das duas contas.
+10. **Salvar e carregar** (`teste_salvar.gd`). O envelope leva versão e retrato, gravar e ler devolve o
+    mesmo estado, a assinatura da partida é idêntica antes e depois de recarregar, a versão 1 do arquivo
+    carrega por migração e ganha as 7 casas do raio 1, arquivo sem envelope, com versão acima da atual ou
+    truncado é recusado com motivo em vez de derrubar o jogo, e carregar não deixa o arquivo pela metade.
+11. **Cidade e produção** (`teste_cidade.gd`). Cancelar limpa fila e progresso da cidade do jogador,
+    cancelar cidade do rival devolve "cidade invalida" sem tocar na fila dele, cancelar fila vazia devolve
+    "nada na fila", `cidade_detalhe` entrega `travada` e `motivo_travada` coerentes, `rendimento` soma
+    ouro, ciência e cultura dos edifícios, `defesa_da_cidade` soma muralha 3 e quartel 2 sobre a base da
+    população, edifício desconhecido não quebra nenhuma das duas contas, o número de casas trabalhadas
+    cresce com a população e para no tamanho do território, comprar casa cobra o preço da curva, muda o
+    dono e sobe a soma do rendimento, e o piso de 1 por moeda segura cidade de terreno pobre.
+12. **Território** (`teste_territorio.gd`). Raio 1, 2 e 3 dão 7, 19 e 37 casas, a lista sai em ordem
+    determinística, a borda do raio não entra, `melhor_conjunto` escolhe as casas de maior rendimento sem
+    repetir, a soma das escolhidas é a soma de `rendimento_da_cidade`, as curvas de compra e de cultura
+    sobem com o número de casas, o módulo não tem estado nem `randi` nem relógio, e a tabela de terreno é
+    a mesma que a simulação usa.
+13. **Fronteira** (`teste_fronteira.gd`). Uma aresta por par de casas vizinhas de donos diferentes, ordem
+    estável e sem aresta repetida, casa de dono igual não gera aresta, a borda externa do território
+    entra, `posses_do_jogo` lê o território das cidades, e a cor sai por dono com alfa cheio.
 
 ## Camada 2: teste de usabilidade
 

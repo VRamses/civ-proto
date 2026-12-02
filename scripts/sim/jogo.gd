@@ -5,6 +5,7 @@ extends RefCounted
 
 const MAPA := preload("res://scripts/sim/mapa.gd")
 const COMBATE := preload("res://scripts/sim/combate.gd")
+const TERRITORIO := preload("res://scripts/sim/territorio.gd")
 const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 const ARQUIVO_TECNOLOGIAS := "res://data/sim/tecnologias.json"
 const ARQUIVO_UNIDADES := "res://data/sim/unidades.json"
@@ -160,11 +161,13 @@ func rendimento(dono: int) -> Dictionary:
 	for c in cidades:
 		if int(c.dono) != dono:
 			continue
-		var pop := int(c.populacao)
-		r.ouro += 1 + int(pop / 2.0)
-		r.ciencia += 1 + int(pop / 3.0)
-		r.cultura += 1
-		r.producao += 2 + int(pop / 2.0)
+		var casas := _rendimento_das_casas(c)
+		# Piso de 1 por cidade em cada moeda. A tabela de terreno só dá ouro em água e não dá
+		# ciência em terreno nenhum, então sem o piso cidade de interior pararia a pesquisa.
+		r.ouro += maxi(1, int(casas.ouro))
+		r.ciencia += maxi(1, int(casas.ciencia))
+		r.cultura += maxi(1, int(casas.cultura))
+		r.producao += maxi(1, int(casas.producao))
 		# Edifício que rende ouro, ciência ou cultura muda a barra de cima no turno
 		# seguinte. Sem isto o painel vende Monumento e Biblioteca sem efeito nenhum.
 		for ed_id in c.get("edificios", []):
@@ -173,6 +176,229 @@ func rendimento(dono: int) -> Dictionary:
 			r.ciencia += _rendimento_do_edificio(ed, "ciencia")
 			r.cultura += _rendimento_do_edificio(ed, "cultura")
 	return r
+
+
+# ------------------------------------------------------------------ território
+
+# O que as casas trabalhadas por esta cidade rendem. A conta mora no módulo puro
+# scripts/sim/territorio.gd: aqui só entra o estado da cidade (centro, raio, população).
+func _rendimento_das_casas(c: Dictionary) -> Dictionary:
+	var centro: Vector2i = c.tile
+	return TERRITORIO.rendimento_da_cidade(
+		mapa, centro, int(c.get("raio", TERRITORIO.RAIO_INICIAL)), int(c.get("populacao", 1))
+	)
+
+
+# Rendimento das casas de uma cidade, para o painel da casa e para as provas.
+func rendimento_da_cidade(cidade_id: int) -> Dictionary:
+	var vazio := {"comida": 0, "producao": 0, "ouro": 0, "ciencia": 0, "cultura": 0}
+	var c := cidade_por_id(cidade_id)
+	if c.is_empty():
+		return vazio
+	return _rendimento_das_casas(c)
+
+
+func comida_da_cidade(cidade_id: int) -> int:
+	var c := cidade_por_id(cidade_id)
+	if c.is_empty():
+		return 0
+	# Sem piso, cidade cercada de montanha e colina nunca cresce.
+	return maxi(1, int(_rendimento_das_casas(c).comida))
+
+
+func cidade_do_tile(p: Vector2i) -> int:
+	# Casa pertence a no máximo uma cidade. A varredura é curta: são poucas cidades.
+	for c in cidades:
+		for casa_bruta in c.get("tiles", []):
+			var casa: Vector2i = casa_bruta
+			if casa == p:
+				return int(c.id)
+	return -1
+
+
+func dono_do_tile(p: Vector2i) -> int:
+	var cidade_id := cidade_do_tile(p)
+	if cidade_id < 0:
+		return -1
+	var c := cidade_por_id(cidade_id)
+	if c.is_empty():
+		return -1
+	return int(c.dono)
+
+
+func tiles_da_cidade(cidade_id: int) -> Array:
+	var c := cidade_por_id(cidade_id)
+	if c.is_empty():
+		return []
+	return c.get("tiles", []).duplicate()
+
+
+func preco_do_tile(cidade_id: int) -> int:
+	var c := cidade_por_id(cidade_id)
+	if c.is_empty():
+		return 0
+	return TERRITORIO.custo_de_compra_de_tile(c.get("tiles", []).size())
+
+
+# Cultura que falta para a próxima expansão automática desta cidade.
+func cultura_para_expandir(cidade_id: int) -> int:
+	var c := cidade_por_id(cidade_id)
+	if c.is_empty():
+		return 0
+	return TERRITORIO.custo_de_expansao_de_cultura(c.get("tiles", []).size())
+
+
+# Casas livres encostadas no território da cidade, em ordem determinística.
+func _casas_livres_vizinhas(c: Dictionary) -> Array:
+	var minhas := {}
+	for casa_bruta in c.get("tiles", []):
+		var casa: Vector2i = casa_bruta
+		minhas[casa] = true
+	var candidatas := {}
+	for casa_bruta in c.get("tiles", []):
+		var casa: Vector2i = casa_bruta
+		for vizinha_bruta in mapa.vizinhos(casa):
+			var vizinha: Vector2i = vizinha_bruta
+			if minhas.has(vizinha) or candidatas.has(vizinha):
+				continue
+			if cidade_do_tile(vizinha) >= 0:
+				continue
+			candidatas[vizinha] = true
+	var saida := candidatas.keys()
+	saida.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
+	return saida
+
+
+# A melhor casa livre para a cidade anexar, com o mesmo desempate do módulo puro.
+func _melhor_casa_livre(c: Dictionary) -> Vector2i:
+	var melhor := Vector2i(-1, -1)
+	var melhor_valor := {}
+	for casa_bruta in _casas_livres_vizinhas(c):
+		var casa: Vector2i = casa_bruta
+		var valor: Dictionary = TERRITORIO.rendimento_do_tile(String(mapa.tipo(casa)))
+		if melhor_valor.is_empty() or _melhor_que_o_tile(valor, melhor_valor):
+			melhor = casa
+			melhor_valor = valor
+	return melhor
+
+
+func _melhor_que_o_tile(a: Dictionary, b: Dictionary) -> bool:
+	for chave: String in TERRITORIO.CHAVES:
+		var valor_a := int(a.get(chave, 0))
+		var valor_b := int(b.get(chave, 0))
+		if valor_a != valor_b:
+			return valor_a > valor_b
+	return false
+
+
+func _anexar_casa(c: Dictionary, p: Vector2i) -> void:
+	var casas: Array = c.get("tiles", [])
+	casas.append(p)
+	c.tiles = casas
+	var dist := _distancia_hex(c.tile, p)
+	c.raio = maxi(int(c.get("raio", TERRITORIO.RAIO_INICIAL)), dist)
+
+
+# Expansão automática por cultura: uma casa por turno por cidade, e só quando a cultura
+# do dono cobre o custo. Devolve os avisos, no mesmo formato do resto do turno.
+func expandir_fronteiras(dono: int) -> Array:
+	var avisos := []
+	var j := jogador(dono)
+	if j.is_empty():
+		return avisos
+	for c in cidades:
+		if int(c.dono) != dono:
+			continue
+		var custo := cultura_para_expandir(int(c.id))
+		if int(j.cultura) < custo:
+			continue
+		var alvo := _melhor_casa_livre(c)
+		if alvo.x < 0:
+			continue
+		_anexar_casa(c, alvo)
+		j.cultura = int(j.cultura) - custo
+		c.cultura_gasta = int(c.get("cultura_gasta", 0)) + custo
+		_avisar("fronteira", "A fronteira de %s cresceu." % String(c.nome))
+		avisos.append("fronteira")
+	return avisos
+
+
+func _comando_comprar_tile(comando: Dictionary) -> Dictionary:
+	var c := cidade_por_id(int(comando.get("cidade", -1)))
+	if c.is_empty():
+		return _falha("cidade inexistente")
+	var dono := int(c.dono)
+	if dono != int(comando.get("jogador", DONO_DA_VEZ)):
+		return _falha("cidade de outro jogador")
+	var p := _ponto(comando.get("alvo", null))
+	if not mapa.existe(p):
+		return _falha("casa fora do mapa")
+	if cidade_do_tile(p) >= 0:
+		return _falha("casa já tem dono")
+	var livres := _casas_livres_vizinhas(c)
+	if not livres.has(p):
+		return _falha("casa não encosta no território")
+	var preco := preco_do_tile(int(c.id))
+	var j := jogador(dono)
+	if int(j.get("ouro", 0)) < preco:
+		return _falha("ouro insuficiente")
+	j.ouro = int(j.ouro) - preco
+	_anexar_casa(c, p)
+	_avisar("fronteira", "%s comprou uma casa por %d de ouro." % [String(c.nome), preco])
+	return {"ok": true, "motivo": "", "eventos": ["fronteira"]}
+
+
+# Cidade do dono que encosta nesta casa livre, ou -1 quando nenhuma encosta.
+func _cidade_compradora(p: Vector2i, dono: int) -> int:
+	for c in cidades:
+		if int(c.dono) != dono:
+			continue
+		var casas: Array = c.get("tiles", [])
+		for vizinha_bruta in mapa.vizinhos(p):
+			var vizinha: Vector2i = vizinha_bruta
+			if casas.has(vizinha):
+				return int(c.id)
+	return -1
+
+
+# Tudo o que o painel da casa desenha, já calculado: terreno, rendimento da casa, dono,
+# preço da compra e motivo quando a compra não passa. A view não decide nada.
+func dados_da_casa(p: Vector2i, dono_da_vez := DONO_DA_VEZ) -> Dictionary:
+	var dados := {
+		"alvo": p, "existe": false, "terreno": "",
+		"rendimento": TERRITORIO.rendimento_do_tile(""),
+		"dono": -1, "dono_nome": "", "cidade": -1, "cidade_nome": "",
+		"pode_comprar": false, "preco": 0, "motivo": "",
+	}
+	if not mapa.existe(p):
+		dados.motivo = "Fora do mapa."
+		return dados
+	dados.existe = true
+	dados.terreno = String(mapa.tipo(p))
+	dados.rendimento = TERRITORIO.rendimento_do_tile(String(dados.terreno))
+	var cidade_id := cidade_do_tile(p)
+	if cidade_id >= 0:
+		var c := cidade_por_id(cidade_id)
+		dados.cidade = cidade_id
+		dados.cidade_nome = String(c.nome)
+		dados.dono = int(c.dono)
+		dados.dono_nome = String(jogador(int(c.dono)).get("nome", ""))
+		dados.motivo = "A casa já pertence a %s." % String(c.nome)
+		return dados
+	var compradora := _cidade_compradora(p, dono_da_vez)
+	if compradora < 0:
+		dados.motivo = "Nenhuma cidade sua encosta nesta casa."
+		return dados
+	var cidade := cidade_por_id(compradora)
+	dados.cidade = compradora
+	dados.cidade_nome = String(cidade.nome)
+	dados.preco = preco_do_tile(compradora)
+	var ouro := int(jogador(dono_da_vez).get("ouro", 0))
+	dados.pode_comprar = ouro >= int(dados.preco)
+	if not bool(dados.pode_comprar):
+		dados.motivo = "Falta ouro: %d de %d." % [ouro, int(dados.preco)]
+	return dados
+
 
 
 # Muralha e Quartel não rendem por turno, defendem. O número mora no código, igual
@@ -192,11 +418,12 @@ func _defesa_do_alvo(c: Dictionary) -> int:
 
 
 func producao_turno(cidade_id: int) -> int:
-	# Produção que a cidade entrega por turno: base pela população mais o que os edifícios rendem.
+	# Produção que a cidade entrega por turno: as casas trabalhadas mais o que os edifícios
+	# rendem. O piso de 1 evita cidade em água parar a fila para sempre.
 	var c := cidade_por_id(cidade_id)
 	if c.is_empty():
 		return 0
-	var total := 2 + int(int(c.populacao) / 2.0)
+	var total := maxi(1, int(_rendimento_das_casas(c).producao))
 	for ed_id in c.get("edificios", []):
 		total += _rendimento_do_edificio(String(ed_id), "producao")
 	return total
@@ -279,6 +506,11 @@ func cidade_detalhe(cidade_id: int) -> Dictionary:
 		"turnos_restantes": restantes, "opcoes": opcoes_da_cidade(cidade_id),
 		"travada": bool(c.get("travada", false)),
 		"motivo_travada": "Sem casa livre para a unidade" if bool(c.get("travada", false)) else "",
+		# Território: o painel mostra de quantas casas a cidade vive e o que elas rendem.
+		"tiles": c.get("tiles", []).size(), "raio": int(c.get("raio", TERRITORIO.RAIO_INICIAL)),
+		"rendimento": rendimento_da_cidade(cidade_id),
+		"comida": int(c.comida), "comida_por_turno": comida_da_cidade(cidade_id),
+		"preco_tile": preco_do_tile(cidade_id), "cultura_expandir": cultura_para_expandir(cidade_id),
 	}
 
 
@@ -329,6 +561,8 @@ func executar(comando: Dictionary) -> Dictionary:
 			return _comando_cancelar(comando)
 		"atacar":
 			return _comando_atacar(comando)
+		"comprar_tile":
+			return _comando_comprar_tile(comando)
 		"turno":
 			return avancar_turno()
 		_:
@@ -428,6 +662,10 @@ func _comando_fundar(comando: Dictionary) -> Dictionary:
 		"id": id, "dono": dono, "nome": nome, "tile": p,
 		"populacao": 1, "comida": 0, "vida": COMBATE.vida_de_cidade(1),
 		"fila": "", "progresso": 0, "edificios": [], "travada": false,
+		# Território: a cidade nasce com as 7 casas do raio 1 e daí cresce por cultura
+		# ou por ouro. A lista de casas é a verdade; "raio" é só o alcance alcançado.
+		"tiles": TERRITORIO.tiles_validos(mapa, p, TERRITORIO.RAIO_INICIAL),
+		"raio": TERRITORIO.RAIO_INICIAL, "cultura_gasta": 0,
 	})
 	unidades.erase(u)
 	_avisar("cidade", "A cidade de %s foi fundada." % nome)
@@ -796,11 +1034,17 @@ func avancar_turno() -> Dictionary:
 		j.ciencia = int(r.ciencia)
 		j.cultura = int(j.cultura) + int(r.cultura)
 
+		# A fronteira cresce depois de a cultura do turno entrar e antes do crescimento,
+		# porque a casa nova já vale para a comida e para a produção deste turno.
+		for aviso_fronteira in expandir_fronteiras(dono):
+			if not avisos.has(aviso_fronteira):
+				avisos.append(aviso_fronteira)
+
 		for c in cidades:
 			if int(c.dono) != dono:
 				continue
 			var pop := int(c.populacao)
-			c.comida = int(c.comida) + 2 + int(pop / 2.0)
+			c.comida = int(c.comida) + comida_da_cidade(int(c.id))
 			var alvo := CUSTO_CRESCIMENTO_BASE + CUSTO_CRESCIMENTO_PASSO * (pop - 1)
 			if int(c.comida) >= alvo:
 				c.comida = int(c.comida) - alvo
@@ -1061,6 +1305,11 @@ func assinatura() -> String:
 			int(c.id), int(c.dono), c.nome, c.tile.x, c.tile.y, int(c.populacao), int(c.comida),
 			int(c.vida), String(c.get("fila", "")), int(c.get("progresso", 0)), ",".join(eds),
 		])
+		partes.append("t%d:%d:%d:%s" % [
+			int(c.id), int(c.get("raio", TERRITORIO.RAIO_INICIAL)),
+			int(c.get("cultura_gasta", 0)),
+			",".join(_casas_em_texto(c.get("tiles", []))),
+		])
 	for dono in pesquisa.keys():
 		var p: Dictionary = pesquisa[dono]
 		var concluidas: Array = p.concluidas.duplicate()
@@ -1096,12 +1345,31 @@ func retrato_para_arquivo() -> Dictionary:
 		u["tile"] = _tile_para_dict(u["tile"])
 	for c in r["cidades"]:
 		c["tile"] = _tile_para_dict(c["tile"])
+		var casas := []
+		for casa_bruta in c.get("tiles", []):
+			var casa: Vector2i = casa_bruta
+			casas.append(_tile_para_dict(casa))
+		c["tiles"] = casas
 	return r
 
 
 func _tile_para_dict(t) -> Dictionary:
 	var casa: Vector2i = t
 	return {"x": casa.x, "y": casa.y}
+
+
+# Casas de uma cidade em texto ordenado, para a assinatura e para o save não dependerem
+# da ordem em que o território cresceu.
+func _casas_em_texto(lista) -> PackedStringArray:
+	var casas := []
+	for casa_bruta in lista:
+		var casa: Vector2i = casa_bruta
+		casas.append(casa)
+	casas.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
+	var saida := PackedStringArray()
+	for casa in casas:
+		saida.append("%d,%d" % [casa.x, casa.y])
+	return saida
 
 
 func _dict_para_tile(d) -> Vector2i:
@@ -1158,14 +1426,25 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	cidades = []
 	for c in novo.get("cidades", []):
 		var cd: Dictionary = c
+		var centro := _dict_para_tile(cd.get("tile", {}))
+		var casas := []
+		for casa_bruta in cd.get("tiles", []):
+			casas.append(_dict_para_tile(casa_bruta))
+		if casas.is_empty():
+			# Arquivo da versão 1: aceita o que sabia (o centro) e reconstrói o raio 1,
+			# em vez de inventar território que a partida antiga não tinha.
+			casas = TERRITORIO.tiles_validos(mapa, centro, TERRITORIO.RAIO_INICIAL)
 		cidades.append({
 			"id": int(cd.get("id", 0)), "dono": int(cd.get("dono", 0)),
-			"nome": String(cd.get("nome", "")), "tile": _dict_para_tile(cd.get("tile", {})),
+			"nome": String(cd.get("nome", "")), "tile": centro,
 			"populacao": int(cd.get("populacao", 1)), "comida": int(cd.get("comida", 0)),
 			"vida": int(cd.get("vida", COMBATE.vida_de_cidade(1))),
 			"fila": String(cd.get("fila", "")), "progresso": int(cd.get("progresso", 0)),
 			"edificios": _lista_de_strings(cd.get("edificios", [])),
 			"travada": bool(cd.get("travada", false)),
+			"tiles": casas,
+			"raio": int(cd.get("raio", TERRITORIO.RAIO_INICIAL)),
+			"cultura_gasta": int(cd.get("cultura_gasta", 0)),
 		})
 
 	# Chave de dicionário vira texto no JSON, e a simulação procura por inteiro.

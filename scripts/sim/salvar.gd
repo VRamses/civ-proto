@@ -1,10 +1,14 @@
 class_name Salvar
 extends RefCounted
 # Gravação e leitura da partida em JSON versionado, sem conhecer jogo.gd.
+# v2: a cidade guarda o território em "tiles", "raio" e "cultura_gasta". Arquivo v1 continua
+# aceito: a migração completa o que falta e o carregamento refaz o raio 1 a partir do centro.
 # Formato do envelope e limites: docs/estudio/10-salvar-carregar.md
 # Carregado por preload: const SALVAR := preload("res://scripts/sim/salvar.gd")
 
-const VERSAO := 1
+const VERSAO := 2
+# Versão mais antiga que a leitura ainda aceita. Abaixo disto não existe de onde migrar.
+const VERSAO_MINIMA := 1
 
 
 # Versão do formato. Sobe quando um campo do estado muda de significado.
@@ -51,7 +55,8 @@ static func gravar(caminho: String, envelope: Dictionary) -> Dictionary:
 	return {"ok": true, "motivo": ""}
 
 
-# Lê o arquivo e devolve o estado do envelope, com o motivo da recusa quando não dá.
+# Lê o arquivo e devolve o estado do envelope já migrado, com o motivo da recusa quando não dá.
+# "versao_origem" diz de que versão o estado veio; quem só lê ok e estado continua funcionando.
 static func ler(caminho: String) -> Dictionary:
 	if caminho.strip_edges().is_empty():
 		return _recusa("caminho vazio")
@@ -78,16 +83,41 @@ static func ler(caminho: String) -> Dictionary:
 	if not _numero(envelope.get("versao", null)):
 		return _recusa("versao nao e numero")
 	var encontrada: int = int(envelope.get("versao", 0))
-	if encontrada != versao():
-		return _recusa("versao %d, esperada %d" % [encontrada, versao()])
+	if encontrada < VERSAO_MINIMA or encontrada > versao():
+		return _recusa("versao %d, esperada entre %d e %d" % [encontrada, VERSAO_MINIMA, versao()], encontrada)
 
 	if not envelope.has("estado"):
-		return _recusa("envelope sem a chave estado")
+		return _recusa("envelope sem a chave estado", encontrada)
 	var estado: Variant = envelope.get("estado", null)
 	if typeof(estado) != TYPE_DICTIONARY:
-		return _recusa("estado nao e um objeto")
+		return _recusa("estado nao e um objeto", encontrada)
 	var dicionario: Dictionary = estado
-	return {"ok": true, "motivo": "", "estado": dicionario.duplicate(true)}
+	# migrar já devolve cópia profunda: o envelope lido não fica compartilhado com o chamador.
+	return {
+		"ok": true, "motivo": "", "estado": migrar(dicionario, encontrada),
+		"versao_origem": encontrada,
+	}
+
+
+# Traz o estado de uma versão antiga para o formato atual, sem tocar no dicionário recebido.
+# Na v1 a cidade não conhecia território: ganha raio 1 e cultura_gasta 0, que é exatamente o
+# que jogo.gd reconstrói do centro, e "tiles" fica como está para quem carrega decidir.
+static func migrar(estado: Dictionary, de_versao: int) -> Dictionary:
+	var novo: Dictionary = estado.duplicate(true)
+	if de_versao != 1:
+		return novo
+	var cidades: Variant = novo.get("cidades", null)
+	if typeof(cidades) != TYPE_ARRAY:
+		return novo
+	for cidade_bruta in cidades:
+		if typeof(cidade_bruta) != TYPE_DICTIONARY:
+			continue
+		var cidade: Dictionary = cidade_bruta
+		if not cidade.has("raio"):
+			cidade["raio"] = 1
+		if not cidade.has("cultura_gasta"):
+			cidade["cultura_gasta"] = 0
+	return novo
 
 
 # Confere o mínimo que o jogo precisa para abrir uma partida salva.
@@ -121,11 +151,33 @@ static func conferir(estado: Dictionary) -> Dictionary:
 		if not _tile(unidade.get("tile", null)):
 			return _motivo("tile da unidade %d nao tem dois numeros" % posicao)
 
+	var cidades: Array = estado["cidades"]
+	for indice in range(cidades.size()):
+		var posicao: int = indice + 1
+		if typeof(cidades[indice]) != TYPE_DICTIONARY:
+			return _motivo("cidade %d nao e objeto" % posicao)
+		var cidade: Dictionary = cidades[indice]
+		# Cidade sem "tiles" é arquivo v1: o carregamento refaz o raio 1 a partir do centro,
+		# então a ausência da chave é formato antigo, não erro.
+		if cidade.has("tiles"):
+			if typeof(cidade["tiles"]) != TYPE_ARRAY:
+				return _motivo("tiles da cidade %d nao e lista" % posicao)
+			var casas: Array = cidade["tiles"]
+			for casa in range(casas.size()):
+				if not _tile(casas[casa]):
+					return _motivo("casa %d da cidade %d nao tem dois numeros" % [casa + 1, posicao])
+		if cidade.has("raio") and not _nao_negativo(cidade["raio"]):
+			return _motivo("raio da cidade %d nao e inteiro nao negativo" % posicao)
+		if cidade.has("cultura_gasta") and not _nao_negativo(cidade["cultura_gasta"]):
+			return _motivo("cultura_gasta da cidade %d nao e inteiro nao negativo" % posicao)
+
 	return {"ok": true, "motivo": ""}
 
 
-static func _recusa(motivo: String) -> Dictionary:
-	return {"ok": false, "motivo": motivo, "estado": {}}
+# "versao_origem" acompanha toda leitura, inclusive a recusada, para o chamador saber
+# de que arquivo veio o motivo. Zero quando o envelope nem chegou a declarar versão.
+static func _recusa(motivo: String, versao_origem: int = 0) -> Dictionary:
+	return {"ok": false, "motivo": motivo, "estado": {}, "versao_origem": versao_origem}
 
 
 # Sobe a pasta procurando um arquivo no caminho: nesse caso nem tenta criar.
@@ -160,6 +212,11 @@ static func _inteiro(v: Variant) -> bool:
 		return false
 	var valor: float = float(v)
 	return is_finite(valor) and valor == floor(valor)
+
+
+# Inteiro que não é negativo: vale para raio e para cultura gasta da cidade.
+static func _nao_negativo(v: Variant) -> bool:
+	return _inteiro(v) and float(v) >= 0.0
 
 
 static func _tile(v: Variant) -> bool:

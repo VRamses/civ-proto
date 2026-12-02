@@ -10,6 +10,7 @@ signal pedido_nova_partida
 signal pedido_cancelar(cidade_id: int)
 signal pedido_pesquisar(tecnologia: String)
 signal pedido_pesquisa_automatica
+signal pedido_comprar_tile(cidade_id: int, alvo: Vector2i)
 
 const FUNDO := Color(0.106, 0.122, 0.141, 0.94)
 const CARTAO := Color(0.141, 0.165, 0.192, 0.96)
@@ -37,6 +38,16 @@ const CIDADE_ALTURA := 700.0
 const CIDADE_MARGEM := 16.0
 const CIDADE_INTERNA := LARGURA_CIDADE - 2.0 * CIDADE_MARGEM
 const CIDADE_LINHA := 56.0
+
+# Painel da casa: sobreposição lateral esquerda, na faixa livre entre a barra superior
+# e o cartão da unidade. Fica do lado oposto ao painel da cidade para os dois conviverem.
+const LARGURA_CASA := 360.0
+const CASA_X := 16.0
+const CASA_Y := 72.0
+const CASA_ALTURA := 384.0
+const CASA_MARGEM := 16.0
+const CASA_INTERNA := LARGURA_CASA - 2.0 * CASA_MARGEM
+const CASA_LINHA := 24.0
 
 # Painel de fim de partida: sobreposição única, cartão centrado no mapa.
 const FIM_LARGURA := 520.0
@@ -110,6 +121,16 @@ var _btn_cancelar_fila: Button
 var _cidade_id := -1
 var _unidade_em_exibicao := -1
 
+var _painel_casa: Panel
+var _lbl_casa_titulo: Label
+var _lbl_casa_terreno: Label
+var _lbl_casa_dono: Label
+var _lbl_casa_renda: Array[Label] = []
+var _lbl_casa_motivo: Label
+var _btn_comprar_casa: Button
+var _casa_em_exibicao := Vector2i(-1, -1)
+var _casa_cidade := -1
+
 var _painel_tec: Panel
 var _cartao_tec: Panel
 var _corpo_tec: Control
@@ -139,6 +160,7 @@ func montar() -> void:
 	_cartao_da_previa(raiz)
 	_botao_turno(raiz)
 	_painel_da_cidade(raiz)
+	_painel_da_casa(raiz)
 	_painel_do_fim(raiz)
 	# A tela de tecnologia é a última da árvore: fica por cima de tudo e a abertura
 	# dela fecha o painel da cidade, para nunca haver duas sobreposições abertas.
@@ -523,7 +545,7 @@ func _atualizar_dica(jogo) -> void:
 		_lbl_dica.text = "Partida encerrada   ·   Nova partida no painel   ·   R recomeça"
 		_pintar_texto(_lbl_dica, AMBAR)
 		return
-	_lbl_dica.text = "Botão direito move   ·   B funda   ·   clique ou C abre a cidade   ·   N turno\nF5 salva   ·   F9 carrega   ·   R recomeça   ·   Esc e C fecham o painel"
+	_lbl_dica.text = "Botão direito move   ·   B funda   ·   clique ou C abre a cidade   ·   I casa   ·   N turno\nF5 salva   ·   F9 carrega   ·   R recomeça   ·   Esc fecha o painel"
 	_pintar_texto(_lbl_dica, SECUNDARIO)
 
 
@@ -693,8 +715,10 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 	# O chamador entrega o que jogo.cidade_detalhe devolveu; o painel só desenha.
 	if _painel_cidade == null:
 		return
-	# Duas sobreposições nunca ficam abertas juntas: abrir a cidade fecha a tecnologia.
+	# Duas sobreposições nunca ficam abertas juntas: abrir a cidade fecha a tecnologia
+	# e o painel da casa.
 	esconder_tecnologia()
+	esconder_casa()
 	var id := int(detalhe.get("id", -1))
 	if id < 0:
 		esconder_cidade()
@@ -731,6 +755,173 @@ func esconder_cidade() -> void:
 
 func cidade_em_exibicao() -> int:
 	return _cidade_id
+
+
+func _painel_da_casa(raiz: Control) -> void:
+	_painel_casa = _painel(CARTAO, CASA_X, CASA_Y, LARGURA_CASA, CASA_ALTURA, 10, BORDA)
+	_painel_casa.mouse_filter = Control.MOUSE_FILTER_STOP
+	_painel_casa.visible = false
+	raiz.add_child(_painel_casa)
+
+	_lbl_casa_titulo = _rotulo("Casa", 17, TEXTO)
+	_lbl_casa_titulo.position = Vector2(CASA_MARGEM, 10.0)
+	_lbl_casa_titulo.size = Vector2(200.0, 24.0)
+	_lbl_casa_titulo.clip_text = true
+	_painel_casa.add_child(_lbl_casa_titulo)
+
+	var fechar := _botao("Fechar", false)
+	fechar.position = Vector2(LARGURA_CASA - CASA_MARGEM - 84.0, 8.0)
+	fechar.size = Vector2(84.0, 28.0)
+	fechar.pressed.connect(esconder_casa)
+	_painel_casa.add_child(fechar)
+
+	_lbl_casa_terreno = _rotulo("", 15, AMBAR)
+	_lbl_casa_terreno.position = Vector2(CASA_MARGEM, 40.0)
+	_lbl_casa_terreno.size = Vector2(CASA_INTERNA, 22.0)
+	_painel_casa.add_child(_lbl_casa_terreno)
+
+	_painel_casa.add_child(_painel(BORDA, CASA_MARGEM, 68.0, CASA_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+
+	var rotulo_renda := _rotulo("RENDIMENTO DA CASA", 11, FRACO)
+	rotulo_renda.position = Vector2(CASA_MARGEM, 78.0)
+	_painel_casa.add_child(rotulo_renda)
+
+	# Cinco linhas fixas, na mesma ordem de TERRITORIO.CHAVES: a casa mostra zero onde
+	# não rende em vez de esconder a linha e deixar o jogador adivinhando o que falta.
+	var nomes := ["Comida", "Produção", "Ouro", "Ciência", "Cultura"]
+	var cores := [VERDE, AMBAR, AMBAR, Color(0.55, 0.78, 0.95), Color(0.80, 0.60, 0.90)]
+	for i in range(5):
+		var nome := _rotulo(nomes[i], 14, cores[i])
+		nome.position = Vector2(CASA_MARGEM, 98.0 + CASA_LINHA * float(i))
+		nome.size = Vector2(CASA_INTERNA - 60.0, 20.0)
+		_painel_casa.add_child(nome)
+		var valor := _rotulo("+0", 14, TEXTO)
+		valor.position = Vector2(CASA_MARGEM + CASA_INTERNA - 60.0, 98.0 + CASA_LINHA * float(i))
+		valor.size = Vector2(60.0, 20.0)
+		valor.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_painel_casa.add_child(valor)
+		_lbl_casa_renda.append(valor)
+
+	_painel_casa.add_child(_painel(BORDA, CASA_MARGEM, 224.0, CASA_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+
+	var rotulo_dono := _rotulo("DONO", 11, FRACO)
+	rotulo_dono.position = Vector2(CASA_MARGEM, 234.0)
+	_painel_casa.add_child(rotulo_dono)
+
+	_lbl_casa_dono = _rotulo("Sem dono", 14, SECUNDARIO)
+	_lbl_casa_dono.position = Vector2(CASA_MARGEM, 252.0)
+	_lbl_casa_dono.size = Vector2(CASA_INTERNA, 40.0)
+	_lbl_casa_dono.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_painel_casa.add_child(_lbl_casa_dono)
+
+	_painel_casa.add_child(_painel(BORDA, CASA_MARGEM, 300.0, CASA_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+
+	_btn_comprar_casa = _botao("Comprar casa", true)
+	_btn_comprar_casa.position = Vector2(CASA_MARGEM, 312.0)
+	_btn_comprar_casa.size = Vector2(CASA_INTERNA, 38.0)
+	_btn_comprar_casa.pressed.connect(_pedir_compra_da_casa)
+	_painel_casa.add_child(_btn_comprar_casa)
+
+	# O motivo fica no lugar do preço quando a compra não passa: esconder o botão faria
+	# o jogador achar que a casa não é comprável nunca.
+	_lbl_casa_motivo = _rotulo("", 12, FRACO)
+	_lbl_casa_motivo.position = Vector2(CASA_MARGEM, 354.0)
+	_lbl_casa_motivo.size = Vector2(CASA_INTERNA, 22.0)
+	_lbl_casa_motivo.clip_text = true
+	_painel_casa.add_child(_lbl_casa_motivo)
+
+
+# ------------------------------------------------------------------ casa selecionada
+
+func mostrar_casa(dados: Dictionary) -> void:
+	if _painel_casa == null:
+		return
+	# Uma sobreposição por vez: abrir a casa fecha o painel da cidade e a tecnologia.
+	esconder_cidade()
+	esconder_tecnologia()
+	var alvo := Vector2i(-1, -1)
+	var bruto: Variant = dados.get("alvo", null)
+	if bruto is Vector2i:
+		alvo = bruto
+	if not bool(dados.get("existe", false)) or alvo.x < 0:
+		esconder_casa()
+		return
+	_casa_em_exibicao = alvo
+	_painel_casa.visible = true
+
+	_lbl_casa_titulo.text = "Casa %d, %d" % [alvo.x, alvo.y]
+	_lbl_casa_terreno.text = _nome_do_terreno(String(dados.get("terreno", "")))
+	var renda: Dictionary = dados.get("rendimento", {})
+	var chaves := ["comida", "producao", "ouro", "ciencia", "cultura"]
+	for i in range(_lbl_casa_renda.size()):
+		var valor := 0
+		if i < chaves.size():
+			valor = int(renda.get(chaves[i], 0))
+		_lbl_casa_renda[i].text = "+%d" % valor
+		_lbl_casa_renda[i].add_theme_color_override("font_color", TEXTO if valor > 0 else FRACO)
+
+	var cidade := String(dados.get("cidade_nome", ""))
+	_casa_cidade = int(dados.get("cidade", -1))
+	if int(dados.get("dono", -1)) >= 0:
+		var dono := String(dados.get("dono_nome", ""))
+		if dono == "":
+			_lbl_casa_dono.text = cidade
+		else:
+			_lbl_casa_dono.text = "%s, de %s" % [cidade, dono]
+	else:
+		_lbl_casa_dono.text = "Sem dono"
+
+	var preco := int(dados.get("preco", 0))
+	var pode := bool(dados.get("pode_comprar", false))
+	_btn_comprar_casa.visible = int(dados.get("dono", -1)) < 0
+	_btn_comprar_casa.disabled = not pode
+	if preco > 0:
+		_btn_comprar_casa.text = "Comprar por %d de ouro" % preco
+	else:
+		_btn_comprar_casa.text = "Comprar casa"
+	var motivo := String(dados.get("motivo", "")).strip_edges()
+	if _btn_comprar_casa.visible and pode and cidade != "":
+		_lbl_casa_motivo.text = "Entra no território de %s." % cidade
+	else:
+		_lbl_casa_motivo.text = motivo
+
+
+func esconder_casa() -> void:
+	_casa_em_exibicao = Vector2i(-1, -1)
+	_casa_cidade = -1
+	if _painel_casa != null:
+		_painel_casa.visible = false
+
+
+func casa_em_exibicao() -> Vector2i:
+	return _casa_em_exibicao
+
+
+func _pedir_compra_da_casa() -> void:
+	# O botão não decide nada: quem cobra e anexa é jogo.comprar_tile, pela simulação.
+	var cidade := -1
+	if _painel_casa != null:
+		cidade = _casa_cidade
+	if cidade < 0:
+		return
+	pedido_comprar_tile.emit(cidade, _casa_em_exibicao)
+
+
+func _nome_do_terreno(tipo: String) -> String:
+	match tipo:
+		"agua":
+			return "Água"
+		"planicie":
+			return "Planície"
+		"campo":
+			return "Campo"
+		"floresta":
+			return "Floresta"
+		"colina":
+			return "Colina"
+		"montanha":
+			return "Montanha"
+	return tipo.capitalize() if tipo != "" else "Terreno"
 
 
 # ------------------------------------------------------------------ tela de tecnologia
@@ -803,8 +994,10 @@ func mostrar_tecnologia(dados: Dictionary) -> void:
 	# A cena entrega eras e nós prontos; esta tela só escolhe cor, texto e posição.
 	if _painel_tec == null:
 		return
-	# Duas sobreposições nunca ficam abertas juntas: abrir tecnologia fecha a cidade.
+	# Duas sobreposições nunca ficam abertas juntas: abrir tecnologia fecha a cidade
+	# e o painel da casa.
 	esconder_cidade()
+	esconder_casa()
 	_tec_aberto = true
 	_painel_tec.visible = true
 	_desenhar_tecnologia(dados)

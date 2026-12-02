@@ -140,3 +140,41 @@ tem linha própria em `05-backlog.md`.
    fase não entra.
 4. **HUD com quatro painéis concorrentes.** A regra continua a mesma: cada tecla abre e fecha o seu,
    Esc fecha o de cima, e nenhum deles engole clique do mapa.
+
+## 10. Registro de fechamento
+
+A fase fechou com 1204 provas verdes: 1092 de script e 112 de cena. O que saiu diferente do combinado
+acima está aqui, com o motivo, para o próximo contrato não herdar a diferença sem saber.
+
+**Rendimento com piso por cidade (muda a seção 3).** `jogo.gd` soma o rendimento das casas trabalhadas e
+depois garante piso 1 em cada moeda, mais piso 1 de comida. A tabela pura de terreno não dá ciência em
+lugar nenhum e só dá ouro em água, então sem piso uma cidade cercada de terra congelaria pesquisa,
+crescimento e cultura, e o jogo travaria no turno 20 em vez de ficar mais lento. O piso é da cidade, não
+da casa: casa continua rendendo o que a tabela diz, e é isso que `tools/teste_cidade.gd` prova nos dois
+sentidos, com e sem piso.
+
+**Assinatura da fronteira 3D (muda a seção 6).** `scripts/fronteira3d.gd` é `RefCounted`, não nó: quem
+guarda é `main.gd`, num `var fronteira`, e o nó que desenha é criado por `construir(pai, grade)`. A forma
+do contrato, `construir(pai, jogo, grade)`, também é aceita, e `atualizar(jogo, grade := null)` funciona
+com um ou dois argumentos. A malha usa faixa de `0.07 * R` de largura, deslocada `0.02` acima do topo do
+hexágono, uma aresta por par de casas vizinhas de donos diferentes, incluindo a borda externa do
+território, que é o que dá a sensação de fronteira desenhada no mapa e não de contorno solto.
+
+**Reconstrução por digital, não por quadro (cumpre a regra de quadro).** A malha só é refeita quando a
+posse muda. `main.gd` guarda `_fronteira_digital`, uma string com id, dono, número de casas e soma das
+coordenadas de cada cidade; carregar partida que troca as casas mantendo a contagem também muda a digital,
+então a malha não fica velha. `--bench` com a fronteira ligada deu 60 fps estáveis depois do primeiro
+segundo (o primeiro mede 50 por causa do aquecimento de shader).
+
+**Recorte das casas visíveis.** Com uma cidade, a malha tem só as 7 casas do raio 1 e a borda delas com o
+resto do mapa: 15 arestas, 90 vértices. Cresce linear com o número de arestas, não com o mapa, então o
+custo de mapa cheio é da ordem de milhares de vértices, não de milhões.
+
+**Painel da casa ocupa o canto da pesquisa (muda a seção 6).** A tela tem 1600 de largura e o cartão de
+pesquisa mora em `16, 72` com 360 de largura. O painel da casa usa o mesmo canto e a mesma largura, senão
+o cartão de pesquisa apareceria cortado na borda do painel. Ele fecha cidade e tecnologia ao abrir, e Esc
+fecha na ordem tecnologia, cidade, casa.
+
+**Provas da fase.** `tools/teste_territorio.gd` 76, `tools/teste_fronteira.gd` 58, `tools/teste_salvar.gd`
+183, `tools/teste_sim.gd` 220, `tools/teste_cidade.gd` 178, `--autotest` 112 (16 do painel da casa, 8 da
+fronteira 3D, o resto das fases anteriores). Nenhuma suíte perdeu prova.

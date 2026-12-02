@@ -1,6 +1,6 @@
 # Fases restantes e estimativa do projeto inteiro
 
-Escrito em 01/12/2026, depois da fase 2 fechada (painel da cidade com clique, F5 e F9, 548 provas headless e 40 provas de cena no executável exportado).
+Escrito em 01/12/2026, depois da fase 2 fechada (painel da cidade com clique, F5 e F9, 548 provas headless e 40 provas de cena no executável exportado), e atualizado em 02/12/2026, depois das fases 3, 4, 5 e da integração de conteúdo da 6: 1067 provas headless, 112 de cena.
 
 Este documento responde duas perguntas: o que falta, em que ordem, e quanto custa em dias de trabalho de agente. A unidade de medida é **dia de agente**, definida abaixo com o que já foi medido, não com palpite.
 
@@ -14,8 +14,10 @@ Um dia de agente é uma sessão em que a equipe entrega uma faixa completa, com 
 | 30/11/2026 | fila de produção na simulação e painel T04 na tecla `C` | provas de cena e headless |
 | 01/12/2026 manhã | combate puro, IA do rival, prévia de dano, painel de fim | `teste_combate.gd`, `teste_ia.gd`, `teste_partida.gd` |
 | 01/12/2026 tarde | painel da cidade por clique, cancelar, salvar e carregar | `teste_cidade.gd`, `teste_salvar.gd`, 40 provas de cena |
+| 02/12/2026 madrugada | entrada e texto, tela de tecnologia, conteúdo da v1 | `teste_conteudo.gd`, `validar_proposta.gd`, provas de cena |
+| 02/12/2026 | território, compra de casa, fronteira 3D, painel da casa, save v2 | `teste_territorio.gd`, `teste_fronteira.gd`, 240 provas headless novas |
 
-Uma rodada dessas levou de 2 a 4 horas de trabalho paralelo e entregou de 60 a 200 provas. **Então 1 dia de agente equivale a uma dessas rodadas**, e não a oito horas de pessoa.
+Uma rodada dessas levou de 2 a 4 horas de trabalho paralelo e entregou de 60 a 250 provas. **Então 1 dia de agente equivale a uma dessas rodadas**, e não a oito horas de pessoa.
 
 O que a estimativa **não** consegue prometer: se o jogo fica divertido, se o balanceamento fecha e se a arte combina. Prova cobre ligação e regra, não prazer.
 
@@ -28,11 +30,16 @@ Já está no repositório, com prova:
 - 30 tecnologias com pré-requisito e custo por era, pesquisa automática.
 - Cidade com crescimento por comida, rendimento de ouro, ciência, cultura e produção, fila com um item por vez e cancelamento por clique.
 - Combate com dano, retaliação, dano de cidade e prévia, rival que joga 60 turnos sozinho, vitória e derrota por eliminação e por limite de turnos.
-- Salvar e carregar com versão de formato, F5 e F9.
-- HUD com barra de recursos, cartão de pesquisa, avisos, cartão de unidade e painel da cidade.
-- 548 provas headless em seis suítes, 40 provas de cena, executável Windows portátil.
+- Salvar e carregar com versão de formato, F5 e F9, hoje na versão 2 com migração da versão 1.
+- Território por cidade: casas por raio, compra de casa com ouro, expansão por cultura, rendimento somado
+  das casas trabalhadas e fronteira 3D desenhada entre donos diferentes.
+- HUD com barra de recursos, cartão de pesquisa, avisos, cartão de unidade, painel da cidade, tela de
+  tecnologia e painel da casa.
+- 1067 provas headless em dez suítes, 112 provas de cena, executável Windows portátil.
 
-Não está no projeto: 12 dos 24 edifícios, 12 das 20 unidades, as 6 maravilhas, os 12 recursos, as 8 cidades-estado, os 8 líderes, promoções, eras com doutrina, manutenção de ouro, bárbaros, seleção múltipla, embarque, trabalho de tile, fronteira desenhada, névoa de guerra, tela de tecnologia, diplomacia, condições de vitória por ciência e cultura, pontuação de Legado, menu de partida e tutorial.
+Não está no projeto: as 6 maravilhas, os 12 recursos, as 8 cidades-estado, os 8 líderes, promoções, eras
+com doutrina, manutenção de ouro, bárbaros, seleção múltipla, embarque, névoa de guerra, diplomacia,
+condições de vitória por ciência e cultura, pontuação de Legado, menu de partida e tutorial.
 
 ## 3. As fases que faltam
 
@@ -46,6 +53,8 @@ Prova: uma prova de cena por item, no mesmo molde das 40 atuais.
 
 Esforço: **2 dias de agente**. Risco: baixo, é tudo caminho de entrada já mapeado.
 
+Estado: **fechada em 01/12/2026**, com prova de cena para cada item em `--autotest`.
+
 ### F4. Tela de escolha de tecnologia e leitura do fim de partida
 
 Escopo: painel de tecnologia com as 30 tecnologias, pré-requisito, custo, o que cada uma destrava, escolha por clique e o modo automático como opção; o painel de fim passa a listar o que aconteceu na partida e a oferecer "nova partida" por botão, não só por R.
@@ -55,6 +64,8 @@ A simulação já aceita `{"tipo": "pesquisar"}` (`scripts/sim/jogo.gd:317-335` 
 Prova: prova headless da troca de pesquisa com acumulado perdido, e prova de cena do clique que escolhe tecnologia e do botão de nova partida.
 
 Esforço: **3 dias de agente**. Risco: médio, a árvore de 30 nós precisa de layout legível em 1600 por 900 sem zoom.
+
+Estado: **fechada em 01/12/2026**, contrato em `15-painel-tecnologia.md`.
 
 ### F5. Trabalho de tile, território e fronteira
 
@@ -66,6 +77,10 @@ Prova: prova headless de rendimento por tile e de compra de tile, prova de contr
 
 Esforço: **6 dias de agente**. Risco: alto, é a fase com mais retrabalho possível e a única que exige desenho novo de geometria.
 
+Estado: **fechada em 02/12/2026**, contrato e registro de desvios em `18-contrato-fase-5.md`. Saiu com
+piso de 1 por moeda na cidade, que o escopo não previa, e com a fronteira desenhada como faixa unshaded
+em vez de linha.
+
 ### F6. Conteúdo e progressão da versão 1
 
 Escopo: 24 edifícios, 20 unidades, 6 maravilhas, 12 recursos, promoções (2 por classe), manutenção de ouro por unidade e por edifício, eras com duas doutrinas por era, bárbaros por acampamento, seleção múltipla com ordem em grupo e embarque.
@@ -75,6 +90,10 @@ Parte disso é tabela de conteúdo delegável ao motor gratuito, parte é regra 
 Prova: prova headless por regra nova (manutenção, promoção, doutrina, bárbaro, ordem em grupo), mais 20 partidas automáticas para balanceamento com planilha de turno de vitória e gargalo por era.
 
 Esforço: **8 dias de agente**. Risco: médio para a regra, alto para o balanceamento.
+
+Estado: parcial. Os 24 edifícios e as 20 unidades já estão em uso desde 02/12/2026, detalhe em
+`16-conteudo-integrado.md`; faltam maravilhas, recursos, promoções, manutenção, doutrina, bárbaros,
+seleção múltipla e embarque.
 
 ### F7. Diplomacia e agendas
 
