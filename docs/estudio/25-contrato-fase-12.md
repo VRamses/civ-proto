@@ -209,18 +209,18 @@ dezembro de 2026:
 
 | Medida | Valor |
 |---|---|
-| Pixels da faixa que mudam de cor acima de 0,008 | 62,6% |
+| Pixels da faixa que mudam de cor acima de 0,008 | 62,7% |
 | Diferença média de cor | 0,0173 |
-| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 1,37 vezes |
-| Bench com vsync desligado | 465 quadros por segundo sem textura e 469 com textura |
+| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 1,41 vezes |
+| Bench com vsync desligado | 461 quadros por segundo sem textura e 473 com textura |
 
-O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 465 para
-469 quadros por segundo fica dentro do ruído da medida, então a textura não custa nada que se possa
+O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 461 para
+473 quadros por segundo fica dentro do ruído da medida, então a textura não custa nada que se possa
 medir nem entrega ganho de velocidade. Os três números de quadro subiram de 55,9%, 0,0140 e 2,00
-vezes para 62,6%, 0,0173 e 1,37 vezes porque esta captura tem 56,6% de terra em vez dos 24% da
+vezes para 62,7%, 0,0173 e 1,41 vezes porque esta captura tem 56,6% de terra em vez dos 24% da
 revisão anterior: mais casa de terra na faixa, e cada degrau de relevo põe parede escura na conta da
 variação fina, então o terreno chapado sobe junto e a razão entre os dois cai. O bench caiu de 480 e
-481 para 465 e 469 pelo mesmo motivo, mais triângulo de terra desenhado. A captura de referência é
+481 para 461 e 473 pelo mesmo motivo, mais triângulo de terra desenhado. A captura de referência é
 `capturas/textura.png`, e o par antes e depois sai de `--shot=capturas/textura.png` com
 `--shot=build/textura_sem.png --sem-textura`.
 
@@ -388,3 +388,62 @@ quadro do relevo é `capturas/relevo.png`.
   ficou para o item seguinte.
 - A água não tem faixa de raso, então a costa é uma linha reta onde o prisma de terra termina.
 - O painel da casa mostra tipo e dono, não o nível.
+
+## 9. Segunda passada de arte, revisão de 2 de dezembro de 2026
+
+Uma leitura de olhos novos das duas capturas, feita por um agente que não participou da construção,
+apontou cinco problemas. Três eram defeito de código contra o que o próprio documento prometia e
+entraram nesta passada; dois ficaram registrados como pendência.
+
+### 9.1 O miolo do tampo estava abaixo do anel
+
+O comentário do código dizia que o miolo sobe `BISEL_ALTURA` e que o anel da borda fica no nível da
+casa. A conta fazia o contrário: o anel ia para `h + 0,10` e o miolo para `h + peak + 0,02`, então em
+planície, campo e floresta, que têm `peak` zero, o centro ficava 0,08 **abaixo** da borda e cada casa
+de terra virava prato com lábio levantado: o olho via um hexágono menor dentro do hexágono maior, com
+a grade aparecendo duas vezes. A correção é uma linha, `y_centro = h + peak + bisel + 0,02`. A água não
+muda, porque nela o bisel é zero e o tampo continua um plano. A contagem de triângulos não muda (30 por
+casa de terra, 40 no teto, 6 na água), então as provas de malha continuam valendo.
+
+### 9.2 O pico da montanha engolia o degrau
+
+Com `peak` de 0,85 a 1,55 por cima do nível 3, que vale 1,35, a serra chegava a 2,90 de altura, o dobro
+do degrau de 0,45, e a silhueta deixava de dizer qual casa é nível 3 e qual é nível 4: o ganho da
+altura por hex sumia justamente no bioma mais alto. O pico passou a 0,60 mais até 0,45 de ruído, então
+o topo de uma montanha fica entre 2,05 e 2,50 e a casa de nível 4, que chega a 1,90, continua se
+distinguindo. Uma primeira tentativa com 0,40 mais 0,30 deixou o maciço com cara de laje quebrada, e
+foi descartada na captura.
+
+### 9.3 Todo ápice no centro geométrico
+
+Vinte casas de serra com o ápice no meio da casa leem como fileira de tendas alinhadas na rede do
+mapa. O ápice agora sai do centro até 0,24 em X e Z, tirado do mesmo ruído de detalhe que já dava o
+pico, o que quebra o alinhamento sem precisar de arte nova.
+
+### 9.4 O que foi medido depois da passada
+
+| Medida | Valor |
+|---|---|
+| Suítes headless | 16 suítes, 2391 provas, nenhuma falha |
+| Validador da proposta de conteúdo | ok, 0 aviso |
+| `--autotest` | 208 provas de cena, nenhuma falha |
+| Pixels da faixa que mudam de cor acima de 0,008 | 62,7% |
+| Diferença média de cor | 0,0173 |
+| Variação fina com textura, contra o terreno chapado | 1,41 vezes |
+| Bench com vsync desligado | 461 quadros por segundo sem textura e 473 com textura |
+
+A captura de referência do relevo é `capturas/relevo.png`, e a do enquadramento de abertura continua
+`capturas/textura.png`. As duas foram refeitas depois da passada, e o número de variação fina subiu de
+1,37 para 1,41 porque o miolo levantado dá uma face inclinada a mais por casa para o ruído pintar.
+
+### 9.5 O que a crítica apontou e ficou de fora
+
+- A unidade é cápsula com material próprio, sem rampa compartilhada, sem contorno e sem rim light. O
+  guerreiro verde sobre floresta verde se perde no fundo. Isso mexe em `_criar_unidade_view` e nas
+  provas de unidade, então é item próprio.
+- O `render_mode` do shader de terreno carrega `specular_disabled`, o que mata na origem a exceção que
+  `02-arte.md` prevê para a água (brilho, duas cores, costa clara). Tirar o `specular_disabled` muda o
+  brilho de toda a terra também, então entra junto com a faixa de raso.
+- `CORES["colina"]` está em 0,60 / 0,54 / 0,40 no código, e a bíblia de arte fixa 0,44 / 0,40 / 0,28.
+  A escada de valor foi levantada de propósito para separar colina de floresta no quadro, e a bíblia
+  ficou com o valor de projeto. Corrigir um dos dois lados é decisão de arte, não de código.

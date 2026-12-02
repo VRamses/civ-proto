@@ -194,12 +194,22 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 	# UV2 não é coordenada de imagem aqui: x é a camada do bioma e y é o deslocamento do hexágono.
 	var uv := Vector2(camada_do_tipo(str(tile.type)), _variacao_do_hex(c))
 
-	# Pico no centro: montanha vira cone, colina vira domo suave.
+	# Pico no centro: montanha vira cone, colina vira domo suave. O pico da montanha é baixo de
+	# propósito: com 0,85 a 1,55 por cima do nível 3 a serra ficava com 2,9 de altura, o dobro do
+	# degrau, e a silhueta deixava de dizer qual casa é nível 3 e qual é nível 4. Agora a altura de
+	# uma montanha é quase toda o nível dela, e o miolo desconta as encostas.
+	var pico_montanha := 0.60 + absf(detail.get_noise_2d(c.x * 2.0, c.z * 2.0)) * 0.45
 	var peak := 0.0
 	if tile.type == "montanha":
-		peak = 0.85 + absf(detail.get_noise_2d(c.x * 2.0, c.z * 2.0)) * 0.7
+		peak = pico_montanha
 	elif tile.type == "colina":
 		peak = 0.14
+	# Ápice fora do centro: com o pico no meio geométrico, vinte casas de serra viram uma fileira de
+	# tendas alinhadas na rede. O deslocamento sai do mesmo ruído e não passa de 0,24.
+	var desvio := Vector3.ZERO
+	if tile.type == "montanha":
+		desvio = Vector3(detail.get_noise_2d(c.x * 3.7 + 11.0, c.z * 3.7) * 0.24, 0.0,
+			detail.get_noise_2d(c.x * 3.7, c.z * 3.7 + 23.0) * 0.24)
 
 	# Tampo com bisel: o miolo sobe BISEL_ALTURA e o anel da borda fica no nível da casa, então cada
 	# um dos seis lados do tampo ganha normal inclinada própria. Sem o bisel todo topo é horizontal,
@@ -207,8 +217,10 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 	# um plano de placas planas. A água fica sem bisel de propósito, para a superfície ser um plano.
 	var bisel := 0.0 if tile.water else BISEL_ALTURA
 	var raio_miolo := 1.0 if tile.water else BISEL_RAIO
+	# Miolo acima do anel, não abaixo: com y_centro = h + 0.02 e o anel em h + 0.10 a casa virava
+	# prato com borda levantada, e o olho via um hexágono dentro do outro em todo tampo de terra.
 	var y_anel := h + bisel
-	var y_centro := h + peak + (0.0 if tile.water else 0.02)
+	var y_centro := h + peak + bisel + (0.0 if tile.water else 0.02)
 	var cor_bisel: Color = top if tile.water else top.darkened(ESCURECE_BISEL)
 	if bisel > 0.0:
 		for i in range(6):
@@ -240,7 +252,7 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 		var b := _corner(c, i + 1, R * raio_miolo) + Vector3(0.0, y_anel, 0.0)
 		st.set_uv2(uv)
 		st.set_color(top)
-		st.add_vertex(Vector3(c.x, y_centro, c.z))
+		st.add_vertex(Vector3(c.x + desvio.x, y_centro, c.z + desvio.z))
 		st.set_uv2(uv)
 		st.set_color(top)
 		st.add_vertex(a)
