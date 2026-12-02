@@ -16,6 +16,20 @@ const CORTE_FLORESTA := 0.60
 const CORTE_COLINA := 0.72
 const CORTE_MONTANHA := 0.84
 const TIPOS := ["água", "planície", "campo", "floresta", "colina", "montanha"]
+# Relevo em degraus. O chão de terra mais baixo fica em ALTURA_DO_CHAO e cada nível sobe
+# PASSO_DE_NIVEL; o degrau é o que a câmera consegue enxergar como escarpa, e a diferença contínua
+# de antes (0,01 a 0,04 entre vizinhos, menos de um pixel e meio) não aparecia.
+const ESCALA_DA_FORMA := 1.15
+const ALTURA_DO_CHAO := 0.10
+const PASSO_DE_NIVEL := 0.45
+const NIVEL_MAX := 4
+const NIVEL_DO_TIPO := {
+	"planície": 0,
+	"campo": 1,
+	"floresta": 1,
+	"colina": 2,
+	"montanha": 3,
+}
 
 var largura := 34
 var altura := 24
@@ -24,6 +38,7 @@ var semente := 0
 var _formas := {}
 var _ruido := FastNoiseLite.new()
 var _detalhe := FastNoiseLite.new()
+var _relevo := FastNoiseLite.new()
 
 
 func gerar(semente_nova: int, largura_nova := 34, altura_nova := 24) -> void:
@@ -41,6 +56,13 @@ func gerar(semente_nova: int, largura_nova := 34, altura_nova := 24) -> void:
 	_detalhe.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_detalhe.frequency = 0.4
 
+	# Relevo lento de propósito: em 0,11 de frequência uma ondulação cobre dezenas de casas, então o
+	# degrau vira platô com escarpa em vez de confete de um hexágono.
+	_relevo.seed = semente + 137
+	_relevo.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_relevo.frequency = 0.11
+	_relevo.fractal_octaves = 2
+
 	_formas.clear()
 	for linha in range(altura):
 		for coluna in range(largura):
@@ -55,13 +77,18 @@ func centro(p: Vector2i) -> Vector2:
 func _calcular_forma(p: Vector2i) -> float:
 	var c := centro(p)
 	var n := _ruido.get_noise_2d(c.x, c.y)
-	var forma := (n + 1.0) * 0.5
+	# O ruído de forma tem desvio 0,24 e quase nunca passa de 0,70 em módulo, então (n mais 1)/2
+	# ficava entre 0,15 e 0,85 e não alcançava os cortes altos: montanha dava 0,0% do mapa em oito
+	# sementes e colina ficava abaixo de 2%. A escala estica a forma para preencher 0..1.
+	var forma := 0.5 + n * ESCALA_DA_FORMA
 
 	# Queda radial: a borda do mapa vira oceano e o continente fica no meio.
 	var nx := float(p.x) / float(maxi(largura - 1, 1)) * 2.0 - 1.0
 	var ny := float(p.y) / float(maxi(altura - 1, 1)) * 2.0 - 1.0
 	var dist := sqrt(nx * nx * 0.8 + ny * ny * 1.15)
-	forma -= pow(clampf(dist, 0.0, 1.4), 2.6) * 0.9
+	# A queda radial abre o oceano da borda sem comer o continente: com 2,6 e 0,90 a terra ficava em
+	# 24% do mapa, ilha pequena demais para duas civilizações. Com 4,4 e 0,24 fica entre 48% e 61%.
+	forma -= pow(clampf(dist, 0.0, 1.4), 4.4) * 0.24
 
 	var speck := _detalhe.get_noise_2d(c.x * 4.0, c.y * 4.0)
 	return clampf(forma + speck * 0.035, 0.0, 1.0)
@@ -92,20 +119,29 @@ func tipo(p: Vector2i) -> String:
 	return "montanha"
 
 
-# Altura relativa do topo do hexágono, a mesma que a view levanta em 3D.
+# Nível de relevo da casa, de 0 a NIVEL_MAX. O bioma dá o degrau de partida e um ruído lento levanta
+# ou afunda regiões inteiras, para o relevo virar platô e escarpa. Água é sempre nível 0.
+func nivel(p: Vector2i) -> int:
+	var t := tipo(p)
+	if t == "" or t == "água":
+		return 0
+	var base := int(NIVEL_DO_TIPO.get(t, 0))
+	var c := centro(p)
+	var r := _relevo.get_noise_2d(c.x, c.y)
+	var empurrao := 0
+	if r > 0.38:
+		empurrao = 1
+	elif r < -0.38:
+		empurrao = -1
+	return clampi(base + empurrao, 0, NIVEL_MAX)
+
+
+# Altura do topo do hexágono, a mesma que a view levanta em 3D. É degrau inteiro: vizinhos que estão
+# no mesmo nível têm exatamente a mesma altura, e a casa que sobe um nível sobe PASSO_DE_NIVEL.
 func altura_relativa(p: Vector2i) -> float:
-	var f := forma(p)
-	if f < CORTE_AGUA:
+	if tipo(p) == "" or tipo(p) == "água":
 		return 0.0
-	if f < CORTE_CAMPO:
-		return 0.10 + (f - CORTE_AGUA) * 0.9
-	if f < CORTE_FLORESTA:
-		return 0.16 + (f - CORTE_CAMPO) * 1.1
-	if f < CORTE_COLINA:
-		return 0.28 + (f - CORTE_FLORESTA) * 1.3
-	if f < CORTE_MONTANHA:
-		return 0.55 + (f - CORTE_COLINA) * 2.6
-	return 1.35 + (f - CORTE_MONTANHA) * 6.5
+	return ALTURA_DO_CHAO + float(nivel(p)) * PASSO_DE_NIVEL
 
 
 func passavel(p: Vector2i) -> bool:
@@ -147,6 +183,6 @@ func assinatura() -> String:
 	for linha in range(altura):
 		var linha_txt := ""
 		for coluna in range(largura):
-			linha_txt += tipo(Vector2i(coluna, linha)) + "|"
+			linha_txt += tipo(Vector2i(coluna, linha)) + str(nivel(Vector2i(coluna, linha))) + "|"
 		partes.append(linha_txt)
 	return "\n".join(partes)

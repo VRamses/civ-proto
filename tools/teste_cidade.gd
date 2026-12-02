@@ -519,15 +519,45 @@ func _conferir_rendimento_por_populacao() -> void:
 	_ok(trabalhadas_cinco.size() == 6, "populacao 5 trabalha 6 casas, veio %d" % trabalhadas_cinco.size())
 
 
+# Acha uma partida em que a cidade do dono tenha uma casa fraca trabalhada no raio 1 e uma casa
+# melhor livre no raio 2. Sem isso a prova de compra não tem o que medir.
+func _vila_de_casa_fraca(dono: int) -> Dictionary:
+	for semente: int in [SEMENTE, 1, 7, 12345, 20261129, 20261202, 99999, 424242, 555]:
+		var j = JOGO.new()
+		if not bool(j.iniciar(semente, 34, 24)):
+			continue
+		var cid := _fundar(j, dono)
+		if cid <= 0:
+			continue
+		var cidade: Dictionary = j.cidade_por_id(cid)
+		var centro: Vector2i = cidade.tile
+		var raio := int(cidade.get("raio", TERRITORIO.RAIO_INICIAL))
+		cidade.populacao = 5
+		var trabalhadas: Array = TERRITORIO.melhor_conjunto(j.mapa, centro, raio, 6)
+		if trabalhadas.size() != 6:
+			continue
+		var pior: Vector2i = trabalhadas[trabalhadas.size() - 1]
+		var soma_pior := _soma(_renda_do_tile(j.mapa, pior))
+		var soma_centro := _soma(_renda_do_tile(j.mapa, centro))
+		var melhor_livre := -1
+		for casa_bruta in _casas_livres_do_raio(j, cid, raio + 1):
+			var casa: Vector2i = casa_bruta
+			melhor_livre = maxi(melhor_livre, int(_soma(_renda_do_tile(j.mapa, casa))))
+		if soma_pior < soma_centro and melhor_livre > soma_pior:
+			return {"jogo": j, "cidade": cid, "semente": semente}
+	return {}
 # ------------------------------------------------------------------ 11: crescer o territorio
 
 func _conferir_territorio_por_compra() -> void:
-	# A cidade do jogador nesta semente é toda de terra, onde toda casa vale o mesmo. O caso
-	# com água, que rende menos, é a vila costeira do rival: é nela que comprar uma casa
-	# melhor que a pior trabalhada mostra o rendimento total subir.
-	var j = _novo()
-	var cid := _fundar(j, 1)
-	_ok(cid > 0, "existe a vila do rival para o teste de compra, veio %d" % cid)
+	# Comprar uma casa melhor que a pior trabalhada só mostra o rendimento subir quando a pior
+	# trabalhada é fraca (água ou montanha rendem menos que terra). Com o continente maior isso
+	# deixou de ser verdade em toda semente, então a vila é procurada na lista de sementes.
+	var escolha := _vila_de_casa_fraca(1)
+	_ok(not escolha.is_empty(), "existe vila com casa fraca no raio 1 para a prova de compra")
+	if escolha.is_empty():
+		return
+	var j = escolha["jogo"]
+	var cid: int = int(escolha["cidade"])
 	if cid <= 0:
 		return
 	var cidade: Dictionary = j.cidade_por_id(cid)
@@ -577,7 +607,7 @@ func _conferir_territorio_por_compra() -> void:
 	var rival: Dictionary = j.jogador(1)
 	rival.ouro = 100
 	var ouro_antes := int(rival.get("ouro", 0))
-	var preco := j.preco_do_tile(cid)
+	var preco: int = int(j.preco_do_tile(cid))
 	_ok(preco == TERRITORIO.custo_de_compra_de_tile(7),
 		"o preco da proxima casa e o da tabela para 7 casas, veio %d" % preco)
 	var r: Dictionary = j.executar({"tipo": "comprar_tile", "cidade": cid, "alvo": comprada, "jogador": 1})

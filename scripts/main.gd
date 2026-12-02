@@ -1369,12 +1369,9 @@ func _update_hover() -> void:
 		return
 	var mouse := get_viewport().get_mouse_position()
 	var ray: Array = rig.ray_from_screen(mouse)
-	var hit = Plane(Vector3.UP, 0.0).intersects_ray(ray[0], ray[1])
-	if hit == null:
-		hovered = Vector2i(-999, -999)
-		hover_marker.visible = false
-		return
-	var tile: Vector2i = grid.world_to_tile(hit)
+	# A casa vem do próprio relevo, e não do plano do chão: com degraus de até 1,90 a mira no chão
+	# acertava a casa de trás.
+	var tile: Vector2i = grid.tile_at_ray(ray[0], ray[1])
 	if not grid.has_tile(tile):
 		hovered = Vector2i(-999, -999)
 		hover_marker.visible = false
@@ -3156,6 +3153,7 @@ func _autotest_ponteiro() -> void:
 	var visiveis := 0
 	var erros_centro := 0
 	var erros_topo := 0
+	var ocultas := 0
 	var desvio_max := 0.0
 	var area: Vector2 = get_viewport().get_visible_rect().size
 	for col in range(grid.width):
@@ -3173,23 +3171,38 @@ func _autotest_ponteiro() -> void:
 			if acerto == null or grid.world_to_tile(acerto) != casa:
 				erros_centro += 1
 				continue
-			# O olho mira o alto do hexágono, não o chão: o desvio que isso causa
-			# não pode jogar o clique para a casa vizinha.
+			# O olho mira o alto do hexágono, não o chão: o relevo desloca o tampo até 1,5 casa na
+			# tela, então a casa tem de ser lida pelo raio que atravessa o tampo, não pelo plano do
+			# chão. O desvio que o relevo causa fica medido para o número não sair do lugar em
+			# silêncio.
 			var topo: Vector3 = base + Vector3(0.0, grid.tile_top(casa), 0.0)
 			var raio_topo: Array = rig.ray_from_screen(rig.cam.unproject_position(topo))
+			# Duas respostas certas: a própria casa, ou a casa da frente que tapa esse pixel porque é
+			# mais alta e está mais perto da câmera. O resto é erro de mira.
+			var volta: Vector2i = grid.tile_at_ray(raio_topo[0], raio_topo[1])
+			if volta != casa:
+				var tapada := false
+				if grid.has_tile(volta) and grid.tile_top(volta) > grid.tile_top(casa):
+					var topo_volta: Vector3 = grid.tile_to_world(volta.x, volta.y) + Vector3(0.0, grid.tile_top(volta), 0.0)
+					if (rig.cam.global_position - topo_volta).length() < (rig.cam.global_position - topo).length():
+						tapada = true
+				if tapada:
+					ocultas += 1
+				else:
+					erros_topo += 1
 			var acerto_topo = Plane(Vector3.UP, 0.0).intersects_ray(raio_topo[0], raio_topo[1])
-			if acerto_topo == null or grid.world_to_tile(acerto_topo) != casa:
-				erros_topo += 1
-			else:
+			if acerto_topo != null:
 				desvio_max = maxf(desvio_max,
 					Vector2(acerto_topo.x - acerto.x, acerto_topo.z - acerto.z).length())
-	print("ponteiro: %d casas no mapa, %d dentro da tela, desvio do topo %.2f" %
-		[total, visiveis, desvio_max])
+	print("ponteiro: %d casas no mapa, %d dentro da tela, desvio do topo %.2f, tapadas pelo relevo %d" %
+		[total, visiveis, desvio_max, ocultas])
 	_ok_print(visiveis > 100, "há casas na tela para conferir o ponteiro")
 	_ok_print(erros_centro == 0,
 		"clique no centro acerta a própria casa em %d casas" % visiveis)
 	_ok_print(erros_topo == 0,
 		"clique no alto aparente ainda cai na mesma casa em %d casas" % visiveis)
+	_ok_print(ocultas * 20 <= visiveis,
+		"o relevo tapa menos de cinco por cento das casas na tela, veio %d de %d" % [ocultas, visiveis])
 
 	# Clique direito pela função que o mouse chama, não pela conveniência do teste.
 	var u: Dictionary = jogo.unidade_por_id(selecionada)

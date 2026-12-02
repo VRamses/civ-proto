@@ -132,9 +132,11 @@ float padrao_do_bioma(vec2 p, float camada) {
 	// Montanha: crista de rocha com direção marcada e falha escura cortando. A direção é o que faz o
 	// relevo ser lido como rocha em vez de nuvem.
 	float m = fbm2(p * 0.90);
-	float crista = 1.0 - abs(sin((p.x + p.y) * 3.4 + m * 2.0));
-	float falha = smoothstep(0.60, 0.67, fbm2(p * 1.3 + vec2(4.0, 17.0)));
-	return 0.5 + (crista - 0.36) * 0.34 - falha * 0.22;
+	// Face de rocha: pouca crista e grande, uma falha só, fundo neutro. Com 3,4 de frequência a
+	// crista dava duas ondas por casa e virava papel amassado.
+	float crista = 1.0 - abs(sin((p.x + p.y) * 1.6 + m * 3.0));
+	float falha = smoothstep(0.62, 0.70, fbm2(p * 1.1 + vec2(4.0, 17.0)));
+	return 0.5 + (crista - 0.36) * 0.34 - falha * 0.10;
 }
 // Quanto o falso relevo pesa em cada bioma: água é quase lisa, lavoura e rocha têm relevo forte.
 float peso_do_relevo(float camada) {

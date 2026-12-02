@@ -6,6 +6,19 @@ extends Node3D
 const R := 1.0                      # raio do hexágono (centro até vértice)
 const SQRT3 := 1.7320508075688772
 
+# A fórmula do terreno mora no modelo (sim/mapa.gd). A view só levanta o que ele calcula, em vez de
+# manter uma segunda cópia dos cortes e das alturas que podia divergir em silêncio.
+const MapaScript := preload("res://scripts/sim/mapa.gd")
+
+# Cor de cada bioma. Só a view conhece cor: o modelo não sabe que existe tela.
+const CORES := {
+	"planície": Color(0.36, 0.44, 0.20),
+	"campo": Color(0.54, 0.50, 0.28),
+	"floresta": Color(0.22, 0.36, 0.17),
+	"colina": Color(0.60, 0.54, 0.40),
+	"montanha": Color(0.52, 0.50, 0.46),
+}
+
 # Direções dos seis vizinhos em coordenada axial.
 const DIRS := [
 	Vector2i(1, 0), Vector2i(1, -1), Vector2i(0, -1),
@@ -15,8 +28,8 @@ const DIRS := [
 var width := 32
 var height := 22
 var tiles := {}
-var noise := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
+var modelo                            # sim/mapa.gd: a única fonte de tipo, nível e altura
 
 var land_mesh: MeshInstance3D
 var line_mesh: MeshInstance3D
@@ -25,11 +38,9 @@ var line_mesh: MeshInstance3D
 func generate(seed_value: int, w: int, h: int) -> void:
 	width = w
 	height = h
-	noise.seed = seed_value
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.045
-	noise.fractal_octaves = 5
-	noise.fractal_gain = 0.5
+	if modelo == null:
+		modelo = MapaScript.new()
+	modelo.gerar(seed_value, w, h)
 	detail.seed = seed_value + 71
 	detail.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	detail.frequency = 0.4
@@ -42,46 +53,23 @@ func generate(seed_value: int, w: int, h: int) -> void:
 
 
 func _make_tile(col: int, row: int) -> Dictionary:
+	var p := Vector2i(col, row)
 	var center := tile_to_world(col, row)
-	var n := noise.get_noise_2d(center.x, center.z)
-	var shape := (n + 1.0) * 0.5
-
-	# Faloff radial: as bordas do mapa viram oceano.
-	var nx := float(col) / float(maxi(width - 1, 1)) * 2.0 - 1.0
-	var ny := float(row) / float(maxi(height - 1, 1)) * 2.0 - 1.0
-	var dist := sqrt(nx * nx * 0.8 + ny * ny * 1.15)
-	shape -= pow(clampf(dist, 0.0, 1.4), 2.6) * 0.9
-
-	# Ruído fino só para quebrar a monotonia da cor.
+	# Ruído fino só para quebrar a monotonia da cor: não mexe em tipo, nível nem altura.
 	var speck := detail.get_noise_2d(center.x * 4.0, center.z * 4.0)
-	shape = clampf(shape + speck * 0.035, 0.0, 1.0)
 
-	var t := {"center": center, "water": false, "height": 0.0}
-	if shape < 0.32:
-		t.type = "água"
-		t.water = true
-		t.height = 0.0
+	var tipo: String = modelo.tipo(p)
+	var t := {
+		"center": center,
+		"type": tipo,
+		"water": tipo == "água",
+		"level": modelo.nivel(p),
+		"height": modelo.altura_relativa(p),
+	}
+	if tipo == "água":
 		t.color = Color(0.16, 0.26, 0.34).lerp(Color(0.11, 0.20, 0.28), absf(speck))
-	elif shape < 0.48:
-		t.type = "planície"
-		t.height = 0.10 + (shape - 0.32) * 0.9
-		t.color = Color(0.36, 0.44, 0.20)
-	elif shape < 0.60:
-		t.type = "campo"
-		t.height = 0.16 + (shape - 0.48) * 1.1
-		t.color = Color(0.54, 0.50, 0.28)
-	elif shape < 0.72:
-		t.type = "floresta"
-		t.height = 0.28 + (shape - 0.60) * 1.3
-		t.color = Color(0.22, 0.36, 0.17)
-	elif shape < 0.84:
-		t.type = "colina"
-		t.height = 0.55 + (shape - 0.72) * 2.6
-		t.color = Color(0.60, 0.54, 0.40)
 	else:
-		t.type = "montanha"
-		t.height = 1.35 + (shape - 0.84) * 6.5
-		t.color = Color(0.54, 0.54, 0.56)
+		t.color = CORES.get(tipo, Color(1.0, 0.0, 1.0))
 
 	# Variação sutil de cor por hexágono, para não parecer papel de parede. Só o RGB varia: o alpha
 	# fica em 1.0 para o vértice não carregar uma transparência que ninguém pediu.
@@ -157,7 +145,7 @@ const EXPOSICAO := 0.45
 const BISEL_ALTURA := 0.10          # quanto o miolo do tampo sobe em relação à borda da casa
 const BISEL_RAIO := 0.70            # raio do miolo, em fração do raio do hexágono
 const ESCURECE_BISEL := 0.0         # a face do bisel entra com a cor do miolo: quem separa é a luz, não o tom
-const ESCURECE_LATERAL := 0.22
+const ESCURECE_LATERAL := 0.10
 const ESCURECE_LATERAL2 := 0.06
 
 
@@ -360,6 +348,37 @@ func tile_at(p: Vector2i) -> Dictionary:
 func tile_top(p: Vector2i) -> float:
 	var t = tiles.get(p)
 	return t.height if t != null else 0.0
+
+
+func tile_at_ray(origem: Vector3, direcao: Vector3) -> Vector2i:
+	# Escolhe a casa pela face de cima e não pelo plano do chão. Com o relevo em degraus o tampo fica
+	# até 1,90 acima do mar e mirar no chão jogava o clique na casa de trás: o desvio chegava a 1,5
+	# casa, mais que a meia largura de 0,75. Aqui cada candidata é testada no próprio nível do tampo e
+	# vence a que o raio cruza primeiro. O disco de raio 3 em volta da casa do chão basta, porque o
+	# desvio máximo é 1,5 casa.
+	var chao = Plane(Vector3.UP, 0.0).intersects_ray(origem, direcao)
+	if chao == null:
+		return Vector2i(-999, -999)
+	var central: Vector2i = world_to_tile(chao)
+	if absf(direcao.y) < 0.00001:
+		return central
+	var melhor := central
+	var melhor_t := INF
+	for dq: int in range(-3, 4):
+		for dr: int in range(maxi(-3, -dq - 3), mini(3, -dq + 3) + 1):
+			var casa := Vector2i(central.x + dq, central.y + dr)
+			if not tiles.has(casa):
+				continue
+			var t := (tile_top(casa) - origem.y) / direcao.y
+			if t <= 0.0 or t >= melhor_t:
+				continue
+			var ponto := origem + direcao * t
+			if world_to_tile(ponto) == casa:
+				melhor_t = t
+				melhor = casa
+	if not tiles.has(melhor):
+		return Vector2i(-999, -999)
+	return melhor
 
 
 func is_passable(p: Vector2i) -> bool:

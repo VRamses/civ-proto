@@ -127,6 +127,8 @@ O termo albedo é a cor base que o objeto devolve à luz, antes de a luz entrar 
 
 **Normal por face, não por média.** O `SurfaceTool` agrupa por padrão no grupo suave 0, e a normal sai da média das faces que dividem o vértice; o tampo e a parede do mesmo canto dividiam, e cada hexágono saía como bolha acolchoada. `_add_tile_geometry` chama `st.set_smooth_group(-1)` e a normal passa a ser por face. O preço é que o tampo inteiro recebe a mesma banda de luz, então o relevo do mapa não vem mais do vértice: vem do falso relevo do shader e, quando entrar, da altura por hex.
 
+**Altura por hex.** A casa deixou de ser prisma de altura zero. O modelo do mapa dá a cada casa um nível de relevo de 0 a 4, o nível do bioma (planície 0, campo 1, floresta 1, colina 2, montanha 3) mais ou menos um degrau de um ruído lento, e a vista levanta o prisma para `0,10 + nível * 0,45`: a casa mais alta fica a 1,90 do mar. A água fica sempre em nível 0, para a superfície continuar um plano. O degrau vira parede de prisma com a cor do bioma escurecida em 0,10, então o relevo lê por valor e por linha de silhueta. A altura é derivada de semente mais posição, não vai para o save, e a mesma semente devolve o mesmo mapa. A conta, as sementes medidas e o que continua ruim estão em `25-contrato-fase-12.md`, seção 8.
+
 Com `textura_forca` em 0 o terreno volta a ser chapado, que é o visual anterior à fase 12. É assim que o par de captura é feito: o mesmo quadro com a textura ligada e desligada, no mesmo enquadramento. A captura de referência é `capturas/textura.png`.
 
 **Por que procedural em vez de imagem:**
@@ -139,12 +141,12 @@ Com `textura_forca` em 0 o terreno volta a ser chapado, que é o visual anterior
 
 | Medida | Resultado |
 |---|---|
-| Pixels da faixa que mudam de cor acima de 0,008 | 55,9% |
-| Diferença média de cor | 0,0140 |
-| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 2,00 vezes |
-| Bench com vsync desligado | 480 quadros por segundo sem textura e 481 com textura |
+| Pixels da faixa que mudam de cor acima de 0,008 | 62,6% |
+| Diferença média de cor | 0,0173 |
+| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 1,37 vezes |
+| Bench com vsync desligado | 465 quadros por segundo sem textura e 469 com textura |
 
-O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 480 para 481 quadros por segundo fica dentro do ruído da medida e não é ganho de velocidade. O que custou foi o bisel: o mesmo bench media 540 quadros por segundo com o tampo plano, e a queda de 12% vem dos doze triângulos a mais por casa de terra.
+O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 465 para 469 quadros por segundo fica dentro do ruído da medida e não é ganho de velocidade. O custo veio em duas parcelas: o bisel levou o tampo plano de 540 para 480 quadros por segundo com os doze triângulos a mais por casa de terra, e o relevo por hex levou de 480 para 465 porque o mapa passou de 24% para 56,6% de terra, e terra desenha 30 triângulos contra 6 da água. Os três números de quadro subiram na mesma captura porque mais casa de terra e mais parede de degrau entram na conta da variação fina.
 
 Valor medido no render, a maior componente do pixel médio em sRGB, contra a faixa de 25% a 55% que este documento fixa:
 
@@ -155,6 +157,8 @@ Valor medido no render, a maior componente do pixel médio em sRGB, contra a fai
 | floresta | 49% | 37% |
 | colina | 59% | 49% |
 | água | 53% | 34% |
+
+A montanha não estava na tabela porque o mapa não gerava nenhuma casa de montanha antes da correção da forma do continente. Com o mapa novo ela entra com 52% de albedo, logo abaixo do campo, e é a casa de terra mais clara do quadro: rocha clara lê melhor que cinza neutro, que lia como gelo.
 
 
 ## Bíblia de arte v0.1
@@ -170,9 +174,9 @@ Valores já em uso no protótipo, com o hexadecimal equivalente e a luminância 
 | Campo | 0.56, 0.55, 0.29 | `#8F8C4A` | 0.55 | Terreno bom, mais claro que a planície |
 | Floresta | 0.17, 0.32, 0.15 | `#2B5226` | 0.28 | Terreno fechado, produção |
 | Colina | 0.44, 0.40, 0.28 | `#706647` | 0.40 | Relevo médio |
-| Montanha | 0.40, 0.40, 0.42 | `#666666` | 0.40 | Barreira, cinza neutro |
+| Montanha | 0.52, 0.50, 0.46 | `#857F75` | 0.51 | Barreira, rocha clara |
 
-Problema conhecido: floresta e água têm luminância parecida, e montanha empata com colina. A correção não é mudar a cor, é mudar a **textura e a silhueta**: floresta ganha árvores em relevo, água ganha brilho e costa clara, montanha ganha pico nevado acima de certa altura. Cor sozinha não resolve leitura; silhueta resolve.
+Problema conhecido: floresta e água têm luminância parecida. A montanha deixou de empatar com a colina quando a forma do continente passou a gerar montanha de verdade: ela ficou em 0,51 contra 0,40, acima de tudo que é chão, mas ainda depende de silhueta para não ler como planalto claro. A correção não é mudar a cor, é mudar a **textura e a silhueta**: floresta ganha árvores em relevo, água ganha brilho e costa clara, montanha ganha pico nevado acima de certa altura. Cor sozinha não resolve leitura; silhueta resolve.
 
 ### Regra de valor
 

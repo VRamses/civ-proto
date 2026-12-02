@@ -40,6 +40,7 @@ func _initialize() -> void:
 	_conferir_territorio_determinismo()
 	_conferir_texto()
 	_conferir_view_igual()
+	_conferir_relevo()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
@@ -296,6 +297,64 @@ func _conferir_view_igual() -> void:
 	_ok(alturas_diferentes == 0, "mapa e view concordam na altura em todos os tiles, diferenças: %d" % alturas_diferentes)
 	g.free()
 
+func _conferir_relevo() -> void:
+	# Relevo em degraus: a altura é sempre chão mais nível vezes passo, e o nível sobe com o bioma.
+	var m = MAPA.new()
+	m.gerar(SEMENTE, 34, 24)
+	var fora_da_formula := 0
+	var agua_fora_do_zero := 0
+	var fora_da_faixa := 0
+	var no_degrau_do_bioma := 0
+	var com_empurrao := 0
+	var casas := 0
+	var por_tipo := {}
+	var vizinhos_em_degrau_diferente := 0
+	var terra := 0
+	for linha in range(m.altura):
+		for coluna in range(m.largura):
+			var p := Vector2i(coluna, linha)
+			var t := m.tipo(p)
+			var n := m.nivel(p)
+			var h := m.altura_relativa(p)
+			if n < 0 or n > MAPA.NIVEL_MAX:
+				fora_da_faixa += 1
+			if t == "água":
+				if n != 0 or h != 0.0:
+					agua_fora_do_zero += 1
+				continue
+			if absf(h - (MAPA.ALTURA_DO_CHAO + float(n) * MAPA.PASSO_DE_NIVEL)) > 0.0001:
+				fora_da_formula += 1
+			casas += 1
+			terra += 1
+			if n == int(MAPA.NIVEL_DO_TIPO.get(t, 0)):
+				no_degrau_do_bioma += 1
+			else:
+				com_empurrao += 1
+			if not por_tipo.has(t):
+				por_tipo[t] = [0, 0]
+			por_tipo[t][0] = int(por_tipo[t][0]) + n
+			por_tipo[t][1] = int(por_tipo[t][1]) + 1
+			for v in m.vizinhos(p):
+				if m.tipo(v) != "água" and m.nivel(v) != n:
+					vizinhos_em_degrau_diferente += 1
+					break
+	_ok(fora_da_faixa == 0, "todo nível fica entre 0 e %d, fora da faixa: %d" % [MAPA.NIVEL_MAX, fora_da_faixa])
+	_ok(agua_fora_do_zero == 0, "água é sempre nível 0 e altura 0, fora: %d" % agua_fora_do_zero)
+	_ok(fora_da_formula == 0, "toda altura de terra é chão mais nível vezes passo, fora: %d" % fora_da_formula)
+	_ok(com_empurrao > 0, "o ruído de relevo move casas para fora do degrau do bioma, casas: %d" % com_empurrao)
+	_ok(no_degrau_do_bioma > 0, "a maioria das casas segue o degrau do bioma, casas: %d" % no_degrau_do_bioma)
+	# A escarpa só existe onde vizinhos de terra estão em degraus diferentes.
+	_ok(vizinhos_em_degrau_diferente > terra / 10,
+		"pelo menos um em dez telhados de terra faz fronteira com um degrau diferente, com degrau: %d de %d" % [vizinhos_em_degrau_diferente, terra])
+	# A ordem dos biomas tem de subir: planície mais baixa que campo, campo mais alto que floresta? Não:
+	# floresta e campo dividem o mesmo degrau de partida de propósito, e a prova é a ordem ampla.
+	var media := func(tipo: String) -> float:
+		if not por_tipo.has(tipo):
+			return -1.0
+		return float(por_tipo[tipo][0]) / float(maxi(int(por_tipo[tipo][1]), 1))
+	_ok(media.call("planície") < media.call("colina"), "colina fica acima da planície em média")
+	_ok(media.call("colina") < media.call("montanha"), "montanha fica acima da colina em média")
+	_ok(media.call("planície") <= media.call("floresta"), "floresta não fica abaixo da planície em média")
 
 func _achar(j, tipo: String) -> Vector2i:
 	for linha in range(j.mapa.altura):

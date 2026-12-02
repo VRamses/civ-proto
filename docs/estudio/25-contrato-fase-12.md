@@ -209,15 +209,20 @@ dezembro de 2026:
 
 | Medida | Valor |
 |---|---|
-| Pixels da faixa que mudam de cor acima de 0,008 | 55,9% |
-| Diferença média de cor | 0,0140 |
-| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 2,00 vezes |
-| Bench com vsync desligado | 480 quadros por segundo sem textura e 481 com textura |
+| Pixels da faixa que mudam de cor acima de 0,008 | 62,6% |
+| Diferença média de cor | 0,0173 |
+| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 1,37 vezes |
+| Bench com vsync desligado | 465 quadros por segundo sem textura e 469 com textura |
 
-O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 540 para
-538 quadros por segundo fica dentro do ruído da medida, então a textura não custa nada que se possa
-medir nem entrega ganho de velocidade. A captura de referência é `capturas/textura.png`, e o par antes
-e depois sai de `--shot=capturas/textura.png` com `--shot=build/textura_sem.png --sem-textura`.
+O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 465 para
+469 quadros por segundo fica dentro do ruído da medida, então a textura não custa nada que se possa
+medir nem entrega ganho de velocidade. Os três números de quadro subiram de 55,9%, 0,0140 e 2,00
+vezes para 62,6%, 0,0173 e 1,37 vezes porque esta captura tem 56,6% de terra em vez dos 24% da
+revisão anterior: mais casa de terra na faixa, e cada degrau de relevo põe parede escura na conta da
+variação fina, então o terreno chapado sobe junto e a razão entre os dois cai. O bench caiu de 480 e
+481 para 465 e 469 pelo mesmo motivo, mais triângulo de terra desenhado. A captura de referência é
+`capturas/textura.png`, e o par antes e depois sai de `--shot=capturas/textura.png` com
+`--shot=build/textura_sem.png --sem-textura`.
 
 Valor medido no render, que é a maior componente do pixel médio em sRGB, comparado com a faixa de 25%
 a 55% que `02-arte.md` fixa para o valor do terreno:
@@ -289,3 +294,97 @@ ordem de retomada.
 Também não entrou nesta revisão: árvore em relevo na floresta, costa clara na água e pico nevado na
 montanha, que são os três itens de silhueta que `02-arte.md` já pedia para separar os biomas por forma
 em vez de por matiz.
+
+## 8. Relevo por hex, revisão de 2 de dezembro de 2026
+
+A altura por hex é o item seguinte da ordem de retomada e o que a revisão anterior tinha deixado
+registrado como falta: enquanto a casa for um prisma de altura zero, colina e montanha continuam sendo
+um hexágono chapado com cor de terra.
+
+### 8.1 A conta
+
+O modelo do mapa é quem decide a altura, e a vista só desenha o que ele devolve, como manda o contrato
+de arquitetura. As constantes ficam em `scripts/sim/mapa.gd`:
+
+| Constante | Valor | Para que serve |
+|---|---|---|
+| `ALTURA_DO_CHAO` | 0,10 | espessura mínima de toda casa de terra, para ela não ficar coplanar com o mar |
+| `PASSO_DE_NIVEL` | 0,45 | quanto cada nível de relevo levanta |
+| `NIVEL_MAX` | 4 | teto de nível, que dá 1,90 de altura máxima |
+| `NIVEL_DO_TIPO` | planície 0, campo 1, floresta 1, colina 2, montanha 3 | nível de partida por bioma |
+
+O nível de uma casa é o nível do bioma mais um empurrão de um degrau, para cima ou para baixo, dado por
+um ruído lento de duas oitavas (`_relevo`, semente mais 137, frequência 0,11): o empurrão só entra
+quando o ruído passa de 0,38 em módulo, então a maior parte do mapa fica no nível do próprio bioma e o
+degrau aparece como serra e como patamar. A altura relativa de uma casa é `0,10 + nível * 0,45`, e a
+água é sempre nível 0 e altura 0, o que mantém a superfície do mar um plano só.
+
+### 8.2 O defeito que o relevo revelou
+
+Ao medir a distribuição de altura em oito sementes apareceu o problema que a altura expôs: a semente
+padrão tinha **24,0% de terra** e **nenhuma casa de montanha**. A causa não era o corte de bioma, era a
+forma: a conta era `(ruído + 1) / 2`, e o ruído usado tem desvio de 0,24 e quase nunca passa de 0,70 em
+módulo, então a forma ficava entre 0,15 e 0,85 e os cortes altos de 0,72 e 0,84 quase nunca eram
+alcançados. Duas correções entraram:
+
+| Correção | Antes | Depois |
+|---|---|---|
+| forma do continente | `(n + 1) / 2` | `0.5 + n * 1.15`, que estica a forma para preencher 0 a 1 |
+| queda radial da borda | `pow(dist, 2.6) * 0.90` | `pow(dist, 4.4) * 0.24`, que abre o oceano da borda sem comer o continente |
+
+Distribuição por semente, depois da correção, em 816 casas:
+
+| Semente | Terra | Planície | Campo | Floresta | Colina | Montanha | Nível 4 |
+|---|---|---|---|---|---|---|---|
+| 20261129 (padrão) | 56,6% | 149 | 116 | 82 | 49 | 66 | 21 |
+| 1 | 49,3% | 167 | 58 | 55 | 46 | 76 | 12 |
+| 7 | 46,0% | 161 | 86 | 65 | 40 | 23 | 3 |
+| 12345 | 47,7% | 139 | 86 | 77 | 57 | 30 | 3 |
+| 99999 | 58,9% | 176 | 121 | 92 | 68 | 24 | 2 |
+| 555 | 56,9% | 153 | 80 | 80 | 72 | 79 | 5 |
+
+O relevo é derivado de semente mais posição, então não há nada novo para gravar no save: carregar a
+mesma semente devolve o mesmo mapa com as mesmas alturas, e é isso que a assinatura do mapa confere.
+
+### 8.3 A mira do mouse teve de mudar junto
+
+Com a casa até 1,90 acima do mar, o clique deixou de poder ser resolvido no plano do chão. A conta antiga
+cruzava o raio do mouse com o plano `y = 0` e convertia aquele ponto em casa; com o degrau, o tampo
+aparece na tela até 2,72 unidades de mundo deslocado do próprio chão, e o clique no alto aparente caía na
+casa de trás. Entrou `tile_at_ray` em `scripts/hex_grid.gd`: ele testa cada candidata no plano do próprio
+tampo, dentro de um disco de raio 3 em volta da casa do chão, e vence a que o raio cruza primeiro. A prova
+de ponteiro do autoteste passou a usar essa função e aceita duas respostas certas: a própria casa, ou a
+casa da frente que tapa aquele pixel por ser mais alta e estar mais perto da câmera. Nas 275 casas
+visíveis do enquadramento de abertura, 3 ficam tapadas pelo relevo, ou seja 1,1%, e o teto da prova é 5%.
+
+### 8.4 Provas e resultado
+
+| Suíte | Antes | Depois |
+|---|---|---|
+| `tools/teste_sim.gd` | 221 | 230, com as nove provas de relevo |
+| `--autotest` | 207 | 208 |
+
+As provas de relevo conferem, casa por casa: nível dentro de 0 a `NIVEL_MAX`; água em nível 0 e altura 0;
+altura igual a `0,10 + nível * 0,45` com tolerância de 0,0001; que existe casa empurrada pelo ruído; que
+existe casa fora do nível do próprio bioma; que mais de um décimo das casas de terra faz fronteira com
+nível diferente; e que a média de nível sobe de planície para colina e de colina para montanha.
+
+A prova de compra de casa da suíte da cidade precisou de conserto por causa do mapa novo: ela supunha que
+a vila do rival nascia na costa, com água no raio 1 rendendo menos que a melhor casa livre do raio 2, e
+com o continente maior isso deixou de valer em toda semente. Agora a vila é procurada numa lista de
+sementes e a prova falha se nenhuma servir, em vez de passar por acidente.
+
+O par de captura é `capturas/textura.png` (com textura) contra `build/grao_sem.png` (`--sem-textura`), e o
+quadro do relevo é `capturas/relevo.png`.
+
+### 8.5 O que continua ruim
+
+- O degrau é parede de prisma com a cor do bioma escurecida em 0,10. Não há talude, rocha exposta nem
+  sombra própria no degrau: a escarpa lê por valor, não por forma.
+- A montanha continua cone de seis faces com padrão de crista. Sem pico nevado e sem rocha em relevo, ela
+  lê como rocha clara, não como montanha, que é o item de silhueta que `02-arte.md` já pedia.
+- Movimento continua sendo por tipo de bioma: subir um degrau não custa movimento a mais. O custo por
+  desnível pede origem no `custo_movimento`, e isso mexe em caminho, alcance e na visão do rival, então
+  ficou para o item seguinte.
+- A água não tem faixa de raso, então a costa é uma linha reta onde o prisma de terra termina.
+- O painel da casa mostra tipo e dono, não o nível.
