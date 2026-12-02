@@ -27,6 +27,15 @@ Se o Godot estiver em outro lugar, troque o caminho dentro dos dois arquivos.
 
 Para exportar é preciso ter os templates de exportação do 4.7.2 em `%APPDATA%\Godot\export_templates\4.7.2.stable`. Sem eles o script avisa e para. O preset fica em `export_presets.cfg`, com recursos todos incluídos e capturas e documentação de fora.
 
+O número da versão e o do build aparecem no rodapé do menu, lidos de `application/config/version` e `application/config/build` no `project.godot`. Relato de defeito deve citar os dois.
+
+### Aviso do Windows na primeira execução
+
+O executável não é assinado digitalmente. Na primeira vez que abre, o Windows mostra "O Windows protegeu o computador" (SmartScreen) porque o arquivo não tem certificado de assinatura de código e ainda não tem histórico de download. Para abrir: **Mais informações** e depois **Executar assim mesmo**. O aviso é do Windows, não do jogo, e não aparece se o arquivo for gerado na própria máquina.
+
+Assinar custaria um certificado de assinatura de código (a partir de algumas centenas de reais por ano, com validação de identidade pela autoridade certificadora) e a reputação do SmartScreen só sobe depois de muitos downloads. Ficou fora do escopo da versão 1.0 e está anotado como decisão no contrato da fase 9.
+
+
 ## Controles
 
 | Ação | Tecla |
@@ -44,6 +53,12 @@ Para exportar é preciso ter os templates de exportação do 4.7.2 em `%APPDATA%
 | Salvar e carregar a partida | F5 salva, F9 carrega |
 | Novo mapa | R, e R de novo em até 4 segundos para confirmar |
 | Cancelar seleção | Esc, que também fecha o painel da cidade |
+| Dica do tutorial | F1 |
+| Abrir e fechar o menu | F10, e Esc fecha |
+| Andar no menu | setas para cima e para baixo, Enter confirma |
+
+Toda ação que tem botão tem tecla: o menu abre em `F10`, anda de seta, confirma com Enter e fecha com Esc; o jogo mostra a lista de teclas na barra superior e no rodapé de cada painel.
+
 
 ## O que já funciona
 

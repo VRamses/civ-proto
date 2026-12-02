@@ -21,10 +21,13 @@ Banco previsto para a primeira leva: Kenney, KayKit, Quaternius e Poly Pizza, to
 
 ## Fonte tipográfica
 
-A definir. Só entra fonte com licença que permita uso comercial em jogo, como OFL ou SIL.
+O jogo usa **somente a fonte padrão do tema do Godot**, que vem embutida no próprio motor (a Open Sans na distribuição oficial do 4.7.2, licença Apache 2.0, já coberta pelo pacote do motor). Nenhum arquivo `.ttf` ou `.otf` de terceiro está no repositório, então não há linha de crédito separada a manter.
+
+Se uma fonte própria entrar depois, a regra é a mesma dos assets: só com licença que permita uso comercial em jogo (OFL ou SIL), com arquivo de licença junto e linha nesta tabela.
 
 ## Registro de mudança
 
 | Data | Item | Licença | Autor |
 |---|---|---|---|
 | 29/11/2026 | Godot 4.7.2 | MIT | Godot Engine contributors |
+| 02/12/2026 | Fonte padrão do tema do Godot, sem arquivo de fonte no repositório | Apache 2.0, dentro do pacote do motor | Godot Engine contributors |

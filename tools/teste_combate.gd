@@ -26,6 +26,7 @@ func _initialize() -> void:
 		print("TESTE DO COMBATE FALHOU")
 		quit(1)
 	else:
+		print("TESTE DO COMBATE OK")
 		quit(0)
 
 

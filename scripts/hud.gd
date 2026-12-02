@@ -17,16 +17,20 @@ signal pedido_menu_carregar
 signal pedido_menu_tela
 signal pedido_menu_sair
 
+# A meta de cultura vem do módulo de vitória para a barra poder mostrar o placar
+# acumulado contra ela; número solto aqui voltaria a divergir com o tempo.
+const VITORIA := preload("res://scripts/sim/vitoria.gd")
+
 const FUNDO := Color(0.106, 0.122, 0.141, 0.94)
 const CARTAO := Color(0.141, 0.165, 0.192, 0.96)
 const CONTROLE := Color(0.180, 0.212, 0.251, 1.0)
 const BORDA := Color(1.0, 1.0, 1.0, 0.09)
 const TEXTO := Color(0.910, 0.902, 0.882)
-const SECUNDARIO := Color(0.604, 0.639, 0.682)
-const FRACO := Color(0.365, 0.392, 0.427)
+const SECUNDARIO := Color(0.725, 0.755, 0.795)
+const FRACO := Color(0.585, 0.617, 0.657)
 const AMBAR := Color(0.851, 0.643, 0.255)
 const VERDE := Color(0.498, 0.753, 0.416)
-const VERMELHO := Color(0.753, 0.224, 0.169)
+const VERMELHO := Color(0.925, 0.420, 0.360)
 
 const LARGURA := 1600.0
 const ALTURA := 900.0
@@ -134,6 +138,8 @@ var _prog_escondido := false
 # Menu inicial.
 var _painel_menu: Panel
 var _btn_menu_carregar: Button
+var _botoes_menu: Array[Button] = []
+var _lbl_versao: Label
 
 var _painel_cidade: Panel
 var _lbl_cid_nome: Label
@@ -232,6 +238,7 @@ func _barra_superior(raiz: Control) -> void:
 	_lbl_rival.size = Vector2(294.0, 20.0)
 	_lbl_rival.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_lbl_rival.clip_text = true
+	_lbl_rival.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	barra.add_child(_lbl_rival)
 
 	# Duas linhas porque a barra não comporta tudo numa: a primeira ensina o mouse e
@@ -247,7 +254,7 @@ func _cartao_pesquisa(raiz: Control) -> void:
 	var cartao := _painel(CARTAO, 16.0, 72.0, 360.0, 66.0, 10, BORDA)
 	raiz.add_child(cartao)
 
-	_lbl_pesq_rotulo = _rotulo("PESQUISANDO", 11, FRACO)
+	_lbl_pesq_rotulo = _rotulo("PESQUISANDO", 12, FRACO)
 	_lbl_pesq_rotulo.position = Vector2(16.0, 9.0)
 	cartao.add_child(_lbl_pesq_rotulo)
 
@@ -287,6 +294,7 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	_lbl_unid_nome.position = Vector2(16.0, 10.0)
 	_lbl_unid_nome.size = Vector2(200.0, 24.0)
 	_lbl_unid_nome.clip_text = true
+	_lbl_unid_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_unidade.add_child(_lbl_unid_nome)
 
 	_lbl_unid_vida = _rotulo("", 13, SECUNDARIO)
@@ -306,11 +314,12 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	_lbl_unid_detalhe.position = Vector2(16.0, 52.0)
 	_lbl_unid_detalhe.size = Vector2(348.0, 20.0)
 	_lbl_unid_detalhe.clip_text = true
+	_lbl_unid_detalhe.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_unidade.add_child(_lbl_unid_detalhe)
 
 	_btn_fundar = _botao("Fundar cidade  B", true)
 	_btn_fundar.position = Vector2(16.0, 78.0)
-	_btn_fundar.size = Vector2(168.0, 34.0)
+	_btn_fundar.size = Vector2(168.0, 36.0)
 	_btn_fundar.pressed.connect(func(): pedido_fundar.emit())
 	_cartao_unidade.add_child(_btn_fundar)
 
@@ -327,11 +336,11 @@ func _cartao_da_previa(raiz: Control) -> void:
 	_cartao_previa.visible = false
 	raiz.add_child(_cartao_previa)
 
-	var rotulo := _rotulo("PRÉVIA DO ATAQUE", 11, FRACO)
+	var rotulo := _rotulo("PRÉVIA DO ATAQUE", 12, FRACO)
 	rotulo.position = Vector2(16.0, 10.0)
 	_cartao_previa.add_child(rotulo)
 
-	_lbl_prev_mata = _rotulo("mata", 11, VERMELHO)
+	_lbl_prev_mata = _rotulo("mata", 12, VERMELHO)
 	_lbl_prev_mata.position = Vector2(304.0, 10.0)
 	_lbl_prev_mata.size = Vector2(60.0, 18.0)
 	_lbl_prev_mata.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -410,7 +419,7 @@ func _painel_do_progresso(raiz: Control) -> void:
 	_painel_prog.visible = false
 	raiz.add_child(_painel_prog)
 
-	_lbl_prog_titulo = _rotulo("", 11, FRACO)
+	_lbl_prog_titulo = _rotulo("", 12, FRACO)
 	_lbl_prog_titulo.position = Vector2(16.0, 10.0)
 	_lbl_prog_titulo.size = Vector2(PROG_LARGURA - 32.0, 16.0)
 	_painel_prog.add_child(_lbl_prog_titulo)
@@ -421,7 +430,7 @@ func _painel_do_progresso(raiz: Control) -> void:
 	_lbl_prog_texto.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_painel_prog.add_child(_lbl_prog_texto)
 
-	_lbl_prog_rodape = _rotulo("", 11, SECUNDARIO)
+	_lbl_prog_rodape = _rotulo("", 12, SECUNDARIO)
 	_lbl_prog_rodape.position = Vector2(16.0, PROG_ALTURA - 26.0)
 	_lbl_prog_rodape.size = Vector2(PROG_LARGURA - 32.0, 16.0)
 	_painel_prog.add_child(_lbl_prog_rodape)
@@ -438,11 +447,12 @@ func _painel_da_cidade(raiz: Control) -> void:
 	_lbl_cid_nome.position = Vector2(CIDADE_MARGEM, 10.0)
 	_lbl_cid_nome.size = Vector2(244.0, 24.0)
 	_lbl_cid_nome.clip_text = true
+	_lbl_cid_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_painel_cidade.add_child(_lbl_cid_nome)
 
 	var fechar_topo := _botao("Fechar", false)
-	fechar_topo.position = Vector2(LARGURA_CIDADE - CIDADE_MARGEM - 84.0, 8.0)
-	fechar_topo.size = Vector2(84.0, 28.0)
+	fechar_topo.position = Vector2(LARGURA_CIDADE - CIDADE_MARGEM - 84.0, 6.0)
+	fechar_topo.size = Vector2(84.0, 32.0)
 	fechar_topo.pressed.connect(esconder_cidade)
 	_painel_cidade.add_child(fechar_topo)
 
@@ -450,11 +460,12 @@ func _painel_da_cidade(raiz: Control) -> void:
 	_lbl_cid_info.position = Vector2(CIDADE_MARGEM, 38.0)
 	_lbl_cid_info.size = Vector2(CIDADE_INTERNA, 20.0)
 	_lbl_cid_info.clip_text = true
+	_lbl_cid_info.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_painel_cidade.add_child(_lbl_cid_info)
 
 	_painel_cidade.add_child(_painel(BORDA, CIDADE_MARGEM, 64.0, CIDADE_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
 
-	_lbl_cid_fila_rotulo = _rotulo("EM PRODUÇÃO", 11, FRACO)
+	_lbl_cid_fila_rotulo = _rotulo("EM PRODUÇÃO", 12, FRACO)
 	_lbl_cid_fila_rotulo.position = Vector2(CIDADE_MARGEM, 76.0)
 	_painel_cidade.add_child(_lbl_cid_fila_rotulo)
 
@@ -462,6 +473,7 @@ func _painel_da_cidade(raiz: Control) -> void:
 	_lbl_cid_fila_nome.position = Vector2(CIDADE_MARGEM, 94.0)
 	_lbl_cid_fila_nome.size = Vector2(200.0, 22.0)
 	_lbl_cid_fila_nome.clip_text = true
+	_lbl_cid_fila_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_painel_cidade.add_child(_lbl_cid_fila_nome)
 
 	_lbl_cid_fila_turnos = _rotulo("", 15, AMBAR)
@@ -497,7 +509,7 @@ func _painel_da_cidade(raiz: Control) -> void:
 
 	_painel_cidade.add_child(_painel(BORDA, CIDADE_MARGEM, 160.0, CIDADE_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
 
-	var rotulo_lista := _rotulo("PRODUÇÃO DISPONÍVEL", 11, FRACO)
+	var rotulo_lista := _rotulo("PRODUÇÃO DISPONÍVEL", 12, FRACO)
 	rotulo_lista.position = Vector2(CIDADE_MARGEM, 172.0)
 	_painel_cidade.add_child(rotulo_lista)
 
@@ -520,14 +532,14 @@ func _painel_da_cidade(raiz: Control) -> void:
 	# Desistir da fila é clique, não tecla escondida, e some quando não há fila.
 	_btn_cancelar_fila = _botao("Cancelar", false)
 	_btn_cancelar_fila.position = Vector2(CIDADE_MARGEM, 652.0)
-	_btn_cancelar_fila.size = Vector2(140.0, 34.0)
+	_btn_cancelar_fila.size = Vector2(140.0, 36.0)
 	_btn_cancelar_fila.visible = false
 	_btn_cancelar_fila.pressed.connect(_pedir_cancelar)
 	_painel_cidade.add_child(_btn_cancelar_fila)
 
 	var fechar_rodape := _botao("Fechar  Esc  C", false)
 	fechar_rodape.position = Vector2(LARGURA_CIDADE - CIDADE_MARGEM - 128.0, 652.0)
-	fechar_rodape.size = Vector2(128.0, 34.0)
+	fechar_rodape.size = Vector2(128.0, 36.0)
 	fechar_rodape.pressed.connect(esconder_cidade)
 	_painel_cidade.add_child(fechar_rodape)
 
@@ -542,7 +554,11 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 	_lbl_turno.text = "Turno %d" % int(jogo.turno)
 	_lbl_ouro.text = "Ouro  %d   (+%d)" % [int(j.get("ouro", 0)), int(r.ouro)]
 	_lbl_ciencia.text = "Ciência  %d/turno" % int(r.ciencia)
-	_lbl_cultura.text = "Cultura  %d   (+%d)" % [int(j.get("cultura", 0)), int(r.cultura)]
+	# A barra mostra o placar acumulado contra a meta, porque é ele que fecha a vitória
+	# cultural; o (+n) à direita é o que o turno rende. O saldo do jogador não aparece
+	# porque a expansão de território o gasta e ele não serve de progresso.
+	var placar_cultura := int(j.get("cultura_total", j.get("cultura", 0)))
+	_lbl_cultura.text = "Cultura  %d/%d   (+%d)" % [placar_cultura, int(VITORIA.CULTURA_PARA_VITORIA), int(r.cultura)]
 	_lbl_cidades.text = "Cidades  %d" % _contar_do_dono(jogo.cidades, 0)
 	_lbl_rival.text = _texto_do_rival(jogo)
 
@@ -824,11 +840,12 @@ func _painel_da_casa(raiz: Control) -> void:
 	_lbl_casa_titulo.position = Vector2(CASA_MARGEM, 10.0)
 	_lbl_casa_titulo.size = Vector2(200.0, 24.0)
 	_lbl_casa_titulo.clip_text = true
+	_lbl_casa_titulo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_painel_casa.add_child(_lbl_casa_titulo)
 
 	var fechar := _botao("Fechar", false)
-	fechar.position = Vector2(LARGURA_CASA - CASA_MARGEM - 84.0, 8.0)
-	fechar.size = Vector2(84.0, 28.0)
+	fechar.position = Vector2(LARGURA_CASA - CASA_MARGEM - 84.0, 6.0)
+	fechar.size = Vector2(84.0, 32.0)
 	fechar.pressed.connect(esconder_casa)
 	_painel_casa.add_child(fechar)
 
@@ -839,7 +856,7 @@ func _painel_da_casa(raiz: Control) -> void:
 
 	_painel_casa.add_child(_painel(BORDA, CASA_MARGEM, 68.0, CASA_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
 
-	var rotulo_renda := _rotulo("RENDIMENTO DA CASA", 11, FRACO)
+	var rotulo_renda := _rotulo("RENDIMENTO DA CASA", 12, FRACO)
 	rotulo_renda.position = Vector2(CASA_MARGEM, 78.0)
 	_painel_casa.add_child(rotulo_renda)
 
@@ -861,7 +878,7 @@ func _painel_da_casa(raiz: Control) -> void:
 
 	_painel_casa.add_child(_painel(BORDA, CASA_MARGEM, 224.0, CASA_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
 
-	var rotulo_dono := _rotulo("DONO", 11, FRACO)
+	var rotulo_dono := _rotulo("DONO", 12, FRACO)
 	rotulo_dono.position = Vector2(CASA_MARGEM, 234.0)
 	_painel_casa.add_child(rotulo_dono)
 
@@ -885,6 +902,7 @@ func _painel_da_casa(raiz: Control) -> void:
 	_lbl_casa_motivo.position = Vector2(CASA_MARGEM, 354.0)
 	_lbl_casa_motivo.size = Vector2(CASA_INTERNA, 22.0)
 	_lbl_casa_motivo.clip_text = true
+	_lbl_casa_motivo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_painel_casa.add_child(_lbl_casa_motivo)
 
 
@@ -1004,6 +1022,7 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	_lbl_tec_status.position = Vector2(TEC_MARGEM, 46.0)
 	_lbl_tec_status.size = Vector2(TEC_LARGURA - 2.0 * TEC_MARGEM, 20.0)
 	_lbl_tec_status.clip_text = true
+	_lbl_tec_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_tec.add_child(_lbl_tec_status)
 
 	# Cópia do último aviso: a pilha de avisos nasce atrás deste cartão, e a resposta
@@ -1012,6 +1031,7 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	_lbl_tec_aviso.position = Vector2(TEC_MARGEM, 66.0)
 	_lbl_tec_aviso.size = Vector2(TEC_LARGURA - 2.0 * TEC_MARGEM, 18.0)
 	_lbl_tec_aviso.clip_text = true
+	_lbl_tec_aviso.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_tec.add_child(_lbl_tec_aviso)
 
 	_cartao_tec.add_child(_painel(BORDA, TEC_MARGEM, 86.0, TEC_LARGURA - 2.0 * TEC_MARGEM,
@@ -1028,7 +1048,7 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 
 	_btn_tec_auto = _botao("Voltar à pesquisa automática", false)
 	_btn_tec_auto.position = Vector2(TEC_MARGEM, TEC_RODAPE_Y)
-	_btn_tec_auto.size = Vector2(272.0, 34.0)
+	_btn_tec_auto.size = Vector2(272.0, 36.0)
 	_btn_tec_auto.pressed.connect(_pedir_pesquisa_automatica)
 	_cartao_tec.add_child(_btn_tec_auto)
 
@@ -1135,6 +1155,7 @@ func _desenhar_tecnologia(dados: Dictionary) -> void:
 		cabecalho.position = Vector2(x, TEC_ERA_Y)
 		cabecalho.size = Vector2(TEC_COLUNA, 16.0)
 		cabecalho.clip_text = true
+		cabecalho.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_corpo_tec.add_child(cabecalho)
 		_tec_eras_desenhadas += 1
 
@@ -1217,12 +1238,14 @@ func _no_da_tecnologia(no: Dictionary, x: float, y: float) -> Button:
 	rotulo_nome.position = Vector2(12.0, 8.0)
 	rotulo_nome.size = Vector2(TEC_COLUNA - 24.0, 20.0)
 	rotulo_nome.clip_text = true
+	rotulo_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	botao.add_child(rotulo_nome)
 
 	var rotulo_custo := _rotulo("Custo %d" % int(no.get("custo", 0)), 12, AMBAR)
 	rotulo_custo.position = Vector2(12.0, 31.0)
 	rotulo_custo.size = Vector2(TEC_COLUNA - 24.0, 18.0)
 	rotulo_custo.clip_text = true
+	rotulo_custo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	botao.add_child(rotulo_custo)
 
 	var rotulo_detalhe := _rotulo(detalhe, 12, cor_detalhe)
@@ -1230,13 +1253,14 @@ func _no_da_tecnologia(no: Dictionary, x: float, y: float) -> Button:
 	rotulo_detalhe.size = Vector2(TEC_COLUNA - 24.0, 15.0)
 	rotulo_detalhe.clip_text = true
 	rotulo_detalhe.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	rotulo_detalhe.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	botao.add_child(rotulo_detalhe)
 
 	# O que a tecnologia destrava fica no próprio nó: escolher sem saber o que ganha
 	# seria escolher no escuro, e o resto da tela não tem espaço para essa lista.
 	var libera := String(no.get("libera", ""))
 	if libera != "":
-		var rotulo_libera := _rotulo(libera, 11, FRACO)
+		var rotulo_libera := _rotulo(libera, 12, FRACO)
 		rotulo_libera.position = Vector2(12.0, 68.0)
 		rotulo_libera.size = Vector2(TEC_COLUNA - 24.0, 16.0)
 		rotulo_libera.clip_text = true
@@ -1281,21 +1305,55 @@ func _painel_do_menu(raiz: Control) -> void:
 		["Tela cheia", false, func() -> void: pedido_menu_tela.emit()],
 		["Sair", false, func() -> void: pedido_menu_sair.emit()],
 	]
+	_botoes_menu.clear()
 	for item in itens:
 		var botao := _botao(String(item[0]), bool(item[1]))
 		botao.position = Vector2(48.0, y)
 		botao.size = Vector2(MENU_LARGURA - 96.0, 44.0)
 		botao.pressed.connect(item[2])
 		_painel_menu.add_child(botao)
+		_botoes_menu.append(botao)
 		if String(item[0]) == "Carregar jogo salvo":
 			_btn_menu_carregar = botao
 		y += 52.0
+	# Teclado antes do mouse: seta para cima e para baixo andam pela lista, Enter aciona.
+	# Sem vizinho explícito o Godot adivinha pela geometria e o salto entre botões fica errado.
+	for i in range(_botoes_menu.size()):
+		var atual: Button = _botoes_menu[i]
+		var acima: Button = _botoes_menu[(i - 1 + _botoes_menu.size()) % _botoes_menu.size()]
+		var abaixo: Button = _botoes_menu[(i + 1) % _botoes_menu.size()]
+		atual.focus_neighbor_top = atual.get_path_to(acima)
+		atual.focus_neighbor_bottom = atual.get_path_to(abaixo)
+		atual.focus_next = atual.get_path_to(abaixo)
+		atual.focus_previous = atual.get_path_to(acima)
 
-	var rodape := _rotulo("Enter continua   ·   Esc fecha o menu", 11, SECUNDARIO)
-	rodape.position = Vector2(32.0, MENU_ALTURA - 30.0)
-	rodape.size = Vector2(MENU_LARGURA - 64.0, 16.0)
+	var rodape := _rotulo("Setas escolhem   ·   Enter confirma   ·   Esc fecha o menu", 12, SECUNDARIO)
+	rodape.position = Vector2(32.0, MENU_ALTURA - 44.0)
+	rodape.size = Vector2(MENU_LARGURA - 64.0, 18.0)
 	rodape.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_painel_menu.add_child(rodape)
+
+	# Número de versão e de build na tela, como a fase 9 pede: sem isso, relato de defeito
+	# não diz em qual binário aconteceu.
+	_lbl_versao = _rotulo(texto_da_versao(), 12, FRACO)
+	_lbl_versao.position = Vector2(32.0, MENU_ALTURA - 24.0)
+	_lbl_versao.size = Vector2(MENU_LARGURA - 64.0, 16.0)
+	_lbl_versao.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_painel_menu.add_child(_lbl_versao)
+
+
+# Lê a versão do projeto e a data de compilação do próprio executável: o número sai do
+# arquivo exportado, não de uma constante que envelhece sem ninguém notar.
+func texto_da_versao() -> String:
+	var versao := String(ProjectSettings.get_setting("application/config/version", "0"))
+	var build := String(ProjectSettings.get_setting("application/config/build", ""))
+	if build == "":
+		build = Time.get_date_string_from_system()
+	return "v%s  ·  build %s" % [versao, build]
+
+
+func versao_em_exibicao() -> String:
+	return "" if _lbl_versao == null else _lbl_versao.text
 
 
 func mostrar_menu(tem_salvo: bool) -> void:
@@ -1305,11 +1363,41 @@ func mostrar_menu(tem_salvo: bool) -> void:
 	if _btn_menu_carregar != null:
 		_btn_menu_carregar.disabled = not tem_salvo
 		_btn_menu_carregar.text = "Carregar jogo salvo" if tem_salvo else "Sem jogo salvo"
+		# Botão desabilitado sai da roda do teclado: sem isso a seta para nele e o
+		# jogador aperta Enter num controle que não faz nada.
+		_btn_menu_carregar.focus_mode = Control.FOCUS_ALL if tem_salvo else Control.FOCUS_NONE
+	# Foco no "Continuar": Enter com o menu aberto continua a partida, que é o que a cena
+	# já prometia antes de existir navegação por teclado.
+	for i in range(_botoes_menu.size()):
+		var botao: Button = _botoes_menu[i]
+		if not botao.disabled and botao.text == "Continuar":
+			botao.grab_focus()
+			return
+	if not _botoes_menu.is_empty():
+		_botoes_menu[0].grab_focus()
 
 
 func esconder_menu() -> void:
 	if _painel_menu != null:
 		_painel_menu.visible = false
+	var dono := get_viewport().gui_get_focus_owner()
+	if dono != null:
+		dono.release_focus()
+
+
+func botao_do_menu_com_foco() -> String:
+	var dono := get_viewport().gui_get_focus_owner()
+	if dono == null or not menu_em_exibicao():
+		return ""
+	return String(dono.get("text")) if dono is Button else ""
+
+
+func botoes_do_menu() -> int:
+	return _botoes_menu.size()
+
+
+func lista_do_menu() -> Array:
+	return _botoes_menu
 
 
 func menu_em_exibicao() -> bool:
@@ -1397,7 +1485,7 @@ func mostrar_fim(fase: String, motivo: String, detalhe: Dictionary = {}) -> void
 	_lbl_fim_titulo.text = titulo
 	_lbl_fim_titulo.add_theme_color_override("font_color", cor)
 
-	var texto := motivo.strip_edges()
+	var texto := _texto_do_motivo(motivo)
 	if texto == "":
 		texto = "A partida terminou."
 	var linhas := [texto]
@@ -1426,6 +1514,15 @@ func mostrar_fim(fase: String, motivo: String, detalhe: Dictionary = {}) -> void
 	_painel_fim.visible = true
 	if _btn_nova_partida != null:
 		_btn_nova_partida.grab_focus()
+
+
+func _texto_do_motivo(motivo: String) -> String:
+	# A simulação chama o dono 0 de "Jogador", para não misturar apresentação com regra. Na
+	# tela do fim ele vira "Você", que é como quem está lendo se chama.
+	var texto := motivo.strip_edges()
+	if texto.begins_with("Jogador "):
+		return "Você" + texto.substr(7)
+	return texto
 
 
 func _pedir_nova_partida() -> void:
@@ -1460,6 +1557,12 @@ func texto_do_progresso() -> String:
 
 func titulo_do_progresso() -> String:
 	return "" if _lbl_prog_titulo == null else _lbl_prog_titulo.text
+
+
+# Texto da barra de cultura, para a suíte provar que o placar acumulado aparece contra a
+# meta: é o número que fecha a vitória cultural e ele não pode viver só no painel do fim.
+func texto_da_cultura() -> String:
+	return "" if _lbl_cultura == null else _lbl_cultura.text
 
 
 func rodape_do_progresso() -> String:
@@ -1549,6 +1652,7 @@ func _linha_da_opcao(op: Dictionary, _tem_fila: bool, rival: bool) -> Button:
 	nome.position = Vector2(12.0, 7.0)
 	nome.size = Vector2(200.0, 20.0)
 	nome.clip_text = true
+	nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.add_child(nome)
 
 	var custo := _rotulo("Custo %d" % int(op.get("custo", 0)), 13, AMBAR)
@@ -1575,6 +1679,7 @@ func _linha_da_opcao(op: Dictionary, _tem_fila: bool, rival: bool) -> Button:
 		d.position = Vector2(12.0, 29.0)
 		d.size = Vector2(CIDADE_INTERNA - 24.0, 18.0)
 		d.clip_text = true
+		d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.add_child(d)
 
 	if bloqueado:
@@ -1704,11 +1809,17 @@ func _botao(texto: String, primario: bool) -> Button:
 	desabilitado.bg_color = Color(0.16, 0.18, 0.20)
 	desabilitado.border_color = BORDA
 
+	# O foco de teclado tem que ser visível: contorno claro de 2 px, senão o jogador que
+	# anda de seta não sabe onde está.
+	var foco := base.duplicate()
+	foco.border_color = TEXTO
+	foco.set_border_width_all(2)
+
 	b.add_theme_stylebox_override("normal", base)
 	b.add_theme_stylebox_override("hover", sobre)
 	b.add_theme_stylebox_override("pressed", pressionado)
 	b.add_theme_stylebox_override("disabled", desabilitado)
-	b.add_theme_stylebox_override("focus", base)
+	b.add_theme_stylebox_override("focus", foco)
 	return b
 
 

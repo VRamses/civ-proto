@@ -215,7 +215,16 @@ static func _tecnologias_do_dono(estado: Dictionary, dono: int) -> Array:
 
 
 static func _cultura_do_dono(estado: Dictionary, dono: int) -> int:
-	return _campo_do_jogador(estado, dono, "cultura")
+	# O placar é a cultura acumulada, e não o saldo: o saldo cai quando o território cresce.
+	# Estado antigo, sem o placar, usa o saldo para a avaliação não zerar.
+	for jogador_bruto in _dicionarios(estado, "jogadores"):
+		var j: Dictionary = jogador_bruto
+		if int(j.get("id", -1)) != dono:
+			continue
+		if j.has("cultura_total"):
+			return maxi(0, int(j.get("cultura_total", 0)))
+		return maxi(0, int(j.get("cultura", 0)))
+	return 0
 
 
 static func _ouro_do_dono(estado: Dictionary, dono: int) -> int:

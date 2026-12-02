@@ -65,8 +65,8 @@ func iniciar(semente_nova: int, largura := 34, altura := 24) -> bool:
 	mapa.gerar(semente, largura, altura)
 
 	jogadores = [
-		{"id": 0, "nome": "Jogador", "cor": "verde", "ouro": 20, "ciencia": CIENCIA_BASE, "cultura": CULTURA_BASE},
-		{"id": 1, "nome": "Rival", "cor": "vermelho", "ouro": 20, "ciencia": CIENCIA_BASE, "cultura": CULTURA_BASE},
+		{"id": 0, "nome": "Jogador", "cor": "verde", "ouro": 20, "ciencia": CIENCIA_BASE, "cultura": CULTURA_BASE, "cultura_total": CULTURA_BASE},
+		{"id": 1, "nome": "Rival", "cor": "vermelho", "ouro": 20, "ciencia": CIENCIA_BASE, "cultura": CULTURA_BASE, "cultura_total": CULTURA_BASE},
 	]
 	for j in jogadores:
 		pesquisa[j.id] = {"atual": "", "acumulado": 0, "concluidas": []}
@@ -922,6 +922,9 @@ func estado_para_vitoria() -> Dictionary:
 			"nome": String(j.get("nome", "")),
 			"ouro": int(j.get("ouro", 0)),
 			"cultura": int(j.get("cultura", 0)),
+			# Cultura acumulada, que só cresce: a cultura do turno também é gasta na
+			# expansão do território, então o saldo sozinho não serve de placar.
+			"cultura_total": int(j.get("cultura_total", int(j.get("cultura", 0)))),
 		})
 	var lista_cidades := []
 	for c in cidades:
@@ -981,8 +984,21 @@ func estado_partida() -> Dictionary:
 		resumo["tipo"] = "dominacao"
 		resumo["vencedor"] = DONO_RIVAL
 	elif turno > TURNO_LIMITE:
-		resumo["fase"] = "derrota"
-		resumo["motivo"] = "O limite de %d turnos acabou sem vitória." % TURNO_LIMITE
+		# Fim por limite de turnos: quem tem mais Legado leva. Sem isso, toda partida em
+		# que ninguém fecha dominação, ciência ou cultura terminava sem vencedor, e o
+		# limite era a única coisa que decidia a partida na prática.
+		var pontos: Dictionary = VITORIA.legado(estado)
+		var meu_legado := int(pontos.get(DONO_DA_VEZ, 0))
+		var legado_rival := int(pontos.get(DONO_RIVAL, 0))
+		# Empate no Legado fica com quem está no teclado: a partida não pode terminar sem
+		# vencedor, e critério escondido de desempate é pior que critério declarado.
+		var venceu := meu_legado >= legado_rival
+		resumo["fase"] = "vitoria" if venceu else "derrota"
+		resumo["tipo"] = "legado"
+		resumo["vencedor"] = DONO_DA_VEZ if venceu else DONO_RIVAL
+		var nome_vencedor := VITORIA.nome_do_dono(estado, int(resumo["vencedor"]))
+		resumo["motivo"] = "%s venceu por Legado: o limite de %d turnos acabou com %d pontos contra %d." % [
+			nome_vencedor, TURNO_LIMITE, maxi(meu_legado, legado_rival), mini(meu_legado, legado_rival)]
 	return resumo
 
 
@@ -1098,6 +1114,9 @@ func avancar_turno() -> Dictionary:
 		j.ouro = int(j.ouro) + int(r.ouro)
 		j.ciencia = int(r.ciencia)
 		j.cultura = int(j.cultura) + int(r.cultura)
+		# Placar da vitória cultural: soma o que o turno rendeu, sem descontar o que a
+		# expansão do território gasta do saldo, para o número nunca andar para trás.
+		j.cultura_total = int(j.get("cultura_total", 0)) + int(r.cultura)
 
 		# A fronteira cresce depois de a cultura do turno entrar e antes do crescimento,
 		# porque a casa nova já vale para a comida e para a produção deste turno.
@@ -1474,6 +1493,9 @@ func carregar_retrato(novo: Dictionary) -> bool:
 			"cor": String(jd.get("cor", "")), "ouro": int(jd.get("ouro", 0)),
 			"ciencia": int(jd.get("ciencia", CIENCIA_BASE)),
 			"cultura": int(jd.get("cultura", CULTURA_BASE)),
+			# Save antigo não tem o placar acumulado: nesse caso ele começa no saldo, para
+			# a partida carregada não perder o caminho da vitória cultural já andado.
+			"cultura_total": int(jd.get("cultura_total", int(jd.get("cultura", CULTURA_BASE)))),
 		})
 
 	unidades = []
@@ -1517,7 +1539,9 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	var salva: Dictionary = novo.get("pesquisa", {})
 	for chave in salva.keys():
 		var p: Dictionary = salva[chave]
-		pesquisa[int(String(chave))] = {
+		# A chave chega inteira do retrato em memória e texto do JSON, então str() serve
+		# para os dois casos (o construtor String() não aceita inteiro no Godot 4.7).
+		pesquisa[int(str(chave))] = {
 			"atual": String(p.get("atual", "")),
 			"acumulado": int(p.get("acumulado", 0)),
 			"concluidas": _lista_de_strings(p.get("concluidas", [])),

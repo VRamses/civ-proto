@@ -437,15 +437,41 @@ func _conferir_integracao() -> void:
 	_ok(str(resumo.get("progresso", {})) == str(inicial.get("progresso", {})),
 		"o resumo e o estado de partida contam o mesmo progresso")
 
-	# Cultura acima da meta fecha a partida pelo caminho real da simulação.
+	# Cultura acima da meta fecha a partida pelo caminho real da simulação. O placar é a
+	# cultura acumulada (cultura_total), e não o saldo (cultura), que a expansão consome.
 	var culto = JOGO.new()
 	culto.iniciar(20261202, 34, 24)
-	culto.jogadores[0]["cultura"] = VITORIA.CULTURA_PARA_VITORIA
+	culto.jogadores[0]["cultura_total"] = VITORIA.CULTURA_PARA_VITORIA
 	var por_cultura: Dictionary = culto.estado_partida()
 	_ok(String(por_cultura.get("fase", "")) == "vitoria", "cultura na meta vence pela simulação")
 	_ok(String(por_cultura.get("tipo", "")) == "cultura", "e o tipo é cultura")
 	_ok(String(por_cultura.get("motivo", "")).contains("cultura"), "e o motivo fala de cultura")
 	_ok(int(por_cultura.get("vencedor", -1)) == 0, "e o vencedor é o jogador")
+
+	# Saldo alto com placar baixo não vence: é o saldo que a expansão gasta, então ele não
+	# pode ser o número da vitória, senão a barra do HUD anda para trás.
+	var so_saldo = JOGO.new()
+	so_saldo.iniciar(20261202, 34, 24)
+	so_saldo.jogadores[0]["cultura"] = VITORIA.CULTURA_PARA_VITORIA * 2
+	so_saldo.jogadores[0]["cultura_total"] = 10
+	var com_saldo: Dictionary = so_saldo.estado_partida()
+	_ok(String(com_saldo.get("fase", "")) == "jogando", "saldo alto com placar baixo não vence")
+	_ok(int((com_saldo.get("progresso", {}) as Dictionary)["cultura"]["tem"]) == 10,
+		"e o progresso conta o placar, não o saldo")
+
+	# O placar só cresce: mesmo gastando cultura na expansão, o acumulado não cai.
+	var acumulando = JOGO.new()
+	acumulando.iniciar(20261202, 34, 24)
+	var placar := int(acumulando.jogadores[0].get("cultura_total", 0))
+	var subiu := true
+	for i in range(5):
+		acumulando.avancar_turno()
+		var agora := int(acumulando.jogadores[0].get("cultura_total", 0))
+		if agora < placar:
+			subiu = false
+		placar = agora
+	_ok(subiu, "o placar de cultura nunca cai de um turno para o outro")
+	_ok(placar > 5, "e sobe com o rendimento das cidades, veio %d" % placar)
 
 	# Ciência: todas as tecnologias da árvore carregada.
 	var cientista = JOGO.new()
@@ -474,6 +500,27 @@ func _conferir_integracao() -> void:
 	perdido.cidades = perdido.cidades.filter(func(c): return int(c.dono) != 0)
 	perdido.unidades = perdido.unidades.filter(func(u): return int(u.dono) != 0)
 	_ok(String(perdido.estado_partida().get("fase", "")) == "derrota", "jogador zerado perde pela simulação")
+
+	# Limite de turnos: quem tem mais Legado leva, para a partida nunca terminar sem
+	# vencedor. A partida de teste está viva dos dois lados, só o turno passa do limite.
+	var no_limite = JOGO.new()
+	no_limite.iniciar(20261202, 34, 24)
+	no_limite.turno = JOGO.TURNO_LIMITE + 1
+	no_limite.jogadores[0]["ouro"] = 9000
+	var limite_a_favor: Dictionary = no_limite.estado_partida()
+	_ok(String(limite_a_favor.get("fase", "")) == "vitoria", "no limite de turnos, mais Legado vence")
+	_ok(String(limite_a_favor.get("tipo", "")) == "legado", "e o tipo é legado")
+	_ok(String(limite_a_favor.get("motivo", "")).contains("Legado"), "e o motivo fala de Legado")
+	_ok(int(limite_a_favor.get("vencedor", -1)) == 0, "e o vencedor é quem somou mais")
+
+	var no_limite_atras = JOGO.new()
+	no_limite_atras.iniciar(20261202, 34, 24)
+	no_limite_atras.turno = JOGO.TURNO_LIMITE + 1
+	no_limite_atras.jogadores[1]["ouro"] = 9000
+	var limite_contra: Dictionary = no_limite_atras.estado_partida()
+	_ok(String(limite_contra.get("fase", "")) == "derrota", "no limite, menos Legado perde")
+	_ok(int(limite_contra.get("vencedor", -1)) == 1, "e o vencedor é o rival")
+	_ok(String(limite_contra.get("motivo", "")).begins_with("Rival "), "e o motivo começa com o nome do vencedor")
 
 	# Estado para o módulo: formato que ele lê, sem objeto de cidade no meio.
 	var para_vitoria: Dictionary = dominador.estado_para_vitoria()

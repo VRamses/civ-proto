@@ -1793,7 +1793,7 @@ func _frame_for_shot() -> void:
 	if menu_na_captura:
 		_abrir_menu()
 	if fim_na_captura:
-		jogo.jogadores[0]["cultura"] = 900
+		jogo.jogadores[0]["cultura_total"] = 900
 		_verificar_fim()
 	await get_tree().create_timer(1.4).timeout
 	await RenderingServer.frame_post_draw
@@ -2157,8 +2157,8 @@ func _autotest_vitoria() -> void:
 			_ok_print(hud.progresso_em_exibicao() == "meta", "e ele volta no modo da vitória")
 
 	# Vitória por cultura pelo caminho da cena: a simulação decide, o painel desenha.
-	var cultura_antes := int(jogo.jogadores[0].get("cultura", 0))
-	jogo.jogadores[0]["cultura"] = 900
+	var cultura_antes := int(jogo.jogadores[0].get("cultura_total", 0))
+	jogo.jogadores[0]["cultura_total"] = 900
 	var estado: Dictionary = jogo.estado_partida()
 	_ok_print(String(estado.get("fase", "")) == "vitoria", "cultura na meta fecha a partida na cena")
 	_verificar_fim()
@@ -2166,10 +2166,12 @@ func _autotest_vitoria() -> void:
 	_ok_print(hud.titulo_do_fim() == "Vitória", "o título do painel é Vitória")
 	var fim: String = hud.texto_do_fim()
 	_ok_print(fim.contains("cultura"), "o painel diz que a vitória veio da cultura")
+	_ok_print(fim.begins_with("Você venceu"), "o motivo chama o jogador de Você, não de Jogador")
+	_ok_print(not fim.contains("Jogador"), "o motivo não deixa o nome interno Jogador na tela")
 	_ok_print(fim.contains("Legado"), "o painel lista o Legado dos dois lados")
 	_ok_print(fim.contains("Ciência"), "o painel lista as tecnologias da partida")
 	_ok_print(hud.progresso_em_exibicao() == "", "o cartão do canto sai quando o painel de fim abre")
-	jogo.jogadores[0]["cultura"] = cultura_antes
+	jogo.jogadores[0]["cultura_total"] = cultura_antes
 	_esconder_painel_fim()
 	partida_encerrada = false
 	_ok_print(not hud.painel_fim_em_exibicao(), "a prova fecha o painel para o R continuar valendo")

@@ -568,6 +568,9 @@ func _conferir_partida_real() -> void:
 	_ok(jogo.cidade_do_tile(alvo) == cidade_id, "a casa comprada pertence a cidade, veio %d" % jogo.cidade_do_tile(alvo))
 	_ok(jogo.dono_do_tile(alvo) == 0, "a casa comprada pertence ao jogador 0, veio %d" % jogo.dono_do_tile(alvo))
 
+	# O placar de cultura é um campo novo: tem que ir e voltar do arquivo, e save antigo
+	# sem ele tem que carregar usando o saldo, sem perder a partida.
+	jogo.jogadores[0]["cultura_total"] = 777
 	var assinatura_antes: String = jogo.assinatura()
 	var estado: Dictionary = jogo.retrato_para_arquivo()
 	_ok(typeof(estado.get("cidades", null)) == TYPE_ARRAY, "o retrato da partida tem a lista de cidades")
@@ -591,6 +594,19 @@ func _conferir_partida_real() -> void:
 	_ok(novo.cidade_do_tile(centro) == cidade_id, "depois de carregar, o centro continua da cidade")
 	_ok(novo.tiles_da_cidade(cidade_id).size() == casas_antes + 1, "depois de carregar, a cidade mantem as casas")
 	_ok(novo.assinatura() == assinatura_antes, "a assinatura da partida sobrevive ao ciclo de salvar e carregar")
+	_ok(int(novo.jogador(0).get("cultura_total", -1)) == 777, "o placar de cultura vai e volta pelo arquivo, veio %d" % int(novo.jogador(0).get("cultura_total", -1)))
+
+	# Save de antes do campo: sem o placar, ele nasce do saldo em vez de zerar.
+	var antigo: Dictionary = estado.duplicate(true)
+	for j in antigo.get("jogadores", []):
+		if int(j.get("id", -1)) == 0:
+			j.erase("cultura_total")
+	var saldo_do_zero := int((antigo.get("jogadores", []) as Array)[0].get("cultura", 0))
+	var sem_placar = JOGO.new()
+	var carregou_antigo: bool = sem_placar.carregar_retrato(antigo)
+	_ok(carregou_antigo, "carregar retrato sem o placar de cultura funciona")
+	_ok(int(sem_placar.jogador(0).get("cultura_total", -1)) == saldo_do_zero,
+		"sem o placar no arquivo, ele começa no saldo (%d)" % saldo_do_zero)
 
 
 # Arquivo no formato v1 simulado a partir de uma partida real, com o centro no meio do mapa.

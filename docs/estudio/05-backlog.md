@@ -30,10 +30,23 @@ tutorial de cinco passos que avança pelo que o jogador faz. As suítes novas s�
 (168 provas) e `tools/teste_tutorial.gd` (113), a de cena subiu para 158, e o contrato com o registro de
 desvios está em `19-contrato-fase-8.md`.
 
+Em 02/12/2026 fechou a fase 9: polimento, acessibilidade, balanceamento medido e entrega. A paleta de
+texto do HUD foi clareada nas três cores, com o contraste medido sobre o cartão subindo de 2,42 para 5,30
+no texto fraco, de 5,66 para 7,93 no secundário e de 2,66 para 4,70 no vermelho; entraram também a fonte
+mínima de 12 px, alvos de 32 a 40 px, anel de foco de 2 px, reticências
+nos rótulos cortados e o motivo do fim na segunda pessoa, tudo provado por `tools/teste_acessibilidade.gd`
+(162 provas, incluindo seis da barra de cultura). O balanceamento saiu de estimativa para medição: `tools/balance.gd` joga 20 partidas com
+sementes fixas e o resultado está em `21-relatorio-balance.md`, 11 fechando por cultura, 4 por dominação
+e 5 pelo Legado no limite. A medição obrigou dois consertos de regra: o placar de cultura passou a ser o
+acumulado `cultura_total`, porque o saldo era gasto pela expansão e a barra andava para trás, e o limite
+de turnos passou a fechar por Legado com vencedor em vez de declarar derrota sem vencedor. A entrega
+ficou com `rodar_testes.cmd` (treze suítes), `exportar.cmd`, versão na tela e o aviso do SmartScreen
+escrito no `README.md`. O contrato e o registro de desvios estão em `20-contrato-fase-9.md`.
+
 Não existe ainda: névoa de guerra, maravilhas e recursos, diplomacia, opções de tela além da alternância
-entre janela e tela cheia, e o relatório de balance com as 20 partidas automáticas. O plano das fases
-restantes, com esforço medido em dias de agente, está em `14-fases-e-estimativa.md`, que substitui a
-conta de custo do fim deste
+entre janela e tela cheia, e o teste de usabilidade com uma pessoa de fora, adiado pelo autor. O plano das
+fases restantes, com esforço medido em dias de agente, está em `14-fases-e-estimativa.md`, que substitui
+a conta de custo do fim deste
 arquivo.
 
 ## Sprint 0, fundação (2 dias)
@@ -113,8 +126,8 @@ produz e guerra; e o contrato `08-contrato-combate-ia.md`, que é a fonte da ver
 | E5.6 | Tile, território, fronteira e painel da casa | S + U + R | Simulação, UI e render | E1.1, E2.2 | 6 | Cidade com casas próprias, compra de casa e fronteira desenhada | feito na fase 5: `scripts/sim/territorio.gd` (76 provas), `scripts/fronteira3d.gd` (58 provas), painel da casa na tecla `I`, save v2, 112 provas de cena |
 | E5.3 | Tutorial em cinco passos | U | UX/UI | E1.3, E2.2 | 1,5 | Jogador novo funda cidade sem ajuda externa | feito na fase 8: `scripts/sim/tutorial.gd` (113 provas em `tools/teste_tutorial.gd`), cartão no canto inferior esquerdo na tecla `F1`, avanço pelo estado observado da partida |
 | E5.7 | Menu de partida | U | UX/UI | E1.3, E5.2 | 1 | Menu com nova partida, continuar, carregar e sair | feito na fase 8: sobreposição no HUD, carregar desabilitado sem arquivo salvo, `F10` reabre, opção de tela cheia |
-| E5.4 | Revisão de consistência visual em todas as telas | R + U | Direção de arte | todas | 1 | Nenhuma tela viola as cinco regras da bíblia |
-| E5.5 | Relatório de balance com 20 partidas automáticas | Q | QA | E5.1 | 1,5 | Planilha com turno de vitória e gargalo por era |
+| E5.4 | Revisão de consistência visual em todas as telas | R + U | Direção de arte | todas | 1 | Nenhuma tela viola as cinco regras da bíblia | feito na fase 9: doze imagens de conferência em `revisao-f9/`, seis em cinza e seis em 400 px, contraste medido nas três cores de texto do cartão (5,30, 7,93 e 4,70) e a revisão escrita em `20-contrato-fase-9.md` |
+| E5.5 | Relatório de balance com 20 partidas automáticas | Q | QA | E5.1 | 1,5 | Planilha com turno de vitória e gargalo por era | feito na fase 9: `tools/balance.gd` e `tools/rodar_balance.ps1` jogam 20 partidas com sementes fixas, o resultado está em `21-relatorio-balance.md` (11 por cultura entre os turnos 116 e 196, 4 por dominação entre 59 e 116, 5 pelo Legado no limite) e a saída bruta em `docs/estudio/balance-saida.txt` |
 
 ## O que roda em paralelo
 

@@ -1,0 +1,245 @@
+extends SceneTree
+
+# Relatório de balanceamento da fase 9.
+#
+# Joga 20 partidas inteiras com a mesma IA que comanda o rival, só que agora nos dois
+# lados, e imprime o que interessa para ajustar número: em que turno a partida fecha, por
+# qual condição, com quantas cidades, tecnologias e população cada lado chega lá.
+#
+# Uso:
+#   Godot_v4.7.2-stable_win64_console.exe --headless --path . --script tools/balance.gd --quit
+#
+# A saída é ASCII para caber no console do Windows; o arquivo em docs/estudio leva acento.
+
+const JOGO := preload("res://scripts/sim/jogo.gd")
+const IA := preload("res://scripts/sim/ia_rival.gd")
+const VITORIA := preload("res://scripts/sim/vitoria.gd")
+
+const PARTIDAS := 20
+const SEMENTE_BASE := 20261201
+const TURNO_LIMITE := 300
+const ARQUIVO := "res://docs/estudio/21-relatorio-balance.md"
+const PROGRESSO := "res://docs/estudio/balance-progresso.txt"
+
+var linhas := []
+var falhas := 0
+var partidas := PARTIDAS
+var sementes := []
+
+
+func _initialize() -> void:
+	_ler_argumentos()
+	print("balance: %d partidas, semente base %d" % [partidas, SEMENTE_BASE])
+	_gravar_progresso("inicio com %d partidas" % partidas)
+	var inicio := Time.get_ticks_msec()
+	for i in range(partidas):
+		var semente := SEMENTE_BASE + i * 7
+		if i < sementes.size():
+			semente = int(sementes[i])
+		var antes := Time.get_ticks_msec()
+		var r := _jogar(semente)
+		if r.is_empty():
+			falhas += 1
+			print("FALHOU: partida %d (semente %d) nao comecou" % [i + 1, semente])
+			_gravar_progresso("partida %d falhou" % (i + 1))
+			continue
+		linhas.append(r)
+		var gasto_partida := Time.get_ticks_msec() - antes
+		print(_linha_de_texto(r))
+		print("  partida %d de %d em %d ms" % [i + 1, partidas, gasto_partida])
+		_gravar_progresso("%s | %d ms" % [_linha_de_texto(r), gasto_partida])
+	var gasto := Time.get_ticks_msec() - inicio
+	_resumo(gasto)
+	if falhas == 0:
+		print("BALANCE OK")
+	_gravar_progresso("fim: %d partidas em %d ms" % [partidas, gasto])
+	quit(0 if falhas == 0 else 1)
+
+
+func _ler_argumentos() -> void:
+	# Os argumentos chegam em duas listas: os que o Godot consome e os que ficam depois de
+	# `--`. Ler as duas evita a armadilha de passar `--sementes=` sem o separador e o lote
+	# rodar as 20 sementes padrão em silêncio.
+	var todos: Array = []
+	todos.append_array(OS.get_cmdline_args())
+	todos.append_array(OS.get_cmdline_user_args())
+	for arg in todos:
+		var texto := String(arg)
+		if texto.begins_with("--partidas="):
+			partidas = maxi(1, int(texto.substr(11)))
+		elif texto.begins_with("--sementes="):
+			for pedaco in texto.substr(11).split(","):
+				if String(pedaco).strip_edges().is_valid_int():
+					sementes.append(int(pedaco))
+	if not sementes.is_empty() and partidas == PARTIDAS:
+		partidas = sementes.size()
+
+
+func _gravar_progresso(texto: String) -> void:
+	# Arquivo de progresso: a saída do console fica presa no buffer do pipe e não serve
+	# para acompanhar um lote de meia hora. Um arquivo por leva, porque o lote roda em
+	# vários processos ao mesmo tempo, um por faixa de sementes.
+	var arquivo := FileAccess.open(_arquivo_de_progresso(), FileAccess.READ_WRITE if FileAccess.file_exists(_arquivo_de_progresso()) else FileAccess.WRITE)
+	if arquivo == null:
+		return
+	if arquivo.get_length() > 0:
+		arquivo.seek_end()
+	arquivo.store_line(texto)
+	arquivo.close()
+
+
+func _arquivo_de_progresso() -> String:
+	if sementes.is_empty():
+		return PROGRESSO
+	return "res://docs/estudio/balance-progresso-%d.txt" % int(sementes[0])
+
+
+
+func _jogar(semente: int) -> Dictionary:
+	var jogo := JOGO.new()
+	if not jogo.iniciar(semente, 34, 24):
+		return {}
+	var turnos := 1
+	var ultimo := {}
+	while turnos <= TURNO_LIMITE:
+		# O jogador humano joga com a mesma IA do rival: a conta de balance mede a regra,
+		# não a habilidade de quem está do teclado.
+		if turnos % 20 == 0:
+			_gravar_progresso("  semente %d turno %d" % [semente, turnos])
+		_aplicar(jogo, 0)
+		jogo.avancar_turno()
+		turnos += 1
+		ultimo = jogo.estado_partida()
+		if String(ultimo.get("fase", "jogando")) != "jogando":
+			break
+	if ultimo.is_empty():
+		ultimo = jogo.estado_partida()
+	var resumo: Dictionary = jogo.resumo_de_vitoria()
+	var progresso: Dictionary = resumo.get("progresso", {})
+	# `resumo_de_vitoria` devolve o Legado como número por lado, e não como dicionário: ele é
+	# a porta curta que o cartão de canto usa, diferente do `legado` de `estado_partida`.
+	var legado_0 := int(resumo.get("legado", 0))
+	var legado_1 := int(resumo.get("legado_rival", 0))
+	return {
+		"semente": semente,
+		"turno": turnos,
+		"fase": String(ultimo.get("fase", "")),
+		"tipo": String(ultimo.get("tipo", "")),
+		"vencedor": int(ultimo.get("vencedor", -1)),
+		"motivo": String(ultimo.get("motivo", "")),
+		"cidades_0": _contar(jogo.cidades, 0),
+		"cidades_1": _contar(jogo.cidades, 1),
+		"unidades_0": _contar(jogo.unidades, 0),
+		"unidades_1": _contar(jogo.unidades, 1),
+		"populacao_0": _populacao(jogo.cidades, 0),
+		"populacao_1": _populacao(jogo.cidades, 1),
+		"tecnologias_0": _tecnologias(jogo, 0),
+		"tecnologias_1": _tecnologias(jogo, 1),
+		"cultura_0": _campo(jogo.jogadores, 0, "cultura"),
+		"cultura_1": _campo(jogo.jogadores, 1, "cultura"),
+		"cultura_total_0": _campo(jogo.jogadores, 0, "cultura_total"),
+		"cultura_total_1": _campo(jogo.jogadores, 1, "cultura_total"),
+		"legado_0": legado_0,
+		"legado_1": legado_1,
+		"progresso": progresso,
+	}
+
+
+func _aplicar(jogo, dono: int) -> void:
+	var visao: Dictionary = jogo.visao_rival(dono)
+	for cmd in IA.planejar(visao):
+		if typeof(cmd) != TYPE_DICTIONARY:
+			continue
+		var pedido: Dictionary = cmd.duplicate()
+		pedido["jogador"] = dono
+		jogo.executar(pedido)
+
+
+func _contar(lista: Array, dono: int) -> int:
+	var n := 0
+	for item in lista:
+		if typeof(item) == TYPE_DICTIONARY and int(item.get("dono", -1)) == dono:
+			n += 1
+	return n
+
+
+func _populacao(lista: Array, dono: int) -> int:
+	var total := 0
+	for item in lista:
+		if typeof(item) == TYPE_DICTIONARY and int(item.get("dono", -1)) == dono:
+			total += int(item.get("populacao", 0))
+	return total
+
+
+func _tecnologias(jogo, dono: int) -> int:
+	# As tecnologias concluídas ficam no bloco `pesquisa` da partida, por dono, e não no
+	# dicionário do jogador: ler o lugar errado devolvia zero em toda partida.
+	var bloco = jogo.pesquisa.get(dono, {})
+	if typeof(bloco) != TYPE_DICTIONARY:
+		return 0
+	var concluidas = (bloco as Dictionary).get("concluidas", [])
+	if typeof(concluidas) == TYPE_ARRAY:
+		return (concluidas as Array).size()
+	return 0
+
+
+func _campo(lista: Array, dono: int, campo: String) -> int:
+	for item in lista:
+		if typeof(item) == TYPE_DICTIONARY and int(item.get("id", -1)) == dono:
+			return int(item.get(campo, 0))
+	return 0
+
+
+func _linha_de_texto(r: Dictionary) -> String:
+	return "semente %d | turno %3d | %-8s %-9s | cidades %d/%d | unid %d/%d | pop %d/%d | tech %d/%d | placar %d/%d | legado %d/%d" % [
+		int(r.semente), int(r.turno), String(r.fase), String(r.tipo),
+		int(r.cidades_0), int(r.cidades_1), int(r.unidades_0), int(r.unidades_1),
+		int(r.populacao_0), int(r.populacao_1), int(r.tecnologias_0), int(r.tecnologias_1),
+		int(r.cultura_total_0), int(r.cultura_total_1), int(r.legado_0), int(r.legado_1),
+	]
+
+
+func _resumo(gasto_ms: int) -> void:
+	if linhas.is_empty():
+		print("nenhuma partida terminou")
+		return
+	var turnos := []
+	var por_tipo := {}
+	var vitorias_0 := 0
+	var vitorias_1 := 0
+	var sem_fim := 0
+	for r in linhas:
+		turnos.append(int(r.turno))
+		if String(r.fase) == "jogando":
+			sem_fim += 1
+			continue
+		var chave := String(r.fase) + "/" + String(r.tipo)
+		por_tipo[chave] = int(por_tipo.get(chave, 0)) + 1
+		if int(r.vencedor) == 0:
+			vitorias_0 += 1
+		elif int(r.vencedor) == 1:
+			vitorias_1 += 1
+	turnos.sort()
+	var soma := 0
+	for t in turnos:
+		soma += int(t)
+	var media := float(soma) / float(turnos.size())
+	print("---")
+	print("turno: menor %d, mediana %d, media %.1f, maior %d" % [
+		int(turnos[0]), int(turnos[turnos.size() / 2]), media, int(turnos[turnos.size() - 1])])
+	print("vitorias do jogador 0: %d | do rival: %d | partidas sem fim: %d" % [vitorias_0, vitorias_1, sem_fim])
+	for chave in por_tipo.keys():
+		print("  %s: %d" % [String(chave), int(por_tipo[chave])])
+	print("tempo: %d ms" % gasto_ms)
+	# A contagem de tecnologia do vencedor diz se a partida fecha por ciência cedo demais.
+	var techs := []
+	var culturas := []
+	for r in linhas:
+		techs.append(int(r.tecnologias_0))
+		culturas.append(int(r.cultura_total_0))
+	techs.sort()
+	culturas.sort()
+	print("tecnologias do jogador 0 no fim: menor %d, mediana %d, maior %d" % [
+		int(techs[0]), int(techs[techs.size() / 2]), int(techs[techs.size() - 1])])
+	print("placar de cultura do jogador 0 no fim: menor %d, mediana %d, maior %d" % [
+		int(culturas[0]), int(culturas[culturas.size() / 2]), int(culturas[culturas.size() - 1])])

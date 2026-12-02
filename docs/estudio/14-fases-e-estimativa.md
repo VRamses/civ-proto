@@ -1,6 +1,6 @@
 # Fases restantes e estimativa do projeto inteiro
 
-Escrito em 01/12/2026, depois da fase 2 fechada (painel da cidade com clique, F5 e F9, 548 provas headless e 40 provas de cena no executável exportado), e atualizado em 02/12/2026, depois das fases 3, 4, 5, da integração de conteúdo da 6 e da fase 8: 1348 provas headless, 158 de cena.
+Escrito em 01/12/2026, depois da fase 2 fechada (painel da cidade com clique, F5 e F9, 548 provas headless e 40 provas de cena no executável exportado), e atualizado em 02/12/2026, depois das fases 3, 4, 5, da integração de conteúdo da 6 e das fases 8 e 9: 1524 provas headless, 160 de cena.
 
 Este documento responde duas perguntas: o que falta, em que ordem, e quanto custa em dias de trabalho de agente. A unidade de medida é **dia de agente**, definida abaixo com o que já foi medido, não com palpite.
 
@@ -131,6 +131,15 @@ Prova: relatório de balanceamento, lista de conferência de acessibilidade com 
 
 Esforço: **5 dias de agente**. Risco: médio, mas é a fase em que escopo costuma crescer.
 
+Situação em 02/12/2026: **feita**. `tools/teste_acessibilidade.gd` prova contraste, tamanho mínimo de
+12 px, alvo de 32 a 40 px, foco visível, atalho por ação e limite de texto cortado (162 provas); a
+revisão em cinza e em 400 px gerou doze imagens em `revisao-f9/`; `tools/balance.gd` jogou 20 partidas
+com sementes fixas e o resultado está em `21-relatorio-balance.md`, com dois ajustes de regra aplicados
+(placar de cultura acumulado e limite de turnos fechando por Legado); a entrega ficou com
+`rodar_testes.cmd` (treze suítes), `exportar.cmd`, versão 1.0 e build no rodapé do menu, `CREDITOS.md` e
+o aviso do SmartScreen no `README.md`. O registro completo, com o que não passou e os desvios, está em
+`20-contrato-fase-9.md`.
+
 ## 4. A conta
 
 | Fase | Dias de agente | Risco |
@@ -141,13 +150,13 @@ Esforço: **5 dias de agente**. Risco: médio, mas é a fase em que escopo costu
 | F6, conteúdo e progressão | 8 | médio a alto |
 | F7, diplomacia e agendas | 6 | alto |
 | F8, vitória, Legado, menu e tutorial | 5 | médio | feita em 02/12/2026, 1348 provas headless e 158 de cena |
-| F9, polimento e entrega | 5 | médio |
+| F9, polimento e entrega | 5 | médio | feita em 02/12/2026, 1524 provas headless, 160 de cena e 20 partidas de balance |
 | **Total daqui para a frente** | **35** | |
 | Faixa honesta | 29 a 42 | |
 
 Já gasto até 01/12/2026, medido pelas rodadas do item 1: **12 a 14 dias de agente**.
 
-**Projeto inteiro, de zero até a versão 1 do `04-sistemas.md`: 45 a 55 dias de agente.**
+**Projeto inteiro, de zero até a versão 1 do `04-sistemas.md`: 45 a 55 dias de agente.** Com a F9 fechada, falta a F7, diplomacia e agendas, de 6 dias de agente.
 
 Em calendário, no ritmo observado de 3 a 4 sessões por semana, os 35 dias que faltam viram **8 a 12 semanas**. Se o ritmo cair para uma sessão por dia em dias úteis, fica perto de **7 semanas**.
 
@@ -172,7 +181,7 @@ Fé e religião, espionagem, rotas de comércio, congresso mundial, ideologia, p
 | Arte sem artista | kit CC0 escolhido errado obriga a refazer cidade, unidade e terreno | escolher o kit antes da F5, como já está em E1.6 |
 | Fronteira e tile viram renderizador novo | F5 dobra de tamanho | protótipo de fronteira em uma casa antes de generalizar para 816 |
 | Diplomacia subjetiva | opinião que o jogador não entende | frase de motivo obrigatória e prova de cena por ação |
-| Balanceamento | jogo que termina no turno 40 ou no 250 | 20 partidas automáticas na F6 e na F9, com número na planilha |
+| Balanceamento | jogo que termina no turno 40 ou no 250 | medido na F9: 20 partidas fecham entre os turnos 59 e 301, mediana 168; ciência fica fora de alcance e virou proposta em 21-relatorio-balance.md |
 | Escopo crescer | projeto que não termina | a lista de corte do item 6 não se mexe sem decisão registrada |
 
 ## 8. Como esta estimativa se corrige
