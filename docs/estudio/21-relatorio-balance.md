@@ -136,8 +136,24 @@ não atacar com tratado em vigor, e a partida começa sem tratado. Como nenhuma 
 tratado, o lote mede o mesmo jogo de antes. Se a F7 tivesse mexido na agressão do rival por outro caminho,
 a repetição teria acusado.
 
-## O que esta medição não cobre
+## O que a fase 10 mediu e fixou
 
+As três propostas desta lista que dependiam de medição foram medidas na fase 10, uma leva de 20 sementes
+por configuração, e fixadas com o número medido em `scripts/sim/jogo.gd`. O padrão que ficou: teto de 4
+unidades por cidade, meta de ciência de 14 tecnologias, ciência por turno em 1,5 vez o base e fim
+imediato por Legado quando nenhum dos dois lados tem cidade nem colono.
+
+Medido com esse padrão, nas mesmas 20 sementes: **16 partidas por ciência e 4 por cultura**, jogador 20 e
+rival 0, turno mediano **139** (menor 117, maior 232), jogador terminando com **14 a 19 unidades** em vez
+das 185 de antes, e a leva inteira em **169 s** de máquina em vez dos 840 s da linha sem alavanca. Nenhuma partida sem fim, e
+nenhuma terminada no limite de 300 turnos.
+
+Dois custos ficam registrados: a vitória por dominação não acontece mais sozinha, porque o teto impede o
+cerco com trinta unidades, e o placar de 20 a 0 é artefato da ferramenta, que dirige só o lado do jogador
+0. A matriz completa das sete configurações, o defeito de fundação da IA que a leva achou e as provas
+novas estão no [contrato da fase 10](23-contrato-fase-10.md).
+
+## O que esta medição não cobre
 - **Dificuldade para humano.** As duas pontas são a mesma IA, então o lote mede se o jogo fecha e por
   qual caminho, não se é desafiador. Essa resposta só o teste de usabilidade com uma pessoa de fora dá,
   e ele foi adiado pelo autor.

@@ -52,6 +52,29 @@ var relacao := {}
 var eventos := []
 var _proximo_id := 1
 
+# Alavancas do balance, medidas antes de fixar. O padrão é o que vale no jogo; a
+# ferramenta de diagnóstico sobrescreve antes de `iniciar` e compara configurações.
+# Teto zero desliga o teto, meta zero usa o tamanho da árvore de tecnologia.
+#
+# O padrão saiu da bateria de 20 sementes de docs/estudio/23-contrato-fase-10.md:
+# sem teto o jogador terminava com até 185 unidades e a leva levava 840 s de máquina;
+# com quatro por cidade ficam 12 a 20 unidades e 258 s, e com o multiplicador de ciência
+# junto a leva fecha em 169 s. Teto por população fica em zero porque nunca mordeu:
+# medido, a razão unidade por habitante não passou de 1,23, e o teto de 2 ou de 4 por
+# habitante deu o mesmo resultado do jogo sem teto.
+var teto_por_populacao := 0
+var teto_por_cidade := 4
+# A meta de 30 tecnologias nunca fechava: a cultura fechava primeiro, e o jogador
+# terminava entre 10 e 13 tecnologias. Com 14 a corrida de ciência existe de fato.
+var meta_de_ciencia := 14
+# Sem o multiplicador a meta de 14 continua morta, porque a cultura fecha antes.
+# Com x2 a ciência vence quase sempre e a cultura morre. Medido, x1.5 deixa as duas
+# rotas vivas: 16 vitórias por ciência e 4 por cultura na leva do padrão.
+var multiplicador_de_ciencia := 1.5
+# Dois lados sem cidade e sem colono não têm como voltar ao jogo; fechar na hora
+# evita arrastar até o limite de 300 turnos, que era o que acontecia.
+var fim_imediato_por_legado := true
+
 
 # ------------------------------------------------------------------ ciclo de vida
 
@@ -190,6 +213,10 @@ func rendimento(dono: int) -> Dictionary:
 			r.ouro += _rendimento_do_edificio(ed, "ouro")
 			r.ciencia += _rendimento_do_edificio(ed, "ciencia")
 			r.cultura += _rendimento_do_edificio(ed, "cultura")
+	if multiplicador_de_ciencia > 1.0:
+		# Alavanca de diagnóstico: a ciência do turno vale mais, e o painel de cima lê o
+		# mesmo número, então barra e pesquisa não divergem.
+		r.ciencia = roundi(float(r.ciencia) * multiplicador_de_ciencia)
 	return r
 
 
@@ -520,7 +547,7 @@ func cidade_detalhe(cidade_id: int) -> Dictionary:
 		"fila": fila, "progresso": progresso, "custo": custo,
 		"turnos_restantes": restantes, "opcoes": opcoes_da_cidade(cidade_id),
 		"travada": bool(c.get("travada", false)),
-		"motivo_travada": "Sem casa livre para a unidade" if bool(c.get("travada", false)) else "",
+		"motivo_travada": _texto_da_travada(c),
 		# Território: o painel mostra de quantas casas a cidade vive e o que elas rendem.
 		"tiles": c.get("tiles", []).size(), "raio": int(c.get("raio", TERRITORIO.RAIO_INICIAL)),
 		"rendimento": rendimento_da_cidade(cidade_id),
@@ -972,6 +999,7 @@ func estado_para_vitoria() -> Dictionary:
 		lista_unidades.append({"dono": int(u.dono), "classe": _classe_de(String(u.tipo))})
 	return {
 		"turno": turno,
+		"meta_ciencia": meta_de_ciencia,
 		"jogadores": lista_jogadores,
 		"cidades": lista_cidades,
 		"unidades": lista_unidades,
@@ -1100,23 +1128,61 @@ func estado_partida() -> Dictionary:
 		resumo["motivo"] = "Você perdeu a última cidade e a última unidade."
 		resumo["tipo"] = "dominacao"
 		resumo["vencedor"] = DONO_RIVAL
+	elif fim_imediato_por_legado and not _alguem_tem_cidade() and not _alguem_tem_colono():
+		# Sem cidade dos dois lados ninguém fecha dominação, ciência ou cultura, e a
+		# partida arrastava até o turno 301 só para o Legado decidir. Aqui o Legado decide
+		# na hora: o placar não tem mais como virar quando não sobrou cidade para produzir
+		# nem colono para fundar outra. O colono no mapa adia a regra: ele ainda é uma
+		# cidade em potencial, e no turno 2 todo mundo tem um.
+		var placar_imediato := _placar_do_legado(estado, resumo)
+		resumo["motivo"] = "%s venceu por Legado: nenhum dos dois lados ficou com cidade, e o placar fechou em %d contra %d." % [
+			String(placar_imediato.nome), int(placar_imediato.maior), int(placar_imediato.menor)]
 	elif turno > TURNO_LIMITE:
 		# Fim por limite de turnos: quem tem mais Legado leva. Sem isso, toda partida em
 		# que ninguém fecha dominação, ciência ou cultura terminava sem vencedor, e o
 		# limite era a única coisa que decidia a partida na prática.
-		var pontos: Dictionary = VITORIA.legado(estado)
-		var meu_legado := int(pontos.get(DONO_DA_VEZ, 0))
-		var legado_rival := int(pontos.get(DONO_RIVAL, 0))
-		# Empate no Legado fica com quem está no teclado: a partida não pode terminar sem
-		# vencedor, e critério escondido de desempate é pior que critério declarado.
-		var venceu := meu_legado >= legado_rival
-		resumo["fase"] = "vitoria" if venceu else "derrota"
-		resumo["tipo"] = "legado"
-		resumo["vencedor"] = DONO_DA_VEZ if venceu else DONO_RIVAL
-		var nome_vencedor := VITORIA.nome_do_dono(estado, int(resumo["vencedor"]))
+		var placar_limite := _placar_do_legado(estado, resumo)
 		resumo["motivo"] = "%s venceu por Legado: o limite de %d turnos acabou com %d pontos contra %d." % [
-			nome_vencedor, TURNO_LIMITE, maxi(meu_legado, legado_rival), mini(meu_legado, legado_rival)]
+			String(placar_limite.nome), TURNO_LIMITE, int(placar_limite.maior), int(placar_limite.menor)]
 	return resumo
+
+
+# Preenche fase, tipo e vencedor de um fim por Legado e devolve o nome e os dois placares.
+# Cada motivo escreve a própria frase: o limite de turnos e o fim por falta de cidade não
+# dizem a mesma coisa.
+func _placar_do_legado(estado: Dictionary, resumo: Dictionary) -> Dictionary:
+	var pontos: Dictionary = VITORIA.legado(estado)
+	var meu_legado := int(pontos.get(DONO_DA_VEZ, 0))
+	var legado_rival := int(pontos.get(DONO_RIVAL, 0))
+	# Empate no Legado fica com quem está no teclado: a partida não pode terminar sem
+	# vencedor, e critério escondido de desempate é pior que critério declarado.
+	var venceu := meu_legado >= legado_rival
+	resumo["fase"] = "vitoria" if venceu else "derrota"
+	resumo["tipo"] = "legado"
+	resumo["vencedor"] = DONO_DA_VEZ if venceu else DONO_RIVAL
+	return {
+		"nome": VITORIA.nome_do_dono(estado, int(resumo["vencedor"])),
+		"maior": maxi(meu_legado, legado_rival),
+		"menor": mini(meu_legado, legado_rival),
+	}
+
+
+func _alguem_tem_cidade() -> bool:
+	for c in cidades:
+		var dono := int(c.dono)
+		if dono == DONO_DA_VEZ or dono == DONO_RIVAL:
+			return true
+	return false
+
+
+# Colono no mapa é uma cidade que ainda pode nascer: enquanto existir um, a partida não
+# está morta e o fim por Legado espera.
+func _alguem_tem_colono() -> bool:
+	for u in unidades:
+		var dono := int(u.dono)
+		if (dono == DONO_DA_VEZ or dono == DONO_RIVAL) and String(u.tipo) == "colono":
+			return true
+	return false
 
 
 # ------------------------------------------------------------------ rival
@@ -1331,6 +1397,47 @@ func _defender_cidades(avisos: Array) -> void:
 					avisos.append("combate")
 
 
+# Teto de unidades do dono: quantas ele pode manter. Zero significa sem teto, e o teto
+# nunca fica abaixo de uma unidade, senão uma cidade de população 1 não produz nada.
+# Duas contas concorrentes, porque a primeira não morde: por população (a população chegava
+# a 150 e o teto virava 300) e por cidade, que é a que segura a espiral.
+func teto_de_unidades(dono: int) -> int:
+	if teto_por_populacao > 0:
+		var populacao := 0
+		for c in cidades:
+			if int(c.dono) == dono:
+				populacao += int(c.populacao)
+		return maxi(1, teto_por_populacao * maxi(1, populacao))
+	if teto_por_cidade > 0:
+		var quantas := 0
+		for c in cidades:
+			if int(c.dono) == dono:
+				quantas += 1
+		return maxi(1, teto_por_cidade * maxi(1, quantas))
+	return 0
+
+
+func unidades_do_dono(dono: int) -> int:
+	var total := 0
+	for u in unidades:
+		if int(u.dono) == dono:
+			total += 1
+	return total
+
+
+func _bateu_no_teto(dono: int) -> bool:
+	var teto := teto_de_unidades(dono)
+	return teto > 0 and unidades_do_dono(dono) >= teto
+
+
+func _texto_da_travada(c: Dictionary) -> String:
+	if not bool(c.get("travada", false)):
+		return ""
+	if String(c.get("motivo_travada", "")) == "teto":
+		return "Teto de unidades: %d de %d" % [unidades_do_dono(int(c.dono)), teto_de_unidades(int(c.dono))]
+	return "Sem casa livre para a unidade"
+
+
 func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 	# Acumula a produção do turno na cidade e entrega o item quando o custo fecha.
 	var item_id := String(c.get("fila", ""))
@@ -1351,12 +1458,24 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 		return
 
 	if String(item.tipo) == "unidade":
+		if _bateu_no_teto(int(c.dono)):
+			# O teto segura a unidade pronta, como o tile sem espaço: o progresso para no
+			# custo e o painel diz o motivo, em vez de a fila sumir sem explicação.
+			c.progresso = custo
+			if not bool(c.get("travada", false)) or String(c.get("motivo_travada", "")) != "teto":
+				c.travada = true
+				c.motivo_travada = "teto"
+				_avisar("cidade", "Teto de unidades em %s: %d de %d. Cresça a cidade ou gaste a tropa." % [
+					nome, unidades_do_dono(int(c.dono)), teto_de_unidades(int(c.dono))])
+				avisos.append("teto")
+			return
 		var livres := _tile_livre_proximo(c.tile)
 		if livres.is_empty():
 			# Unidade pronta sem tile livre: segura o progresso no custo e avisa uma vez só.
 			c.progresso = custo
 			if not bool(c.get("travada", false)):
 				c.travada = true
+				c.motivo_travada = "espaco"
 				_avisar("cidade", "Sem espaço para a unidade de %s." % nome)
 				avisos.append("sem espaco")
 			return

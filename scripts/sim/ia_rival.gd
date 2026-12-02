@@ -252,7 +252,7 @@ static func _fundacoes(visao: Dictionary, unidades: Array, cidades: Array, cidad
 		var tile: Vector2i = u.get("tile", Vector2i(-1, -1))
 		if not _cidade_em(todas, tile).is_empty():
 			continue
-		if _unidade_vizinha(visao, unidades, id, tile):
+		if _unidade_vizinha(visao, id, tile, int(visao.get("dono", 1))):
 			continue
 		if not _espaco_para_cidade(visao, tile, todas):
 			continue
@@ -261,11 +261,19 @@ static func _fundacoes(visao: Dictionary, unidades: Array, cidades: Array, cidad
 	return saida
 
 
-static func _unidade_vizinha(visao: Dictionary, unidades: Array, id: int, tile: Vector2i) -> bool:
+static func _unidade_vizinha(visao: Dictionary, id: int, tile: Vector2i, dono: int) -> bool:
+	# Olha a visão inteira, e não a lista de unidades do dono: unidade do próprio lado não
+	# impede fundar, ela é a guarnição natural da cidade. Só a do outro lado pesa, porque
+	# cidade fundada ao lado de tropa inimiga nasce sitiada. A guarda antiga olhava as duas,
+	# e aí o colono ficava travado para sempre quando o guerreiro inicial parava na casa
+	# vizinha e não tinha para onde sair: as duas unidades se esperavam no lugar até o
+	# turno 300, e a partida terminava sem ninguém ter fundado cidade.
 	var vizinhos: Array = _vizinhos(visao, tile)
-	for bruto in unidades:
+	for bruto in visao.get("unidades", []):
 		var outra: Dictionary = bruto
 		if int(outra.get("id", -1)) == id:
+			continue
+		if int(outra.get("dono", -1)) == dono:
 			continue
 		if vizinhos.has(outra.get("tile", Vector2i(-1, -1))):
 			return true

@@ -1,0 +1,53 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+balance: 20 partidas, semente base 20261201
+configuracao: teto por populacao: desligado (padrao) | teto por cidade: 4 (padrao) | meta de ciencia: 14 (padrao) | ciencia por turno: x1.5 (padrao) | fim por legado sem cidade: sim (padrao)
+semente 20261201 | turno 121 | vitoria  ciencia   | cidades 5/3 | unid 19/12 | pop 117/80 | tech 14/12 | placar 838/455 | legado 2050/1568
+  partida 1 de 20 em 9661 ms
+semente 20261208 | turno 122 | vitoria  ciencia   | cidades 5/4 | unid 19/16 | pop 102/94 | tech 14/12 | placar 774/525 | legado 2022/1714
+  partida 2 de 20 em 10746 ms
+semente 20261215 | turno 140 | vitoria  ciencia   | cidades 4/4 | unid 15/16 | pop 117/107 | tech 14/13 | placar 629/645 | legado 1876/2077
+  partida 3 de 20 em 14032 ms
+semente 20261222 | turno 138 | vitoria  ciencia   | cidades 4/4 | unid 15/16 | pop 105/102 | tech 14/13 | placar 650/787 | legado 1774/1958
+  partida 4 de 20 em 13559 ms
+semente 20261229 | turno 134 | vitoria  cultura   | cidades 4/4 | unid 16/16 | pop 103/101 | tech 13/13 | placar 905/552 | legado 1890/2032
+  partida 5 de 20 em 7749 ms
+semente 20261236 | turno 117 | vitoria  ciencia   | cidades 5/3 | unid 19/12 | pop 123/64 | tech 14/11 | placar 620/405 | legado 1968/1483
+  partida 6 de 20 em 8765 ms
+semente 20261243 | turno 138 | vitoria  ciencia   | cidades 4/4 | unid 16/16 | pop 107/108 | tech 14/13 | placar 633/637 | legado 1781/2065
+  partida 7 de 20 em 14665 ms
+semente 20261250 | turno 119 | vitoria  cultura   | cidades 4/3 | unid 16/12 | pop 89/75 | tech 13/12 | placar 910/417 | legado 1660/1500
+  partida 8 de 20 em 7379 ms
+semente 20261257 | turno 140 | vitoria  ciencia   | cidades 4/4 | unid 15/16 | pop 112/110 | tech 14/13 | placar 657/652 | legado 1960/2117
+  partida 9 de 20 em 11144 ms
+semente 20261264 | turno 117 | vitoria  cultura   | cidades 4/4 | unid 16/16 | pop 82/89 | tech 12/12 | placar 911/497 | legado 1584/1897
+  partida 10 de 20 em 3700 ms
+semente 20261271 | turno 117 | vitoria  cultura   | cidades 4/4 | unid 16/16 | pop 81/92 | tech 12/12 | placar 913/508 | legado 1620/1761
+  partida 11 de 20 em 9445 ms
+semente 20261278 | turno 137 | vitoria  ciencia   | cidades 4/3 | unid 16/8 | pop 90/80 | tech 14/13 | placar 834/500 | legado 1719/1888
+  partida 12 de 20 em 5040 ms
+semente 20261285 | turno 139 | vitoria  ciencia   | cidades 4/4 | unid 16/16 | pop 111/102 | tech 14/14 | placar 772/632 | legado 1817/2097
+  partida 13 de 20 em 9561 ms
+semente 20261292 | turno 139 | vitoria  ciencia   | cidades 4/2 | unid 16/3 | pop 111/50 | tech 14/11 | placar 842/391 | legado 2110/1499
+  partida 14 de 20 em 4886 ms
+semente 20261299 | turno 139 | vitoria  ciencia   | cidades 4/4 | unid 14/16 | pop 124/107 | tech 14/13 | placar 629/627 | legado 1932/2093
+  partida 15 de 20 em 8269 ms
+semente 20261306 | turno 139 | vitoria  ciencia   | cidades 4/3 | unid 16/11 | pop 107/77 | tech 14/13 | placar 764/518 | legado 2081/1720
+  partida 16 de 20 em 5648 ms
+semente 20261313 | turno 232 | vitoria  ciencia   | cidades 1/1 | unid 4/1 | pop 27/41 | tech 14/13 | placar 470/462 | legado 1005/1906
+  partida 17 de 20 em 4366 ms
+semente 20261320 | turno 139 | vitoria  ciencia   | cidades 4/3 | unid 16/6 | pop 119/77 | tech 14/13 | placar 631/508 | legado 1871/1998
+  partida 18 de 20 em 5246 ms
+semente 20261327 | turno 139 | vitoria  ciencia   | cidades 4/2 | unid 16/8 | pop 103/54 | tech 14/11 | placar 667/390 | legado 1908/1344
+  partida 19 de 20 em 6332 ms
+semente 20261334 | turno 140 | vitoria  ciencia   | cidades 4/3 | unid 14/12 | pop 118/85 | tech 14/13 | placar 627/513 | legado 2061/1851
+  partida 20 de 20 em 8469 ms
+---
+turno: menor 117, mediana 139, media 137.3, maior 232
+vitorias do jogador 0: 20 | do rival: 0 | partidas sem fim: 0
+  vitoria/ciencia: 16
+  vitoria/cultura: 4
+tempo: 168707 ms
+tecnologias do jogador 0 no fim: menor 12, mediana 14, maior 14
+placar de cultura do jogador 0 no fim: menor 470, mediana 764, maior 913
+BALANCE OK

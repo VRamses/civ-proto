@@ -9,6 +9,11 @@ extends SceneTree
 # Uso:
 #   Godot_v4.7.2-stable_win64_console.exe --headless --path . --script tools/balance.gd --quit
 #
+# Sem argumento roda com o padrão do jogo, que é o que interessa comparar. Para isolar uma
+# alavanca, sobrescreva só ela: `--teto-cidade=0` desliga o teto por cidade, `--meta=0` usa
+# a árvore inteira, `--ciencia=1` tira o multiplicador, `--sem-legado` desliga o fim
+# imediato por Legado. Também aceita `--partidas=`, `--sementes=`, `--teto=` e `--legado`.
+#
 # A saída é ASCII para caber no console do Windows; o arquivo em docs/estudio leva acento.
 
 const JOGO := preload("res://scripts/sim/jogo.gd")
@@ -19,17 +24,25 @@ const PARTIDAS := 20
 const SEMENTE_BASE := 20261201
 const TURNO_LIMITE := 300
 const ARQUIVO := "res://docs/estudio/21-relatorio-balance.md"
-const PROGRESSO := "res://docs/estudio/balance-progresso.txt"
 
 var linhas := []
 var falhas := 0
 var partidas := PARTIDAS
 var sementes := []
+# Alavancas de diagnóstico. O padrão é -1 em todas, que quer dizer "não mexe": o lote
+# roda com o que a partida já traz de fábrica, e aí o número medido é o número do jogo.
+# Zero desliga a alavanca; valor positivo sobrescreve.
+var teto := -1
+var teto_cidade := -1
+var meta := -1
+var ciencia := -1.0
+var legado_imediato := -1
 
 
 func _initialize() -> void:
 	_ler_argumentos()
 	print("balance: %d partidas, semente base %d" % [partidas, SEMENTE_BASE])
+	print("configuracao: %s" % _texto_da_configuracao())
 	_gravar_progresso("inicio com %d partidas" % partidas)
 	var inicio := Time.get_ticks_msec()
 	for i in range(partidas):
@@ -71,8 +84,92 @@ func _ler_argumentos() -> void:
 			for pedaco in texto.substr(11).split(","):
 				if String(pedaco).strip_edges().is_valid_int():
 					sementes.append(int(pedaco))
+		elif texto.begins_with("--teto="):
+			teto = maxi(0, int(texto.substr(7)))
+		elif texto.begins_with("--teto-cidade="):
+			teto_cidade = maxi(0, int(texto.substr(14)))
+		elif texto.begins_with("--meta="):
+			meta = maxi(0, int(texto.substr(7)))
+		elif texto.begins_with("--ciencia="):
+			ciencia = maxf(1.0, float(texto.substr(10)))
+		elif texto == "--legado":
+			legado_imediato = 1
+		elif texto == "--sem-legado":
+			legado_imediato = 0
 	if not sementes.is_empty() and partidas == PARTIDAS:
 		partidas = sementes.size()
+
+
+# Valores de fábrica da partida, lidos da própria classe: o texto de configuração não
+# repete número nenhum, e trocar o padrão no jogo não deixa o relatório mentindo.
+func _padroes() -> Dictionary:
+	var modelo = JOGO.new()
+	return {
+		"teto": int(modelo.teto_por_populacao),
+		"teto_cidade": int(modelo.teto_por_cidade),
+		"meta": int(modelo.meta_de_ciencia),
+		"ciencia": float(modelo.multiplicador_de_ciencia),
+		"legado": bool(modelo.fim_imediato_por_legado),
+	}
+
+
+func _texto_da_configuracao() -> String:
+	# A configuração entra na saída e no nome do arquivo de progresso: sem isso, dois lotes
+	# com alavancas diferentes gravavam no mesmo lugar e a comparação virava adivinhação.
+	var padrao := _padroes()
+	var pedacos := []
+	pedacos.append("teto por populacao: " + _texto_do_teto(teto, int(padrao["teto"])))
+	pedacos.append("teto por cidade: " + _texto_do_teto(teto_cidade, int(padrao["teto_cidade"])))
+	pedacos.append("meta de ciencia: " + _texto_da_meta(meta, int(padrao["meta"])))
+	pedacos.append("ciencia por turno: x" + _texto_do_multiplicador(ciencia if ciencia > 0.0 else float(padrao["ciencia"]), ciencia <= 0.0))
+	pedacos.append("fim por legado sem cidade: " + _texto_do_legado(legado_imediato, bool(padrao["legado"])))
+	return " | ".join(pedacos)
+
+
+func _texto_do_teto(valor: int, padrao: int) -> String:
+	if valor < 0:
+		return ("%d (padrao)" % padrao) if padrao > 0 else "desligado (padrao)"
+	return str(valor) if valor > 0 else "desligado"
+
+
+func _texto_da_meta(valor: int, padrao: int) -> String:
+	if valor < 0:
+		return ("%d (padrao)" % padrao) if padrao > 0 else "a da arvore (padrao)"
+	return str(valor) if valor > 0 else "a da arvore"
+
+
+func _texto_do_legado(valor: int, padrao: bool) -> String:
+	if valor < 0:
+		return ("sim (padrao)" if padrao else "nao (padrao)")
+	return "sim" if valor == 1 else "nao"
+
+
+func _texto_do_multiplicador(valor: float, eh_padrao: bool) -> String:
+	# 1 e 2 saem sem casa decimal, 1.5 sai como 1.5: o mesmo numero que a linha de comando
+	# aceitou, para o relatorio nao mentir sobre o que foi medido.
+	var texto := str(int(roundf(valor))) if is_equal_approx(valor, roundf(valor)) else String.num(valor, 1)
+	return texto + (" (padrao)" if eh_padrao else "")
+
+
+func _apelido_da_configuracao() -> String:
+	# Só o que foi mexido entra no apelido: a leva padrão se chama `padrao`, e as outras
+	# dizem em uma palavra o que mudaram.
+	var pedacos := []
+	if teto >= 0:
+		pedacos.append("teto%d" % teto)
+	if teto_cidade >= 0:
+		pedacos.append("cid%d" % teto_cidade)
+	if meta >= 0:
+		pedacos.append("meta%d" % meta)
+	if ciencia > 0.0:
+		pedacos.append("cie" + _texto_do_multiplicador(ciencia, false).replace(".", ""))
+	if legado_imediato == 1:
+		pedacos.append("legado")
+	elif legado_imediato == 0:
+		pedacos.append("semlegado")
+	if pedacos.is_empty():
+		return "padrao"
+	return "-".join(pedacos)
 
 
 func _gravar_progresso(texto: String) -> void:
@@ -90,13 +187,24 @@ func _gravar_progresso(texto: String) -> void:
 
 func _arquivo_de_progresso() -> String:
 	if sementes.is_empty():
-		return PROGRESSO
-	return "res://docs/estudio/balance-progresso-%d.txt" % int(sementes[0])
+		return "res://docs/estudio/balance-progresso-%s.txt" % _apelido_da_configuracao()
+	return "res://docs/estudio/balance-progresso-%s-%d.txt" % [_apelido_da_configuracao(), int(sementes[0])]
 
 
 
 func _jogar(semente: int) -> Dictionary:
 	var jogo := JOGO.new()
+	# Alavanca em -1 não encosta no padrão do jogo.
+	if teto >= 0:
+		jogo.teto_por_populacao = teto
+	if teto_cidade >= 0:
+		jogo.teto_por_cidade = teto_cidade
+	if meta >= 0:
+		jogo.meta_de_ciencia = meta
+	if ciencia > 0.0:
+		jogo.multiplicador_de_ciencia = ciencia
+	if legado_imediato >= 0:
+		jogo.fim_imediato_por_legado = legado_imediato == 1
 	if not jogo.iniciar(semente, 34, 24):
 		return {}
 	var turnos := 1

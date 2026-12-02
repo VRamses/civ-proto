@@ -1929,8 +1929,8 @@ func _autotest() -> void:
 	print("após fundar: cidades=", jogo.cidades.size(), " unidades=", jogo.unidades.size())
 	# O jogador clica na cidade que acabou de nascer. Se o clique não abrir o painel,
 	# não há como escolher produção sem descobrir a tecla C.
-	if jogo.cidades.size() > 0:
-		var cidade: Dictionary = jogo.cidades[0]
+	if not _cidade_do_jogador().is_empty():
+		var cidade: Dictionary = _cidade_do_jogador()
 		var casa_cidade: Vector2i = cidade.tile
 		hovered = casa_cidade
 		_click_select()
@@ -2172,6 +2172,18 @@ func _autotest_menu() -> void:
 	_ok_print(hud.progresso_em_exibicao() == "tutorial", "e o cartão volta a mostrar o tutorial")
 
 
+func _cidade_do_jogador() -> Dictionary:
+	# O rival também funda cidade, e a lista de cidades não promete ordem: o autoteste
+	# procura a cidade do humano pelo dono em vez de confiar no índice zero. Antes da
+	# correção da IA o rival travava e a cidade dele nunca nascia, e por isso o índice
+	# zero funcionava por acidente.
+	for bruta in jogo.cidades:
+		var c: Dictionary = bruta
+		if int(c.dono) == DONO_HUMANO:
+			return c
+	return {}
+
+
 func _avancar_tutorial_ate(chave: String) -> bool:
 	# Avança até o passo pedido (ou até o tutorial acabar, quando chave vem vazia).
 	# Devolve se o tutorial chegou lá, sem se importar com quantas atualizações de HUD
@@ -2221,17 +2233,17 @@ func _autotest_vitoria() -> void:
 		_ok_print(_avancar_tutorial_ate(TutorialScript.ABRIR_CIDADE), "a cidade fundada leva o tutorial a abrir a cidade")
 		# Abrir a cidade é clique na casa dela, como o jogador faz; a tecla C só abre
 		# quando a unidade selecionada está na casa da cidade.
-		_ok_print(jogo.cidades.size() > 0, "há cidade do jogador para o passo de abrir")
-		if jogo.cidades.size() > 0:
-			var alvo_cidade: Dictionary = jogo.cidades[0]
+		_ok_print(not _cidade_do_jogador().is_empty(), "há cidade do jogador para o passo de abrir")
+		if not _cidade_do_jogador().is_empty():
+			var alvo_cidade: Dictionary = _cidade_do_jogador()
 			hovered = alvo_cidade.tile
 			_click_select()
 			if hud.cidade_em_exibicao() < 0:
 				_alternar_cidade()
 			_ok_print(hud.cidade_em_exibicao() >= 0, "o painel da cidade está aberto para o passo")
 		_ok_print(_avancar_tutorial_ate(TutorialScript.ESCOLHER_PRODUCAO), "abrir a cidade leva o tutorial a escolher produção")
-		if jogo.cidades.size() > 0:
-			var cidade: Dictionary = jogo.cidades[0]
+		if not _cidade_do_jogador().is_empty():
+			var cidade: Dictionary = _cidade_do_jogador()
 			if String(cidade.get("fila", "")) == "":
 				_produzir(int(cidade.id), "guerreiro")
 			_ok_print(_avancar_tutorial_ate(TutorialScript.VIRAR_TURNO), "escolher a produção leva o tutorial a virar o turno")

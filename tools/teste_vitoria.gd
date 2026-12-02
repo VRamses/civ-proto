@@ -24,6 +24,8 @@ func _initialize() -> void:
 	_conferir_textos()
 	_conferir_bordas()
 	_conferir_integracao()
+	_conferir_meta_de_ciencia()
+	_conferir_fim_sem_cidade()
 	_conferir_pureza()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
@@ -152,30 +154,30 @@ func _conferir_dominacao() -> void:
 
 func _conferir_ciencia() -> void:
 	var estado := _estado_neutro()
-	var pronto := estado.duplicate(true)
-	pronto["pesquisa"] = {0: {"concluidas": _tecnologias(30)}, 1: {"concluidas": []}}
-	var r: Dictionary = VITORIA.avaliar(pronto)
-	_ok(bool(r.get("fim", false)), "30 tecnologias fecham a partida")
+	var pronta := estado.duplicate(true)
+	pronta["pesquisa"] = {0: {"concluidas": _tecnologias(VITORIA.META_DE_CIENCIA)}, 1: {"concluidas": []}}
+	var r: Dictionary = VITORIA.avaliar(pronta)
+	_ok(bool(r.get("fim", false)), "a meta de tecnologias fecha a partida")
 	_ok(String(r.get("tipo", "")) == "ciencia", "a condicao e ciencia")
 	_ok(int(r.get("vencedor", -1)) == 0, "quem venceu foi quem pesquisou")
 	_ok(String(r.get("motivo", "")).contains("ciência"), "o motivo diz ciencia")
 	_ok(String(r.get("motivo", "")).contains("30"), "o motivo cita as 30 tecnologias")
 
 	var quase := estado.duplicate(true)
-	quase["pesquisa"] = {0: {"concluidas": _tecnologias(29)}, 1: {"concluidas": []}}
-	_ok(not bool(VITORIA.avaliar(quase).get("fim", true)), "29 tecnologias ainda nao vencem")
+	quase["pesquisa"] = {0: {"concluidas": _tecnologias(VITORIA.META_DE_CIENCIA - 1)}, 1: {"concluidas": []}}
+	_ok(not bool(VITORIA.avaliar(quase).get("fim", true)), "uma tecnologia abaixo da meta ainda nao vence")
 	_ok(int(VITORIA.progresso(quase, 0)["ciencia"]["falta"]) == 1, "falta 1 tecnologia para vencer")
 
 	var repetidas := estado.duplicate(true)
-	var lista: Array = _tecnologias(29)
+	var lista: Array = _tecnologias(VITORIA.META_DE_CIENCIA - 1)
 	lista.append("tec_00")
 	repetidas["pesquisa"] = {0: {"concluidas": lista}, 1: {"concluidas": []}}
 	_ok(not bool(VITORIA.avaliar(repetidas).get("fim", true)), "id repetido nao conta duas vezes")
-	_ok(int(VITORIA.progresso(repetidas, 0)["ciencia"]["tem"]) == 29, "a contagem por id unico da 29")
+	_ok(int(VITORIA.progresso(repetidas, 0)["ciencia"]["tem"]) == VITORIA.META_DE_CIENCIA - 1, "a contagem por id unico respeita a meta")
 
 	var por_jogador := estado.duplicate(true)
 	por_jogador["jogadores"] = [
-		{"id": 0, "nome": "Jogador", "ouro": 0, "cultura": 0, "tecnologias": _tecnologias(30)},
+		{"id": 0, "nome": "Jogador", "ouro": 0, "cultura": 0, "tecnologias": _tecnologias(VITORIA.META_DE_CIENCIA)},
 		{"id": 1, "nome": "Rival", "ouro": 0, "cultura": 0},
 	]
 	por_jogador["pesquisa"] = {}
@@ -184,13 +186,13 @@ func _conferir_ciencia() -> void:
 	_ok(String(r.get("tipo", "")) == "ciencia", "e conta como ciencia")
 
 	var chave_texto := estado.duplicate(true)
-	chave_texto["pesquisa"] = {"0": {"concluidas": _tecnologias(30)}}
+	chave_texto["pesquisa"] = {"0": {"concluidas": _tecnologias(VITORIA.META_DE_CIENCIA)}}
 	r = VITORIA.avaliar(chave_texto)
 	_ok(bool(r.get("fim", false)), "chave de jogador em texto, como volta do JSON, tambem vale")
 	_ok(int(r.get("vencedor", -1)) == 0, "o vencedor continua 0")
-	_ok(VITORIA.condicao_do_dono(pronto, 0) == "ciencia", "condicao do dono acha a ciencia")
-	_ok(int(VITORIA.progresso(pronto, 0)["ciencia"]["falta"]) == 0, "quem tem 30 nao tem nada faltando")
-	_ok(int(VITORIA.legado(pronto)[0]) >= 40 * 30, "30 tecnologias ja valem 1200 de legado so nelas")
+	_ok(VITORIA.condicao_do_dono(pronta, 0) == "ciencia", "condicao do dono acha a ciencia")
+	_ok(int(VITORIA.progresso(pronta, 0)["ciencia"]["falta"]) == 0, "quem bateu a meta nao tem nada faltando")
+	_ok(int(VITORIA.legado(pronta)[0]) >= 40 * VITORIA.META_DE_CIENCIA, "a meta de tecnologias ja vale legado so nelas")
 
 
 # ------------------------------------------------------------------ 4: cultura
@@ -327,7 +329,7 @@ func _conferir_progresso() -> void:
 	var p: Dictionary = VITORIA.progresso(estado, 0)
 	_ok((p as Dictionary).size() == 3, "o progresso traz as tres condicoes")
 	_ok(int(p["ciencia"]["tem"]) == 0, "nenhuma tecnologia no inicio")
-	_ok(int(p["ciencia"]["falta"]) == 30, "faltam 30 tecnologias no inicio")
+	_ok(int(p["ciencia"]["falta"]) == VITORIA.META_DE_CIENCIA, "no inicio faltam as tecnologias da meta")
 	_ok(int(p["cultura"]["tem"]) == 20, "a cultura do jogador vem do estado")
 	_ok(int(p["cultura"]["falta"]) == 880, "faltam 880 de cultura no inicio")
 	_ok(int(p["dominacao"]["tem"]) == 1 + 1, "o rival comeca com uma cidade e uma unidade")
@@ -340,7 +342,7 @@ func _conferir_progresso() -> void:
 	_ok(int(p["dominacao"]["falta"]) == 0, "sem rival nada falta para dominar")
 	_ok(int(p["dominacao"]["tem"]) == 0, "e nao restou nada ao rival")
 	_ok(int(VITORIA.progresso(sem_rival, 1)["dominacao"]["tem"]) == 2, "o rival ve a cidade e a unidade do jogador")
-	_ok(int(VITORIA.progresso(estado, 42)["ciencia"]["falta"]) == 30, "dono inexistente tem tudo faltando")
+	_ok(int(VITORIA.progresso(estado, 42)["ciencia"]["falta"]) == VITORIA.META_DE_CIENCIA, "dono inexistente tem tudo faltando")
 	_ok(not VITORIA.progresso(estado, 0).is_empty(), "o progresso nunca volta vazio")
 	_ok(int(VITORIA.progresso(estado, 0)["cultura"]["tem"]) != int(VITORIA.progresso(estado, 1)["cultura"]["tem"]), "cada jogador ve a propria cultura")
 
@@ -557,3 +559,103 @@ func _conferir_pureza() -> void:
 	_ok(fonte.contains("static func progresso"), "o modulo expoe progresso como static")
 	_ok(not fonte.contains(String(char(0x2014))), "o fonte nao tem travessao")
 	_ok(not fonte.contains("var provas"), "o modulo nao carrega contador de prova")
+
+# ------------------------------------------------------------------ 12: meta de ciencia
+
+func _conferir_meta_de_ciencia() -> void:
+	# A meta vem no retrato para a ferramenta de balance medir antes de fixar. Sem a
+	# chave, vale a constante do modulo, entao partida antiga continua valendo as 30.
+	_ok(VITORIA.meta_de_ciencia({}) == VITORIA.META_DE_CIENCIA, "sem a chave a meta e a constante do modulo")
+	_ok(VITORIA.meta_de_ciencia({"meta_ciencia": 0}) == VITORIA.META_DE_CIENCIA, "meta zero cai na constante")
+	_ok(VITORIA.meta_de_ciencia({"meta_ciencia": 14}) == 14, "meta 14 vem do retrato")
+
+	var estado := _estado_neutro()
+	estado["meta_ciencia"] = 14
+	var quatorze := estado.duplicate(true)
+	quatorze["pesquisa"] = {0: {"concluidas": _tecnologias(14)}, 1: {"concluidas": []}}
+	var r: Dictionary = VITORIA.avaliar(quatorze)
+	_ok(bool(r.get("fim", false)), "com meta 14, quatorze tecnologias fecham a partida")
+	_ok(String(r.get("tipo", "")) == "ciencia", "e a condicao e ciencia")
+	_ok(int(r.get("vencedor", -1)) == 0, "e quem venceu foi quem pesquisou")
+	var motivo := String(r.get("motivo", ""))
+	_ok(motivo.contains("meta de 14"), "o motivo diz a meta cumprida, veio \"%s\"" % motivo)
+	_ok(int(VITORIA.progresso(quatorze, 0)["ciencia"]["falta"]) == 0, "com 14 a falta zera")
+
+	var treze := estado.duplicate(true)
+	treze["pesquisa"] = {0: {"concluidas": _tecnologias(13)}, 1: {"concluidas": []}}
+	_ok(not bool(VITORIA.avaliar(treze).get("fim", true)), "com 13 ainda nao fecha")
+	_ok(int(VITORIA.progresso(treze, 0)["ciencia"]["falta"]) == 1, "e falta 1 tecnologia")
+
+	# Sem a chave no retrato, vale a constante do modulo, que passou a ser 14 na fase 10.
+	var padrao := treze.duplicate(true)
+	padrao.erase("meta_ciencia")
+	_ok(not bool(VITORIA.avaliar(padrao).get("fim", true)), "sem a chave, 13 tecnologias nao vencem")
+
+	var jogo = JOGO.new()
+	jogo.iniciar(20261202, 34, 24)
+	jogo.meta_de_ciencia = 14
+	_ok(int(jogo.estado_para_vitoria().get("meta_ciencia", -1)) == 14, "o retrato leva a meta da partida")
+	var sem_meta = JOGO.new()
+	sem_meta.iniciar(20261202, 34, 24)
+	_ok(int(sem_meta.estado_para_vitoria().get("meta_ciencia", -1)) == 14, "sem alavanca o retrato leva a meta do jogo")
+
+
+# ------------------------------------------------------------------ 13: fim por falta de cidade
+
+func _sem_colonos(j) -> void:
+	j.unidades = j.unidades.filter(func(u): return String(u.tipo) != "colono")
+
+
+func _conferir_fim_sem_cidade() -> void:
+	# Ninguem tem cidade e ninguem pode fundar outra: sem esta regra a partida arrastava
+	# ate o turno 301 so para o Legado decidir. A regra vem ligada de fabrica na fase 10;
+	# desligar a alavanca e o que faz a partida seguir jogando.
+	var jogo = JOGO.new()
+	jogo.iniciar(20261202, 34, 24)
+	jogo.cidades = []
+	_sem_colonos(jogo)
+	jogo.fim_imediato_por_legado = false
+	var sem_regra: Dictionary = jogo.estado_partida()
+	_ok(String(sem_regra.get("fase", "")) == "jogando", "sem a alavanca a partida sem cidade continua jogando")
+
+	jogo.fim_imediato_por_legado = true
+	jogo.jogadores[0]["ouro"] = 9000
+	var com_regra: Dictionary = jogo.estado_partida()
+	_ok(String(com_regra.get("fase", "")) != "jogando", "com a alavanca a partida sem cidade fecha na hora")
+	_ok(String(com_regra.get("tipo", "")) == "legado", "e o tipo e legado")
+	_ok(int(com_regra.get("vencedor", -1)) == 0, "e quem tem mais Legado leva")
+	var motivo := String(com_regra.get("motivo", ""))
+	_ok(motivo.contains("nenhum dos dois lados ficou com cidade"),
+		"o motivo explica que nao sobrou cidade, veio \"%s\"" % motivo)
+
+	# Colono no mapa adia a regra: ele ainda e uma cidade em potencial. Sem este cuidado a
+	# partida fechava no turno 2, antes de qualquer cidade existir.
+	var com_colono = JOGO.new()
+	com_colono.iniciar(20261202, 34, 24)
+	com_colono.fim_imediato_por_legado = true
+	com_colono.cidades = []
+	_ok(String(com_colono.estado_partida().get("fase", "")) == "jogando",
+		"com colono no mapa a regra nao dispara, senao a partida acaba no turno 2")
+
+	# Cidade de um lado tambem adia: ainda da para produzir e virar.
+	var com_cidade = JOGO.new()
+	com_cidade.iniciar(20261202, 34, 24)
+	com_cidade.fim_imediato_por_legado = true
+	var colono := {}
+	for u in com_cidade.unidades:
+		if String(u.tipo) == "colono" and int(u.dono) == 0:
+			colono = u
+			break
+	var fundou: Dictionary = com_cidade.executar({"tipo": "fundar", "unidade": int(colono.id), "jogador": 0})
+	_ok(bool(fundou.get("ok", false)), "a prova funda uma cidade para a borda da regra")
+	_ok(String(com_cidade.estado_partida().get("fase", "")) == "jogando", "com cidade no mapa a regra nao dispara")
+
+	# Sem a alavanca o limite de turnos continua decidindo do jeito antigo.
+	var no_limite = JOGO.new()
+	no_limite.iniciar(20261202, 34, 24)
+	no_limite.turno = JOGO.TURNO_LIMITE + 1
+	no_limite.jogadores[0]["ouro"] = 9000
+	var limite: Dictionary = no_limite.estado_partida()
+	_ok(String(limite.get("tipo", "")) == "legado", "sem a alavanca, quem decide e o limite de turnos")
+	_ok(String(limite.get("motivo", "")).contains("limite de %d turnos" % JOGO.TURNO_LIMITE),
+		"e o motivo fala do limite")

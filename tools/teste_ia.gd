@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_conferir_ataque_alvo_consumido()
 	_conferir_adjacencia_da_visao()
 	_conferir_fundacao()
+	_conferir_fundacao_com_guerra_ao_lado()
 	_conferir_limite_de_cidades()
 	_conferir_colono_caminha()
 	_conferir_colono_respeita_espaco()
@@ -537,6 +538,23 @@ func _conferir_fundacao() -> void:
 	if f.size() == 1:
 		_ok(int(f[0].get("unidade", -1)) == 7, "quem funda é o colono do rival")
 	_ok(r.size() == 1, "fundar encerra a vez do colono, sem mover junto")
+
+
+func _conferir_fundacao_com_guerra_ao_lado() -> void:
+	# A guarda antiga olhava unidade dos dois lados e travava o colono para sempre quando o
+	# guerreiro inicial parava na casa vizinha: nenhum dos dois saía do lugar e a partida
+	# chegava ao turno 300 sem cidade. Guarnição do próprio lado não impede fundar.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var colono := _unidade(7, 1, "colono", "civil", Vector2i(2, 2), 2, 100, 0)
+	var vizinho: Vector2i = _vizinhos_de(grade)[Vector2i(2, 2)][0]
+	var meu_guerra := _unidade(8, 1, "guerreiro", "militar", vizinho)
+	var r: Array = IA.planejar(_visao(grade, viz, [colono, meu_guerra], []))
+	_ok(_comandos(r, "fundar").size() == 1, "guerreiro do mesmo lado na casa vizinha não impede fundar")
+
+	var deles := _unidade(9, 0, "guerreiro", "militar", vizinho)
+	var r2: Array = IA.planejar(_visao(grade, viz, [colono, deles], []))
+	_ok(_comandos(r2, "fundar").is_empty(), "guerreiro do outro lado na casa vizinha adia a fundação")
 
 
 func _conferir_limite_de_cidades() -> void:

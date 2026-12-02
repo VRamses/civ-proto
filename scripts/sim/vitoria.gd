@@ -6,8 +6,14 @@
 extends RefCounted
 class_name Vitoria
 
-# A arvore da fase 4 tem 30 tecnologias. Quem conhece todas venceu por ciencia.
+# A arvore da fase 4 tem 30 tecnologias. Quem chega a `META_DE_CIENCIA` venceu por
+# ciencia: a meta e menor que a arvore porque com a meta em 30 a vitoria nunca fechava,
+# a cultura chegava primeiro e o jogador terminava entre 10 e 13 tecnologias. O 14 e o
+# numero medido na fase 10: com a ciencia por turno em 1,5 vez o base, ele e o ponto em
+# que a corrida de ciencia fica lado a lado com a de cultura. `JOGO.meta_de_ciencia`
+# manda quando a partida informa outro valor.
 const TOTAL_DE_TECNOLOGIAS := 30
+const META_DE_CIENCIA := 14
 
 # Cultura acumulada que fecha a vitoria cultural. Sai de uma conta de 6 a 8 de cultura
 # por turno com duas cidades, que poe a vitoria perto do turno 140 de um limite de 300.
@@ -48,7 +54,7 @@ static func avaliar(estado: Dictionary) -> Dictionary:
 				"fim": true,
 				"tipo": tipo,
 				"vencedor": dono,
-				"motivo": texto_do_motivo(tipo, nome_do_dono(estado, dono)),
+				"motivo": texto_do_motivo(tipo, nome_do_dono(estado, dono), meta_de_ciencia(estado)),
 				"legado": pontos,
 			}
 	return vazio
@@ -63,13 +69,23 @@ static func condicao_do_dono(estado: Dictionary, dono: int) -> String:
 	return ""
 
 
+# Quantas tecnologias fecham a vitoria cientifica. A partida pode passar a propria meta
+# no retrato (a ferramenta de balance mede antes de fixar); sem isso vale a constante.
+static func meta_de_ciencia(estado: Dictionary) -> int:
+	var pedida := int(estado.get("meta_ciencia", 0))
+	if pedida > 0:
+		return pedida
+	return META_DE_CIENCIA
+
+
 # Quanto falta para cada condicao, para o HUD mostrar progresso em vez de numero seco.
 static func progresso(estado: Dictionary, dono: int) -> Dictionary:
 	var ciencia_tem: int = _tecnologias_do_dono(estado, dono).size()
 	var cultura_tem: int = _cultura_do_dono(estado, dono)
 	var rival_restante: int = _restante_do_rival(estado, dono)
+	var meta: int = meta_de_ciencia(estado)
 	return {
-		CIENCIA: {"tem": ciencia_tem, "falta": maxi(0, TOTAL_DE_TECNOLOGIAS - ciencia_tem)},
+		CIENCIA: {"tem": ciencia_tem, "falta": maxi(0, meta - ciencia_tem)},
 		CULTURA: {"tem": cultura_tem, "falta": maxi(0, CULTURA_PARA_VITORIA - cultura_tem)},
 		DOMINACAO: {"tem": rival_restante, "falta": rival_restante},
 	}
@@ -95,12 +111,15 @@ static func legado_do_dono(estado: Dictionary, dono: int) -> int:
 	return pontos
 
 
-static func texto_do_motivo(tipo: String, nome: String) -> String:
+static func texto_do_motivo(tipo: String, nome: String, meta_ciencia := 0) -> String:
 	match tipo:
 		DOMINACAO:
 			return "%s venceu por dominação: o outro lado perdeu a última cidade e a última unidade." % nome
 		CIENCIA:
-			return "%s venceu por ciência: completou as %d tecnologias da árvore." % [nome, TOTAL_DE_TECNOLOGIAS]
+			var meta: int = meta_ciencia if meta_ciencia > 0 else META_DE_CIENCIA
+			if meta >= TOTAL_DE_TECNOLOGIAS:
+				return "%s venceu por ciência: completou as %d tecnologias da árvore." % [nome, TOTAL_DE_TECNOLOGIAS]
+			return "%s venceu por ciência: completou a meta de %d tecnologias da árvore de %d." % [nome, meta, TOTAL_DE_TECNOLOGIAS]
 		CULTURA:
 			return "%s venceu por cultura: chegou a %d de cultura acumulada." % [nome, CULTURA_PARA_VITORIA]
 		_:
@@ -121,7 +140,7 @@ static func _fecha(estado: Dictionary, dono: int, tipo: String) -> bool:
 		DOMINACAO:
 			return _restante_do_rival(estado, dono) == 0
 		CIENCIA:
-			return _tecnologias_do_dono(estado, dono).size() >= TOTAL_DE_TECNOLOGIAS
+			return _tecnologias_do_dono(estado, dono).size() >= meta_de_ciencia(estado)
 		CULTURA:
 			return _cultura_do_dono(estado, dono) >= CULTURA_PARA_VITORIA
 		_:

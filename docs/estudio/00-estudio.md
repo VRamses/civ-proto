@@ -70,15 +70,19 @@ Uma versão só avança de fase se passar nos quatro testes:
 Versão 1 do [documento de sistemas](04-sistemas.md) entregue: as sete fases estão fechadas, e o jogo tem
 30 tecnologias, 24 edifícios, 20 unidades, três condições de vitória, território com fronteira desenhada,
 tutorial, menu, salvar e carregar, acessibilidade medida, balanceamento de 20 partidas e diplomacia com
-oito personalidades. A bateria de regressão tem 2193 provas headless em catorze suítes e 184 provas de
-cena, e o build exportado passa o mesmo autoteste.
+oito personalidades. A fase 10 fixou o balanceamento: teto de 4 unidades por cidade, meta de ciência em
+14 das 30 tecnologias, ciência por turno a 1,5 vez o base e fim imediato por Legado quando nenhum dos dois
+lados tem cidade nem colono. A bateria de regressão tem 2238 provas headless em catorze suítes mais 25 do
+validador, e 184 provas de cena, e o build exportado passa o mesmo autoteste.
 
-Fica fora do escopo fechado, por decisão registrada: névoa de guerra, maravilhas e recursos, teto e
-manutenção de unidade, o alvo de ciência de 30 tecnologias e o teste de usabilidade com uma pessoa de fora,
-adiado pelo autor.
+Fica fora do escopo fechado, por decisão registrada: névoa de guerra, maravilhas e recursos, custo de
+manutenção de unidade, textura de terreno e o teste de usabilidade com uma pessoa de fora, adiado pelo
+autor. O alvo de ciência de 30 tecnologias e o teto de unidade saíram da lista de exclusões na fase 10, que
+os mediu e fixou.
 
 O registro de cada fase está nos contratos: [18](18-contrato-fase-5.md) para território e fronteira,
 [19](19-contrato-fase-8.md) para vitória, Legado, menu e tutorial, [22](22-contrato-fase-7.md) para
-diplomacia e [20](20-contrato-fase-9.md) para acessibilidade, balanceamento e entrega, com o resultado
-medido em [21](21-relatorio-balance.md). O plano e o custo por fase ficam em
+diplomacia, [20](20-contrato-fase-9.md) para acessibilidade, balanceamento e entrega e
+[23](23-contrato-fase-10.md) para os números de balanceamento fixados, com o resultado medido em
+[21](21-relatorio-balance.md). O plano e o custo por fase ficam em
 [14-fases-e-estimativa.md](14-fases-e-estimativa.md).

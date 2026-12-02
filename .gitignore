@@ -17,3 +17,7 @@ desktop.ini
 
 # Capturas de teste, geradas a cada rodada
 /capturas/shot_sim*.png
+
+# Progresso das levas de balance: rascunho de acompanhamento, não resultado
+docs/estudio/balance-progresso-*.txt
+parse-*.log

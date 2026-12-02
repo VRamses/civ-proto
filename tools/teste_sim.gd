@@ -133,9 +133,16 @@ func _conferir_turnos() -> void:
 	var j = _novo()
 	var ouro_antes: int = int(j.jogadores[0].ouro)
 	var ciencia_antes: int = int(j.jogadores[0].ciencia)
+	# O multiplicador de ciência do balance fica de fora desta prova: aqui o que se mede é
+	# o rendimento base, sem cidade, e ele é uma constante do jogo.
+	j.multiplicador_de_ciencia = 1.0
 	var r: Dictionary = j.rendimento(0)
 	_ok(int(r.ouro) == 2 + 0 and int(r.ciencia) == 2,
 		"sem cidade o rendimento é o base, veio ouro=%d ciência=%d" % [int(r.ouro), int(r.ciencia)])
+	j.multiplicador_de_ciencia = 1.5
+	_ok(int(j.rendimento(0).ciencia) == 3,
+		"com o multiplicador do jogo a ciência base 2 vira 3")
+	j.multiplicador_de_ciencia = 1.0
 	j.executar({"tipo": "turno"})
 	_ok(int(j.jogadores[0].ouro) == ouro_antes + int(r.ouro), "o ouro soma o rendimento do turno")
 	_ok(int(j.jogadores[0].ciencia) == ciencia_antes, "a ciência por turno é taxa, não estoque")

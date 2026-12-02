@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_conferir_cancelar_rival()
 	_conferir_cancelar_fila_vazia()
 	_conferir_detalhe_travada()
+	_conferir_teto_de_unidades()
 	_conferir_detalhe_chaves()
 	_conferir_rendimento_edificios()
 	_conferir_defesa_edificios()
@@ -304,6 +305,9 @@ func _conferir_rendimento_edificios() -> void:
 	if cid <= 0:
 		return
 	var cidade: Dictionary = j.cidade_por_id(cid)
+	# O multiplicador de ciência do balance é outro assunto: aqui a prova é o que o edifício
+	# soma, então a partida roda com o multiplicador neutro.
+	j.multiplicador_de_ciencia = 1.0
 	var base: Dictionary = j.rendimento(0)
 
 	_erguer(cidade, "monumento")
@@ -848,6 +852,8 @@ func _conferir_piso_de_um() -> void:
 	_ok(zeradas, "cidade cercada de montanha tem rendimento de casas zerado, veio " + str(casas))
 	_ok(j.comida_da_cidade(cid) == 1, "a comida da cidade de montanha tem piso 1, veio %d" % j.comida_da_cidade(cid))
 	_ok(j.producao_turno(cid) == 1, "a producao da cidade de montanha tem piso 1, veio %d" % j.producao_turno(cid))
+	# A prova é o piso do rendimento, não o multiplicador do balance: ciência neutra aqui.
+	j.multiplicador_de_ciencia = 1.0
 	var do_dono: Dictionary = j.rendimento(0)
 	_ok(int(do_dono.get("ouro", 0)) == int(JOGO.OURO_BASE) + 1,
 		"o ouro da cidade de montanha tem piso 1, veio %d" % int(do_dono.get("ouro", 0)))
@@ -860,6 +866,7 @@ func _conferir_piso_de_um() -> void:
 
 	# No mapa real, de terra, a ciencia das casas também é zero e a ciencia do dono vem do piso.
 	var j2 = _novo()
+	j2.multiplicador_de_ciencia = 1.0
 	var cid_real := _fundar(j2, 0)
 	_ok(int(j2.rendimento_da_cidade(cid_real).get("ciencia", -1)) == 0,
 		"as casas do mapa real nao dao ciencia, veio %d" % int(j2.rendimento_da_cidade(cid_real).get("ciencia", -1)))
@@ -907,3 +914,73 @@ func _conferir_determinismo_do_rendimento() -> void:
 	_ok(ordem_ok, "a ordem das casas escolhidas vai da melhor para a pior")
 	_ok(j.rendimento(0) == renda_do_dono,
 		"o rendimento do dono tambem e o mesmo depois de ler o rendimento da cidade")
+
+# ------------------------------------------------------------------ 4b: teto de unidades
+
+func _primeira_unidade_do_catalogo(j) -> Dictionary:
+	for opcao in j.opcoes_da_cidade(int(j.cidades[0].id)):
+		if String(opcao.get("tipo", "")) == "unidade":
+			return opcao
+	return {}
+
+
+func _conferir_teto_de_unidades() -> void:
+	# O teto por cidade segura a espiral de unidades: a unidade pronta nao nasce e a cidade
+	# fica travada com o motivo escrito, do mesmo jeito que a falta de casa livre.
+	var j = _novo()
+	var cid := _fundar(j, 0)
+	_ok(cid > 0, "existe cidade do jogador para o teste do teto, veio %d" % cid)
+	if cid <= 0:
+		return
+	# De fábrica o teto é 4 por cidade, que é o número fixado na fase 10.
+	_ok(j.teto_de_unidades(0) == 4, "de fabrica o teto e 4 por cidade, veio %d" % j.teto_de_unidades(0))
+	j.teto_por_cidade = 0
+	_ok(j.teto_de_unidades(0) == 0, "com a alavanca em zero o teto nao limita")
+	j.teto_por_cidade = 4
+	var unidade: Dictionary = _primeira_unidade_do_catalogo(j)
+	_ok(not unidade.is_empty(), "o catalogo tem unidade para enfileirar")
+	if unidade.is_empty():
+		return
+	var custo := int(unidade.get("custo", 0))
+	var antes := j.unidades_do_dono(0)
+	_ok(antes >= 1, "o jogador tem guerra no tabuleiro depois de fundar, veio %d" % antes)
+
+	j.teto_por_cidade = 1
+	_ok(j.teto_de_unidades(0) == 1, "teto por cidade 1 com uma cidade da 1, veio %d" % j.teto_de_unidades(0))
+	var cidade: Dictionary = j.cidade_por_id(cid)
+	j.executar({"tipo": "produzir", "cidade": cid, "item": String(unidade.get("id", ""))})
+	cidade.progresso = custo
+	j.avancar_turno()
+	_ok(j.unidades_do_dono(0) == antes, "no teto a unidade nao nasce, veio %d" % j.unidades_do_dono(0))
+	var segurada: Dictionary = j.cidade_detalhe(cid)
+	_ok(bool(segurada.get("travada", false)), "a cidade fica travada no teto")
+	var motivo := String(segurada.get("motivo_travada", ""))
+	_ok(motivo.begins_with("Teto de unidades"), "o motivo fala do teto, veio \"%s\"" % motivo)
+	_ok(motivo.contains("de 1"), "o motivo mostra o teto, veio \"%s\"" % motivo)
+	_ok(int(segurada.get("progresso", -1)) == custo,
+		"o progresso para no custo, veio %d" % int(segurada.get("progresso", -1)))
+	var avisou := false
+	for evento in j.eventos:
+		if String(evento.get("tipo", "")) == "cidade" and String(evento.get("texto", "")).contains("Teto de unidades"):
+			avisou = true
+	_ok(avisou, "o aviso do teto entra nos eventos da cidade")
+
+	j.teto_por_cidade = 0
+	j.avancar_turno()
+	_ok(j.unidades_do_dono(0) == antes + 1, "sem teto a unidade segurada nasce no turno seguinte, veio %d" % j.unidades_do_dono(0))
+	_ok(not bool(j.cidade_detalhe(cid).get("travada", true)), "e a cidade destrava")
+
+	# Teto por populacao: a conta e 2 por ponto, e a soma e das cidades do dono.
+	var outro = _novo()
+	var cid2 := _fundar(outro, 0)
+	_ok(cid2 > 0, "existe cidade para o teste do teto por populacao, veio %d" % cid2)
+	outro.teto_por_populacao = 2
+	var populacao := 0
+	for c in outro.cidades:
+		if int(c.dono) == 0:
+			populacao += int(c.populacao)
+	_ok(outro.teto_de_unidades(0) == 2 * populacao,
+		"teto por populacao 2 com pop %d da %d, veio %d" % [populacao, 2 * populacao, outro.teto_de_unidades(0)])
+	outro.teto_por_populacao = 0
+	outro.teto_por_cidade = 3
+	_ok(outro.teto_de_unidades(0) == 3, "com as duas contas ligadas vale a por cidade, veio %d" % outro.teto_de_unidades(0))
