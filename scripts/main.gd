@@ -1486,13 +1486,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _zoom(direction: float, screen_pos: Vector2) -> void:
 	var ray: Array = rig.ray_from_screen(screen_pos)
-	var hit = Plane(Vector3.UP, 0.0).intersects_ray(ray[0], ray[1])
-	if hit != null:
-		var tile: Vector2i = grid.world_to_tile(hit)
-		if grid.has_tile(tile):
-			var world: Vector3 = grid.tile_to_world(tile.x, tile.y)
-			rig.target = rig.target.lerp(world, 0.18)
-			rig.clamp_target()
+	# Mesma leitura do clique, pelo tampo: no plano do chão o zoom puxava a câmera para a casa de trás.
+	var tile: Vector2i = grid.tile_at_ray(ray[0], ray[1])
+	if grid.has_tile(tile):
+		var world: Vector3 = grid.tile_to_world(tile.x, tile.y)
+		rig.target = rig.target.lerp(world, 0.18)
+		rig.clamp_target()
 	rig.set_distance(rig.distance * (0.9 if direction < 0.0 else 1.1))
 
 
