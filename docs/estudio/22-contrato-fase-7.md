@@ -84,6 +84,8 @@ outras regras de agressão continuam as da fase anterior, para o balanceamento n
   suíte guarda ouro e relação no começo e devolve no fim, para não contaminar as provas seguintes.
 - **Validador.** `data/sim/lideres.json` com 8 líderes, campos do contrato `lider` conferidos, zero
   aviso.
+- **Build exportado.** `exportar.cmd` gerou `build/CivProto.exe` (109 MB) e o binário rodou
+  `--headless --autotest` com `log provas_ok=184 falhas=0` e `AUTOTEST OK`, igual à cena do editor.
 - **Captura.** `capturas/diplomacia.png`.
 
 Números depois desta fase: 2193 provas headless nas 14 suítes e 184 provas de cena, contra 2167 e 160
