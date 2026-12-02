@@ -65,6 +65,20 @@ Uma versão só avança de fase se passar nos quatro testes:
 3. **Explicável:** quando um líder fica hostil, a tela mostra o motivo em uma frase.
 4. **Consistente:** toda tela nova usa a bíblia de arte e a ficha de tela, sem exceção.
 
-## Fase atual
+## Fase atual em 02/12/2026
 
-Protótipo técnico: mapa, câmera, unidade, cidade e turno já rodam. O próximo bloco é o Sprint 0 do [backlog](05-backlog.md): fechar contratos de dados, bíblia de arte e fichas de tela antes de escrever regra nova.
+Versão 1 do [documento de sistemas](04-sistemas.md) entregue: as sete fases estão fechadas, e o jogo tem
+30 tecnologias, 24 edifícios, 20 unidades, três condições de vitória, território com fronteira desenhada,
+tutorial, menu, salvar e carregar, acessibilidade medida, balanceamento de 20 partidas e diplomacia com
+oito personalidades. A bateria de regressão tem 2193 provas headless em catorze suítes e 184 provas de
+cena, e o build exportado passa o mesmo autoteste.
+
+Fica fora do escopo fechado, por decisão registrada: névoa de guerra, maravilhas e recursos, teto e
+manutenção de unidade, o alvo de ciência de 30 tecnologias e o teste de usabilidade com uma pessoa de fora,
+adiado pelo autor.
+
+O registro de cada fase está nos contratos: [18](18-contrato-fase-5.md) para território e fronteira,
+[19](19-contrato-fase-8.md) para vitória, Legado, menu e tutorial, [22](22-contrato-fase-7.md) para
+diplomacia e [20](20-contrato-fase-9.md) para acessibilidade, balanceamento e entrega, com o resultado
+medido em [21](21-relatorio-balance.md). O plano e o custo por fase ficam em
+[14-fases-e-estimativa.md](14-fases-e-estimativa.md).
