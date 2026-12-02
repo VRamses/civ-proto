@@ -10,7 +10,8 @@ const CAMINHO_PROPOSTA := "res://data/sim/propostas/conteudo-v1.json"
 const CAMINHO_EDIFICIOS := "res://data/sim/edificios.json"
 const CAMINHO_UNIDADES := "res://data/sim/unidades.json"
 const CAMINHO_TECNOLOGIAS := "res://data/sim/tecnologias.json"
-const CAMINHO_SCHEMA := "res://data/schema/v1.json"
+const CAMINHO_SCHEMA := "res://data/schema/v2.json"
+const CAMINHO_SCHEMA_V1 := "res://data/schema/v1.json"
 const CHAVES_RENDIMENTO: Array[String] = ["ouro", "ciencia", "cultura", "producao", "felicidade"]
 const IDS_ORIGINAIS_ED: Array[String] = [
 	"monumento", "celeiro", "biblioteca", "muralha", "mercado", "templo",
@@ -60,6 +61,7 @@ func _initialize() -> void:
 	_conferir_tecnologias()
 	_conferir_fora_de_escopo()
 	_conferir_contrato()
+	_conferir_economia()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
@@ -368,3 +370,69 @@ func _conferir_contrato() -> void:
 		if texto.begins_with("\uFEFF"):
 			bom.append(caminho)
 	_ok(bom.is_empty(), "nenhum arquivo de dados tem BOM", _j(bom))
+
+
+# ------------------------------------------------------------------ economia da fase 11
+
+func _conferir_economia() -> void:
+	var sem_defesa: Array[String] = []
+	var defesa_errada: Array[String] = []
+	var manutencao_errada: Array[String] = []
+	for item: Dictionary in edificios:
+		var ident: String = String(item.get("id", ""))
+		if not item.has("defesa") or not item.has("manutencao"):
+			sem_defesa.append(ident)
+			continue
+		var defesa: int = int(item.get("defesa", -1))
+		var manutencao: int = int(item.get("manutencao", -1))
+		var esperada: int = 0
+		if ident == "muralha":
+			esperada = 3
+		elif ident == "quartel":
+			esperada = 2
+		if defesa != esperada:
+			defesa_errada.append("%s=%d" % [ident, defesa])
+		var manutencao_esperada: int = 1 if int(item.get("custo", 0)) > 100 else 0
+		if manutencao != manutencao_esperada:
+			manutencao_errada.append("%s=%d" % [ident, manutencao])
+	_ok(sem_defesa.is_empty(), "todo edificio tem defesa e manutencao no dado", _j(sem_defesa))
+	_ok(defesa_errada.is_empty(), "so muralha (3) e quartel (2) defendem", _j(defesa_errada))
+	_ok(manutencao_errada.is_empty(), "edificio acima de custo 100 custa 1 de manutencao e o resto custa 0", _j(manutencao_errada))
+
+	var sem_campo: Array[String] = []
+	var unidade_errada: Array[String] = []
+	for item: Dictionary in unidades:
+		var ident: String = String(item.get("id", ""))
+		if not item.has("manutencao"):
+			sem_campo.append(ident)
+			continue
+		var classe: String = String(item.get("classe", ""))
+		var esperada: int = 0 if classe == "civil" else 1
+		if int(item.get("manutencao", -1)) != esperada:
+			unidade_errada.append("%s=%s" % [ident, str(item.get("manutencao", -1))])
+	_ok(sem_campo.is_empty(), "toda unidade tem manutencao no dado", _j(sem_campo))
+	_ok(unidade_errada.is_empty(), "unidade civil custa 0 e militar ou naval custa 1", _j(unidade_errada))
+
+	var regras: Dictionary = {}
+	if schema.has("entidades"):
+		var entidades: Dictionary = schema["entidades"]
+		if entidades.has("edificio") and (entidades["edificio"] as Dictionary).has("campos"):
+			regras = (entidades["edificio"] as Dictionary)["campos"]
+	var obrigatorio_defesa: bool = false
+	var obrigatorio_manutencao: bool = false
+	if regras.has("defesa"):
+		obrigatorio_defesa = bool((regras["defesa"] as Dictionary).get("obrigatorio", false))
+	if regras.has("manutencao"):
+		obrigatorio_manutencao = bool((regras["manutencao"] as Dictionary).get("obrigatorio", false))
+	_ok(obrigatorio_defesa and obrigatorio_manutencao,
+		"o contrato v2 exige defesa e manutencao no edificio",
+		"defesa=%s manutencao=%s" % [str(obrigatorio_defesa), str(obrigatorio_manutencao)])
+
+	var v1: Variant = _ler_json(CAMINHO_SCHEMA_V1)
+	var v1_limpo: bool = true
+	if typeof(v1) == TYPE_DICTIONARY:
+		var entidades_v1: Dictionary = (v1 as Dictionary).get("entidades", {})
+		if entidades_v1.has("edificio"):
+			var campos_v1: Dictionary = (entidades_v1["edificio"] as Dictionary).get("campos", {})
+			v1_limpo = not campos_v1.has("defesa") and not campos_v1.has("manutencao")
+	_ok(v1_limpo, "o contrato v1 continua sem os campos da economia, porque versao antiga nao muda")

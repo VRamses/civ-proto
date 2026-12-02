@@ -47,6 +47,13 @@ Em 02/12/2026 a fase 7 fechou a diplomacia: `scripts/sim/diplomacia.gd` com as q
 `04-sistemas.md`, oito líderes em `data/sim/lideres.json` aprovados pelo validador, a tela de diplomacia na
 tecla D com motivo escrito para cada variação de opinião, 643 provas headless e a suíte de cena de 160 para
 184. O registro, com a simplificação de um rival por partida, está em `22-contrato-fase-7.md`.
+Em 02/12/2026 fechou a fase 11, a economia que cobra: `scripts/sim/jogo.gd` passou a somar a manutenção de
+unidade (duas por cidade saem de graça) e de edifício, transformar o que não cabe no rendimento em dívida
+que corta a produção pela metade e impede a cura, cobrar a felicidade local em três faixas aplicadas só à
+produção e ler a defesa da cidade do dado em vez do código, sob o contrato `data/schema/v2.json`. Entraram
+`tools/teste_economia.gd` (78 provas), a suíte de conteúdo subiu de 22 para 29 e a de cena de 184 para 195,
+e o painel da cidade e a barra de ouro escrevem a conta em vez de só o número. O contrato com a medição
+está em `24-contrato-fase-11.md`.
 
 Não existe ainda: névoa de guerra, maravilhas e recursos, opções de tela além da alternância
 entre janela e tela cheia, e o teste de usabilidade com uma pessoa de fora, adiado pelo autor. O plano das
@@ -183,4 +190,6 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 1. **Nome do jogo.** O repositório segue como `civ-proto`. Renomear preserva issues, ajustes e clones.
 2. **Kit de asset.** Pendente na tarefa E1.6 do Sprint 1, entre Kenney, KayKit, Quaternius e Poly Pizza, depois da textura procedural e da altura por tile.
 3. **Registro de marca no INPI.** Opcional e independente do código. Custa taxa por classe, que eu levanto se você quiser seguir.
-4. **Campo de efeito no contrato v1.** Muralha e quartel não rendem nada hoje porque o schema não tem campo de defesa. A versão 2 do schema precisa de `efeito`, e com isso o validador ganha uma checagem nova.
+4. **Campo de efeito no contrato dos dados.** Resolvido em parte na fase 11: a versão 2 do schema tem
+   `defesa` e `manutencao` no edifício e `manutencao` na unidade, e o validador confere os dois. Continua
+   em aberto o `efeito` genérico, que serviria para qualquer campo novo sem mexer no schema outra vez.

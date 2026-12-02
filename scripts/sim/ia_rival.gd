@@ -65,11 +65,21 @@ static func _uma_casa_por_movimento(comandos: Array) -> Array:
 
 static func _producao(visao: Dictionary, cidades: Array, unidades: Array, inimigos: Array) -> Array:
 	var opcoes: Dictionary = visao.get("producao_disponivel", {})
+	var dono := int(visao.get("dono", -1))
+	var teto := int(visao.get("teto_unidades", 0))
+	var minhas := 0
 	var colono_vivo := false
 	for bruto in unidades:
 		var u: Dictionary = bruto
+		if dono >= 0 and int(u.get("dono", dono)) != dono:
+			continue
+		minhas += 1
 		if String(u.get("tipo", "")) == "colono":
 			colono_vivo = true
+	# Teto zero quer dizer sem teto: o espaço livre fica grande em vez de virar caso especial.
+	var livre := LONGE
+	if teto > 0:
+		livre = teto - minhas
 	var saida: Array = []
 	for bruto in cidades:
 		var cidade: Dictionary = bruto
@@ -93,10 +103,21 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, inimig
 		var item := ""
 		if ameaca:
 			item = _mais_barato(itens, "militar")
+		# Cidade infeliz compra felicidade antes de qualquer outra coisa, e cidade sem espaço
+		# para unidade compra edifício. Era o que faltava: o pedido de unidade no teto era
+		# recusado e a produção da cidade se perdia, então a IA terminava com zero edifício.
+		if item == "" and int(cidade.get("felicidade", 4)) <= 0:
+			item = _melhor_edificio(itens, true)
+		if item == "" and livre <= 0:
+			item = _melhor_edificio(itens, false)
 		if item == "" and cidades.size() < MAX_CIDADES and not colono_vivo:
 			item = _por_id(itens, "colono")
-		if item == "":
+		if item == "" and livre > 0:
 			item = _mais_barato(itens, "")
+		if item == "":
+			# Sem edifício disponível e sem espaço, a unidade fica na fila e espera o teto
+			# abrir: o progresso para no custo, então nada se perde.
+			item = _melhor_edificio(itens, false)
 		if item == "":
 			item = _mais_barato(itens, "militar")
 		if item == "":
@@ -105,6 +126,26 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, inimig
 		if item == "colono":
 			colono_vivo = true
 	return saida
+
+
+# Edifício mais barato da lista, com a opção de exigir que ele dê felicidade. A escolha olha
+# o `tipo` e não a `classe`, porque edifício não tem classe: é o que separa esta função de
+# _mais_barato, que filtra unidade por classe militar ou civil.
+static func _melhor_edificio(itens: Array, exigir_felicidade: bool) -> String:
+	var melhor := ""
+	var melhor_custo := LONGE
+	for bruto in itens:
+		var item: Dictionary = bruto
+		if String(item.get("tipo", "")) != "edificio":
+			continue
+		if exigir_felicidade and int(item.get("felicidade", 0)) <= 0:
+			continue
+		var custo := int(item.get("custo", LONGE))
+		var id := String(item.get("id", ""))
+		if custo < melhor_custo or (custo == melhor_custo and _antes_texto(id, melhor)):
+			melhor_custo = custo
+			melhor = id
+	return melhor
 
 
 static func _mais_barato(itens: Array, classe: String) -> String:

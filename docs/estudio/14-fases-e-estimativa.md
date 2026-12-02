@@ -35,11 +35,12 @@ Já está no repositório, com prova:
   das casas trabalhadas e fronteira 3D desenhada entre donos diferentes.
 - HUD com barra de recursos, cartão de pesquisa, avisos, cartão de unidade, painel da cidade, tela de
   tecnologia e painel da casa.
-- 1067 provas headless em dez suítes, 112 provas de cena, executável Windows portátil.
+- 2329 provas headless em quinze suítes, 195 provas de cena, executável Windows portátil.
 
-Não está no projeto: as 6 maravilhas, os 12 recursos, as 8 cidades-estado, os 8 líderes, promoções, eras
-com doutrina, manutenção de ouro, bárbaros, seleção múltipla, embarque, névoa de guerra, diplomacia,
-condições de vitória por ciência e cultura, pontuação de Legado, menu de partida e tutorial.
+Desde esta lista o projeto andou: os oito líderes, a diplomacia, as três condições de vitória, a pontuação
+de Legado, o menu de partida, o tutorial e a manutenção de ouro já estão no código, cada um com o contrato
+da sua fase. Continuam fora: as 6 maravilhas, os 12 recursos, as 8 cidades-estado, promoções, eras com
+doutrina, bárbaros, seleção múltipla, embarque e névoa de guerra.
 
 ## 3. As fases que faltam
 
@@ -92,8 +93,9 @@ Prova: prova headless por regra nova (manutenção, promoção, doutrina, bárba
 Esforço: **8 dias de agente**. Risco: médio para a regra, alto para o balanceamento.
 
 Estado: parcial. Os 24 edifícios e as 20 unidades já estão em uso desde 02/12/2026, detalhe em
-`16-conteudo-integrado.md`; faltam maravilhas, recursos, promoções, manutenção, doutrina, bárbaros,
-seleção múltipla e embarque.
+`16-conteudo-integrado.md`, e a manutenção de ouro por unidade e por edifício entrou na fase 11, com o
+contrato em `24-contrato-fase-11.md`; faltam maravilhas, recursos, promoções, doutrina, bárbaros, seleção
+múltipla e embarque.
 
 ### F7. Diplomacia e agendas
 

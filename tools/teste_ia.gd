@@ -23,6 +23,9 @@ func _initialize() -> void:
 	_conferir_producao_barata()
 	_conferir_producao_com_fila()
 	_conferir_producao_em_duas_cidades()
+	_conferir_producao_no_teto()
+	_conferir_producao_abaixo_do_teto()
+	_conferir_producao_infeliz()
 	_conferir_ataque()
 	_conferir_ataque_ferido()
 	_conferir_ataque_alvo_fraco()
@@ -95,18 +98,19 @@ func _vizinhos_de(grade: Dictionary) -> Dictionary:
 	return viz
 
 
-func _item(id: String, tipo: String, custo: int, classe: String = "") -> Dictionary:
-	return {"id": id, "tipo": tipo, "custo": custo, "classe": classe}
+func _item(id: String, tipo: String, custo: int, classe: String = "", felicidade: int = 0, defesa: int = 0) -> Dictionary:
+	return {"id": id, "tipo": tipo, "custo": custo, "classe": classe,
+		"felicidade": felicidade, "defesa": defesa}
 
 
-func _cidade(id: int, dono: int, tile: Vector2i, populacao: int = 1, vida: int = -1, fila: String = "") -> Dictionary:
+func _cidade(id: int, dono: int, tile: Vector2i, populacao: int = 1, vida: int = -1, fila: String = "", felicidade: int = 4) -> Dictionary:
 	var vida_final := vida
 	if vida_final < 0:
 		vida_final = mini(300, 100 + 25 * populacao)
 	return {
 		"id": id, "dono": dono, "tile": tile, "nome": "Cidade %d" % id,
 		"populacao": populacao, "vida": vida_final,
-		"defesa": 6 + populacao, "fila": fila,
+		"defesa": 6 + populacao, "fila": fila, "felicidade": felicidade,
 	}
 
 
@@ -118,9 +122,10 @@ func _unidade(id: int, dono: int, tipo: String, classe: String, tile: Vector2i, 
 	}
 
 
-func _visao(grade: Dictionary, vizinhos: Dictionary, unidades: Array, cidades: Array, producao: Dictionary = {}, tecnologias: Array = [], turno: int = 1, pesquisa_atual: String = "") -> Dictionary:
+func _visao(grade: Dictionary, vizinhos: Dictionary, unidades: Array, cidades: Array, producao: Dictionary = {}, tecnologias: Array = [], turno: int = 1, pesquisa_atual: String = "", teto_unidades: int = 0) -> Dictionary:
 	return {
 		"dono": 1, "turno": turno, "largura": LARGURA, "altura": ALTURA,
+		"teto_unidades": teto_unidades,
 		"grade": grade, "vizinhos": vizinhos,
 		"unidades": unidades, "cidades": cidades,
 		"producao_disponivel": producao, "tecnologias": tecnologias,
@@ -783,3 +788,59 @@ func _conferir_comandos_validos() -> void:
 				_ok(int(unidade.get("forca", 0)) > 0, "unidade civil não recebe ordem de atacar")
 			elif tipo == "fundar":
 				_ok(String(unidade.get("tipo", "")) == "colono", "só colono recebe ordem de fundar")
+
+# A fase 11 obriga a IA a olhar o teto de unidades: pedir unidade no teto é recusado e a
+# produção da cidade se perde. Aqui a visão diz que o dono tem teto 2 e já tem 2 unidades.
+func _conferir_producao_no_teto() -> void:
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [_cidade(100, 1, Vector2i(2, 2), 4)]
+	var unidades := [
+		_unidade(20, 1, "guerreiro", "militar", Vector2i(1, 1)),
+		_unidade(21, 1, "guerreiro", "militar", Vector2i(1, 2)),
+	]
+	var producao := {100: [
+		_item("monumento", "edificio", 20),
+		_item("guerreiro", "unidade", 15, "militar"),
+	]}
+	var v := _visao(grade, viz, unidades, cidades, producao, [], 1, "", 2)
+	var prod := _comandos(IA.planejar(v), "produzir")
+	_ok(prod.size() == 1, "cidade no teto de unidades ainda recebe um produzir")
+	if prod.size() == 1:
+		_ok(String(prod[0].get("item", "")) == "monumento",
+			"no teto de unidades a cidade pede o edifício, veio %s" % String(prod[0].get("item", "")))
+
+
+func _conferir_producao_abaixo_do_teto() -> void:
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [_cidade(100, 1, Vector2i(2, 2), 4)]
+	var unidades := [_unidade(20, 1, "guerreiro", "militar", Vector2i(1, 1))]
+	var producao := {100: [
+		_item("monumento", "edificio", 20),
+		_item("guerreiro", "unidade", 15, "militar"),
+	]}
+	var v := _visao(grade, viz, unidades, cidades, producao, [], 1, "", 4)
+	var prod := _comandos(IA.planejar(v), "produzir")
+	_ok(prod.size() == 1, "cidade abaixo do teto recebe um produzir")
+	if prod.size() == 1:
+		_ok(String(prod[0].get("item", "")) == "guerreiro",
+			"com espaço abaixo do teto a cidade continua pedindo unidade, veio %s" % String(prod[0].get("item", "")))
+
+
+func _conferir_producao_infeliz() -> void:
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [_cidade(100, 1, Vector2i(2, 2), 10, -1, "", 0)]
+	var unidades := [_unidade(20, 1, "guerreiro", "militar", Vector2i(1, 1))]
+	var producao := {100: [
+		_item("muralha", "edificio", 60, "", 0, 3),
+		_item("templo", "edificio", 120, "", 2, 0),
+		_item("guerreiro", "unidade", 15, "militar"),
+	]}
+	var v := _visao(grade, viz, unidades, cidades, producao, [], 1, "", 8)
+	var prod := _comandos(IA.planejar(v), "produzir")
+	_ok(prod.size() == 1, "cidade infeliz recebe um produzir")
+	if prod.size() == 1:
+		_ok(String(prod[0].get("item", "")) == "templo",
+			"cidade infeliz compra o edifício de felicidade antes do mais barato, veio %s" % String(prod[0].get("item", "")))

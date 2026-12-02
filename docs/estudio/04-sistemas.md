@@ -118,3 +118,24 @@ nunca só a cor.
 Duas diferenças em relação ao que está escrito acima, registradas em `22-contrato-fase-7.md`: existe um
 rival por partida, sorteado pela semente entre as oito personalidades, então o conflito entre dois líderes
 não acontece; e a agenda é o eixo dominante do líder, não uma camada separada.
+
+### Estado do ouro e da felicidade em 02/12/2026
+
+Os dois sistemas que faltavam da tabela entraram na fase 11, em `scripts/sim/jogo.gd`, com o contrato em
+`24-contrato-fase-11.md`.
+
+O item 5, ouro e manutenção, ficou assim: duas unidades por cidade não custam nada e o que passa disso
+custa um de ouro por turno, edifício de custo acima de 100 custa mais um, o que não cabe no rendimento do
+turno vira dívida, e a dívida corta a produção da cidade pela metade e impede a cura das unidades. A
+isenção tem piso de uma cidade para a unidade inicial não nascer devendo. A dívida é derivada do
+rendimento, não guardada no retrato, então o formato do arquivo salvo não mudou.
+
+O item 9, felicidade, é da cidade e entra como multiplicador de produção, do jeito do `Before We Leave`:
+base 2 mais o que os edifícios de felicidade dão, menos um a cada três de população. Quatro ou mais rende
+25% a mais, de 1 a 3 fica neutro, zero ou menos rende 25% a menos. A barra de cima mostra o ouro líquido e
+o painel da cidade escreve a faixa e a produção efetiva ao lado da base, porque número que o jogador não
+consegue explicar vira caixa-preta.
+
+A defesa da cidade também saiu do código para o dado nesta fase: muralha 3 e quartel 2 estão em
+`data/sim/edificios.json`, sob o contrato `data/schema/v2.json`, junto da manutenção de edifício e de
+unidade.

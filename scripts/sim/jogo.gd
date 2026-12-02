@@ -26,9 +26,22 @@ const CUSTO_CRESCIMENTO_BASE := 10
 const CUSTO_CRESCIMENTO_PASSO := 6
 const CURA_POR_TURNO := 5
 const TURNO_LIMITE := 300
-# Defesa que o edifício soma à cidade. Sem isto Muralha e Quartel eram comprados
-# por 60 e 120 e não mudavam nada na conta de quem ataca.
-const BONUS_DEFESA := {"muralha": 3, "quartel": 2}
+# A defesa do edifício saiu do código na fase 11: Muralha e Quartel declaram `defesa` no
+# dado, que é o campo que faltava no esquema. Ver docs/estudio/24-contrato-fase-11.md.
+#
+# Manutenção de ouro: duas unidades por cidade não custam nada e o que passa disso custa
+# um de ouro cada. A isenção é metade do teto de quatro por cidade, e é isso que faz a
+# conta fechar: exército cheio custa dois por cidade, que é o que a cidade rende quando a
+# população passa de vinte. Medido em 02/12/2026, três sementes: turno 60 com 19 unidades
+# em 5 cidades dá manutenção 9 contra 10 de ouro bruto, e turno 120 dá 10 contra 22.
+const ISENCAO_POR_CIDADE := 2
+# Felicidade local: a cidade começa com dois, o edifício soma e a população divide. Com
+# população 10 e nenhum edifício a cidade fica infeliz, que é a pressão para construir
+# Monumento, Templo, Teatro, Aqueduto ou Catedral.
+const FELICIDADE_BASE := 2
+const FELICIDADE_POR_POPULACAO := 3
+const MULTIPLICADOR_CONTENTE := 1.25
+const MULTIPLICADOR_INFELIZ := 0.75
 
 const NOMES := [
 	"Roma", "Ur", "Atenas", "Tebas", "Cartago", "Mênfis",
@@ -218,6 +231,54 @@ func rendimento(dono: int) -> Dictionary:
 		# mesmo número, então barra e pesquisa não divergem.
 		r.ciencia = roundi(float(r.ciencia) * multiplicador_de_ciencia)
 	return r
+
+
+# ------------------------------------------------------------------ ouro e manutenção
+
+# O que o império paga por turno. Duas unidades por cidade não custam nada, para a guarnição
+# não virar dívida antes de a cidade render, e o que passa disso custa um de ouro cada. O
+# edifício cobra o campo `manutencao` do dado, que hoje só morde acima de 100 de custo.
+func manutencao_de_unidades(dono: int) -> int:
+	var quantas := 0
+	for c in cidades:
+		if int(c.dono) == dono:
+			quantas += 1
+	# Soma o campo `manutencao` da unidade, que hoje é zero para civil e um para militar e
+	# naval. A soma existe para a unidade cara poder custar dois no futuro sem mexer na regra.
+	var pagas := 0
+	for u in unidades:
+		if int(u.dono) != dono:
+			continue
+		pagas += int(catalogo_unidades.get(String(u.tipo), {}).get("manutencao", 0))
+	# O piso de uma cidade vale mesmo antes de fundar a primeira: no começo da partida a
+	# unidade inicial não pode nascer devendo ouro.
+	var isentos := ISENCAO_POR_CIDADE * maxi(1, quantas)
+	return maxi(0, pagas - isentos)
+
+
+func manutencao_de_edificios(dono: int) -> int:
+	var total := 0
+	for c in cidades:
+		if int(c.dono) != dono:
+			continue
+		for ed_id in c.get("edificios", []):
+			var ed: Dictionary = catalogo_edificios.get(String(ed_id), {})
+			total += int(ed.get("manutencao", 0))
+	return total
+
+
+func manutencao_do_dono(dono: int) -> int:
+	return manutencao_de_unidades(dono) + manutencao_de_edificios(dono)
+
+
+func saldo_de_ouro(dono: int) -> int:
+	return int(rendimento(dono).ouro) - manutencao_do_dono(dono)
+
+
+# Dívida é derivada, não guardada: o retrato salvo não ganha campo novo e a conta sempre
+# fecha com o estado do turno. É o que falta para a manutenção caber no ouro bruto.
+func divida_do_dono(dono: int) -> int:
+	return maxi(0, manutencao_do_dono(dono) - int(rendimento(dono).ouro))
 
 
 # ------------------------------------------------------------------ território
@@ -443,8 +504,8 @@ func dados_da_casa(p: Vector2i, dono_da_vez := DONO_DA_VEZ) -> Dictionary:
 
 
 
-# Muralha e Quartel não rendem por turno, defendem. O número mora no código, igual
-# ao dano de combate, porque o esquema dos dados não tem campo de defesa.
+# Muralha e Quartel não rendem por turno, defendem, e o número vem do dado desde a fase 11:
+# o campo `defesa` do edifício. Enquanto ele não existia no esquema, a conta morava aqui.
 func defesa_da_cidade(cidade_id: int) -> int:
 	var c := cidade_por_id(cidade_id)
 	if c.is_empty():
@@ -455,7 +516,8 @@ func defesa_da_cidade(cidade_id: int) -> int:
 func _defesa_do_alvo(c: Dictionary) -> int:
 	var total: int = COMBATE.defesa_de_cidade(int(c.get("populacao", 1)))
 	for ed_id in c.get("edificios", []):
-		total += int(BONUS_DEFESA.get(String(ed_id), 0))
+		var ed: Dictionary = catalogo_edificios.get(String(ed_id), {})
+		total += int(ed.get("defesa", 0))
 	return total
 
 
@@ -477,6 +539,61 @@ func _rendimento_do_edificio(ed_id: String, chave: String) -> int:
 		return 0
 	var rend: Dictionary = e.get("rendimento", {})
 	return int(rend.get(chave, 0))
+
+
+# ------------------------------------------------------------------ felicidade
+
+# Felicidade é da cidade, não do império. Começa em dois, o edifício de cultura e de fé soma
+# e cada três de população tira um. Com população 10 e nenhum edifício a cidade fica infeliz:
+# é a pressão que dá função a Monumento, Templo, Teatro, Aqueduto e Catedral.
+func felicidade_da_cidade(cidade_id: int) -> int:
+	var partes := _partes_da_felicidade(cidade_id)
+	return int(partes.base) + int(partes.edificios) + int(partes.populacao)
+
+
+func _partes_da_felicidade(cidade_id: int) -> Dictionary:
+	var c := cidade_por_id(cidade_id)
+	if c.is_empty():
+		return {"base": 0, "edificios": 0, "populacao": 0}
+	var edificios := 0
+	for ed_id in c.get("edificios", []):
+		edificios += _rendimento_do_edificio(String(ed_id), "felicidade")
+	var populacao := -int(int(c.get("populacao", 1)) / FELICIDADE_POR_POPULACAO)
+	return {"base": FELICIDADE_BASE, "edificios": edificios, "populacao": populacao}
+
+
+func faixa_da_felicidade(cidade_id: int) -> String:
+	var valor := felicidade_da_cidade(cidade_id)
+	if valor >= 4:
+		return "contente"
+	if valor >= 1:
+		return "neutra"
+	return "infeliz"
+
+
+# O multiplicador vale só para a produção. Ciência, cultura e ouro ficam de fora de propósito:
+# a meta de 14 e o placar de 900 da cultura foram medidos sem felicidade na fase 10, e o ouro
+# já é governado pela manutenção, para as duas alavancas não se atropelarem.
+func multiplicador_da_felicidade(cidade_id: int) -> float:
+	match faixa_da_felicidade(cidade_id):
+		"contente":
+			return MULTIPLICADOR_CONTENTE
+		"infeliz":
+			return MULTIPLICADOR_INFELIZ
+	return 1.0
+
+
+# Produção que o turno entrega de verdade: a base passa pela felicidade e, quando o dono está
+# em dívida, cai pela metade. É o número que a fila da cidade acumula e que o painel mostra.
+func producao_efetiva(cidade_id: int) -> int:
+	var base := producao_turno(cidade_id)
+	var c := cidade_por_id(cidade_id)
+	if c.is_empty():
+		return base
+	var valor := roundi(float(base) * multiplicador_da_felicidade(cidade_id))
+	if divida_do_dono(int(c.dono)) > 0:
+		valor = maxi(1, roundi(float(valor) / 2.0))
+	return valor
 
 
 func opcoes_producao(dono: int) -> Array:
@@ -517,6 +634,10 @@ func _opcoes_producao_com(construidos: Dictionary) -> Array:
 		saida.append({
 			"id": String(e.id), "nome": String(e.nome), "tipo": "edificio",
 			"custo": int(e.custo), "bloqueio": bloqueio,
+			# A IA escolhe o edifício pela felicidade e pela defesa, então as duas vêm na
+			# lista em vez de ela ter de conhecer o catálogo.
+			"felicidade": _rendimento_do_edificio(String(e.id), "felicidade"),
+			"defesa": int(e.get("defesa", 0)),
 		})
 	saida.sort_custom(func(a, b):
 		if int(a.custo) == int(b.custo):
@@ -531,7 +652,8 @@ func cidade_detalhe(cidade_id: int) -> Dictionary:
 	var c := cidade_por_id(cidade_id)
 	if c.is_empty():
 		return {}
-	var producao := producao_turno(cidade_id)
+	var producao_base := producao_turno(cidade_id)
+	var producao := producao_efetiva(cidade_id)
 	var fila := String(c.get("fila", ""))
 	var progresso := int(c.get("progresso", 0))
 	var custo := 0
@@ -541,13 +663,25 @@ func cidade_detalhe(cidade_id: int) -> Dictionary:
 		if not item.is_empty():
 			custo = int(item.custo)
 			restantes = ceili(float(custo - progresso) / float(maxi(producao, 1)))
+	var felicidade := _partes_da_felicidade(cidade_id)
 	return {
 		"id": int(c.id), "nome": String(c.nome), "dono": int(c.dono),
 		"pop": int(c.populacao), "tile": c.tile, "producao": producao,
+		"producao_base": producao_base,
 		"fila": fila, "progresso": progresso, "custo": custo,
 		"turnos_restantes": restantes, "opcoes": opcoes_da_cidade(cidade_id),
 		"travada": bool(c.get("travada", false)),
 		"motivo_travada": _texto_da_travada(c),
+		# Felicidade da cidade e a conta aberta que o painel mostra, parcela por parcela.
+		"felicidade": felicidade_da_cidade(cidade_id),
+		"faixa_felicidade": faixa_da_felicidade(cidade_id),
+		"multiplicador_producao": multiplicador_da_felicidade(cidade_id),
+		"felicidade_base": int(felicidade.base),
+		"felicidade_edificios": int(felicidade.edificios),
+		"felicidade_populacao": int(felicidade.populacao),
+		# Ouro: quanto esta cidade paga e quanto falta para a manutenção do dono caber.
+		"manutencao": manutencao_de_edificios(int(c.dono)),
+		"divida": divida_do_dono(int(c.dono)),
 		# Território: o painel mostra de quantas casas a cidade vive e o que elas rendem.
 		"tiles": c.get("tiles", []).size(), "raio": int(c.get("raio", TERRITORIO.RAIO_INICIAL)),
 		"rendimento": rendimento_da_cidade(cidade_id),
@@ -1221,6 +1355,7 @@ func visao_rival(dono: int) -> Dictionary:
 			"nome": String(c.nome), "populacao": int(c.populacao),
 			"vida": int(c.vida), "defesa": _defesa_do_alvo(c),
 			"fila": String(c.get("fila", "")),
+			"felicidade": felicidade_da_cidade(int(c.id)),
 		})
 
 	var prod := {}
@@ -1237,6 +1372,8 @@ func visao_rival(dono: int) -> Dictionary:
 				"tipo": String(op.get("tipo", "")),
 				"custo": int(op.get("custo", 0)),
 				"classe": String(catalogo_unidades.get(item_id, {}).get("classe", "")),
+				"felicidade": int(op.get("felicidade", 0)),
+				"defesa": int(op.get("defesa", 0)),
 			})
 		prod[int(c.id)] = lista
 
@@ -1252,6 +1389,9 @@ func visao_rival(dono: int) -> Dictionary:
 		"producao_disponivel": prod,
 		"tecnologias": disponiveis(dono),
 		"pesquisa_atual": atual,
+		# Teto de unidades do dono, para a IA parar de pedir unidade que a regra vai recusar
+		# e passar a pedir edifício. Zero significa sem teto.
+		"teto_unidades": teto_de_unidades(dono),
 		# Tratado em vigor: a IA não planeja ataque, senão a ordem seria recusada no motor.
 		"tratado": _tem_tratado(),
 	}
@@ -1296,7 +1436,14 @@ func avancar_turno() -> Dictionary:
 	for j in jogadores:
 		var dono := int(j.id)
 		var r := rendimento(dono)
-		j.ouro = int(j.ouro) + int(r.ouro)
+		# Manutenção entra antes de o ouro somar: o que não cabe vira dívida, o saldo nunca
+		# fica negativo e o painel mostra o motivo em vez de só pintar o número de vermelho.
+		var manutencao := manutencao_do_dono(dono)
+		j.ouro = maxi(0, int(j.ouro) + int(r.ouro) - manutencao)
+		if manutencao > int(r.ouro):
+			_avisar("ouro", "Manutenção de %d não cabe no ouro de %s: a produção caiu pela metade e as unidades não curam." % [manutencao, String(j.nome)])
+			if not avisos.has("ouro"):
+				avisos.append("ouro")
 		j.ciencia = int(r.ciencia)
 		j.cultura = int(j.cultura) + int(r.cultura)
 		# Placar da vitória cultural: soma o que o turno rendeu, sem descontar o que a
@@ -1356,7 +1503,10 @@ func avancar_turno() -> Dictionary:
 	_defender_cidades(avisos)
 
 	for u in unidades:
-		u.vida = mini(int(COMBATE.VIDA_MAX), int(u.vida) + CURA_POR_TURNO)
+		# Em dívida a tropa não cura; o movimento volta de qualquer jeito, senão o turno
+		# fica travado e o jogador não tem como sair da dívida.
+		if divida_do_dono(int(u.dono)) == 0:
+			u.vida = mini(int(COMBATE.VIDA_MAX), int(u.vida) + CURA_POR_TURNO)
 		u.movimentos = int(u.movimentos_max)
 
 	jogar_rival()
@@ -1452,7 +1602,7 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 		return
 
 	var nome := String(c.nome)
-	c.progresso = int(c.get("progresso", 0)) + producao_turno(int(c.id))
+	c.progresso = int(c.get("progresso", 0)) + producao_efetiva(int(c.id))
 	var custo := int(item.custo)
 	if int(c.progresso) < custo:
 		return
@@ -1574,6 +1724,8 @@ func _carregar_unidades() -> bool:
 			"forca": int(item.get("forca", 0)),
 			"alcance": int(item.get("alcance", 1)),
 			"movimento": int(item.get("movimento", MOVIMENTOS_PADRAO)),
+			# Manutenção de ouro da unidade: zero para civil, um para militar e naval.
+			"manutencao": int(item.get("manutencao", 0)),
 		}
 		catalogo_unidades[u.id] = u
 	return not catalogo_unidades.is_empty()
@@ -1651,6 +1803,9 @@ func _carregar_edificios() -> bool:
 				"producao": int(rend.get("producao", 0)),
 				"felicidade": int(rend.get("felicidade", 0)),
 			},
+			# Defesa e manutenção vieram do dado na fase 11: eram número escrito no código.
+			"defesa": int(item.get("defesa", 0)),
+			"manutencao": int(item.get("manutencao", 0)),
 		}
 		catalogo_edificios[e.id] = e
 	return not catalogo_edificios.is_empty()

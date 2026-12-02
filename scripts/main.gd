@@ -2090,6 +2090,8 @@ func _autotest() -> void:
 	# Painel da casa na tecla I, o rendimento que ele mostra, a compra passando pela
 	# simulação e a exclusão mútua com o painel da cidade.
 	await _autotest_casa()
+	# Economia da fase 11 na tela: felicidade da cidade, conta da produção e ouro líquido.
+	await _autotest_economia()
 	# Fronteira desenhada no mapa: malha por aresta, reconstrução só quando muda e
 	# malha vazia quando não há território.
 	await _autotest_fronteira()
@@ -3288,3 +3290,49 @@ func _terra_livre_perto(origem: Vector2i) -> Vector2i:
 				return n
 			fila.append(n)
 	return origem
+
+func _autotest_economia() -> void:
+	# Prova o que a fase 11 acrescentou na tela: a faixa de felicidade no painel da cidade,
+	# o ouro líquido na barra e o aviso de manutenção que não cabe no rendimento.
+	_ok_print(hud._texto_da_faixa("contente", 1.25) == "(contente, +25% produção)",
+		"a faixa contente escreve o ganho de produção por extenso")
+	_ok_print(hud._texto_da_faixa("infeliz", 0.75) == "(infeliz, -25% produção)",
+		"a faixa infeliz escreve a perda de produção por extenso")
+	_ok_print(hud._texto_da_faixa("neutra", 1.0) == "(neutra)",
+		"a faixa neutra não promete ganho nem perda")
+	_ok_print(hud._texto_da_faixa("", 1.0) == "",
+		"cidade sem faixa calculada não escreve parênteses vazio")
+
+	var cidade: Dictionary = _cidade_do_jogador()
+	_ok_print(not cidade.is_empty(), "há cidade do jogador para a prova da felicidade")
+	if cidade.is_empty():
+		return
+	var detalhe: Dictionary = jogo.cidade_detalhe(int(cidade.id))
+	hud.mostrar_cidade(detalhe)
+	_ok_print(hud._lbl_cid_info.text.contains("Felicidade"),
+		"o painel da cidade mostra a felicidade")
+	_ok_print(hud._lbl_cid_info.text.contains(hud._texto_da_faixa(
+		String(detalhe.get("faixa_felicidade", "")), float(detalhe.get("multiplicador_producao", 1.0)))),
+		"o painel da cidade mostra a faixa de felicidade junto do número")
+	hud.esconder_cidade()
+
+	# Ouro líquido: sem manutenção a barra mostra só o saldo; com exército acima da isenção
+	# ela avisa quanto da manutenção não coube, em vez de escrever um rendimento que o
+	# jogador não recebe.
+	hud.atualizar(jogo, {})
+	_ok_print(int(jogo.manutencao_do_dono(DONO_HUMANO)) == 0
+		and not hud._lbl_ouro.text.contains("manutenção"),
+		"sem manutenção a barra mostra só o ouro do turno")
+	var unidades_antes: Array = jogo.unidades.duplicate()
+	var casa_da_tropa: Vector2i = cidade.tile
+	for i in 10:
+		jogo._criar_unidade(DONO_HUMANO, "guerreiro", casa_da_tropa, 2)
+	hud.atualizar(jogo, {})
+	_ok_print(int(jogo.divida_do_dono(DONO_HUMANO)) > 0,
+		"com dez soldados acima da isenção o dono entra em dívida")
+	_ok_print(hud._lbl_ouro.text.contains("manutenção") and hud._lbl_ouro.text.contains("sobra"),
+		"em dívida a barra avisa a manutenção e o que sobra")
+	jogo.unidades = unidades_antes
+	hud.atualizar(jogo, {})
+	_ok_print(not hud._lbl_ouro.text.contains("manutenção"),
+		"sem o exército a barra volta a mostrar só o saldo")

@@ -114,8 +114,9 @@ partidas usam esse caminho, todas com motivo e vencedor preenchidos.
 
 ## Propostas para a próxima fase, não aplicadas
 
-1. **Teto ou manutenção de unidade por população.** É o que segura a espiral de unidades e o tempo de
-   simulação. Antes de escolher o número, medir partidas com 2 e com 4 de teto por ponto de população.
+1. **Teto ou manutenção de unidade por população.** A manutenção foi implementada na fase 11 com isenção de
+   duas unidades por cidade e um de ouro por unidade paga, sem medir de novo o teto por população, que
+   continua desligado. O efeito medido está na seção da fase 11.
 2. **Meta de ciência de 30 para 14**, ou dobrar o rendimento por turno. Com a mediana de 11 tecnologias
    no turno 160, 14 é a meta que a árvore entrega dentro do limite. Medir as duas opções antes de fixar.
 3. **Fim imediato por Legado quando os dois lados ficam sem cidade.** Hoje isso espera o turno 301; o
@@ -152,6 +153,37 @@ Dois custos ficam registrados: a vitória por dominação não acontece mais soz
 cerco com trinta unidades, e o placar de 20 a 0 é artefato da ferramenta, que dirige só o lado do jogador
 0. A matriz completa das sete configurações, o defeito de fundação da IA que a leva achou e as provas
 novas estão no [contrato da fase 10](23-contrato-fase-10.md).
+## O que a fase 11 mediu
+
+A fase 11 cobrou ouro pela manutenção de unidade e de edifício, deu à felicidade local o papel de
+multiplicador de produção e tirou a defesa da cidade do código para o dado. A medição usou a mesma leva de
+20 sementes e a mesma configuração padrão da fase 10, sem alavanca nenhuma, para isolar o efeito da regra
+nova: o teto por cidade continua 4, a meta de ciência continua 14, a ciência por turno continua em 1,5 vez
+e o fim imediato por Legado continua ligado.
+
+Medido: **17 vitórias do jogador 0 e 3 do rival, 16 delas por cultura e uma por ciência, e as 3 derrotas
+também por cultura**. Nenhuma partida ficou sem fim. O turno mediano foi **93** (menor 84, maior 122), a
+leva inteira levou **144 s**, e o jogador 0 terminou com **2 a 16 unidades** (mediana 11) em vez das 14 a 19
+da fase 10.
+
+A contagem de edifício da linha de medição é o que explica o resto. O jogador 0 fecha com **2 a 21 edifícios, mediana 10**, e o rival com 0 a 10. Antes desta fase a IA não construía nenhum edifício: o
+diagnóstico de 160 turnos da fase 10 lia `ed=0` em toda amostra, porque `_producao` do rival só olhava
+unidade. Corrigido o rival, que agora lê `felicidade` e `teto_unidades` e escolhe edifício quando falta
+felicidade ou espaço de unidade, os dois lados passaram a construir, e com edifício de cultura na cidade a
+vitória cultural fecha antes da científica.
+
+Duas mudanças empurram o mesmo resultado e esta leva não separa as duas: o rival que passou a construir, e
+os 25% a mais de produção da cidade contente, que encurtam todo custo. O custo de leitura é direto: a
+**meta de ciência de 14 parou de ser alcançável na prática**, porque a mediana de tecnologias no fim é 11 e
+19 das 20 partidas fecham por cultura perto do turno 90. O padrão de ciência que a fase 10 fixou foi medido
+antes de a IA construir, então ele vale para outro jogo.
+
+O que fica proposto e não aplicado: remedir o teto de cultura de 900 com a IA construindo, ou espaçar a
+ordem de construção do rival para que a cultura não domine antes da era industrial. As duas opções mexem em
+número que o autor escolheu, então a decisão é dele, com esta medição na mão. O placar de 17 a 3 continua
+sendo artefato de a ferramenta dirigir só o jogador 0, mas some a pista de que a segunda posição era a
+única explicação: o rival ganha 3 partidas fechando cultura primeiro, o que a versão anterior do lote não
+mostrava.
 
 ## O que esta medição não cobre
 - **Dificuldade para humano.** As duas pontas são a mesma IA, então o lote mede se o jogo fecha e por

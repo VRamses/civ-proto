@@ -596,7 +596,20 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 	var j: Dictionary = jogo.jogador(0)
 	var r: Dictionary = jogo.rendimento(0)
 	_lbl_turno.text = "Turno %d" % int(jogo.turno)
-	_lbl_ouro.text = "Ouro  %d   (+%d)" % [int(j.get("ouro", 0)), int(r.ouro)]
+	# O ouro da barra é o que sobra depois da manutenção, não o rendimento bruto: é esse
+	# número que o jogador gasta. Em dívida o rótulo fica vermelho e diz quanto não coube.
+	var manutencao: int = int(jogo.manutencao_do_dono(0))
+	var liquido: int = int(r.ouro) - manutencao
+	var sinal := "+" if liquido >= 0 else ""
+	if manutencao > 0 and liquido < 0:
+		_lbl_ouro.text = "Ouro  %d   (manutenção %d, sobra %s%d)" % [int(j.get("ouro", 0)), manutencao, sinal, liquido]
+		_pintar_texto(_lbl_ouro, VERMELHO)
+	elif manutencao > 0:
+		_lbl_ouro.text = "Ouro  %d   (%s%d, manutenção %d)" % [int(j.get("ouro", 0)), sinal, liquido, manutencao]
+		_pintar_texto(_lbl_ouro, AMBAR)
+	else:
+		_lbl_ouro.text = "Ouro  %d   (%s%d)" % [int(j.get("ouro", 0)), sinal, liquido]
+		_pintar_texto(_lbl_ouro, AMBAR)
 	_lbl_ciencia.text = "Ciência  %d/turno" % int(r.ciencia)
 	# A barra mostra o placar acumulado contra a meta, porque é ele que fecha a vitória
 	# cultural; o (+n) à direita é o que o turno rende. O saldo do jogador não aparece
@@ -858,7 +871,11 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 	var rival := int(detalhe.get("dono", 0)) != 0
 	var producao := int(detalhe.get("producao", 0))
 	_lbl_cid_nome.text = String(detalhe.get("nome", "Cidade"))
-	var info := "População %d   ·   +%d produção por turno" % [int(detalhe.get("pop", 0)), producao]
+	var info := "População %d   ·   Felicidade %d %s" % [
+		int(detalhe.get("pop", 0)),
+		int(detalhe.get("felicidade", 0)),
+		_texto_da_faixa(String(detalhe.get("faixa_felicidade", "")), float(detalhe.get("multiplicador_producao", 1.0))),
+	]
 	if rival:
 		info += "   ·   Rival, só leitura"
 	_lbl_cid_info.text = info
@@ -2017,7 +2034,13 @@ func _desenhar_fila(detalhe: Dictionary, rival: bool = false) -> void:
 		# Sem o número da simulação, o painel estima pelo que falta e pelo rendimento.
 		restantes = int(ceil(float(maxi(custo - progresso, 0)) / float(producao)))
 	_lbl_cid_fila_nome.text = String(fila.get("nome", ""))
-	_lbl_cid_fila_progresso.text = "%d / %d" % [progresso, custo]
+	# A conta da produção fica na mesma linha do acumulado: quando a felicidade ou a dívida
+	# mudam o rendimento, o número efetivo é outro e o painel mostra a base ao lado.
+	var base := int(detalhe.get("producao_base", producao))
+	if base != producao:
+		_lbl_cid_fila_progresso.text = "%d / %d   ·   +%d por turno (base %d)" % [progresso, custo, producao, base]
+	else:
+		_lbl_cid_fila_progresso.text = "%d / %d   ·   +%d por turno" % [progresso, custo, producao]
 	if bool(detalhe.get("travada", false)):
 		# Item pronto esperando casa livre não pode prometer "Neste turno" para sempre:
 		# o painel diz que travou e por quê.
@@ -2279,3 +2302,15 @@ func _botao_linha() -> Button:
 	b.add_theme_stylebox_override("disabled", desabilitado)
 	b.add_theme_stylebox_override("focus", sobre)
 	return b
+
+# Texto curto da faixa de felicidade para o painel da cidade. A porcentagem sai do próprio
+# multiplicador, então mudar a constante muda o que o jogador lê.
+func _texto_da_faixa(faixa: String, multiplicador: float) -> String:
+	if faixa == "":
+		return ""
+	var pct := roundi((multiplicador - 1.0) * 100.0)
+	if pct > 0:
+		return "(contente, +%d%% produção)" % pct
+	if pct < 0:
+		return "(infeliz, %d%% produção)" % pct
+	return "(neutra)"

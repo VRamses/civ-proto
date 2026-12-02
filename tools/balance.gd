@@ -239,6 +239,8 @@ func _jogar(semente: int) -> Dictionary:
 		"cidades_1": _contar(jogo.cidades, 1),
 		"unidades_0": _contar(jogo.unidades, 0),
 		"unidades_1": _contar(jogo.unidades, 1),
+		"edificios_0": _edificios(jogo.cidades, 0),
+		"edificios_1": _edificios(jogo.cidades, 1),
 		"populacao_0": _populacao(jogo.cidades, 0),
 		"populacao_1": _populacao(jogo.cidades, 1),
 		"tecnologias_0": _tecnologias(jogo, 0),
@@ -271,6 +273,19 @@ func _contar(lista: Array, dono: int) -> int:
 	return n
 
 
+func _edificios(lista: Array, dono: int) -> int:
+	# Edifício passou a custar ouro na fase 11, então a contagem por lado entra na linha: é
+	# ela que mostra se a manutenção de edifício está mordendo ou se ninguém constrói.
+	var total := 0
+	for item in lista:
+		if typeof(item) != TYPE_DICTIONARY or int(item.get("dono", -1)) != dono:
+			continue
+		var construidos = item.get("edificios", [])
+		if typeof(construidos) == TYPE_ARRAY:
+			total += (construidos as Array).size()
+	return total
+
+
 func _populacao(lista: Array, dono: int) -> int:
 	var total := 0
 	for item in lista:
@@ -299,9 +314,10 @@ func _campo(lista: Array, dono: int, campo: String) -> int:
 
 
 func _linha_de_texto(r: Dictionary) -> String:
-	return "semente %d | turno %3d | %-8s %-9s | cidades %d/%d | unid %d/%d | pop %d/%d | tech %d/%d | placar %d/%d | legado %d/%d" % [
+	return "semente %d | turno %3d | %-8s %-9s | cidades %d/%d | unid %d/%d | ed %d/%d | pop %d/%d | tech %d/%d | placar %d/%d | legado %d/%d" % [
 		int(r.semente), int(r.turno), String(r.fase), String(r.tipo),
 		int(r.cidades_0), int(r.cidades_1), int(r.unidades_0), int(r.unidades_1),
+		int(r.edificios_0), int(r.edificios_1),
 		int(r.populacao_0), int(r.populacao_1), int(r.tecnologias_0), int(r.tecnologias_1),
 		int(r.cultura_total_0), int(r.cultura_total_1), int(r.legado_0), int(r.legado_1),
 	]
@@ -342,12 +358,17 @@ func _resumo(gasto_ms: int) -> void:
 	# A contagem de tecnologia do vencedor diz se a partida fecha por ciência cedo demais.
 	var techs := []
 	var culturas := []
+	var edificios := []
 	for r in linhas:
 		techs.append(int(r.tecnologias_0))
 		culturas.append(int(r.cultura_total_0))
+		edificios.append(int(r.get("edificios_0", 0)))
 	techs.sort()
 	culturas.sort()
+	edificios.sort()
 	print("tecnologias do jogador 0 no fim: menor %d, mediana %d, maior %d" % [
 		int(techs[0]), int(techs[techs.size() / 2]), int(techs[techs.size() - 1])])
 	print("placar de cultura do jogador 0 no fim: menor %d, mediana %d, maior %d" % [
 		int(culturas[0]), int(culturas[culturas.size() / 2]), int(culturas[culturas.size() - 1])])
+	print("edificios do jogador 0 no fim: menor %d, mediana %d, maior %d" % [
+		int(edificios[0]), int(edificios[edificios.size() / 2]), int(edificios[edificios.size() - 1])])

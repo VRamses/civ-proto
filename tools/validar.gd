@@ -4,7 +4,7 @@ extends SceneTree
 # Uso: Godot_v4.7.2-stable_win64_console.exe --headless --path . --script res://tools/validar.gd
 # Sai com codigo 0 quando passa e 1 quando encontra erro.
 
-const ESQUEMA := "res://data/schema/v1.json"
+const ESQUEMA := "res://data/schema/v2.json"
 const ERAS := ["antiga", "classica", "medieval", "renascentista", "industrial"]
 
 var erros: Array = []
@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_carregar()
 	for nome in listas.keys():
 		_conferir_campos(nome)
+	_conferir_defesa()
 	_conferir_referencias()
 	_conferir_grafo()
 	_relatorio()
@@ -223,6 +224,22 @@ func _conferir_ciclo(nome: String) -> void:
 	if pendente.size() > 0:
 		erros.append("%s: ciclo em requer, sobram %s" % [nome, str(pendente.keys())])
 
+# A defesa e a manutencao sao o que a fase 11 tirou do codigo e pos no dado. O esquema ja
+# confere presenca e faixa; aqui ficam as duas contas de que o jogo depende, porque era o
+# numero escrito a mao em scripts/sim/jogo.gd antes de o campo existir.
+func _conferir_defesa() -> void:
+	if not listas.has("edificio"):
+		return
+	var defesa_de := {}
+	for item in listas["edificio"]:
+		defesa_de[str(item.get("id", ""))] = int(item.get("defesa", 0))
+	if int(defesa_de.get("muralha", 0)) != 3:
+		erros.append("edificio muralha: defesa precisa ser 3, veio %d" % int(defesa_de.get("muralha", 0)))
+	if int(defesa_de.get("quartel", 0)) != 2:
+		erros.append("edificio quartel: defesa precisa ser 2, veio %d" % int(defesa_de.get("quartel", 0)))
+	if int(defesa_de.get("muralha", 0)) + int(defesa_de.get("quartel", 0)) != 5:
+		erros.append("edificio: muralha mais quartel precisam somar 5 de defesa")
+
 func _conferir_era(nome: String) -> void:
 	var era_de := {}
 	for item in listas[nome]:
@@ -237,7 +254,7 @@ func _conferir_era(nome: String) -> void:
 					erros.append("%s %s: requer \"%s\", de era posterior" % [nome, str(item.get("id", "?")), alvo])
 
 func _relatorio() -> void:
-	print("validador de dados v1")
+	print("validador de dados v2")
 	if listas.is_empty():
 		print("nenhum arquivo de dados encontrado")
 	for nome in regras.keys():

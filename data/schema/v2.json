@@ -1,0 +1,106 @@
+{
+  "versao": 2,
+  "atualizado_em": "2026-12-02",
+  "nota": "Contrato C1, versao 2. Formato proprio, subconjunto de JSON Schema. O validador em tools/validar.gd entende exatamente estes campos e nada alem. A versao 2 acrescenta defesa e manutencao ao edificio e manutencao a unidade: com isso Muralha e Quartel param de ter efeito escrito no codigo.",
+  "tipos_validos": ["texto", "inteiro", "lista_texto", "mapa_inteiro"],
+  "entidades": {
+    "tecnologia": {
+      "arquivo": "res://data/sim/tecnologias.json",
+      "campos": {
+        "id": { "tipo": "texto", "obrigatorio": true, "unico": true, "padrao": "^[a-z][a-z0-9_]*$" },
+        "nome": { "tipo": "texto", "obrigatorio": true, "min": 2, "max": 60 },
+        "era": { "tipo": "texto", "obrigatorio": true, "enum": ["antiga", "classica", "medieval", "renascentista", "industrial"] },
+        "custo": {
+          "tipo": "inteiro",
+          "obrigatorio": true,
+          "faixa_por": "era",
+          "faixas": {
+            "antiga": [20, 60],
+            "classica": [70, 140],
+            "medieval": [150, 260],
+            "renascentista": [270, 420],
+            "industrial": [430, 650]
+          }
+        },
+        "requer": { "tipo": "lista_texto", "obrigatorio": true, "ref": "tecnologia", "max_itens": 2 },
+        "desbloqueia": { "tipo": "lista_texto", "obrigatorio": true, "ref": ["edificio", "unidade"], "max_itens": 3 }
+      },
+      "checagens": ["sem_ciclo_em_requer", "era_nao_regride"]
+    },
+    "edificio": {
+      "arquivo": "res://data/sim/edificios.json",
+      "campos": {
+        "id": { "tipo": "texto", "obrigatorio": true, "unico": true, "padrao": "^[a-z][a-z0-9_]*$" },
+        "nome": { "tipo": "texto", "obrigatorio": true, "min": 2, "max": 60 },
+        "era": { "tipo": "texto", "obrigatorio": true, "enum": ["antiga", "classica", "medieval", "renascentista", "industrial"] },
+        "custo": {
+          "tipo": "inteiro",
+          "obrigatorio": true,
+          "faixa_por": "era",
+          "faixas": {
+            "antiga": [20, 60],
+            "classica": [60, 120],
+            "medieval": [120, 180],
+            "renascentista": [180, 240],
+            "industrial": [240, 320]
+          }
+        },
+        "rendimento": {
+          "tipo": "mapa_inteiro",
+          "obrigatorio": true,
+          "chaves": ["ouro", "ciencia", "cultura", "producao", "felicidade"],
+          "min": 0,
+          "max": 5
+        },
+        "defesa": { "tipo": "inteiro", "obrigatorio": true, "min": 0, "max": 20 },
+        "manutencao": { "tipo": "inteiro", "obrigatorio": true, "min": 0, "max": 10 }
+      },
+      "checagens": []
+    },
+    "unidade": {
+      "arquivo": "res://data/sim/unidades.json",
+      "campos": {
+        "id": { "tipo": "texto", "obrigatorio": true, "unico": true, "padrao": "^[a-z][a-z0-9_]*$" },
+        "nome": { "tipo": "texto", "obrigatorio": true, "min": 2, "max": 60 },
+        "era": { "tipo": "texto", "obrigatorio": true, "enum": ["antiga", "classica", "medieval", "renascentista", "industrial"] },
+        "classe": { "tipo": "texto", "obrigatorio": true, "enum": ["militar", "civil", "naval"] },
+        "custo": {
+          "tipo": "inteiro",
+          "obrigatorio": true,
+          "faixa_por": "era",
+          "faixas": {
+            "antiga": [15, 40],
+            "classica": [40, 70],
+            "medieval": [70, 120],
+            "renascentista": [120, 180],
+            "industrial": [180, 240]
+          }
+        },
+        "forca": { "tipo": "inteiro", "obrigatorio": true, "min": 0, "max": 45 },
+        "movimento": { "tipo": "inteiro", "obrigatorio": true, "min": 1, "max": 5 },
+        "alcance": { "tipo": "inteiro", "obrigatorio": true, "min": 1, "max": 3 },
+        "manutencao": { "tipo": "inteiro", "obrigatorio": true, "min": 0, "max": 10 }
+      },
+      "checagens": []
+    },
+    "lider": {
+      "arquivo": "res://data/sim/lideres.json",
+      "campos": {
+        "id": { "tipo": "texto", "obrigatorio": true, "unico": true, "padrao": "^[a-z][a-z0-9_]*$" },
+        "nome": { "tipo": "texto", "obrigatorio": true, "min": 2, "max": 60 },
+        "titulo": { "tipo": "texto", "obrigatorio": true, "min": 2, "max": 60 },
+        "eixos": {
+          "tipo": "mapa_inteiro",
+          "obrigatorio": true,
+          "chaves": ["expansao", "militar", "ciencia", "cultura", "fe", "comercio", "industria", "ecologia"],
+          "min": 0,
+          "max": 10
+        },
+        "promessa": { "tipo": "texto", "obrigatorio": true, "min": 10, "max": 160 },
+        "prazo_promessa": { "tipo": "inteiro", "obrigatorio": true, "min": 5, "max": 30 },
+        "segredo": { "tipo": "texto", "obrigatorio": true, "min": 10, "max": 160 }
+      },
+      "checagens": []
+    }
+  }
+}

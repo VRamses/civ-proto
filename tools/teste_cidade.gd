@@ -379,10 +379,10 @@ func _conferir_defesa_edificios() -> void:
 	if cid <= 0:
 		return
 	var cidade: Dictionary = j.cidade_por_id(cid)
-	_ok(int(JOGO.BONUS_DEFESA.get("muralha", -1)) == 3,
-		"BONUS_DEFESA da muralha e 3, veio %d" % int(JOGO.BONUS_DEFESA.get("muralha", -1)))
-	_ok(int(JOGO.BONUS_DEFESA.get("quartel", -1)) == 2,
-		"BONUS_DEFESA do quartel e 2, veio %d" % int(JOGO.BONUS_DEFESA.get("quartel", -1)))
+	_ok(int(j.catalogo_edificios.get("muralha", {}).get("defesa", -1)) == 3,
+		"a defesa da muralha vem do dado e e 3, veio %d" % int(j.catalogo_edificios.get("muralha", {}).get("defesa", -1)))
+	_ok(int(j.catalogo_edificios.get("quartel", {}).get("defesa", -1)) == 2,
+		"a defesa do quartel vem do dado e e 2, veio %d" % int(j.catalogo_edificios.get("quartel", {}).get("defesa", -1)))
 
 	var pop := int(cidade.populacao)
 	var base := j.defesa_da_cidade(cid)
