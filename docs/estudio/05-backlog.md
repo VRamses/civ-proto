@@ -12,7 +12,9 @@ Na rodada de 30/11/2026 a cidade passou a gastar a produção que rende: a fila 
 
 Na rodada de 01/12/2026 entraram o combate e o rival que joga sozinho. `scripts/sim/combate.gd` guarda a matemática pura (dano de ataque, retaliação, defesa, vida e dano de cidade); `scripts/sim/ia_rival.gd` decide um turno inteiro a partir só da visão que a partida monta, sem sorteio e sem relógio, produzindo, fundando cidade, marchando, atacando e pesquisando. A cena mostra barra de vida em 3D sobre cada unidade, a prévia do ataque com dano no alvo e no atacante ao passar o mouse sobre o inimigo, e o painel de fim de partida com a fase e o motivo. `tools/teste_ia.gd` prova a decisão do rival e `tools/teste_partida.gd` prova uma partida inteira de 60 turnos.
 
-Não existe ainda: trabalho de tile mudando o rendimento, fronteira de território desenhada, névoa de guerra, tela de árvore de tecnologia e salvamento.
+Ainda em 01/12/2026 entraram o painel da cidade por clique, o botão Cancelar com aviso de perda do acumulado, o salvar e carregar com F5 e F9, e a suíte `tools/teste_cidade.gd`. O estado honesto das provas está em `07-testes.md`: 548 provas headless em seis suítes e 40 provas de cena, todas rodando também no executável exportado.
+
+Não existe ainda: trabalho de tile mudando o rendimento, fronteira de território desenhada, névoa de guerra, tela de árvore de tecnologia, diplomacia, condições de vitória por ciência e cultura, pontuação de Legado, menu de partida e tutorial. O plano das fases restantes, com esforço medido em dias de agente, está em `14-fases-e-estimativa.md`, que substitui a conta de custo do fim deste arquivo.
 
 ## Sprint 0, fundação (2 dias)
 
@@ -87,7 +89,7 @@ produz e guerra; e o contrato `08-contrato-combate-ia.md`, que é a fonte da ver
 | ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando |
 |---|---|---|---|---|---|---|
 | E5.1 | Três condições de vitória e pontuação de Legado | S | Sistemas | E2.1, E3.1, E4.1 | 2 | Partida termina e mostra motivo |
-| E5.2 | Salvar e carregar com versão de formato | S | Simulação | E1.1 | 1,5 | Salva, fecha, abre e continua igual |
+| E5.2 | Salvar e carregar com versão de formato | S | Simulação | E1.1 | 1,5 | Salva, fecha, abre e continua igual | feito: `scripts/sim/salvar.gd`, atalhos F5 e F9 na cena, 68 provas em `tools/teste_salvar.gd` |
 | E5.3 | Tutorial em cinco passos | U | UX/UI | E1.3, E2.2 | 1,5 | Jogador novo funda cidade sem ajuda externa |
 | E5.4 | Revisão de consistência visual em todas as telas | R + U | Direção de arte | todas | 1 | Nenhuma tela viola as cinco regras da bíblia |
 | E5.5 | Relatório de balance com 20 partidas automáticas | Q | QA | E5.1 | 1,5 | Planilha com turno de vitória e gargalo por era |
@@ -107,7 +109,9 @@ Regra de ouro do paralelismo: **duas faixas nunca tocam o mesmo arquivo no mesmo
 
 ## Custo estimado
 
-17 dias de trabalho de agente no total, cerca de 3 a 4 semanas de calendário em ritmo de uma sessão por dia. Desse total, aproximadamente 4 dias são de trabalho mecânico delegável ao motor gratuito: preenchimento de tabela de conteúdo, variação de microtexto e QA de tela.
+**Esta conta foi refeita em 01/12/2026 e vale a de [14-fases-e-estimativa.md](14-fases-e-estimativa.md): 35 dias de agente daqui até a versão 1, faixa honesta de 29 a 42, e 45 a 55 dias de agente do zero ao fim.** O número antigo de 17 dias ficou pequeno porque foi escrito antes de o trabalho de tile, de território e de arte entrar no escopo, e antes de as rodadas de entrada consumirem tempo não previsto.
+
+Medida nova: um dia de agente é uma rodada como as de 29/11 e 01/12, que entregaram cada uma de 60 a 200 provas com commit publicado, em 2 a 4 horas de trabalho paralelo. Aproximadamente 4 dos 35 dias são de trabalho mecânico delegável ao motor gratuito: tabela de conteúdo, variação de microtexto e QA de tela.
 
 ## Gargalos e riscos
 

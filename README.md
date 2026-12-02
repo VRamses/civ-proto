@@ -122,6 +122,7 @@ O plano de produção fica em `docs/estudio/`. É o contrato de trabalho das fai
 | [Roteiro do jogador](docs/estudio/11-roteiro-jogador.md) | Os primeiros 15 minutos, passo a passo, com as lacunas numeradas |
 | [Painel da cidade](docs/estudio/12-painel-cidade.md) | Medidas, estados, fila, produção travada e o que cada clique faz |
 | [Auditoria de entrada](docs/estudio/13-auditoria-entrada.md) | Os 59 caminhos de teclado e mouse, com o que responde e o que ficou calado |
+| [Fases e estimativa](docs/estudio/14-fases-e-estimativa.md) | As sete fases que faltam, o custo em dias de agente e os dois caminhos possíveis |
 
 ## Licença
 
@@ -130,7 +131,10 @@ O texto está em `LICENSE`, os componentes de terceiros e suas licenças em `CRE
 
 ## Próximos passos
 
-1. Tela de escolha de tecnologia, que hoje é automática e só mostra o que está em pesquisa.
-2. Tiles trabalhados: textura procedural do terreno, altura por tile e props.
-3. Território e tiles trabalhados da cidade, com a fronteira desenhada e o rendimento vindo do tile.
-4. Menu de partida para salvar e carregar sem depender de F5 e F9.
+1. Avisos e recusas da F3, para nenhum clique ficar em silêncio.
+2. Tela de escolha de tecnologia, que hoje é automática e só mostra o que está em pesquisa.
+3. Tiles trabalhados: textura procedural do terreno, altura por tile e props.
+4. Território e tiles trabalhados da cidade, com a fronteira desenhada e o rendimento vindo do tile.
+5. Menu de partida para salvar e carregar sem depender de F5 e F9.
+
+A ordem, o esforço e o que fica de fora de cada etapa estão em [docs/estudio/14-fases-e-estimativa.md](docs/estudio/14-fases-e-estimativa.md).
