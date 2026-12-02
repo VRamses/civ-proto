@@ -1,6 +1,6 @@
 # Fases restantes e estimativa do projeto inteiro
 
-Escrito em 01/12/2026, depois da fase 2 fechada (painel da cidade com clique, F5 e F9, 548 provas headless e 40 provas de cena no executável exportado), e atualizado em 02/12/2026, depois das fases 3, 4, 5 e da integração de conteúdo da 6: 1067 provas headless, 112 de cena.
+Escrito em 01/12/2026, depois da fase 2 fechada (painel da cidade com clique, F5 e F9, 548 provas headless e 40 provas de cena no executável exportado), e atualizado em 02/12/2026, depois das fases 3, 4, 5, da integração de conteúdo da 6 e da fase 8: 1348 provas headless, 158 de cena.
 
 Este documento responde duas perguntas: o que falta, em que ordem, e quanto custa em dias de trabalho de agente. A unidade de medida é **dia de agente**, definida abaixo com o que já foi medido, não com palpite.
 
@@ -113,6 +113,16 @@ Prova: prova headless das três condições e do Legado; prova de cena do menu, 
 
 Esforço: **5 dias de agente**. Risco: médio, quase tudo é interface sobre regra que já existe, exceto ciência e cultura como condição.
 
+Fechada em 02/12/2026, abaixo do esforço previsto. Entraram `scripts/sim/vitoria.gd` (168 provas) e
+`scripts/sim/tutorial.gd` (113), o cartão de progresso e o painel de fim com Legado no `hud.gd`, o menu
+inicial com nova partida, continuar, carregar, tela cheia e sair, e o tutorial que avança pelo estado
+observado da partida. A suíte de cena foi de 112 para 158 provas e as headless de 1067 para 1348. O
+registro completo, com os desvios, está em `19-contrato-fase-8.md`.
+
+O que não foi feito do escopo, de propósito: o teste de usabilidade com uma pessoa de fora continua
+pendente, porque depende de alguém jogando; as opções de tela se resumem a alternar janela e tela cheia,
+sem resolução nem escala de interface.
+
 ### F9. Polimento, acessibilidade, balanceamento e entrega
 
 Escopo: revisão de legibilidade em preto e branco e em miniatura, contraste e tamanho mínimo de texto, atalho para toda ação de mouse, nenhum texto cortado, 20 partidas automáticas com ajuste de número, versão 1.0 com número de build na tela, `CREDITOS.md` conferido, e o executável final assinado ou com aviso de SmartScreen documentado.
@@ -130,7 +140,7 @@ Esforço: **5 dias de agente**. Risco: médio, mas é a fase em que escopo costu
 | F5, tile, território e fronteira | 6 | alto |
 | F6, conteúdo e progressão | 8 | médio a alto |
 | F7, diplomacia e agendas | 6 | alto |
-| F8, vitória, Legado, menu e tutorial | 5 | médio |
+| F8, vitória, Legado, menu e tutorial | 5 | médio | feita em 02/12/2026, 1348 provas headless e 158 de cena |
 | F9, polimento e entrega | 5 | médio |
 | **Total daqui para a frente** | **35** | |
 | Faixa honesta | 29 a 42 | |

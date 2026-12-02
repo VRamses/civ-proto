@@ -11,6 +11,11 @@ signal pedido_cancelar(cidade_id: int)
 signal pedido_pesquisar(tecnologia: String)
 signal pedido_pesquisa_automatica
 signal pedido_comprar_tile(cidade_id: int, alvo: Vector2i)
+signal pedido_menu_nova
+signal pedido_menu_continuar
+signal pedido_menu_carregar
+signal pedido_menu_tela
+signal pedido_menu_sair
 
 const FUNDO := Color(0.106, 0.122, 0.141, 0.94)
 const CARTAO := Color(0.141, 0.165, 0.192, 0.96)
@@ -51,9 +56,22 @@ const CASA_LINHA := 24.0
 
 # Painel de fim de partida: sobreposição única, cartão centrado no mapa.
 const FIM_LARGURA := 520.0
-const FIM_ALTURA := 272.0
+const FIM_ALTURA := 340.0
 const FIM_X := (LARGURA - FIM_LARGURA) * 0.5
 const FIM_Y := (ALTURA - FIM_ALTURA) * 0.5
+
+# Cartão do canto inferior esquerdo: tutorial enquanto ele corre, resumo da vitória
+# depois. Fica abaixo do painel da casa, que termina em 456, e acima do rodapé.
+const PROG_LARGURA := 360.0
+const PROG_X := 16.0
+const PROG_Y := 468.0
+const PROG_ALTURA := 132.0
+
+# Menu inicial: sobreposição que cobre a tela antes da partida começar.
+const MENU_LARGURA := 460.0
+const MENU_ALTURA := 400.0
+const MENU_X := (LARGURA - MENU_LARGURA) * 0.5
+const MENU_Y := (ALTURA - MENU_ALTURA) * 0.5
 
 # Tela de tecnologia: sobreposição única, cartão grande com uma coluna por era.
 # Cinco colunas de 264 px com 18 px de espaço ocupam 1392 px dentro dos 1440 do cartão.
@@ -104,6 +122,18 @@ var _painel_fim: Panel
 var _lbl_fim_titulo: Label
 var _lbl_fim_motivo: Label
 var _btn_nova_partida: Button
+
+# Cartão do canto inferior esquerdo: tutorial em andamento ou resumo da vitória.
+var _painel_prog: Panel
+var _lbl_prog_titulo: Label
+var _lbl_prog_texto: Label
+var _lbl_prog_rodape: Label
+var _prog_modo := ""
+var _prog_escondido := false
+
+# Menu inicial.
+var _painel_menu: Panel
+var _btn_menu_carregar: Button
 
 var _painel_cidade: Panel
 var _lbl_cid_nome: Label
@@ -161,7 +191,9 @@ func montar() -> void:
 	_botao_turno(raiz)
 	_painel_da_cidade(raiz)
 	_painel_da_casa(raiz)
+	_painel_do_progresso(raiz)
 	_painel_do_fim(raiz)
+	_painel_do_menu(raiz)
 	# A tela de tecnologia é a última da árvore: fica por cima de tudo e a abertura
 	# dela fecha o painel da cidade, para nunca haver duas sobreposições abertas.
 	_tela_da_tecnologia(raiz)
@@ -358,16 +390,41 @@ func _painel_do_fim(raiz: Control) -> void:
 
 	_lbl_fim_motivo = _rotulo("", 15, SECUNDARIO)
 	_lbl_fim_motivo.position = Vector2(32.0, 78.0)
-	_lbl_fim_motivo.size = Vector2(FIM_LARGURA - 64.0, 84.0)
+	_lbl_fim_motivo.size = Vector2(FIM_LARGURA - 64.0, 148.0)
 	_lbl_fim_motivo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_fim_motivo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cartao.add_child(_lbl_fim_motivo)
 
 	_btn_nova_partida = _botao("Nova partida", true)
-	_btn_nova_partida.position = Vector2((FIM_LARGURA - 200.0) * 0.5, 196.0)
+	_btn_nova_partida.position = Vector2((FIM_LARGURA - 200.0) * 0.5, 264.0)
 	_btn_nova_partida.size = Vector2(200.0, 44.0)
 	_btn_nova_partida.pressed.connect(_pedir_nova_partida)
 	cartao.add_child(_btn_nova_partida)
+
+
+func _painel_do_progresso(raiz: Control) -> void:
+	# Um cartão só para as duas leituras do canto inferior esquerdo: o passo do tutorial
+	# enquanto ele corre e, depois dele, o caminho da vitória com os números da partida.
+	_painel_prog = _painel(CARTAO, PROG_X, PROG_Y, PROG_LARGURA, PROG_ALTURA, 10, BORDA)
+	_painel_prog.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_painel_prog.visible = false
+	raiz.add_child(_painel_prog)
+
+	_lbl_prog_titulo = _rotulo("", 11, FRACO)
+	_lbl_prog_titulo.position = Vector2(16.0, 10.0)
+	_lbl_prog_titulo.size = Vector2(PROG_LARGURA - 32.0, 16.0)
+	_painel_prog.add_child(_lbl_prog_titulo)
+
+	_lbl_prog_texto = _rotulo("", 13, TEXTO)
+	_lbl_prog_texto.position = Vector2(16.0, 30.0)
+	_lbl_prog_texto.size = Vector2(PROG_LARGURA - 32.0, 62.0)
+	_lbl_prog_texto.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_painel_prog.add_child(_lbl_prog_texto)
+
+	_lbl_prog_rodape = _rotulo("", 11, SECUNDARIO)
+	_lbl_prog_rodape.position = Vector2(16.0, PROG_ALTURA - 26.0)
+	_lbl_prog_rodape.size = Vector2(PROG_LARGURA - 32.0, 16.0)
+	_painel_prog.add_child(_lbl_prog_rodape)
 
 
 func _painel_da_cidade(raiz: Control) -> void:
@@ -545,7 +602,7 @@ func _atualizar_dica(jogo) -> void:
 		_lbl_dica.text = "Partida encerrada   ·   Nova partida no painel   ·   R recomeça"
 		_pintar_texto(_lbl_dica, AMBAR)
 		return
-	_lbl_dica.text = "Botão direito move   ·   B funda   ·   clique ou C abre a cidade   ·   I casa   ·   N turno\nF5 salva   ·   F9 carrega   ·   R recomeça   ·   Esc fecha o painel"
+	_lbl_dica.text = "Botão direito move   ·   B funda   ·   clique ou C abre a cidade   ·   I casa   ·   N turno\nF5 salva   ·   F9 carrega   ·   R recomeça   ·   F1 dica   ·   F10 menu   ·   Esc fecha o painel"
 	_pintar_texto(_lbl_dica, SECUNDARIO)
 
 
@@ -1195,9 +1252,137 @@ func _no_da_tecnologia(no: Dictionary, x: float, y: float) -> Button:
 	return botao
 
 
+# ------------------------------------------------------------------ menu inicial
+
+func _painel_do_menu(raiz: Control) -> void:
+	# Cobre a tela inteira: a partida já foi montada atrás, mas nada dela recebe clique
+	# enquanto o menu estiver aberto (a cena barra a entrada).
+	_painel_menu = _painel(CARTAO, MENU_X, MENU_Y, MENU_LARGURA, MENU_ALTURA, 12, BORDA)
+	_painel_menu.visible = false
+	raiz.add_child(_painel_menu)
+
+	var titulo := _rotulo("CIV PROTO", 26, TEXTO)
+	titulo.position = Vector2(32.0, 24.0)
+	titulo.size = Vector2(MENU_LARGURA - 64.0, 34.0)
+	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_painel_menu.add_child(titulo)
+
+	var sub := _rotulo("funde cidades, segura o rival, chega ao fim", 13, FRACO)
+	sub.position = Vector2(32.0, 62.0)
+	sub.size = Vector2(MENU_LARGURA - 64.0, 20.0)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_painel_menu.add_child(sub)
+
+	var y := 104.0
+	var itens := [
+		["Nova partida", true, func() -> void: pedido_menu_nova.emit()],
+		["Continuar", false, func() -> void: pedido_menu_continuar.emit()],
+		["Carregar jogo salvo", false, func() -> void: pedido_menu_carregar.emit()],
+		["Tela cheia", false, func() -> void: pedido_menu_tela.emit()],
+		["Sair", false, func() -> void: pedido_menu_sair.emit()],
+	]
+	for item in itens:
+		var botao := _botao(String(item[0]), bool(item[1]))
+		botao.position = Vector2(48.0, y)
+		botao.size = Vector2(MENU_LARGURA - 96.0, 44.0)
+		botao.pressed.connect(item[2])
+		_painel_menu.add_child(botao)
+		if String(item[0]) == "Carregar jogo salvo":
+			_btn_menu_carregar = botao
+		y += 52.0
+
+	var rodape := _rotulo("Enter continua   ·   Esc fecha o menu", 11, SECUNDARIO)
+	rodape.position = Vector2(32.0, MENU_ALTURA - 30.0)
+	rodape.size = Vector2(MENU_LARGURA - 64.0, 16.0)
+	rodape.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_painel_menu.add_child(rodape)
+
+
+func mostrar_menu(tem_salvo: bool) -> void:
+	if _painel_menu == null:
+		return
+	_painel_menu.visible = true
+	if _btn_menu_carregar != null:
+		_btn_menu_carregar.disabled = not tem_salvo
+		_btn_menu_carregar.text = "Carregar jogo salvo" if tem_salvo else "Sem jogo salvo"
+
+
+func esconder_menu() -> void:
+	if _painel_menu != null:
+		_painel_menu.visible = false
+
+
+func menu_em_exibicao() -> bool:
+	return _painel_menu != null and _painel_menu.visible
+
+
+func menu_pode_carregar() -> bool:
+	return _btn_menu_carregar != null and not _btn_menu_carregar.disabled
+
+
+# ------------------------------------------------------------------ tutorial e vitória
+
+# O tutorial vem inteiro da simulação (scripts/sim/tutorial.gd): o HUD só desenha título,
+# texto e "N de 5" na mesma posição em que depois aparece o caminho da vitória.
+func mostrar_tutorial(dados: Dictionary) -> void:
+	if _painel_prog == null:
+		return
+	_prog_modo = "tutorial"
+	_lbl_prog_titulo.text = "TUTORIAL   %s" % String(dados.get("progresso", ""))
+	_pintar_texto(_lbl_prog_titulo, AMBAR)
+	_lbl_prog_texto.text = String(dados.get("texto", ""))
+	_pintar_texto(_lbl_prog_texto, TEXTO)
+	_lbl_prog_rodape.text = "F1 esconde esta dica"
+	_pintar_texto(_lbl_prog_rodape, SECUNDARIO)
+	_painel_prog.visible = not _prog_escondido
+
+
+func mostrar_meta(dados: Dictionary) -> void:
+	# Três condições, na ordem em que a simulação decide: dominação, ciência, cultura.
+	if _painel_prog == null:
+		return
+	_prog_modo = "meta"
+	_lbl_prog_titulo.text = "RUMO À VITÓRIA"
+	_pintar_texto(_lbl_prog_titulo, VERDE)
+	var progresso: Dictionary = dados.get("progresso", {})
+	var dom: Dictionary = progresso.get("dominacao", {})
+	var cie: Dictionary = progresso.get("ciencia", {})
+	var cul: Dictionary = progresso.get("cultura", {})
+	var linhas := [
+		"Dominação   faltam %d do rival" % int(dom.get("falta", 0)),
+		"Ciência   %d de %d" % [int(cie.get("tem", 0)), int(cie.get("tem", 0)) + int(cie.get("falta", 0))],
+		"Cultura   %d de %d" % [int(cul.get("tem", 0)), int(cul.get("tem", 0)) + int(cul.get("falta", 0))],
+	]
+	_lbl_prog_texto.text = "\n".join(linhas)
+	_pintar_texto(_lbl_prog_texto, TEXTO)
+	_lbl_prog_rodape.text = "Legado   você %d   ·   rival %d   ·   F1 esconde" % [
+		int(dados.get("legado", 0)), int(dados.get("legado_rival", 0))]
+	_pintar_texto(_lbl_prog_rodape, SECUNDARIO)
+	_painel_prog.visible = not _prog_escondido
+
+
+func esconder_progresso() -> void:
+	if _painel_prog != null:
+		_painel_prog.visible = false
+
+
+func progresso_em_exibicao() -> String:
+	if _painel_prog == null or not _painel_prog.visible:
+		return ""
+	return _prog_modo
+
+
+func alternar_progresso() -> bool:
+	# F1 liga e desliga o cartão; o estado fica no HUD para a cena não precisar guardar.
+	_prog_escondido = not _prog_escondido
+	if _painel_prog != null:
+		_painel_prog.visible = not _prog_escondido and _prog_modo != ""
+	return not _prog_escondido
+
+
 # ------------------------------------------------------------------ fim de partida
 
-func mostrar_fim(fase: String, motivo: String) -> void:
+func mostrar_fim(fase: String, motivo: String, detalhe: Dictionary = {}) -> void:
 	# A fase e o motivo vêm de jogo.estado_partida(); o HUD só escolhe título e cor.
 	if _painel_fim == null:
 		return
@@ -1215,13 +1400,29 @@ func mostrar_fim(fase: String, motivo: String) -> void:
 	var texto := motivo.strip_edges()
 	if texto == "":
 		texto = "A partida terminou."
-	_lbl_fim_motivo.text = texto
+	var linhas := [texto]
+	# O Legado é o desempate da leitura: quem venceu por condição ainda vê quanto construiu,
+	# e quem perdeu no limite de turnos vê o que fez em 300 turnos.
+	var legado: Dictionary = detalhe.get("legado", {})
+	if not legado.is_empty():
+		linhas.append("")
+		linhas.append("Legado   você %d   ·   rival %d" % [
+			int(legado.get(0, 0)), int(legado.get(1, 0))])
+	var progresso: Dictionary = detalhe.get("progresso", {})
+	if not progresso.is_empty():
+		var ciencia: Dictionary = progresso.get("ciencia", {})
+		var cultura: Dictionary = progresso.get("cultura", {})
+		linhas.append("Ciência %d de %d   ·   Cultura %d de %d" % [
+			int(ciencia.get("tem", 0)), int(ciencia.get("tem", 0)) + int(ciencia.get("falta", 0)),
+			int(cultura.get("tem", 0)), int(cultura.get("tem", 0)) + int(cultura.get("falta", 0))])
+	_lbl_fim_motivo.text = "\n".join(linhas)
 
 	# Uma sobreposição por vez: os cartões transitórios saem antes da tela final.
 	esconder_cidade()
 	esconder_tecnologia()
 	esconder_previsao()
 	esconder_unidade()
+	esconder_progresso()
 	_painel_fim.visible = true
 	if _btn_nova_partida != null:
 		_btn_nova_partida.grab_focus()
@@ -1232,6 +1433,37 @@ func _pedir_nova_partida() -> void:
 	# a sobreposição não fica presa na tela.
 	_painel_fim.visible = false
 	pedido_nova_partida.emit()
+
+
+func esconder_fim() -> void:
+	if _painel_fim != null:
+		_painel_fim.visible = false
+
+
+# Leituras do painel de fim e do cartão do canto: a prova de cena confere o que o
+# jogador vê sem alcançar variável solta do HUD.
+func painel_fim_em_exibicao() -> bool:
+	return _painel_fim != null and _painel_fim.visible
+
+
+func titulo_do_fim() -> String:
+	return "" if _lbl_fim_titulo == null else _lbl_fim_titulo.text
+
+
+func texto_do_fim() -> String:
+	return "" if _lbl_fim_motivo == null else _lbl_fim_motivo.text
+
+
+func texto_do_progresso() -> String:
+	return "" if _lbl_prog_texto == null else _lbl_prog_texto.text
+
+
+func titulo_do_progresso() -> String:
+	return "" if _lbl_prog_titulo == null else _lbl_prog_titulo.text
+
+
+func rodape_do_progresso() -> String:
+	return "" if _lbl_prog_rodape == null else _lbl_prog_rodape.text
 
 
 func _desenhar_fila(detalhe: Dictionary, rival: bool = false) -> void:

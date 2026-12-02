@@ -10,6 +10,7 @@ const HudScript := preload("res://scripts/hud.gd")
 const SalvarScript := preload("res://scripts/sim/salvar.gd")
 const TecnologiasScript := preload("res://scripts/sim/tecnologias.gd")
 const FronteiraScript := preload("res://scripts/fronteira3d.gd")
+const TutorialScript := preload("res://scripts/sim/tutorial.gd")
 
 const CORES_DONO := [Color(0.18, 0.45, 0.22), Color(0.55, 0.18, 0.18)]
 
@@ -62,6 +63,8 @@ var selecionada := -1
 var seed_value := 20261129
 var busy := false
 var eventos_vistos := 0
+# Estado do tutorial: dicionario simples {indice, concluido}, dono e a cena.
+var tutorial := {}
 var partida_encerrada := false
 
 # Cache da última prévia entregue ao HUD, para não repintar a cada quadro.
@@ -79,6 +82,10 @@ var tecnologia_na_captura := false
 var combate_na_captura := false
 # Só serve para a captura: abre o painel da casa sobre uma casa comprável.
 var casa_na_captura := false
+# So serve para a captura: abre o menu inicial antes do quadro.
+var menu_na_captura := false
+# So serve para a captura: fecha a partida por cultura antes do quadro.
+var fim_na_captura := false
 
 # Quantas provas do --autotest falharam: qualquer uma derruba o código de saída.
 var autotest_falhas := 0
@@ -106,6 +113,12 @@ func _ready() -> void:
 			tecnologia_na_captura = true
 		elif arg == "--autotest":
 			autotest = true
+		elif arg == "--fim":
+			# So serve para a captura: fecha a partida por cultura antes do quadro.
+			fim_na_captura = true
+		elif arg == "--menu":
+			# So serve para a captura: abre o menu inicial antes do quadro.
+			menu_na_captura = true
 		elif arg == "--bench":
 			bench = true
 
@@ -121,6 +134,10 @@ func _ready() -> void:
 	_setup_hud()
 	_sincronizar_pecas()
 	_centralizar_no_inicio()
+
+	if not bench and not autotest and shot_path == "":
+		# O jogo abre no menu; a partida já está montada atrás dele.
+		_abrir_menu()
 
 	if bench:
 		_bench()
@@ -618,7 +635,7 @@ func _verificar_fim() -> void:
 	_marcar_alvo(Vector2i(-999, -999))
 	hud.esconder_previsao()
 	hud.esconder_unidade()
-	hud.mostrar_fim(fase, String(estado.get("motivo", "")))
+	hud.mostrar_fim(fase, String(estado.get("motivo", "")), estado)
 
 
 func _esconder_painel_fim() -> void:
@@ -639,6 +656,17 @@ func _setup_hud() -> void:
 	# O sinal é do HUD novo; a checagem só evita quebrar a cena enquanto ele é escrito.
 	if hud.has_signal("pedido_nova_partida"):
 		hud.pedido_nova_partida.connect(_nova_partida)
+	# Menu inicial: nova partida, continuar, carregar, tela cheia e sair.
+	if hud.has_signal("pedido_menu_nova"):
+		hud.pedido_menu_nova.connect(_menu_nova)
+	if hud.has_signal("pedido_menu_continuar"):
+		hud.pedido_menu_continuar.connect(_menu_continuar)
+	if hud.has_signal("pedido_menu_carregar"):
+		hud.pedido_menu_carregar.connect(_menu_carregar)
+	if hud.has_signal("pedido_menu_tela"):
+		hud.pedido_menu_tela.connect(_menu_tela_cheia)
+	if hud.has_signal("pedido_menu_sair"):
+		hud.pedido_menu_sair.connect(_menu_sair)
 	if hud.has_signal("pedido_cancelar"):
 		hud.pedido_cancelar.connect(_cancelar)
 	if hud.has_signal("pedido_pesquisar"):
@@ -653,6 +681,60 @@ func _setup_hud() -> void:
 	eventos_vistos = jogo.eventos.size()
 
 
+# ------------------------------------------------------------------ menu inicial
+
+func _tem_jogo_salvo() -> bool:
+	return FileAccess.file_exists(CAMINHO_SALVO)
+
+
+func _abrir_menu() -> void:
+	if hud == null:
+		return
+	hud.esconder_cidade()
+	hud.esconder_casa()
+	hud.esconder_tecnologia()
+	hud.esconder_progresso()
+	hud.mostrar_menu(_tem_jogo_salvo())
+
+
+func _menu_continuar() -> void:
+	# Continuar não recria nada: a partida já está montada atrás do menu. O tutorial
+	# retoma do passo em que estava, sem reiniciar a contagem.
+	if hud != null:
+		hud.esconder_menu()
+	_atualizar_tutorial()
+
+
+func _menu_nova() -> void:
+	if hud != null:
+		hud.esconder_menu()
+	tutorial = TutorialScript.inicial()
+	_reiniciar_partida()
+	_atualizar_tutorial()
+
+
+func _menu_carregar() -> void:
+	if hud != null:
+		hud.esconder_menu()
+	_carregar_partida()
+	tutorial = TutorialScript.inicial()
+	_atualizar_tutorial()
+
+
+func _menu_tela_cheia() -> void:
+	# Opção de tela do menu: alterna janela e tela cheia sem sair da partida.
+	var cheia := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	DisplayServer.window_set_mode(
+		DisplayServer.WINDOW_MODE_WINDOWED if cheia else DisplayServer.WINDOW_MODE_FULLSCREEN)
+	if hud != null:
+		hud.avisar("Tela cheia" if not cheia else "Janela", COR_ESPERA)
+
+
+func _menu_sair() -> void:
+	# Fecha pelo caminho normal do jogo: quem chamar quit espera o quadro terminar.
+	get_tree().quit()
+
+
 func _update_hud() -> void:
 	if hud == null:
 		return
@@ -660,6 +742,7 @@ func _update_hud() -> void:
 	if selecionada >= 0:
 		sel = jogo.unidade_por_id(selecionada)
 	hud.atualizar(jogo, sel)
+	_atualizar_tutorial()
 	if sel.is_empty():
 		hud.esconder_unidade()
 	else:
@@ -669,6 +752,66 @@ func _update_hud() -> void:
 	_atualizar_tela_tecnologia()
 	_atualizar_fronteira()
 	_previa_chave = ""
+
+
+# ------------------------------------------------------------------ tutorial e vitória
+
+# O tutorial não pede evento à mão em cada caminho do jogo morto: ele lê o estado que a
+# partida já mostra (unidade selecionada, cidade fundada, painel aberto, fila escolhida,
+# turno virando) e conta o passo quando a ação do passo aconteceu de verdade.
+func _evento_do_tutorial() -> String:
+	if tutorial.is_empty():
+		return ""
+	var chave: String = TutorialScript.chave_atual(tutorial)
+	if chave == "":
+		return ""
+	match chave:
+		TutorialScript.SELECIONAR_COLONO:
+			if selecionada >= 0:
+				return chave
+		TutorialScript.FUNDAR:
+			if _contar_dono(jogo.cidades, DONO_HUMANO) > 0:
+				return chave
+		TutorialScript.ABRIR_CIDADE:
+			if hud != null and hud.cidade_em_exibicao() >= 0:
+				return chave
+		TutorialScript.ESCOLHER_PRODUCAO:
+			for c in jogo.cidades:
+				if int(c.get("dono", -1)) == DONO_HUMANO and String(c.get("fila", "")) != "":
+					return chave
+		TutorialScript.VIRAR_TURNO:
+			if int(jogo.turno) > 1:
+				return chave
+	return ""
+
+
+func _contar_dono(lista: Array, dono: int) -> int:
+	var total := 0
+	for bruta in lista:
+		if not (bruta is Dictionary):
+			continue
+		if int(bruta.get("dono", -1)) == dono:
+			total += 1
+	return total
+
+
+func _atualizar_tutorial() -> void:
+	if hud == null:
+		return
+	if tutorial.is_empty():
+		tutorial = TutorialScript.inicial()
+	var evento := _evento_do_tutorial()
+	if evento != "":
+		tutorial = TutorialScript.avancar(tutorial, evento)
+	if TutorialScript.concluido(tutorial):
+		# Tutorial cumprido: o mesmo cartão passa a mostrar o caminho da vitória.
+		hud.mostrar_meta(jogo.resumo_de_vitoria())
+	else:
+		hud.mostrar_tutorial({
+			"titulo": TutorialScript.titulo(tutorial),
+			"texto": TutorialScript.texto(tutorial),
+			"progresso": TutorialScript.progresso(tutorial),
+		})
 
 
 func _cartao_da_unidade(u: Dictionary) -> Dictionary:
@@ -1142,6 +1285,17 @@ func _update_hover() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if hud != null and hud.menu_em_exibicao():
+		# Menu aberto: o mapa nao recebe nada. Enter continua, Esc fecha, F10 reabre.
+		if event is InputEventKey and event.pressed and not event.echo:
+			match event.keycode:
+				KEY_ENTER, KEY_KP_ENTER:
+					_menu_continuar()
+				KEY_ESCAPE:
+					_menu_continuar()
+				KEY_F10:
+					_menu_continuar()
+		return
 	if partida_encerrada:
 		# Partida encerrada: o mapa para de aceitar comando e quem responde é o painel do
 		# HUD. R continua valendo porque a dica do painel e a da barra prometem R recomeça;
@@ -1202,6 +1356,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				_salvar_partida()
 			KEY_F9:
 				_carregar_partida()
+			KEY_F10:
+				# F10 reabre o menu inicial a qualquer momento.
+				_abrir_menu()
+			KEY_F1:
+				# F1 liga e desliga o cartao do tutorial e, depois dele, o da vitoria.
+				if hud != null:
+					var visivel: bool = hud.alternar_progresso()
+					hud.avisar("Dica do tutorial visivel" if visivel else "Dica do tutorial escondida", COR_ESPERA)
 			KEY_ESCAPE:
 				# Esc fecha a tela de tecnologia primeiro, depois o painel da cidade,
 				# depois o painel da casa e, por último, limpa a seleção.
@@ -1449,6 +1611,8 @@ func _reiniciar_partida() -> void:
 	eventos_vistos = jogo.eventos.size() - 1
 	_publicar_avisos()
 	_centralizar_no_inicio()
+	tutorial = TutorialScript.inicial()
+	_atualizar_tutorial()
 
 
 func _destruir_pecas() -> void:
@@ -1626,6 +1790,11 @@ func _frame_for_shot() -> void:
 		_perparar_combate_para_captura()
 	if casa_na_captura:
 		_perparar_casa_para_captura()
+	if menu_na_captura:
+		_abrir_menu()
+	if fim_na_captura:
+		jogo.jogadores[0]["cultura"] = 900
+		_verificar_fim()
 	await get_tree().create_timer(1.4).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
@@ -1828,6 +1997,12 @@ func _autotest() -> void:
 	# Fronteira desenhada no mapa: malha por aresta, reconstrução só quando muda e
 	# malha vazia quando não há território.
 	await _autotest_fronteira()
+	# Tutorial e vitória: o cartão do canto conta os cinco passos e depois passa a mostrar
+	# o caminho da vitória; o painel de fim traz motivo, Legado e as três condições.
+	await _autotest_vitoria()
+	# Menu inicial: abrir, continuar, carregar desabilitado sem arquivo, Esc e F10 e a
+	# nova partida que zera a contagem do tutorial.
+	await _autotest_menu()
 	# R apaga a partida: o primeiro toque arma e não muda nada, o segundo em até
 	# quatro segundos recomeça. Fica por último porque zera o estado do teste.
 	var turno_antes_do_r: int = jogo.turno
@@ -1843,6 +2018,161 @@ func _autotest() -> void:
 		return
 	print("AUTOTEST OK")
 	get_tree().quit()
+
+
+func _autotest_menu() -> void:
+	# O menu cobre a tela antes da partida e barra o mapa. As provas abrem e fecham pelo
+	# mesmo caminho do jogador (tecla de verdade) e conferem o que fica na tela.
+	_abrir_menu()
+	_ok_print(hud.menu_em_exibicao(), "o menu inicial abre")
+	_ok_print(hud.progresso_em_exibicao() == "", "o menu esconde o cartão do tutorial")
+	_ok_print(hud.menu_pode_carregar() == _tem_jogo_salvo(),
+		"o botão de carregar segue a existência do arquivo salvo")
+	_ok_print(not hud.cidade_em_exibicao() >= 0, "o menu fecha o painel da cidade")
+
+	var turno_no_menu: int = jogo.turno
+	var tecla_esc := InputEventKey.new()
+	tecla_esc.keycode = KEY_ESCAPE
+	tecla_esc.pressed = true
+	Input.parse_input_event(tecla_esc)
+	await get_tree().process_frame
+	_ok_print(not hud.menu_em_exibicao(), "Esc fecha o menu")
+	_ok_print(jogo.turno == turno_no_menu, "fechar o menu não mexe na partida")
+	_ok_print(hud.progresso_em_exibicao() != "", "fechar o menu devolve o cartão do canto")
+
+	var tecla_f10 := InputEventKey.new()
+	tecla_f10.keycode = KEY_F10
+	tecla_f10.pressed = true
+	Input.parse_input_event(tecla_f10)
+	await get_tree().process_frame
+	_ok_print(hud.menu_em_exibicao(), "F10 reabre o menu durante a partida")
+
+	var tecla_enter := InputEventKey.new()
+	tecla_enter.keycode = KEY_ENTER
+	tecla_enter.pressed = true
+	Input.parse_input_event(tecla_enter)
+	await get_tree().process_frame
+	_ok_print(not hud.menu_em_exibicao(), "Enter continua a partida do ponto em que ela estava")
+	_ok_print(jogo.turno == turno_no_menu, "continuar não recomeça a partida")
+
+	# Com o menu aberto o mapa não aceita comando: um clique passa pelo tratador de
+	# entrada de verdade e não abre o painel da cidade.
+	_abrir_menu()
+	if jogo.cidades.size() > 0:
+		var clique := InputEventMouseButton.new()
+		clique.button_index = MOUSE_BUTTON_LEFT
+		clique.pressed = true
+		clique.position = get_viewport().get_visible_rect().size * 0.5
+		_unhandled_input(clique)
+		_ok_print(hud.cidade_em_exibicao() < 0, "o menu barra o clique no mapa")
+		_ok_print(hud.menu_em_exibicao(), "e continua aberto depois do clique")
+
+	# Nova partida pelo menu: partida nova e tutorial de volta ao começo.
+	_menu_nova()
+	_ok_print(not hud.menu_em_exibicao(), "nova partida fecha o menu")
+	_ok_print(int(jogo.turno) == 1, "nova partida volta ao turno 1")
+	_ok_print(not TutorialScript.concluido(tutorial) and int(tutorial.get("indice", 9)) <= 1,
+		"nova partida recomeça o tutorial do primeiro passo")
+	_ok_print(hud.progresso_em_exibicao() == "tutorial", "e o cartão volta a mostrar o tutorial")
+
+
+func _avancar_tutorial_ate(chave: String) -> bool:
+	# Avança até o passo pedido (ou até o tutorial acabar, quando chave vem vazia).
+	# Devolve se o tutorial chegou lá, sem se importar com quantas atualizações de HUD
+	# a cena já tinha feito no caminho.
+	if tutorial.is_empty():
+		return false
+	for _i in 6:
+		if chave == "":
+			if TutorialScript.concluido(tutorial):
+				return true
+		elif TutorialScript.chave_atual(tutorial) == chave or TutorialScript.concluido(tutorial):
+			return chave == "" or TutorialScript.chave_atual(tutorial) == chave
+		var antes := str(tutorial)
+		_atualizar_tutorial()
+		if str(tutorial) == antes:
+			return false
+	return chave == "" and TutorialScript.concluido(tutorial)
+
+
+func _autotest_vitoria() -> void:
+	# O tutorial anda pelo que o jogador faz, não por chamada de evento: cada prova aqui
+	# executa a ação de verdade e confere o passo que aparece no cartão do canto.
+	hud.esconder_cidade()
+	hud.esconder_casa()
+	_esconder_painel_fim()
+	partida_encerrada = false
+	tutorial = TutorialScript.inicial()
+	selecionada = -1
+	_atualizar_tutorial()
+	_ok_print(hud.progresso_em_exibicao() == "tutorial", "o cartão do canto começa no tutorial")
+	_ok_print(TutorialScript.progresso(tutorial) == "0 de 5", "o tutorial começa em 0 de 5")
+	_ok_print(hud.texto_do_progresso().length() > 20, "o cartão mostra a frase do passo")
+	_ok_print(not hud.texto_do_progresso().contains(String(char(0x2014))), "a frase do passo não usa travessão")
+
+	var primeira_unidade := -1
+	for unidade in jogo.unidades:
+		if int(unidade.dono) == DONO_HUMANO:
+			primeira_unidade = int(unidade.id)
+			break
+	_ok_print(primeira_unidade >= 0, "há unidade do jogador para o passo do colono")
+	if primeira_unidade >= 0:
+		# Cada ação do jogador passa por _update_hud, que já conta o passo; o laço só
+		# garante que o tutorial chegue ao passo seguinte sem depender de quantas vezes
+		# a cena atualizou o HUD no caminho.
+		_select(primeira_unidade)
+		_ok_print(_avancar_tutorial_ate(TutorialScript.FUNDAR), "selecionar a unidade leva o tutorial a fundar")
+		_ok_print(_avancar_tutorial_ate(TutorialScript.ABRIR_CIDADE), "a cidade fundada leva o tutorial a abrir a cidade")
+		# Abrir a cidade é clique na casa dela, como o jogador faz; a tecla C só abre
+		# quando a unidade selecionada está na casa da cidade.
+		_ok_print(jogo.cidades.size() > 0, "há cidade do jogador para o passo de abrir")
+		if jogo.cidades.size() > 0:
+			var alvo_cidade: Dictionary = jogo.cidades[0]
+			hovered = alvo_cidade.tile
+			_click_select()
+			if hud.cidade_em_exibicao() < 0:
+				_alternar_cidade()
+			_ok_print(hud.cidade_em_exibicao() >= 0, "o painel da cidade está aberto para o passo")
+		_ok_print(_avancar_tutorial_ate(TutorialScript.ESCOLHER_PRODUCAO), "abrir a cidade leva o tutorial a escolher produção")
+		if jogo.cidades.size() > 0:
+			var cidade: Dictionary = jogo.cidades[0]
+			if String(cidade.get("fila", "")) == "":
+				_produzir(int(cidade.id), "guerreiro")
+			_ok_print(_avancar_tutorial_ate(TutorialScript.VIRAR_TURNO), "escolher a produção leva o tutorial a virar o turno")
+			hud.esconder_cidade()
+			_next_turn()
+			_avancar_tutorial_ate("")
+			_ok_print(TutorialScript.concluido(tutorial), "virar o turno fecha o tutorial")
+			_atualizar_tutorial()
+			_ok_print(hud.progresso_em_exibicao() == "meta", "o cartão troca para o caminho da vitória")
+			_ok_print(hud.titulo_do_progresso().contains("VITÓRIA"), "o título do cartão anuncia a vitória")
+			var meta: String = hud.texto_do_progresso()
+			_ok_print(meta.contains("Dominação"), "o cartão mostra a condição de dominação")
+			_ok_print(meta.contains("Ciência"), "o cartão mostra a condição de ciência")
+			_ok_print(meta.contains("Cultura"), "o cartão mostra a condição de cultura")
+			_ok_print(hud.rodape_do_progresso().contains("Legado"), "o rodapé mostra o Legado")
+			_ok_print(hud.alternar_progresso() == false, "F1 esconde o cartão")
+			_ok_print(hud.progresso_em_exibicao() == "", "escondido, o cartão não está em exibição")
+			_ok_print(hud.alternar_progresso() == true, "F1 de novo mostra o cartão")
+			_ok_print(hud.progresso_em_exibicao() == "meta", "e ele volta no modo da vitória")
+
+	# Vitória por cultura pelo caminho da cena: a simulação decide, o painel desenha.
+	var cultura_antes := int(jogo.jogadores[0].get("cultura", 0))
+	jogo.jogadores[0]["cultura"] = 900
+	var estado: Dictionary = jogo.estado_partida()
+	_ok_print(String(estado.get("fase", "")) == "vitoria", "cultura na meta fecha a partida na cena")
+	_verificar_fim()
+	_ok_print(hud.painel_fim_em_exibicao(), "o painel de fim abre na vitória")
+	_ok_print(hud.titulo_do_fim() == "Vitória", "o título do painel é Vitória")
+	var fim: String = hud.texto_do_fim()
+	_ok_print(fim.contains("cultura"), "o painel diz que a vitória veio da cultura")
+	_ok_print(fim.contains("Legado"), "o painel lista o Legado dos dois lados")
+	_ok_print(fim.contains("Ciência"), "o painel lista as tecnologias da partida")
+	_ok_print(hud.progresso_em_exibicao() == "", "o cartão do canto sai quando o painel de fim abre")
+	jogo.jogadores[0]["cultura"] = cultura_antes
+	_esconder_painel_fim()
+	partida_encerrada = false
+	_ok_print(not hud.painel_fim_em_exibicao(), "a prova fecha o painel para o R continuar valendo")
 
 
 func _autotest_entrada() -> void:

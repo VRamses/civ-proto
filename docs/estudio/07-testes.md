@@ -17,17 +17,20 @@ Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente 
 | `... --headless --path . --script tools/teste_territorio.gd` | 76 provas do módulo puro de território: casas por raio, ordem determinística, melhores casas, curvas de custo e ausência de estado, termina com `TESTE DO TERRITORIO OK` | passa |
 | `... --headless --path . --script tools/teste_fronteira.gd` | 58 provas da fronteira pura: aresta entre donos diferentes, uma aresta por par, ordem estável sem repetida, cor por dono e propriedade do dicionário de posse | passa |
 | `... --headless --path . --script tools/teste_cidade.gd` | 178 provas da cidade: cancelar a fila, recusa em cidade do rival e em fila vazia, motivo de cidade travada, rendimento dos edifícios e bônus de muralha e quartel na defesa, casas trabalhadas crescendo com população, compra de casa e piso de 1 por moeda, termina com `TESTE DA CIDADE OK` | passa |
-| `... --path . --autotest` | 112 provas de cena: raio de clique sobre as 275 casas visíveis, clique direito movendo pela função do mouse, teclas N e B pelo `_unhandled_input`, clique na cidade abrindo, fechando e reabrindo o painel, escolha de produção entrando na fila, botão Cancelar limpando fila e progresso, aviso visível fora da área do painel, C sem cidade em foco avisando, guarnição do rival fora da seleção, R recomeçando só no segundo toque, dezenove provas de caminho de entrada que antes calava (clique e tecla durante a animação, clique fora do mapa, unidade morta, partida encerrada respondendo N, B, C, F5 e F9), motivo no botão Fundar apagado, a tela de tecnologia na tecla T com 30 nós, o que cada nó destrava, o clique que escolhe a pesquisa pela simulação, a confirmação antes de zerar o acumulado, o rodapé que devolve a escolha à simulação, painel da casa na tecla I com rendimento, dono e compra pelo botão, malha da fronteira com seis vértices por aresta, reconstrução só quando a posse muda e sumiço quando não há território; termina com `AUTOTEST OK` e código de saída 0 | passa |
+| `... --path . --autotest` | 158 provas de cena: raio de clique sobre as 275 casas visíveis, clique direito movendo pela função do mouse, teclas N e B pelo `_unhandled_input`, clique na cidade abrindo, fechando e reabrindo o painel, escolha de produção entrando na fila, botão Cancelar limpando fila e progresso, aviso visível fora da área do painel, C sem cidade em foco avisando, guarnição do rival fora da seleção, R recomeçando só no segundo toque, dezenove provas de caminho de entrada que antes calava (clique e tecla durante a animação, clique fora do mapa, unidade morta, partida encerrada respondendo N, B, C, F5 e F9), motivo no botão Fundar apagado, a tela de tecnologia na tecla T com 30 nós, o que cada nó destrava, o clique que escolhe a pesquisa pela simulação, a confirmação antes de zerar o acumulado, o rodapé que devolve a escolha à simulação, painel da casa na tecla I com rendimento, dono e compra pelo botão, malha da fronteira com seis vértices por aresta, reconstrução só quando a posse muda e sumiço quando não há território, o tutorial nascendo no passo 1 e avançando a cada ação até o cartão de vitória, F1 escondendo e mostrando o cartão, o painel de fim por cultura com motivo e Legado dos dois lados, o menu abrindo no início e barrando o clique no mapa, Esc e Enter fechando, F10 reabrindo e a nova partida recomeçando o tutorial; termina com `AUTOTEST OK` e código de saída 0 | passa |
 | `... --path . --bench --resolution 1600x900` | cinco segundos de cena parada com a fronteira desenhada, um número de quadro por segundo por segundo | 60 fps com vsync depois do primeiro segundo |
+| `... --headless --path . --script tools/teste_vitoria.gd` | 168 provas da vitória: dominação, ciência e cultura fechando e não fechando, prioridade quando duas fecham juntas, desempate por menor id, Legado com os seis pesos, progresso por condição, estado malformado e as dezesseis provas de integração com a simulação de verdade, termina com `TESTE DA VITORIA OK` | passa |
+| `... --headless --path . --script tools/teste_tutorial.gd` | 113 provas do tutorial: os cinco passos em ordem, evento fora de ordem não avança, evento repetido depois do fim, `progresso` em cada passo, estado malformado e ausência de estado global, termina com `TESTE DO TUTORIAL OK` | passa |
 | `... --headless --path . --script tools/teste_conteudo.gd` | 22 provas do conteúdo integrado: os 12 edifícios e as 12 unidades novos existem nos dados em uso, cada um é citado no `desbloqueia` da tecnologia que declara e nenhum id se repete, termina com `CONTEUDO OK` | passa |
 | `... --headless --path . --script tools/validar_proposta.gd` | 25 provas da proposta de conteúdo contra o contrato e contra os dados em uso, termina com `PROPOSTA VALIDA OK` | passa |
 | `.\validar.cmd` | o conteúdo de `data/sim/` obedece ao contrato `v1.json` | passa, com 1 aviso: `lider` sem arquivo |
 
-Somadas, as dez suítes headless dão **1067 provas** e nenhuma falha (simulação 220, salvar 183, cidade
-178, partida 104, rival 103, território 76, combate 63, tecnologia 60, fronteira 58, conteúdo 22); com as
-**25 provas** do validador da proposta o total de script é **1092**, e o autoteste de cena dá mais **112
-provas** do caminho de entrada, do painel da cidade, da tela de tecnologia, do painel da casa e da
-fronteira 3D, somando **1204 provas**. Qualquer prova de cena que falhe derruba o código de saída do
+Somadas, as doze suítes headless dão **1348 provas** e nenhuma falha (simulação 220, salvar 183, cidade
+178, vitória 168, tutorial 113, partida 104, rival 103, território 76, combate 63, tecnologia 60,
+fronteira 58, conteúdo 22); com as **25 provas** do validador da proposta o total de script é **1373**, e o
+autoteste de cena dá mais **158 provas** do caminho de entrada, do painel da cidade, da tela de
+tecnologia, do painel da casa, da fronteira 3D, do tutorial, do painel de fim e do menu, somando **1531
+provas**. Qualquer prova de cena que falhe derruba o código de saída do
 `--autotest`, então `AUTOTEST OK` só aparece com zero falhas.
 
 O que o teste da simulação cobre, por grupo:
@@ -60,6 +63,16 @@ O que o teste da simulação cobre, por grupo:
 13. **Fronteira** (`teste_fronteira.gd`). Uma aresta por par de casas vizinhas de donos diferentes, ordem
     estável e sem aresta repetida, casa de dono igual não gera aresta, a borda externa do território
     entra, `posses_do_jogo` lê o território das cidades, e a cor sai por dono com alfa cheio.
+14. **Vitória e Legado** (`teste_vitoria.gd`). Dominação só fecha com o rival sem cidade e sem unidade,
+    ciência fecha com as 30 tecnologias e não com 29, cultura fecha em 900 e não em 899, prioridade
+    dominação antes de ciência antes de cultura quando duas fecham juntas, empate no Legado desempatado
+    pelo menor id, os seis pesos somados e negativos presos em zero, cidade sem lista de casas contando
+    zero, pesquisa malformada contando zero tecnologia, e dezesseis provas de integração que rodam
+    `jogo.estado_partida()` de verdade até fechar por cultura, por ciência e por rival zerado, mais a
+    derrota quando o jogador fica sem cidade e sem unidade.
+15. **Tutorial** (`teste_tutorial.gd`). Os cinco passos em ordem, evento fora de ordem não avança, evento
+    repetido depois do fim não muda nada, `progresso` escrito em cada passo, `chave_atual` vazio no fim,
+    texto com acento e sem travessão, e a entrada do chamador nunca é mutada pelo módulo.
 
 ## Camada 2: teste de usabilidade
 

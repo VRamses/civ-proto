@@ -24,9 +24,16 @@ tecla `I`, expansão por cultura no fechamento do turno, fronteira 3D desenhada 
 178, `teste_sim.gd` para 220 e `teste_salvar.gd` para 183; o contrato e o registro de desvios estão em
 `18-contrato-fase-5.md`.
 
-Não existe ainda: névoa de guerra, maravilhas e recursos, diplomacia, condições de vitória por ciência e
-cultura, pontuação de Legado, menu de partida e tutorial. O plano das fases restantes, com esforço medido
-em dias de agente, está em `14-fases-e-estimativa.md`, que substitui a conta de custo do fim deste
+Em 02/12/2026 fechou a fase 8: vitória por dominação, ciência e cultura com motivo na tela, pontuação
+de Legado para desempate, menu inicial com nova partida, continuar, carregar, tela cheia e sair, e
+tutorial de cinco passos que avança pelo que o jogador faz. As suítes novas são `tools/teste_vitoria.gd`
+(168 provas) e `tools/teste_tutorial.gd` (113), a de cena subiu para 158, e o contrato com o registro de
+desvios está em `19-contrato-fase-8.md`.
+
+Não existe ainda: névoa de guerra, maravilhas e recursos, diplomacia, opções de tela além da alternância
+entre janela e tela cheia, e o relatório de balance com as 20 partidas automáticas. O plano das fases
+restantes, com esforço medido em dias de agente, está em `14-fases-e-estimativa.md`, que substitui a
+conta de custo do fim deste
 arquivo.
 
 ## Sprint 0, fundação (2 dias)
@@ -101,10 +108,11 @@ produz e guerra; e o contrato `08-contrato-combate-ia.md`, que é a fonte da ver
 
 | ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando |
 |---|---|---|---|---|---|---|
-| E5.1 | Três condições de vitória e pontuação de Legado | S | Sistemas | E2.1, E3.1, E4.1 | 2 | Partida termina e mostra motivo |
+| E5.1 | Três condições de vitória e pontuação de Legado | S | Sistemas | E2.1, E3.1, E4.1 | 2 | Partida termina e mostra motivo | feito na fase 8: `scripts/sim/vitoria.gd` (168 provas em `tools/teste_vitoria.gd`), `jogo.estado_partida()` devolvendo fase, tipo, motivo, progresso e legado, painel de fim com o Legado dos dois lados |
 | E5.2 | Salvar e carregar com versão de formato | S | Simulação | E1.1 | 1,5 | Salva, fecha, abre e continua igual | feito: `scripts/sim/salvar.gd` na versão 2 com migração da 1, atalhos F5 e F9 na cena, 183 provas em `tools/teste_salvar.gd` |
 | E5.6 | Tile, território, fronteira e painel da casa | S + U + R | Simulação, UI e render | E1.1, E2.2 | 6 | Cidade com casas próprias, compra de casa e fronteira desenhada | feito na fase 5: `scripts/sim/territorio.gd` (76 provas), `scripts/fronteira3d.gd` (58 provas), painel da casa na tecla `I`, save v2, 112 provas de cena |
-| E5.3 | Tutorial em cinco passos | U | UX/UI | E1.3, E2.2 | 1,5 | Jogador novo funda cidade sem ajuda externa |
+| E5.3 | Tutorial em cinco passos | U | UX/UI | E1.3, E2.2 | 1,5 | Jogador novo funda cidade sem ajuda externa | feito na fase 8: `scripts/sim/tutorial.gd` (113 provas em `tools/teste_tutorial.gd`), cartão no canto inferior esquerdo na tecla `F1`, avanço pelo estado observado da partida |
+| E5.7 | Menu de partida | U | UX/UI | E1.3, E5.2 | 1 | Menu com nova partida, continuar, carregar e sair | feito na fase 8: sobreposição no HUD, carregar desabilitado sem arquivo salvo, `F10` reabre, opção de tela cheia |
 | E5.4 | Revisão de consistência visual em todas as telas | R + U | Direção de arte | todas | 1 | Nenhuma tela viola as cinco regras da bíblia |
 | E5.5 | Relatório de balance com 20 partidas automáticas | Q | QA | E5.1 | 1,5 | Planilha com turno de vitória e gargalo por era |
 

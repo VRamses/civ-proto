@@ -7,6 +7,7 @@ const MAPA := preload("res://scripts/sim/mapa.gd")
 const COMBATE := preload("res://scripts/sim/combate.gd")
 const TERRITORIO := preload("res://scripts/sim/territorio.gd")
 const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
+const VITORIA := preload("res://scripts/sim/vitoria.gd")
 const ARQUIVO_TECNOLOGIAS := "res://data/sim/tecnologias.json"
 const ARQUIVO_UNIDADES := "res://data/sim/unidades.json"
 const ARQUIVO_EDIFICIOS := "res://data/sim/edificios.json"
@@ -911,14 +912,78 @@ func _tem_cidades_ou_unidades(dono: int) -> bool:
 	return false
 
 
+# Retrato só com o que o módulo de vitória lê: os objetos da partida (cidade, unidade)
+# não são dicionários, então a avaliação recebe uma cópia rasa em vez de mexer neles.
+func estado_para_vitoria() -> Dictionary:
+	var lista_jogadores := []
+	for j in jogadores:
+		lista_jogadores.append({
+			"id": int(j.get("id", 0)),
+			"nome": String(j.get("nome", "")),
+			"ouro": int(j.get("ouro", 0)),
+			"cultura": int(j.get("cultura", 0)),
+		})
+	var lista_cidades := []
+	for c in cidades:
+		lista_cidades.append({"dono": int(c.dono), "populacao": int(c.populacao), "tiles": c.tiles})
+	var lista_unidades := []
+	for u in unidades:
+		lista_unidades.append({"dono": int(u.dono)})
+	return {
+		"turno": turno,
+		"jogadores": lista_jogadores,
+		"cidades": lista_cidades,
+		"unidades": lista_unidades,
+		"pesquisa": pesquisa,
+	}
+
+
+func avaliacao_de_vitoria() -> Dictionary:
+	return VITORIA.avaliar(estado_para_vitoria())
+
+
+# Números da barra e do painel de fim: progresso das três condições e Legado dos dois
+# lados. A cena não recalcula nada, só desenha.
+func resumo_de_vitoria() -> Dictionary:
+	var estado: Dictionary = estado_para_vitoria()
+	var pontos: Dictionary = VITORIA.legado(estado)
+	return {
+		"progresso": VITORIA.progresso(estado, DONO_DA_VEZ),
+		"legado": int(pontos.get(DONO_DA_VEZ, 0)),
+		"legado_rival": int(pontos.get(DONO_RIVAL, 0)),
+	}
+
+
+# A fase é da simulação, e agora ela lê o módulo de vitória: dominação, ciência e cultura
+# decidem aqui, na ordem do módulo. O limite de turnos continua valendo como derrota para
+# a partida não ficar sem fim quando ninguém fecha condição nenhuma.
 func estado_partida() -> Dictionary:
-	if not _tem_cidades_ou_unidades(DONO_RIVAL):
-		return {"fase": "vitoria", "motivo": "O rival perdeu a última cidade e a última unidade."}
+	var estado: Dictionary = estado_para_vitoria()
+	var avaliacao: Dictionary = VITORIA.avaliar(estado)
+	var resumo := {
+		"progresso": VITORIA.progresso(estado, DONO_DA_VEZ),
+		"legado": avaliacao.get("legado", {}),
+	}
+	if bool(avaliacao.get("fim", false)):
+		var vencedor := int(avaliacao.get("vencedor", -1))
+		resumo["fase"] = "vitoria" if vencedor == DONO_DA_VEZ else "derrota"
+		resumo["motivo"] = String(avaliacao.get("motivo", ""))
+		resumo["tipo"] = String(avaliacao.get("tipo", ""))
+		resumo["vencedor"] = vencedor
+		return resumo
+	resumo["fase"] = "jogando"
+	resumo["motivo"] = ""
+	resumo["tipo"] = ""
+	resumo["vencedor"] = -1
 	if not _tem_cidades_ou_unidades(DONO_DA_VEZ):
-		return {"fase": "derrota", "motivo": "Você perdeu a última cidade e a última unidade."}
-	if turno > TURNO_LIMITE:
-		return {"fase": "derrota", "motivo": "O limite de %d turnos acabou sem vitória." % TURNO_LIMITE}
-	return {"fase": "jogando", "motivo": ""}
+		resumo["fase"] = "derrota"
+		resumo["motivo"] = "Você perdeu a última cidade e a última unidade."
+		resumo["tipo"] = "dominacao"
+		resumo["vencedor"] = DONO_RIVAL
+	elif turno > TURNO_LIMITE:
+		resumo["fase"] = "derrota"
+		resumo["motivo"] = "O limite de %d turnos acabou sem vitória." % TURNO_LIMITE
+	return resumo
 
 
 # ------------------------------------------------------------------ rival
