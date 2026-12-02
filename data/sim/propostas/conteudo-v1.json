@@ -1,0 +1,412 @@
+{
+  "edificios": [
+    {
+      "id": "granja",
+      "nome": "Granja",
+      "era": "antiga",
+      "custo": 30,
+      "rendimento": {
+        "ouro": 0,
+        "ciencia": 0,
+        "cultura": 0,
+        "producao": 1,
+        "felicidade": 0
+      },
+      "requer_tecnologia": "agricultura"
+    },
+    {
+      "id": "mina_ouro",
+      "nome": "Mina de Ouro",
+      "era": "antiga",
+      "custo": 50,
+      "rendimento": {
+        "ouro": 2,
+        "ciencia": 0,
+        "cultura": 0,
+        "producao": 0,
+        "felicidade": 0
+      },
+      "requer_tecnologia": "mineracao"
+    },
+    {
+      "id": "olaria",
+      "nome": "Olaria",
+      "era": "antiga",
+      "custo": 40,
+      "rendimento": {
+        "ouro": 1,
+        "ciencia": 0,
+        "cultura": 0,
+        "producao": 0,
+        "felicidade": 0
+      },
+      "requer_tecnologia": "ceramica"
+    },
+    {
+      "id": "escola_escribas",
+      "nome": "Escola de Escribas",
+      "era": "antiga",
+      "custo": 50,
+      "rendimento": {
+        "ouro": 0,
+        "ciencia": 1,
+        "cultura": 1,
+        "producao": 0,
+        "felicidade": 0
+      },
+      "requer_tecnologia": "escrita"
+    },
+    {
+      "id": "forja",
+      "nome": "Forja",
+      "era": "classica",
+      "custo": 80,
+      "rendimento": {
+        "ouro": 0,
+        "ciencia": 0,
+        "cultura": 0,
+        "producao": 2,
+        "felicidade": 0
+      },
+      "requer_tecnologia": "metalurgia"
+    },
+    {
+      "id": "porto",
+      "nome": "Porto",
+      "era": "classica",
+      "custo": 100,
+      "rendimento": {
+        "ouro": 2,
+        "ciencia": 0,
+        "cultura": 0,
+        "producao": 0,
+        "felicidade": 0
+      },
+      "requer_tecnologia": "navegacao"
+    },
+    {
+      "id": "academia",
+      "nome": "Academia",
+      "era": "medieval",
+      "custo": 140,
+      "rendimento": {
+        "ouro": 0,
+        "ciencia": 3,
+        "cultura": 0,
+        "producao": 0,
+        "felicidade": 0
+      },
+      "requer_tecnologia": "filosofia"
+    },
+    {
+      "id": "aqueduto",
+      "nome": "Aqueduto",
+      "era": "medieval",
+      "custo": 160,
+      "rendimento": {
+        "ouro": 0,
+        "ciencia": 0,
+        "cultura": 0,
+        "producao": 0,
+        "felicidade": 2
+      },
+      "requer_tecnologia": "engenharia"
+    },
+    {
+      "id": "catedral",
+      "nome": "Catedral",
+      "era": "renascentista",
+      "custo": 200,
+      "rendimento": {
+        "ouro": 0,
+        "ciencia": 0,
+        "cultura": 4,
+        "producao": 0,
+        "felicidade": 2
+      },
+      "requer_tecnologia": "teologia"
+    },
+    {
+      "id": "imprensa",
+      "nome": "Imprensa",
+      "era": "renascentista",
+      "custo": 220,
+      "rendimento": {
+        "ouro": 0,
+        "ciencia": 2,
+        "cultura": 2,
+        "producao": 0,
+        "felicidade": 0
+      },
+      "requer_tecnologia": "imprensa"
+    },
+    {
+      "id": "observatorio",
+      "nome": "ObservatÃ³rio",
+      "era": "renascentista",
+      "custo": 250,
+      "rendimento": {
+        "ouro": 0,
+        "ciencia": 5,
+        "cultura": 0,
+        "producao": 0,
+        "felicidade": 0
+      },
+      "requer_tecnologia": "astronomia"
+    },
+    {
+      "id": "estacao_ferroviaria",
+      "nome": "EstaÃ§Ã£o FerroviÃ¡ria",
+      "era": "industrial",
+      "custo": 300,
+      "rendimento": {
+        "ouro": 3,
+        "ciencia": 0,
+        "cultura": 0,
+        "producao": 2,
+        "felicidade": 0
+      },
+      "requer_tecnologia": "ferrovia"
+    }
+  ],
+  "unidades": [
+    {
+      "id": "batedor",
+      "nome": "Batedor",
+      "era": "antiga",
+      "classe": "militar",
+      "custo": 10,
+      "forca": 5,
+      "alcance": 1,
+      "movimento": 3
+    },
+    {
+      "id": "fundibulario",
+      "nome": "FundibulÃ¡rio",
+      "era": "antiga",
+      "classe": "militar",
+      "custo": 25,
+      "forca": 7,
+      "alcance": 2,
+      "movimento": 2
+    },
+    {
+      "id": "cavalaria_leve",
+      "nome": "Cavalaria Leve",
+      "era": "classica",
+      "classe": "militar",
+      "custo": 60,
+      "forca": 14,
+      "alcance": 1,
+      "movimento": 4
+    },
+    {
+      "id": "espadachim",
+      "nome": "Espadachim",
+      "era": "classica",
+      "classe": "militar",
+      "custo": 65,
+      "forca": 16,
+      "alcance": 1,
+      "movimento": 2
+    },
+    {
+      "id": "besteiro",
+      "nome": "Besteiro",
+      "era": "medieval",
+      "classe": "militar",
+      "custo": 80,
+      "forca": 18,
+      "alcance": 2,
+      "movimento": 2
+    },
+    {
+      "id": "piqueiro",
+      "nome": "Piqueiro",
+      "era": "medieval",
+      "classe": "militar",
+      "custo": 75,
+      "forca": 15,
+      "alcance": 1,
+      "movimento": 2
+    },
+    {
+      "id": "galera",
+      "nome": "Galera",
+      "era": "medieval",
+      "classe": "naval",
+      "custo": 90,
+      "forca": 12,
+      "alcance": 1,
+      "movimento": 3
+    },
+    {
+      "id": "bombarda",
+      "nome": "Bombarda",
+      "era": "renascentista",
+      "classe": "militar",
+      "custo": 150,
+      "forca": 22,
+      "alcance": 2,
+      "movimento": 2
+    },
+    {
+      "id": "mosqueteiro",
+      "nome": "Mosqueteiro",
+      "era": "renascentista",
+      "classe": "militar",
+      "custo": 130,
+      "forca": 20,
+      "alcance": 1,
+      "movimento": 2
+    },
+    {
+      "id": "caravela",
+      "nome": "Caravela",
+      "era": "renascentista",
+      "classe": "naval",
+      "custo": 110,
+      "forca": 10,
+      "alcance": 1,
+      "movimento": 4
+    },
+    {
+      "id": "hussardo",
+      "nome": "Hussardo",
+      "era": "industrial",
+      "classe": "militar",
+      "custo": 200,
+      "forca": 28,
+      "alcance": 1,
+      "movimento": 4
+    },
+    {
+      "id": "artilharia",
+      "nome": "Artilharia",
+      "era": "industrial",
+      "classe": "militar",
+      "custo": 250,
+      "forca": 30,
+      "alcance": 3,
+      "movimento": 2
+    }
+  ],
+  "maravilhas": [
+    {
+      "id": "grandes_piramides",
+      "nome": "Grandes PirÃ¢mides",
+      "custo": 200,
+      "requer_tecnologia": "alvenaria",
+      "efeito": "Aumenta a velocidade de construÃ§Ã£o de trabalhadores."
+    },
+    {
+      "id": "jardins_suspensos",
+      "nome": "Jardins Suspensos",
+      "custo": 250,
+      "requer_tecnologia": "matematica",
+      "efeito": "Gera felicidade extra em todas as cidades."
+    },
+    {
+      "id": "farol_alexandria",
+      "nome": "Farol de Alexandria",
+      "custo": 220,
+      "requer_tecnologia": "navegacao",
+      "efeito": "Aumenta o movimento de todas as unidades navais."
+    },
+    {
+      "id": "universidade_oxford",
+      "nome": "Universidade de Oxford",
+      "custo": 400,
+      "requer_tecnologia": "filosofia",
+      "efeito": "Aumenta a produÃ§Ã£o de ciÃªncia em todo o impÃ©rio."
+    },
+    {
+      "id": "catedral_notre_dame",
+      "nome": "Catedral de Notre Dame",
+      "custo": 450,
+      "requer_tecnologia": "teologia",
+      "efeito": "Gera cultura e felicidade significativa."
+    },
+    {
+      "id": "maquina_antikythera",
+      "nome": "MÃ¡quina de Antikythera",
+      "custo": 350,
+      "requer_tecnologia": "astronomia",
+      "efeito": "Aumenta a velocidade de pesquisa cientÃ­fica."
+    }
+  ],
+  "recursos": [
+    {
+      "id": "trigo",
+      "nome": "Trigo",
+      "tipo": "bonus",
+      "efeito": "Aumenta a produÃ§Ã£o de comida na cidade."
+    },
+    {
+      "id": "pedra",
+      "nome": "Pedra",
+      "tipo": "bonus",
+      "efeito": "Aumenta a produÃ§Ã£o de construÃ§Ã£o."
+    },
+    {
+      "id": "peixe",
+      "nome": "Peixe",
+      "tipo": "bonus",
+      "efeito": "Fornece alimento extra em cidades costeiras."
+    },
+    {
+      "id": "veio_de_ouro",
+      "nome": "Ouro",
+      "tipo": "luxo",
+      "efeito": "Aumenta a felicidade da populaÃ§Ã£o."
+    },
+    {
+      "id": "prata",
+      "nome": "Prata",
+      "tipo": "luxo",
+      "efeito": "Aumenta a felicidade e o comÃ©rcio."
+    },
+    {
+      "id": "gemas",
+      "nome": "Gemas",
+      "tipo": "luxo",
+      "efeito": "Gera cultura e felicidade."
+    },
+    {
+      "id": "ferro",
+      "nome": "Ferro",
+      "tipo": "estrategico",
+      "efeito": "NecessÃ¡rio para treinar unidades militares avanÃ§adas."
+    },
+    {
+      "id": "cavalos",
+      "nome": "Cavalos",
+      "tipo": "estrategico",
+      "efeito": "NecessÃ¡rio para unidades de cavalaria."
+    },
+    {
+      "id": "carvao",
+      "nome": "CarvÃ£o",
+      "tipo": "estrategico",
+      "efeito": "NecessÃ¡rio para fÃ¡bricas e unidades industriais."
+    },
+    {
+      "id": "especiarias",
+      "nome": "Especiarias",
+      "tipo": "luxo",
+      "efeito": "Aumenta a felicidade e o rendimento de ouro."
+    },
+    {
+      "id": "marfim",
+      "nome": "Marfim",
+      "tipo": "luxo",
+      "efeito": "Aumenta a felicidade e a cultura."
+    },
+    {
+      "id": "petroleo",
+      "nome": "PetrÃ³leo",
+      "tipo": "estrategico",
+      "efeito": "CombustÃ­vel essencial para a era industrial."
+    }
+  ]
+}

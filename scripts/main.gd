@@ -63,6 +63,8 @@ var combate_na_captura := false
 
 # Quantas provas do --autotest falharam: qualquer uma derruba o código de saída.
 var autotest_falhas := 0
+# Quantas provas passaram: o rodapé do autoteste imprime este total.
+var autotest_oks := 0
 
 
 func _ready() -> void:
@@ -491,7 +493,12 @@ func _marcar_alvo(tile: Vector2i) -> void:
 
 
 func _atacar_selecionada(alvo: Vector2i) -> void:
-	if busy or partida_encerrada or selecionada < 0:
+	if busy:
+		# Clique em inimigo no meio da animação voltava calado: o turno espera a cena parar.
+		if hud != null:
+			hud.avisar("O turno está em andamento: aguarde a animação terminar.", Color(0.85, 0.70, 0.40))
+		return
+	if partida_encerrada or selecionada < 0:
 		return
 	var previa: Dictionary = _previa_de_ataque(alvo)
 	if not bool(previa.get("ok", false)):
@@ -650,6 +657,9 @@ func _alternar_cidade() -> void:
 		return
 	var detalhe: Dictionary = jogo.cidade_detalhe(id)
 	if detalhe.is_empty():
+		# Cidade em foco que não entrega detalhe deixava o C calado: o painel não abre
+		# e o jogador não sabe se a tecla falhou ou se a cidade sumiu.
+		hud.avisar("A cidade não abriu o painel: clique nela de novo.", Color(0.85, 0.45, 0.42))
 		return
 	hud.mostrar_cidade(detalhe)
 
@@ -746,9 +756,20 @@ func _update_hover() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if partida_encerrada:
 		# Partida encerrada: o mapa para de aceitar comando e quem responde é o painel do
-		# HUD. R continua valendo porque a dica do próprio painel promete R recomeça.
-		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
-			_pedir_recomeco()
+		# HUD. R continua valendo porque a dica do painel e a da barra prometem R recomeça;
+		# as outras teclas de jogo avisam por que não respondem mais, em vez de ficarem mudas.
+		if event is InputEventKey and event.pressed and not event.echo:
+			match event.keycode:
+				KEY_R:
+					_pedir_recomeco()
+				KEY_ESCAPE:
+					# Esc continua fechando painel, como na partida em andamento.
+					if hud != null and hud.cidade_em_exibicao() >= 0:
+						hud.esconder_cidade()
+				KEY_N, KEY_B, KEY_C, KEY_F5, KEY_F9:
+					if hud != null:
+						hud.avisar("A partida acabou: R recomeça ou o painel abre outra partida.",
+							Color(0.85, 0.70, 0.40))
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -800,7 +821,11 @@ func _click_select() -> void:
 		# Clique fora do mapa fecha o painel, como o clique no chão; antes ele voltava
 		# calado e deixava o painel preso com a partida seguindo atrás.
 		if hud != null and hud.cidade_em_exibicao() >= 0:
+			# Fechar o painel já é resposta visível: avisar aqui seria dizer que o
+			# clique errou quando ele acertou o alvo que o jogador queria.
 			hud.esconder_cidade()
+		elif hud != null:
+			hud.avisar("O clique ficou fora do mapa: clique numa casa do mapa.", Color(0.85, 0.70, 0.40))
 		return
 	# Sobre inimigo com prévia válida, o clique esquerdo ataca em vez de trocar a seleção.
 	# Quem diz se o ataque vale é previsao_ataque, nunca esta função.
@@ -865,13 +890,20 @@ func _atualizar_marcador() -> void:
 
 
 func _click_move() -> void:
-	if busy or partida_encerrada:
+	if busy:
+		# Clique direito no meio da animação do turno voltava calado: a ordem não entra
+		# e o jogador não sabe se o clique errou a casa.
+		hud.avisar("O turno está em andamento: aguarde a animação terminar.", Color(0.85, 0.70, 0.40))
+		return
+	if partida_encerrada:
 		return
 	if selecionada < 0:
 		# Tecla ou botão sem alvo respondia nada: o jogador apertava e a tela ficava muda.
 		hud.avisar("Selecione uma unidade antes de dar ordem de movimento.", Color(0.85, 0.70, 0.40))
 		return
 	if not grid.has_tile(hovered):
+		# Fora do mapa ou sobre o HUD não existe casa para receber a ordem.
+		hud.avisar("O alvo ficou fora do mapa: clique numa casa do mapa.", Color(0.85, 0.70, 0.40))
 		return
 	if _tem_inimigo_em(hovered):
 		# Sobre inimigo o botão direito vira ataque; sem prévia válida, avisa o motivo
@@ -891,6 +923,9 @@ func _click_move() -> void:
 func _mover_selecionada(destino: Vector2i) -> void:
 	var u: Dictionary = jogo.unidade_por_id(selecionada)
 	if u.is_empty():
+		# Unidade que morreu ou não existe mais: antes o botão direito voltava calado e
+		# parecia que o clique tinha errado a casa.
+		hud.avisar("A unidade selecionada não existe mais: escolha outra unidade.", Color(0.85, 0.45, 0.42))
 		return
 	# Quem decide se o movimento vale é a simulação: ela conhece casa ocupada, unidade
 	# sem movimentos e destino fora do alcance, e devolve o motivo exato da recusa.
@@ -923,6 +958,9 @@ func _found_city() -> void:
 		return
 	var u: Dictionary = jogo.unidade_por_id(selecionada)
 	if u.is_empty():
+		# A unidade selecionada morreu ou saiu do mapa desde a seleção: o B voltava calado
+		# e a tecla parecia quebrada em vez de apontar para um alvo que não existe mais.
+		hud.avisar("A unidade selecionada não existe mais: escolha outra unidade.", Color(0.85, 0.45, 0.42))
 		return
 	var res: Dictionary = jogo.executar({"tipo": "fundar", "unidade": selecionada})
 	if not bool(res.ok):
@@ -934,7 +972,12 @@ func _found_city() -> void:
 
 
 func _next_turn() -> void:
-	if busy or partida_encerrada:
+	if busy:
+		# N e o botão Próximo turno no meio da animação voltavam calados: o turno só pode
+		# começar com a cena parada, então a tecla explica a espera em vez de sumir.
+		hud.avisar("O turno está em andamento: aguarde a animação terminar.", Color(0.85, 0.70, 0.40))
+		return
+	if partida_encerrada:
 		return
 	jogo.executar({"tipo": "turno"})
 	_publicar_avisos()
@@ -1314,6 +1357,8 @@ func _autotest() -> void:
 			hud.esconder_cidade()
 	else:
 		_ok_print(false, "há cidade do rival para a prova de guarnição")
+	# Caminhos de entrada que antes voltavam calados: cada um tem de deixar aviso na tela.
+	await _autotest_entrada()
 	# R apaga a partida: o primeiro toque arma e não muda nada, o segundo em até
 	# quatro segundos recomeça. Fica por último porque zera o estado do teste.
 	var turno_antes_do_r: int = jogo.turno
@@ -1322,12 +1367,236 @@ func _autotest() -> void:
 	_pedir_recomeco()
 	_ok_print(jogo.turno == 1 and unidades_view.size() == jogo.unidades.size(),
 		"o segundo R recomeça a partida e a cena redesenha as unidades")
+	print("log provas_ok=", autotest_oks, " falhas=", autotest_falhas)
 	if autotest_falhas > 0:
 		print("AUTOTEST FALHOU: ", autotest_falhas, " prova(s)")
 		get_tree().quit(1)
 		return
 	print("AUTOTEST OK")
 	get_tree().quit()
+
+
+func _autotest_entrada() -> void:
+	# Prova de cada caminho de entrada que antes voltava calado: a mesma função que o
+	# jogador aciona tem de deixar um aviso na pilha do HUD. O estado é restaurado no fim
+	# para o R que zera a partida continuar valendo.
+	var pilha: VBoxContainer = hud._pilha_avisos
+	_ok_print(pilha != null, "a pilha de avisos do HUD existe para as provas de entrada")
+	if pilha == null:
+		return
+	var unidade_prova := -1
+	for uni in jogo.unidades:
+		if int(uni.dono) == 0:
+			unidade_prova = int(uni.id)
+			break
+	_ok_print(unidade_prova >= 0, "ha unidade do jogador para as provas de entrada")
+	if unidade_prova < 0:
+		return
+	var casa_da_unidade: Vector2i = jogo.unidade_por_id(unidade_prova).tile
+
+	# 1. Clique esquerdo fora do mapa.
+	_select(-1)
+	hovered = Vector2i(-999, -999)
+	_click_select()
+	_ok_print(_ultimo_aviso(pilha).contains("fora do mapa"),
+		"clique esquerdo fora do mapa avisa que o clique ficou fora")
+
+	# 2. Clique direito fora do mapa com unidade selecionada.
+	_select(unidade_prova)
+	hovered = Vector2i(-999, -999)
+	_click_move()
+	_ok_print(_ultimo_aviso(pilha).contains("fora do mapa"),
+		"clique direito fora do mapa avisa que o alvo ficou fora")
+
+	# 3. Clique direito durante a animação do turno.
+	busy = true
+	hovered = casa_da_unidade
+	_click_move()
+	_ok_print(_ultimo_aviso(pilha).contains("em andamento"),
+		"clique direito durante a animacao avisa em vez de calar")
+	busy = false
+
+	# 4. Tecla N durante a animação: avisa e não vira o turno.
+	var turno_antes_da_espera: int = jogo.turno
+	busy = true
+	_tecla_do_teste(KEY_N)
+	await get_tree().process_frame
+	_ok_print(_ultimo_aviso(pilha).contains("em andamento") and jogo.turno == turno_antes_da_espera,
+		"tecla N durante a animacao avisa e nao vira o turno")
+	busy = false
+
+	# 5. Botão Próximo turno durante a animação: o sinal é o mesmo do clique no botão.
+	var botao_turno: Button = hud._btn_turno
+	busy = true
+	botao_turno.pressed.emit()
+	await get_tree().process_frame
+	_ok_print(_ultimo_aviso(pilha).contains("em andamento") and jogo.turno == turno_antes_da_espera,
+		"botao Proximo turno durante a animacao avisa em vez de calar")
+	busy = false
+
+	# 6. Tecla B com a unidade selecionada já fora do mapa.
+	_select(999999)
+	_tecla_do_teste(KEY_B)
+	await get_tree().process_frame
+	_ok_print(_ultimo_aviso(pilha).contains("existe mais"),
+		"tecla B com unidade morta avisa que ela nao existe mais")
+	_select(-1)
+
+	# 7. Tecla C com a cidade em foco sem detalhe: a simulação é trocada por um stub que
+	# acha a cidade pelo tile e devolve detalhe vazio, para o caminho real do C responder.
+	hud.esconder_cidade()
+	_select(-1)
+	var jogo_guardado = jogo
+	jogo = SimSemCidade.new()
+	hovered = casa_da_unidade
+	_alternar_cidade()
+	jogo = jogo_guardado
+	_ok_print(_ultimo_aviso(pilha).contains("abriu o painel"),
+		"tecla C com detalhe vazio avisa que a cidade nao abriu")
+	hovered = Vector2i(-999, -999)
+
+	# 8. Clique esquerdo em inimigo durante a animação: avisa e não ataca.
+	var guerreiro_prova := -1
+	for uni in jogo.unidades:
+		if int(uni.dono) == 0 and String(uni.tipo) == "guerreiro":
+			guerreiro_prova = int(uni.id)
+			break
+	_ok_print(guerreiro_prova >= 0, "ha guerreiro do jogador para a prova do clique no inimigo")
+	if guerreiro_prova >= 0:
+		_select(guerreiro_prova)
+		var mim: Dictionary = jogo.unidade_por_id(guerreiro_prova)
+		mim.movimentos = 2
+		var casa_inimiga: Vector2i = _vizinho_livre(mim.tile)
+		if casa_inimiga == Vector2i(-999, -999):
+			_ok_print(false, "ha casa vizinha livre para o inimigo da prova")
+		else:
+			var rival_prova: int = jogo._criar_unidade(1, "guerreiro", casa_inimiga, 0)
+			_sincronizar_pecas()
+			_select(guerreiro_prova)
+			_ok_print(bool(_previa_de_ataque(casa_inimiga).get("ok", false)),
+				"a previa do ataque vale antes do clique bloqueado")
+			hovered = casa_inimiga
+			busy = true
+			_click_select()
+			_ok_print(_ultimo_aviso(pilha).contains("em andamento")
+				and not jogo.unidade_por_id(rival_prova).is_empty(),
+				"clique esquerdo em inimigo durante a animacao avisa e nao ataca")
+			busy = false
+
+	# 9. N, B, C, F5 e F9 com a partida encerrada avisam, sem mexer no jogo.
+	partida_encerrada = true
+	var turno_antes_do_fim: int = jogo.turno
+	var teclas_de_fim: Array[Key] = [KEY_N, KEY_B, KEY_C, KEY_F5, KEY_F9]
+	for codigo in teclas_de_fim:
+		_tecla_do_teste(codigo)
+		await get_tree().process_frame
+	_ok_print(_ultimo_aviso(pilha).contains("A partida acabou") and jogo.turno == turno_antes_do_fim,
+		"N, B, C, F5 e F9 com a partida encerrada avisam e nao mexem no jogo")
+
+	# 10. R continua armando o recomeço com a partida encerrada.
+	_tecla_do_teste(KEY_R)
+	await get_tree().process_frame
+	_ok_print(_recomeco_armado_em > 0.0 and _ultimo_aviso(pilha).contains("R de novo"),
+		"R com a partida encerrada continua armando o recomeco")
+	_recomeco_armado_em = 0.0
+	partida_encerrada = false
+
+	# 11. Esc continua fechando o painel da cidade.
+	hud.mostrar_cidade({"id": 1, "nome": "Cidade da prova", "dono": 0, "pop": 1,
+		"tile": Vector2i(0, 0), "producao": 1, "fila": "", "progresso": 0,
+		"custo": 0, "turnos_restantes": 0, "opcoes": []})
+	_tecla_do_teste(KEY_ESCAPE)
+	await get_tree().process_frame
+	_ok_print(hud.cidade_em_exibicao() == -1, "Esc continua fechando o painel da cidade")
+
+	# 12. Fundar cidade apagado mostra o motivo em texto.
+	var nao_colono := -1
+	for uni in jogo.unidades:
+		if int(uni.dono) == 0 and String(uni.tipo) != "colono":
+			nao_colono = int(uni.id)
+			break
+	_ok_print(nao_colono >= 0, "ha unidade que nao e colono para a prova do Fundar")
+	if nao_colono >= 0:
+		var botao_fundar: Button = hud._btn_fundar
+		var ajuda: Label = hud._lbl_unid_ajuda
+		_select(nao_colono)
+		_ok_print(botao_fundar.disabled and ajuda != null and ajuda.text.contains("colono"),
+			"o botao Fundar apagado mostra o motivo em texto no cartao")
+
+	# 13. A prévia de combate escreve a palavra em português, não o rótulo antigo.
+	var rotulo_mata: Label = hud._lbl_prev_mata
+	hud.mostrar_previsao({"ok": true, "mata": true, "dano_no_alvo": 50, "dano_no_atacante": 0})
+	_ok_print(rotulo_mata.visible and rotulo_mata.text == "mata",
+		"a previa de combate escreve mata em vez de MATA")
+	hud.esconder_previsao()
+
+	# 14. O motivo sem acento que vem da simulação aparece acentuado no painel.
+	hud.mostrar_cidade({"id": 1, "nome": "Cidade da prova", "dono": 0, "pop": 1,
+		"tile": Vector2i(0, 0), "producao": 1, "fila": "", "progresso": 0,
+		"custo": 0, "turnos_restantes": 0,
+		"opcoes": [{"id": "monumento", "nome": "Monumento", "tipo": "edificio",
+			"custo": 10, "bloqueio": "Ja construido"}]})
+	var lista_cidade: VBoxContainer = hud._lista_cidade
+	_ok_print(_texto_da_lista_cidade(lista_cidade).contains("Já construído"),
+		"o painel da cidade escreve Ja construido com acento")
+	hud.esconder_cidade()
+
+	# 15. Fechar o painel clicando fora já é resposta na tela: não pode virar aviso de
+	# erro, senão o jogador lê que errou o clique quando acertou o que queria.
+	hud.mostrar_cidade({"id": 1, "nome": "Cidade da prova", "dono": 0, "pop": 1,
+		"tile": Vector2i(0, 0), "producao": 1, "fila": "", "progresso": 0,
+		"custo": 0, "turnos_restantes": 0, "opcoes": []})
+	var aviso_antes: String = _ultimo_aviso(pilha)
+	hovered = Vector2i(-999, -999)
+	_click_select()
+	_ok_print(hud.cidade_em_exibicao() < 0 and _ultimo_aviso(pilha) == aviso_antes,
+		"clique fora com o painel aberto fecha sem acusar clique errado")
+
+	# 16. Botão direito com a unidade selecionada já fora do mapa.
+	var selecionada_antes: int = selecionada
+	selecionada = 999999
+	hovered = casa_da_unidade
+	_click_move()
+	_ok_print(_ultimo_aviso(pilha).contains("não existe mais"),
+		"clique direito com unidade que sumiu avisa que ela nao existe mais")
+	selecionada = selecionada_antes
+	_select(-1)
+
+
+class SimSemCidade:
+	# Stub de simulação para a prova do C sem detalhe: acha a cidade pelo tile e devolve
+	# detalhe vazio. Só a prova usa; a partida nunca roda com ele.
+
+	func unidade_por_id(_id: int) -> Dictionary:
+		return {}
+
+	func cidade_no_tile(p: Vector2i) -> Dictionary:
+		return {"id": 424242, "tile": p}
+
+	func cidade_detalhe(_id: int) -> Dictionary:
+		return {}
+
+
+func _tecla_do_teste(codigo: Key) -> void:
+	# Mesma rota do teclado do jogo: o evento entra pelo _unhandled_input.
+	var evento := InputEventKey.new()
+	evento.keycode = codigo
+	evento.pressed = true
+	Input.parse_input_event(evento)
+
+
+func _texto_da_lista_cidade(lista: VBoxContainer) -> String:
+	# Junta o texto que a lista de produção está desenhando, para a prova ler a tela.
+	var texto := ""
+	if lista == null:
+		return texto
+	for filho in lista.get_children():
+		var linha: Node = filho
+		for neto in linha.get_children():
+			var rotulo := neto as Label
+			if rotulo != null:
+				texto += rotulo.text + " "
+	return texto
 
 
 func _autotest_ponteiro() -> void:
@@ -1481,6 +1750,7 @@ func _ultimo_aviso(pilha: VBoxContainer) -> String:
 
 func _ok_print(condicao: bool, texto: String) -> void:
 	if condicao:
+		autotest_oks += 1
 		print("ok: ", texto)
 	else:
 		autotest_falhas += 1

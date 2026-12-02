@@ -58,6 +58,9 @@ var _trilho_unidade: Panel
 var _barra_unidade: Panel
 var _lbl_unid_detalhe: Label
 var _btn_fundar: Button
+# Linha de ajuda do cartão: com o Fundar apagado, é ela que diz o motivo.
+var _lbl_unid_ajuda: Label
+var _btn_turno: Button
 var _pilha_avisos: VBoxContainer
 var _lbl_dica: Label
 var _lbl_rival: Label
@@ -221,10 +224,10 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	_btn_fundar.pressed.connect(func(): pedido_fundar.emit())
 	_cartao_unidade.add_child(_btn_fundar)
 
-	var solta: Label = _rotulo("Botão direito move", 12, FRACO)
-	solta.position = Vector2(196.0, 86.0)
-	solta.size = Vector2(172.0, 20.0)
-	_cartao_unidade.add_child(solta)
+	_lbl_unid_ajuda = _rotulo("Botão direito move", 12, FRACO)
+	_lbl_unid_ajuda.position = Vector2(196.0, 86.0)
+	_lbl_unid_ajuda.size = Vector2(172.0, 20.0)
+	_cartao_unidade.add_child(_lbl_unid_ajuda)
 
 
 func _cartao_da_previa(raiz: Control) -> void:
@@ -238,7 +241,7 @@ func _cartao_da_previa(raiz: Control) -> void:
 	rotulo.position = Vector2(16.0, 10.0)
 	_cartao_previa.add_child(rotulo)
 
-	_lbl_prev_mata = _rotulo("MATA", 11, VERMELHO)
+	_lbl_prev_mata = _rotulo("mata", 11, VERMELHO)
 	_lbl_prev_mata.position = Vector2(304.0, 10.0)
 	_lbl_prev_mata.size = Vector2(60.0, 18.0)
 	_lbl_prev_mata.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -263,14 +266,14 @@ func _cartao_da_previa(raiz: Control) -> void:
 
 
 func _botao_turno(raiz: Control) -> void:
-	var b := _botao("Próximo turno  N", true)
-	b.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	b.offset_left = -236.0
-	b.offset_top = -68.0
-	b.offset_right = -16.0
-	b.offset_bottom = -20.0
-	b.pressed.connect(func(): pedido_turno.emit())
-	raiz.add_child(b)
+	_btn_turno = _botao("Próximo turno  N", true)
+	_btn_turno.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_btn_turno.offset_left = -236.0
+	_btn_turno.offset_top = -68.0
+	_btn_turno.offset_right = -16.0
+	_btn_turno.offset_bottom = -20.0
+	_btn_turno.pressed.connect(func(): pedido_turno.emit())
+	raiz.add_child(_btn_turno)
 
 
 func _painel_do_fim(raiz: Control) -> void:
@@ -461,7 +464,17 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 			"movimentos_max": int(selecionada.movimentos_max),
 			"casa": selecionada.tile,
 		})
-		_btn_fundar.disabled = String(selecionada.tipo) != "colono"
+		var eh_colono: bool = String(selecionada.tipo) == "colono"
+		_btn_fundar.disabled = not eh_colono
+		# Botão apagado sem motivo não pode: a linha de ajuda do cartão diz o que falta,
+		# do mesmo jeito que o painel da cidade escreve o motivo do item travado.
+		if _lbl_unid_ajuda != null:
+			if eh_colono:
+				_lbl_unid_ajuda.text = "Botão direito move"
+				_pintar_texto(_lbl_unid_ajuda, FRACO)
+			else:
+				_lbl_unid_ajuda.text = "Só o colono funda cidade"
+				_pintar_texto(_lbl_unid_ajuda, VERMELHO)
 
 
 func _atualizar_dica(jogo) -> void:
@@ -883,6 +896,9 @@ func _motivo_da_opcao(op: Dictionary) -> String:
 		motivo = String(op.get("bloqueio", "")).strip_edges()
 	if motivo == "" and bool(op.get("bloqueado", false)):
 		motivo = "Indisponível no momento"
+	if motivo == "Ja construido":
+		# A simulação grava o motivo sem acento; a tela corrige em vez de mostrar o texto cru.
+		motivo = "Já construído"
 	return motivo
 
 
