@@ -35,7 +35,7 @@ Já está no repositório, com prova:
   das casas trabalhadas e fronteira 3D desenhada entre donos diferentes.
 - HUD com barra de recursos, cartão de pesquisa, avisos, cartão de unidade, painel da cidade, tela de
   tecnologia e painel da casa.
-- 2329 provas headless em quinze suítes, 195 provas de cena, executável Windows portátil.
+- 2329 provas headless em quinze suítes, 198 provas de cena, executável Windows portátil.
 
 Desde esta lista o projeto andou: os oito líderes, a diplomacia, as três condições de vitória, a pontuação
 de Legado, o menu de partida, o tutorial e a manutenção de ouro já estão no código, cada um com o contrato

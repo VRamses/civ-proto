@@ -532,6 +532,9 @@ func _painel_da_cidade(raiz: Control) -> void:
 	_barra_cidade = _painel(AMBAR, CIDADE_MARGEM, 124.0, 0.0, 4.0, 2, Color(1.0, 1.0, 1.0, 0.0))
 	_painel_cidade.add_child(_barra_cidade)
 
+	# A conta da produção fica sozinha na linha do acumulado: quando o aviso do acumulado
+	# dividia essa linha, o número ficava por baixo do texto do aviso e ninguém lia quanto
+	# já tinha. O aviso subiu para a linha do título, alinhado à direita.
 	_lbl_cid_fila_progresso = _rotulo("", 12, FRACO)
 	_lbl_cid_fila_progresso.position = Vector2(CIDADE_MARGEM, 132.0)
 	_lbl_cid_fila_progresso.size = Vector2(CIDADE_INTERNA, 18.0)
@@ -540,8 +543,10 @@ func _painel_da_cidade(raiz: Control) -> void:
 
 	# O aviso de perder o acumulado aparece uma vez só, aqui, e não em toda linha da lista.
 	_lbl_cid_dica_fila = _rotulo("Trocar a fila perde o acumulado", 12, FRACO)
-	_lbl_cid_dica_fila.position = Vector2(CIDADE_MARGEM, 132.0)
-	_lbl_cid_dica_fila.size = Vector2(CIDADE_INTERNA - 70.0, 18.0)
+	_lbl_cid_dica_fila.position = Vector2(CIDADE_MARGEM + 116.0, 76.0)
+	_lbl_cid_dica_fila.size = Vector2(CIDADE_INTERNA - 116.0, 18.0)
+	_lbl_cid_dica_fila.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lbl_cid_dica_fila.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_painel_cidade.add_child(_lbl_cid_dica_fila)
 
 	_lbl_cid_vazio = _rotulo("Nada em produção. Escolha uma unidade ou um edifício.", 13, AMBAR)
@@ -2009,6 +2014,17 @@ func rodape_do_progresso() -> String:
 	return "" if _lbl_prog_rodape == null else _lbl_prog_rodape.text
 
 
+# Retângulos das duas linhas da fila, para a suíte de cena provar que a conta do acumulado e o
+# aviso de perder o acumulado não se sobrepõem quando o rendimento efetivo difere da base.
+func retangulos_da_fila() -> Array[Rect2]:
+	var saida: Array[Rect2] = []
+	if _lbl_cid_fila_progresso == null or _lbl_cid_dica_fila == null:
+		return saida
+	saida.append(Rect2(_lbl_cid_fila_progresso.global_position, _lbl_cid_fila_progresso.size))
+	saida.append(Rect2(_lbl_cid_dica_fila.global_position, _lbl_cid_dica_fila.size))
+	return saida
+
+
 func _desenhar_fila(detalhe: Dictionary, rival: bool = false) -> void:
 	var fila := _ler_fila(detalhe)
 	var tem_fila := String(fila.get("id", "")) != ""
@@ -2051,7 +2067,7 @@ func _desenhar_fila(detalhe: Dictionary, rival: bool = false) -> void:
 	else:
 		_lbl_cid_fila_turnos.text = _texto_turnos(restantes)
 		_pintar_texto(_lbl_cid_fila_turnos, AMBAR)
-		_lbl_cid_dica_fila.text = "Trocar a fila ou cancelar perde o acumulado"
+		_lbl_cid_dica_fila.text = "Trocar a fila perde o acumulado"
 		_pintar_texto(_lbl_cid_dica_fila, FRACO)
 	var pct := 0.0 if custo <= 0 else clampf(float(progresso) / float(custo), 0.0, 1.0)
 	_barra_cidade.size.x = roundf(CIDADE_INTERNA * pct)

@@ -75,7 +75,7 @@ oito personalidades. A fase 10 fixou o balanceamento: teto de 4 unidades por cid
 lados tem cidade nem colono. A fase 11 fez o ouro cobrar: manutenção de unidade e de edifício, isenção de
 duas unidades por cidade, dívida que corta a produção pela metade e impede a cura, felicidade local em três
 faixas como multiplicador de produção, e a defesa da cidade vindo do dado sob o contrato v2. A bateria de
-regressão tem 2329 provas headless em quinze suítes mais 25 do validador, e 195 provas de cena, e o build
+regressão tem 2329 provas headless em quinze suítes mais 25 do validador, e 198 provas de cena, e o build
 exportado passa o mesmo autoteste.
 
 Fica fora do escopo fechado, por decisão registrada: névoa de guerra, maravilhas e recursos, textura de

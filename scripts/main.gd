@@ -3314,6 +3314,15 @@ func _autotest_economia() -> void:
 	_ok_print(hud._lbl_cid_info.text.contains(hud._texto_da_faixa(
 		String(detalhe.get("faixa_felicidade", "")), float(detalhe.get("multiplicador_producao", 1.0)))),
 		"o painel da cidade mostra a faixa de felicidade junto do número")
+	# A conta da produção e o aviso do acumulado ocupam linhas separadas: na mesma linha o
+	# número do acumulado saía por baixo do texto do aviso e ninguém lia quanto já tinha.
+	var retangulos: Array[Rect2] = hud.retangulos_da_fila()
+	_ok_print(retangulos.size() == 2, "o painel da cidade entrega as duas linhas da fila")
+	if retangulos.size() == 2:
+		_ok_print(retangulos[1].end.y <= retangulos[0].position.y,
+			"o aviso do acumulado fica em outra linha, acima da conta da produção")
+		_ok_print(not retangulos[0].intersects(retangulos[1]),
+			"a conta da produção e o aviso do acumulado não se sobrepõem")
 	hud.esconder_cidade()
 
 	# Ouro líquido: sem manutenção a barra mostra só o saldo; com exército acima da isenção

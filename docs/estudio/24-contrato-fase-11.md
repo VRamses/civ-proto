@@ -127,6 +127,12 @@ escrito ao lado do número, não só a cor. O painel da cidade escreve a felicid
 população (`População 7 · Felicidade 1 (neutra)`) e, na linha do acumulado da fila, a produção que o
 turno entrega ao lado da base quando as duas diferem: `8 / 20 · +5 por turno (base 7)`.
 
+Essa linha do acumulado passou a ficar sozinha. Antes o aviso de perder o acumulado dividia a linha
+com ela e, com a base ao lado, o texto do aviso cobria o número do acumulado: na captura de 1600 por
+900 o `8 / 20` saía por baixo de "perde o acumulado" e ninguém lia quanto já tinha. O aviso subiu
+para a linha do título, alinhado à direita, com reticências quando não couber, e a suíte de cena
+ganhou duas provas de geometria que reprovam o painel se as duas linhas voltarem a se sobrepor.
+
 ## 6. Provas exigidas
 
 - `tools/teste_economia.gd`, novo: isenção de duas por cidade, unidade acima da isenção, manutenção
@@ -136,7 +142,8 @@ turno entrega ao lado da base quando as duas diferem: `8 / 20 · +5 por turno (b
 - `tools/teste_conteudo.gd` e `tools/validar.gd`: campos `defesa` e `manutencao` obrigatórios e
   dentro da faixa.
 - `tools/teste_ia.gd`: cidade no teto de unidade enfileira edifício em vez de segurar a produção.
-- Cena: a barra mostra ouro líquido, o painel da cidade mostra felicidade e a conta da produção.
+- Cena: a barra mostra ouro líquido, o painel da cidade mostra felicidade, a conta da produção
+  ao lado da base, e as duas linhas da fila não se sobrepõem.
 
 ## 7. Fora do escopo
 
