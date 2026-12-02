@@ -61,27 +61,27 @@ func _make_tile(col: int, row: int) -> Dictionary:
 		t.type = "água"
 		t.water = true
 		t.height = 0.0
-		t.color = Color(0.10, 0.30, 0.42).lerp(Color(0.07, 0.24, 0.36), absf(speck))
+		t.color = Color(0.16, 0.26, 0.34).lerp(Color(0.11, 0.20, 0.28), absf(speck))
 	elif shape < 0.48:
 		t.type = "planície"
 		t.height = 0.10 + (shape - 0.32) * 0.9
-		t.color = Color(0.42, 0.52, 0.24)
+		t.color = Color(0.36, 0.44, 0.20)
 	elif shape < 0.60:
 		t.type = "campo"
 		t.height = 0.16 + (shape - 0.48) * 1.1
-		t.color = Color(0.52, 0.50, 0.27)
+		t.color = Color(0.54, 0.50, 0.28)
 	elif shape < 0.72:
 		t.type = "floresta"
 		t.height = 0.28 + (shape - 0.60) * 1.3
-		t.color = Color(0.17, 0.32, 0.15)
+		t.color = Color(0.22, 0.36, 0.17)
 	elif shape < 0.84:
 		t.type = "colina"
 		t.height = 0.55 + (shape - 0.72) * 2.6
-		t.color = Color(0.44, 0.40, 0.28)
+		t.color = Color(0.60, 0.54, 0.40)
 	else:
 		t.type = "montanha"
 		t.height = 1.35 + (shape - 0.84) * 6.5
-		t.color = Color(0.40, 0.40, 0.42)
+		t.color = Color(0.54, 0.54, 0.56)
 
 	# Variação sutil de cor por hexágono, para não parecer papel de parede. Só o RGB varia: o alpha
 	# fica em 1.0 para o vértice não carregar uma transparência que ninguém pediu.
@@ -147,13 +147,16 @@ const ONDULACAO := 0.16
 const RELEVO := 0.30
 const RELEVO_ESCALA := 4.2
 # Diferença de brilho entre hexágonos vizinhos: identidade de cada casa, sem virar xadrez colorido.
-const VARIACAO_TOM := 0.20
+const VARIACAO_TOM := 0.08
 # Diferença de brilho em escala de província, uns 18 hexágonos de diâmetro.
-const MANCHA_REGIONAL := 0.12
+const MANCHA_REGIONAL := 0.06
 # Exposição da rampa de luz do terreno. Com 1.0 a captura de abertura media planície em 69% de valor;
 # com 0.45 a mesma casa cai para 53%, que é a faixa de Civilization V e a que 02-arte.md pede no render.
 const EXPOSICAO := 0.45
 # Escurecimento das duas faces da parede lateral do hexágono, em fração da cor do topo.
+const BISEL_ALTURA := 0.10          # quanto o miolo do tampo sobe em relação à borda da casa
+const BISEL_RAIO := 0.70            # raio do miolo, em fração do raio do hexágono
+const ESCURECE_BISEL := 0.0         # a face do bisel entra com a cor do miolo: quem separa é a luz, não o tom
 const ESCURECE_LATERAL := 0.22
 const ESCURECE_LATERAL2 := 0.06
 
@@ -210,13 +213,46 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 	elif tile.type == "colina":
 		peak = 0.14
 
-	# Tampo: leque de seis triângulos.
+	# Tampo com bisel: o miolo sobe BISEL_ALTURA e o anel da borda fica no nível da casa, então cada
+	# um dos seis lados do tampo ganha normal inclinada própria. Sem o bisel todo topo é horizontal,
+	# cai na mesma banda de luz e a rampa de três bandas não tem o que quantizar: o mapa inteiro vira
+	# um plano de placas planas. A água fica sem bisel de propósito, para a superfície ser um plano.
+	var bisel := 0.0 if tile.water else BISEL_ALTURA
+	var raio_miolo := 1.0 if tile.water else BISEL_RAIO
+	var y_anel := h + bisel
+	var y_centro := h + peak + (0.0 if tile.water else 0.02)
+	var cor_bisel: Color = top if tile.water else top.darkened(ESCURECE_BISEL)
+	if bisel > 0.0:
+		for i in range(6):
+			var a := _corner(c, i) + Vector3(0.0, h, 0.0)
+			var b := _corner(c, i + 1) + Vector3(0.0, h, 0.0)
+			var ai := _corner(c, i, R * raio_miolo) + Vector3(0.0, y_anel, 0.0)
+			var bi := _corner(c, i + 1, R * raio_miolo) + Vector3(0.0, y_anel, 0.0)
+			st.set_uv2(uv)
+			st.set_color(cor_bisel)
+			st.add_vertex(a)
+			st.set_uv2(uv)
+			st.set_color(cor_bisel)
+			st.add_vertex(b)
+			st.set_uv2(uv)
+			st.set_color(cor_bisel)
+			st.add_vertex(bi)
+			st.set_uv2(uv)
+			st.set_color(cor_bisel)
+			st.add_vertex(a)
+			st.set_uv2(uv)
+			st.set_color(cor_bisel)
+			st.add_vertex(bi)
+			st.set_uv2(uv)
+			st.set_color(cor_bisel)
+			st.add_vertex(ai)
+	# Miolo do tampo: leque de seis triângulos do centro até o anel de cima.
 	for i in range(6):
-		var a := _corner(c, i) + Vector3(0.0, h, 0.0)
-		var b := _corner(c, i + 1) + Vector3(0.0, h, 0.0)
+		var a := _corner(c, i, R * raio_miolo) + Vector3(0.0, y_anel, 0.0)
+		var b := _corner(c, i + 1, R * raio_miolo) + Vector3(0.0, y_anel, 0.0)
 		st.set_uv2(uv)
 		st.set_color(top)
-		st.add_vertex(Vector3(c.x, h + peak + (0.0 if tile.water else 0.02), c.z))
+		st.add_vertex(Vector3(c.x, y_centro, c.z))
 		st.set_uv2(uv)
 		st.set_color(top)
 		st.add_vertex(a)
@@ -276,10 +312,10 @@ func _add_grid_lines() -> void:
 	line_mesh.mesh = im
 
 
-func _corner(center: Vector3, i: int) -> Vector3:
+func _corner(center: Vector3, i: int, raio: float = R) -> Vector3:
 	# Vértices a cada 60 graus, começando em -30: topo pontudo.
 	var angle := deg_to_rad(60.0 * float(i) - 30.0)
-	return Vector3(center.x + R * cos(angle), 0.0, center.z + R * sin(angle))
+	return Vector3(center.x + raio * cos(angle), 0.0, center.z + raio * sin(angle))
 
 
 # --- Conversões e consultas -------------------------------------------------

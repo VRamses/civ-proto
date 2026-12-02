@@ -16,7 +16,7 @@ de textura passou a dizer que o terreno não usa textura de imagem.
 | seis famílias de padrão, projeção triplanar e queda com a distância | `shaders/terreno.gdshader` | agente render |
 | camada por bioma e variação por hexágono no UV2 | `scripts/hex_grid.gd` | agente render |
 | constantes de ajuste da textura e da ondulação | `scripts/hex_grid.gd` | agente render |
-| prova headless de 52 provas | `tools/teste_textura.gd` | qa |
+| prova headless de 54 provas | `tools/teste_textura.gd` | qa |
 | provas de cena, `--so-textura` e `--sem-textura` | `scripts/main.gd` | lead |
 | suíte nova na bateria | `rodar_testes.cmd` | qa |
 | documentação da rodada | `02-arte.md`, `05-backlog.md` e este contrato | docs |
@@ -58,12 +58,12 @@ Cada família soma duas ou três ideias:
 
 | Bioma | Família de padrão |
 |---|---|
-| Água | uma família de onda só (duas famílias cruzadas pareciam mármore) |
-| Planície | fbm mais fio mais tufo |
-| Campo | fbm mais ponto mais sulco |
-| Floresta | copa mais folha |
-| Colina | fbm mais pedra mais barranco |
-| Montanha | estria mais falha |
+| Água | marulho largo e lento mais mancha de fundo |
+| Planície | capim fino mais tufo escuro escasso |
+| Campo | sulco de lavoura reto e fino, em parte do campo |
+| Floresta | copa clara com vão escuro entre as copas |
+| Colina | terra com pedra escassa e separada |
+| Montanha | crista de rocha com direção mais falha escura |
 
 O tamanho de cada mancha foi acertado na tela a 1600 por 900 com a câmera em 24: a mancha grande fica
 em volta de 8 a 15 px e a marca fina perto de 3 px, que é o menor tamanho que ainda sobrevive à
@@ -145,7 +145,7 @@ provas passam.
 
 ## 4. Provas
 
-### 4.1 Headless: 52 provas em `tools/teste_textura.gd`
+### 4.1 Headless: 54 provas em `tools/teste_textura.gd`
 
 A suíte nova cobre, sem abrir janela:
 
@@ -159,6 +159,8 @@ A suíte nova cobre, sem abrir janela:
 - a cor de vértice continua saindo da cor do bioma, sem cor inventada e sem transparência;
 - toda face do terreno tem normal única, sem média entre o tampo e a parede: é a prova que impede o
   retorno do efeito de travesseiro que o autor viu na primeira versão;
+- cada casa de terra tem as seis faces inclinadas do bisel e a água não tem nenhuma, então a cena não
+  volta a ter só dois valores de luz;
 - o material da cena aponta para o shader e recebe os dez valores das constantes, e a exposição fica
   entre 0 e 1, ou seja, escurece em vez de clarear;
 - `ajustar_textura` desliga a textura em 0 e prende o teto em 1;
@@ -207,10 +209,10 @@ dezembro de 2026:
 
 | Medida | Valor |
 |---|---|
-| Pixels da faixa que mudam de cor acima de 0,008 | 56,5% |
-| Diferença média de cor | 0,0145 |
-| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 2,19 vezes |
-| Bench com vsync desligado | 540 quadros por segundo sem textura e 538 com textura |
+| Pixels da faixa que mudam de cor acima de 0,008 | 55,9% |
+| Diferença média de cor | 0,0140 |
+| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 2,00 vezes |
+| Bench com vsync desligado | 480 quadros por segundo sem textura e 481 com textura |
 
 O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 540 para
 538 quadros por segundo fica dentro do ruído da medida, então a textura não custa nada que se possa
@@ -222,11 +224,11 @@ a 55% que `02-arte.md` fixa para o valor do terreno:
 
 | Bioma | Antes da revisão | Depois da revisão |
 |---|---|---|
-| planície | 69% | 52% |
+| planície | 69% | 44% |
 | campo | 70% | 54% |
-| floresta | 49% | 32% |
-| colina | 59% | 38% |
-| água | 53% | 42% |
+| floresta | 49% | 37% |
+| colina | 59% | 49% |
+| água | 53% | 34% |
 
 ## 7. Revisão de 2 de dezembro de 2026
 
@@ -259,6 +261,23 @@ altura por hex, que é o próximo item da ordem e não entra aqui.
 | água sem hachura, só marulho largo | `padrao_do_bioma` | a onda curta em duas direções virava contorno de mármore |
 | grade do hexágono com alpha 0,22, era 0,35 | `scripts/hex_grid.gd` | a linha escura sobre a água fazia o oceano parecer mapa de pôlder |
 | variação por hexágono recentrada em 0,5 | `_variacao_do_hex` | a versão com `absf` empurrava todo hexágono para o mesmo lado do tom |
+| bisel de 0,10 em todo tampo de terra | `scripts/hex_grid.gd` | com o tampo plano, todo hexágono tinha a mesma normal e a rampa de três bandas entregava o mesmo valor em 96% da tela; o bisel dá normal inclinada a cada lado do tampo, e a luz volta a separar chão de encosta |
+| escada de valor na paleta | `scripts/hex_grid.gd` | planície e campo mediam quase o mesmo valor e a colina media abaixo da planície, então no cinza o mapa tinha quatro tons em vez de seis e a elevação lia como buraco; a paleta passou a ter passo de cerca de 0,10 de valor por bioma, com a colina acima da planície |
+| `VARIACAO_TOM` de 0,20 para 0,08 e `MANCHA_REGIONAL` de 0,12 para 0,06 | `scripts/hex_grid.gd` | a variação por casa era 2,5 vezes a diferença de valor entre campo e planície, e o xadrez de tom comia a identidade do bioma |
+
+### 7.2.1 O bisel, com número
+
+Antes dele, o tampo de toda casa de terra era horizontal, a normal era a mesma em toda parte e
+`dot(NORMAL, LIGHT)` valia sen 48° = 0,743, acima de `banda_alta` 0,68, então 96% da tela caía em
+`forca_alta` = 0,96. A cena só tinha dois tipos de normal: tampo e parede. Com o bisel, o miolo sobe
+0,10 no centro de um anel de raio 0,70, o que inclina cada face lateral em cerca de 21 graus: a face
+que olha para o sol passa de 0,743 para 0,86 e continua na banda alta, e a que olha contra cai para
+0,60 e desce para `forca_media` 0,80. Cada casa de terra passa a ter dois valores de luz em vez de
+um, e o mapa deixa de ser um plano de placas chapadas. A água fica sem bisel, de propósito, para a
+superfície continuar sendo um plano.
+
+O custo em triângulo: a casa de terra vai de 18 para 30 triângulos, ainda dentro da faixa de 12 a 40
+por casa que `02-arte.md` fixa. A água continua com 6.
 
 ### 7.3 O que a revisão não resolve
 

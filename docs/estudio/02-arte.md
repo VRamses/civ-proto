@@ -123,6 +123,8 @@ ganharam direção, e a planície passou a ter tufo escasso em vez de mancha por
 
 O termo albedo é a cor base que o objeto devolve à luz, antes de a luz entrar na conta. O shader multiplica o albedo por `0,55 + detalhe * 0,90`, aplica saturação 0,78 (a mesma da fase anterior) e mantém as três bandas de luz.
 
+**Bisel no tampo.** Cada casa de terra tem o miolo do tampo levantado em 0,10 sobre um anel de raio 0,70, então cada um dos seis lados do tampo ganha normal inclinada própria: a face que olha para o sol mede `dot(NORMAL, LIGHT)` 0,86 e a que olha contra mede 0,60, o que põe uma na banda alta e a outra na média. Sem o bisel todo tampo é horizontal, cai na mesma banda, e o mapa inteiro tem o mesmo valor de luz. A água não tem bisel, de propósito, para a superfície continuar sendo um plano.
+
 **Normal por face, não por média.** O `SurfaceTool` agrupa por padrão no grupo suave 0, e a normal sai da média das faces que dividem o vértice; o tampo e a parede do mesmo canto dividiam, e cada hexágono saía como bolha acolchoada. `_add_tile_geometry` chama `st.set_smooth_group(-1)` e a normal passa a ser por face. O preço é que o tampo inteiro recebe a mesma banda de luz, então o relevo do mapa não vem mais do vértice: vem do falso relevo do shader e, quando entrar, da altura por hex.
 
 Com `textura_forca` em 0 o terreno volta a ser chapado, que é o visual anterior à fase 12. É assim que o par de captura é feito: o mesmo quadro com a textura ligada e desligada, no mesmo enquadramento. A captura de referência é `capturas/textura.png`.
@@ -137,22 +139,22 @@ Com `textura_forca` em 0 o terreno volta a ser chapado, que é o visual anterior
 
 | Medida | Resultado |
 |---|---|
-| Pixels da faixa que mudam de cor acima de 0,008 | 56,5% |
-| Diferença média de cor | 0,0145 |
-| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 2,19 vezes |
-| Bench com vsync desligado | 540 quadros por segundo sem textura e 538 com textura |
+| Pixels da faixa que mudam de cor acima de 0,008 | 55,9% |
+| Diferença média de cor | 0,0140 |
+| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 2,00 vezes |
+| Bench com vsync desligado | 480 quadros por segundo sem textura e 481 com textura |
 
-O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 540 para 538 quadros por segundo fica dentro do ruído da medida e não é ganho de velocidade.
+O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 480 para 481 quadros por segundo fica dentro do ruído da medida e não é ganho de velocidade. O que custou foi o bisel: o mesmo bench media 540 quadros por segundo com o tampo plano, e a queda de 12% vem dos doze triângulos a mais por casa de terra.
 
 Valor medido no render, a maior componente do pixel médio em sRGB, contra a faixa de 25% a 55% que este documento fixa:
 
 | Bioma | Antes da revisão | Depois da revisão |
 |---|---|---|
-| planície | 69% | 52% |
+| planície | 69% | 44% |
 | campo | 70% | 54% |
-| floresta | 49% | 32% |
-| colina | 59% | 38% |
-| água | 53% | 42% |
+| floresta | 49% | 37% |
+| colina | 59% | 49% |
+| água | 53% | 34% |
 
 
 ## Bíblia de arte v0.1

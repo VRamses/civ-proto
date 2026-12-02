@@ -126,6 +126,23 @@ func _conferir_malha() -> void:
 			faces_chapadas += 1
 	_ok(faces_chapadas == total, "toda face tem normal única, sem média entre tampo e parede")
 
+	# Bisel do tampo. Sem ele o tampo é horizontal, a normal é a mesma em toda a cena e a rampa de
+	# três bandas entrega o mesmo valor em quase toda a tela. A prova exige as seis faces inclinadas
+	# do anel de bisel em cada casa de terra, e nenhuma na água, que fica plana de propósito.
+	var casas_de_terra := 0
+	for tile in g.tiles.values():
+		if not tile.water:
+			casas_de_terra += 1
+	var inclinadas := 0
+	for f in range(total):
+		var ny := ns[f * 3].y
+		if ny > 0.25 and ny < 0.95:
+			inclinadas += 1
+	_ok(inclinadas >= 6 * casas_de_terra,
+		"cada casa de terra tem as seis faces inclinadas do bisel")
+	_ok(HEX_GRID.BISEL_ALTURA > 0.0 and HEX_GRID.BISEL_RAIO > 0.5 and HEX_GRID.BISEL_RAIO < 1.0,
+		"o bisel sobe e o miolo é menor que a casa")
+
 	# A camada que chega ao shader tem que cobrir exatamente os biomas que existem no mapa.
 	var esperadas := {}
 	var presentes := {}
@@ -162,6 +179,7 @@ func _conferir_cores() -> void:
 		var top: Color = tile.color.srgb_to_linear()
 		var side: Color = tile.color.darkened(HEX_GRID.ESCURECE_LATERAL).srgb_to_linear()
 		esperadas[top] = true
+		esperadas[top.darkened(HEX_GRID.ESCURECE_BISEL)] = true
 		esperadas[side] = true
 		esperadas[side.darkened(HEX_GRID.ESCURECE_LATERAL2)] = true
 	var fora_da_paleta := 0
