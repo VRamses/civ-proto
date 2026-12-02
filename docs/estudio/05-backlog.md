@@ -85,7 +85,7 @@ Objetivo: fechar contrato antes de escrever regra nova.
 | E1.5 | Fila de notificação e relatório de fim de turno | U | UX/UI | E1.3 | 1 | Evento do turno aparece e some sem travar | feito: fila de quatro avisos alimentada pelos eventos da simulação; relatório completo fica para o painel de cidade |
 | E1.6 | Escolher e importar um kit CC0 de construção, com decimação e crédito | R | Arte técnica | E0.1 | 1 | Kit único escolhido, listado em `CREDITOS.md` e dentro do teto de triângulo | pendente |
 
-Observação de 30/11/2026, atualizada em 02/12/2026: a textura procedural do terreno foi adiada naquele dia e ficou pronta na fase 12, gerada no fragmento do shader a partir do UV2 do vértice (camada do bioma e variação de tom do hexágono), sem nenhum arquivo de imagem; o contrato com os números e as provas é `25-contrato-fase-12.md`. Na ordem de retomada sobram pendentes a altura por hex e depois o kit de asset, que é o E1.6.
+Observação de 30/11/2026, atualizada em 02/12/2026: a textura procedural do terreno foi adiada naquele dia e ficou pronta na fase 12, gerada no fragmento do shader a partir do UV2 do vértice (camada do bioma e variação de tom do hexágono), sem nenhum arquivo de imagem; o contrato com os números e as provas é `25-contrato-fase-12.md`. Em 02/12/2026 ela foi revisada, porque o autor julgou o resultado bem ruim: o defeito principal era a normal média entre tampo e parede, que fazia cada hexágono parecer uma bolha, e o resto do ajuste está na seção 7 do mesmo contrato. Na ordem de retomada sobram pendentes a altura por hex e depois o kit de asset, que é o E1.6.
 
 ## Sprint 2, a cidade produz
 
