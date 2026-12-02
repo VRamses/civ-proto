@@ -69,7 +69,7 @@ func _make_tile(col: int, row: int) -> Dictionary:
 	elif shape < 0.60:
 		t.type = "campo"
 		t.height = 0.16 + (shape - 0.48) * 1.1
-		t.color = Color(0.56, 0.55, 0.29)
+		t.color = Color(0.52, 0.50, 0.27)
 	elif shape < 0.72:
 		t.type = "floresta"
 		t.height = 0.28 + (shape - 0.60) * 1.3
@@ -137,11 +137,25 @@ const CAMADAS := {
 
 # Ajuste da textura procedural do terreno. Os valores moram aqui, e não só no shader, para a prova
 # headless conseguir ler o que de fato chega ao material e para o ajuste fino acontecer em um lugar só.
-const TEXTURA_FORCA := 0.75
-const TEXTURA_ESCALA := 2.6
-const TEXTURA_CONTRASTE := 1.5
-const TEXTURA_LONGE := 0.35
-const ONDULACAO := 0.22
+const TEXTURA_FORCA := 0.85
+const TEXTURA_ESCALA := 1.6
+const TEXTURA_CONTRASTE := 1.0
+const TEXTURA_LONGE := 0.30
+const ONDULACAO := 0.16
+# Falso relevo: o gradiente de um grão de luz entra no albedo e o topo plano do hexágono ganha sombra
+# e brilho de terreno acidentado. É o que dá forma ao mapa enquanto não existe altura por casa.
+const RELEVO := 0.30
+const RELEVO_ESCALA := 4.2
+# Diferença de brilho entre hexágonos vizinhos: identidade de cada casa, sem virar xadrez colorido.
+const VARIACAO_TOM := 0.20
+# Diferença de brilho em escala de província, uns 18 hexágonos de diâmetro.
+const MANCHA_REGIONAL := 0.12
+# Exposição da rampa de luz do terreno. Com 1.0 a captura de abertura media planície em 69% de valor;
+# com 0.45 a mesma casa cai para 53%, que é a faixa de Civilization V e a que 02-arte.md pede no render.
+const EXPOSICAO := 0.45
+# Escurecimento das duas faces da parede lateral do hexágono, em fração da cor do topo.
+const ESCURECE_LATERAL := 0.22
+const ESCURECE_LATERAL2 := 0.06
 
 
 func camada_do_tipo(tipo: String) -> float:
@@ -155,6 +169,11 @@ func _aplicar_textura(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("textura_contraste", TEXTURA_CONTRASTE)
 	mat.set_shader_parameter("textura_longe", TEXTURA_LONGE)
 	mat.set_shader_parameter("ondulacao", ONDULACAO)
+	mat.set_shader_parameter("relevo", RELEVO)
+	mat.set_shader_parameter("relevo_escala", RELEVO_ESCALA)
+	mat.set_shader_parameter("variacao_tom", VARIACAO_TOM)
+	mat.set_shader_parameter("mancha_regional", MANCHA_REGIONAL)
+	mat.set_shader_parameter("exposicao", EXPOSICAO)
 
 
 func ajustar_textura(forca: float) -> void:
@@ -169,15 +188,18 @@ func ajustar_textura(forca: float) -> void:
 func _variacao_do_hex(c: Vector3) -> float:
 	# Tom próprio do hexágono, de 0 a 1: entra como diferença leve de brilho, não como deslocamento
 	# do padrão, para a textura não cortar na divisa entre duas casas vizinhas do mesmo bioma.
-	return absf(detail.get_noise_2d(c.x * 3.1 + 41.0, c.z * 2.7 - 17.0))
+	return 0.5 + 0.5 * detail.get_noise_2d(c.x * 3.1 + 41.0, c.z * 2.7 - 17.0)
 
 
 func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 	var c: Vector3 = tile.center
 	var h: float = tile.height
+	# Normal por face (-1 no grupo suave): sem isso o SurfaceTool suaviza a normal do vértice de
+	# canto entre o tampo e a parede, e cada casa vira uma almofada com halo claro no meio.
+	st.set_smooth_group(-1)
 	# Cor de vértice no Godot é espaço linear: converter o sRGB escolhido acima.
 	var top: Color = tile.color.srgb_to_linear()
-	var side: Color = tile.color.darkened(0.3).srgb_to_linear()
+	var side: Color = tile.color.darkened(ESCURECE_LATERAL).srgb_to_linear()
 	# UV2 não é coordenada de imagem aqui: x é a camada do bioma e y é o deslocamento do hexágono.
 	var uv := Vector2(camada_do_tipo(str(tile.type)), _variacao_do_hex(c))
 
@@ -219,13 +241,13 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 			st.set_color(side)
 			st.add_vertex(b0)
 			st.set_uv2(uv)
-			st.set_color(side.darkened(0.08))
+			st.set_color(side.darkened(ESCURECE_LATERAL2))
 			st.add_vertex(a1)
 			st.set_uv2(uv)
-			st.set_color(side.darkened(0.08))
+			st.set_color(side.darkened(ESCURECE_LATERAL2))
 			st.add_vertex(b0)
 			st.set_uv2(uv)
-			st.set_color(side.darkened(0.08))
+			st.set_color(side.darkened(ESCURECE_LATERAL2))
 			st.add_vertex(a0)
 
 
@@ -237,7 +259,7 @@ func _add_grid_lines() -> void:
 	var im := ImmediateMesh.new()
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(0.05, 0.07, 0.05, 0.35)
+	mat.albedo_color = Color(0.05, 0.07, 0.05, 0.22)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 

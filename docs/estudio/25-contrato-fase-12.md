@@ -16,7 +16,7 @@ de textura passou a dizer que o terreno não usa textura de imagem.
 | seis famílias de padrão, projeção triplanar e queda com a distância | `shaders/terreno.gdshader` | agente render |
 | camada por bioma e variação por hexágono no UV2 | `scripts/hex_grid.gd` | agente render |
 | constantes de ajuste da textura e da ondulação | `scripts/hex_grid.gd` | agente render |
-| prova headless de 39 provas | `tools/teste_textura.gd` | qa |
+| prova headless de 52 provas | `tools/teste_textura.gd` | qa |
 | provas de cena, `--so-textura` e `--sem-textura` | `scripts/main.gd` | lead |
 | suíte nova na bateria | `rodar_testes.cmd` | qa |
 | documentação da rodada | `02-arte.md`, `05-backlog.md` e este contrato | docs |
@@ -80,16 +80,20 @@ aparecer emenda de coordenada entre duas casas vizinhas.
 ### 2.5 A conta final do albedo
 
 O albedo é a cor base que o objeto devolve à luz, antes de a luz entrar na conta. Depois do detalhe,
-o shader faz três operações, nesta ordem:
+o shader faz seis operações, nesta ordem:
 
 1. `detalhe = clamp(0.5 + (detalhe - 0.5) * textura_contraste, 0.0, 1.0)`, o contraste em torno de 0,5;
-2. `multiplicador = 0.65 + detalhe * 0.70`, que devolve 1,0 para o detalhe neutro;
-3. `cor *= mix(1.0, multiplicador, forca)`, com a força já amortecida pela distância.
+2. `multiplicador = 0.55 + detalhe * 0.90`, que devolve 1,0 para o detalhe neutro;
+3. `cor *= mix(1.0, multiplicador, forca)`, com a força já amortecida pela distância;
+4. `cor *= 1.0 + (variacao - 0.5) * variacao_tom`, a diferença de tom entre hexágonos vizinhos;
+5. `cor *= 1.0 + (fbm2(mundo.xz * 0.055) - 0.5) * mancha_regional * 2.0`, a mancha em escala de província;
+6. `cor *= 1.0 + clamp(inclinacao * relevo * peso_do_relevo(bioma) * tampo, -0.32, 0.32)`, o falso relevo,
+   em que `inclinacao` é a derivada do próprio padrão do bioma na direção do sol.
 
 A saturação de 0,78 da fase anterior continua e as três bandas de luz continuam sendo decididas por
 `banda_baixa` e `banda_alta`, sem textura de rampa.
 
-### 2.6 Os cinco uniformes novos e as constantes
+### 2.6 Os dez uniformes e as constantes
 
 O ajuste mora em `scripts/hex_grid.gd`, e não só no shader, porque é de lá que o material da cena é
 escrito e a prova headless consegue ler o que de fato chegou ao material. O shader declara os mesmos
@@ -97,11 +101,16 @@ nomes com os mesmos valores de partida:
 
 | Uniforme | Valor | Constante em `scripts/hex_grid.gd` | Para que serve |
 |---|---|---|---|
-| `textura_forca` | 0,75 | `TEXTURA_FORCA` | quanto da textura entra no albedo; 0 devolve o visual chapado anterior |
-| `textura_escala` | 2,6 | `TEXTURA_ESCALA` | tamanho do padrão no mundo |
-| `textura_contraste` | 1,5 | `TEXTURA_CONTRASTE` | quanto o padrão pesa na cor |
-| `textura_longe` | 0,35 | `TEXTURA_LONGE` | quanto da textura fica no fundo do mapa, longe da câmera |
-| `ondulacao` | 0,22 | `ONDULACAO` | quanto a ondulação pesa no padrão; no arquivo, desloca as faixas de água com o tempo e 0 congela a superfície |
+| `textura_forca` | 0,85 | `TEXTURA_FORCA` | quanto da textura entra no albedo; 0 devolve o visual chapado anterior |
+| `textura_escala` | 1,6 | `TEXTURA_ESCALA` | tamanho do padrão no mundo |
+| `textura_contraste` | 1,0 | `TEXTURA_CONTRASTE` | quanto o padrão pesa na cor |
+| `textura_longe` | 0,30 | `TEXTURA_LONGE` | quanto da textura fica no fundo do mapa, longe da câmera |
+| `ondulacao` | 0,16 | `ONDULACAO` | quanto a ondulação pesa no padrão; no arquivo, desloca as faixas de água com o tempo e 0 congela a superfície |
+| `relevo` | 0,30 | `RELEVO` | força do falso relevo que a marca do bioma projeta na luz |
+| `relevo_escala` | 4,2 | `RELEVO_ESCALA` | escala do campo de grão usado na ondulação do tampo |
+| `variacao_tom` | 0,20 | `VARIACAO_TOM` | diferença de tom entre um hexágono e o vizinho |
+| `mancha_regional` | 0,12 | `MANCHA_REGIONAL` | brilho em escala de província, uns 18 hexágonos de diâmetro |
+| `exposicao` | 0,45 | `EXPOSICAO` | exposição da rampa de luz; 1,0 devolve o valor que deixava a planície em 69% |
 
 A força cai com a distância em `perto = clamp(1.0 - distancia/85.0, 0.0, 1.0)` e
 `forca = textura_forca * mix(textura_longe, 1.0, perto)`. Na distância 0 a textura entra inteira, a
@@ -136,19 +145,22 @@ provas passam.
 
 ## 4. Provas
 
-### 4.1 Headless: 39 provas em `tools/teste_textura.gd`
+### 4.1 Headless: 52 provas em `tools/teste_textura.gd`
 
 A suíte nova cobre, sem abrir janela:
 
 - o shader carrega e continua declarando a rampa de três bandas, as três forças de banda e a saturação;
-- os cinco uniformes novos estão declarados, e a faixa de `textura_escala` cobre o valor que o código usa;
+- os dez uniformes estão declarados, e a faixa de `textura_escala` cobre o valor que o código usa;
 - as seis camadas: água 0, planície 1, campo 2, floresta 3, colina 4, montanha 5, cada bioma com camada
   própria, e tipo desconhecido caindo em planície;
 - a malha do terreno tem UV2 em todo vértice, a quantidade de camadas que chega ao shader é a mesma do
   mapa, toda camada usada aparece no UV2 e a variação por hexágono fica entre 0 e 1 e muda de casa para
   casa;
 - a cor de vértice continua saindo da cor do bioma, sem cor inventada e sem transparência;
-- o material da cena aponta para o shader e recebe os cinco valores das constantes;
+- toda face do terreno tem normal única, sem média entre o tampo e a parede: é a prova que impede o
+  retorno do efeito de travesseiro que o autor viu na primeira versão;
+- o material da cena aponta para o shader e recebe os dez valores das constantes, e a exposição fica
+  entre 0 e 1, ou seja, escurece em vez de clarear;
 - `ajustar_textura` desliga a textura em 0 e prende o teto em 1;
 - determinismo por semente: duas gerações com a mesma semente devolvem o mesmo UV2.
 
@@ -190,18 +202,71 @@ da textura. Os dois últimos montam o par de captura: um quadro com a textura e 
 
 ## 6. Resultado medido
 
-Prova de quadro com o enquadramento de abertura e uma faixa de terreno sem HUD:
+Prova de quadro com o enquadramento de abertura e uma faixa de terreno sem HUD, revisão de 2 de
+dezembro de 2026:
 
-| Medida | Resultado |
+| Medida | Valor |
 |---|---|
-| Pixels da faixa que mudam de cor acima de 0,008 | 34,7% |
-| Diferença média de cor | 0,0072 |
-| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 1,66 vez |
-| Bench com vsync desligado | 543 quadros por segundo sem textura e 554 com textura |
+| Pixels da faixa que mudam de cor acima de 0,008 | 56,5% |
+| Diferença média de cor | 0,0145 |
+| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 2,19 vezes |
+| Bench com vsync desligado | 540 quadros por segundo sem textura e 538 com textura |
 
-O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 543 para
-554 quadros por segundo fica dentro do ruído da medida, então a textura não é ganho de velocidade: o
-ganho é de leitura do terreno, que é o que a faixa medida mostra.
+O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 540 para
+538 quadros por segundo fica dentro do ruído da medida, então a textura não custa nada que se possa
+medir nem entrega ganho de velocidade. A captura de referência é `capturas/textura.png`, e o par antes
+e depois sai de `--shot=capturas/textura.png` com `--shot=build/textura_sem.png --sem-textura`.
 
-A captura de referência é `capturas/textura.png`, e o par antes e depois sai de
-`--shot=capturas/textura.png` com `--shot=build/textura_sem.png --sem-textura`.
+Valor medido no render, que é a maior componente do pixel médio em sRGB, comparado com a faixa de 25%
+a 55% que `02-arte.md` fixa para o valor do terreno:
+
+| Bioma | Antes da revisão | Depois da revisão |
+|---|---|---|
+| planície | 69% | 52% |
+| campo | 70% | 54% |
+| floresta | 49% | 32% |
+| colina | 59% | 38% |
+| água | 53% | 42% |
+
+## 7. Revisão de 2 de dezembro de 2026
+
+O autor olhou a fase entregue e disse que estava bem ruim. Ele tinha razão, e o motivo principal não
+era ajuste de parâmetro: era um erro de geometria.
+
+### 7.1 O efeito de travesseiro
+
+O `SurfaceTool` cria por padrão dentro do grupo suave 0, e `generate_normals()` então calcula a normal
+de cada vértice pela média das faces que o compartilham. O tampo de um hexágono e a parede do mesmo
+canto dividem vértice, então a normal saía inclinada para fora no meio de cada casa: todo hexágono era
+renderizado como uma bolha acolchoada, que é o visual de gelatina que o autor descreveu. A correção é
+uma linha, `st.set_smooth_group(-1)` no começo de `_add_tile_geometry`, que dá normal por face.
+
+A consequência foi imediata e obrigou o resto da revisão: com a normal chapada, o tampo inteiro recebe
+a mesma banda de luz e **todo o relevo por vértice desapareceu**. O mapa passou a ser um plano de
+pastilhas pastel. O que sobrou de relevo vem do falso relevo do shader, e o relevo de verdade é a
+altura por hex, que é o próximo item da ordem e não entra aqui.
+
+### 7.2 O que mudou nesta revisão
+
+| Mudança | Onde | Por quê |
+|---|---|---|
+| normal por face, `set_smooth_group(-1)` | `scripts/hex_grid.gd` | tira o efeito de travesseiro |
+| exposição da rampa de luz em 0,45 | shader e `EXPOSICAO` | planície media 69% de valor, fora da faixa de 25% a 55% |
+| paleta do campo de 0,56 para 0,52 | `scripts/hex_grid.gd` | o campo media 59%, acima da faixa |
+| famílias de padrão redesenhadas | `padrao_do_bioma` | marca densa de dois tons lia como camuflagem; sulco com direção no campo, tufo escasso na planície, copa com vão na floresta, pedra escassa na colina, crista na montanha |
+| sem quantização em três degraus | fragmento | o ruído se concentra perto de 0,5, então quase tudo caía no degrau do meio e o terreno ficava mais liso do que sem quantização |
+| falso relevo pelo gradiente da marca | fragmento | o ruído à parte por cima da marca criava mancha nova, que lia como camuflagem; agora a luz acompanha a marca que existe |
+| água sem hachura, só marulho largo | `padrao_do_bioma` | a onda curta em duas direções virava contorno de mármore |
+| grade do hexágono com alpha 0,22, era 0,35 | `scripts/hex_grid.gd` | a linha escura sobre a água fazia o oceano parecer mapa de pôlder |
+| variação por hexágono recentrada em 0,5 | `_variacao_do_hex` | a versão com `absf` empurrava todo hexágono para o mesmo lado do tom |
+
+### 7.3 O que a revisão não resolve
+
+O mapa continua sem relevo de verdade. A textura só multiplica cor: ela consegue dar marca, tom e um
+falso brilho de relevo, e não consegue levantar um morro. Enquanto a altura por hex não entrar, colina
+e montanha vão continuar sendo um hexágono chapado com cor de terra, e é essa a próxima tarefa da
+ordem de retomada.
+
+Também não entrou nesta revisão: árvore em relevo na floresta, costa clara na água e pico nevado na
+montanha, que são os três itens de silhueta que `02-arte.md` já pedia para separar os biomas por forma
+em vez de por matiz.

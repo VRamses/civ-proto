@@ -74,7 +74,7 @@ A saturação ficou abaixo de 1 porque a primeira versão com as cores originais
 
 A textura do terreno entrou na fase 12 e ela **não é imagem**. Não existe arquivo de textura de terreno no projeto: nada de atlas, nada de `Texture2DArray` (lista de texturas empilhadas para a placa de vídeo), nada de UV de repetição (o tiling, a repetição da mesma imagem pelo mapa). O padrão é calculado por conta no fragmento de `shaders/terreno.gdshader`, a partir da posição de mundo, da normal de mundo e de um par de números que cada vértice leva no UV2. O contrato da rodada está em [25-contrato-fase-12.md](25-contrato-fase-12.md).
 
-**O UV2 não é coordenada de imagem.** O UV2 é o segundo conjunto de coordenadas que a malha carrega por vértice, e aqui ele guarda o par (camada do bioma, variação de tom do hexágono). O primeiro componente escolhe a família de padrão do bioma na função `padrao_do_bioma` do shader; o segundo entra como ajuste leve de tom do hexágono, multiplicando a cor por `1 + (variação - 0,5) * 0,06`. A variação não desloca o padrão, e é isso que evita corte de padrão na divisa entre duas casas vizinhas do mesmo bioma. As camadas estão em `scripts/hex_grid.gd`, const `CAMADAS`, na mesma ordem do shader:
+**O UV2 não é coordenada de imagem.** O UV2 é o segundo conjunto de coordenadas que a malha carrega por vértice, e aqui ele guarda o par (camada do bioma, variação de tom do hexágono). O primeiro componente escolhe a família de padrão do bioma na função `padrao_do_bioma` do shader; o segundo entra como ajuste leve de tom do hexágono, multiplicando a cor por `1 + (variação - 0,5) * 0,20`. A variação não desloca o padrão, e é isso que evita corte de padrão na divisa entre duas casas vizinhas do mesmo bioma. As camadas estão em `scripts/hex_grid.gd`, const `CAMADAS`, na mesma ordem do shader:
 
 | Camada | Bioma |
 |---|---|
@@ -91,28 +91,39 @@ Tipo desconhecido cai em planície (camada 1), que é o terreno neutro, em vez d
 
 | Bioma | Família de padrão |
 |---|---|
-| Água | uma família de onda só (duas famílias cruzadas pareciam mármore) |
-| Planície | fbm (ruído fractal de três oitavas) mais fio mais tufo |
-| Campo | fbm mais ponto mais sulco |
-| Floresta | copa mais folha |
-| Colina | fbm mais pedra mais barranco |
-| Montanha | estria mais falha |
+| Água | marulho largo e lento mais mancha de fundo em escala de dezenas de hexágonos |
+| Planície | capim fino e quase uniforme mais tufo escuro escasso |
+| Campo | sulco de lavoura reto e fino, só em parte do campo, mais mancha leve |
+| Floresta | copa clara com vão escuro entre as copas |
+| Colina | terra com pedra escassa e separada |
+| Montanha | crista de rocha com direção mais falha escura |
+
+A regra que a revisão de 2 de dezembro fixou: **marca esparsa e com direção lê como terreno, marca
+densa de dois tons lê como camuflagem**. Foi por isso que o sulco do campo e a crista da montanha
+ganharam direção, e a planície passou a ter tufo escasso em vez de mancha por toda parte.
 
 **Projeção triplanar e domínio contínuo.** O detalhe é aplicado em projeção triplanar, ou seja, projetado em três planos a partir da normal de mundo, na função `detalhe_triplanar`, com peso `pow(abs(normal), 4.0)`: o tampo do hexágono pesa no plano horizontal e a parede vertical pesa no plano que contém a altura, então o padrão não escorrega na lateral do morro. O domínio é contínuo no mapa inteiro, sem deslocamento por hexágono, para não aparecer emenda de coordenada entre duas casas vizinhas.
 
-**A força cai com a distância.** Perto, `perto = clamp(1.0 - distancia/85.0, 0.0, 1.0)`; a força final é `forca = textura_forca * mix(textura_longe, 1.0, perto)`. Na distância 0 a textura entra inteira, a 42,5 o fator `perto` vale 0,5 e a 85 ou mais sobra só `textura_longe`, que é 0,35. Sem essa queda o mapa aberto vira chuvisco.
+**A força cai com a distância.** Perto, `perto = clamp(1.0 - distancia/85.0, 0.0, 1.0)`; a força final é `forca = textura_forca * mix(textura_longe, 1.0, perto)`. Na distância 0 a textura entra inteira, a 42,5 o fator `perto` vale 0,5 e a 85 ou mais sobra só `textura_longe`, que é 0,30. Sem essa queda o mapa aberto vira chuvisco.
 
-**Os cinco uniformes novos**, com o valor que está no arquivo. O ajuste fino mora nas constantes equivalentes de `scripts/hex_grid.gd`, porque é de lá que o material da cena é escrito e a prova headless consegue ler o que de fato chegou ao shader:
+**Os dez uniformes**, com o valor que está no arquivo. O ajuste fino mora nas constantes equivalentes de `scripts/hex_grid.gd`, porque é de lá que o material da cena é escrito e a prova headless consegue ler o que de fato chegou ao shader:
 
 | Uniforme | Valor | Constante em `scripts/hex_grid.gd` | Para que serve |
 |---|---|---|---|
-| `textura_forca` | 0,75 | `TEXTURA_FORCA` | quanto da textura entra no albedo; 0 devolve o visual chapado anterior |
-| `textura_escala` | 2,6 | `TEXTURA_ESCALA` | tamanho do padrão no mundo |
-| `textura_contraste` | 1,5 | `TEXTURA_CONTRASTE` | quanto o padrão pesa na cor |
-| `textura_longe` | 0,35 | `TEXTURA_LONGE` | quanto da textura fica no fundo do mapa, longe da câmera |
-| `ondulacao` | 0,22 | `ONDULACAO` | velocidade da ondulação da água: desloca o padrão com o tempo, e 0 congela a superfície |
+| `textura_forca` | 0,85 | `TEXTURA_FORCA` | quanto da textura entra no albedo; 0 devolve o visual chapado anterior |
+| `textura_escala` | 1,6 | `TEXTURA_ESCALA` | tamanho do padrão no mundo |
+| `textura_contraste` | 1,0 | `TEXTURA_CONTRASTE` | quanto o padrão pesa na cor |
+| `textura_longe` | 0,30 | `TEXTURA_LONGE` | quanto da textura fica no fundo do mapa, longe da câmera |
+| `ondulacao` | 0,16 | `ONDULACAO` | velocidade da ondulação da água: desloca o padrão com o tempo, e 0 congela a superfície |
+| `relevo` | 0,30 | `RELEVO` | força do falso relevo que a marca do bioma projeta na luz |
+| `relevo_escala` | 4,2 | `RELEVO_ESCALA` | escala do campo de grão usado na ondulação do tampo |
+| `variacao_tom` | 0,20 | `VARIACAO_TOM` | diferença de tom entre um hexágono e o vizinho |
+| `mancha_regional` | 0,12 | `MANCHA_REGIONAL` | brilho em escala de província, uns 18 hexágonos de diâmetro |
+| `exposicao` | 0,45 | `EXPOSICAO` | exposição da rampa de luz; 1,0 devolve o valor que deixava a planície em 69% |
 
-O termo albedo é a cor base que o objeto devolve à luz, antes de a luz entrar na conta. O shader multiplica o albedo por `0,65 + detalhe * 0,70`, aplica saturação 0,78 (a mesma da fase anterior) e mantém as três bandas de luz.
+O termo albedo é a cor base que o objeto devolve à luz, antes de a luz entrar na conta. O shader multiplica o albedo por `0,55 + detalhe * 0,90`, aplica saturação 0,78 (a mesma da fase anterior) e mantém as três bandas de luz.
+
+**Normal por face, não por média.** O `SurfaceTool` agrupa por padrão no grupo suave 0, e a normal sai da média das faces que dividem o vértice; o tampo e a parede do mesmo canto dividiam, e cada hexágono saía como bolha acolchoada. `_add_tile_geometry` chama `st.set_smooth_group(-1)` e a normal passa a ser por face. O preço é que o tampo inteiro recebe a mesma banda de luz, então o relevo do mapa não vem mais do vértice: vem do falso relevo do shader e, quando entrar, da altura por hex.
 
 Com `textura_forca` em 0 o terreno volta a ser chapado, que é o visual anterior à fase 12. É assim que o par de captura é feito: o mesmo quadro com a textura ligada e desligada, no mesmo enquadramento. A captura de referência é `capturas/textura.png`.
 
@@ -126,12 +137,22 @@ Com `textura_forca` em 0 o terreno volta a ser chapado, que é o visual anterior
 
 | Medida | Resultado |
 |---|---|
-| Pixels da faixa que mudam de cor acima de 0,008 | 34,7% |
-| Diferença média de cor | 0,0072 |
-| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 1,66 vez |
-| Bench com vsync desligado | 543 quadros por segundo sem textura e 554 com textura |
+| Pixels da faixa que mudam de cor acima de 0,008 | 56,5% |
+| Diferença média de cor | 0,0145 |
+| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 2,19 vezes |
+| Bench com vsync desligado | 540 quadros por segundo sem textura e 538 com textura |
 
-O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 543 para 554 quadros por segundo fica dentro do ruído da medida e não é ganho de velocidade.
+O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 540 para 538 quadros por segundo fica dentro do ruído da medida e não é ganho de velocidade.
+
+Valor medido no render, a maior componente do pixel médio em sRGB, contra a faixa de 25% a 55% que este documento fixa:
+
+| Bioma | Antes da revisão | Depois da revisão |
+|---|---|---|
+| planície | 69% | 52% |
+| campo | 70% | 54% |
+| floresta | 49% | 32% |
+| colina | 59% | 38% |
+| água | 53% | 42% |
 
 
 ## Bíblia de arte v0.1

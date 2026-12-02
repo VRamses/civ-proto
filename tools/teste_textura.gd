@@ -62,6 +62,11 @@ func _conferir_shader() -> void:
 	_ok(u.has("textura_contraste"), "o shader declara o contraste da textura")
 	_ok(u.has("textura_longe"), "o shader declara o quanto a textura sobrevive ao longe")
 	_ok(u.has("ondulacao"), "o shader declara a ondulação da água")
+	_ok(u.has("relevo"), "o shader declara a força do falso relevo")
+	_ok(u.has("relevo_escala"), "o shader declara a escala do falso relevo")
+	_ok(u.has("variacao_tom"), "o shader declara a diferença de tom entre hexágonos")
+	_ok(u.has("mancha_regional"), "o shader declara a mancha regional")
+	_ok(u.has("exposicao"), "o shader declara a exposição da rampa de luz")
 	# O ponto de ajuste da escala precisa caber a escala que o código usa hoje.
 	var escala: Dictionary = u.get("textura_escala", {})
 	var faixa := str(escala.get("hint_string", ""))
@@ -105,6 +110,22 @@ func _conferir_malha() -> void:
 	_ok(uv.size() == vertices.size(), "todo vértice tem UV2")
 	_ok(cores.size() == vertices.size(), "todo vértice continua com cor")
 
+	# Normais por face. Com o grupo suave padrão do SurfaceTool, o tampo e a parede de um mesmo canto
+	# dividem vértice e a normal sai na média: cada hexágono virava uma bolha iluminada, que foi o
+	# defeito que o autor viu no mapa. Esta prova fixa o grupo -1 do _add_tile_geometry.
+	var normais = arr[Mesh.ARRAY_NORMAL]
+	_ok(normais != null, "a malha do terreno tem normais")
+	var ns: PackedVector3Array = normais
+	var faces_chapadas := 0
+	var total := ns.size() / 3
+	for f in range(total):
+		var a := ns[f * 3]
+		var b := ns[f * 3 + 1]
+		var c := ns[f * 3 + 2]
+		if a.distance_to(b) < 0.001 and a.distance_to(c) < 0.001:
+			faces_chapadas += 1
+	_ok(faces_chapadas == total, "toda face tem normal única, sem média entre tampo e parede")
+
 	# A camada que chega ao shader tem que cobrir exatamente os biomas que existem no mapa.
 	var esperadas := {}
 	var presentes := {}
@@ -139,10 +160,10 @@ func _conferir_cores() -> void:
 	var esperadas := {}
 	for tile in g.tiles.values():
 		var top: Color = tile.color.srgb_to_linear()
-		var side: Color = tile.color.darkened(0.3).srgb_to_linear()
+		var side: Color = tile.color.darkened(HEX_GRID.ESCURECE_LATERAL).srgb_to_linear()
 		esperadas[top] = true
 		esperadas[side] = true
-		esperadas[side.darkened(0.08)] = true
+		esperadas[side.darkened(HEX_GRID.ESCURECE_LATERAL2)] = true
 	var fora_da_paleta := 0
 	for i in range(cores.size()):
 		var achou := false
@@ -175,6 +196,12 @@ func _conferir_material() -> void:
 	_ok(is_equal_approx(float(mat.get_shader_parameter("textura_contraste")), HEX_GRID.TEXTURA_CONTRASTE), "o contraste da textura chega ao material")
 	_ok(is_equal_approx(float(mat.get_shader_parameter("textura_longe")), HEX_GRID.TEXTURA_LONGE), "o quanto sobrevive ao longe chega ao material")
 	_ok(is_equal_approx(float(mat.get_shader_parameter("ondulacao")), HEX_GRID.ONDULACAO), "a ondulação da água chega ao material")
+	_ok(is_equal_approx(float(mat.get_shader_parameter("relevo")), HEX_GRID.RELEVO), "a força do falso relevo chega ao material")
+	_ok(is_equal_approx(float(mat.get_shader_parameter("relevo_escala")), HEX_GRID.RELEVO_ESCALA), "a escala do falso relevo chega ao material")
+	_ok(is_equal_approx(float(mat.get_shader_parameter("variacao_tom")), HEX_GRID.VARIACAO_TOM), "a diferença de tom por hexágono chega ao material")
+	_ok(is_equal_approx(float(mat.get_shader_parameter("mancha_regional")), HEX_GRID.MANCHA_REGIONAL), "a mancha regional chega ao material")
+	_ok(is_equal_approx(float(mat.get_shader_parameter("exposicao")), HEX_GRID.EXPOSICAO), "a exposição da rampa de luz chega ao material")
+	_ok(HEX_GRID.EXPOSICAO > 0.0 and HEX_GRID.EXPOSICAO < 1.0, "a exposição escurece o terreno em vez de clarear")
 	# O ajuste da captura de comparação: 0 devolve o terreno chapado e o teto é 1.
 	g.ajustar_textura(0.0)
 	_ok(is_equal_approx(float(mat.get_shader_parameter("textura_forca")), 0.0), "ajustar_textura aceita desligar a textura")
