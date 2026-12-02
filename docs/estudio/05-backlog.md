@@ -85,7 +85,7 @@ Objetivo: fechar contrato antes de escrever regra nova.
 | E1.5 | Fila de notificação e relatório de fim de turno | U | UX/UI | E1.3 | 1 | Evento do turno aparece e some sem travar | feito: fila de quatro avisos alimentada pelos eventos da simulação; relatório completo fica para o painel de cidade |
 | E1.6 | Escolher e importar um kit CC0 de construção, com decimação e crédito | R | Arte técnica | E0.1 | 1 | Kit único escolhido, listado em `CREDITOS.md` e dentro do teto de triângulo | pendente |
 
-Observação de 30/11/2026: a textura procedural do terreno foi adiada por decisão do Ramses, com a ordem recomendada de retomada: textura, depois altura por tile, depois props. O E1.6 segue pendente e entra nessa ordem.
+Observação de 30/11/2026, atualizada em 02/12/2026: a textura procedural do terreno foi adiada naquele dia e ficou pronta na fase 12, gerada no fragmento do shader a partir do UV2 do vértice (camada do bioma e variação de tom do hexágono), sem nenhum arquivo de imagem; o contrato com os números e as provas é `25-contrato-fase-12.md`. Na ordem de retomada sobram pendentes a altura por hex e depois o kit de asset, que é o E1.6.
 
 ## Sprint 2, a cidade produz
 
@@ -99,7 +99,7 @@ Objetivo: a cidade deixa de só calcular produção e passa a gastá-la numa fil
 | E2.4 | Documentação da rodada | P | Produção | E2.2, E2.3 | 0,5 | README e este backlog descrevem a fila e o painel | feito: `README.md` e `docs/estudio/05-backlog.md` |
 | E2.5 | Executável Windows portátil | P | Produção | E2.1, E2.2 | 0,5 | `exportar.cmd` gera `build/CivProto.exe` que abre com duplo clique | feito: `export_presets.cfg` e `exportar.cmd` |
 
-Ficaram fora desta rodada, e seguem pendentes: o trabalho de tile mudando o rendimento, a fronteira de território desenhada, as 24 melhorias de terreno em dados e a cidade com kit CC0 em três níveis. A textura procedural do terreno vem antes, na ordem registrada no Sprint 1.
+Ficaram fora desta rodada, e seguem pendentes: o trabalho de tile mudando o rendimento, a fronteira de território desenhada, as 24 melhorias de terreno em dados e a cidade com kit CC0 em três níveis. A textura procedural do terreno, que estava antes na ordem, ficou pronta na fase 12 (`25-contrato-fase-12.md`); o que segue na frente é a altura por hex e depois o kit de asset, conforme o Sprint 1.
 
 ## Sprint 3, unidades e combate (3 dias)
 
@@ -188,7 +188,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 ## Em aberto
 
 1. **Nome do jogo.** O repositório segue como `civ-proto`. Renomear preserva issues, ajustes e clones.
-2. **Kit de asset.** Pendente na tarefa E1.6 do Sprint 1, entre Kenney, KayKit, Quaternius e Poly Pizza, depois da textura procedural e da altura por tile.
+2. **Kit de asset.** Pendente na tarefa E1.6 do Sprint 1, entre Kenney, KayKit, Quaternius e Poly Pizza, depois da altura por hex.
 3. **Registro de marca no INPI.** Opcional e independente do código. Custa taxa por classe, que eu levanto se você quiser seguir.
 4. **Campo de efeito no contrato dos dados.** Resolvido em parte na fase 11: a versão 2 do schema tem
    `defesa` e `manutencao` no edifício e `manutencao` na unidade, e o validador confere os dois. Continua

@@ -24,7 +24,7 @@ Vale registrar o que o Civ VI realmente faz, porque a memória engana: ele **nã
 
 Adotamos a opção C, com estas regras fixas:
 
-- **Terreno:** shader com rampa de 3 bandas (sombra, meio-tom, luz), sem contorno, rugosidade alta, textura tiling 512 px com variação por cor de vértice.
+- **Terreno:** shader com rampa de 3 bandas (sombra, meio-tom, luz), sem contorno, rugosidade alta, padrão procedural gerado no fragmento (sem arquivo de imagem e sem tiling) com variação por cor de vértice.
 - **Água:** exceção consciente. Brilho especular, duas cores (raso e fundo) e espuma na costa. Água chapada demais parece plástico.
 - **Unidade e edifício:** mesma rampa, mais contorno por casco invertido (inverted hull) de 1,5 px, mais rim light. É o que separa a peça do chão.
 - **Sombra:** suave e direcional, uma só fonte de luz. Sem segunda luz colorida.
@@ -70,7 +70,68 @@ O shader do terreno é `shaders/terreno.gdshader`. Ele não usa textura de rampa
 
 A saturação ficou abaixo de 1 porque a primeira versão com as cores originais do vértice ficou ácida demais na tela. Com 0,78 o verde de campo vira sálvia e a água continua legível como água. Para voltar ao visual anterior, basta subir `saturacao` para 1,0 no arquivo do shader.
 
-A textura de tiling 512 px por bioma continua pendente: hoje a variação de cor vem só do vértice e de um ruído de semente.
+### A textura do terreno é procedural, não imagem
+
+A textura do terreno entrou na fase 12 e ela **não é imagem**. Não existe arquivo de textura de terreno no projeto: nada de atlas, nada de `Texture2DArray` (lista de texturas empilhadas para a placa de vídeo), nada de UV de repetição (o tiling, a repetição da mesma imagem pelo mapa). O padrão é calculado por conta no fragmento de `shaders/terreno.gdshader`, a partir da posição de mundo, da normal de mundo e de um par de números que cada vértice leva no UV2. O contrato da rodada está em [25-contrato-fase-12.md](25-contrato-fase-12.md).
+
+**O UV2 não é coordenada de imagem.** O UV2 é o segundo conjunto de coordenadas que a malha carrega por vértice, e aqui ele guarda o par (camada do bioma, variação de tom do hexágono). O primeiro componente escolhe a família de padrão do bioma na função `padrao_do_bioma` do shader; o segundo entra como ajuste leve de tom do hexágono, multiplicando a cor por `1 + (variação - 0,5) * 0,06`. A variação não desloca o padrão, e é isso que evita corte de padrão na divisa entre duas casas vizinhas do mesmo bioma. As camadas estão em `scripts/hex_grid.gd`, const `CAMADAS`, na mesma ordem do shader:
+
+| Camada | Bioma |
+|---|---|
+| 0 | água |
+| 1 | planície |
+| 2 | campo |
+| 3 | floresta |
+| 4 | colina |
+| 5 | montanha |
+
+Tipo desconhecido cai em planície (camada 1), que é o terreno neutro, em vez de virar buraco preto.
+
+**Uma família de padrão por bioma**, cada uma com duas ou três ideias somadas:
+
+| Bioma | Família de padrão |
+|---|---|
+| Água | uma família de onda só (duas famílias cruzadas pareciam mármore) |
+| Planície | fbm (ruído fractal de três oitavas) mais fio mais tufo |
+| Campo | fbm mais ponto mais sulco |
+| Floresta | copa mais folha |
+| Colina | fbm mais pedra mais barranco |
+| Montanha | estria mais falha |
+
+**Projeção triplanar e domínio contínuo.** O detalhe é aplicado em projeção triplanar, ou seja, projetado em três planos a partir da normal de mundo, na função `detalhe_triplanar`, com peso `pow(abs(normal), 4.0)`: o tampo do hexágono pesa no plano horizontal e a parede vertical pesa no plano que contém a altura, então o padrão não escorrega na lateral do morro. O domínio é contínuo no mapa inteiro, sem deslocamento por hexágono, para não aparecer emenda de coordenada entre duas casas vizinhas.
+
+**A força cai com a distância.** Perto, `perto = clamp(1.0 - distancia/85.0, 0.0, 1.0)`; a força final é `forca = textura_forca * mix(textura_longe, 1.0, perto)`. Na distância 0 a textura entra inteira, a 42,5 o fator `perto` vale 0,5 e a 85 ou mais sobra só `textura_longe`, que é 0,35. Sem essa queda o mapa aberto vira chuvisco.
+
+**Os cinco uniformes novos**, com o valor que está no arquivo. O ajuste fino mora nas constantes equivalentes de `scripts/hex_grid.gd`, porque é de lá que o material da cena é escrito e a prova headless consegue ler o que de fato chegou ao shader:
+
+| Uniforme | Valor | Constante em `scripts/hex_grid.gd` | Para que serve |
+|---|---|---|---|
+| `textura_forca` | 0,75 | `TEXTURA_FORCA` | quanto da textura entra no albedo; 0 devolve o visual chapado anterior |
+| `textura_escala` | 2,6 | `TEXTURA_ESCALA` | tamanho do padrão no mundo |
+| `textura_contraste` | 1,5 | `TEXTURA_CONTRASTE` | quanto o padrão pesa na cor |
+| `textura_longe` | 0,35 | `TEXTURA_LONGE` | quanto da textura fica no fundo do mapa, longe da câmera |
+| `ondulacao` | 0,22 | `ONDULACAO` | velocidade da ondulação da água: desloca o padrão com o tempo, e 0 congela a superfície |
+
+O termo albedo é a cor base que o objeto devolve à luz, antes de a luz entrar na conta. O shader multiplica o albedo por `0,65 + detalhe * 0,70`, aplica saturação 0,78 (a mesma da fase anterior) e mantém as três bandas de luz.
+
+Com `textura_forca` em 0 o terreno volta a ser chapado, que é o visual anterior à fase 12. É assim que o par de captura é feito: o mesmo quadro com a textura ligada e desligada, no mesmo enquadramento. A captura de referência é `capturas/textura.png`.
+
+**Por que procedural em vez de imagem:**
+
+1. Não existe etapa de importação: nenhum arquivo para importar, nenhum mipmap (cópia reduzida da textura para usar ao longe) para gerar e nenhum tempo de carregamento de textura.
+2. O padrão é contínuo no espaço do mundo, então não desliza quando a câmera se move.
+3. O projeto cumpre a decisão de ter o máximo de código próprio, sem sprite nem textura de terceiro.
+
+**O que foi medido** na prova de quadro, com o enquadramento de abertura e uma faixa de terreno sem HUD:
+
+| Medida | Resultado |
+|---|---|
+| Pixels da faixa que mudam de cor acima de 0,008 | 34,7% |
+| Diferença média de cor | 0,0072 |
+| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 1,66 vez |
+| Bench com vsync desligado | 543 quadros por segundo sem textura e 554 com textura |
+
+O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 543 para 554 quadros por segundo fica dentro do ruído da medida e não é ganho de velocidade.
 
 
 ## Bíblia de arte v0.1
@@ -112,9 +173,9 @@ Uma família só, sem serifa, com dois pesos. Tamanho mínimo 14 px na interface
 | Edifício de cidade | 200 a 600 | Mesmo atlas |
 | Maravilha | 1.500 a 3.000 | Textura própria de 512 px |
 | Prop de terreno (árvore, rocha) | 50 a 200 | Atlas compartilhado |
-| Hexágono de terreno | 12 a 40 | 1 textura tiling por bioma, 512 px |
+| Hexágono de terreno | 12 a 40 | Nenhuma textura de imagem: o padrão é procedural no shader, sem arquivo |
 
-Somando: 6 texturas de bioma, 1 atlas de unidade, 1 atlas de prop, 6 texturas de maravilha.
+Somando: 1 atlas de unidade, 1 atlas de prop, 6 texturas de maravilha e zero textura de terreno.
 
 ### Fonte de asset
 

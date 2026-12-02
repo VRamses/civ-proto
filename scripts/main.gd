@@ -89,6 +89,8 @@ var casa_na_captura := false
 var menu_na_captura := false
 # So serve para a captura: fecha a partida por cultura antes do quadro.
 var fim_na_captura := false
+# Só serve para a captura: desliga a textura do terreno, para o par antes e depois do documento.
+var textura_desligada_na_captura := false
 
 # Quantas provas do --autotest falharam: qualquer uma derruba o código de saída.
 var autotest_falhas := 0
@@ -99,6 +101,7 @@ var autotest_oks := 0
 func _ready() -> void:
 	var autotest := false
 	var bench := false
+	var so_textura := false
 	for arg in OS.get_cmdline_args():
 		if arg.begins_with("--shot="):
 			shot_path = arg.substr(7)
@@ -127,6 +130,12 @@ func _ready() -> void:
 			menu_na_captura = true
 		elif arg == "--bench":
 			bench = true
+		elif arg == "--so-textura":
+			# Roda só a prova de quadro da textura e sai: serve para ajustar a prova em segundos.
+			so_textura = true
+		elif arg == "--sem-textura":
+			# Só serve para a captura: desliga a textura do terreno para o par antes e depois.
+			textura_desligada_na_captura = true
 
 	jogo = JogoScript.new()
 	if not jogo.iniciar(seed_value, 34, 24):
@@ -141,12 +150,14 @@ func _ready() -> void:
 	_sincronizar_pecas()
 	_centralizar_no_inicio()
 
-	if not bench and not autotest and shot_path == "":
+	if not bench and not autotest and not so_textura and shot_path == "":
 		# O jogo abre no menu; a partida já está montada atrás dele.
 		_abrir_menu()
 
 	if bench:
 		_bench()
+	elif so_textura:
+		_so_textura()
 	elif autotest:
 		_autotest()
 	elif shot_path != "":
@@ -159,6 +170,19 @@ func _bench() -> void:
 	for i in range(5):
 		await get_tree().create_timer(1.0).timeout
 		print("bench: segundo ", i + 1, " fps ", int(Engine.get_frames_per_second()))
+	# Custo da textura do terreno: o mesmo enquadramento com a textura desligada e ligada. Com vsync
+	# todo número bate no teto de 60, então esta parte desliga o vsync para medir o custo de verdade.
+	var vsync_antes := DisplayServer.window_get_vsync_mode()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	await get_tree().create_timer(0.5).timeout
+	grid.ajustar_textura(0.0)
+	await get_tree().create_timer(2.0).timeout
+	var fps_sem := int(Engine.get_frames_per_second())
+	grid.ajustar_textura(HexGridScript.TEXTURA_FORCA)
+	await get_tree().create_timer(2.0).timeout
+	var fps_com := int(Engine.get_frames_per_second())
+	print("bench textura: sem=", fps_sem, " fps com=", fps_com, " fps, vsync desligado")
+	DisplayServer.window_set_vsync_mode(vsync_antes)
 	get_tree().quit()
 
 
@@ -1887,6 +1911,9 @@ func _frame_for_shot() -> void:
 	if fim_na_captura:
 		jogo.jogadores[0]["cultura_total"] = 900
 		_verificar_fim()
+	if textura_desligada_na_captura:
+		# Par de comparação do documento de arte: o mesmo quadro sem a textura procedural.
+		grid.ajustar_textura(0.0)
 	await get_tree().create_timer(1.4).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
@@ -1899,6 +1926,10 @@ func _autotest() -> void:
 	await get_tree().create_timer(0.4).timeout
 	print("unidades no início: ", jogo.unidades.size(), " cidades: ", jogo.cidades.size())
 	print("assinatura inicial: ", jogo.assinatura().hash())
+	# A prova de quadro da textura vem antes de todas: ela fotografa o enquadramento de abertura, e as
+	# provas seguintes mexem em seleção, câmera e painéis. Rodada no meio, a faixa medida já não é a
+	# mesma e o par de capturas não compara o que se quer comparar.
+	await _autotest_textura()
 	await _autotest_ponteiro()
 
 	var u: Dictionary = jogo.unidade_por_id(selecionada)
@@ -3345,3 +3376,146 @@ func _autotest_economia() -> void:
 	hud.atualizar(jogo, {})
 	_ok_print(not hud._lbl_ouro.text.contains("manutenção"),
 		"sem o exército a barra volta a mostrar só o saldo")
+
+
+func _so_textura() -> void:
+	# Roda só a prova de quadro da textura e sai: o ajuste da prova acontece em segundos, sem esperar
+	# o autoteste inteiro. A partida já está montada; o menu fica fechado.
+	await get_tree().create_timer(0.6).timeout
+	await _autotest_textura()
+	print("log provas_ok=", autotest_oks, " falhas=", autotest_falhas)
+	get_tree().quit(1 if autotest_falhas > 0 else 0)
+
+
+func _autotest_textura() -> void:
+	# A textura do terreno não é imagem: é conta feita no fragmento, guiada pelo UV2 do vértice.
+	# A prova olha o material, o UV2 da malha da cena e, principalmente, o quadro: compara duas
+	# capturas da mesma câmera, uma com a textura ligada e outra com ela desligada.
+	var mat := grid.land_mesh.material_override as ShaderMaterial
+	_ok_print(mat != null, "o terreno da cena usa material de shader")
+	_ok_print(mat != null and mat.shader != null
+		and str(mat.shader.resource_path) == "res://shaders/terreno.gdshader",
+		"o terreno da cena usa o shader de textura")
+	_ok_print(mat != null
+		and is_equal_approx(float(mat.get_shader_parameter("textura_forca")), HexGridScript.TEXTURA_FORCA),
+		"a força da textura está no material da cena")
+
+	var arr: Array = (grid.land_mesh.mesh as ArrayMesh).surface_get_arrays(0)
+	var vertices: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var uv2 = arr[Mesh.ARRAY_TEX_UV2]
+	var uv: PackedVector2Array = uv2
+	_ok_print(uv2 != null and uv.size() == vertices.size(),
+		"a malha da cena carrega UV2 em todo vértice")
+	var presentes := {}
+	for tile in grid.tiles.values():
+		presentes[grid.camada_do_tipo(str(tile.type))] = true
+	_ok_print(presentes.size() >= 3, "o mapa da cena tem pelo menos três biomas")
+	var no_uv2 := {}
+	for i in range(uv.size()):
+		no_uv2[uv[i].x] = true
+	var cobre := true
+	for camada in presentes.keys():
+		if not no_uv2.has(camada):
+			cobre = false
+	_ok_print(cobre, "todo bioma do mapa da cena chega ao shader pelo UV2")
+
+	# A prova do quadro vem antes de todas no autoteste, então a câmera já está no enquadramento de
+	# abertura: o zoom de 24 e o meio do mapa são garantidos aqui de novo, porque a prova também roda
+	# sozinha no modo --so-textura. Mudar um parâmetro do shader custa alguns quadros até a imagem
+	# assentar (o quadro logo depois da troca sai sem a luz do sol, medido aqui), então cada captura
+	# espera a imagem parar de mudar.
+	rig.set_distance(24.0)
+	_center_on(Vector2i(17, 12))
+	rig.clamp_target()
+	await get_tree().create_timer(0.3).timeout
+	var com_textura := await _imagem_estavel("build/grao_com.png")
+	grid.ajustar_textura(0.0)
+	var sem_textura := await _imagem_estavel("build/grao_sem.png")
+	grid.ajustar_textura(HexGridScript.TEXTURA_FORCA)
+	var medida := _medida_do_terreno(com_textura, sem_textura)
+	print("textura no quadro: pixels diferentes=", medida["fracao"], " diferenca media=", medida["media"],
+		" variacao fina=", medida["razao"])
+	_ok_print(float(medida["fracao"]) > 0.15, "a textura muda a cor de boa parte da faixa de terreno")
+	_ok_print(float(medida["razao"]) > 1.3,
+		"o terreno com textura tem mais variação fina que o mesmo terreno chapado")
+	_ok_print(is_equal_approx(float(mat.get_shader_parameter("textura_forca")), HexGridScript.TEXTURA_FORCA),
+		"a prova devolve a textura que a partida usa")
+
+
+func _imagem_estavel(rotulo: String = "") -> Image:
+	# Espera a imagem parar de mudar: duas amostras seguidas quase iguais. Sem isso a captura pega
+	# o quadro de transição logo depois de mexer no material, que sai sem a luz do sol.
+	var anterior: Image = null
+	for i in 20:
+		await get_tree().create_timer(0.15).timeout
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		if img == null:
+			continue
+		if anterior != null and _diferenca_media(anterior, img) < 0.002:
+			if rotulo != "":
+				# Ajuda a conferir a olho quando a medida sai fora do esperado. build/ fica fora
+				# do repositório.
+				img.save_png(ProjectSettings.globalize_path("res://" + rotulo))
+			return img
+		anterior = img
+	if anterior != null and rotulo != "":
+		anterior.save_png(ProjectSettings.globalize_path("res://" + rotulo))
+	return anterior
+
+
+func _diferenca_media(a: Image, b: Image) -> float:
+	if a == null or b == null or a.get_size() != b.get_size():
+		return 1.0
+	var soma := 0.0
+	var n := 0
+	for y in range(0, a.get_height(), 8):
+		for x in range(0, a.get_width(), 8):
+			var pa := a.get_pixel(x, y)
+			var pb := b.get_pixel(x, y)
+			soma += (absf(pa.r - pb.r) + absf(pa.g - pb.g) + absf(pa.b - pb.b)) / 3.0
+			n += 1
+	return soma / float(maxi(n, 1))
+
+
+func _medida_do_terreno(com_textura: Image, sem_textura: Image) -> Dictionary:
+	# Duas medidas na faixa de terreno da tela: quanto a textura muda a cor (fração de pixels e média)
+	# e quanta variação fina cada quadro tem (diferença média entre pixels vizinhos). A variação fina
+	# é a que separa material de chapa, e a razão entre as duas não depende de qual bioma caiu na
+	# faixa. A faixa é o meio de baixo do mapa: fica fora dos painéis da esquerda, do botão da direita
+	# e da barra de cima. Números medidos no enquadramento de abertura: fração 0,35, média 0,007 e
+	# razão 1,66. O limiar de 0,008 fica acima do ruído de dithering da tela, que é de 1/255.
+	var vazio := {"fracao": 0.0, "media": 0.0, "razao": 0.0}
+	if com_textura == null or sem_textura == null:
+		return vazio
+	var x0 := int(com_textura.get_width() * 0.36)
+	var x1 := int(com_textura.get_width() * 0.64)
+	var y0 := int(com_textura.get_height() * 0.72)
+	var y1 := int(com_textura.get_height() * 0.94)
+	var mudados := 0
+	var total := 0
+	var soma := 0.0
+	var fina_com := 0.0
+	var fina_sem := 0.0
+	for y in range(y0, y1, 2):
+		for x in range(x0, x1 - 2, 2):
+			var pa := com_textura.get_pixel(x, y)
+			var pb := sem_textura.get_pixel(x, y)
+			var d := (absf(pa.r - pb.r) + absf(pa.g - pb.g) + absf(pa.b - pb.b)) / 3.0
+			soma += d
+			total += 1
+			if d > 0.008:
+				mudados += 1
+			var qa := com_textura.get_pixel(x + 2, y)
+			var qb := sem_textura.get_pixel(x + 2, y)
+			fina_com += (absf(pa.r - qa.r) + absf(pa.g - qa.g) + absf(pa.b - qa.b)) / 3.0
+			fina_sem += (absf(pb.r - qb.r) + absf(pb.g - qb.g) + absf(pb.b - qb.b)) / 3.0
+	var n := float(maxi(total, 1))
+	var razao := 0.0
+	if fina_sem > 0.0:
+		razao = fina_com / fina_sem
+	return {
+		"fracao": float(mudados) / n,
+		"media": soma / n,
+		"razao": razao,
+	}

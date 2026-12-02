@@ -88,7 +88,8 @@ Toda ação que tem botão tem tecla: o menu abre em `F10`, anda de seta, confir
 - Tela de diplomacia na tecla `D`: nome e título do líder, opinião em número e faixa, os motivos da opinião com turno e delta, a promessa em curso, o tratado, a guerra e o segredo quando revelado, e seis botões com o motivo escrito ao lado, com o foco do teclado na primeira ação liberada.
 - Tutorial de cinco passos na tecla `F1`, menu de partida na tecla `F10` com nova partida, continuar, carregar e tela cheia, salvar e carregar em `F5` e `F9`, e painel da casa na tecla `I`.
 - Acessibilidade medida: contraste de cada par da paleta, tamanho mínimo de 12 px, alvos de 32 a 40 px, anel de foco e texto de motivo em toda tela nova, com a paleta conferida por `tools/teste_acessibilidade.gd`.
-- Captura de tela automática para conferência visual (`--shot=arquivo.png`, com `--cidade` e `--combate` para abrir os painéis) e teste da simulação sem abrir janela. No `build/CivProto.exe` o caminho relativo do `--shot` cai dentro de `build/`, então capture com caminho absoluto.
+- Captura de tela automática para conferência visual (`--shot=arquivo.png`, com `--cidade` e `--combate` para abrir os painéis, e `--sem-textura` para o mesmo quadro com a textura do terreno desligada) e teste da simulação sem abrir janela. No `build/CivProto.exe` o caminho relativo do `--shot` cai dentro de `build/`, então capture com caminho absoluto.
+- Textura do terreno gerada no shader, sem nenhum arquivo de imagem: cada bioma tem sua família de padrão e o ajuste mora nas constantes de `scripts/hex_grid.gd`. O contrato está em [25-contrato-fase-12.md](docs/estudio/25-contrato-fase-12.md).
 
 ## Estrutura
 
@@ -114,6 +115,7 @@ Toda ação que tem botão tem tecla: o menu abre em `F10`, anda de seta, confir
 | `tools/teste_ia.gd` | teste da decisão do rival, roda sem abrir janela |
 | `tools/teste_partida.gd` | teste de uma partida inteira de 60 turnos, roda sem abrir janela |
 | `tools/teste_diplomacia.gd` | teste da diplomacia, roda sem abrir janela |
+| `tools/teste_textura.gd` | teste da textura procedural do terreno, roda sem abrir janela |
 | `validar.cmd` | atalho do validador na raiz |
 | `capturas/` | imagens de conferência |
 
@@ -130,12 +132,14 @@ godot --headless --path . --script tools/teste_vitoria.gd
 godot --headless --path . --script tools/teste_tutorial.gd
 godot --headless --path . --script tools/teste_diplomacia.gd
 godot --headless --path . --script tools/teste_economia.gd
+godot --headless --path . --script tools/teste_textura.gd
 godot --path . --autotest
+godot --path . --so-textura
 godot --path . --bench --resolution 1600x900
 validar.cmd
 ```
 
-O primeiro comando pega erro de script. Os seguintes rodam as baterias sem abrir janela: combate (63 provas), simulação (221), diplomacia (643), salvar e carregar (186), vitória e Legado (202), cidade e produção (197), tutorial (113), decisão do rival (111), partida inteira (104), território (76), fronteira (58), árvore de tecnologia (60), acessibilidade (188), conteúdo integrado (29) e economia (78), somando 2329 provas nas quinze suítes; o validador da proposta de conteúdo soma mais 25 e fecha 2354 provas de script. A partida inteira inclui o rival fundando cidade e produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem recusada, e duas partidas com a mesma semente terminando com a mesma assinatura. Salvar e carregar prova ida e volta do retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o cancelamento da fila, a recusa em cidade do rival, o motivo de cidade travada, o rendimento dos edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 198 provas de cena, incluindo o painel da casa na tecla `I` com rendimento, dono e compra pelo botão, e a malha da fronteira com seis vértices por aresta que é refeita só quando a posse muda: confere que o raio do clique devolve a mesma casa que está desenhada nas 275 casas visíveis, move a unidade pela função que o botão direito chama, aciona as teclas N e B pelo mesmo `_unhandled_input` do jogo, prova que o clique na cidade do jogador (achada pelo dono, não pelo índice da lista) abre, fecha e reabre o painel, que escolher a produção põe o item na fila e que o botão Cancelar limpa fila e progresso, que o aviso aparece fora da área do painel em vez de sumir atrás dele, que C sem cidade em foco avisa, que a guarnição do rival não entra na seleção do jogador, que o R só recomeça no segundo toque, que clique e tecla durante a animação avisam em vez de calar, que clique fora do mapa avisa, que a partida encerrada responde N e B com o motivo e continua aceitando R e Esc, que o botão Fundar apagado diz o motivo no cartão, que a tecla T abre e fecha a tela de tecnologia com os 30 nós e o que cada um destrava, que clicar num nó manda a pesquisa pela simulação, que trocar com acumulado pede confirmação e que o rodapé devolve a escolha à simulação, e ainda funda cidade, vira doze turnos e mata um inimigo pela cena; a tela de diplomacia entra na mesma varredura, abrindo com D, lendo o nome do líder e a opinião, assinando tratado pelo clique com o ouro cobrado, liberando a denúncia, pagando tributo, recusando sem ouro com o motivo escrito e respondendo à tecla com o turno em andamento e com a partida encerrada. Termina com `AUTOTEST OK` e código de saída 0, ou `AUTOTEST FALHOU` e código 1 quando alguma prova cai. O `--bench` mede quadro por segundo da cena parada, um número por segundo. O `validar.cmd` confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
+O primeiro comando pega erro de script. Os seguintes rodam as baterias sem abrir janela: combate (63 provas), simulação (221), diplomacia (643), salvar e carregar (186), vitória e Legado (202), cidade e produção (197), tutorial (113), decisão do rival (111), partida inteira (104), território (76), fronteira (58), árvore de tecnologia (60), acessibilidade (188), conteúdo integrado (29), economia (78) e textura (39), somando 2368 provas nas dezesseis suítes; o validador da proposta de conteúdo soma mais 25 e fecha 2393 provas de script. A partida inteira inclui o rival fundando cidade e produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem recusada, e duas partidas com a mesma semente terminando com a mesma assinatura. Salvar e carregar prova ida e volta do retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o cancelamento da fila, a recusa em cidade do rival, o motivo de cidade travada, o rendimento dos edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 207 provas de cena, incluindo as nove provas de textura do terreno, o painel da casa na tecla `I` com rendimento, dono e compra pelo botão, e a malha da fronteira com seis vértices por aresta que é refeita só quando a posse muda: confere que o raio do clique devolve a mesma casa que está desenhada nas 275 casas visíveis, move a unidade pela função que o botão direito chama, aciona as teclas N e B pelo mesmo `_unhandled_input` do jogo, prova que o clique na cidade do jogador (achada pelo dono, não pelo índice da lista) abre, fecha e reabre o painel, que escolher a produção põe o item na fila e que o botão Cancelar limpa fila e progresso, que o aviso aparece fora da área do painel em vez de sumir atrás dele, que C sem cidade em foco avisa, que a guarnição do rival não entra na seleção do jogador, que o R só recomeça no segundo toque, que clique e tecla durante a animação avisam em vez de calar, que clique fora do mapa avisa, que a partida encerrada responde N e B com o motivo e continua aceitando R e Esc, que o botão Fundar apagado diz o motivo no cartão, que a tecla T abre e fecha a tela de tecnologia com os 30 nós e o que cada um destrava, que clicar num nó manda a pesquisa pela simulação, que trocar com acumulado pede confirmação e que o rodapé devolve a escolha à simulação, e ainda funda cidade, vira doze turnos e mata um inimigo pela cena; a tela de diplomacia entra na mesma varredura, abrindo com D, lendo o nome do líder e a opinião, assinando tratado pelo clique com o ouro cobrado, liberando a denúncia, pagando tributo, recusando sem ouro com o motivo escrito e respondendo à tecla com o turno em andamento e com a partida encerrada. Termina com `AUTOTEST OK` e código de saída 0, ou `AUTOTEST FALHOU` e código 1 quando alguma prova cai. O `--bench` mede quadro por segundo da cena parada, um número por segundo. O `validar.cmd` confere o conteúdo de `data/sim/` contra o contrato e sai com código 1 quando alguma regra quebra.
 
 ## Documentos do estúdio
 
@@ -168,6 +172,8 @@ O plano de produção fica em `docs/estudio/`. É o contrato de trabalho das fai
 | [Relatório de balance](docs/estudio/21-relatorio-balance.md) | As 20 partidas medidas, o gargalo por caminho e as propostas não aplicadas |
 | [Contrato da fase 7](docs/estudio/22-contrato-fase-7.md) | Diplomacia, agendas, oito líderes, provas e as simplificações registradas |
 | [Contrato da fase 10](docs/estudio/23-contrato-fase-10.md) | Teto de unidade, meta de ciência, ciência por turno, fim imediato por Legado e a matriz de 20 partidas por configuração |
+| [Contrato da fase 11](docs/estudio/24-contrato-fase-11.md) | Manutenção de ouro, felicidade local, o que o painel passa a mostrar e o risco medido |
+| [Contrato da fase 12](docs/estudio/25-contrato-fase-12.md) | Textura procedural do terreno: UV2 por bioma, cinco uniformes, prova de quadro e o custo medido |
 
 ## Licença
 
@@ -176,7 +182,7 @@ O texto está em `LICENSE`, os componentes de terceiros e suas licenças em `CRE
 
 ## Próximos passos
 
-1. Tiles trabalhados: textura procedural do terreno, altura por tile e props.
+1. Tiles trabalhados: a textura procedural do terreno saiu na fase 12, então restam a altura por tile e os props.
 2. Teto e manutenção de unidade por população, medindo antes com 2 e com 4 por ponto, para segurar a espiral que hoje chega a 168 unidades e domina o tempo de partida.
 3. Alvo de ciência de 30 para 14, ou o dobro de rendimento por turno: nas 20 partidas medidas o jogador fecha com 7 a 13 tecnologias, então a vitória por ciência está fora de alcance.
 4. Fim imediato por Legado quando os dois lados ficam sem cidade, em vez de esperar o turno 301, e compensação da segunda posição do rival, que perde 17 de 20.

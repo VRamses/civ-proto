@@ -83,9 +83,10 @@ func _make_tile(col: int, row: int) -> Dictionary:
 		t.height = 1.35 + (shape - 0.84) * 6.5
 		t.color = Color(0.40, 0.40, 0.42)
 
-	# Variação sutil de cor por hexágono, para não parecer papel de parede.
+	# Variação sutil de cor por hexágono, para não parecer papel de parede. Só o RGB varia: o alpha
+	# fica em 1.0 para o vértice não carregar uma transparência que ninguém pediu.
 	var variation := 0.92 + absf(speck) * 0.16
-	t.color = t.color * variation
+	t.color = Color(t.color.r * variation, t.color.g * variation, t.color.b * variation, 1.0)
 	return t
 
 
@@ -110,6 +111,7 @@ func _rebuild_meshes() -> void:
 			var mat := ShaderMaterial.new()
 			mat.shader = shader
 			land_mesh.material_override = mat
+			_aplicar_textura(mat)
 		else:
 			var mat := StandardMaterial3D.new()
 			mat.vertex_color_use_as_albedo = true
@@ -122,12 +124,62 @@ func _rebuild_meshes() -> void:
 	_add_grid_lines()
 
 
+# Camada da textura procedural por bioma. A ordem é a mesma do shader
+# (shaders/terreno.gdshader), que decide o padrão pelo primeiro componente do UV2 do vértice.
+const CAMADAS := {
+	"água": 0.0,
+	"planície": 1.0,
+	"campo": 2.0,
+	"floresta": 3.0,
+	"colina": 4.0,
+	"montanha": 5.0,
+}
+
+# Ajuste da textura procedural do terreno. Os valores moram aqui, e não só no shader, para a prova
+# headless conseguir ler o que de fato chega ao material e para o ajuste fino acontecer em um lugar só.
+const TEXTURA_FORCA := 0.75
+const TEXTURA_ESCALA := 2.6
+const TEXTURA_CONTRASTE := 1.5
+const TEXTURA_LONGE := 0.35
+const ONDULACAO := 0.22
+
+
+func camada_do_tipo(tipo: String) -> float:
+	# Tipo desconhecido cai em planície, que é o terreno neutro, em vez de virar buraco preto.
+	return float(CAMADAS.get(tipo, 1.0))
+
+
+func _aplicar_textura(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("textura_forca", TEXTURA_FORCA)
+	mat.set_shader_parameter("textura_escala", TEXTURA_ESCALA)
+	mat.set_shader_parameter("textura_contraste", TEXTURA_CONTRASTE)
+	mat.set_shader_parameter("textura_longe", TEXTURA_LONGE)
+	mat.set_shader_parameter("ondulacao", ONDULACAO)
+
+
+func ajustar_textura(forca: float) -> void:
+	# Serve à captura de comparação: com forca 0 o terreno volta a ser chapado.
+	var mat: ShaderMaterial = null
+	if land_mesh != null:
+		mat = land_mesh.material_override as ShaderMaterial
+	if mat != null:
+		mat.set_shader_parameter("textura_forca", clampf(forca, 0.0, 1.0))
+
+
+func _variacao_do_hex(c: Vector3) -> float:
+	# Tom próprio do hexágono, de 0 a 1: entra como diferença leve de brilho, não como deslocamento
+	# do padrão, para a textura não cortar na divisa entre duas casas vizinhas do mesmo bioma.
+	return absf(detail.get_noise_2d(c.x * 3.1 + 41.0, c.z * 2.7 - 17.0))
+
+
 func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 	var c: Vector3 = tile.center
 	var h: float = tile.height
 	# Cor de vértice no Godot é espaço linear: converter o sRGB escolhido acima.
 	var top: Color = tile.color.srgb_to_linear()
 	var side: Color = tile.color.darkened(0.3).srgb_to_linear()
+	# UV2 não é coordenada de imagem aqui: x é a camada do bioma e y é o deslocamento do hexágono.
+	var uv := Vector2(camada_do_tipo(str(tile.type)), _variacao_do_hex(c))
 
 	# Pico no centro: montanha vira cone, colina vira domo suave.
 	var peak := 0.0
@@ -140,10 +192,13 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 	for i in range(6):
 		var a := _corner(c, i) + Vector3(0.0, h, 0.0)
 		var b := _corner(c, i + 1) + Vector3(0.0, h, 0.0)
+		st.set_uv2(uv)
 		st.set_color(top)
 		st.add_vertex(Vector3(c.x, h + peak + (0.0 if tile.water else 0.02), c.z))
+		st.set_uv2(uv)
 		st.set_color(top)
 		st.add_vertex(a)
+		st.set_uv2(uv)
 		st.set_color(top)
 		st.add_vertex(b)
 
@@ -154,16 +209,22 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 			var b1 := _corner(c, i + 1) + Vector3(0.0, h, 0.0)
 			var a0 := Vector3(a1.x, 0.0, a1.z)
 			var b0 := Vector3(b1.x, 0.0, b1.z)
+			st.set_uv2(uv)
 			st.set_color(side)
 			st.add_vertex(a1)
+			st.set_uv2(uv)
 			st.set_color(side)
 			st.add_vertex(b1)
+			st.set_uv2(uv)
 			st.set_color(side)
 			st.add_vertex(b0)
+			st.set_uv2(uv)
 			st.set_color(side.darkened(0.08))
 			st.add_vertex(a1)
+			st.set_uv2(uv)
 			st.set_color(side.darkened(0.08))
 			st.add_vertex(b0)
+			st.set_uv2(uv)
 			st.set_color(side.darkened(0.08))
 			st.add_vertex(a0)
 

@@ -75,7 +75,7 @@ oito personalidades. A fase 10 fixou o balanceamento: teto de 4 unidades por cid
 lados tem cidade nem colono. A fase 11 fez o ouro cobrar: manutenção de unidade e de edifício, isenção de
 duas unidades por cidade, dívida que corta a produção pela metade e impede a cura, felicidade local em três
 faixas como multiplicador de produção, e a defesa da cidade vindo do dado sob o contrato v2. A bateria de
-regressão tem 2329 provas headless em quinze suítes mais 25 do validador, e 198 provas de cena, e o build
+regressão tem 2368 provas headless em dezesseis suítes mais 25 do validador, e 207 provas de cena, e o build
 exportado passa o mesmo autoteste.
 
 Fica fora do escopo fechado, por decisão registrada: névoa de guerra, maravilhas e recursos, textura de
@@ -86,6 +86,6 @@ manutenção de unidade saiu na fase 11.
 O registro de cada fase está nos contratos: [18](18-contrato-fase-5.md) para território e fronteira,
 [19](19-contrato-fase-8.md) para vitória, Legado, menu e tutorial, [22](22-contrato-fase-7.md) para
 diplomacia, [20](20-contrato-fase-9.md) para acessibilidade, balanceamento e entrega e
-[23](23-contrato-fase-10.md) para os números de balanceamento fixados e [24](24-contrato-fase-11.md) para a economia que passou a cobrar, com o resultado medido em
+[23](23-contrato-fase-10.md) para os números de balanceamento fixados, [24](24-contrato-fase-11.md) para a economia que passou a cobrar e [25](25-contrato-fase-12.md) para a textura procedural do terreno, com o resultado medido em
 [21](21-relatorio-balance.md). O plano e o custo por fase ficam em
 [14-fases-e-estimativa.md](14-fases-e-estimativa.md).
