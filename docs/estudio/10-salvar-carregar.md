@@ -5,10 +5,13 @@ não conhece `jogo.gd`, nem cena, nem botão: recebe dicionário, devolve dicion
 que é do lead.
 
 A fase 5 subiu o formato para a **versão 2** (território por cidade) e a leitura passou a aceitar a
-versão 1, convertendo o que faltava em vez de recusar. O resto do desenho não mudou.
+versão 1, convertendo o que faltava em vez de recusar. A fase 15 subiu para a **versão 3**, que leva
+ao disco a memória da névoa de guerra na chave `explorado`; as versões 1 e 2 continuam aceitas, e o
+resto do desenho não mudou.
 
-Regra de ouro: **o módulo não guarda estado.** As cinco funções são estáticas, não abrem nada sozinhas e
-nunca deixam exceção subir. Falha vira `{"ok": false, "motivo": "..."}`, com motivo curto em português.
+Regra de ouro: **o módulo não guarda estado.** As funções públicas são estáticas, não abrem nada
+sozinhas e nunca deixam exceção subir. Falha vira `{"ok": false, "motivo": "..."}`, com motivo curto
+em português.
 
 ## 1. O envelope
 
@@ -16,20 +19,21 @@ O arquivo gravado é um objeto JSON com três chaves, indentado com tabulação 
 
 ```
 {
-	"versao": 2,
+	"versao": 3,
 	"gravado_em": "2026-12-01T20:49:53Z",
 	"estado": {
 		"semente": 20261201,
 		"turno": 12,
 		"unidades": [ ... ],
-		"cidades": [ ... ]
+		"cidades": [ ... ],
+		"explorado": [ {"x": 15, "y": 11}, {"x": 16, "y": 11} ]
 	}
 }
 ```
 
 | Chave | Tipo | O que é |
 |---|---|---|
-| `versao` | int | versão do formato, hoje 2, igual ao que `versao()` devolve |
+| `versao` | int | versão do formato, hoje 3, igual ao que `versao()` devolve |
 | `gravado_em` | String | hora UTC em ISO 8601, com o `Z` no fim, escrita por `montar` |
 | `estado` | Dictionary | cópia profunda do estado da partida no momento de `montar` |
 
@@ -39,14 +43,14 @@ subir a versão. Campo que muda de significado sobe a versão.
 
 A leitura aceita da versão 1 até a atual, e o que é mais antigo passa por `migrar` antes de chegar ao
 chamador. Versão acima da atual continua recusada, com o motivo dizendo o número encontrado e o esperado,
-por exemplo `versao 3, esperada entre 1 e 2`. `ler` devolve também `versao_origem`, para a cena saber se
-precisou migrar e poder avisar o jogador.
+por exemplo `versao 4, esperada entre 1 e 3`. `ler` devolve também `versao_origem`, para a cena
+saber se precisou migrar e poder avisar o jogador.
 
 ## 2. O estado
 
 O estado é o retrato da partida. Hoje o candidato natural é `retrato()` de `jogo.gd`, que devolve
-`semente`, `turno`, `jogadores`, `unidades`, `cidades`, `pesquisa` e `eventos` (não existe `to_dict` no
-projeto). `conferir` exige só o mínimo para abrir partida:
+`semente`, `turno`, `jogadores`, `unidades`, `cidades`, `pesquisa`, `eventos`, `lider`, `relacao` e
+`explorado` (não existe `to_dict` no projeto). `conferir` exige só o mínimo para abrir partida:
 
 | Chave | Exigência |
 |---|---|
@@ -68,13 +72,44 @@ tipo que não vira JSON, em vez de gravar arquivo torto. Antes de gravar, quem c
 Detalhe do JSON: número inteiro volta como float na leitura, `12` vira `12.0`. Por isso `conferir` aceita
 float com parte fracionária zero. Sem essa tolerância, todo estado lido do disco seria recusado.
 
+### A memória do mapa: a chave `explorado`
+
+A versão 3 acrescenta ao estado a chave `explorado`, a memória da névoa: a lista das casas que o
+jogador já viu. O formato é
+
+- tipo: `Array`, ausente em arquivo v1 e v2;
+- item: objeto `{"x": int, "y": int}`, do mesmo jeito que `tile` de unidade e de cidade, porque o
+  JSON não carrega `Vector2i`;
+- ordem: `y` crescente e, dentro da linha, `x` crescente, igual a `tiles_explorados()` em `jogo.gd`,
+  para o arquivo não depender da ordem em que o dicionário foi montado.
+
+Só o explorado vai para o disco. O visível de agora não vai, porque é consequência da posição das
+peças e sai de graça quando o retrato volta pelo `_recalcular_visao()`. `retrato_para_arquivo()`
+converte cada casa para `{"x", "y"}`, e quem lê desfaz com `_dict_para_tile` antes de recalcular.
+
+`conferir` trata a ausência da chave como formato antigo, não como erro. Quando ela existe, precisa
+ser `Array` e cada item precisa ter dois números; os motivos são `explorado nao e lista` e
+`casa 3 do explorado nao tem dois numeros`, no mesmo estilo das outras mensagens.
+
+Migração e leitura andam juntas:
+
+- **v3 para v3**: `migrar` devolve cópia profunda e não muda nada.
+- **v2 para v3**: a v2 já tem território, então `migrar` também só copia; `explorado` não é
+  inventado e o arquivo carrega com a névoa que a visão do momento cobre.
+- **v1 para v3**: a migração completa `raio` e `cultura_gasta` como desde a fase 5 e também não
+  inventa memória; o `explorado` nasce do que a visão do momento cobre.
+
+Em todos os casos, `carregar_retrato` começa com o explorado vazio, lê a chave quando ela existe e
+chama `_recalcular_visao()` no fim, então o explorado final é a união da memória do arquivo com o
+que está visível agora.
+
 ## 3. A API
 
 Todas as funções são estáticas, em `scripts/sim/salvar.gd`, com `class_name Salvar`.
 
 | Função | Devolve | Comportamento |
 |---|---|---|
-| `versao() -> int` | 2 | versão do formato |
+| `versao() -> int` | 3 | versão do formato |
 | `montar(estado: Dictionary) -> Dictionary` | envelope | embrulha o estado com versão e data, sem mutar a entrada |
 | `gravar(caminho, envelope) -> Dictionary` | `{ok, motivo}` | grava JSON indentado, UTF-8 sem BOM, cria a pasta que falta |
 | `ler(caminho) -> Dictionary` | `{ok, motivo, estado, versao_origem}` | devolve o estado já migrado, a versão que estava no disco, ou o motivo da recusa |
@@ -98,38 +133,48 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . --script tools/teste_s
 Saída final esperada:
 
 ```
-provas: 183 | falhas: 0
+provas: 209 | falhas: 0
 TESTE DO SALVAR OK
 ```
 
-As 183 provas cobrem, em dez trechos:
+As 209 provas cobrem, em onze trechos:
 
-1. **Contrato do módulo.** `class_name` Salvar registrado, `versao()` devolve 2 e é int, `VERSAO_MINIMA`
-   vale 1, todas as funções são estáticas.
-2. **Envelope.** Três chaves exatas, versão 2, estado presente e igual ao recebido, `gravado_em` em
-   ISO 8601 UTC, `montar` não altera o dicionário recebido (hash igual antes e depois) e guarda cópia
-   profunda.
+1. **Contrato do módulo.** `class_name` Salvar registrado, `versao()` devolve 3 e é int,
+   `VERSAO_MINIMA` vale 1, todas as funções são estáticas.
+2. **Envelope.** Três chaves exatas, versão 3, estado presente e igual ao recebido, `gravado_em`
+   em ISO 8601 UTC, `montar` não altera o dicionário recebido (hash igual antes e depois) e
+   guarda cópia profunda.
 3. **Migração.** `migrar(estado, 1)` devolve duplicata, não muta a entrada, acrescenta `raio` 1 e
-   `cultura_gasta` 0 só quando faltam, preserva turno, unidades e o que a cidade já tinha, e não toca em
-   `tiles`; `migrar` de 2 não muda nada.
-4. **Versão desconhecida.** Envelope com `versao` 3 é gravado e recusado na leitura, com motivo que cita
-   o número encontrado e a faixa esperada, sem devolver estado.
-5. **Ida e volta.** Estado de exemplo com 3 unidades e 1 cidade: `gravar` devolve `ok=true`, o arquivo
-   existe, não tem BOM, é JSON válido indentado com tabulação e guarda o envelope; `ler` devolve
-   `ok=true`, exatamente as chaves esperadas e o estado igual ao original, com acentuação preservada.
-6. **Pasta.** `gravar` cria a pasta que falta, o caminho intermediário existe e o arquivo da pasta nova é
-   lido de volta. Arquivo onde deveria existir pasta devolve `ok=false` com motivo e não cria nada.
-7. **Lixo e ausência.** Arquivo ausente, texto que não é JSON, JSON que não é objeto e arquivo vazio
-   devolvem `ok=false` com motivo que aponta o problema; envelope sem `estado` idem.
-8. **Conferir.** Aceita estado bom e com motivo vazio; recusa sem `turno`, com `turno` que não é número,
-   sem `unidades`, com `unidades` que não é lista, sem `cidades`, unidade sem `id`, unidade sem `tile`,
-   `tile` com um número só; e aceita o estado lido do disco, com float no lugar de int.
-9. **Território da v2.** `conferir` recusa `tiles` que não é lista, casa sem coordenada, `raio` zero ou
-   negativo, `cultura_gasta` negativo, e aceita as três formas de casa; ida e volta preserva `tiles`,
-   `raio` e `cultura_gasta` e a assinatura da partida é igual antes e depois de recarregar.
-10. **Partida real e limpeza.** Ciclo completo com uma partida de verdade: funda cidade, compra casa, o
-    estado lido reconstrói a mesma fronteira e a mesma assinatura; a v1 sem as três chaves carrega e
-    ganha as 7 casas do raio 1. A pasta temporária em `user://teste_salvar` foi apagada no fim.
+   `cultura_gasta` 0 só quando faltam, preserva turno, unidades e pesquisa, e não toca em `tiles`;
+   `migrar(estado, 2)` devolve cópia igual em outro objeto e não inventa `explorado`; `migrar`
+   com versão 0 e com versão 9 também devolve cópia, porque só a v1 tem campo a completar.
+4. **Versão desconhecida.** Envelope com `versao` 4 é gravado e recusado na leitura, com motivo
+   que cita o número encontrado e a faixa esperada, sem devolver estado.
+5. **Ida e volta.** Estado de exemplo com 3 unidades e 1 cidade: `gravar` devolve `ok=true`, o
+   arquivo existe, não tem BOM, é JSON válido indentado com tabulação e guarda o envelope; `ler`
+   devolve `ok=true`, exatamente as chaves esperadas e o estado igual ao original, com acentuação
+   preservada, versão de origem 3 e sem BOM no disco.
+6. **Pasta.** `gravar` cria a pasta que falta, o caminho intermediário existe e o arquivo da pasta
+   nova é lido de volta. Arquivo onde deveria existir pasta devolve `ok=false` com motivo e não
+   cria nada.
+7. **Lixo e ausência.** Arquivo ausente, texto que não é JSON, JSON que não é objeto e arquivo
+   vazio devolvem `ok=false` com motivo que aponta o problema; envelope sem `estado` idem.
+8. **Conferir.** Aceita estado bom e com motivo vazio; recusa sem `turno`, com `turno` que não é
+   número, sem `unidades`, com `unidades` que não é lista, sem `cidades`, unidade sem `id`,
+   unidade sem `tile`, `tile` com um número só; e aceita o estado lido do disco, com float no
+   lugar de int.
+9. **Território da v2.** `conferir` recusa `tiles` que não é lista, casa sem coordenada, `raio`
+   zero ou negativo, `cultura_gasta` negativo, e aceita as três formas de casa; ida e volta
+   preserva `tiles`, `raio` e `cultura_gasta` e a assinatura da partida é igual antes e depois de
+   recarregar.
+10. **Partida real.** Ciclo completo com uma partida de verdade: funda cidade, compra casa, o
+    estado lido reconstrói a mesma fronteira e a mesma assinatura; a v1 sem as três chaves carrega
+    e ganha as 7 casas do raio 1. A pasta temporária em `user://teste_salvar` foi apagada no fim.
+11. **Memória da névoa.** O retrato leva `explorado` como lista de objetos, do tamanho de
+    `casas_exploradas()` e nunca menor que `casas_visiveis()`; depois de carregar, explorado e
+    visível têm os mesmos tamanhos de antes. Arquivo v2 simulado sem a chave carrega, a chave não
+    é inventada e o explorado fica igual ao visível do momento; `conferir` recusa `explorado` que
+    não é lista e casa sem dois números.
 
 A suíte escreve só dentro de `user://teste_salvar/` e apaga a própria pasta no começo e no fim. Também
 apaga a pasta antiga `res://build/teste_salvar/` para não sobrar lixo de execução anterior em `build/`, que
@@ -137,9 +182,9 @@ apaga a pasta antiga `res://build/teste_salvar/` para não sobrar lixo de execu�
 
 ## 5. O que ainda falta
 
-A integração com a cena é do lead e não está neste módulo. Desde a fase 5 a cena já salva em F5 e carrega
-em F9, com `retrato_para_arquivo` e `carregar_retrato` no `jogo.gd` reconstruindo `tiles`, `raio` e
-`cultura_gasta`; o que continua aberto é o seguinte.
+A integração com a cena é do lead e não está neste módulo. Desde a fase 5 a cena já salva em F5 e
+carrega em F9, com `retrato_para_arquivo` e `carregar_retrato` no `jogo.gd` reconstruindo `tiles`,
+`raio`, `cultura_gasta` e, desde a fase 15, o `explorado`; o que continua aberto é o seguinte.
 
 - **Botão e tela.** A tela T13 de salvar e carregar, com escolha de arquivo, confirmação de substituição
   e aviso de sucesso ou falha, usando o `motivo` que o módulo devolve. Hoje o atalho grava e carrega sem
@@ -151,4 +196,4 @@ em F9, com `retrato_para_arquivo` e `carregar_retrato` no `jogo.gd` reconstruind
 - **Caminho de gravação do build.** A cena já grava em `user://`, mas o nome do arquivo é fixo e não há
   escolha de perfil nem de partida.
 - **Robustez.** Não há checksum, teste de arquivo truncado no meio, disco cheio nem permissão negada. A
-  migração da versão 1 já existe e é provada.
+  migração da versão 1 e da versão 2 já existe e é provada.

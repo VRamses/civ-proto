@@ -154,9 +154,12 @@ func construir(pai: Node3D, grade = null, jogo = null) -> void:
 	_limpar()
 
 
-func atualizar(jogo, grade = null) -> void:
+func atualizar(jogo, grade = null, conhecidas = null) -> void:
 	# Reconstrói a malha inteira de uma vez. Sem fronteira, a malha fica vazia.
 	# A grade pode vir aqui ou ter vindo antes no construir.
+	# `conhecidas`, quando vem preenchido, é o conjunto de casas que o jogador já viu:
+	# casa fora dele fica fora do mapa de posses e não desenha faixa, para a fronteira
+	# do rival não aparecer através da névoa.
 	if _malha == null:
 		return
 	if grade == null:
@@ -170,7 +173,7 @@ func atualizar(jogo, grade = null) -> void:
 	var posses := posses_do_jogo(jogo)
 	# A fronteira externa do território só aparece se as casas sem dono da grade
 	# entrarem no dicionário como -1: a parte pura só compara casas presentes.
-	var mapa := _com_mapa(posses, grade)
+	var mapa := _com_mapa(posses, grade, conhecidas)
 	var arestas := arestas_de_fronteira(mapa)
 	if arestas.is_empty():
 		_limpar()
@@ -218,10 +221,12 @@ func atualizar(jogo, grade = null) -> void:
 
 # --- apoio ------------------------------------------------------------------
 
-func _com_mapa(posses: Dictionary, grade) -> Dictionary:
+func _com_mapa(posses: Dictionary, grade, conhecidas = null) -> Dictionary:
 	# Completa as casas da grade com -1 (sem dono) e por cima aplica as posses. Assim a
 	# borda externa do território contra terra sem dono é desenhada, e o miolo do mapa
 	# não inventa casa onde a grade não tem.
+	# Com `conhecidas` preenchido, só casa já vista entra no mapa: é o que impede a
+	# fronteira do rival de atravessar a névoa.
 	if grade == null or not grade.has_method("has_tile"):
 		return posses
 	var largura := int(grade.get("width"))
@@ -234,11 +239,15 @@ func _com_mapa(posses: Dictionary, grade) -> Dictionary:
 			var p := Vector2i(coluna, linha)
 			if not bool(grade.has_tile(p)):
 				continue
+			if conhecidas != null and not conhecidas.has(p):
+				continue
 			mapa[p] = -1
 	for chave in posses.keys():
 		if not (chave is Vector2i):
 			continue
 		var casa: Vector2i = chave
+		if conhecidas != null and not conhecidas.has(casa):
+			continue
 		mapa[casa] = int(posses[casa])
 	return mapa
 

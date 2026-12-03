@@ -3,10 +3,13 @@ extends RefCounted
 # Gravação e leitura da partida em JSON versionado, sem conhecer jogo.gd.
 # v2: a cidade guarda o território em "tiles", "raio" e "cultura_gasta". Arquivo v1 continua
 # aceito: a migração completa o que falta e o carregamento refaz o raio 1 a partir do centro.
+# v3: o estado carrega "explorado", a lista de casas já vistas pelo jogador, que é a memória da
+# névoa de guerra. Arquivo v1 e v2 continua aceito: sem a chave, a névoa nasce do que a visão do
+# momento cobre, porque o arquivo antigo não guardava o mapa já visto.
 # Formato do envelope e limites: docs/estudio/10-salvar-carregar.md
 # Carregado por preload: const SALVAR := preload("res://scripts/sim/salvar.gd")
 
-const VERSAO := 2
+const VERSAO := 3
 # Versão mais antiga que a leitura ainda aceita. Abaixo disto não existe de onde migrar.
 const VERSAO_MINIMA := 1
 
@@ -102,6 +105,8 @@ static func ler(caminho: String) -> Dictionary:
 # Traz o estado de uma versão antiga para o formato atual, sem tocar no dicionário recebido.
 # Na v1 a cidade não conhecia território: ganha raio 1 e cultura_gasta 0, que é exatamente o
 # que jogo.gd reconstrói do centro, e "tiles" fica como está para quem carrega decidir.
+# Na v2 não há o que completar: "explorado" ausente não é campo faltando, é a verdade do arquivo
+# antigo, que nunca guardou o mapa já visto. Quem carrega deriva a névoa da visão do momento.
 static func migrar(estado: Dictionary, de_versao: int) -> Dictionary:
 	var novo: Dictionary = estado.duplicate(true)
 	if de_versao != 1:
@@ -170,6 +175,15 @@ static func conferir(estado: Dictionary) -> Dictionary:
 			return _motivo("raio da cidade %d nao e inteiro nao negativo" % posicao)
 		if cidade.has("cultura_gasta") and not _nao_negativo(cidade["cultura_gasta"]):
 			return _motivo("cultura_gasta da cidade %d nao e inteiro nao negativo" % posicao)
+
+	# Memória da névoa: arquivo v1 e v2 não tem a chave, e a ausência é formato antigo, não erro.
+	if estado.has("explorado"):
+		if typeof(estado["explorado"]) != TYPE_ARRAY:
+			return _motivo("explorado nao e lista")
+		var vistas: Array = estado["explorado"]
+		for indice in range(vistas.size()):
+			if not _tile(vistas[indice]):
+				return _motivo("casa %d do explorado nao tem dois numeros" % (indice + 1))
 
 	return {"ok": true, "motivo": ""}
 

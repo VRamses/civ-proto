@@ -40,8 +40,10 @@ Fonte do inventário: a categoria [Civilization V](https://civilization.fandom.c
 | 30 | Projetos | Conversão de produção em efeito pontual | Corta | Sem projeto na v1 |
 | 31 | Arqueologia e antiguidade | Escavação gera artefato e turismo | Corta | Sem turismo na v1 |
 | 32 | Aquecimento global | Evento tardio do Brave New World | Corta | Ecologia entra só como eixo de agenda |
+| 33 | Visão e névoa | Raio por unidade e memória do mapa | Herda | Fase 15 |
 
-Resumo: 14 sistemas herdados, 9 simplificados, 9 cortados da versão 1. É essa conta que faz uma pessoa sozinha conseguir terminar o jogo.
+Resumo: 16 sistemas herdados, 9 simplificados e 8 cortados da versão 1.
+São 33 sistemas, e é essa conta que faz uma pessoa sozinha conseguir terminar o jogo.
 
 ## Números alvo da versão 1
 
@@ -139,3 +141,93 @@ consegue explicar vira caixa-preta.
 A defesa da cidade também saiu do código para o dado nesta fase: muralha 3 e quartel 2 estão em
 `data/sim/edificios.json`, sob o contrato `data/schema/v2.json`, junto da manutenção de edifício e de
 unidade.
+
+## Visão e névoa de guerra
+
+Fase 15, fechada em 02/12/2026, com o contrato em `28-contrato-fase-15.md`. A tabela do inventário
+não tinha linha de névoa; a linha 33 foi acrescentada nesta fase, para o sistema ficar registrado
+onde os outros estão.
+
+### A regra
+
+Cada casa do mapa está em um de três estados, e o que separa dois deles é a memória:
+
+| Estado | Como nasce | Como aparece |
+|---|---|---|
+| visível | dentro do raio de alguma origem do jogador, agora | cor cheia |
+| explorada | já esteve visível nesta partida | escurecida, sem a peça que saiu |
+| desconhecida | nunca esteve visível | coberta pela tinta |
+
+A visão é a união dos raios das origens do jogador. Cada unidade vale `raio_de(tipo, nivel)` contado
+do centro onde está, cada cidade vale `raio_da_cidade(nivel)`, e cada casa do território da cidade
+entra com raio 0, porque território comprado não pode sumir da tela. O raio base é 2 para unidade e
+para cidade, o batedor soma 1, origem em relevo de nível 3 ou mais soma 1, e o teto somado é 4. A
+distância é a axial do projeto: `(abs(dq) + abs(dr) + abs(dq + dr)) / 2`.
+
+O explorado é a união de tudo que já foi visível, e só cresce: unidade que anda para longe deixa a
+casa em explorado, não em desconhecida. A visão é recalculada em nove pontos de
+`scripts/sim/jogo.gd`: `iniciar`, `_criar_unidade`, `_comando_mover`, `_comando_fundar`,
+`_capturar_cidade`, `_comando_comprar_tile`, `_comando_atacar`, `avancar_turno` e
+`carregar_retrato`. Ficar parado não muda nada.
+
+Quem filtra o resultado é o jogo, não o módulo: `_so_casas_do_mapa` tira casa fora da grade de
+visível e de explorado. Sem ele, peça na borda revelava coordenada que não existe; no pior caso
+medido, guerreiro em (7,0) dava 43 casas visíveis, 7 delas fora do mapa, e hoje dá 36. Peça nova é
+origem de visão na hora, porque `_criar_unidade` recalcula no fim.
+
+Fundar e capturar não abrem casa nova, e isso é regra: colono e cidade têm o mesmo raio na mesma
+casa, então o que entra em visão ao fundar é o território de sete casas, e quem captura fica em cima
+do centro, com o disco deslocando. O ganho é a permanência: a cidade continua revelando depois que a
+unidade sai.
+
+### Atacar depende de ver
+
+`_comando_atacar` recusa alvo que o atacante não vê, com o motivo exato `alvo fora de vista`. A
+checagem vem depois de `_motivo_do_ataque`, então os motivos antigos mantêm a prioridade. Casa
+explorada mas fora da visão de agora guarda memória, não alvo: bater no que se lembra seria bater no
+vazio. O rival não sofre a regra, porque `visivel_para` responde sempre verdadeiro para ele.
+
+### Modelo e vista
+
+O modelo é `scripts/sim/visao.gd`: funções estáticas, sem estado, que recebem origens e devolvem
+conjuntos de casas, sem conhecer tela, câmera nem arquivo. O estado da névoa mora em
+`scripts/sim/jogo.gd`, em `visivel_do_jogador` e `explorado_do_jogador`, e sai pelas consultas
+`visivel_para`, `explorado_por`, `tiles_visiveis`, `tiles_explorados`, `casas_visiveis` e
+`casas_exploradas`. Todas filtram pelo dono: para dono diferente do jogador humano respondem sempre
+"visível" e "explorado", porque o rival decide com o retrato inteiro.
+
+A vista é `scripts/nevoa3d.gd`, controlador do mesmo tipo de `fronteira3d.gd`: um
+`MultiMeshInstance3D` chamado `Nevoa`, com um hexágono por casa coberta, material multiplicativo sem
+sombra e cor por instância, `Color(0.10, 0.11, 0.13)` para desconhecida e `Color(0.62, 0.64, 0.68)`
+para explorada. A cena, em `scripts/main.gd`, chama `atualizar` só quando a digital da visão muda,
+esconde peça de outro dono fora de visão e monta cenário apenas em casa explorada, porque peça em
+casa desconhecida apareceria por cima da tinta. A mesma digital alimenta a fronteira: `atualizar` de
+`scripts/fronteira3d.gd` recebe o conjunto de casas já vistas e deixa casa fora dele sem faixa,
+então o contorno do território rival não atravessa a névoa.
+
+### O rival enxerga tudo, de propósito
+
+`scripts/sim/ia_rival.gd` recebe o retrato inteiro e decide com ele, então a névoa é só do jogador
+humano. A decisão tem preço: o rival enxerga unidade que o jogador não enxerga. A troca está medida
+no relatório de balanceamento, 20 partidas com 11 vitórias por cultura, 4 por domínio e 5 por
+legado, e dar névoa ao rival mudaria essa conta sem contrato que a justifique. Fica registrado como
+divergência consciente, não como esquecimento.
+
+### O que ficou de fora
+
+- **Névoa para o rival**, pelo motivo acima.
+- **Custo de manutenção da névoa**: não existe unidade de reconhecimento paga nem custo para
+  revelar. O que existe é raio diferente por tipo de unidade.
+- **Memória por jogador**: só o jogador humano tem explorado guardado; o rival não tem memória de
+  mapa para preservar.
+- **Desenho da borda**: a passagem de explorada para desconhecida é corte seco entre duas cores, sem
+  transição nem gradiente.
+- **Prévia de movimento**: o caminho destacado e o custo ainda são calculados com o mapa
+  inteiro conhecido, então a prévia mostra por onde passa em casa desconhecida. Clicar em casa
+  desconhecida e a tecla `I` já avisam em vez de abrir painel do rival.
+
+As provas da regra pura estão em `tools/teste_visao.gd`, com 150 provas; as da regra em jogo
+estão em `tools/teste_sim.gd`, com 141 provas da névoa; as de retrato, migração e arquivo
+antigo estão em `tools/teste_salvar.gd`, e as de cena ficam no `--autotest` de
+`scripts/main.gd`. O arquivo salvo subiu para a versão 3 com a chave `explorado`, descrita em
+`10-salvar-carregar.md`, e a fase inteira está no backlog.

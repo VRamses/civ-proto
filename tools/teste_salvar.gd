@@ -1,6 +1,7 @@
 extends SceneTree
-# Prova da gravação e da leitura: envelope, versão, migração da v1 para a v2, ida e volta,
-# recusas, conferência e o ciclo completo de uma partida real com território.
+# Prova da gravação e da leitura: envelope, versão, migração da v1 para a v2 e da v2 para a v3,
+# ida e volta, memória da névoa, recusas, conferência e o ciclo completo de uma partida real
+# com território.
 # Roda sem tela: Godot --headless --path . --script tools/teste_salvar.gd --quit
 # Contrato: docs/estudio/10-salvar-carregar.md
 
@@ -35,6 +36,7 @@ func _initialize() -> void:
 	_conferir_caminho_impossivel()
 	_conferir_partida_real()
 	_conferir_arquivo_v1_territorio()
+	_conferir_arquivo_v2_sem_nevoa()
 	_limpar()
 	_ok(not DirAccess.dir_exists_absolute(PASTA), "a pasta temporaria em user:// foi apagada no fim")
 	_ok(not DirAccess.dir_exists_absolute(PASTA_NO_PROJETO), "o projeto nao guarda pasta temporaria da suite")
@@ -164,7 +166,7 @@ func _apagar(caminho: String) -> void:
 func _conferir_versao() -> void:
 	var script: GDScript = SALVAR
 	_ok(String(script.get_global_name()) == "Salvar", "o modulo registra class_name Salvar")
-	_ok(SALVAR.versao() == 2, "versao() devolve 2, veio %d" % SALVAR.versao())
+	_ok(SALVAR.versao() == 3, "versao() devolve 3, veio %d" % SALVAR.versao())
 	_ok(typeof(SALVAR.versao()) == TYPE_INT, "versao() devolve int")
 	_ok(SALVAR.VERSAO_MINIMA == 1, "VERSAO_MINIMA vale 1, veio %d" % SALVAR.VERSAO_MINIMA)
 	_ok(typeof(SALVAR.VERSAO_MINIMA) == TYPE_INT, "VERSAO_MINIMA e int")
@@ -184,7 +186,7 @@ func _conferir_montar() -> void:
 	var antes: int = hash(estado)
 	var envelope: Dictionary = SALVAR.montar(estado)
 	_ok(envelope.size() == 3, "o envelope tem as tres chaves, veio %d" % envelope.size())
-	_ok(int(envelope.get("versao", 0)) == 2, "o envelope nasce com versao 2")
+	_ok(int(envelope.get("versao", 0)) == 3, "o envelope nasce com versao 3")
 	_ok(int(envelope.get("versao", 0)) == SALVAR.versao(), "a versao do envelope e a de versao()")
 	_ok(typeof(envelope.get("estado", null)) == TYPE_DICTIONARY, "o envelope carrega o estado")
 	_ok(_mesmo(envelope.get("estado", {}), estado), "o estado do envelope e igual ao recebido")
@@ -224,11 +226,12 @@ func _conferir_migrar() -> void:
 	_ok(String(original.get("nome", "")) == "Nínive", "mexer na cidade migrada nao mexe no original")
 	_ok(not original.has("raio"), "acrescentar raio na migrada nao cria raio no original")
 
-	# Versão 2: cópia igual, mas não o mesmo objeto.
+	# Versão 2 para 3: cópia igual, mas não o mesmo objeto, e sem inventar a memória da névoa.
 	var v2: Dictionary = _estado_exemplo()
 	var copia: Dictionary = SALVAR.migrar(v2, 2)
 	_ok(_mesmo(copia, v2), "migrar(2) devolve copia igual ao estado")
 	_ok(not is_same(copia, v2), "migrar(2) devolve um dicionario novo")
+	_ok(not copia.has("explorado"), "migrar(2) nao inventa o explorado que o arquivo nao guardava")
 	_ok(not is_same(copia["cidades"], v2["cidades"]), "a copia da v2 tambem separa a lista de cidades")
 	copia["turno"] = 99
 	var copia_cidade: Dictionary = copia["cidades"][0]
@@ -262,13 +265,13 @@ func _conferir_ida_e_volta() -> void:
 	_ok(texto.contains("\n\t"), "o JSON foi gravado indentado com tabulacao")
 	_ok(JSON.parse_string(texto) != null, "o texto gravado e JSON valido")
 	_ok(texto.contains("\"estado\"") and texto.contains("\"versao\""), "o arquivo guarda o envelope, nao o estado solto")
-	_ok(texto.contains("\"tiles\""), "o arquivo v2 guarda o territorio da cidade")
+	_ok(texto.contains("\"tiles\""), "o arquivo v3 guarda o territorio da cidade")
 
 	var lido: Dictionary = SALVAR.ler(ARQ)
 	_ok(bool(lido.get("ok", false)), "ler devolve ok=true, motivo: " + String(lido.get("motivo", "")))
 	_ok(String(lido.get("motivo", "x")).is_empty(), "ler com sucesso devolve motivo vazio")
 	_ok(lido.size() == 4, "ler devolve ok, motivo, estado e versao_origem, veio %d" % lido.size())
-	_ok(int(lido.get("versao_origem", -1)) == 2, "ler um envelope v2 devolve versao_origem 2, veio %d" % int(lido.get("versao_origem", -1)))
+	_ok(int(lido.get("versao_origem", -1)) == 3, "ler um envelope v3 devolve versao_origem 3, veio %d" % int(lido.get("versao_origem", -1)))
 	_ok(typeof(lido.get("versao_origem", null)) == TYPE_INT, "versao_origem e int")
 	_ok(lido.has("ok") and lido.has("estado"), "o chamador antigo continua achando ok e estado")
 	_ok(_mesmo(lido.get("estado", {}), estado), "ida e volta devolve o estado igual ao original")
@@ -356,18 +359,18 @@ func _conferir_lixo() -> void:
 func _conferir_versao_diferente() -> void:
 	# Acima da atual continua recusado, dizendo a versão encontrada e a esperada.
 	var futura: Dictionary = SALVAR.montar(_estado_exemplo())
-	futura["versao"] = 3
-	var caminho_futura: String = PASTA + "/versao3.json"
+	futura["versao"] = 4
+	var caminho_futura: String = PASTA + "/versao4.json"
 	var g: Dictionary = SALVAR.gravar(caminho_futura, futura)
-	_ok(bool(g.get("ok", false)), "gravar envelope de versao 3 funciona")
+	_ok(bool(g.get("ok", false)), "gravar envelope de versao 4 funciona")
 	var r: Dictionary = SALVAR.ler(caminho_futura)
 	_ok(not bool(r.get("ok", true)), "envelope de versao acima da atual e recusado")
 	var motivo: String = r.get("motivo", "")
-	_ok(motivo.contains("3"), "o motivo da versao diz o numero encontrado 3, veio: " + motivo)
-	_ok(motivo.contains("2"), "o motivo da versao diz a versao esperada 2, veio: " + motivo)
+	_ok(motivo.contains("4"), "o motivo da versao diz o numero encontrado 4, veio: " + motivo)
+	_ok(motivo.contains("3"), "o motivo da versao diz a versao esperada 3, veio: " + motivo)
 	var vazio: Dictionary = r.get("estado", {})
 	_ok(vazio.is_empty(), "envelope recusado nao devolve estado")
-	_ok(int(r.get("versao_origem", -1)) == 3, "a recusa informa a versao encontrada, veio %d" % int(r.get("versao_origem", -1)))
+	_ok(int(r.get("versao_origem", -1)) == 4, "a recusa informa a versao encontrada, veio %d" % int(r.get("versao_origem", -1)))
 
 	var zero: Dictionary = SALVAR.montar(_estado_v1())
 	zero["versao"] = 0
@@ -579,7 +582,7 @@ func _conferir_partida_real() -> void:
 	_ok(bool(r_gravar.get("ok", false)), "gravar a partida real funciona, motivo: " + String(r_gravar.get("motivo", "")))
 	var lido: Dictionary = SALVAR.ler(ARQ)
 	_ok(bool(lido.get("ok", false)), "ler a partida real funciona, motivo: " + String(lido.get("motivo", "")))
-	_ok(int(lido.get("versao_origem", -1)) == 2, "a partida real foi lida como versao 2, veio %d" % int(lido.get("versao_origem", -1)))
+	_ok(int(lido.get("versao_origem", -1)) == 3, "a partida real foi lida como versao 3, veio %d" % int(lido.get("versao_origem", -1)))
 	var estado_lido: Dictionary = lido.get("estado", {})
 	var conferido: Dictionary = SALVAR.conferir(estado_lido)
 	_ok(bool(conferido.get("ok", false)), "conferir aceita a partida real lida do disco, motivo: " + String(conferido.get("motivo", "")))
@@ -595,6 +598,19 @@ func _conferir_partida_real() -> void:
 	_ok(novo.tiles_da_cidade(cidade_id).size() == casas_antes + 1, "depois de carregar, a cidade mantem as casas")
 	_ok(novo.assinatura() == assinatura_antes, "a assinatura da partida sobrevive ao ciclo de salvar e carregar")
 	_ok(int(novo.jogador(0).get("cultura_total", -1)) == 777, "o placar de cultura vai e volta pelo arquivo, veio %d" % int(novo.jogador(0).get("cultura_total", -1)))
+
+	# Névoa de guerra: a memória do mapa vai e volta pelo arquivo. O visível de agora não
+	# precisa ir, porque ele sai da posição das peças quando o retrato volta.
+	var exploradas_antes: int = jogo.casas_exploradas()
+	var visiveis_antes: int = jogo.casas_visiveis()
+	_ok(exploradas_antes > 0, "a partida explorou alguma casa, veio %d" % exploradas_antes)
+	_ok(exploradas_antes >= visiveis_antes, "o explorado nunca e menor que o visivel, veio %d e %d" % [exploradas_antes, visiveis_antes])
+	var explorado_bruto: Variant = estado.get("explorado", null)
+	_ok(typeof(explorado_bruto) == TYPE_ARRAY, "o retrato da partida carrega o explorado como lista")
+	_ok((explorado_bruto as Array).size() == exploradas_antes, "o explorado do arquivo tem o mesmo tamanho do jogo, veio %d" % (explorado_bruto as Array).size())
+	_ok(typeof((explorado_bruto as Array)[0]) == TYPE_DICTIONARY, "cada casa do explorado virou objeto para o JSON")
+	_ok(novo.casas_exploradas() == exploradas_antes, "depois de carregar, o explorado tem o mesmo tamanho, veio %d" % novo.casas_exploradas())
+	_ok(novo.casas_visiveis() == visiveis_antes, "depois de carregar, a visao do momento e a mesma, veio %d" % novo.casas_visiveis())
 
 	# Save de antes do campo: sem o placar, ele nasce do saldo em vez de zerar.
 	var antigo: Dictionary = estado.duplicate(true)
@@ -673,6 +689,85 @@ func _conferir_arquivo_v1_territorio() -> void:
 		if novo.mapa.existe(casa) and novo.cidade_do_tile(casa) == cidade_id:
 			no_mapa += 1
 	_ok(no_mapa == 7, "as 7 casas existem no mapa e sao da cidade, veio %d" % no_mapa)
+
+
+# Arquivo no formato v2 simulado, sem a chave "explorado": carregar tem que funcionar e a névoa
+# tem que nascer do que a visão do momento cobre, sem inventar mapa visto que o arquivo não tinha.
+func _conferir_arquivo_v2_sem_nevoa() -> void:
+	var jogo = JOGO.new()
+	var iniciou: bool = jogo.iniciar(SEMENTE, 34, 24)
+	_ok(iniciou, "a partida do arquivo v2 inicia com a semente %d" % SEMENTE)
+	if not iniciou:
+		return
+	var cidade_id: int = _fundar(jogo, 0)
+	_ok(cidade_id > 0, "a cidade do arquivo v2 foi fundada, cidade %d" % cidade_id)
+	# Alguns turnos de partida, e o guerreiro andando para longe do centro enquanto couber
+	# movimento: a casa que ele deixa para trás continua vista, e a borda que ele ganhou não
+	# existia no turno 1. Sem esse passo o explorado empata com o visível.
+	for _i in range(3):
+		jogo.executar({"tipo": "turno"})
+	var centro: Vector2i = jogo.cidade_por_id(cidade_id).tile
+	var passos := 0
+	for _volta in range(3):
+		if jogo.casas_exploradas() > jogo.casas_visiveis():
+			break
+		passos += _passo_para_longe(jogo, centro)
+		jogo.executar({"tipo": "turno"})
+	_ok(passos > 0, "o guerreiro andou para longe do centro, passos %d" % passos)
+	_ok(jogo.casas_exploradas() > jogo.casas_visiveis(),
+		"antes de virar v2 a partida ja viu mais do que enxerga (%d contra %d)" % [jogo.casas_exploradas(), jogo.casas_visiveis()])
+
+	var estado: Dictionary = jogo.retrato_para_arquivo()
+	_ok(estado.has("explorado"), "o retrato de agora tem o explorado antes de virar v2")
+	estado.erase("explorado")
+	_ok(not estado.has("explorado"), "o estado simulado da v2 nao tem explorado")
+	var caminho: String = PASTA + "/partida_v2.json"
+	var envelope: Dictionary = {"versao": 2, "gravado_em": "2026-12-01T00:00:00Z", "estado": estado}
+	_ok(bool(SALVAR.gravar(caminho, envelope).get("ok", false)), "gravar o arquivo v2 simulado funciona")
+
+	var lido: Dictionary = SALVAR.ler(caminho)
+	_ok(bool(lido.get("ok", false)), "ler o arquivo v2 simulado funciona, motivo: " + String(lido.get("motivo", "")))
+	_ok(int(lido.get("versao_origem", -1)) == 2, "o arquivo v2 simulado volta como versao_origem 2, veio %d" % int(lido.get("versao_origem", -1)))
+	var estado_lido: Dictionary = lido.get("estado", {})
+	_ok(not estado_lido.has("explorado"), "a leitura da v2 nao inventa a chave explorado")
+	var conferido: Dictionary = SALVAR.conferir(estado_lido)
+	_ok(bool(conferido.get("ok", false)), "conferir aceita a v2 sem explorado, motivo: " + String(conferido.get("motivo", "")))
+
+	var novo = JOGO.new()
+	var carregou: bool = novo.carregar_retrato(estado_lido)
+	_ok(carregou, "carregar_retrato aceita o estado v2 sem explorado")
+	if not carregou:
+		return
+	_ok(novo.casas_exploradas() > 0, "a partida v2 volta com alguma casa explorada, veio %d" % novo.casas_exploradas())
+	_ok(novo.casas_exploradas() == novo.casas_visiveis(),
+		"sem o explorado no arquivo, o explorado vira o visivel do momento (%d contra %d)" % [novo.casas_exploradas(), novo.casas_visiveis()])
+	_ok(novo.cidade_do_tile(novo.cidade_por_id(cidade_id).tile) == cidade_id, "a cidade da v2 volta no lugar")
+
+
+# Anda uma casa com a primeira unidade do jogador 0 que não seja colono, escolhendo a vizinha
+# passável e livre mais longe do centro da cidade. Devolve 1 quando andou, 0 quando não deu.
+func _passo_para_longe(jogo, centro: Vector2i) -> int:
+	for unidade in jogo.unidades:
+		if int(unidade.dono) != 0 or String(unidade.tipo) == "colono":
+			continue
+		var escolhida := Vector2i(-1, -1)
+		var melhor := -1
+		for vizinha_bruta in jogo.mapa.vizinhos(unidade.tile):
+			var vizinha: Vector2i = vizinha_bruta
+			if not jogo.mapa.passavel(vizinha) or not jogo.unidade_no_tile(vizinha).is_empty():
+				continue
+			if not jogo.cidade_no_tile(vizinha).is_empty():
+				continue
+			var longe: int = jogo._distancia_hex(vizinha, centro)
+			if longe > melhor:
+				melhor = longe
+				escolhida = vizinha
+		if escolhida.x < 0:
+			continue
+		var andou: Dictionary = jogo.executar({"tipo": "mover", "unidade": int(unidade.id), "destino": escolhida})
+		if bool(andou.get("ok", false)):
+			return 1
+	return 0
 
 
 func _fundar(jogo, dono: int) -> int:

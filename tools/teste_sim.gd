@@ -6,6 +6,7 @@ const JOGO := preload("res://scripts/sim/jogo.gd")
 const MAPA := preload("res://scripts/sim/mapa.gd")
 const GRADE := preload("res://scripts/hex_grid.gd")
 const TERRITORIO := preload("res://scripts/sim/territorio.gd")
+const VISAO := preload("res://scripts/sim/visao.gd")
 const SEMENTE := 20261129
 # Semente fixa das provas de território: duas partidas com ela têm de acabar na mesma assinatura.
 const SEMENTE_TERRITORIO := 20261202
@@ -41,6 +42,18 @@ func _initialize() -> void:
 	_conferir_texto()
 	_conferir_view_igual()
 	_conferir_relevo()
+	_conferir_nevoa_nasce()
+	_conferir_nevoa_ao_andar()
+	_conferir_nevoa_memoria()
+	_conferir_nevoa_fundacao()
+	_conferir_nevoa_turno()
+	_conferir_nevoa_batedor()
+	_conferir_nevoa_captura()
+	_conferir_nevoa_determinismo()
+	_conferir_nevoa_borda_do_mapa()
+	_conferir_ataque_fora_de_vista()
+	_conferir_ataque_rival_sem_nevoa()
+	_conferir_unidade_nova_visao()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
@@ -355,6 +368,579 @@ func _conferir_relevo() -> void:
 	_ok(media.call("planície") < media.call("colina"), "colina fica acima da planície em média")
 	_ok(media.call("colina") < media.call("montanha"), "montanha fica acima da colina em média")
 	_ok(media.call("planície") <= media.call("floresta"), "floresta não fica abaixo da planície em média")
+
+# ------------------------------------------------------------------ névoa de guerra
+# Fase 15: a visão sai da posição das peças, o explorado só cresce e o turno não inventa
+# visão. As provas olham o conjunto inteiro das casas, nunca só a contagem.
+
+func _conferir_nevoa_nasce() -> void:
+	var j = _novo()
+	_ok(j.casas_visiveis(0) > 0, "a visao nasce com casas visiveis, veio %d" % j.casas_visiveis(0))
+	_ok(j.casas_exploradas(0) == j.casas_visiveis(0),
+		"no comeco o explorado e igual ao visivel: %d e %d" % [j.casas_exploradas(0), j.casas_visiveis(0)])
+	var visiveis: Array = j.tiles_visiveis(0)
+	_ok(_mesmas_casas(visiveis, j.tiles_explorados(0)), "toda casa visivel tambem esta em tiles_explorados")
+	var fora := 0
+	for casa_bruta in visiveis:
+		var casa: Vector2i = casa_bruta
+		if not j.explorado_por(0, casa):
+			fora += 1
+	_ok(fora == 0, "explorado_por confirma cada casa visivel, ficaram %d fora" % fora)
+	# A visão do turno 1 é exatamente o alcance das unidades iniciais, com o raio que o
+	# módulo manda para o tipo e o relevo da casa de cada uma.
+	var origens := _origens_da_visao(j)
+	var pecas_visiveis := true
+	for u in j.unidades:
+		if int(u.dono) != 0:
+			continue
+		if not j.visivel_para(0, u.tile):
+			pecas_visiveis = false
+	_ok(pecas_visiveis, "a casa de toda unidade do jogador nasce visivel")
+	_ok(_mesmo_conjunto(VISAO.visivel(origens), _conjunto_de(visiveis)),
+		"a visao inicial e a uniao do alcance das unidades iniciais, %d casas" % visiveis.size())
+
+
+func _conferir_nevoa_ao_andar() -> void:
+	# Um passo para uma casa passável e livre não pode apagar memória e tem que abrir casa
+	# nova: o destino fica longe do resto do exército de propósito, para a conta fechar.
+	var j = _novo()
+	var passo := _passo_para_longe(j)
+	_ok(not passo.is_empty(), "ha um passo livre para a unidade do jogador no comeco")
+	if passo.is_empty():
+		return
+	var destino: Vector2i = passo.destino
+	_ok(int(passo.distancia) >= 2, "o passo escolhido afasta a unidade do resto, distancia minima %d" % int(passo.distancia))
+	var antes: Dictionary = _conjunto_de(j.tiles_explorados(0))
+	var visiveis_antes: Array = j.tiles_visiveis(0)
+	var unidade: Dictionary = j.unidade_por_id(int(passo.unidade))
+	var origem: Vector2i = unidade.tile
+	var r: Dictionary = j.executar({"tipo": "mover", "unidade": int(passo.unidade), "destino": destino})
+	_ok(bool(r.ok), "o passo para a vizinha livre e aceito: " + String(r.motivo))
+	if not bool(r.ok):
+		return
+	var depois: Dictionary = _conjunto_de(j.tiles_explorados(0))
+	var perdidas := 0
+	for casa_bruta in antes.keys():
+		if not depois.has(casa_bruta):
+			perdidas += 1
+	_ok(perdidas == 0, "nenhuma casa ja explorada sai do conjunto depois do passo, sairam %d" % perdidas)
+	_ok(j.casas_exploradas(0) > antes.size(),
+		"o passo revelou casas novas: %d para %d" % [antes.size(), j.casas_exploradas(0)])
+	_ok(not _mesmas_casas(visiveis_antes, j.tiles_visiveis(0)), "o conjunto de casas visiveis mudou com o passo")
+	_ok(j.visivel_para(0, destino) and j.explorado_por(0, destino), "a casa de destino esta visivel e explorada")
+	# O raio que o módulo manda para o tipo e para o relevo da casa de destino abre inteiro:
+	# prova que a visão nova sai do módulo, e não de um raio fixo.
+	var raio := VISAO.raio_de(String(unidade.tipo), j.mapa.nivel(destino))
+	var abertas := 0
+	for casa_bruta in VISAO.alcance(destino, raio):
+		if not depois.has(casa_bruta):
+			abertas += 1
+	_ok(abertas == 0,
+		"o alcance inteiro do destino entrou no explorado, raio %d, faltaram %d casas" % [raio, abertas])
+	_ok(depois.has(origem) and j.explorado_por(0, origem), "a casa que a unidade deixou continua no explorado")
+	# O outro lado da presença: casa a raio mais um do destino, fora de todo raio do
+	# jogador, não pode estar visível. Sem isto a prova só diria que dentro aparece.
+	var origens_do_jogador := _origens_da_visao(j)
+	var testemunha := Vector2i(-9999, -9999)
+	for linha in range(int(j.mapa.altura)):
+		for coluna in range(int(j.mapa.largura)):
+			var candidata := Vector2i(coluna, linha)
+			if VISAO.distancia(destino, candidata) != raio + 1:
+				continue
+			var coberta := false
+			for origem_da_visao in origens_do_jogador:
+				if VISAO.distancia(origem_da_visao.tile, candidata) <= int(origem_da_visao.raio):
+					coberta = true
+					break
+			if not coberta:
+				testemunha = candidata
+				break
+		if testemunha != Vector2i(-9999, -9999):
+			break
+	_ok(testemunha != Vector2i(-9999, -9999) and not j.visivel_para(0, testemunha),
+		"casa a %d casas do destino e fora de todo raio do jogador nao esta visivel" % (raio + 1))
+
+
+func _conferir_nevoa_memoria() -> void:
+	# O que já foi visto não some: cidade fundada, guerreiro levado para longe e turno virado.
+	var j = _novo()
+	var cidade := _fundar_cidade(j, 0)
+	_ok(cidade > 0, "existe cidade do jogador para o teste da memoria, veio %d" % cidade)
+	if cidade <= 0:
+		return
+	var centro: Vector2i = j.cidade_por_id(cidade).tile
+	var guerreiro := _unidade_do_jogador(j, "guerreiro")
+	_ok(not guerreiro.is_empty(), "existe guerreiro do jogador para andar para longe")
+	if guerreiro.is_empty():
+		return
+	var visiveis_do_inicio: Dictionary = _conjunto_de(j.tiles_visiveis(0))
+	var passos := 0
+	for volta in range(3):
+		passos += _afastar(j, int(guerreiro.id), centro, 2)
+		j.executar({"tipo": "turno"})
+	var fim: Dictionary = j.unidade_por_id(int(guerreiro.id))
+	_ok(not fim.is_empty(), "o guerreiro sobrevive aos tres turnos")
+	if fim.is_empty():
+		return
+	_ok(passos >= 3, "o guerreiro andou para longe da cidade, %d passos aceitos" % passos)
+	_ok(_distancia_hex(fim.tile, centro) >= 3,
+		"o guerreiro terminou a %d casas da cidade" % _distancia_hex(fim.tile, centro))
+	_ok(j.casas_exploradas(0) > j.casas_visiveis(0),
+		"depois de andar e virar turno sobra casa explorada fora da visao: %d e %d" % [j.casas_exploradas(0), j.casas_visiveis(0)])
+	var memoria := Vector2i(-9999, -9999)
+	for casa_bruta in j.tiles_explorados(0):
+		var casa: Vector2i = casa_bruta
+		if j.visivel_para(0, casa):
+			continue
+		if not visiveis_do_inicio.has(casa):
+			continue
+		memoria = casa
+		break
+	_ok(memoria != Vector2i(-9999, -9999), "ha casa que ja esteve na visao e agora nao esta")
+	if memoria == Vector2i(-9999, -9999):
+		return
+	_ok(j.explorado_por(0, memoria), "a casa da memoria responde verdadeiro em explorado_por")
+	_ok(j.tiles_explorados(0).has(memoria), "a casa da memoria continua na lista de explorados")
+	j.executar({"tipo": "turno"})
+	_ok(not j.visivel_para(0, memoria), "a casa da memoria continua fora da visao no turno seguinte")
+	_ok(j.tiles_explorados(0).has(memoria), "virar o turno de novo nao apaga a casa da memoria")
+
+
+func _conferir_nevoa_fundacao() -> void:
+	# Fundar põe a cidade na visão e no explorado, e o território dela nunca fica no escuro.
+	var j = _novo()
+	var antes_visiveis: Array = j.tiles_visiveis(0)
+	var antes_exploradas: Array = j.tiles_explorados(0)
+	var colono := _unidade_do_jogador(j, "colono")
+	_ok(not colono.is_empty(), "o jogador comeca com colono para o teste da fundacao")
+	if colono.is_empty():
+		return
+	var nivel: int = j.mapa.nivel(colono.tile)
+	var cidade := _fundar_cidade(j, 0)
+	_ok(cidade > 0, "a cidade do jogador e fundada para o teste da nevoa, veio %d" % cidade)
+	if cidade <= 0:
+		return
+	var centro: Vector2i = j.cidade_por_id(cidade).tile
+	_ok(j.visivel_para(0, centro), "a casa da cidade fundada esta na visao")
+	_ok(j.tiles_visiveis(0).has(centro), "a casa da cidade fundada aparece em tiles_visiveis")
+	_ok(j.explorado_por(0, centro), "a casa da cidade fundada esta no explorado")
+	var territorio := j.tiles_da_cidade(cidade)
+	var territorio_visivel := 0
+	for casa_bruta in territorio:
+		if j.visivel_para(0, casa_bruta):
+			territorio_visivel += 1
+	_ok(territorio_visivel == territorio.size(),
+		"as %d casas do territorio da cidade nascem visiveis, visiveis %d" % [territorio.size(), territorio_visivel])
+	_ok(_contem_todas(j.tiles_explorados(0), antes_exploradas), "fundar nao tira casa do explorado")
+	_ok(_contem_todas(j.tiles_visiveis(0), antes_visiveis), "fundar nao tira casa da visao")
+	# O contrato pedia o conjunto maior ao fundar, e ele não cresce: colono e cidade têm o
+	# mesmo raio na mesma casa, então a fundação troca uma origem por outra igual. O número
+	# fica provado para a divergência não virar suposição.
+	_ok(VISAO.raio_de("colono", nivel) == VISAO.raio_da_cidade(nivel),
+		"colono e cidade tem o mesmo raio na casa da fundacao: %d e %d" % [VISAO.raio_de("colono", nivel), VISAO.raio_da_cidade(nivel)])
+	_ok(j.casas_visiveis(0) == antes_visiveis.size(),
+		"fundar no tile do colono mantem o total de casas visiveis em %d" % j.casas_visiveis(0))
+	_ok(_mesmo_conjunto(_conjunto_de(j.tiles_visiveis(0)), _conjunto_de(antes_visiveis)),
+		"fundar no tile do colono nao muda uma casa sequer da visao")
+
+
+func _conferir_nevoa_turno() -> void:
+	# Virar turno recalcula a visão, e o recálculo não pode depender do número do turno.
+	var j = _novo()
+	var visiveis: Array = j.tiles_visiveis(0)
+	var exploradas: Array = j.tiles_explorados(0)
+	var pecas := _pecas_do_jogador(j)
+	j.executar({"tipo": "turno"})
+	_ok(_pecas_do_jogador(j) == pecas, "o turno nao mexeu nas pecas do jogador")
+	_ok(j.tiles_visiveis(0) == visiveis, "a visao do turno seguinte e a mesma com o tabuleiro parado")
+	_ok(j.tiles_explorados(0) == exploradas, "o explorado do turno seguinte e o mesmo com o tabuleiro parado")
+	var k = _novo()
+	var visiveis_do_inicio: Array = k.tiles_visiveis(0)
+	var pecas_do_inicio := _pecas_do_jogador(k)
+	for i in range(5):
+		k.executar({"tipo": "turno"})
+	_ok(_pecas_do_jogador(k) == pecas_do_inicio, "cinco turnos parados nao mexem nas pecas do jogador")
+	_ok(k.tiles_visiveis(0) == visiveis_do_inicio,
+		"a visao do sexto turno e a mesma do primeiro com as mesmas pecas")
+
+
+func _conferir_nevoa_batedor() -> void:
+	# O batedor é a unidade de reconhecimento: o raio dele é um a mais no mesmo nível.
+	var maior_em_todos := true
+	for nivel in range(0, MAPA.NIVEL_MAX + 1):
+		if VISAO.raio_de("batedor", nivel) <= VISAO.raio_de("guerreiro", nivel):
+			maior_em_todos = false
+	_ok(maior_em_todos, "o batedor enxerga mais longe que o guerreiro em todo nivel de relevo")
+	_ok(VISAO.raio_de("batedor", MAPA.NIVEL_MAX) - VISAO.raio_de("guerreiro", MAPA.NIVEL_MAX) == VISAO.BONUS_DO_BATEDOR,
+		"a vantagem do batedor e o bonus dele, %d casa" % VISAO.BONUS_DO_BATEDOR)
+	# Mesma casa e mesma partida: a única diferença entre os dois jogos é o tipo plantado,
+	# longe das peças para o disco novo não se confundir com a visão que já existia.
+	var plano = _novo()
+	var comum = _novo()
+	var batedor = _novo()
+	var casas: Array = _casas_das_pecas(plano)
+	var casa := _casa_vazia_longe(plano, casas, 8)
+	_ok(casa != Vector2i(-9999, -9999), "ha casa vazia a oito casas das pecas para o teste do batedor")
+	if casa == Vector2i(-9999, -9999):
+		return
+	comum._criar_unidade(0, "guerreiro", casa, 2)
+	comum._recalcular_visao()
+	batedor._criar_unidade(0, "batedor", casa, 2)
+	batedor._recalcular_visao()
+	_ok(batedor.casas_visiveis(0) > comum.casas_visiveis(0),
+		"na mesma casa o batedor revela mais que o guerreiro: %d contra %d" % [batedor.casas_visiveis(0), comum.casas_visiveis(0)])
+	_ok(_contem_todas(batedor.tiles_visiveis(0), comum.tiles_visiveis(0)),
+		"a visao do batedor contem tudo o que o guerreiro veria na mesma casa")
+	# No alto o batedor soma o bônus de altitude: quatro casas de raio contra três do guerreiro.
+	var alto := _casa_alta(plano, casas, 8)
+	_ok(alto != Vector2i(-9999, -9999), "ha casa passavel de relevo alto longe das pecas para a altitude")
+	if alto == Vector2i(-9999, -9999):
+		return
+	var alto_guerreiro = _novo()
+	var alto_batedor = _novo()
+	alto_guerreiro._criar_unidade(0, "guerreiro", alto, 2)
+	alto_guerreiro._recalcular_visao()
+	alto_batedor._criar_unidade(0, "batedor", alto, 2)
+	alto_batedor._recalcular_visao()
+	_ok(alto_batedor.casas_visiveis(0) > alto_guerreiro.casas_visiveis(0),
+		"no alto o batedor soma batedor e altitude: %d contra %d casas" % [alto_batedor.casas_visiveis(0), alto_guerreiro.casas_visiveis(0)])
+	# A conta do módulo, casa por casa: o que a unidade no alto revela é o alcance do raio
+	# com altitude, e é mais do que ela revelaria com o raio do chão.
+	var visiveis_do_plano: Dictionary = _conjunto_de(plano.tiles_visiveis(0))
+	var nivel_alto: int = plano.mapa.nivel(alto)
+	var raio_com_bonus := VISAO.raio_de("guerreiro", nivel_alto)
+	var raio_do_chao := VISAO.raio_de("guerreiro", nivel_alto - VISAO.BONUS_DA_ALTITUDE)
+	var ganho: Dictionary = {}
+	for casa_bruta in alto_guerreiro.tiles_visiveis(0):
+		if not visiveis_do_plano.has(casa_bruta):
+			ganho[casa_bruta] = true
+	var esperado := _so_novas(VISAO.alcance(alto, raio_com_bonus), visiveis_do_plano)
+	var no_chao := _so_novas(VISAO.alcance(alto, raio_do_chao), visiveis_do_plano)
+	_ok(_mesmo_conjunto(ganho, esperado),
+		"o que a unidade no alto revela e o alcance com altitude, %d casas" % ganho.size())
+	_ok(ganho.size() > no_chao.size(),
+		"com altitude a mesma unidade revela mais: %d contra %d casas no chao" % [ganho.size(), no_chao.size()])
+
+
+func _conferir_nevoa_captura() -> void:
+	# Cidade do rival capturada: a casa dela e a visão dela passam para o jogador.
+	var j = _novo()
+	var centro := _casa_vazia_longe(j, _casas_das_pecas(j), 6)
+	_ok(centro != Vector2i(-9999, -9999), "ha casa vazia longe para a cidade do rival")
+	if centro == Vector2i(-9999, -9999):
+		return
+	# Antes de qualquer atacante: a casa escolhida está na névoa, e fundar cidade do rival
+	# longe não abre nada para o jogador.
+	_ok(not j.visivel_para(0, centro), "a casa escolhida para a cidade do rival esta na nevoa")
+	var colono_do_rival: int = j._criar_unidade(1, "colono", centro, 2)
+	var fundou: Dictionary = j.executar({"tipo": "fundar", "unidade": colono_do_rival, "jogador": 1})
+	_ok(bool(fundou.ok), "a cidade do rival e fundada longe: " + String(fundou.motivo))
+	var cidade: Dictionary = j.cidade_no_tile(centro)
+	_ok(not cidade.is_empty() and int(cidade.dono) == 1, "a cidade plantada pertence ao rival")
+	if cidade.is_empty() or int(cidade.dono) != 1:
+		return
+	_ok(not j.visivel_para(0, centro), "a cidade do rival fundada longe continua escondida")
+	_ok(not j.tiles_visiveis(0).has(centro), "a casa da cidade escondida nao entra em tiles_visiveis")
+	# A cidade cai no próximo golpe: vida 1 e guerreiro encostado, para a prova medir a
+	# captura e não o combate.
+	var atacante_em := _vizinha_do_centro(j, centro)
+	_ok(atacante_em != Vector2i(-9999, -9999), "ha vizinha livre do centro para o atacante")
+	if atacante_em == Vector2i(-9999, -9999):
+		return
+	var atacante: int = j._criar_unidade(0, "guerreiro", atacante_em, 2)
+	cidade.vida = 1
+	j._recalcular_visao()
+	var ataque: Dictionary = j.executar({"tipo": "atacar", "unidade": atacante, "alvo": centro})
+	_ok(bool(ataque.ok), "o ataque a cidade do rival e aceito: " + String(ataque.motivo))
+	_ok(bool(ataque.get("capturou", false)), "o golpe de corpo a corpo com a defesa zerada captura a cidade")
+	var tomada: Dictionary = j.cidade_no_tile(centro)
+	_ok(not tomada.is_empty() and int(tomada.dono) == 0, "a cidade capturada passa para o jogador")
+	_ok(j.visivel_para(0, centro), "a casa da cidade capturada esta na visao do jogador")
+	_ok(j.tiles_visiveis(0).has(centro), "a casa da cidade capturada aparece em tiles_visiveis")
+	_ok(j.explorado_por(0, centro), "a casa da cidade capturada esta no explorado")
+	_ok(j.tiles_explorados(0).has(centro), "a casa da cidade capturada entra na lista de explorados")
+	# Quem captura fica em cima da casa da cidade, e o raio da unidade (2) é o mesmo da
+	# cidade (2): o total visível não cresce, então a prova de que a cidade passou a ser
+	# origem da visão é o guerreiro sair de cima dela e a casa continuar visível.
+	var raio := VISAO.raio_da_cidade(j.mapa.nivel(centro))
+	var saida := 0
+	for volta in range(2):
+		j.executar({"tipo": "turno"})
+		saida += _afastar(j, atacante, centro, 2)
+	var fim: Dictionary = j.unidade_por_id(atacante)
+	_ok(not fim.is_empty() and saida >= 1, "o guerreiro saiu de cima da cidade, %d passos" % saida)
+	if fim.is_empty() or saida < 1:
+		return
+	_ok(fim.tile != centro and _distancia_hex(fim.tile, centro) >= 2,
+		"o guerreiro ficou a %d casas da cidade que tomou" % _distancia_hex(fim.tile, centro))
+	_ok(j.visivel_para(0, centro), "a casa da cidade capturada continua visivel depois que o guerreiro sai")
+	var visiveis: Dictionary = _conjunto_de(j.tiles_visiveis(0))
+	var longe_do_guerreiro := 0
+	var faltando := 0
+	for casa_bruta in VISAO.alcance(centro, raio):
+		var casa: Vector2i = casa_bruta
+		# O alcance puro passa da borda do mapa; a visao do jogo so guarda casa que existe,
+		# entao a comparacao aqui e contra o alcance dentro da grade.
+		if not j.mapa.existe(casa):
+			continue
+		if not visiveis.has(casa):
+			faltando += 1
+		if _distancia_hex(casa, fim.tile) > VISAO.raio_de(String(fim.tipo), j.mapa.nivel(fim.tile)):
+			longe_do_guerreiro += 1
+	_ok(faltando == 0,
+		"a visao da cidade capturada entra inteira, raio %d, faltaram %d casas" % [raio, faltando])
+	_ok(longe_do_guerreiro > 0,
+		"a visao da cidade capturada alcanca casa fora do raio do guerreiro que a tomou, casas: %d" % longe_do_guerreiro)
+
+
+func _conferir_nevoa_determinismo() -> void:
+	var a = _novo()
+	var b = _novo()
+	for i in range(3):
+		a.executar({"tipo": "turno"})
+		b.executar({"tipo": "turno"})
+	_ok(a.tiles_explorados(0) == b.tiles_explorados(0),
+		"mesma semente e mesmos comandos dao o mesmo explorado, %d e %d casas" % [a.casas_exploradas(0), b.casas_exploradas(0)])
+	_ok(a.tiles_visiveis(0) == b.tiles_visiveis(0),
+		"mesma semente e mesmos comandos dao a mesma visao, %d e %d casas" % [a.casas_visiveis(0), b.casas_visiveis(0)])
+	var c = _novo(SEMENTE + 1)
+	for i in range(3):
+		c.executar({"tipo": "turno"})
+	_ok(c.tiles_explorados(0) != a.tiles_explorados(0), "semente diferente da outro explorado")
+
+
+func _conferir_nevoa_borda_do_mapa() -> void:
+	# A visão não conhece a grade: o alcance de uma peça na borda passa do mapa. Casa que não
+	# existe não pode entrar em nenhum dos dois conjuntos do jogador, e a prova compara com o
+	# conjunto bruto do módulo para mostrar que o filtro tirou exatamente as casas de fora.
+	var j = _novo()
+	var borda := _borda_livre(j)
+	_ok(borda != Vector2i(-9999, -9999), "ha casa passavel e livre na borda do mapa")
+	if borda == Vector2i(-9999, -9999):
+		return
+	var unidade: int = j._criar_unidade(0, "guerreiro", borda, 2)
+	_ok(unidade > 0, "o guerreiro nasce na casa de borda %s" % str(borda))
+	_ok(j.visivel_para(0, borda), "a casa de borda da peca nova esta na visao")
+	# A vizinha que sai do mapa é a casa inexistente mais próxima da peça: nem visão nem
+	# memória podem respondê-la.
+	var vizinha_fora := Vector2i(-9999, -9999)
+	for d in MAPA.DIRS:
+		var vizinha: Vector2i = borda + d
+		if not j.mapa.existe(vizinha):
+			vizinha_fora = vizinha
+			break
+	_ok(vizinha_fora != Vector2i(-9999, -9999)
+		and not j.visivel_para(0, vizinha_fora) and not j.explorado_por(0, vizinha_fora),
+		"a vizinha %s da casa de borda nao existe e nao entra na visao nem no explorado" % str(vizinha_fora))
+	var raio := VISAO.raio_de("guerreiro", j.mapa.nivel(borda))
+	var fora_do_mapa := 0
+	for casa_bruta in VISAO.alcance(borda, raio):
+		var casa: Vector2i = casa_bruta
+		if not j.mapa.existe(casa):
+			fora_do_mapa += 1
+	_ok(fora_do_mapa > 0,
+		"o alcance bruto da peca na borda passa do mapa, raio %d, casas fora %d" % [raio, fora_do_mapa])
+	# O conjunto bruto do módulo tem casa inexistente; o conjunto do jogo não pode ter nenhuma,
+	# e nenhuma casa existente do alcance bruto pode ficar de fora.
+	var visiveis: Array = j.tiles_visiveis(0)
+	var exploradas: Array = j.tiles_explorados(0)
+	var visiveis_conjunto: Dictionary = _conjunto_de(visiveis)
+	var brutas: Dictionary = VISAO.visivel(_origens_da_visao(j))
+	var brutas_fora := 0
+	var faltando := 0
+	var inexistente := Vector2i(-9999, -9999)
+	for casa_bruta in brutas.keys():
+		var casa: Vector2i = casa_bruta
+		if not j.mapa.existe(casa):
+			brutas_fora += 1
+			if inexistente == Vector2i(-9999, -9999):
+				inexistente = casa
+			continue
+		if not visiveis_conjunto.has(casa):
+			faltando += 1
+	_ok(brutas_fora >= fora_do_mapa and brutas.size() - visiveis.size() == brutas_fora,
+		"o filtro tirou do visivel exatamente as %d casas fora do mapa, tirou %d" % [
+			brutas_fora, brutas.size() - visiveis.size()])
+	var fora_visivel := 0
+	var fora_explorado := 0
+	for casa_bruta in visiveis:
+		if not j.mapa.existe(casa_bruta):
+			fora_visivel += 1
+	for casa_bruta in exploradas:
+		if not j.mapa.existe(casa_bruta):
+			fora_explorado += 1
+	_ok(fora_visivel == 0, "nenhuma casa inexistente entra em tiles_visiveis, entraram %d" % fora_visivel)
+	_ok(fora_explorado == 0, "nenhuma casa inexistente entra em tiles_explorados, entraram %d" % fora_explorado)
+	_ok(faltando == 0, "toda casa existente do alcance bruto esta na visao, faltaram %d" % faltando)
+	_ok(j.casas_visiveis(0) == visiveis.size(),
+		"casas_visiveis conta o conjunto filtrado: %d e %d" % [j.casas_visiveis(0), visiveis.size()])
+	_ok(j.casas_exploradas(0) == exploradas.size(),
+		"casas_exploradas conta o conjunto filtrado: %d e %d" % [j.casas_exploradas(0), exploradas.size()])
+	_ok(inexistente != Vector2i(-9999, -9999)
+		and not j.visivel_para(0, inexistente) and not j.explorado_por(0, inexistente),
+		"visivel_para e explorado_por respondem falso para a casa %s fora do mapa" % str(inexistente))
+
+
+func _conferir_ataque_fora_de_vista() -> void:
+	# Atacar depende de ver, e a recusa nova vem depois das recusas de sempre. A visão de cada
+	# unidade cobre o alcance de ataque dela, então a recusa só aparece para quem atira mais
+	# longe do que enxerga: no catálogo só a artilharia (alcance 3, raio 2 no chão). A prova
+	# mede o catálogo, arma o cenário com ela e confere a recusa, a prioridade e a aceitação.
+	var j = _novo()
+	var cegas := []
+	for tipo_bruto in j.catalogo_unidades.keys():
+		var tipo := String(tipo_bruto)
+		var alcance := int(j.catalogo_unidades[tipo].get("alcance", 1))
+		var cobre := true
+		for nivel in range(0, MAPA.NIVEL_MAX + 1):
+			if VISAO.raio_de(tipo, nivel) < alcance:
+				cobre = false
+		if not cobre:
+			cegas.append(tipo)
+	_ok(cegas.size() == 1 and String(cegas[0]) == "artilharia",
+		"so a artilharia atira mais longe do que enxerga, veio %s" % str(cegas))
+	# Guerreiro e arqueiro são os tipos que o pedido nomeia: em nenhum relevo o raio de visão
+	# deles fica menor que o alcance de ataque, então um alvo dentro do alcance é sempre visto
+	# e a recusa nova não os alcança. A conta é no catálogo, tipo por tipo.
+	var curto_cobre := true
+	for tipo in ["guerreiro", "arqueiro"]:
+		var alcance := int(j.catalogo_unidades[tipo].get("alcance", 1))
+		for nivel in range(0, MAPA.NIVEL_MAX + 1):
+			if VISAO.raio_de(tipo, nivel) < alcance:
+				curto_cobre = false
+	_ok(curto_cobre,
+		"guerreiro e arqueiro enxergam todo o alcance de ataque em qualquer relevo")
+	_ok(int(j.catalogo_unidades["artilharia"].get("alcance", 0)) == 3
+		and VISAO.raio_de("artilharia", 0) == 2,
+		"a artilharia atira a 3 casas e enxerga a 2 no chao")
+	# O cenário é varrido no mapa: alvo longe das peças, posto que vê o alvo a duas casas,
+	# posto que não vê a três casas no chão e posto vizinho do segundo que vê de novo.
+	var cenario := _cenario_fora_de_vista(j)
+	_ok(not cenario.is_empty(), "ha cenario de alvo explorado, fora da vista e dentro do alcance")
+	if cenario.is_empty():
+		return
+	var alvo: Vector2i = cenario["alvo"]
+	var perto: Vector2i = cenario["perto"]
+	var longe: Vector2i = cenario["longe"]
+	var volta: Vector2i = cenario["volta"]
+	var artilharia: int = j._criar_unidade(0, "artilharia", perto, 2)
+	_ok(j.visivel_para(0, alvo) and j.explorado_por(0, alvo),
+		"a artilharia no primeiro posto enxerga o alvo a %d casas" % _distancia_hex(perto, alvo))
+	var recuo: Dictionary = j.executar({"tipo": "mover", "unidade": artilharia, "destino": longe})
+	_ok(bool(recuo.ok), "a artilharia vai para a casa de onde nao ve o alvo: " + String(recuo.motivo))
+	if not bool(recuo.ok):
+		return
+	_ok(j.explorado_por(0, alvo) and not j.visivel_para(0, alvo),
+		"o alvo continua explorado e sai da visao a %d casas do atirador" % _distancia_hex(longe, alvo))
+	var rival: int = j._criar_unidade(1, "guerreiro", alvo, 2)
+	_ok(rival > 0 and not j.visivel_para(0, alvo),
+		"o rival plantado no alvo nao entra na visao do jogador")
+	_ok(int(j.unidade_por_id(rival).dono) == 1
+		and _distancia_hex(longe, alvo) <= int(j.unidade_por_id(artilharia).alcance),
+		"o alvo e inimigo e esta dentro do alcance da artilharia")
+	# A recusa nova vem depois de "sem movimento": repor o movimento isola a vista, que é o
+	# que esta prova mede. Sem isso o motivo medido seria outro.
+	j.unidade_por_id(artilharia).movimentos = int(j.unidade_por_id(artilharia).movimentos_max)
+	var ataque := {"tipo": "atacar", "unidade": artilharia, "alvo": alvo}
+	var recusa: Dictionary = j.executar(ataque)
+	_ok(not bool(recusa.ok) and String(recusa.motivo) == "alvo fora de vista",
+		"o ataque ao alvo fora de vista e recusado com o motivo novo: ok=%s motivo=%s" % [
+			str(recusa.ok), String(recusa.motivo)])
+	# Prioridade: alvo fora de alcance e também fora de vista responde pelo motivo antigo.
+	var fora := _casa_livre_fora_de_vista(j, longe, int(j.unidade_por_id(artilharia).alcance) + 1)
+	_ok(fora != Vector2i(-9999, -9999),
+		"ha casa livre fora de alcance e fora de vista para a prioridade dos motivos")
+	if fora != Vector2i(-9999, -9999):
+		j._criar_unidade(1, "guerreiro", fora, 0)
+		j.unidade_por_id(artilharia).movimentos = int(j.unidade_por_id(artilharia).movimentos_max)
+		var antigo: Dictionary = j.executar({"tipo": "atacar", "unidade": artilharia, "alvo": fora})
+		_ok(not bool(antigo.ok) and String(antigo.motivo) == "alvo fora de alcance",
+			"alvo fora de alcance e tambem fora de vista responde pelo motivo antigo, veio %s" % String(antigo.motivo))
+	j.unidade_por_id(artilharia).movimentos = int(j.unidade_por_id(artilharia).movimentos_max)
+	var aproxima: Dictionary = j.executar({"tipo": "mover", "unidade": artilharia, "destino": volta})
+	_ok(bool(aproxima.ok), "a artilharia se aproxima do alvo: " + String(aproxima.motivo))
+	if not bool(aproxima.ok):
+		return
+	_ok(j.visivel_para(0, alvo),
+		"com a artilharia a %d casas o alvo entra na visao" % _distancia_hex(volta, alvo))
+	_ok(_distancia_hex(volta, alvo) <= int(j.unidade_por_id(artilharia).alcance),
+		"o alvo continua dentro do alcance depois da aproximacao")
+	j.unidade_por_id(artilharia).movimentos = int(j.unidade_por_id(artilharia).movimentos_max)
+	var aceito: Dictionary = j.executar(ataque)
+	_ok(bool(aceito.ok), "o mesmo comando de ataque e aceito com o alvo na visao: " + String(aceito.motivo))
+
+
+func _conferir_ataque_rival_sem_nevoa() -> void:
+	# A névoa é só do jogador: o rival responde visível para qualquer casa. O cenário pedido
+	# não existe no modelo, porque toda peça do jogador é origem da visão dele, então a casa
+	# dela está sempre visível. A prova mede as duas coisas e mede o ataque do rival aceito.
+	var j = _novo()
+	var escondida := _casa_vazia_longe(j, _casas_das_pecas(j), 8)
+	_ok(escondida != Vector2i(-9999, -9999), "ha casa longe das pecas para a prova do rival")
+	if escondida == Vector2i(-9999, -9999):
+		return
+	_ok(not j.visivel_para(0, escondida) and not j.explorado_por(0, escondida),
+		"a casa escolhida esta fora da visao e do explorado do jogador")
+	_ok(j.visivel_para(1, escondida), "o rival responde visivel para a casa que o jogador nunca viu")
+	var pecas_visiveis := true
+	for u in j.unidades:
+		if int(u.dono) != 0:
+			continue
+		if not j.visivel_para(0, u.tile):
+			pecas_visiveis = false
+	_ok(pecas_visiveis, "toda peca do jogador esta na visao do proprio jogador")
+	# A peça do jogador plantada na casa antes escondida já nasce visível para ele; mesmo
+	# assim o rival ataca a casa dela, porque a regra nova não olha a névoa do rival.
+	var alvo: int = j._criar_unidade(0, "guerreiro", escondida, 2)
+	_ok(alvo > 0 and j.visivel_para(0, escondida),
+		"a peca do jogador criada na casa antes escondida ja nasce visivel para ele")
+	var atacante_em := _vizinha_do_centro(j, escondida)
+	_ok(atacante_em != Vector2i(-9999, -9999), "ha vizinha livre para o atacante do rival")
+	if atacante_em == Vector2i(-9999, -9999):
+		return
+	var atacante: int = j._criar_unidade(1, "guerreiro", atacante_em, 2)
+	_ok(j.visivel_para(1, escondida), "o rival ve a casa do alvo, a nevoa e so do jogador")
+	var ataque: Dictionary = j.executar({"tipo": "atacar", "unidade": atacante, "alvo": escondida, "jogador": 1})
+	_ok(bool(ataque.ok), "o ataque do rival contra a unidade do jogador e aceito: " + String(ataque.motivo))
+
+
+func _conferir_unidade_nova_visao() -> void:
+	# _criar_unidade roda fora do turno (produção e cenário): a peça nova precisa ser origem de
+	# visão na hora, sem virada de turno no meio e sem apagar o que já estava aberto.
+	var j = _novo()
+	var casa := _casa_vazia_longe(j, _casas_das_pecas(j), 8)
+	_ok(casa != Vector2i(-9999, -9999), "ha casa vazia e longe das pecas para a unidade nova")
+	if casa == Vector2i(-9999, -9999):
+		return
+	_ok(not j.visivel_para(0, casa) and not j.explorado_por(0, casa),
+		"a casa escolhida esta fora da visao e do explorado antes da criacao")
+	var turno_antes: int = j.turno
+	var visiveis_antes: Array = j.tiles_visiveis(0)
+	var exploradas_antes: Array = j.tiles_explorados(0)
+	var unidade: int = j._criar_unidade(0, "guerreiro", casa, 2)
+	_ok(unidade > 0, "a unidade do jogador e criada na casa escolhida")
+	_ok(j.turno == turno_antes, "a visao nova nao veio de virada de turno, o turno continua %d" % j.turno)
+	_ok(j.visivel_para(0, casa), "a casa da unidade nova esta na visao na hora da criacao")
+	_ok(j.tiles_visiveis(0).has(casa), "a casa da unidade nova entra em tiles_visiveis sem turno no meio")
+	_ok(j.explorado_por(0, casa) and j.tiles_explorados(0).has(casa),
+		"a casa da unidade nova entra no explorado na hora da criacao")
+	_ok(j.tiles_visiveis(0).size() > visiveis_antes.size(),
+		"a visao cresceu com a unidade nova: %d para %d" % [visiveis_antes.size(), j.tiles_visiveis(0).size()])
+	_ok(j.tiles_explorados(0).size() > exploradas_antes.size(),
+		"o explorado cresceu com a unidade nova: %d para %d" % [exploradas_antes.size(), j.tiles_explorados(0).size()])
+	_ok(_contem_todas(j.tiles_visiveis(0), visiveis_antes), "a unidade nova nao apaga casa que ja estava na visao")
+	_ok(_contem_todas(j.tiles_explorados(0), exploradas_antes), "a unidade nova nao apaga casa que ja estava no explorado")
+	# A conta do módulo, casa por casa: o raio da peça nova no relevo onde ela nasceu abre
+	# inteiro no mesmo instante, e o alcance bruto dela passa do mapa sem sujar o conjunto.
+	var raio := VISAO.raio_de("guerreiro", j.mapa.nivel(casa))
+	var faltando := 0
+	for casa_bruta in VISAO.alcance(casa, raio):
+		var vizinha: Vector2i = casa_bruta
+		if j.mapa.existe(vizinha) and not j.visivel_para(0, vizinha):
+			faltando += 1
+	_ok(faltando == 0,
+		"o alcance inteiro da unidade nova entra na visao na hora, raio %d, faltaram %d" % [raio, faltando])
+
 
 func _achar(j, tipo: String) -> Vector2i:
 	for linha in range(j.mapa.altura):
@@ -1191,3 +1777,296 @@ func _turnos_para(falta: int, prod: int) -> int:
 	if prod <= 0:
 		return -1
 	return int(ceil(float(falta) / float(prod)))
+
+
+# ------------------------------------------------------------------ ajuda da névoa de guerra
+
+# As origens que o jogo usa no cálculo da visão do jogador, com o raio de cada uma: a
+# unidade pelo tipo e pelo relevo da casa dela, a cidade pelo relevo do centro, e cada casa
+# do território com raio zero. Escrito aqui de propósito para a prova não chamar a conta
+# que está provando.
+func _origens_da_visao(j) -> Array:
+	var origens := []
+	for u in j.unidades:
+		if int(u.dono) != 0:
+			continue
+		origens.append({"tile": u.tile, "raio": VISAO.raio_de(String(u.tipo), j.mapa.nivel(u.tile))})
+	for c in j.cidades:
+		if int(c.dono) != 0:
+			continue
+		origens.append({"tile": c.tile, "raio": VISAO.raio_da_cidade(j.mapa.nivel(c.tile))})
+		for casa_bruta in c.tiles:
+			origens.append({"tile": casa_bruta, "raio": 0})
+	return origens
+
+
+# Conjunto de casas no mesmo formato que o módulo da visão usa: Vector2i como chave.
+func _conjunto_de(casas: Array) -> Dictionary:
+	var conjunto := {}
+	for casa_bruta in casas:
+		conjunto[casa_bruta] = true
+	return conjunto
+
+
+func _mesmo_conjunto(a: Dictionary, b: Dictionary) -> bool:
+	if a.size() != b.size():
+		return false
+	for casa_bruta in a.keys():
+		if not b.has(casa_bruta):
+			return false
+	return true
+
+
+# Toda casa da segunda lista continua na primeira: é a prova de que nada saiu do conjunto.
+func _contem_todas(depois: Array, antes: Array) -> bool:
+	var conjunto := _conjunto_de(depois)
+	for casa_bruta in antes:
+		if not conjunto.has(casa_bruta):
+			return false
+	return true
+
+
+# Só as casas da lista que ainda não estavam no conjunto conhecido.
+func _so_novas(casas: Array, conhecidas: Dictionary) -> Dictionary:
+	var novas := {}
+	for casa_bruta in casas:
+		if not conhecidas.has(casa_bruta):
+			novas[casa_bruta] = true
+	return novas
+
+
+# Primeira unidade do jogador, filtrada pelo tipo quando o tipo é dito.
+func _unidade_do_jogador(j, tipo := "") -> Dictionary:
+	for u in j.unidades:
+		if int(u.dono) != 0:
+			continue
+		if tipo != "" and String(u.tipo) != tipo:
+			continue
+		return u
+	return {}
+
+
+# Casa de cada peça do jogo, unidade e cidade, na ordem em que estão nas listas.
+func _casas_das_pecas(j, dono := -1) -> Array:
+	var casas := []
+	for u in j.unidades:
+		if dono < 0 or int(u.dono) == dono:
+			casas.append(u.tile)
+	for c in j.cidades:
+		if dono < 0 or int(c.dono) == dono:
+			casas.append(c.tile)
+	return casas
+
+
+# Retrato das peças do jogador: prova que o turno não mexeu no tabuleiro dele.
+func _pecas_do_jogador(j) -> String:
+	var partes := PackedStringArray()
+	for u in j.unidades:
+		if int(u.dono) == 0:
+			partes.append("%d:%s:%d,%d" % [int(u.id), String(u.tipo), int(u.tile.x), int(u.tile.y)])
+	for c in j.cidades:
+		if int(c.dono) == 0:
+			partes.append("cidade:%d:%d,%d" % [int(c.id), int(c.tile.x), int(c.tile.y)])
+	return "|".join(partes)
+
+
+# Casa onde uma peça pode entrar: passável, sem unidade e sem cidade em cima.
+func _livre_para_peca(j, p: Vector2i) -> bool:
+	return j.mapa.passavel(p) and j.unidade_no_tile(p).is_empty() and j.cidade_no_tile(p).is_empty()
+
+
+# A melhor jogada de um passo para longe do resto do exército: a unidade e a vizinha que
+# deixam a maior distância mínima até as outras peças do jogador.
+func _passo_para_longe(j) -> Dictionary:
+	var melhor := {}
+	var melhor_distancia := -1
+	for u in j.unidades:
+		if int(u.dono) != 0 or int(u.movimentos) <= 0:
+			continue
+		var alvos := []
+		for outra in j.unidades:
+			if int(outra.dono) == 0 and int(outra.id) != int(u.id):
+				alvos.append(outra.tile)
+		for c in j.cidades:
+			if int(c.dono) == 0:
+				alvos.append(c.tile)
+		for vizinha_bruta in j.mapa.vizinhos(u.tile):
+			var vizinha: Vector2i = vizinha_bruta
+			if not _livre_para_peca(j, vizinha):
+				continue
+			var menor := 99
+			for alvo_bruto in alvos:
+				var alvo: Vector2i = alvo_bruto
+				menor = mini(menor, _distancia_hex(vizinha, alvo))
+			if menor > melhor_distancia:
+				melhor_distancia = menor
+				melhor = {"unidade": int(u.id), "destino": vizinha, "distancia": menor}
+	return melhor
+
+
+# Vizinha passável e livre que fica mais longe de todas as casas da lista.
+func _vizinha_mais_longe(j, origem: Vector2i, alvos: Array) -> Vector2i:
+	var melhor := Vector2i(-9999, -9999)
+	var melhor_distancia := -1
+	for vizinha_bruta in j.mapa.vizinhos(origem):
+		var vizinha: Vector2i = vizinha_bruta
+		if not _livre_para_peca(j, vizinha):
+			continue
+		var menor := 99
+		for alvo_bruto in alvos:
+			var alvo: Vector2i = alvo_bruto
+			menor = mini(menor, _distancia_hex(vizinha, alvo))
+		if menor > melhor_distancia:
+			melhor_distancia = menor
+			melhor = vizinha
+	return melhor
+
+
+# Anda até o limite de passos, sempre para a vizinha que mais afasta a unidade do alvo.
+# Devolve quantos passos foram aceitos.
+func _afastar(j, unidade_id: int, alvo: Vector2i, passos: int) -> int:
+	var aceitos := 0
+	for i in range(passos):
+		var u: Dictionary = j.unidade_por_id(unidade_id)
+		if u.is_empty() or int(u.movimentos) <= 0:
+			break
+		var atual: Vector2i = u.tile
+		var melhor := _vizinha_mais_longe(j, atual, [alvo])
+		if melhor == Vector2i(-9999, -9999):
+			break
+		if _distancia_hex(melhor, alvo) <= _distancia_hex(atual, alvo):
+			break
+		var r: Dictionary = j.executar({"tipo": "mover", "unidade": unidade_id, "destino": melhor})
+		if not bool(r.ok):
+			break
+		aceitos += 1
+	return aceitos
+
+
+# Primeira casa passável, sem unidade e sem cidade a distância mínima de todas as casas da
+# lista, na ordem do mapa. A sentinela avisa quando não existe.
+func _casa_vazia_longe(j, origens: Array, minimo: int) -> Vector2i:
+	for linha in range(int(j.mapa.altura)):
+		for coluna in range(int(j.mapa.largura)):
+			var p := Vector2i(coluna, linha)
+			if not _livre_para_peca(j, p):
+				continue
+			var longe := true
+			for origem_bruta in origens:
+				var origem: Vector2i = origem_bruta
+				if _distancia_hex(origem, p) < minimo:
+					longe = false
+					break
+			if longe:
+				return p
+	return Vector2i(-9999, -9999)
+
+
+# Primeira casa passável de relevo alto o bastante para o bônus de altitude da visão que
+# também fique longe das casas da lista, na ordem do mapa.
+func _casa_alta(j, longe_de := [], minimo := 0) -> Vector2i:
+	for linha in range(int(j.mapa.altura)):
+		for coluna in range(int(j.mapa.largura)):
+			var p := Vector2i(coluna, linha)
+			if not j.mapa.passavel(p) or j.mapa.nivel(p) < VISAO.NIVEL_QUE_AUMENTA:
+				continue
+			var longe := true
+			for origem_bruta in longe_de:
+				var origem: Vector2i = origem_bruta
+				if _distancia_hex(origem, p) < minimo:
+					longe = false
+					break
+			if longe:
+				return p
+	return Vector2i(-9999, -9999)
+
+
+# Primeira vizinha do centro passável e livre, para encostar o atacante na cidade.
+func _vizinha_do_centro(j, centro: Vector2i) -> Vector2i:
+	for vizinha_bruta in j.mapa.vizinhos(centro):
+		var vizinha: Vector2i = vizinha_bruta
+		if _livre_para_peca(j, vizinha):
+			return vizinha
+	return Vector2i(-9999, -9999)
+
+
+# ------------------------------------------------------------------ ajuda das regras da névoa
+# Varreduras do mapa para as provas que dependem da borda, do relevo e da vista de agora.
+# Nenhuma coordenada fixa: a sentinela avisa quando o cenário não existe no mapa.
+
+# Primeira casa passável e livre na borda do mapa cujo alcance bruto passa do mapa. A borda é
+# varrida no mapa, sem coordenada fixa, e o raio é o do guerreiro, que é o tipo que a prova
+# da borda planta na casa.
+func _borda_livre(j) -> Vector2i:
+	for linha in range(int(j.mapa.altura)):
+		for coluna in range(int(j.mapa.largura)):
+			var p := Vector2i(coluna, linha)
+			var eh_borda := p.x == 0 or p.y == 0 \
+				or p.x == int(j.mapa.largura) - 1 or p.y == int(j.mapa.altura) - 1
+			if not eh_borda or not _livre_para_peca(j, p):
+				continue
+			var raio := VISAO.raio_de("guerreiro", j.mapa.nivel(p))
+			for casa_bruta in VISAO.alcance(p, raio):
+				if not j.mapa.existe(casa_bruta):
+					return p
+	return Vector2i(-9999, -9999)
+
+
+# Menor distância hexagonal de uma casa até as casas da lista.
+func _distancia_minima(p: Vector2i, casas: Array) -> int:
+	var menor := 9999
+	for casa_bruta in casas:
+		menor = mini(menor, _distancia_hex(p, casa_bruta))
+	return menor
+
+
+# Cenário do ataque a alvo explorado e fora da vista: a casa do alvo, o posto de onde a
+# artilharia vê o alvo a duas casas, o posto de onde ela não vê a três casas (no chão, para
+# o raio ser dois) e o posto vizinho do segundo de onde ela volta a ver. Tudo varrido no
+# mapa, sem coordenada fixa.
+func _cenario_fora_de_vista(j) -> Dictionary:
+	var casas: Array = _casas_das_pecas(j)
+	for linha in range(int(j.mapa.altura)):
+		for coluna in range(int(j.mapa.largura)):
+			var alvo := Vector2i(coluna, linha)
+			if not _livre_para_peca(j, alvo) or _distancia_minima(alvo, casas) < 10:
+				continue
+			for perto_bruto in VISAO.alcance(alvo, 2):
+				var perto: Vector2i = perto_bruto
+				if _distancia_hex(alvo, perto) != 2:
+					continue
+				if not _livre_para_peca(j, perto) or _distancia_minima(perto, casas) < 8:
+					continue
+				for longe_bruto in j.mapa.vizinhos(perto):
+					var longe: Vector2i = longe_bruto
+					if _distancia_hex(alvo, longe) != 3:
+						continue
+					if j.mapa.nivel(longe) >= VISAO.NIVEL_QUE_AUMENTA:
+						continue
+					if not _livre_para_peca(j, longe) or _distancia_minima(longe, casas) < 8:
+						continue
+					for volta_bruta in j.mapa.vizinhos(longe):
+						var volta: Vector2i = volta_bruta
+						if volta == perto or _distancia_hex(alvo, volta) != 2:
+							continue
+						if not _livre_para_peca(j, volta):
+							continue
+						return {"alvo": alvo, "perto": perto, "longe": longe, "volta": volta}
+	return {}
+
+
+# Primeira casa livre a essa distância exata do centro que o jogador não vê, para o alvo que
+# responde pelo motivo antigo antes do motivo novo.
+func _casa_livre_fora_de_vista(j, centro: Vector2i, distancia: int) -> Vector2i:
+	for linha in range(int(j.mapa.altura)):
+		for coluna in range(int(j.mapa.largura)):
+			var p := Vector2i(coluna, linha)
+			if not _livre_para_peca(j, p) or _distancia_hex(centro, p) != distancia:
+				continue
+			if j.visivel_para(0, p):
+				continue
+			return p
+	return Vector2i(-9999, -9999)
+
+
+

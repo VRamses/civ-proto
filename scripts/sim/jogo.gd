@@ -9,6 +9,7 @@ const TERRITORIO := preload("res://scripts/sim/territorio.gd")
 const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
 const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
+const VISAO := preload("res://scripts/sim/visao.gd")
 const ARQUIVO_TECNOLOGIAS := "res://data/sim/tecnologias.json"
 const ARQUIVO_UNIDADES := "res://data/sim/unidades.json"
 const ARQUIVO_EDIFICIOS := "res://data/sim/edificios.json"
@@ -65,6 +66,15 @@ var relacao := {}
 var eventos := []
 var _proximo_id := 1
 
+# Névoa de guerra do jogador, e só dele. O rival continua jogando com o retrato
+# inteiro: dar visão limitada a ele mudaria o balanceamento medido em
+# docs/estudio/21-relatorio-balance.md, e essa conta não é desta fase. A divergência
+# está registrada na seção 6 do docs/estudio/28-contrato-fase-15.md.
+# Chave dos dois dicionários é Vector2i da casa, valor é true. O visível é recalculado
+# a cada mudança de peça; o explorado só cresce e é o que vai para o arquivo salvo.
+var visivel_do_jogador := {}
+var explorado_do_jogador := {}
+
 # Alavancas do balance, medidas antes de fixar. O padrão é o que vale no jogo; a
 # ferramenta de diagnóstico sobrescreve antes de `iniciar` e compara configurações.
 # Teto zero desliga o teto, meta zero usa o tamanho da árvore de tecnologia.
@@ -102,6 +112,8 @@ func iniciar(semente_nova: int, largura := 34, altura := 24) -> bool:
 	pesquisa.clear()
 	eventos.clear()
 	_proximo_id = 1
+	visivel_do_jogador = {}
+	explorado_do_jogador = {}
 
 	mapa = MAPA.new()
 	mapa.gerar(semente, largura, altura)
@@ -132,6 +144,8 @@ func iniciar(semente_nova: int, largura := 34, altura := 24) -> bool:
 		_criar_unidade(i, "guerreiro", casa_guerreiro, 2)
 		_escolher_pesquisa(i, _melhor_pesquisa(i))
 	_avisar("inicio", "Você começa com um colono e um guerreiro.")
+	# A partida nasce com a névoa fechada fora do alcance das duas peças iniciais.
+	_recalcular_visao()
 	return true
 
 
@@ -167,6 +181,10 @@ func _criar_unidade(dono: int, tipo: String, p: Vector2i, movimentos: int) -> in
 		"forca": int(dados.get("forca", 0)),
 		"alcance": int(dados.get("alcance", 1)),
 	})
+	# Peça nova é origem de visão nova. A recusa de ataque por falta de vista depende
+	# disso: unidade criada de fora do turno (produção, cenário de prova, unidade inicial)
+	# precisa entrar na conta na hora, e não só no fim do turno.
+	_recalcular_visao()
 	return id
 
 
@@ -448,6 +466,8 @@ func _comando_comprar_tile(comando: Dictionary) -> Dictionary:
 	j.ouro = int(j.ouro) - preco
 	_anexar_casa(c, p)
 	_avisar("fronteira", "%s comprou uma casa por %d de ouro." % [String(c.nome), preco])
+	# Casa comprada é casa do jogador: entra em visão na hora, sem esperar o turno virar.
+	_recalcular_visao()
 	return {"ok": true, "motivo": "", "eventos": ["fronteira"]}
 
 
@@ -789,6 +809,7 @@ func _comando_mover(comando: Dictionary) -> Dictionary:
 		gasto += mapa.custo_movimento(passo)
 	u.tile = caminho[caminho.size() - 1]
 	u.movimentos = int(u.movimentos) - gasto
+	_recalcular_visao()
 	return {"ok": true, "motivo": "", "eventos": [], "gasto": gasto}
 
 
@@ -847,6 +868,10 @@ func _comando_fundar(comando: Dictionary) -> Dictionary:
 	})
 	unidades.erase(u)
 	_avisar("cidade", "A cidade de %s foi fundada." % nome)
+	# A peça muda, então a visão muda. Medido: colono e cidade têm o mesmo raio na mesma
+	# casa, então fundar não abre casa nova por si; o que entra em visão é o território
+	# de sete casas que nasce com a cidade, e é isso que a prova da fase 15 confere.
+	_recalcular_visao()
 	# Fundar perto da fronteira dele é ato que ele guarda: expansão tem preço na memória.
 	if dono == DONO_DA_VEZ and not relacao.is_empty():
 		DIPLOMACIA.registrar_cidade_fundada(relacao, lider(), turno,
@@ -1071,6 +1096,8 @@ func _capturar_cidade(c: Dictionary, novo_dono: int) -> void:
 	c.fila = ""
 	c.progresso = 0
 	c.travada = false
+	# Cidade que troca de dono muda de quem enxerga o quê nos dois lados.
+	_recalcular_visao()
 
 
 func _comando_atacar(comando: Dictionary) -> Dictionary:
@@ -1087,7 +1114,17 @@ func _comando_atacar(comando: Dictionary) -> Dictionary:
 	var motivo := _motivo_do_ataque(u, alvo_tile)
 	if motivo != "":
 		return _falha(motivo)
-	return _resolver_ataque(u, alvo_tile, true)
+	# Atacar depende de ver. Casa explorada mas fora da visão de agora guarda memória, não
+	# alvo: o rival anda, e bater no que se lembra seria bater no vazio. A checagem vem
+	# depois das recusas de sempre para o motivo delas não mudar. O rival responde sempre
+	# visível (seção 6 do contrato da fase 15), então a regra só morde no humano.
+	if not visivel_para(int(u.dono), alvo_tile):
+		return _falha("alvo fora de vista")
+	# O combate pode matar peça dos dois lados, então a visão é recalculada aqui: sem isso
+	# o disco de uma unidade morta continuaria revelando terreno até o fim do turno.
+	var saida: Dictionary = _resolver_ataque(u, alvo_tile, true)
+	_recalcular_visao()
+	return saida
 
 
 func _tem_tratado() -> bool:
@@ -1524,6 +1561,9 @@ func avancar_turno() -> Dictionary:
 		avisos.append("fim")
 
 	turno += 1
+	# Visão de novo no fim do turno: peça que morreu, cidade que caiu e fronteira que cresceu
+	# mudaram o que o jogador enxerga.
+	_recalcular_visao()
 	return {"ok": true, "motivo": "", "eventos": avisos, "fase": String(fim.fase)}
 
 
@@ -1811,6 +1851,96 @@ func _carregar_edificios() -> bool:
 	return not catalogo_edificios.is_empty()
 
 
+# ------------------------------------------------------------------ névoa de guerra
+
+# Recalcula a visão do jogador a partir das peças dele. Cada origem vale o raio do
+# próprio tipo mais o bônus de relevo: batedor enxerga uma casa a mais que o guerreiro, e
+# qualquer peça em relevo nível 3 ou mais enxerga uma casa a mais que a mesma peça no
+# plano. O território do jogador entra como origem de raio zero, para casa comprada ou
+# conquistada nunca sumir da tela por falta de unidade em cima.
+func _recalcular_visao() -> void:
+	var origens := []
+	for u in unidades:
+		if int(u.dono) != DONO_DA_VEZ:
+			continue
+		var casa: Vector2i = u.tile
+		origens.append({"tile": casa, "raio": VISAO.raio_de(String(u.tipo), mapa.nivel(casa))})
+	for c in cidades:
+		if int(c.dono) != DONO_DA_VEZ:
+			continue
+		var centro: Vector2i = c.tile
+		origens.append({"tile": centro, "raio": VISAO.raio_da_cidade(mapa.nivel(centro))})
+		for casa_bruta in c.tiles:
+			var casa_da_cidade: Vector2i = casa_bruta
+			origens.append({"tile": casa_da_cidade, "raio": 0})
+	visivel_do_jogador = _so_casas_do_mapa(VISAO.visivel(origens))
+	explorado_do_jogador = _so_casas_do_mapa(VISAO.fundir(explorado_do_jogador,
+		visivel_do_jogador))
+
+
+# O módulo de visão não conhece a grade: o alcance de uma peça na borda cai fora do mapa.
+# Filtrar é tarefa do jogo, que é o dono do mapa; casa inexistente no conjunto virava
+# contagem inventada no HUD e consulta verdadeira para coordenada que não existe.
+func _so_casas_do_mapa(conjunto: Dictionary) -> Dictionary:
+	var dentro := {}
+	for chave in conjunto.keys():
+		var casa: Vector2i = chave
+		if mapa.existe(casa):
+			dentro[casa] = true
+	return dentro
+
+
+# Visível agora para o dono. O rival responde sempre verdadeiro porque a IA recebe o
+# retrato inteiro; quem tiver dúvida leia a seção 6 do contrato da fase 15.
+func visivel_para(dono: int, p: Vector2i) -> bool:
+	if dono != DONO_DA_VEZ:
+		return true
+	return VISAO.cobre(visivel_do_jogador, p)
+
+
+# Já visto alguma vez nesta partida. Casa desconhecida é a que nunca entrou em visão.
+func explorado_por(dono: int, p: Vector2i) -> bool:
+	if dono != DONO_DA_VEZ:
+		return true
+	return VISAO.cobre(explorado_do_jogador, p)
+
+
+# Casas visíveis agora, em ordem estável de leitura (y e depois x), para a view poder
+# montar a névoa sem depender da ordem de iteração de dicionário.
+func tiles_visiveis(dono := DONO_DA_VEZ) -> Array:
+	if dono != DONO_DA_VEZ:
+		return []
+	return _casas_ordenadas(visivel_do_jogador.keys())
+
+
+func tiles_explorados(dono := DONO_DA_VEZ) -> Array:
+	if dono != DONO_DA_VEZ:
+		return []
+	return _casas_ordenadas(explorado_do_jogador.keys())
+
+
+func _casas_ordenadas(lista: Array) -> Array:
+	var casas := []
+	for bruta in lista:
+		casas.append(Vector2i(bruta))
+	casas.sort_custom(func(a: Vector2i, b: Vector2i):
+		return a.y < b.y or (a.y == b.y and a.x < b.x))
+	return casas
+
+
+# Quantas casas o jogador já viu, para o HUD e para prova de progresso de exploração.
+func casas_exploradas(dono := DONO_DA_VEZ) -> int:
+	if dono != DONO_DA_VEZ:
+		return 0
+	return explorado_do_jogador.size()
+
+
+func casas_visiveis(dono := DONO_DA_VEZ) -> int:
+	if dono != DONO_DA_VEZ:
+		return 0
+	return visivel_do_jogador.size()
+
+
 # ------------------------------------------------------------------ assinatura e retrato
 
 func assinatura() -> String:
@@ -1880,6 +2010,9 @@ func retrato() -> Dictionary:
 		"eventos": eventos.duplicate(true),
 		"lider": lider_atual,
 		"relacao": relacao.duplicate(true),
+		# Memória do mapa. O visível de agora não entra: ele é consequência da posição das
+		# peças, e sai de graça quando o retrato volta pelo _recalcular_visao.
+		"explorado": tiles_explorados(),
 	}
 
 
@@ -1902,6 +2035,12 @@ func retrato_para_arquivo() -> Dictionary:
 			var casa: Vector2i = casa_bruta
 			casas.append(_tile_para_dict(casa))
 		c["tiles"] = casas
+	# Lista de casas exploradas: sai como {"x", "y"} e volta pelo _dict_para_tile, senão o
+	# JSON devolveria texto e a névoa carregada acharia que o mapa nunca foi visto.
+	var vistas := []
+	for casa_vista in r.get("explorado", []):
+		vistas.append(_tile_para_dict(casa_vista))
+	r["explorado"] = vistas
 	return r
 
 
@@ -2035,6 +2174,17 @@ func carregar_retrato(novo: Dictionary) -> bool:
 			"raio": int(cd.get("raio", TERRITORIO.RAIO_INICIAL)),
 			"cultura_gasta": int(cd.get("cultura_gasta", 0)),
 		})
+
+	# Memória do mapa: arquivo versão 3 traz as casas já vistas; arquivo versão 1 e 2 não
+	# traz, e aí a névoa nasce só com o que a visão do momento cobre. O arquivo antigo não
+	# guardava o que o jogador já tinha visto, e inventar mapa seria mentir para ele.
+	# O filtro do mapa vale aqui também: arquivo gravado antes do conserto pode ter trazido
+	# coordenada fora da grade, e casa que não existe não pode voltar para o conjunto.
+	explorado_do_jogador = {}
+	for vista_bruta in novo.get("explorado", []):
+		explorado_do_jogador[_dict_para_tile(vista_bruta)] = true
+	explorado_do_jogador = _so_casas_do_mapa(explorado_do_jogador)
+	_recalcular_visao()
 
 	# Chave de dicionário vira texto no JSON, e a simulação procura por inteiro.
 	pesquisa = {}

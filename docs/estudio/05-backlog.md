@@ -65,11 +65,39 @@ caroço de 20 px no hexágono de 120 px e subiu para 1,28. Entraram a suíte `to
 provas) e trinta e duas provas de cena, e a bateria ficou em 2.516 provas nas dezoito suítes mais as 256
 do `--autotest`. O contrato está em `27-contrato-fase-14.md`.
 
-Não existe ainda: névoa de guerra, maravilhas e recursos, opções de tela além da alternância
-entre janela e tela cheia, e o teste de usabilidade com uma pessoa de fora, adiado pelo autor. O plano das
-fases restantes, com esforço medido em dias de agente, está em `14-fases-e-estimativa.md`, que substitui
-a conta de custo do fim deste
-arquivo.
+Em 02/12/2026 fechou a fase 15, a névoa de guerra: `scripts/sim/visao.gd` com a regra pura
+da visão (raio 2 para unidade e cidade, mais 1 para batedor, mais 1 para origem em relevo de
+nível 3 ou mais, teto 4), o estado da névoa em `scripts/sim/jogo.gd`, em `visivel_do_jogador`
+e `explorado_do_jogador`, a vista em `scripts/nevoa3d.gd` sobre um `MultiMeshInstance3D`
+chamado `Nevoa`, o save na versão 3 com a chave `explorado`, a suíte `tools/teste_visao.gd`
+(150 provas), a fronteira 3D recebendo as casas já vistas para não desenhar faixa no escuro e o
+argumento `--nevoa`, que liga a névoa na captura e gerou `capturas/nevoa.png`. A bateria ficou em
+2.830 provas nas dezenove suítes, mais as 287 do `--autotest`, e o `--bench` mediu 165 fps com
+vsync, com o bench de textura em 466 fps sem névoa e 466 com névoa, sem queda. O contrato e os
+desvios estão em `28-contrato-fase-15.md`.
+
+Pendências da fase 15, medidas e não fechadas:
+
+- **Prévia de movimento com o mapa inteiro.** O caminho destacado e o custo ainda são calculados
+  com o mapa todo conhecido, então a prévia mostra por onde passa em casa desconhecida. Clicar em
+  casa desconhecida e a tecla `I` já foram fechados: avisam "Essa casa ainda não foi explorada" e
+  o clique no escuro não abre painel do rival.
+- **Sem exploração automática nem custo de reconhecimento.** Não existe comando que mande a
+  unidade explorar sozinha, nem unidade de reconhecimento paga, nem custo por revelar casa.
+- **Rival com visão total.** O rival decide com o retrato inteiro, por balanceamento: 20 partidas
+  com 11 vitórias por cultura, 4 por domínio e 5 por legado. Dar névoa a ele muda essa conta e
+  precisa de contrato.
+- **Borda da névoa em corte seco.** A passagem de explorada para desconhecida é troca de cor, sem
+  transição nem gradiente.
+- **Memória por jogador.** Só o jogador humano tem visível e explorado; o rival não usa esses
+  conjuntos.
+- **Autoteste desliga a névoa nas provas antigas.** A flag `sem_nevoa` deixa o mapa todo visível
+  durante as provas de cena que já existiam, e a prova nova liga e desliga a névoa de novo.
+
+Não existe ainda: maravilhas e recursos, opções de tela além da alternância entre janela e tela
+cheia, e o teste de usabilidade com uma pessoa de fora, adiado pelo autor. O plano das fases
+restantes, com esforço medido em dias de agente, está em `14-fases-e-estimativa.md`, que substitui
+a conta de custo do fim deste arquivo.
 
 ## Sprint 0, fundação (2 dias)
 
@@ -150,7 +178,7 @@ eixo dominante do líder. O registro completo está em `22-contrato-fase-7.md`.
 | ID | Tarefa | Faixa | Dono | Depende de | Dias | Pronto quando |
 |---|---|---|---|---|---|---|
 | E5.1 | Três condições de vitória e pontuação de Legado | S | Sistemas | E2.1, E3.1, E4.1 | 2 | Partida termina e mostra motivo | feito na fase 8: `scripts/sim/vitoria.gd` (168 provas em `tools/teste_vitoria.gd`), `jogo.estado_partida()` devolvendo fase, tipo, motivo, progresso e legado, painel de fim com o Legado dos dois lados |
-| E5.2 | Salvar e carregar com versão de formato | S | Simulação | E1.1 | 1,5 | Salva, fecha, abre e continua igual | feito: `scripts/sim/salvar.gd` na versão 2 com migração da 1, atalhos F5 e F9 na cena, 183 provas em `tools/teste_salvar.gd` |
+| E5.2 | Salvar e carregar com versão de formato | S | Simulação | E1.1 | 1,5 | Salva, fecha, abre e continua igual | feito: `scripts/sim/salvar.gd` na versão 3 com a chave `explorado` e migração das versões 1 e 2, atalhos F5 e F9 na cena, 209 provas em `tools/teste_salvar.gd` |
 | E5.6 | Tile, território, fronteira e painel da casa | S + U + R | Simulação, UI e render | E1.1, E2.2 | 6 | Cidade com casas próprias, compra de casa e fronteira desenhada | feito na fase 5: `scripts/sim/territorio.gd` (76 provas), `scripts/fronteira3d.gd` (58 provas), painel da casa na tecla `I`, save v2, 112 provas de cena |
 | E5.3 | Tutorial em cinco passos | U | UX/UI | E1.3, E2.2 | 1,5 | Jogador novo funda cidade sem ajuda externa | feito na fase 8: `scripts/sim/tutorial.gd` (113 provas em `tools/teste_tutorial.gd`), cartão no canto inferior esquerdo na tecla `F1`, avanço pelo estado observado da partida |
 | E5.7 | Menu de partida | U | UX/UI | E1.3, E5.2 | 1 | Menu com nova partida, continuar, carregar e sair | feito na fase 8: sobreposição no HUD, carregar desabilitado sem arquivo salvo, `F10` reabre, opção de tela cheia |
