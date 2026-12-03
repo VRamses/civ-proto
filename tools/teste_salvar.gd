@@ -39,6 +39,7 @@ func _initialize() -> void:
 	_conferir_arquivo_v2_sem_nevoa()
 	_conferir_arquivo_v3_sem_rota()
 	_conferir_rota_no_arquivo()
+	_conferir_motivo_da_parada_no_arquivo()
 	_conferir_recusa_de_rota()
 	_limpar()
 	_ok(not DirAccess.dir_exists_absolute(PASTA), "a pasta temporaria em user:// foi apagada no fim")
@@ -1031,6 +1032,75 @@ func _conferir_recusa_de_rota() -> void:
 	var boa: Dictionary = _estado_exemplo()
 	(boa["unidades"][0] as Dictionary)["rota"] = [{"x": 8, "y": 6}, {"x": 9, "y": 6}]
 	_ok(bool(SALVAR.conferir(boa).get("ok", false)), "conferir aceita rota bem formada")
+
+
+# O motivo da parada é o que o painel mostra quando a caminhada é interrompida no meio do turno. Ele
+# é estado de jogo como a rota: vai e volta pelo arquivo, e arquivo antigo sem o campo volta com
+# motivo vazio em vez de lixo. Antes da fase 18 a parada acontecia calada e o painel não tinha o quê.
+func _conferir_motivo_da_parada_no_arquivo() -> void:
+	var jogo = JOGO.new()
+	var iniciou: bool = jogo.iniciar(SEMENTE, 34, 24)
+	_ok(iniciou, "a partida do motivo da parada inicia com a semente %d" % SEMENTE)
+	if not iniciou:
+		return
+	var unidade := {}
+	for u in jogo.unidades:
+		if int(u.dono) == 0 and String(u.tipo) == "guerreiro":
+			unidade = u
+			break
+	_ok(not unidade.is_empty(), "existe guerreiro do jogador para o motivo da parada")
+	if unidade.is_empty():
+		return
+	var id := int(unidade.id)
+	# Rota que sai do mapa: no turno a caminhada é revalidada, não acha destino e para com motivo.
+	unidade.rota = [Vector2i(9999, 9999)]
+	jogo.executar({"tipo": "turno"})
+	var motivo: String = jogo.motivo_da_parada(id)
+	_ok(motivo == "o destino saiu do mapa",
+		"a caminhada sem destino para com motivo na unidade, veio \"%s\"" % motivo)
+	_ok(jogo.rota_da_unidade(id).is_empty(), "a parada com motivo limpa a rota, veio %s" % str(jogo.rota_da_unidade(id)))
+	if motivo == "":
+		return
+
+	var estado: Dictionary = jogo.retrato_para_arquivo()
+	var motivo_no_retrato := ""
+	for unidade_bruta in estado.get("unidades", []):
+		var da_estado: Dictionary = unidade_bruta
+		if int(da_estado.get("id", -1)) == id:
+			motivo_no_retrato = String(da_estado.get("motivo_parada", ""))
+	_ok(motivo_no_retrato == motivo, "o retrato guarda o motivo da parada, veio \"%s\"" % motivo_no_retrato)
+	var assinatura_antes: String = jogo.assinatura()
+	var texto: String = _escrever_e_ler(ARQ, SALVAR.montar(estado))
+	_ok(texto.contains("\"motivo_parada\""), "o arquivo gravado leva a chave motivo_parada")
+	var lido: Dictionary = SALVAR.ler(ARQ)
+	_ok(bool(lido.get("ok", false)), "ler a partida com motivo de parada funciona: " + String(lido.get("motivo", "")))
+	var estado_lido: Dictionary = lido.get("estado", {})
+	_ok(bool(SALVAR.conferir(estado_lido).get("ok", false)),
+		"conferir aceita o motivo de parada gravado: " + String(SALVAR.conferir(estado_lido).get("motivo", "")))
+	var novo = JOGO.new()
+	var carregou: bool = novo.carregar_retrato(estado_lido)
+	_ok(carregou, "carregar_retrato aceita a partida com motivo de parada")
+	if not carregou:
+		return
+	_ok(novo.motivo_da_parada(id) == motivo,
+		"o motivo da parada volta do arquivo, veio \"%s\"" % novo.motivo_da_parada(id))
+	_ok(novo.assinatura() == assinatura_antes, "a assinatura com motivo de parada sobrevive ao ciclo de salvar e carregar")
+
+	# Arquivo antigo sem o campo: motivo vazio em toda unidade, sem quebrar a leitura.
+	var antigo: Dictionary = jogo.retrato_para_arquivo()
+	for unidade_bruta in antigo.get("unidades", []):
+		var da_antigo: Dictionary = unidade_bruta
+		da_antigo.erase("motivo_parada")
+	var velho = JOGO.new()
+	var carregou_velho: bool = velho.carregar_retrato(antigo)
+	_ok(carregou_velho, "carregar_retrato aceita arquivo antigo sem motivo de parada")
+	if not carregou_velho:
+		return
+	var todos_limpos := true
+	for u in velho.unidades:
+		if velho.motivo_da_parada(int(u.id)) != "":
+			todos_limpos = false
+	_ok(todos_limpos, "o arquivo antigo volta com motivo de parada vazio em toda unidade")
 
 
 # Grava e devolve o texto do arquivo, para provar o que foi escrito sem abrir caminho novo.

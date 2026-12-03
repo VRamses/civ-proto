@@ -33,6 +33,8 @@ func _initialize() -> void:
 	_conferir_determinismo_do_rendimento()
 	_conferir_ataque_da_cidade()
 	_conferir_renomear()
+	_conferir_nome_de_cidade_unico()
+	_conferir_fundar_so_colono()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
@@ -1314,3 +1316,87 @@ func _conferir_renomear() -> void:
 		"o nome da cidade sobrevive ao save, veio %s" % String(carregado.cidade_por_id(cid).get("nome", "")))
 	_ok(String(carregado.cidade_detalhe(cid).get("nome", "")) == nome_final,
 		"depois de carregar, o painel continua lendo o nome novo")
+
+
+# Segunda cidade do mesmo dono, fundada por um colono criado para a prova: as regras do nome valem
+# por dono, então a prova do nome repetido precisa de duas cidades do jogador.
+func _fundar_extra(j, dono: int) -> int:
+	var peca := {"tipo": "colono", "dono": dono}
+	for linha in range(int(j.mapa.altura)):
+		for coluna in range(int(j.mapa.largura)):
+			var p := Vector2i(coluna, linha)
+			if not j.cidade_no_tile(p).is_empty() or not j.unidade_no_tile(p).is_empty():
+				continue
+			if not j.passavel_pela_unidade(peca, p):
+				continue
+			var colono: int = j._criar_unidade(dono, "colono", p, 3)
+			var r: Dictionary = j.executar({"tipo": "fundar", "unidade": colono, "jogador": dono})
+			if bool(r.ok):
+				return int(j.cidade_no_tile(p).get("id", -1))
+	return -1
+
+
+# O nome da cidade é único por dono e só aceita letra, número, espaço, hífen e apóstrofo, com espaço
+# repetido e de ponta normalizado. Antes da fase 18 o renomear aceitava nome repetido e emoji, e o
+# painel mostrava duas cidades iguais ou um nome que não cabia na linha.
+func _conferir_nome_de_cidade_unico() -> void:
+	var j = _novo()
+	var primeira := _fundar(j, 0)
+	_ok(primeira > 0, "existe cidade do jogador para a prova do nome único, veio %d" % primeira)
+	if primeira <= 0:
+		return
+	var segunda := _fundar_extra(j, 0)
+	_ok(segunda > 0 and segunda != primeira, "existe segunda cidade do mesmo dono, veio %d" % segunda)
+	if segunda <= 0 or segunda == primeira:
+		return
+	var nome_da_primeira := String(j.cidade_por_id(primeira).nome)
+	var nome_da_segunda := String(j.cidade_por_id(segunda).nome)
+	var repetido: Dictionary = j.executar({"tipo": "renomear", "cidade": primeira, "nome": nome_da_segunda})
+	_ok(not bool(repetido.ok) and String(repetido.motivo) == "já existe cidade com esse nome",
+		"nome igual ao de outra cidade do jogador é recusado, veio \"%s\"" % String(repetido.motivo))
+	_ok(String(j.cidade_por_id(primeira).nome) == nome_da_primeira, "a recusa do nome repetido não muda o nome")
+	# Maiúscula diferente é o mesmo nome: o painel não tem duas cidades iguais.
+	var repetido_em_caixa: Dictionary = j.executar({
+		"tipo": "renomear", "cidade": primeira, "nome": nome_da_segunda.to_upper()})
+	_ok(not bool(repetido_em_caixa.ok) and String(repetido_em_caixa.motivo) == "já existe cidade com esse nome",
+		"nome repetido com maiúscula diferente é recusado, veio \"%s\"" % String(repetido_em_caixa.motivo))
+	# Emoji não é letra, número, espaço, hífen nem apóstrofo, e a recusa diz qual regra falhou.
+	var com_emoji: Dictionary = j.executar({"tipo": "renomear", "cidade": primeira, "nome": "Roma assim 🔥"})
+	_ok(not bool(com_emoji.ok) and String(com_emoji.motivo) == "o nome só aceita letra, número, espaço, hífen e apóstrofo",
+		"caractere fora da lista é recusado com a regra certa, veio \"%s\"" % String(com_emoji.motivo))
+	_ok(String(j.cidade_por_id(primeira).nome) == nome_da_primeira, "a recusa do caractere não muda o nome")
+	# Hífen e apóstrofo são permitidos, e espaço repetido ou de ponta é normalizado antes de gravar.
+	var espaçado := "  São  João-d'Ávila   do   Sul "
+	var normalizado: Dictionary = j.executar({"tipo": "renomear", "cidade": primeira, "nome": espaçado})
+	var esperado := "São João-d'Ávila do Sul"
+	_ok(bool(normalizado.ok), "hífen e apóstrofo são aceitos no nome, veio \"%s\"" % String(normalizado.motivo))
+	_ok(String(j.cidade_por_id(primeira).nome) == esperado,
+		"o nome é normalizado no espaço repetido e na ponta, veio \"%s\"" % String(j.cidade_por_id(primeira).nome))
+	# A própria cidade pode ser renomeada para o nome que ela já tem: "outra cidade" é outra, não ela.
+	var proprio: Dictionary = j.executar({"tipo": "renomear", "cidade": primeira, "nome": esperado})
+	_ok(bool(proprio.ok), "renomear a cidade com o próprio nome é aceito, veio \"%s\"" % String(proprio.motivo))
+
+
+# Fundar é ordem do colono: guerreiro e trabalhador não fundam cidade, e a recusa não mexe no mapa.
+# A regra já existia no modelo; a prova passa a medir o texto e o efeito.
+func _conferir_fundar_so_colono() -> void:
+	var j = _novo()
+	var cidades_antes: int = j.cidades.size()
+	for bruto in j.unidades:
+		var unidade: Dictionary = bruto
+		if int(unidade.dono) != 0 or String(unidade.tipo) == "colono":
+			continue
+		var r: Dictionary = j.executar({"tipo": "fundar", "unidade": int(unidade.id)})
+		_ok(not bool(r.ok) and String(r.motivo) == "só o colono funda cidade",
+			"%s não funda cidade, veio \"%s\"" % [String(unidade.tipo), String(r.motivo)])
+		_ok(j.cidades.size() == cidades_antes, "a recusa de %s não cria cidade" % String(unidade.tipo))
+	var colono := -1
+	for u in j.unidades:
+		if int(u.dono) == 0 and String(u.tipo) == "colono":
+			colono = int(u.id)
+			break
+	_ok(colono > 0, "existe colono do jogador para fundar, veio %d" % colono)
+	if colono > 0:
+		var fundou: Dictionary = j.executar({"tipo": "fundar", "unidade": colono})
+		_ok(bool(fundou.ok) and j.cidades.size() == cidades_antes + 1,
+			"o colono funda cidade e a lista cresce, veio \"%s\"" % String(fundou.motivo))

@@ -34,6 +34,14 @@ const TURNO_LIMITE := 300
 # Limite do nome que o jogador dá à cidade. Vinte e quatro caracteres cabem na linha do painel
 # sem reticências: "Mênfis do Nilo Acima" tem 21 e passa, um parágrafo não passa.
 const LIMITE_NOME_DE_CIDADE := 24
+# Caracteres que o jogador pode digitar no nome da cidade: letra, número, espaço, hífen e
+# apóstrofo. A lista é explícita porque GDScript não tem "é letra": o teste é de pertinência, e
+# deixa de fora o que não é nome (barra, dois-pontos, cifrão, emoji, sinal de menor).
+const CARACTERES_DO_NOME := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ"
+# Custo de uma casa de água para quem anda na água. A tabela de terreno cobra zero da água de
+# propósito (cidade não tira comida do mar), mas para o navio ela é o caminho: sem este piso a
+# rota do navio custa zero e a caminhada nunca anda, porque custo zero é rota inválida.
+const CUSTO_NAVIO := 1
 # A defesa do edifício saiu do código na fase 11: Muralha e Quartel declaram `defesa` no
 # dado, que é o campo que faltava no esquema. Ver docs/estudio/24-contrato-fase-11.md.
 #
@@ -210,6 +218,9 @@ func _criar_unidade(dono: int, tipo: String, p: Vector2i, movimentos: int) -> in
 		# Rota agendada: as casas que faltam andar, na ordem, sem a casa atual dentro. Vazio é
 		# unidade parada, que é como toda unidade nasce e como ela fica ao chegar.
 		"rota": [],
+		# Por que a caminhada parou, quando ela parou sozinha (destino que ficou sem caminho,
+		# passo que virou intransponível). Vazio é unidade que não teve rota interrompida.
+		"motivo_parada": "",
 	})
 	# Peça nova é origem de visão nova. A recusa de ataque por falta de vista depende
 	# disso: unidade criada de fora do turno (produção, cenário de prova, unidade inicial)
@@ -860,11 +871,12 @@ func estado_pesquisa(dono: int) -> Dictionary:
 # ordem nova não continua a caminhada velha.
 # - mover {"tipo": "mover", "unidade": id, "destino": Vector2i}: guarda a rota inteira na unidade
 #   e gasta o movimento deste turno andando o que couber. Nos turnos seguintes a unidade continua
-#   sozinha, sem ordem nova, até chegar ou ser interrompida. Não recusa por falta de movimento: a
-#   rota pode custar mais caro do que o turno paga. Recusa o que é impossível, com a mensagem de
-#   sempre: destino fora do mapa, casa não passável, casa ocupada, unidade de outro jogador,
-#   unidade inexistente, destino igual à origem, rota nenhuma no mapa e unidade sem movimento e
-#   sem rota. A rota que não cabe no turno fica agendada em vez de virar erro.
+#   sozinha, sem ordem nova, até chegar ou ser interrompida. Não recusa por falta de movimento, nem
+#   com zero: a rota fica agendada e a caminhada começa (ou continua) no turno seguinte, porque a
+#   rota pode custar mais caro do que o turno paga. Recusa só o que nenhum turno resolve, com a
+#   mensagem de sempre: destino fora do mapa, casa não passável, casa ocupada, unidade de outro
+#   jogador, unidade inexistente, destino igual à origem e rota nenhuma no mapa (destino sem
+#   caminho até ele). A rota que não cabe no turno fica agendada em vez de virar erro.
 # - parar {"tipo": "parar", "unidade": id}: cancela a rota e deixa a unidade parada na casa em que
 #   ela está; o movimento que sobrou continua com ela. É a ordem explícita de desistir do destino,
 #   e existe com nome próprio porque "cancelar" já é a ordem que desiste da fila da cidade.
@@ -916,8 +928,52 @@ func _ponto(v) -> Vector2i:
 	return Vector2i(-9999, -9999)
 
 
-func caminho(origem: Vector2i, destino: Vector2i, alcance: int) -> Array:
-	return _caminho(origem, destino, alcance)
+# Domínio do movimento: quem anda em terra não entra em água, e quem anda em água não entra em
+# terra. O dado já declara a classe (naval no trirreme, na galera e na caravela; o resto do
+# catálogo é terra, colono incluído), então a regra é uma só e mora aqui: comando de mover, passo
+# da rota, busca de caminho, prévia do ponteiro e casa onde a unidade nasce perguntam para esta
+# função. Cidade de outro dono também não é casa de passagem: entrar nela é ataque, e ataque é
+# outra ordem, com outra prévia.
+func passavel_pela_unidade(unidade: Dictionary, casa: Vector2i) -> bool:
+	if not mapa.existe(casa):
+		return false
+	if _classe_de(String(unidade.get("tipo", ""))) == "naval":
+		if String(mapa.tipo(casa)) != "água":
+			return false
+	elif not mapa.passavel(casa):
+		return false
+	var cidade: Dictionary = cidade_no_tile(casa)
+	if not cidade.is_empty() and int(cidade.get("dono", -1)) != int(unidade.get("dono", DONO_DA_VEZ)):
+		return false
+	return true
+
+
+# Custo de entrar na casa para esta unidade. Em terra vale a tabela do mapa, sem invenção; na água
+# o navio paga CUSTO_NAVIO por casa, porque a tabela cobra zero da água e rota de custo zero não
+# anda.
+func custo_do_passo(unidade: Dictionary, casa: Vector2i) -> int:
+	if _classe_de(String(unidade.get("tipo", ""))) == "naval":
+		return CUSTO_NAVIO if String(mapa.tipo(casa)) == "água" else 0
+	return int(mapa.custo_movimento(casa))
+
+
+# A busca de caminho é a mesma para todo mundo; o que muda é de quem é o caminho. Sem unidade
+# (chamada antiga da interface e das ferramentas) vale a regra de terra de sempre, que é o caminho
+# de mapa que existia antes do domínio.
+func caminho(origem: Vector2i, destino: Vector2i, alcance: int, unidade := {}) -> Array:
+	return _caminho(origem, destino, alcance, unidade)
+
+
+func _passavel_no_caminho(unidade, casa: Vector2i) -> bool:
+	if typeof(unidade) != TYPE_DICTIONARY or not unidade.has("tipo"):
+		return mapa.passavel(casa)
+	return passavel_pela_unidade(unidade, casa)
+
+
+func _custo_no_caminho(unidade, casa: Vector2i) -> int:
+	if typeof(unidade) != TYPE_DICTIONARY or not unidade.has("tipo"):
+		return int(mapa.custo_movimento(casa))
+	return custo_do_passo(unidade, casa)
 
 
 # Rota que falta percorrer, começando pela casa atual: é o que a interface desenha como linha da
@@ -938,6 +994,73 @@ func rota_da_unidade(id: int) -> Array[Vector2i]:
 	return saida
 
 
+# Por que a caminhada desta unidade parou sozinha, ou vazio quando ela não foi interrompida. É
+# leitura pura, e é o que o painel mostra ao lado do cartão da unidade.
+func motivo_da_parada(id: int) -> String:
+	var u := unidade_por_id(id)
+	if u.is_empty():
+		return ""
+	return String(u.get("motivo_parada", ""))
+
+
+# Prévia da ordem de mover: a validação do comando, sem tocar no estado. Existe porque a interface
+# desenha a hipótese do ponteiro, e a prévia precisa responder mesmo quando a unidade já tem rota
+# agendada: a rota é desenho, e o ponteiro continua sendo pergunta. Devolve o motivo exato da
+# recusa, a rota inteira e o custo dela em movimento.
+func previsao_de_movimento(unidade_id: int, destino: Vector2i, jogador := DONO_DA_VEZ) -> Dictionary:
+	var u := unidade_por_id(unidade_id)
+	if u.is_empty():
+		return {"ok": false, "motivo": "unidade inexistente", "rota": [], "custo": 0}
+	if int(u.dono) != int(jogador):
+		return {"ok": false, "motivo": "unidade de outro jogador", "rota": [], "custo": 0}
+	var ordem := _avaliar_mover(u, destino, false)
+	var motivo := String(ordem.motivo)
+	if motivo != "":
+		return {"ok": false, "motivo": motivo, "rota": [], "custo": 0}
+	var rota: Array = ordem.get("rota", [])
+	var custo := 0
+	for passo_bruto in rota:
+		custo += custo_do_passo(u, passo_bruto)
+	return {"ok": true, "motivo": "", "rota": rota, "custo": custo}
+
+
+# A validação da ordem de mover, em um lugar só: o comando e a prévia do ponteiro perguntam para
+# cá, e é isso que faz a casa destacada ser exatamente a casa que o clique aceita. Devolve o
+# motivo da recusa (vazio quando a ordem vale) e a rota inteira que a ordem usaria.
+func _avaliar_mover(u: Dictionary, destino: Vector2i, aguardar: bool) -> Dictionary:
+	if not mapa.existe(destino):
+		return {"motivo": "destino inválido", "rota": []}
+	if destino == u.tile:
+		return {"motivo": "destino igual à origem", "rota": []}
+	var cidade: Dictionary = cidade_no_tile(destino)
+	if not cidade.is_empty() and int(cidade.get("dono", -1)) != int(u.dono):
+		return {"motivo": "casa ocupada", "rota": []}
+	# O domínio da unidade vem antes da ocupação: casa onde a peça não entra é destino inválido,
+	# mesmo que tenha alguém nela.
+	if not passavel_pela_unidade(u, destino):
+		return {"motivo": "destino inválido", "rota": []}
+	var ocupante: Dictionary = unidade_no_tile(destino)
+	if not ocupante.is_empty() and int(ocupante.id) != int(u.id):
+		# `aguardar` é o pedido do rival em lote, não o clique do jogador: em vez de recusar, a
+		# unidade agenda o destino e espera a casa vagar no próximo turno. Sem isso duas peças
+		# do rival que querem passar uma pela outra viram ordem recusada na tela do jogador,
+		# que é sintoma de plano desalinhado, não de regra.
+		if not aguardar:
+			return {"motivo": "casa ocupada", "rota": []}
+	# Falta de movimento não recusa ordem de mover: a rota é agendada e a unidade anda quando o
+	# movimento renovar no turno seguinte. Era essa a promessa do "Botão direito move", e a recusa
+	# "unidade sem movimentos" a quebrava: com 0 de 2 o clique não deixava nem a linha desenhada.
+	# O que continua sendo recusa é o que nenhum turno resolve: destino fora do mapa, casa onde a
+	# peça não entra, casa ocupada por outra peça e destino sem caminho nenhum.
+	# A rota é a inteira, sem teto de movimento: o que o turno não alcança fica agendado. A
+	# mensagem da recusa por falta de rota continua sendo a de hoje ("no alcance"), mas o alcance
+	# de agora é o mapa inteiro: o que sobra de impossível é destino ilhado, sem caminho nenhum.
+	var rota: Array = _caminho(u.tile, destino, ALCANCE_DA_ROTA, u)
+	if rota.is_empty():
+		return {"motivo": "sem caminho no alcance", "rota": []}
+	return {"motivo": "", "rota": rota}
+
+
 func _comando_mover(comando: Dictionary) -> Dictionary:
 	var u := unidade_por_id(int(comando.get("unidade", -1)))
 	if u.is_empty():
@@ -945,35 +1068,13 @@ func _comando_mover(comando: Dictionary) -> Dictionary:
 	if int(u.dono) != int(comando.get("jogador", DONO_DA_VEZ)):
 		return _falha("unidade de outro jogador")
 	var destino := _ponto(comando.get("destino", null))
-	if not mapa.existe(destino) or not mapa.passavel(destino):
-		return _falha("destino inválido")
-	if destino == u.tile:
-		return _falha("destino igual à origem")
-	var ocupante: Dictionary = unidade_no_tile(destino)
-	if not ocupante.is_empty() and int(ocupante.id) != int(u.id):
-		# `aguardar` é o pedido do rival em lote, não o clique do jogador: em vez de recusar, a
-		# unidade agenda o destino e espera a casa vagar no próximo turno. Sem isso duas peças
-		# do rival que querem passar uma pela outra viram ordem recusada na tela do jogador,
-		# que é sintoma de plano desalinhado, não de regra.
-		if not bool(comando.get("aguardar", false)):
-			return _falha("casa ocupada")
-	if not cidade_no_tile(destino).is_empty():
-		var c: Dictionary = cidade_no_tile(destino)
-		if int(c.get("dono", -1)) != int(u.dono):
-			return _falha("casa ocupada")
-	var rota_velha: Array = u.get("rota", [])
-	# A única recusa de movimento que sobra é a unidade parada sem movimento nenhum e sem rota:
-	# ela não anda agora e não tem caminhada para continuar. Unidade sem movimento mas com rota
-	# aceita ordem nova, porque a ordem nova substitui a antiga e vale a partir do próximo turno.
-	if int(u.movimentos) <= 0 and rota_velha.is_empty():
-		return _falha("unidade sem movimentos")
-	# A rota é a inteira, sem teto de movimento: o que o turno não alcança fica agendado. A
-	# mensagem da recusa por falta de rota continua sendo a de hoje ("no alcance"), mas o alcance
-	# de agora é o mapa inteiro: o que sobra de impossível é destino ilhado, sem caminho nenhum.
-	var rota := _caminho(u.tile, destino, ALCANCE_DA_ROTA)
-	if rota.is_empty():
-		return _falha("sem caminho no alcance")
-	u.rota = rota
+	var ordem := _avaliar_mover(u, destino, bool(comando.get("aguardar", false)))
+	var motivo := String(ordem.motivo)
+	if motivo != "":
+		return _falha(motivo)
+	u.rota = ordem.get("rota", [])
+	# Ordem nova é caminhada nova: o motivo da parada anterior deixa de valer.
+	u.motivo_parada = ""
 	var gasto := _andar_pela_rota(u)
 	_recalcular_visao()
 	return {"ok": true, "motivo": "", "eventos": [], "gasto": gasto}
@@ -988,35 +1089,32 @@ func _comando_parar(comando: Dictionary) -> Dictionary:
 	# Desistir da rota é ordem explícita e não custa movimento: a unidade fica na casa em que
 	# está e para de andar sozinha. Desistir de quem já está parado é aceito e não faz nada.
 	u.rota = []
+	u.motivo_parada = ""
 	return {"ok": true, "motivo": "", "eventos": []}
 
 
 # Anda o que o movimento do turno paga, passo a passo, e devolve o custo gasto. A rota guardada
 # não inclui a casa atual: cada passo é uma casa à frente, na ordem que a busca de rota decidiu.
-# São três motivos de parada, e eles não são a mesma coisa:
+# Três coisas param a caminhada, e elas não são a mesma coisa:
 # - o passo custa mais do que o movimento que sobrou: a unidade espera o próximo turno e a rota
 #   continua guardada, porque é assim que a ordem de destino longe vale em vários turnos;
 # - a casa do passo tem outra unidade: a unidade para e tenta de novo no próximo turno, com a
-#   rota intacta. É o que faz duas unidades que se cruzam esperarem em vez de se travarem para
-#   sempre;
-# - a casa saiu do mapa, virou intransponível ou tem cidade de outro dono, ou o passo custa mais
-#   que o movimento máximo da unidade: a rota é cancelada, porque esperar não resolve.
+#   rota intacta. É o que faz duas unidades que se cruzam esperarem em vez de se travarem, e o
+#   cruzamento em que as duas querem a casa uma da outra é resolvido antes, em _resolver_cruzamentos;
+# - a casa saiu do mapa, deixou de ser casa que esta unidade alcança ou tem cidade de outro dono:
+#   a caminhada acaba com motivo guardado, e não some em silêncio.
 func _andar_pela_rota(u: Dictionary) -> int:
 	var gasto := 0
 	var restante: Array = u.get("rota", [])
 	while not restante.is_empty() and int(u.movimentos) > 0:
 		var passo: Vector2i = restante[0]
-		if not mapa.existe(passo) or not mapa.passavel(passo):
-			restante.clear()
-			break
-		var custo: int = mapa.custo_movimento(passo)
+		if not mapa.existe(passo) or not passavel_pela_unidade(u, passo):
+			_parar_com_motivo(u, _motivo_do_passo_bloqueado(u, passo))
+			return gasto
+		var custo := custo_do_passo(u, passo)
 		if custo <= 0 or custo > int(u.movimentos_max):
-			restante.clear()
-			break
-		var cidade: Dictionary = cidade_no_tile(passo)
-		if not cidade.is_empty() and int(cidade.get("dono", -1)) != int(u.dono):
-			restante.clear()
-			break
+			_parar_com_motivo(u, "o passo custa mais que o movimento da unidade")
+			return gasto
 		var ocupante: Dictionary = unidade_no_tile(passo)
 		if not ocupante.is_empty() and int(ocupante.id) != int(u.id):
 			break
@@ -1027,20 +1125,136 @@ func _andar_pela_rota(u: Dictionary) -> int:
 		gasto += custo
 		restante.remove_at(0)
 	u.rota = restante
+	if restante.is_empty():
+		u.motivo_parada = ""
 	return gasto
 
 
+# Encerra a caminhada com o motivo na mão: some a rota, guarda o porquê na unidade (é o que
+# motivo_da_parada devolve para o painel) e escreve no diário do jogador. Rota que acaba calada é
+# a que faz o jogador achar que o clique se perdeu.
+func _parar_com_motivo(u: Dictionary, motivo: String) -> void:
+	u.rota = []
+	u.motivo_parada = motivo
+	if int(u.dono) == DONO_DA_VEZ:
+		_avisar("rota", "A caminhada da unidade %d parou: %s." % [int(u.id), motivo])
+
+
+func _motivo_do_passo_bloqueado(u: Dictionary, passo: Vector2i) -> String:
+	if not mapa.existe(passo):
+		return "a rota saiu do mapa"
+	var cidade: Dictionary = cidade_no_tile(passo)
+	if not cidade.is_empty() and int(cidade.get("dono", -1)) != int(u.dono):
+		return "a rota passa por cidade de outro jogador"
+	if _classe_de(String(u.tipo)) == "naval":
+		return "a rota passa por terra"
+	return "a rota passa por terreno intransponível"
+
+
+func _motivo_sem_caminho(u: Dictionary, destino: Vector2i) -> String:
+	if not mapa.existe(destino):
+		return "o destino saiu do mapa"
+	var cidade: Dictionary = cidade_no_tile(destino)
+	if not cidade.is_empty() and int(cidade.get("dono", -1)) != int(u.dono):
+		return "o destino virou cidade de outro jogador"
+	if not passavel_pela_unidade(u, destino):
+		if _classe_de(String(u.tipo)) == "naval":
+			return "o destino virou terra"
+		return "o destino virou terreno intransponível"
+	return "não há caminho até o destino"
+
+
+# A rota guardada continua valendo quando cada passo ainda é vizinho do anterior e ainda é casa
+# que esta unidade alcança. É a conferência barata: o caminho já foi escolhido pela busca, e
+# refazê-lo a cada turno trocaria a rota do jogador por outra de mesmo custo sem precisar.
+func _rota_ainda_serve(u: Dictionary) -> bool:
+	var anterior: Vector2i = u.tile
+	for passo_bruto in u.get("rota", []):
+		var passo: Vector2i = passo_bruto
+		if not mapa.vizinhos(anterior).has(passo):
+			return false
+		if not passavel_pela_unidade(u, passo):
+			return false
+		anterior = passo
+	return true
+
+
+# Refaz a rota a partir da casa atual até o destino que o jogador pediu. Devolve falso quando o
+# destino ficou inalcançável, e aí a unidade para com o motivo na mão em vez de andar errado.
+func _revalidar_rota(u: Dictionary) -> bool:
+	var restante: Array = u.get("rota", [])
+	if restante.is_empty():
+		return false
+	var destino: Vector2i = restante[restante.size() - 1]
+	var nova: Array = _caminho(u.tile, destino, ALCANCE_DA_ROTA, u)
+	if nova.is_empty():
+		_parar_com_motivo(u, _motivo_sem_caminho(u, destino))
+		return false
+	u.rota = nova
+	return true
+
+
+# Duas unidades encostadas, cada uma querendo a casa da outra, esperam para sempre: o passo de
+# cada uma está ocupado, e o ocupante só sai quando andar, e não anda porque o passo dele também
+# está ocupado. Como elas querem exatamente trocar de casa, a saída é trocar agora: cada uma paga
+# o próprio passo e as duas seguem viagem. Qualquer outra espera continua sendo espera, porque a
+# casa da frente pode vagar no turno seguinte.
+func _resolver_cruzamentos() -> void:
+	for u in unidades:
+		var rota_a: Array = u.get("rota", [])
+		if rota_a.is_empty():
+			continue
+		var passo_a: Vector2i = rota_a[0]
+		var v := unidade_no_tile(passo_a)
+		if v.is_empty() or int(v.id) == int(u.id):
+			continue
+		# O par é resolvido uma vez só, por quem tem o menor id.
+		if int(u.id) > int(v.id):
+			continue
+		var rota_b: Array = v.get("rota", [])
+		if rota_b.is_empty() or Vector2i(rota_b[0]) != Vector2i(u.tile):
+			continue
+		if not passavel_pela_unidade(u, passo_a) or not passavel_pela_unidade(v, u.tile):
+			continue
+		var custo_a := custo_do_passo(u, passo_a)
+		var custo_b := custo_do_passo(v, u.tile)
+		if custo_a <= 0 or custo_b <= 0:
+			continue
+		if custo_a > int(u.movimentos) or custo_b > int(v.movimentos):
+			continue
+		var casa_a: Vector2i = u.tile
+		u.tile = passo_a
+		v.tile = casa_a
+		u.movimentos = int(u.movimentos) - custo_a
+		v.movimentos = int(v.movimentos) - custo_b
+		rota_a.remove_at(0)
+		rota_b.remove_at(0)
+		u.rota = rota_a
+		v.rota = rota_b
+		if rota_a.is_empty():
+			u.motivo_parada = ""
+		if rota_b.is_empty():
+			v.motivo_parada = ""
+
+
 # Rota agendada continua sozinha: chamada no começo do turno, quando o movimento de todas as
-# unidades já voltou, e antes de o rival jogar, para o rival enxergar a peça na casa nova.
+# unidades já voltou, e antes de o rival jogar, para o rival enxergar a peça na casa nova. A rota
+# é conferida antes de andar porque ela foi calculada no dia do clique: cidade fundada no caminho,
+# casa que virou território alheio e mapa que mudou deixam a lista velha. Rota que ainda serve fica
+# como está; rota que não serve é refeita a partir da casa atual; destino que ficou sem caminho
+# encerra a caminhada com motivo.
 func _continuar_rotas() -> void:
+	_resolver_cruzamentos()
 	for u in unidades:
 		var restante: Array = u.get("rota", [])
 		if restante.is_empty():
 			continue
+		if not _rota_ainda_serve(u) and not _revalidar_rota(u):
+			continue
 		_andar_pela_rota(u)
 
 
-func _caminho(origem: Vector2i, destino: Vector2i, alcance: int) -> Array:
+func _caminho(origem: Vector2i, destino: Vector2i, alcance: int, unidade := {}) -> Array:
 	# Caminho de custo mínimo de verdade: Dijkstra, não BFS. O BFS marcava a primeira rota que
 	# chegava na casa, e a primeira rota nem sempre é a mais barata: dois passos por campina
 	# custam menos que um passo por floresta. Com isso o mapa grande recusava movimento que a
@@ -1062,9 +1276,9 @@ func _caminho(origem: Vector2i, destino: Vector2i, alcance: int) -> Array:
 		if atual == destino:
 			break
 		for n in mapa.vizinhos(atual):
-			if not mapa.passavel(n):
+			if not _passavel_no_caminho(unidade, n):
 				continue
-			var novo: int = int(custo[atual]) + mapa.custo_movimento(n)
+			var novo: int = int(custo[atual]) + _custo_no_caminho(unidade, n)
 			if novo > alcance:
 				continue
 			if not custo.has(n) or novo < int(custo[n]):
@@ -1090,7 +1304,10 @@ func _comando_fundar(comando: Dictionary) -> Dictionary:
 	if u.tipo != "colono":
 		return _falha("só o colono funda cidade")
 	var p: Vector2i = u.tile
-	if not mapa.passavel(p):
+	# Fundar é regra de terreno, e o terreno é o que esta unidade alcança: colono é unidade de
+	# terra, então a conta é a mesma de sempre, mas passa pela função do domínio para não haver
+	# dois juízos de passagem no modelo.
+	if not passavel_pela_unidade(u, p):
 		return _falha("terreno não permite cidade")
 	if not cidade_no_tile(p).is_empty():
 		return _falha("já existe cidade aqui")
@@ -1133,21 +1350,46 @@ func _proximo_nome(dono: int) -> String:
 func _comando_renomear(comando: Dictionary) -> Dictionary:
 	# O nome é do dono da cidade: o rival não batiza a sua capital. O limite de 24 caracteres é
 	# o do painel, para o nome caber na linha da lista da cidade sem virar reticências.
+	# Quatro regras além do limite, cada uma com a própria frase de recusa: nome que só tem
+	# espaço, caractere que não é letra, número, espaço, hífen ou apóstrofo, e nome igual ao de
+	# outra cidade do mesmo dono. Nome repetido com maiúscula diferente é o mesmo nome, e espaço
+	# repetido ou na ponta não é nome diferente: "Roma  " e "Roma" são a mesma cidade.
 	var dono := int(comando.get("jogador", DONO_DA_VEZ))
 	var c := cidade_por_id(int(comando.get("cidade", -1)))
 	if c.is_empty():
 		return _falha("cidade inexistente")
 	if int(c.dono) != dono:
 		return _falha("cidade de outro jogador")
-	var nome := String(comando.get("nome", "")).strip_edges()
+	var nome := _nome_de_cidade_normalizado(String(comando.get("nome", "")))
 	if nome == "":
 		return _falha("nome vazio")
+	if not _nome_de_cidade_permitido(nome):
+		return _falha("o nome só aceita letra, número, espaço, hífen e apóstrofo")
 	if nome.length() > LIMITE_NOME_DE_CIDADE:
 		return _falha("nome longo demais")
+	for outra in cidades:
+		if int(outra.id) == int(c.id) or int(outra.dono) != dono:
+			continue
+		if String(outra.nome).to_lower() == nome.to_lower():
+			return _falha("já existe cidade com esse nome")
 	var antigo := String(c.nome)
 	c.nome = nome
 	_avisar("cidade", "A cidade %s passou a se chamar %s." % [antigo, nome])
 	return {"ok": true, "motivo": "", "eventos": ["cidade"]}
+
+
+# Espaço na ponta e espaço repetido não são nome diferente: o painel mostraria duas cidades iguais
+# com nomes que só o espaço distingue. Normalizar antes de comparar é o que faz a regra do nome
+# repetido valer também para "Roma   do  Nilo".
+func _nome_de_cidade_normalizado(bruto: String) -> String:
+	return " ".join(bruto.strip_edges().split(" ", false))
+
+
+func _nome_de_cidade_permitido(nome: String) -> bool:
+	for i in range(nome.length()):
+		if not CARACTERES_DO_NOME.contains(nome[i]):
+			return false
+	return true
 
 
 func _comando_pesquisar(comando: Dictionary) -> Dictionary:
@@ -1186,9 +1428,12 @@ func _comando_produzir(comando: Dictionary) -> Dictionary:
 	if item.is_empty():
 		return _falha("item invalido")
 	# Quem decide se o item entra na fila é disponibilidade(), a mesma consulta que o painel usa
-	# para escrever o motivo: assim não existem duas versões da regra de desbloqueio.
-	if not bool(disponibilidade(int(c.id), item_id).pode):
-		return _falha("item bloqueado")
+	# para escrever o motivo: assim não existem duas versões da regra de desbloqueio. E a recusa
+	# leva o motivo real junto ("exige a tecnologia X", "exige cidade costeira", "já construído"),
+	# porque "item bloqueado" sozinho não diz ao jogador o que fazer para desbloquear.
+	var disp := disponibilidade(int(c.id), item_id)
+	if not bool(disp.pode):
+		return _falha(String(disp.get("motivo", "item bloqueado")))
 	# Repetir o pedido do item que ja esta na fila nao zera o progresso.
 	if String(c.get("fila", "")) == item_id and not bool(c.get("travada", false)):
 		return {"ok": true, "motivo": "", "eventos": []}
@@ -1628,7 +1873,13 @@ func visao_rival(dono: int) -> Dictionary:
 	for linha in range(mapa.altura):
 		for coluna in range(mapa.largura):
 			var p := Vector2i(coluna, linha)
-			grade[p] = {"passavel": mapa.passavel(p), "custo": mapa.custo_movimento(p)}
+			# `passavel` e `custo` são a leitura de terra, que é a que a IA usa para as peças de
+			# terra. `agua` e `custo_navio` dizem o outro lado do domínio: a IA não manda navio
+			# por terra, e a grade é quem guarda essa resposta para quem quiser planejar mar.
+			grade[p] = {
+				"passavel": mapa.passavel(p), "custo": mapa.custo_movimento(p),
+				"agua": String(mapa.tipo(p)) == "água", "custo_navio": CUSTO_NAVIO,
+			}
 	for p in grade.keys():
 		if not bool(grade[p].passavel):
 			continue
@@ -1970,7 +2221,7 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 					nome, unidades_do_dono(int(c.dono)), teto_de_unidades(int(c.dono))])
 				avisos.append("teto")
 			return
-		var livres := _tile_livre_proximo(c.tile)
+		var livres := _tile_livre_proximo(c.tile, item_id, int(c.dono))
 		if livres.is_empty():
 			# Unidade pronta sem tile livre: segura o progresso no custo e avisa uma vez só.
 			c.progresso = custo
@@ -1996,16 +2247,20 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 	c.travada = false
 
 
-func _tile_livre_proximo(origem: Vector2i) -> Array:
-	# Busca em largura por um tile passável e sem unidade. Devolve [destino] ou [].
+func _tile_livre_proximo(origem: Vector2i, tipo := "", dono := DONO_DA_VEZ) -> Array:
+	# Busca em largura por um tile que a unidade alcança e que está sem unidade. Devolve [destino]
+	# ou []. O tipo importa porque a casa de nascimento segue o domínio do movimento: unidade
+	# naval nasce na água encostada na cidade, e não em cima do campo, que é onde a busca de terra
+	# largava o trirreme.
+	var amostra := {"tipo": tipo, "dono": dono}
 	var fila := [origem]
 	var vistos := {origem: true}
 	while not fila.is_empty():
 		var atual: Vector2i = fila.pop_front()
-		if mapa.passavel(atual) and unidade_no_tile(atual).is_empty():
+		if passavel_pela_unidade(amostra, atual) and unidade_no_tile(atual).is_empty():
 			return [atual]
 		for n in mapa.vizinhos(atual):
-			if vistos.has(n) or not mapa.passavel(n):
+			if vistos.has(n) or not passavel_pela_unidade(amostra, n):
 				continue
 			vistos[n] = true
 			fila.append(n)
@@ -2447,10 +2702,11 @@ func _dict_para_tile(d) -> Vector2i:
 	return Vector2i.ZERO
 
 
-# Rota que volta do arquivo, em Vector2i. O passo que não encosta no anterior ou que não é
-# passável encerra a rota ali: arquivo torto não pode teleportar unidade nem deixá-la andando
-# por dentro de montanha, e o resto da caminhada é o que ainda dá para aproveitar.
-func _rota_do_arquivo(lista, origem: Vector2i) -> Array:
+# Rota que volta do arquivo, em Vector2i. O passo que não encosta no anterior ou que não é casa
+# que esta unidade alcança encerra a rota ali: arquivo torto não pode teleportar unidade nem
+# deixá-la andando por dentro de montanha ou de água, e o resto da caminhada é o que ainda dá para
+# aproveitar.
+func _rota_do_arquivo(lista, origem: Vector2i, unidade := {}) -> Array:
 	var saida := []
 	if typeof(lista) != TYPE_ARRAY:
 		return saida
@@ -2460,7 +2716,7 @@ func _rota_do_arquivo(lista, origem: Vector2i) -> Array:
 		if tipo != TYPE_DICTIONARY and tipo != TYPE_ARRAY and tipo != TYPE_VECTOR2I and tipo != TYPE_VECTOR2:
 			break
 		var passo := _dict_para_tile(bruto)
-		if not mapa.vizinhos(anterior).has(passo) or not mapa.passavel(passo):
+		if not mapa.vizinhos(anterior).has(passo) or not _passavel_no_caminho(unidade, passo):
 			break
 		saida.append(passo)
 		anterior = passo
@@ -2537,16 +2793,23 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	for u in novo.get("unidades", []):
 		var ud: Dictionary = u
 		var casa_da_unidade := _dict_para_tile(ud.get("tile", {}))
+		var tipo_da_unidade := String(ud.get("tipo", ""))
+		var dono_da_unidade := int(ud.get("dono", 0))
 		unidades.append({
-			"id": int(ud.get("id", 0)), "dono": int(ud.get("dono", 0)),
-			"tipo": String(ud.get("tipo", "")), "tile": casa_da_unidade,
+			"id": int(ud.get("id", 0)), "dono": dono_da_unidade,
+			"tipo": tipo_da_unidade, "tile": casa_da_unidade,
 			"movimentos": int(ud.get("movimentos", 0)),
 			"movimentos_max": int(ud.get("movimentos_max", MOVIMENTOS_PADRAO)),
 			"vida": int(ud.get("vida", COMBATE.VIDA_MAX)),
 			"forca": int(ud.get("forca", 0)), "alcance": int(ud.get("alcance", 1)),
 			# Arquivo da versão 3 e anterior não guarda rota: a ausência é a verdade dele, e
-			# rota vazia é unidade parada, que é como a partida antiga continuava.
-			"rota": _rota_do_arquivo(ud.get("rota", []), casa_da_unidade),
+			# rota vazia é unidade parada, que é como a partida antiga continuava. A rota passa
+			# pelo domínio da unidade: navio carregado com rota de terra para no primeiro passo.
+			"rota": _rota_do_arquivo(ud.get("rota", []), casa_da_unidade,
+				{"tipo": tipo_da_unidade, "dono": dono_da_unidade}),
+			# Arquivo anterior à fase 18 não tem motivo de parada, e vazio é unidade que não
+			# teve caminhada interrompida.
+			"motivo_parada": String(ud.get("motivo_parada", "")),
 		})
 
 	cidades = []

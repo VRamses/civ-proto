@@ -392,6 +392,11 @@ static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades
 			continue
 		if String(u.get("tipo", "")) == "colono":
 			continue
+		# Navio planeja no mar e a busca de rota da IA é de terra: mandar trirreme pela grade de
+		# terra faria o jogo recusar a ordem todo turno. Enquanto não existe plano naval, a peça
+		# fica na água e o turno dela é não pedir nada, que é melhor que pedir o impossível.
+		if String(u.get("classe", "")) == "naval":
+			continue
 		var movimentos := int(u.get("movimentos", 0))
 		if movimentos <= 0:
 			continue

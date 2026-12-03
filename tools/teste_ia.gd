@@ -40,6 +40,7 @@ func _initialize() -> void:
 	_conferir_colono_caminha()
 	_conferir_colono_respeita_espaco()
 	_conferir_marcha()
+	_conferir_navio_nao_marcha()
 	_conferir_casa_do_inimigo()
 	_conferir_trabalhador_anda()
 	_conferir_guarnicao()
@@ -611,6 +612,39 @@ func _conferir_colono_respeita_espaco() -> void:
 	if mov.size() == 1:
 		var destino: Vector2i = mov[0].get("destino", Vector2i(-1, -1))
 		_ok(_dist_min_cidades(viz, destino, cidades) >= 2, "o destino do colono respeita o espaço mínimo entre cidades")
+
+
+func _conferir_navio_nao_marcha() -> void:
+	# Navio anda na água e o plano da IA ainda é só de terra: mandar o trirreme marchar manda a peça
+	# por terra, e o modelo recusa a ordem todo turno. Enquanto não existe plano naval, a peça de
+	# água fica sem ordem de mover, e a peça de terra continua recebendo a dela.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [
+		_cidade(10, 1, Vector2i(1, 1), 2, -1, ""),
+		_cidade(200, 0, Vector2i(6, 6), 1, 300, ""),
+	]
+	var unidades := [
+		_unidade(5, 1, "trirreme", "naval", Vector2i(1, 6), 4, 100, 0),
+		_unidade(6, 1, "guerreiro", "militar", Vector2i(1, 5), 2, 100, 8),
+	]
+	var r: Array = IA.planejar(_visao(grade, viz, unidades, cidades))
+	var do_navio: Array = []
+	var do_soldado: Array = []
+	for bruto in _comandos(r, "mover"):
+		var cmd: Dictionary = bruto
+		if int(cmd.get("unidade", -1)) == 5:
+			do_navio.append(cmd)
+		elif int(cmd.get("unidade", -1)) == 6:
+			do_soldado.append(cmd)
+	for bruto in _comandos(r, "atacar"):
+		var cmd: Dictionary = bruto
+		_ok(int(cmd.get("unidade", -1)) != 5, "navio sem força não recebe ordem de ataque")
+	_ok(do_navio.is_empty(), "navio não recebe ordem de marcha por terra, veio %d" % do_navio.size())
+	_ok(do_soldado.size() == 1, "a peça de terra continua recebendo ordem de marcha, veio %d" % do_soldado.size())
+	if do_soldado.size() == 1:
+		var destino: Vector2i = do_soldado[0].get("destino", Vector2i(-1, -1))
+		_ok(_passavel(grade, destino), "o destino da peça de terra continua sendo casa de terra")
 
 
 func _conferir_marcha() -> void:

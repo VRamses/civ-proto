@@ -64,6 +64,16 @@ func _initialize() -> void:
 	_conferir_nome_do_tamanho()
 	_conferir_tamanho_minimo()
 	_conferir_caminho_mais_barato()
+	_conferir_dominio_da_unidade()
+	_conferir_previa_concorda_com_comando()
+	_conferir_previa_com_rota_agendada()
+	_conferir_rota_revalidada()
+	_conferir_cidade_na_rota()
+	_conferir_impasse_na_rota()
+	_conferir_agendamento_sem_movimentos()
+	_conferir_rota_agendada_chega()
+	_conferir_destino_impossivel_recusa()
+	_conferir_parar_cancela_rota()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
@@ -1813,8 +1823,25 @@ func _conferir_producao() -> void:
 		"o edifício erguido aparece bloqueado na lista, bloqueio \"%s\"" % String(opcao_erguida.get("bloqueio", "")))
 	var r7: Dictionary = k.executar({"tipo": "produzir", "cidade": cid2, "item": String(predio.id)})
 	_ok(not bool(r7.ok), "produzir edifício já erguido é recusado")
-	_ok(String(r7.get("motivo", "")) == "item bloqueado",
-		"edifício já erguido falha com motivo item bloqueado, veio \"%s\"" % String(r7.get("motivo", "")))
+	# O motivo da recusa é o motivo real do bloqueio, e não um texto genérico: a recusa lê a mesma
+	# consulta que o painel usa, então o jogador sabe o que fazer para desbloquear.
+	_ok(String(r7.get("motivo", "")) == "já construído",
+		"edifício já erguido falha com o motivo real, veio \"%s\"" % String(r7.get("motivo", "")))
+	_ok(String(r7.get("motivo", "")) == String(k.disponibilidade(cid2, String(predio.id)).get("motivo", "")),
+		"o motivo da recusa é o de disponibilidade, veio \"%s\"" % String(r7.get("motivo", "")))
+	# A outra regra de bloqueio, a tecnologia que falta, também chega inteira na recusa.
+	var travado := {}
+	for opcao_bruta in k.opcoes_producao(0):
+		var opcao_travada: Dictionary = opcao_bruta
+		if String(opcao_travada.get("bloqueio", "")).begins_with("exige a tecnologia"):
+			travado = opcao_travada
+			break
+	_ok(not travado.is_empty(), "existe item travado por tecnologia no catálogo do jogador")
+	if not travado.is_empty():
+		var r8: Dictionary = k.executar({"tipo": "produzir", "cidade": cid2, "item": String(travado.id)})
+		_ok(not bool(r8.ok), "produzir item travado por tecnologia é recusado")
+		_ok(String(r8.get("motivo", "")) == String(travado.get("bloqueio", "")),
+			"a recusa da tecnologia repete o bloqueio do painel, veio \"%s\"" % String(r8.get("motivo", "")))
 
 
 # ------------------------------------------------------------------ território
@@ -2702,6 +2729,483 @@ func _casa_livre_fora_de_vista(j, centro: Vector2i, distancia: int) -> Vector2i:
 				continue
 			return p
 	return Vector2i(-9999, -9999)
+
+
+# ------------------------------------------------------------------ domínio da unidade
+
+# Primeira casa de água encostada numa casa de terra passável que também tem uma segunda água
+# vizinha livre. Devolve [água do navio, terra da praia, água do passo] ou [].
+func _agua_e_terra_vizinhas(j) -> Array:
+	for linha in range(int(j.mapa.altura)):
+		for coluna in range(int(j.mapa.largura)):
+			var agua := Vector2i(coluna, linha)
+			if String(j.mapa.tipo(agua)) != "água":
+				continue
+			for terra_bruta in j.mapa.vizinhos(agua):
+				var terra: Vector2i = terra_bruta
+				if not _livre_para_peca(j, terra):
+					continue
+				for passo_bruto in j.mapa.vizinhos(terra):
+					var passo: Vector2i = passo_bruto
+					if passo != agua and String(j.mapa.tipo(passo)) == "água":
+						return [agua, terra, passo]
+	return []
+
+
+# Primeira casa de água livre do mapa: o passo que uma peça de terra não pode dar.
+func _primeira_agua(j) -> Vector2i:
+	for linha in range(int(j.mapa.altura)):
+		for coluna in range(int(j.mapa.largura)):
+			var p := Vector2i(coluna, linha)
+			if String(j.mapa.tipo(p)) != "água":
+				continue
+			if j.unidade_no_tile(p).is_empty() and j.cidade_no_tile(p).is_empty():
+				return p
+	return Vector2i(-1, -1)
+
+
+# Id do guerreiro do jogador da vez, ou -1: a peça de terra das provas de rota e de domínio.
+func _guerreiro_do_jogador(j) -> int:
+	for u in j.unidades:
+		if int(u.dono) == 0 and String(u.tipo) == "guerreiro":
+			return int(u.id)
+	return -1
+
+
+# A parte do turno que as provas de rota medem: o movimento volta cheio e as rotas agendadas
+# continuam sozinhas. O turno inteiro também roda a IA rival, que poderia mover as peças da prova
+# por conta própria e esconder o que se quer medir; aqui a medida é só a da continuação da rota.
+func _continuar_as_rotas(j) -> void:
+	for u in j.unidades:
+		u.movimentos = int(u.movimentos_max)
+	j._continuar_rotas()
+
+
+# O domínio do movimento é a classe da peça: navio só anda na água, peça de terra não entra na
+# água. Antes da fase 18 toda checagem perguntava só mapa.passavel(), e o trirreme atravessava
+# campo e floresta. A prova mede a função do domínio, o comando, a prévia e o caminho.
+func _conferir_dominio_da_unidade() -> void:
+	var j = _novo()
+	var casas := _agua_e_terra_vizinhas(j)
+	_ok(casas.size() == 3, "existe água encostada em terra para a prova do domínio, veio %d casas" % casas.size())
+	if casas.size() != 3:
+		return
+	var agua: Vector2i = casas[0]
+	var terra: Vector2i = casas[1]
+	var agua_do_passo: Vector2i = casas[2]
+	var navio := int(j._criar_unidade(0, "trirreme", agua, 4))
+	var do_navio: Dictionary = j.unidade_por_id(navio)
+	_ok(String(j._classe_de("trirreme")) == "naval", "o trirreme é de classe naval no catálogo")
+	_ok(j.passavel_pela_unidade(do_navio, agua), "o navio aceita a casa de água onde está")
+	_ok(not j.passavel_pela_unidade(do_navio, terra), "o navio recusa a casa de terra vizinha")
+	var recusa: Dictionary = j.executar({"tipo": "mover", "unidade": navio, "destino": terra})
+	_ok(not bool(recusa.ok) and String(recusa.motivo) == "destino inválido",
+		"navio não entra em casa de terra, veio \"%s\"" % String(recusa.get("motivo", "")))
+	_ok(j.unidade_por_id(navio).tile == agua, "a recusa do navio não tira a peça da água")
+
+	var passo: Dictionary = j.executar({"tipo": "mover", "unidade": navio, "destino": agua_do_passo})
+	_ok(bool(passo.ok) and j.unidade_por_id(navio).tile == agua_do_passo,
+		"o trirreme anda na água, veio ok=%s e casa %s" % [str(passo.ok), str(j.unidade_por_id(navio).tile)])
+
+	# Peça de terra na praia: a água vizinha é recusada com o mesmo motivo, e a praia continua sendo
+	# casa dela.
+	var guerra := int(j._criar_unidade(0, "guerreiro", terra, 2))
+	var soldado: Dictionary = j.unidade_por_id(guerra)
+	_ok(not j.passavel_pela_unidade(soldado, agua), "o guerreiro recusa a casa de água")
+	var recusa_terra: Dictionary = j.executar({"tipo": "mover", "unidade": guerra, "destino": agua})
+	_ok(not bool(recusa_terra.ok) and String(recusa_terra.motivo) == "destino inválido",
+		"unidade de terra não entra na água, veio \"%s\"" % String(recusa_terra.get("motivo", "")))
+	_ok(j.unidade_por_id(guerra).tile == terra, "a recusa da peça de terra não move a peça")
+
+	# A prévia do ponteiro pergunta para a mesma regra: a casa recusada não é destacada. Antes da
+	# fase 18 a prévia era mapa.passavel() puro e acendia terra para o trirreme.
+	var previa_terra: Dictionary = j.previsao_de_movimento(navio, terra)
+	_ok(not bool(previa_terra.ok) and String(previa_terra.motivo) == "destino inválido",
+		"a prévia do navio não destaca terra, veio \"%s\"" % String(previa_terra.get("motivo", "")))
+	var previa_agua: Dictionary = j.previsao_de_movimento(navio, agua)
+	_ok(bool(previa_agua.ok), "a prévia do navio destaca água, veio \"%s\"" % String(previa_agua.get("motivo", "")))
+
+	# caminho() sabe de quem é o caminho: com a unidade, o navio não enxerga terra; sem unidade, a
+	# chamada antiga de três argumentos continua sendo o caminho de mapa que a interface usava.
+	var rota_do_navio: Array = j.caminho(agua, terra, 99, do_navio)
+	_ok(rota_do_navio.is_empty(), "o caminho do navio não passa por terra, veio %s" % str(rota_do_navio))
+	var rota_de_mapa: Array = j.caminho(agua, terra, 99)
+	_ok(not rota_de_mapa.is_empty(), "o caminho sem unidade continua sendo o de mapa, veio %s" % str(rota_de_mapa))
+
+
+# A casa destacada tem de ser exatamente a casa que aceita a ordem. A prova pergunta à prévia na
+# partida e manda a ordem numa cópia do mesmo estado, para comparar as duas respostas sem o primeiro
+# comando mexer na partida que a prévia leu.
+func _conferir_previa_concorda_com_comando() -> void:
+	var j = _novo()
+	var casas := _agua_e_terra_vizinhas(j)
+	_ok(casas.size() == 3, "existe água e terra para a prova da prévia, veio %d casas" % casas.size())
+	if casas.size() != 3:
+		return
+	var agua: Vector2i = casas[0]
+	var terra: Vector2i = casas[1]
+	var agua_do_passo: Vector2i = casas[2]
+	var navio := int(j._criar_unidade(0, "trirreme", agua, 4))
+	var guerra := int(j._criar_unidade(0, "guerreiro", terra, 2))
+	var casos := [
+		{"unidade": navio, "destino": terra},
+		{"unidade": navio, "destino": agua_do_passo},
+		{"unidade": guerra, "destino": agua},
+		{"unidade": guerra, "destino": terra},
+	]
+	for bruto in casos:
+		var caso: Dictionary = bruto
+		var id := int(caso.unidade)
+		var destino: Vector2i = caso.destino
+		var previa: Dictionary = j.previsao_de_movimento(id, destino)
+		var copia = JOGO.new()
+		var estado: Dictionary = j.retrato_para_arquivo()
+		_ok(bool(copia.carregar_retrato(estado)), "a cópia da partida carrega para a prévia em %s" % str(destino))
+		var ordem: Dictionary = copia.executar({"tipo": "mover", "unidade": id, "destino": destino})
+		_ok(bool(previa.ok) == bool(ordem.ok),
+			"a prévia e a ordem concordam em %s, prévia %s e ordem %s" % [str(destino), str(previa.ok), str(ordem.ok)])
+		_ok(String(previa.motivo) == String(ordem.get("motivo", "")),
+			"o motivo da prévia e o da ordem coincidem em %s, \"%s\" e \"%s\"" % [
+				str(destino), String(previa.get("motivo", "")), String(ordem.get("motivo", ""))])
+
+
+# A rota é desenho; a prévia do ponteiro continua sendo pergunta. Antes da fase 18 a unidade com
+# rota agendada fazia a prévia emudecer, e o jogador não via a casa que o clique aceitaria.
+func _conferir_previa_com_rota_agendada() -> void:
+	var j = _novo()
+	var guerra := _guerreiro_do_jogador(j)
+	_ok(guerra > 0, "existe guerreiro do jogador para a prévia com rota, veio %d" % guerra)
+	if guerra <= 0:
+		return
+	var origem: Vector2i = j.unidade_por_id(guerra).tile
+	var destino := _destino_a_distancia(j, origem, 3)
+	_ok(destino.x > -9999, "existe destino a três casas para a prévia com rota, veio " + str(destino))
+	if destino.x <= -9999:
+		return
+	j.unidade_por_id(guerra).movimentos = 1
+	j.unidade_por_id(guerra).movimentos_max = 1
+	var ordem: Dictionary = j.executar({"tipo": "mover", "unidade": guerra, "destino": destino})
+	_ok(bool(ordem.ok), "a ordem longa com um movimento é aceita, veio \"%s\"" % String(ordem.get("motivo", "")))
+	var rota: Array[Vector2i] = j.rota_da_unidade(guerra)
+	_ok(rota.size() >= 2, "a unidade fica com rota agendada, %d casas" % rota.size())
+	var antes: Array[Vector2i] = j.rota_da_unidade(guerra)
+	var casa: Vector2i = j.unidade_por_id(guerra).tile
+	var vizinha := _vizinho_livre(j, casa)
+	_ok(vizinha.x > -9999, "existe vizinha livre para a prévia com rota agendada, veio " + str(vizinha))
+	if vizinha.x > -9999:
+		var previa: Dictionary = j.previsao_de_movimento(guerra, vizinha)
+		var rota_da_previa: Array = previa.get("rota", [])
+		_ok(bool(previa.ok) and rota_da_previa.size() == 1,
+			"a prévia responde com rota agendada, ok=%s e rota %s" % [str(previa.ok), str(rota_da_previa)])
+	var depois: Array[Vector2i] = j.rota_da_unidade(guerra)
+	_ok(depois.size() == antes.size(), "a prévia não come a rota agendada, %d casas antes e %d depois" % [
+		antes.size(), depois.size()])
+	var previa_agua: Dictionary = j.previsao_de_movimento(guerra, _primeira_agua(j))
+	_ok(not bool(previa_agua.ok), "a prévia com rota agendada ainda recusa casa onde a peça não entra, veio \"%s\"" % String(previa_agua.get("motivo", "")))
+
+
+# A rota guardada vale para o mapa do dia do clique. Quando o próximo passo deixa de ser casa que a
+# unidade alcança, a caminhada tem de ser refeita na hora de andar, e não descartada em silêncio:
+# antes da fase 18 a rota sumia calada no primeiro passo impossível e a ordem do jogador se perdia.
+func _conferir_rota_revalidada() -> void:
+	var j = _novo()
+	var guerra := _guerreiro_do_jogador(j)
+	_ok(guerra > 0, "existe guerreiro do jogador para a rota revalidada, veio %d" % guerra)
+	if guerra <= 0:
+		return
+	var origem: Vector2i = j.unidade_por_id(guerra).tile
+	var destino := _destino_a_distancia(j, origem, 4)
+	_ok(destino.x > -9999, "existe destino a quatro casas para a rota revalidada, veio " + str(destino))
+	if destino.x <= -9999:
+		return
+	j.unidade_por_id(guerra).movimentos = 1
+	j.unidade_por_id(guerra).movimentos_max = 1
+	var ordem: Dictionary = j.executar({"tipo": "mover", "unidade": guerra, "destino": destino})
+	_ok(bool(ordem.ok), "a ordem longa é aceita antes da mudança de mapa, veio \"%s\"" % String(ordem.get("motivo", "")))
+	var guardada: Array = j.unidade_por_id(guerra).get("rota", [])
+	_ok(guardada.size() >= 2, "a rota longa fica guardada, %d casas" % guardada.size())
+	if guardada.size() < 2:
+		return
+	var casa_depois: Vector2i = j.unidade_por_id(guerra).tile
+	# O mapa muda debaixo da rota: o próximo passo vira casa de água, que esta peça não alcança.
+	var agua := _primeira_agua(j)
+	_ok(agua.x >= 0, "existe água no mapa para estragar a rota agendada")
+	if agua.x < 0:
+		return
+	var estragada: Array = [agua]
+	for indice in range(1, guardada.size()):
+		estragada.append(guardada[indice])
+	j.unidade_por_id(guerra).rota = estragada
+	_continuar_as_rotas(j)
+	_ok(j.motivo_da_parada(guerra) == "",
+		"a rota refeita não é parada com motivo, veio \"%s\"" % j.motivo_da_parada(guerra))
+	_ok(j.unidade_por_id(guerra).tile != casa_depois,
+		"a unidade anda no turno seguinte pelo desvio em vez de perder a ordem")
+	var restante: Array[Vector2i] = j.rota_da_unidade(guerra)
+	_ok(restante.is_empty() or restante[restante.size() - 1] == destino,
+		"a caminhada refeita continua indo para o destino original, rota %s" % str(restante))
+
+
+# Cidade erguida no destino da caminhada: a rota guardada não serve mais, e a unidade para com
+# motivo em vez de perder a ordem sem aviso. Era o defeito da cidade no caminho: a rota sumia calada.
+func _conferir_cidade_na_rota() -> void:
+	var j = _novo()
+	var guerra := _guerreiro_do_jogador(j)
+	_ok(guerra > 0, "existe guerreiro do jogador para a cidade na rota, veio %d" % guerra)
+	if guerra <= 0:
+		return
+	var origem: Vector2i = j.unidade_por_id(guerra).tile
+	var destino := _destino_a_distancia(j, origem, 2)
+	_ok(destino.x > -9999, "existe destino a duas casas para a cidade na rota, veio " + str(destino))
+	if destino.x <= -9999:
+		return
+	j.unidade_por_id(guerra).movimentos = 1
+	j.unidade_por_id(guerra).movimentos_max = 1
+	var ordem: Dictionary = j.executar({"tipo": "mover", "unidade": guerra, "destino": destino})
+	_ok(bool(ordem.ok), "a ordem para o destino é aceita, veio \"%s\"" % String(ordem.get("motivo", "")))
+	var rota: Array[Vector2i] = j.rota_da_unidade(guerra)
+	_ok(rota.size() >= 2, "a caminhada fica agendada antes de a cidade nascer, %d casas" % rota.size())
+	if rota.size() < 2:
+		return
+	var colono := int(j._criar_unidade(1, "colono", destino, 2))
+	var fundou: Dictionary = j.executar({"tipo": "fundar", "unidade": colono, "jogador": 1})
+	_ok(bool(fundou.ok), "o rival funda cidade no destino da caminhada, veio \"%s\"" % String(fundou.get("motivo", "")))
+	if not bool(fundou.ok):
+		return
+	_continuar_as_rotas(j)
+	_ok(j.rota_da_unidade(guerra).is_empty(), "a rota para a cidade alheia não fica guardada, veio %s" % str(j.rota_da_unidade(guerra)))
+	_ok(j.motivo_da_parada(guerra) == "o destino virou cidade de outro jogador",
+		"a parada diz que o destino virou cidade alheia, veio \"%s\"" % j.motivo_da_parada(guerra))
+	var avisou := false
+	for bruto in j.eventos:
+		var aviso: Dictionary = bruto
+		if String(aviso.get("tipo", "")) == "rota" and String(aviso.get("texto", "")).contains("parou"):
+			avisou = true
+	_ok(avisou, "a parada da caminhada entra no diário do jogador")
+
+
+# Duas peças encostadas, cada uma com a casa da outra na frente da própria rota: cada passo está
+# ocupado por quem também não anda, e as duas esperariam para sempre. A saída é trocar de casa no
+# turno, cada uma pagando o seu passo.
+#
+# O estado é montado escrevendo a rota na mão de propósito: a ordem de mover recusa destino ocupado
+# ("casa ocupada"), então o impasse nasce de rotas agendadas em turnos diferentes, e é essa lista
+# guardada que a prova precisa ter na mão. O que se mede é o turno, que é onde o impasse se resolve.
+func _conferir_impasse_na_rota() -> void:
+	var j = _novo()
+	var achado := {}
+	for linha in range(int(j.mapa.altura)):
+		for coluna in range(int(j.mapa.largura)):
+			var a := Vector2i(coluna, linha)
+			if not _livre_para_peca(j, a):
+				continue
+			for b_bruto in j.mapa.vizinhos(a):
+				var b: Vector2i = b_bruto
+				if _livre_para_peca(j, b):
+					achado = {"a": a, "b": b}
+					break
+			if not achado.is_empty():
+				break
+		if not achado.is_empty():
+			break
+	_ok(not achado.is_empty(), "existe par de casas de terra vizinhas para a prova do impasse")
+	if achado.is_empty():
+		return
+	var a: Vector2i = achado.a
+	var b: Vector2i = achado.b
+	# Movimento cheio de propósito: o custo do passo não pode ser o que interrompe a caminhada, e a
+	# única coisa parada tem de ser a casa ocupada.
+	var primeira := int(j._criar_unidade(0, "guerreiro", a, 4))
+	var segunda := int(j._criar_unidade(0, "guerreiro", b, 4))
+	j.unidade_por_id(primeira).rota = [b]
+	j.unidade_por_id(segunda).rota = [a]
+	_ok(j.unidade_por_id(primeira).tile == a and j.unidade_por_id(segunda).tile == b,
+		"antes do turno as duas peças estão na casa de origem")
+	var apenas_uma: Dictionary = j.executar({"tipo": "mover", "unidade": primeira, "destino": b})
+	_ok(not bool(apenas_uma.ok) and String(apenas_uma.motivo) == "casa ocupada",
+		"a ordem para a casa da outra peça é recusada com motivo, veio \"%s\"" % String(apenas_uma.get("motivo", "")))
+	_continuar_as_rotas(j)
+	var casa_da_primeira: Vector2i = j.unidade_por_id(primeira).tile
+	var casa_da_segunda: Vector2i = j.unidade_por_id(segunda).tile
+	_ok(casa_da_primeira == b and casa_da_segunda == a,
+		"o impasse é trocado no turno: primeira em %s e segunda em %s" % [str(casa_da_primeira), str(casa_da_segunda)])
+	_ok(j.motivo_da_parada(primeira) == "" and j.motivo_da_parada(segunda) == "",
+		"a troca não é parada com motivo, veio \"%s\" e \"%s\"" % [j.motivo_da_parada(primeira), j.motivo_da_parada(segunda)])
+	_ok(j.rota_da_unidade(primeira).is_empty() and j.rota_da_unidade(segunda).is_empty(),
+		"a troca consome o passo das duas rotas e nenhuma fica esperando para sempre")
+	# Troca entre peças do mesmo dono, uma naval e outra de terra, não acontece: o navio não entra na
+	# terra e o soldado não entra na água, então não há passo a pagar.
+	var casas := _agua_e_terra_vizinhas(j)
+	_ok(casas.size() == 3, "existe água e terra vizinhas para o cruzamento impossível")
+	if casas.size() == 3:
+		var agua: Vector2i = casas[0]
+		var terra: Vector2i = casas[1]
+		var navio := int(j._criar_unidade(0, "trirreme", agua, 4))
+		var soldado := int(j._criar_unidade(0, "guerreiro", terra, 4))
+		j.unidade_por_id(navio).rota = [terra]
+		j.unidade_por_id(soldado).rota = [agua]
+		_continuar_as_rotas(j)
+		_ok(j.unidade_por_id(navio).tile == agua and j.unidade_por_id(soldado).tile == terra,
+			"o cruzamento entre navio e peça de terra não troca as casas")
+
+
+# ------------------------------------------------------------------ agendamento de rota
+
+# Primeira casa livre cuja rota a partir da unidade não tem nenhuma peça parada no caminho: o
+# destino das provas de agendamento, que precisam de uma caminhada sem espera para medir o turno.
+func _destino_livre_no_caminho(j, unidade: Dictionary, minimo: int, maximo: int) -> Vector2i:
+	for linha in range(int(j.mapa.altura)):
+		for coluna in range(int(j.mapa.largura)):
+			var p := Vector2i(coluna, linha)
+			if not _livre_para_peca(j, p):
+				continue
+			var distancia := _distancia_hex(unidade.tile, p)
+			if distancia < minimo or distancia > maximo:
+				continue
+			var rota: Array = j.caminho(unidade.tile, p, JOGO.ALCANCE_DA_ROTA, unidade)
+			if rota.is_empty():
+				continue
+			var livre := true
+			for passo_bruto in rota:
+				var passo: Vector2i = passo_bruto
+				if not j.unidade_no_tile(passo).is_empty():
+					livre = false
+					break
+			if livre:
+				return p
+	return Vector2i(-1, -1)
+
+
+# O colono com "0 de 2 movimentos" é o caso que o autor mandou na captura: o clique no destino tem
+# de agendar a rota e desenhar a linha, e não empilhar "Movimento recusado: unidade sem movimentos".
+# Antes da fase 18 a checagem de movimento vinha antes do agendamento e cortava a ordem.
+func _conferir_agendamento_sem_movimentos() -> void:
+	var j = _novo()
+	var colono := -1
+	for u in j.unidades:
+		if int(u.dono) == 0 and String(u.tipo) == "colono":
+			colono = int(u.id)
+			break
+	_ok(colono > 0, "existe colono do jogador para a prova do agendamento, veio %d" % colono)
+	if colono <= 0:
+		return
+	var unidade: Dictionary = j.unidade_por_id(colono)
+	var destino := _destino_livre_no_caminho(j, unidade, 2, 5)
+	_ok(destino.x >= 0, "existe destino com caminho livre para o colono, veio " + str(destino))
+	if destino.x < 0:
+		return
+	unidade.movimentos = 0
+	var casa_antes: Vector2i = unidade.tile
+	var previsao: Dictionary = j.previsao_de_movimento(colono, destino)
+	_ok(bool(previsao.ok), "a prévia responde para o colono sem movimentos, veio \"%s\"" % String(previsao.get("motivo", "")))
+	var rota_da_previsao: Array = previsao.get("rota", [])
+	_ok(not rota_da_previsao.is_empty(), "a prévia do colono sem movimentos mostra a rota agendada, veio %d casas" % rota_da_previsao.size())
+	var ordem: Dictionary = j.executar({"tipo": "mover", "unidade": colono, "destino": destino})
+	_ok(bool(ordem.ok), "colono sem movimentos agenda a rota em vez de ser recusado, veio \"%s\"" % String(ordem.get("motivo", "")))
+	if not bool(ordem.ok):
+		return
+	_ok(int(j.unidade_por_id(colono).movimentos) == 0, "o colono continua sem movimentos neste turno")
+	_ok(j.unidade_por_id(colono).tile == casa_antes, "o colono sem movimentos não anda no mesmo turno da ordem")
+	var rota: Array[Vector2i] = j.rota_da_unidade(colono)
+	_ok(rota.size() >= 2, "a rota agendada fica guardada na unidade, %d casas" % rota.size())
+	_ok(rota[rota.size() - 1] == destino, "a rota agendada termina no destino pedido, veio " + str(rota[rota.size() - 1]))
+	# A linha que a interface desenha sai de rota_da_unidade: com a rota guardada ela existe, e é
+	# isso que faz o pontilhado aparecer no mapa.
+	_ok(int(ordem.get("gasto", -1)) == 0, "a ordem sem movimentos não gasta movimento, veio %s" % str(ordem.get("gasto", -1)))
+	# No turno seguinte o movimento volta e a unidade começa a andar sozinha.
+	_continuar_as_rotas(j)
+	_ok(j.unidade_por_id(colono).tile != casa_antes, "o colono anda no turno seguinte, quando o movimento volta")
+
+
+# A caminhada agendada termina: cada turno gasta o que o movimento paga e a rota encolhe até
+# esvaziar na casa pedida, com o motivo da parada limpo.
+func _conferir_rota_agendada_chega() -> void:
+	var j = _novo()
+	var colono := -1
+	for u in j.unidades:
+		if int(u.dono) == 0 and String(u.tipo) == "colono":
+			colono = int(u.id)
+			break
+	_ok(colono > 0, "existe colono do jogador para a rota que chega, veio %d" % colono)
+	if colono <= 0:
+		return
+	var destino := _destino_livre_no_caminho(j, j.unidade_por_id(colono), 2, 4)
+	_ok(destino.x >= 0, "existe destino com caminho livre para a rota que chega, veio " + str(destino))
+	if destino.x < 0:
+		return
+	j.unidade_por_id(colono).movimentos = 0
+	var ordem: Dictionary = j.executar({"tipo": "mover", "unidade": colono, "destino": destino})
+	_ok(bool(ordem.ok), "a rota do colono sem movimentos é aceita, veio \"%s\"" % String(ordem.get("motivo", "")))
+	if not bool(ordem.ok):
+		return
+	var voltas := 0
+	while not j.rota_da_unidade(colono).is_empty() and voltas < 16:
+		_continuar_as_rotas(j)
+		voltas += 1
+	_ok(voltas < 16, "a rota agendada termina em menos de 16 turnos, andou %d" % voltas)
+	_ok(j.unidade_por_id(colono).tile == destino,
+		"a rota agendada chega ao destino %s, veio %s" % [str(destino), str(j.unidade_por_id(colono).tile)])
+	_ok(j.rota_da_unidade(colono).is_empty(), "a rota agendada limpa a rota ao chegar, veio %s" % str(j.rota_da_unidade(colono)))
+	_ok(j.motivo_da_parada(colono) == "", "a chegada não deixa motivo de parada, veio \"%s\"" % j.motivo_da_parada(colono))
+
+
+# Destino que nenhum turno resolve continua sendo recusa, com motivo: a falta de movimento deixou de
+# ser desculpa, o impossível não. E a recusa vale igual para quem está sem movimento.
+func _conferir_destino_impossivel_recusa() -> void:
+	var j = _novo()
+	var colono := -1
+	for u in j.unidades:
+		if int(u.dono) == 0 and String(u.tipo) == "colono":
+			colono = int(u.id)
+			break
+	_ok(colono > 0, "existe colono do jogador para a recusa do destino impossível, veio %d" % colono)
+	if colono <= 0:
+		return
+	j.unidade_por_id(colono).movimentos = 0
+	var agua := _primeira_agua(j)
+	_ok(agua.x >= 0, "existe casa de água para a recusa do destino impossível")
+	var recusa_agua: Dictionary = j.executar({"tipo": "mover", "unidade": colono, "destino": agua})
+	_ok(not bool(recusa_agua.ok) and String(recusa_agua.motivo) == "destino inválido",
+		"destino impossível ainda recusa com motivo, veio \"%s\"" % String(recusa_agua.get("motivo", "")))
+	_ok(j.rota_da_unidade(colono).is_empty(), "a recusa do destino impossível não guarda rota")
+	var fora := Vector2i(-3, -3)
+	var recusa_fora: Dictionary = j.executar({"tipo": "mover", "unidade": colono, "destino": fora})
+	_ok(not bool(recusa_fora.ok) and String(recusa_fora.motivo) == "destino inválido",
+		"destino fora do mapa recusa com motivo, veio \"%s\"" % String(recusa_fora.get("motivo", "")))
+	var casa: Vector2i = j.unidade_por_id(colono).tile
+	var recusa_propria: Dictionary = j.executar({"tipo": "mover", "unidade": colono, "destino": casa})
+	_ok(not bool(recusa_propria.ok) and String(recusa_propria.motivo) == "destino igual à origem",
+		"destino igual à origem recusa com motivo, veio \"%s\"" % String(recusa_propria.get("motivo", "")))
+	_ok(j.rota_da_unidade(colono).is_empty(), "nenhuma recusa deixa rota guardada")
+
+
+# Desistir da rota é ordem explícita: "parar" cancela a caminhada agendada, inclusive a que foi
+# agendada sem movimento nenhum, e no turno seguinte a unidade fica onde está.
+func _conferir_parar_cancela_rota() -> void:
+	var j = _novo()
+	var colono := -1
+	for u in j.unidades:
+		if int(u.dono) == 0 and String(u.tipo) == "colono":
+			colono = int(u.id)
+			break
+	_ok(colono > 0, "existe colono do jogador para o cancelamento da rota, veio %d" % colono)
+	if colono <= 0:
+		return
+	var destino := _destino_livre_no_caminho(j, j.unidade_por_id(colono), 2, 5)
+	_ok(destino.x >= 0, "existe destino com caminho livre para o cancelamento, veio " + str(destino))
+	if destino.x < 0:
+		return
+	j.unidade_por_id(colono).movimentos = 0
+	var ordem: Dictionary = j.executar({"tipo": "mover", "unidade": colono, "destino": destino})
+	_ok(bool(ordem.ok), "a rota é agendada antes do cancelamento, veio \"%s\"" % String(ordem.get("motivo", "")))
+	_ok(not j.rota_da_unidade(colono).is_empty(), "a rota existe antes do cancelamento")
+	var casa: Vector2i = j.unidade_por_id(colono).tile
+	var parar: Dictionary = j.executar({"tipo": "parar", "unidade": colono})
+	_ok(bool(parar.ok), "parar é aceito para a unidade com rota agendada, veio \"%s\"" % String(parar.get("motivo", "")))
+	_ok(j.rota_da_unidade(colono).is_empty(), "parar cancela a rota agendada, veio %s" % str(j.rota_da_unidade(colono)))
+	_ok(j.motivo_da_parada(colono) == "", "parar por ordem não é parada com motivo, veio \"%s\"" % j.motivo_da_parada(colono))
+	_continuar_as_rotas(j)
+	_ok(j.unidade_por_id(colono).tile == casa, "depois de parar a unidade fica na casa em que estava")
 
 
 
