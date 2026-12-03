@@ -9,7 +9,11 @@ signal pedido_produzir(cidade_id: int, item: String)
 signal pedido_nova_partida
 signal pedido_cancelar(cidade_id: int)
 signal pedido_pesquisar(tecnologia: String)
-signal pedido_pesquisa_automatica
+# A escolha da pesquisa é do jogador: o cartão e a tecla T abrem a tela onde ele decide.
+signal pedido_abrir_tecnologia
+# Renomear a cidade e parar a rota agendada são ordens do jogador, não desenho do HUD.
+signal pedido_renomear(cidade_id: int, nome: String)
+signal pedido_parar(unidade: int)
 signal pedido_diplomacia(acao: String)
 signal pedido_comprar_tile(cidade_id: int, alvo: Vector2i)
 signal pedido_menu_nova
@@ -17,11 +21,18 @@ signal pedido_menu_continuar
 signal pedido_menu_carregar
 signal pedido_menu_tela
 signal pedido_menu_sair
+# Tela de partida nova (T17): o Começar manda a configuração escolhida de uma vez e o
+# Voltar só pede o menu de volta. Nenhuma regra de mapa mora aqui.
+signal pedido_partida_nova(semente: int, largura: int, altura: int, lider: String)
+signal pedido_partida_nova_voltar
 
 # A meta de cultura vem do módulo de vitória para a barra poder mostrar o placar
 # acumulado contra ela; número solto aqui voltaria a divergir com o tempo.
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
 const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
+# Só para ler a tabela de tamanhos de mapa e o nome de cada um: a tabela mora na simulação,
+# e uma segunda cópia aqui divergiria do que o jogo realmente gera.
+const SIM := preload("res://scripts/sim/jogo.gd")
 
 const FUNDO := Color(0.106, 0.122, 0.141, 0.94)
 const CARTAO := Color(0.141, 0.165, 0.192, 0.96)
@@ -79,6 +90,24 @@ const MENU_ALTURA := 400.0
 const MENU_X := (LARGURA - MENU_LARGURA) * 0.5
 const MENU_Y := (ALTURA - MENU_ALTURA) * 0.5
 
+# Tela de partida nova (T17): cartão centrado que cobre a tela inteira, porque é a
+# configuração de uma partida que ainda não existe. Medidas fechadas para o texto nunca
+# empurrar botão para fora do cartão: 880 x 620 numa tela de 1600 x 900.
+const PN_LARGURA := 880.0
+const PN_ALTURA := 620.0
+const PN_X := (LARGURA - PN_LARGURA) * 0.5
+const PN_Y := (ALTURA - PN_ALTURA) * 0.5
+const PN_MARGEM := 32.0
+const PN_INTERNA := PN_LARGURA - 2.0 * PN_MARGEM
+const PN_COLUNA := (PN_INTERNA - 16.0) * 0.5
+const PN_LINHA_ALTURA := 34.0
+const PN_LINHA_PASSO := 38.0
+# Teto da semente digitada: seis dígitos cabem no campo e no resumo de uma linha só.
+const PN_SEMENTE_MAX := 999999
+# Ordem das opções de tamanho: do menor para o maior, com o normal no meio, que é o padrão.
+const PN_TAMANHOS := ["pequeno", "normal", "grande"]
+const PN_LIDERES := 9
+
 # Tela de tecnologia: sobreposição única, cartão grande com uma coluna por era.
 # Cinco colunas de 264 px com 18 px de espaço ocupam 1392 px dentro dos 1440 do cartão.
 const TEC_X := 80.0
@@ -125,6 +154,8 @@ var _lbl_pesq_rotulo: Label
 var _lbl_pesq_nome: Label
 var _lbl_pesq_valor: Label
 var _barra_pesquisa: Panel
+# Botão do cartão: abre a tela onde o jogador escolhe o que pesquisar.
+var _btn_pesquisa: Button
 var _cartao_unidade: Panel
 var _lbl_unid_nome: Label
 var _lbl_unid_vida: Label
@@ -132,10 +163,14 @@ var _trilho_unidade: Panel
 var _barra_unidade: Panel
 var _lbl_unid_detalhe: Label
 var _btn_fundar: Button
+# Parar a rota agendada só aparece quando existe rota: sem ela o botão não teria o que parar.
+var _btn_parar: Button
 # Linha de ajuda do cartão: com o Fundar apagado, é ela que diz o motivo.
 var _lbl_unid_ajuda: Label
 var _btn_turno: Button
 var _pilha_avisos: VBoxContainer
+# Fundo da barra superior: guardado para as provas de encaixe medirem a dica contra ele.
+var _barra_topo: Panel
 var _lbl_dica: Label
 var _lbl_rival: Label
 
@@ -164,6 +199,26 @@ var _btn_menu_carregar: Button
 var _botoes_menu: Array[Button] = []
 var _lbl_versao: Label
 
+# Tela de partida nova (T17). A capa é um CanvasLayer com número de camada maior que o do
+# HUD: é isso que impede o jogo de aparecer (e de receber clique) atrás das escolhas.
+var _capa_pn: CanvasLayer
+var _painel_pn: Panel
+var _campo_pn: LineEdit
+var _lbl_pn_resumo: Label
+var _btn_pn_sorteio: Button
+var _btn_pn_comecar: Button
+var _btn_pn_voltar: Button
+var _botoes_pn_tamanho := {}
+# Nove linhas de rival: o sorteio pela semente e os oito líderes da simulação.
+var _botoes_pn_lider: Array[Button] = []
+var _lideres_pn: Array = []
+var _ordem_pn: Array[Control] = []
+var _pn_tamanho := "normal"
+var _pn_lider := ""
+var _pn_semente := 0
+# Trava do campo: enquanto o HUD reescreve o texto, o sinal text_changed não volta a chamar.
+var _pn_semeando := false
+
 var _painel_cidade: Panel
 var _lbl_cid_nome: Label
 var _lbl_cid_info: Label
@@ -176,9 +231,26 @@ var _lbl_cid_fila_progresso: Label
 var _lbl_cid_dica_fila: Label
 var _lbl_cid_vazio: Label
 var _lista_cidade: VBoxContainer
+# Rolo da lista de construções: a captura rola até os itens travados, que ficam no fim.
+var _rolo_cidade: ScrollContainer
 var _btn_cancelar_fila: Button
 var _cidade_id := -1
+# Nome que o painel está mostrando: é ele que o campo de renomear abre preenchido e é ele
+# que volta ao título quando o renomeio é cancelado.
+var _nome_cidade := ""
 var _unidade_em_exibicao := -1
+# Renomeio em andamento no painel da cidade: o campo e os dois botões tomam o rodapé e a
+# linha de informação vira a linha que explica a recusa.
+var _btn_renomear: Button
+var _campo_nome: LineEdit
+var _btn_salvar_nome: Button
+var _btn_cancelar_nome: Button
+var _lbl_cid_aviso: Label
+var _btn_fechar_topo: Button
+var _btn_fechar_rodape: Button
+var _renomeando := false
+# Nome de cada linha da lista de produção: a resposta do clique indisponível usa ele.
+var _nomes_opcoes := {}
 
 var _painel_casa: Panel
 var _lbl_casa_titulo: Label
@@ -198,9 +270,13 @@ var _lbl_tec_status: Label
 var _lbl_tec_aviso: Label
 var _lbl_tec_teclas: Label
 var _lbl_tec_rodape: Label
-var _btn_tec_auto: Button
+var _btn_tec_fechar: Button
 var _botoes_tec := {}
 var _estados_tec := {}
+# O que cada nó desenha e se ele pode virar ordem: a prova lê daqui o que a tela oferece.
+var _detalhes_tec := {}
+var _nomes_tec := {}
+var _escolhiveis_tec := {}
 var captura := false
 var _tec_aberto := false
 var _tec_eras_desenhadas := 0
@@ -247,6 +323,9 @@ func montar() -> void:
 	# A diplomacia entra depois, e por isso cobre até a tela de tecnologia: quem abre
 	# uma fecha a outra, mas a ordem de desenho tem que bater com essa promessa.
 	_tela_da_diplomacia(raiz)
+	# A partida nova é montada por último e em CanvasLayer próprio: ela é a primeira coisa
+	# que o jogador vê antes de existir partida, e nada do HUD pode aparecer atrás dela.
+	_tela_da_partida_nova()
 
 
 # ------------------------------------------------------------------ montagem
@@ -254,6 +333,7 @@ func montar() -> void:
 func _barra_superior(raiz: Control) -> void:
 	var barra := _painel(FUNDO, 0.0, 0.0, LARGURA, 56.0, 0, BORDA)
 	raiz.add_child(barra)
+	_barra_topo = barra
 
 	_lbl_turno = _rotulo("Turno 1", 17, TEXTO)
 	_lbl_turno.position = Vector2(20.0, 16.0)
@@ -285,38 +365,69 @@ func _barra_superior(raiz: Control) -> void:
 	_lbl_rival.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	barra.add_child(_lbl_rival)
 
-	# Duas linhas porque a barra não comporta tudo numa: a primeira ensina o mouse e
-	# as teclas de jogo, a segunda as teclas que salvam e recomeçam.
+	# Duas linhas porque a barra não comporta tudo numa: a primeira ensina o mouse e as
+	# teclas de jogo, a segunda as teclas de pesquisa, painel, salvamento e recomeço. O
+	# Label impõe altura mínima de 19 px por linha de fonte 12, então 38 px de altura
+	# deixam 9 px de folga no fundo de 56 px da barra. A largura de 520 px termina em
+	# x=1280, antes do resumo do rival, que começa em x=1290, e cada linha tem de caber
+	# nela sem quebrar: quem confere isso é a prova geométrica da dica.
 	_lbl_dica = _rotulo("", 12, SECUNDARIO)
-	_lbl_dica.position = Vector2(780.0, 10.0)
-	_lbl_dica.size = Vector2(500.0, 36.0)
+	_lbl_dica.position = Vector2(760.0, 9.0)
+	_lbl_dica.size = Vector2(520.0, 38.0)
 	_lbl_dica.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	barra.add_child(_lbl_dica)
 
 
 func _cartao_pesquisa(raiz: Control) -> void:
-	var cartao := _painel(CARTAO, 16.0, 72.0, 360.0, 66.0, 10, BORDA)
+	# A altura cresceu junto com as folgas: o Label impõe altura mínima pela fonte, então
+	# as três linhas precisam de mais espaço do que o texto ocupa para não encostarem.
+	var cartao := _painel(CARTAO, 16.0, 72.0, 360.0, 148.0, 10, BORDA)
 	raiz.add_child(cartao)
 
-	_lbl_pesq_rotulo = _rotulo("PESQUISANDO", 12, FRACO)
-	_lbl_pesq_rotulo.position = Vector2(16.0, 9.0)
+	_lbl_pesq_rotulo = _rotulo("PESQUISA", 12, FRACO)
+	_lbl_pesq_rotulo.position = Vector2(16.0, 12.0)
+	_lbl_pesq_rotulo.size = Vector2(328.0, 20.0)
 	cartao.add_child(_lbl_pesq_rotulo)
 
-	_lbl_pesq_nome = _rotulo("nada", 16, TEXTO)
-	_lbl_pesq_nome.position = Vector2(16.0, 25.0)
+	# Nome e conta em duas linhas próprias: antes o nome sem largura crescia por cima da
+	# conta alinhada à direita e os dois textos se sobrepunham.
+	_lbl_pesq_nome = _rotulo("Nenhuma pesquisa escolhida", 16, TEXTO)
+	_lbl_pesq_nome.position = Vector2(16.0, 40.0)
+	_lbl_pesq_nome.size = Vector2(328.0, 24.0)
+	_lbl_pesq_nome.clip_text = true
+	_lbl_pesq_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	cartao.add_child(_lbl_pesq_nome)
 
-	_lbl_pesq_valor = _rotulo("", 13, SECUNDARIO)
-	_lbl_pesq_valor.position = Vector2(160.0, 27.0)
-	_lbl_pesq_valor.size = Vector2(184.0, 20.0)
-	_lbl_pesq_valor.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lbl_pesq_valor = _rotulo("Aperte T para escolher", 12, SECUNDARIO)
+	_lbl_pesq_valor.position = Vector2(16.0, 68.0)
+	_lbl_pesq_valor.size = Vector2(328.0, 22.0)
 	cartao.add_child(_lbl_pesq_valor)
 
-	var trilho := _painel(CONTROLE, 16.0, 52.0, 328.0, 4.0, 2, Color(1.0, 1.0, 1.0, 0.0))
+	var trilho := _painel(CONTROLE, 16.0, 98.0, 328.0, 4.0, 2, Color(1.0, 1.0, 1.0, 0.0))
 	cartao.add_child(trilho)
 
-	_barra_pesquisa = _painel(AMBAR, 16.0, 52.0, 0.0, 4.0, 2, Color(1.0, 1.0, 1.0, 0.0))
+	_barra_pesquisa = _painel(AMBAR, 16.0, 98.0, 0.0, 4.0, 2, Color(1.0, 1.0, 1.0, 0.0))
 	cartao.add_child(_barra_pesquisa)
+
+	# O cartão também é porta de entrada da escolha: quem nunca apertou T descobre aqui.
+	_btn_pesquisa = _botao("Escolher pesquisa  T", true)
+	_btn_pesquisa.position = Vector2(16.0, 106.0)
+	_btn_pesquisa.size = Vector2(328.0, 32.0)
+	_btn_pesquisa.pressed.connect(func() -> void: pedido_abrir_tecnologia.emit())
+	cartao.add_child(_btn_pesquisa)
+
+
+func retangulos_da_pesquisa() -> Array[Rect2]:
+	# Retângulos dos textos do cartão de pesquisa, para a prova de que eles não se
+	# sobrepõem: o defeito antigo era o nome passar por baixo da conta.
+	var saida: Array[Rect2] = []
+	if _lbl_pesq_rotulo != null:
+		saida.append(Rect2(_lbl_pesq_rotulo.position, _lbl_pesq_rotulo.size))
+	if _lbl_pesq_nome != null:
+		saida.append(Rect2(_lbl_pesq_nome.position, _lbl_pesq_nome.size))
+	if _lbl_pesq_valor != null:
+		saida.append(Rect2(_lbl_pesq_valor.position, _lbl_pesq_valor.size))
+	return saida
 
 
 func _area_avisos(raiz: Control) -> void:
@@ -330,7 +441,9 @@ func _area_avisos(raiz: Control) -> void:
 
 
 func _cartao_da_unidade(raiz: Control) -> void:
-	_cartao_unidade = _painel(CARTAO, 16.0, 764.0, 380.0, 120.0, 10, BORDA)
+	# O cartão subiu 30 px e cresceu na mesma medida: o botão de parar a rota precisava de
+	# uma linha só dele, e a linha de ajuda não podia ser empurrada para fora do cartão.
+	_cartao_unidade = _painel(CARTAO, 16.0, 734.0, 380.0, 150.0, 10, BORDA)
 	_cartao_unidade.visible = false
 	raiz.add_child(_cartao_unidade)
 
@@ -367,16 +480,25 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	_btn_fundar.pressed.connect(func(): pedido_fundar.emit())
 	_cartao_unidade.add_child(_btn_fundar)
 
+	# Parar a rota é ordem do jogador: o botão só aparece quando a unidade tem rota
+	# agendada, porque sem rota não existe o que parar.
+	_btn_parar = _botao("Parar  P", false)
+	_btn_parar.position = Vector2(196.0, 78.0)
+	_btn_parar.size = Vector2(168.0, 36.0)
+	_btn_parar.visible = false
+	_btn_parar.pressed.connect(_pedir_parar)
+	_cartao_unidade.add_child(_btn_parar)
+
 	_lbl_unid_ajuda = _rotulo("Botão direito move", 12, FRACO)
-	_lbl_unid_ajuda.position = Vector2(196.0, 86.0)
-	_lbl_unid_ajuda.size = Vector2(172.0, 20.0)
+	_lbl_unid_ajuda.position = Vector2(16.0, 122.0)
+	_lbl_unid_ajuda.size = Vector2(348.0, 20.0)
 	_cartao_unidade.add_child(_lbl_unid_ajuda)
 
 
 func _cartao_da_previa(raiz: Control) -> void:
 	# Fica ao lado do cartão da unidade, na mesma linha de base: prévia e unidade se leem
 	# juntas, sem empilhar dois cartões no mesmo canto nem cobrir o mapa.
-	_cartao_previa = _painel(CARTAO, 412.0, 764.0, 380.0, 120.0, 10, BORDA)
+	_cartao_previa = _painel(CARTAO, 412.0, 734.0, 380.0, 150.0, 10, BORDA)
 	_cartao_previa.visible = false
 	raiz.add_child(_cartao_previa)
 
@@ -499,6 +621,17 @@ func _painel_da_cidade(raiz: Control) -> void:
 	fechar_topo.size = Vector2(84.0, 32.0)
 	fechar_topo.pressed.connect(esconder_cidade)
 	_painel_cidade.add_child(fechar_topo)
+	_btn_fechar_topo = fechar_topo
+
+	# Enquanto o nome é editado, esta linha deixa de mostrar população e felicidade e
+	# passa a explicar a recusa, sem fechar o painel nem perder o que foi digitado.
+	_lbl_cid_aviso = _rotulo("", 13, VERMELHO)
+	_lbl_cid_aviso.position = Vector2(CIDADE_MARGEM, 38.0)
+	_lbl_cid_aviso.size = Vector2(CIDADE_INTERNA, 20.0)
+	_lbl_cid_aviso.clip_text = true
+	_lbl_cid_aviso.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_lbl_cid_aviso.visible = false
+	_painel_cidade.add_child(_lbl_cid_aviso)
 
 	_lbl_cid_info = _rotulo("", 13, SECUNDARIO)
 	_lbl_cid_info.position = Vector2(CIDADE_MARGEM, 38.0)
@@ -562,17 +695,17 @@ func _painel_da_cidade(raiz: Control) -> void:
 	rotulo_lista.position = Vector2(CIDADE_MARGEM, 172.0)
 	_painel_cidade.add_child(rotulo_lista)
 
-	var rolagem := ScrollContainer.new()
-	rolagem.position = Vector2(CIDADE_MARGEM - 8.0, 192.0)
-	rolagem.size = Vector2(CIDADE_INTERNA + 8.0, 440.0)
-	rolagem.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	rolagem.mouse_filter = Control.MOUSE_FILTER_STOP
-	_painel_cidade.add_child(rolagem)
+	_rolo_cidade = ScrollContainer.new()
+	_rolo_cidade.position = Vector2(CIDADE_MARGEM - 8.0, 192.0)
+	_rolo_cidade.size = Vector2(CIDADE_INTERNA + 8.0, 440.0)
+	_rolo_cidade.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_rolo_cidade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_painel_cidade.add_child(_rolo_cidade)
 
 	_lista_cidade = VBoxContainer.new()
 	_lista_cidade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lista_cidade.add_theme_constant_override("separation", 0)
-	rolagem.add_child(_lista_cidade)
+	_rolo_cidade.add_child(_lista_cidade)
 
 	_painel_cidade.add_child(_painel(BORDA, CIDADE_MARGEM, 644.0, CIDADE_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
 
@@ -581,16 +714,135 @@ func _painel_da_cidade(raiz: Control) -> void:
 	# Desistir da fila é clique, não tecla escondida, e some quando não há fila.
 	_btn_cancelar_fila = _botao("Cancelar", false)
 	_btn_cancelar_fila.position = Vector2(CIDADE_MARGEM, 652.0)
-	_btn_cancelar_fila.size = Vector2(140.0, 36.0)
+	_btn_cancelar_fila.size = Vector2(120.0, 36.0)
 	_btn_cancelar_fila.visible = false
 	_btn_cancelar_fila.pressed.connect(_pedir_cancelar)
 	_painel_cidade.add_child(_btn_cancelar_fila)
 
-	var fechar_rodape := _botao("Fechar  Esc  C", false)
-	fechar_rodape.position = Vector2(LARGURA_CIDADE - CIDADE_MARGEM - 128.0, 652.0)
-	fechar_rodape.size = Vector2(128.0, 36.0)
-	fechar_rodape.pressed.connect(esconder_cidade)
-	_painel_cidade.add_child(fechar_rodape)
+	# Renomear é decisão do jogador: o painel da cidade é onde o nome aparece, então é
+	# aqui que ele pode ser trocado, sem tecla escondida nem outra tela.
+	_btn_renomear = _botao("Renomear  F2", false)
+	_btn_renomear.position = Vector2(CIDADE_MARGEM + 128.0, 652.0)
+	_btn_renomear.size = Vector2(128.0, 36.0)
+	_btn_renomear.pressed.connect(_abrir_renomeio_da_cidade)
+	_painel_cidade.add_child(_btn_renomear)
+
+	_btn_fechar_rodape = _botao("Fechar  Esc  C", false)
+	_btn_fechar_rodape.position = Vector2(LARGURA_CIDADE - CIDADE_MARGEM - 128.0, 652.0)
+	_btn_fechar_rodape.size = Vector2(128.0, 36.0)
+	_btn_fechar_rodape.pressed.connect(esconder_cidade)
+	_painel_cidade.add_child(_btn_fechar_rodape)
+
+	# Linha do renomeio: o campo e os dois botões tomam o rodapé inteiro enquanto dura. O
+	# campo não tem teto de tamanho aqui de propósito: quem recusa nome longo é a simulação,
+	# e o HUD não pode repetir um limite que mora no modelo.
+	_campo_nome = _campo_de_texto("Nome da cidade", 0)
+	_campo_nome.position = Vector2(CIDADE_MARGEM, 652.0)
+	_campo_nome.size = Vector2(172.0, 36.0)
+	_campo_nome.visible = false
+	_campo_nome.text_submitted.connect(func(_texto: String) -> void: _pedir_renomear())
+	_campo_nome.gui_input.connect(_tecla_do_campo_nome)
+	_painel_cidade.add_child(_campo_nome)
+
+	_btn_salvar_nome = _botao("OK", true)
+	_btn_salvar_nome.position = Vector2(CIDADE_MARGEM + 180.0, 652.0)
+	_btn_salvar_nome.size = Vector2(64.0, 36.0)
+	_btn_salvar_nome.visible = false
+	_btn_salvar_nome.pressed.connect(_pedir_renomear)
+	_painel_cidade.add_child(_btn_salvar_nome)
+
+	_btn_cancelar_nome = _botao("Cancelar", false)
+	_btn_cancelar_nome.position = Vector2(CIDADE_MARGEM + 252.0, 652.0)
+	_btn_cancelar_nome.size = Vector2(96.0, 36.0)
+	_btn_cancelar_nome.visible = false
+	_btn_cancelar_nome.pressed.connect(fechar_renomeio)
+	_painel_cidade.add_child(_btn_cancelar_nome)
+
+
+# ------------------------------------------------------------------ renomeio da cidade
+
+func _abrir_renomeio_da_cidade() -> void:
+	# O botão abre o campo com o nome de hoje: quem sabe o nome é o painel, então o campo
+	# nasce preenchido sem a cena ter de mandar o texto de volta.
+	if _cidade_id < 0 or _renomeando:
+		return
+	abrir_renomeio(_nome_cidade)
+
+
+func abrir_renomeio(nome_atual: String) -> void:
+	# O campo abre com o nome de hoje: renomear não pode obrigar a redigitar tudo.
+	if _campo_nome == null:
+		return
+	_renomeando = true
+	_lbl_cid_nome.text = "Renomear cidade"
+	_lbl_cid_info.visible = false
+	_lbl_cid_aviso.visible = true
+	_lbl_cid_aviso.text = "Enter confirma, Esc cancela"
+	_pintar_texto(_lbl_cid_aviso, SECUNDARIO)
+	_campo_nome.text = nome_atual
+	_campo_nome.caret_column = nome_atual.length()
+	_campo_nome.visible = true
+	_btn_salvar_nome.visible = true
+	_btn_cancelar_nome.visible = true
+	_btn_renomear.visible = false
+	_btn_cancelar_fila.visible = false
+	_btn_fechar_rodape.visible = false
+	_campo_nome.grab_focus()
+	_campo_nome.select_all()
+
+
+func renomeando() -> bool:
+	return _renomeando
+
+
+func fechar_renomeio() -> void:
+	# Voltar ao estado normal do painel: população e felicidade de volta, rodapé de volta.
+	_renomeando = false
+	if _campo_nome == null:
+		return
+	_campo_nome.visible = false
+	_campo_nome.release_focus()
+	_btn_salvar_nome.visible = false
+	_btn_cancelar_nome.visible = false
+	_lbl_cid_aviso.visible = false
+	_lbl_cid_aviso.text = ""
+	_lbl_cid_info.visible = true
+	_btn_renomear.visible = _cidade_id >= 0
+	_btn_fechar_rodape.visible = true
+	# O título volta a ser o nome da cidade em vez de "Renomear cidade": cancelar não pode
+	# deixar o painel com o rótulo do modo que acabou.
+	if _cidade_id >= 0 and _lbl_cid_nome != null and _nome_cidade != "":
+		_lbl_cid_nome.text = _nome_cidade
+	# O Cancelar da fila é decisão de _desenhar_fila; devolver a linha ao estado de antes.
+	_btn_cancelar_fila.visible = String(_lbl_cid_fila_nome.text).strip_edges() != ""
+
+
+func recusar_renomeio(motivo: String) -> void:
+	# A recusa aparece na linha do painel e o campo continua aberto com o texto digitado.
+	if _lbl_cid_aviso == null:
+		return
+	_lbl_cid_aviso.visible = true
+	_lbl_cid_aviso.text = motivo
+	_pintar_texto(_lbl_cid_aviso, VERMELHO)
+	if _campo_nome != null and _campo_nome.visible:
+		# O Enter recusado fecha o modo de edição do LineEdit depois que o handler da tecla
+		# termina: reabrir a edição aqui na hora seria desfeito, então fica para o frame
+		# seguinte. Sem isso o jogador continua com o campo em foco e nenhuma tecla entra.
+		_campo_nome.call_deferred("grab_focus")
+		_campo_nome.call_deferred("edit")
+
+
+func _pedir_renomear() -> void:
+	if not _renomeando or _cidade_id < 0 or _campo_nome == null:
+		return
+	pedido_renomear.emit(_cidade_id, _campo_nome.text)
+
+
+func _tecla_do_campo_nome(evento: InputEvent) -> void:
+	# Esc cancela sem fechar o painel e sem apagar o nome que está lá.
+	if evento is InputEventKey and evento.pressed and not evento.echo and evento.keycode == KEY_ESCAPE:
+		fechar_renomeio()
+		_campo_nome.accept_event()
 
 
 # ------------------------------------------------------------------ atualização
@@ -628,19 +880,28 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 	var atual := String(p.get("atual", ""))
 	_atualizar_dica(jogo)
 	if atual == "":
-		# A simulação escolhe a tecnologia sozinha (jogo.gd:81 e jogo.gd:817-822), então
-		# não existe tela de escolha: o cartão diz o que acontece em vez de pedir um
-		# clique que não existe.
-		_lbl_pesq_nome.text = "Pesquisa automática"
-		_lbl_pesq_valor.text = "a simulação escolhe a próxima"
+		# Sem pesquisa escolhida a decisão é do jogador: o cartão diz o estado vazio e
+		# oferece a tela de escolha em vez de prometer uma escolha automática.
+		_lbl_pesq_rotulo.text = "PESQUISA"
+		_lbl_pesq_nome.text = "Nenhuma pesquisa escolhida"
+		_pintar_texto(_lbl_pesq_nome, TEXTO)
+		_lbl_pesq_valor.text = "Aperte T para escolher"
+		_pintar_texto(_lbl_pesq_valor, SECUNDARIO)
 		_barra_pesquisa.size.x = 0.0
+		if _btn_pesquisa != null:
+			_btn_pesquisa.text = "Escolher pesquisa  T"
 	else:
 		var tec: Dictionary = jogo.tecnologias.get(atual, {})
 		var custo: int = jogo.custo_pesquisa(atual)
 		var acumulado: int = int(p.get("acumulado", 0))
+		_lbl_pesq_rotulo.text = "PESQUISANDO"
 		_lbl_pesq_nome.text = String(tec.get("nome", atual))
+		_pintar_texto(_lbl_pesq_nome, TEXTO)
 		_lbl_pesq_valor.text = "%d / %d   ·   %d %s" % [acumulado, custo, p.get("concluidas", []).size(),
 			"pronta" if p.get("concluidas", []).size() == 1 else "prontas"]
+		_pintar_texto(_lbl_pesq_valor, SECUNDARIO)
+		if _btn_pesquisa != null:
+			_btn_pesquisa.text = "Trocar pesquisa  T"
 		var pct := 0.0 if custo <= 0 else clampf(float(acumulado) / float(custo), 0.0, 1.0)
 		_barra_pesquisa.size.x = roundf(328.0 * pct)
 
@@ -680,8 +941,56 @@ func _atualizar_dica(jogo) -> void:
 		_lbl_dica.text = "Partida encerrada   ·   Nova partida no painel   ·   R recomeça"
 		_pintar_texto(_lbl_dica, AMBAR)
 		return
-	_lbl_dica.text = "Botão direito move   ·   B funda   ·   clique ou C abre a cidade   ·   I casa   ·   N turno\nF5 salva   ·   F9 carrega   ·   R recomeça   ·   F1 dica   ·   F10 menu   ·   Esc fecha o painel"
+	# Duas linhas fixas, quebradas aqui e não pelo autowrap: as teclas de jogo e o mouse
+	# na primeira, a pesquisa e o que salva ou fecha na segunda. As duas cabem nos 520 px
+	# reservados, e a tecla G entra na segunda porque a grade de leitura também é do jogador.
+	_lbl_dica.text = "Direito move · B funda · C abre a cidade · I casa · N turno · P para a rota · T pesquisa\nF2 renomeia · G grade · F1 dica · F5 salva · F9 carrega · F10 menu · R recomeça · Esc fecha"
 	_pintar_texto(_lbl_dica, SECUNDARIO)
+
+
+# Retângulos da barra superior em coordenadas do HUD: a prova de encaixe mede a dica
+# contra o fundo da barra e contra o resumo do rival sem depender de olhar a tela.
+func retangulo_da_barra() -> Rect2:
+	if _barra_topo == null:
+		return Rect2()
+	return Rect2(_barra_topo.position, _barra_topo.size)
+
+
+func retangulo_da_dica() -> Rect2:
+	if _barra_topo == null or _lbl_dica == null:
+		return Rect2()
+	return Rect2(_barra_topo.position + _lbl_dica.position, _lbl_dica.size)
+
+
+func retangulo_do_rival() -> Rect2:
+	if _barra_topo == null or _lbl_rival == null:
+		return Rect2()
+	return Rect2(_barra_topo.position + _lbl_rival.position, _lbl_rival.size)
+
+
+# Texto e medida da dica: quantas linhas o texto pede, quanta altura a fonte exige para
+# desenhá-las e a largura de cada linha na fonte do tema.
+func linhas_da_dica() -> PackedStringArray:
+	if _lbl_dica == null:
+		return PackedStringArray()
+	return String(_lbl_dica.text).split("\n")
+
+
+func altura_minima_da_dica() -> float:
+	if _lbl_dica == null:
+		return 0.0
+	return _lbl_dica.get_minimum_size().y
+
+
+func largura_das_linhas_da_dica() -> PackedFloat32Array:
+	var larguras := PackedFloat32Array()
+	if _lbl_dica == null:
+		return larguras
+	var fonte: Font = _lbl_dica.get_theme_font("font")
+	var tamanho := _lbl_dica.get_theme_font_size("font_size")
+	for linha in linhas_da_dica():
+		larguras.append(fonte.get_string_size(linha, HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho).x)
+	return larguras
 
 
 func _texto_do_rival(jogo) -> String:
@@ -789,6 +1098,10 @@ func mostrar_unidade(dados: Dictionary) -> void:
 		esconder_previsao()
 	_unidade_em_exibicao = id
 
+	# Sem rota agendada não existe o que parar: o botão só aparece com rota.
+	if _btn_parar != null:
+		_btn_parar.visible = bool(dados.get("tem_rota", false))
+
 	_cartao_unidade.visible = true
 
 
@@ -797,8 +1110,17 @@ func esconder_unidade() -> void:
 	if _cartao_unidade == null:
 		return
 	_cartao_unidade.visible = false
+	if _btn_parar != null:
+		_btn_parar.visible = false
 	# Sem unidade selecionada não existe ataque para pré-visualizar.
 	esconder_previsao()
+
+
+func _pedir_parar() -> void:
+	# A ordem leva o id da unidade do cartão: quem decide se há rota é a simulação.
+	if _unidade_em_exibicao < 0:
+		return
+	pedido_parar.emit(_unidade_em_exibicao)
 
 
 func _cor_da_vida(pct: float) -> Color:
@@ -865,6 +1187,9 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 		esconder_cidade()
 		return
 	_cidade_id = id
+	# Painel redesenhado é painel sem renomeio pendente: o campo não pode reaparecer
+	# aberto com o texto de uma cidade que nem é mais a exibida.
+	fechar_renomeio()
 	_painel_cidade.visible = true
 	# O painel ocupa a faixa onde os avisos nascem. Antes a pilha inteira desaparecia com
 	# o painel aberto, e era justo onde nascem "Produção recusada" e "Produção cancelada".
@@ -875,7 +1200,8 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 
 	var rival := int(detalhe.get("dono", 0)) != 0
 	var producao := int(detalhe.get("producao", 0))
-	_lbl_cid_nome.text = String(detalhe.get("nome", "Cidade"))
+	_nome_cidade = String(detalhe.get("nome", "Cidade"))
+	_lbl_cid_nome.text = _nome_cidade
 	var info := "População %d   ·   Felicidade %d %s" % [
 		int(detalhe.get("pop", 0)),
 		int(detalhe.get("felicidade", 0)),
@@ -884,6 +1210,10 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 	if rival:
 		info += "   ·   Rival, só leitura"
 	_lbl_cid_info.text = info
+	# Cidade do rival é leitura: o botão de renomear some em vez de abrir um campo que a
+	# simulação recusaria.
+	if _btn_renomear != null:
+		_btn_renomear.visible = not rival
 
 	_desenhar_fila(detalhe, rival)
 	_desenhar_opcoes(detalhe, rival)
@@ -891,6 +1221,7 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 
 func esconder_cidade() -> void:
 	_cidade_id = -1
+	fechar_renomeio()
 	if _painel_cidade != null:
 		_painel_cidade.visible = false
 	if _pilha_avisos != null:
@@ -1119,14 +1450,18 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	_cartao_tec.add_child(_painel(BORDA, TEC_MARGEM, TEC_DIVISOR_Y,
 		TEC_LARGURA - 2.0 * TEC_MARGEM, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
 
-	_btn_tec_auto = _botao("Voltar à pesquisa automática", false)
-	_btn_tec_auto.position = Vector2(TEC_MARGEM, TEC_RODAPE_Y)
-	_btn_tec_auto.size = Vector2(272.0, 36.0)
-	_btn_tec_auto.pressed.connect(_pedir_pesquisa_automatica)
-	_cartao_tec.add_child(_btn_tec_auto)
+	_btn_tec_fechar = _botao("Fechar  Esc  T", false)
+	_btn_tec_fechar.position = Vector2(TEC_MARGEM, TEC_RODAPE_Y)
+	_btn_tec_fechar.size = Vector2(272.0, 36.0)
+	_btn_tec_fechar.pressed.connect(esconder_tecnologia)
+	_cartao_tec.add_child(_btn_tec_fechar)
 
-	_lbl_tec_teclas = _rotulo("T e Esc fecham a tela   ·   N continua virando o turno", 12, FRACO)
+	_lbl_tec_teclas = _rotulo("Clique numa tecnologia disponível para pesquisá-la   ·   N vira o turno",
+		12, FRACO)
 	_lbl_tec_teclas.position = Vector2(312.0, TEC_RODAPE_Y + 9.0)
+	_lbl_tec_teclas.size = Vector2(TEC_LARGURA - TEC_MARGEM - 320.0, 18.0)
+	_lbl_tec_teclas.clip_text = true
+	_lbl_tec_teclas.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_tec.add_child(_lbl_tec_teclas)
 
 	_lbl_tec_rodape = _rotulo("", 12, SECUNDARIO)
@@ -1134,10 +1469,6 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	_lbl_tec_rodape.size = Vector2(320.0, 18.0)
 	_lbl_tec_rodape.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_cartao_tec.add_child(_lbl_tec_rodape)
-
-
-func _pedir_pesquisa_automatica() -> void:
-	pedido_pesquisa_automatica.emit()
 
 
 func mostrar_tecnologia(dados: Dictionary) -> void:
@@ -1158,6 +1489,9 @@ func esconder_tecnologia() -> void:
 	_tec_aberto = false
 	_botoes_tec.clear()
 	_estados_tec.clear()
+	_detalhes_tec.clear()
+	_nomes_tec.clear()
+	_escolhiveis_tec.clear()
 	_tec_eras_desenhadas = 0
 	if _painel_tec != null:
 		_painel_tec.visible = false
@@ -1196,11 +1530,21 @@ func _desenhar_tecnologia(dados: Dictionary) -> void:
 		filho.queue_free()
 	_botoes_tec.clear()
 	_estados_tec.clear()
+	_detalhes_tec.clear()
+	_nomes_tec.clear()
+	_escolhiveis_tec.clear()
 	_tec_eras_desenhadas = 0
 
 	var bruto_atual = dados.get("atual", {})
 	var atual: Dictionary = bruto_atual if bruto_atual is Dictionary else {}
-	var estado_pesquisa: Dictionary = _texto_da_pesquisa(atual)
+	# A lista de disponíveis vem da simulação: é ela que diz o que o jogador pode escolher.
+	# A tela não recalcula pré-requisito nenhum.
+	var bruto_disponiveis = dados.get("disponiveis", [])
+	var disponiveis: Array = bruto_disponiveis if bruto_disponiveis is Array else []
+	var escolhiveis := {}
+	for bruto_id in disponiveis:
+		escolhiveis[String(bruto_id)] = true
+	var estado_pesquisa: Dictionary = _texto_da_pesquisa(atual, disponiveis.size())
 	_lbl_tec_status.text = String(estado_pesquisa.get("texto", ""))
 	var cor_status: Color = estado_pesquisa.get("cor", SECUNDARIO)
 	_pintar_texto(_lbl_tec_status, cor_status)
@@ -1238,18 +1582,20 @@ func _desenhar_tecnologia(dados: Dictionary) -> void:
 			if not (bruto_no is Dictionary):
 				continue
 			var y := TEC_NOS_Y + float(linha) * (TEC_NO_ALTURA + TEC_NO_ESPACO)
-			_corpo_tec.add_child(_no_da_tecnologia(bruto_no, x, y))
+			var tec_id := String(bruto_no.get("id", ""))
+			_corpo_tec.add_child(_no_da_tecnologia(bruto_no, x, y, escolhiveis.has(tec_id)))
 
 	_lbl_tec_rodape.text = "%d de %d concluídas" % [concluidas, total]
 
 
-func _texto_da_pesquisa(atual: Dictionary) -> Dictionary:
+func _texto_da_pesquisa(atual: Dictionary, quantas_disponiveis: int) -> Dictionary:
 	# Mesma conta da simulação para os turnos restantes: falta dividida pela ciência
-	# do turno, arredondada para cima. Sem pesquisa, quem escolhe é a simulação.
+	# do turno, arredondada para cima. Sem pesquisa, a escolha é do jogador e a tela diz
+	# quantas tecnologias ele pode escolher agora.
 	var tec_id := String(atual.get("id", ""))
 	if tec_id == "":
-		return {"texto": "Pesquisa automática: a simulação escolhe a próxima tecnologia.",
-			"cor": SECUNDARIO}
+		return {"texto": "Nenhuma pesquisa escolhida   ·   %d disponíveis para escolher: clique numa" % quantas_disponiveis,
+			"cor": AMBAR}
 	var nome := String(atual.get("nome", tec_id))
 	var acumulado := int(atual.get("acumulado", 0))
 	var custo := int(atual.get("custo", 0))
@@ -1272,9 +1618,10 @@ func _texto_da_era(nome: String, feitas: int, total: int) -> String:
 	return "%s   %d de %d" % [titulo, feitas, total]
 
 
-func _no_da_tecnologia(no: Dictionary, x: float, y: float) -> Button:
+func _no_da_tecnologia(no: Dictionary, x: float, y: float, escolhivel: bool) -> Button:
 	# Todo nó é clicável, inclusive o bloqueado e o de fora do alcance: o clique
-	# precisa responder o motivo em vez de sumir calado.
+	# precisa responder o motivo em vez de sumir calado. Só o nó que a simulação oferece
+	# manda ordem de pesquisa; os outros explicam por que não dá.
 	var tec_id := String(no.get("id", ""))
 	var estado := String(no.get("estado", "disponivel"))
 	var detalhe := String(no.get("detalhe", ""))
@@ -1283,7 +1630,7 @@ func _no_da_tecnologia(no: Dictionary, x: float, y: float) -> Button:
 	botao.position = Vector2(x, y)
 	botao.size = Vector2(TEC_COLUNA, TEC_NO_ALTURA)
 	botao.custom_minimum_size = Vector2(TEC_COLUNA, TEC_NO_ALTURA)
-	botao.pressed.connect(func() -> void: pedido_pesquisar.emit(tec_id))
+	botao.pressed.connect(func() -> void: _ao_clicar_no_no(tec_id, escolhivel))
 
 	var cor_nome := SECUNDARIO
 	var cor_detalhe := FRACO
@@ -1347,7 +1694,30 @@ func _no_da_tecnologia(no: Dictionary, x: float, y: float) -> Button:
 
 	_botoes_tec[tec_id] = botao
 	_estados_tec[tec_id] = estado
+	_detalhes_tec[tec_id] = detalhe
+	_nomes_tec[tec_id] = String(no.get("nome", tec_id))
+	_escolhiveis_tec[tec_id] = escolhivel
 	return botao
+
+
+func _ao_clicar_no_no(tec_id: String, escolhivel: bool) -> void:
+	# O nó é a porta da ordem de pesquisa e nada mais: a simulação confere de novo e a
+	# cena é quem decide se a escolha vale.
+	if escolhivel:
+		pedido_pesquisar.emit(tec_id)
+		return
+	# Nó fora da lista da simulação não vira pedido: o clique só explica o motivo na
+	# própria tela, porque a ordem seria recusada e o jogador ficaria sem saber por quê.
+	var nome := String(_nomes_tec.get(tec_id, tec_id))
+	var motivo := String(_detalhes_tec.get(tec_id, ""))
+	if motivo == "":
+		motivo = "A simulação não oferece esta tecnologia agora"
+	avisar("%s não está disponível: %s." % [nome, motivo], VERMELHO)
+
+
+func tecnologia_escolhivel(tec_id: String) -> bool:
+	# Lido pelo teste: a tela só oferece o que a simulação listou como disponível.
+	return bool(_escolhiveis_tec.get(tec_id, false))
 
 
 # ------------------------------------------------------------------ diplomacia
@@ -1853,6 +2223,478 @@ func menu_pode_carregar() -> bool:
 	return _btn_menu_carregar != null and not _btn_menu_carregar.disabled
 
 
+# ------------------------------------------------------------------ partida nova (T17)
+
+func _tela_da_partida_nova() -> void:
+	# A tela mora num CanvasLayer próprio, acima do HUD: assim nenhum cartão do jogo fica
+	# aparecendo atrás das escolhas, nem recebe o clique que era para um botão daqui.
+	_capa_pn = CanvasLayer.new()
+	_capa_pn.name = "CapaPartidaNova"
+	_capa_pn.layer = 2
+	_capa_pn.visible = false
+	add_child(_capa_pn)
+
+	var cortina: Color = FUNDO
+	cortina.a = 1.0
+	_painel_pn = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, Color(1.0, 1.0, 1.0, 0.0))
+	_painel_pn.mouse_filter = Control.MOUSE_FILTER_STOP
+	_capa_pn.add_child(_painel_pn)
+
+	var cartao := _painel(CARTAO, PN_X, PN_Y, PN_LARGURA, PN_ALTURA, 12, BORDA)
+	cartao.mouse_filter = Control.MOUSE_FILTER_STOP
+	_painel_pn.add_child(cartao)
+
+	var titulo := _rotulo("Partida nova", 24, TEXTO)
+	titulo.position = Vector2(PN_MARGEM, 18.0)
+	titulo.size = Vector2(PN_INTERNA, 32.0)
+	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cartao.add_child(titulo)
+
+	var sub := _rotulo("Mapa, semente e rival: o que for escolhido aqui vale para a partida toda.",
+		13, SECUNDARIO)
+	sub.position = Vector2(PN_MARGEM, 54.0)
+	sub.size = Vector2(PN_INTERNA, 20.0)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cartao.add_child(sub)
+
+	cartao.add_child(_painel(BORDA, PN_MARGEM, 84.0, PN_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+
+	# Tamanho do mapa: três opções exclusivas, com a medida de cada uma à vista.
+	var rot_tamanho := _rotulo("TAMANHO DO MAPA", 12, FRACO)
+	rot_tamanho.position = Vector2(PN_MARGEM, 96.0)
+	cartao.add_child(rot_tamanho)
+
+	var x := PN_MARGEM
+	for nome in PN_TAMANHOS:
+		var botao := _botao(_rotulo_do_tamanho(String(nome)), false)
+		botao.position = Vector2(x, 116.0)
+		botao.size = Vector2(252.0, 40.0)
+		botao.pressed.connect(_escolher_tamanho.bind(String(nome)))
+		cartao.add_child(botao)
+		_botoes_pn_tamanho[String(nome)] = botao
+		x += 266.0
+
+	# Semente: campo numérico com sorteio ao lado. O número é o mesmo que a simulação usa
+	# para gerar terreno, inícios e o rival sorteado.
+	var rot_semente := _rotulo("SEMENTE", 12, FRACO)
+	rot_semente.position = Vector2(PN_MARGEM, 168.0)
+	cartao.add_child(rot_semente)
+
+	_campo_pn = _campo_da_semente()
+	_campo_pn.position = Vector2(PN_MARGEM, 188.0)
+	_campo_pn.size = Vector2(240.0, 40.0)
+	_campo_pn.text_changed.connect(_mudar_semente)
+	_campo_pn.text_submitted.connect(_entregar_semente)
+	cartao.add_child(_campo_pn)
+
+	_btn_pn_sorteio = _botao("Sortear", false)
+	_btn_pn_sorteio.position = Vector2(286.0, 188.0)
+	_btn_pn_sorteio.size = Vector2(130.0, 40.0)
+	_btn_pn_sorteio.pressed.connect(_sortear_semente)
+	cartao.add_child(_btn_pn_sorteio)
+
+	var dica := _rotulo("A semente decide o terreno e o rival sorteado.", 12, FRACO)
+	dica.position = Vector2(428.0, 196.0)
+	dica.size = Vector2(420.0, 20.0)
+	dica.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cartao.add_child(dica)
+
+	# Rival: o sorteio pela semente em primeiro lugar e os oito líderes em duas colunas.
+	# As linhas nascem vazias e são preenchidas na abertura, porque a lista vem da simulação.
+	var rot_rival := _rotulo("RIVAL", 12, FRACO)
+	rot_rival.position = Vector2(PN_MARGEM, 240.0)
+	cartao.add_child(rot_rival)
+
+	for i in PN_LIDERES:
+		var coluna := 0.0 if i < 5 else PN_COLUNA + 16.0
+		var linha := i if i < 5 else i - 5
+		var botao_l := _botao_linha()
+		botao_l.position = Vector2(PN_MARGEM + coluna, 260.0 + float(linha) * PN_LINHA_PASSO)
+		botao_l.size = Vector2(PN_COLUNA, PN_LINHA_ALTURA)
+		botao_l.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		botao_l.add_theme_font_size_override("font_size", 14)
+		# Nome de líder é comprido: corta com reticências em vez de empurrar a coluna.
+		botao_l.clip_text = true
+		botao_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		botao_l.pressed.connect(_escolher_lider.bind(i))
+		cartao.add_child(botao_l)
+		_botoes_pn_lider.append(botao_l)
+
+	cartao.add_child(_painel(BORDA, PN_MARGEM, 462.0, PN_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+
+	# Resumo de uma linha, no formato do contrato: "Mapa grande, semente 1234, rival ...".
+	_lbl_pn_resumo = _rotulo("", 15, TEXTO)
+	_lbl_pn_resumo.position = Vector2(PN_MARGEM, 474.0)
+	_lbl_pn_resumo.size = Vector2(PN_INTERNA, 24.0)
+	cartao.add_child(_lbl_pn_resumo)
+
+	_btn_pn_comecar = _botao("Começar", true)
+	_btn_pn_comecar.position = Vector2(PN_MARGEM, 512.0)
+	_btn_pn_comecar.size = Vector2(240.0, 44.0)
+	_btn_pn_comecar.pressed.connect(_comecar_partida)
+	cartao.add_child(_btn_pn_comecar)
+
+	_btn_pn_voltar = _botao("Voltar", false)
+	_btn_pn_voltar.position = Vector2(PN_MARGEM + 256.0, 512.0)
+	_btn_pn_voltar.size = Vector2(160.0, 44.0)
+	_btn_pn_voltar.pressed.connect(_voltar_para_o_menu)
+	cartao.add_child(_btn_pn_voltar)
+
+	var rodape := _rotulo("Tab percorre   ·   Enter confirma   ·   Esc volta ao menu", 12, FRACO)
+	rodape.position = Vector2(PN_MARGEM, 572.0)
+	rodape.size = Vector2(PN_INTERNA, 18.0)
+	cartao.add_child(rodape)
+
+	_montar_ordem_pn()
+
+
+func _campo_da_semente() -> LineEdit:
+	# Campo da semente: seis dígitos, o mesmo teto que o sorteio usa.
+	return _campo_de_texto("0 a 999999", 6)
+
+
+func _campo_de_texto(placeholder: String, limite: int) -> LineEdit:
+	# Campo de texto próprio: o tema padrão do Godot não conversa com a paleta da tela, e o
+	# foco de teclado precisa do mesmo contorno claro que os botões têm.
+	var campo := LineEdit.new()
+	campo.max_length = limite
+	campo.placeholder_text = placeholder
+	campo.focus_mode = Control.FOCUS_ALL
+	campo.add_theme_font_size_override("font_size", 16)
+	campo.add_theme_color_override("font_color", TEXTO)
+	campo.add_theme_color_override("font_placeholder_color", FRACO)
+	campo.add_theme_color_override("caret_color", AMBAR)
+	campo.add_theme_color_override("selection_color", CONTROLE)
+
+	var base := StyleBoxFlat.new()
+	base.bg_color = CONTROLE
+	base.border_color = BORDA
+	base.set_border_width_all(1)
+	base.set_corner_radius_all(6)
+	base.content_margin_left = 12.0
+	base.content_margin_right = 12.0
+
+	var foco := base.duplicate()
+	foco.border_color = TEXTO
+	foco.set_border_width_all(2)
+
+	campo.add_theme_stylebox_override("normal", base)
+	campo.add_theme_stylebox_override("focus", foco)
+	return campo
+
+
+func _montar_ordem_pn() -> void:
+	# Ordem da tecla Tab, escrita uma vez: tamanho, semente, sorteio, rivais, começar e voltar.
+	# As setas andam por essa mesma lista, e o Tab dá a volta no último.
+	_ordem_pn.clear()
+	for nome in PN_TAMANHOS:
+		_ordem_pn.append(_botoes_pn_tamanho[String(nome)])
+	_ordem_pn.append(_campo_pn)
+	_ordem_pn.append(_btn_pn_sorteio)
+	for botao_l in _botoes_pn_lider:
+		_ordem_pn.append(botao_l)
+	_ordem_pn.append(_btn_pn_comecar)
+	_ordem_pn.append(_btn_pn_voltar)
+
+	for i in range(_ordem_pn.size()):
+		var atual := _ordem_pn[i]
+		var anterior := _ordem_pn[(i - 1 + _ordem_pn.size()) % _ordem_pn.size()]
+		var seguinte := _ordem_pn[(i + 1) % _ordem_pn.size()]
+		atual.focus_neighbor_top = atual.get_path_to(anterior)
+		atual.focus_neighbor_bottom = atual.get_path_to(seguinte)
+		atual.focus_next = atual.get_path_to(seguinte)
+		atual.focus_previous = atual.get_path_to(anterior)
+
+
+func mostrar_partida_nova(lideres: Array, semente: int) -> void:
+	# A tela abre sempre no padrão do contrato: mapa normal, rival sorteado pela semente e
+	# uma semente já sorteada. Reabrir não guarda a escolha da vez anterior.
+	if _painel_pn == null:
+		return
+	_pn_tamanho = "normal"
+	_pn_lider = ""
+	_preencher_lideres(lideres)
+	_pn_semente = clampi(semente, 0, PN_SEMENTE_MAX)
+	_sincronizar_campo()
+	_atualizar_pn()
+	_capa_pn.visible = true
+	if _botoes_pn_tamanho.has("normal"):
+		var normal: Button = _botoes_pn_tamanho["normal"]
+		normal.grab_focus()
+
+
+func esconder_partida_nova() -> void:
+	if _capa_pn != null:
+		_capa_pn.visible = false
+	var dono := get_viewport().gui_get_focus_owner()
+	# Só solta o foco se ele estiver nesta tela: outra sobreposição pode estar aberta.
+	if dono != null and _capa_pn != null and _capa_pn.is_ancestor_of(dono):
+		dono.release_focus()
+
+
+func _preencher_lideres(lideres: Array) -> void:
+	# A primeira linha é o sorteio pela semente (id vazio); depois vêm os líderes na ordem
+	# que a simulação entrega. Linha sobrando fica escondida em vez de mostrar texto velho.
+	_lideres_pn = [{"id": "", "nome": "Sorteado pela semente", "titulo": ""}]
+	for bruta in lideres:
+		if bruta is Dictionary and String(bruta.get("id", "")) != "":
+			_lideres_pn.append(bruta)
+	for i in range(_botoes_pn_lider.size()):
+		var botao: Button = _botoes_pn_lider[i]
+		if i >= _lideres_pn.size():
+			botao.visible = false
+			botao.focus_mode = Control.FOCUS_NONE
+			continue
+		var lider: Dictionary = _lideres_pn[i]
+		botao.visible = true
+		botao.focus_mode = Control.FOCUS_ALL
+		botao.set_meta("rotulo", _texto_do_lider(lider))
+
+
+func _texto_do_lider(lider: Dictionary) -> String:
+	var nome := String(lider.get("nome", ""))
+	var titulo := String(lider.get("titulo", ""))
+	if titulo == "":
+		return nome
+	return "%s, %s" % [nome, titulo]
+
+
+func _atualizar_pn() -> void:
+	# Tudo que a tela mostra sai daqui: marca do tamanho, marca do rival e o resumo de uma
+	# linha. Chamar depois de qualquer escolha evita dois lugares dizendo coisas diferentes.
+	for nome in _botoes_pn_tamanho:
+		var botao: Button = _botoes_pn_tamanho[nome]
+		var marcado: bool = String(nome) == _pn_tamanho
+		botao.text = "%s%s" % [_marca_do_radio(marcado), _rotulo_do_tamanho(String(nome))]
+		_pintar_radio(botao, marcado)
+
+	for i in range(_botoes_pn_lider.size()):
+		var botao_l: Button = _botoes_pn_lider[i]
+		if i >= _lideres_pn.size():
+			continue
+		var lider: Dictionary = _lideres_pn[i]
+		var marcado := String(lider.get("id", "")) == _pn_lider
+		botao_l.text = "%s%s" % [_marca_do_radio(marcado), String(botao_l.get_meta("rotulo", ""))]
+		var cor := AMBAR if marcado else TEXTO
+		botao_l.add_theme_color_override("font_color", cor)
+		botao_l.add_theme_color_override("font_hover_color", cor)
+		botao_l.add_theme_color_override("font_focus_color", cor)
+
+	if _lbl_pn_resumo != null:
+		_lbl_pn_resumo.text = resumo_da_partida_nova()
+
+
+func _marca_do_radio(marcado: bool) -> String:
+	# Marca em texto além do âmbar: quem não distingue o destaque ainda lê qual está escolhido.
+	return "[x] " if marcado else "[ ] "
+
+
+func _pintar_radio(botao: Button, marcado: bool) -> void:
+	# Duas pistas de seleção: a borda âmbar e a marca no texto. A cor nunca vai sozinha.
+	var base := StyleBoxFlat.new()
+	base.set_corner_radius_all(6)
+	base.bg_color = CONTROLE * (1.25 if marcado else 1.0)
+	base.border_color = AMBAR if marcado else BORDA
+	base.set_border_width_all(2 if marcado else 1)
+	base.content_margin_left = 12.0
+	base.content_margin_right = 12.0
+
+	var sobre := base.duplicate()
+	sobre.bg_color = CONTROLE * (1.45 if marcado else 1.35)
+
+	var pressionado := base.duplicate()
+	pressionado.bg_color = CONTROLE * 0.75
+
+	var foco := base.duplicate()
+	foco.border_color = TEXTO
+	foco.set_border_width_all(2)
+
+	botao.add_theme_stylebox_override("normal", base)
+	botao.add_theme_stylebox_override("hover", sobre)
+	botao.add_theme_stylebox_override("pressed", pressionado)
+	botao.add_theme_stylebox_override("focus", foco)
+	botao.add_theme_color_override("font_color", AMBAR if marcado else TEXTO)
+	botao.add_theme_color_override("font_hover_color", AMBAR if marcado else TEXTO)
+
+
+func _rotulo_do_tamanho(nome: String) -> String:
+	# Nome e medida saem da tabela da simulação: uma segunda cópia aqui mentiria com o tempo.
+	var medida: Vector2i = SIM.TAMANHOS_DE_MAPA.get(nome, Vector2i(34, 24))
+	return "%s %dx%d" % [nome.capitalize(), medida.x, medida.y]
+
+
+func _medida_do_tamanho(nome: String) -> Vector2i:
+	return SIM.TAMANHOS_DE_MAPA.get(nome, Vector2i(34, 24))
+
+
+func _escolher_tamanho(nome: String) -> void:
+	_pn_tamanho = nome
+	_atualizar_pn()
+
+
+func _escolher_lider(indice: int) -> void:
+	if indice < 0 or indice >= _lideres_pn.size():
+		return
+	_pn_lider = String(_lideres_pn[indice].get("id", ""))
+	_atualizar_pn()
+
+
+func _sincronizar_campo() -> void:
+	if _campo_pn == null:
+		return
+	_pn_semeando = true
+	_campo_pn.text = str(_pn_semente)
+	_campo_pn.caret_column = _campo_pn.text.length()
+	_pn_semeando = false
+
+
+func _mudar_semente(texto: String) -> void:
+	# O campo aceita só dígito: letra digitada some na hora em vez de virar zero calado.
+	if _pn_semeando or _campo_pn == null:
+		return
+	var limpo := ""
+	for i in range(texto.length()):
+		var c := texto.substr(i, 1)
+		if c >= "0" and c <= "9" and limpo.length() < 6:
+			limpo += c
+	if limpo != texto:
+		_pn_semeando = true
+		_campo_pn.text = limpo
+		_campo_pn.caret_column = limpo.length()
+		_pn_semeando = false
+	_pn_semente = 0 if limpo == "" else int(limpo)
+	_atualizar_pn()
+
+
+func _entregar_semente(_texto: String) -> void:
+	# Enter no campo confirma o número e leva o foco para o Começar, em vez de começar a
+	# partida: quem acabou de digitar a semente ainda escolhe o rival antes de apertar Enter
+	# de novo. Quem quer começar de primeira usa o clique no Começar.
+	_sincronizar_campo()
+	if _btn_pn_comecar != null:
+		_btn_pn_comecar.grab_focus()
+
+
+func _sortear_semente() -> void:
+	# Sorteio que pode cair no mesmo número não parece sorteio: repete até mudar.
+	var nova := _pn_semente
+	for _i in range(32):
+		nova = randi() % (PN_SEMENTE_MAX + 1)
+		if nova != _pn_semente:
+			break
+	_pn_semente = nova
+	_sincronizar_campo()
+	_atualizar_pn()
+
+
+func _comecar_partida() -> void:
+	if _capa_pn == null or not _capa_pn.visible:
+		return
+	var medida := _medida_do_tamanho(_pn_tamanho)
+	# A tela se fecha antes do pedido: se a cena trocar de partida, nada fica preso na frente.
+	esconder_partida_nova()
+	pedido_partida_nova.emit(_pn_semente, medida.x, medida.y, _pn_lider)
+
+
+func _voltar_para_o_menu() -> void:
+	esconder_partida_nova()
+	pedido_partida_nova_voltar.emit()
+
+
+func cortina_da_partida_nova() -> Panel:
+	# A cortina opaca da T17, que cobre o quadro inteiro para o HUD do jogo não aparecer atrás.
+	return _painel_pn
+
+
+func resumo_da_partida_nova() -> String:
+	# Uma linha no formato do contrato: "Mapa grande, semente 1234, rival A Rainha do Rio".
+	var rival := "sorteado pela semente"
+	for lider in _lideres_pn:
+		if String(lider.get("id", "")) != "" and String(lider.get("id", "")) == _pn_lider:
+			rival = String(lider.get("nome", _pn_lider))
+			break
+	return "Mapa %s, semente %d, rival %s" % [_pn_tamanho, _pn_semente, rival]
+
+
+# Leituras da tela de partida nova: as provas de cena conferem o que o jogador vê sem
+# alcançar variável solta do HUD.
+func partida_nova_em_exibicao() -> bool:
+	return _capa_pn != null and _capa_pn.visible
+
+
+func tamanho_da_partida_nova() -> String:
+	return _pn_tamanho
+
+
+func semente_da_partida_nova() -> int:
+	return _pn_semente
+
+
+func lider_da_partida_nova() -> String:
+	return _pn_lider
+
+
+func campo_da_partida_nova() -> LineEdit:
+	return _campo_pn
+
+
+func botao_do_tamanho(nome: String) -> Button:
+	return _botoes_pn_tamanho.get(nome, null)
+
+
+func botao_de_lider(indice: int) -> Button:
+	if indice < 0 or indice >= _botoes_pn_lider.size():
+		return null
+	return _botoes_pn_lider[indice]
+
+
+func botao_do_sorteio() -> Button:
+	return _btn_pn_sorteio
+
+
+func botao_do_comecar() -> Button:
+	return _btn_pn_comecar
+
+
+func botao_do_voltar() -> Button:
+	return _btn_pn_voltar
+
+
+func foco_da_partida_nova() -> String:
+	# Texto do controle com foco na tela de partida nova: a prova de teclado confere com isso
+	# que o Tab anda pela tela e que o Enter age no controle marcado.
+	if _capa_pn == null or not _capa_pn.visible:
+		return ""
+	var dono := get_viewport().gui_get_focus_owner()
+	if dono == null:
+		return ""
+	if dono == _campo_pn:
+		return "campo"
+	if dono is Button:
+		return String((dono as Button).text)
+	return ""
+
+
+func resumo_cabe_na_linha() -> bool:
+	# O resumo é uma linha só e não pode empurrar os botões para fora do cartão. A medida usa
+	# a fonte e o tamanho que a própria tela usa, o mesmo critério da ferramenta de
+	# acessibilidade, em vez de contar caracteres.
+	if _lbl_pn_resumo == null:
+		return false
+	var fonte := _lbl_pn_resumo.get_theme_font("font")
+	var tamanho := _lbl_pn_resumo.get_theme_font_size("font_size")
+	var largura: float = fonte.get_string_size(
+		_lbl_pn_resumo.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho).x
+	return largura <= _lbl_pn_resumo.size.x + 1.0
+
+
+func botao_do_menu_por_texto(texto: String) -> Button:
+	for botao in _botoes_menu:
+		if botao.text == texto:
+			return botao
+	return null
+
+
 # ------------------------------------------------------------------ tutorial e vitória
 
 # O tutorial vem inteiro da simulação (scripts/sim/tutorial.gd): o HUD só desenha título,
@@ -2084,6 +2926,7 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 	for filho in _lista_cidade.get_children():
 		_lista_cidade.remove_child(filho)
 		filho.queue_free()
+	_nomes_opcoes.clear()
 
 	var tem_fila := String(_ler_fila(detalhe).get("id", "")) != ""
 	var bruta = detalhe.get("opcoes", [])
@@ -2107,8 +2950,11 @@ func _linha_da_opcao(op: Dictionary, _tem_fila: bool, rival: bool) -> Button:
 	var bloqueado := _opcao_bloqueada(op)
 	var b := _botao_linha()
 	b.custom_minimum_size = Vector2(0.0, CIDADE_LINHA)
-	b.disabled = bloqueado or rival
-	b.focus_mode = Control.FOCUS_NONE if b.disabled else Control.FOCUS_ALL
+	# A linha indisponível continua clicável: o clique responde o motivo em vez de não
+	# fazer nada. Só a cidade rival fica desligada, porque ali não existe ordem possível.
+	b.disabled = rival
+	b.focus_mode = Control.FOCUS_NONE if rival else Control.FOCUS_ALL
+	_nomes_opcoes[item_id] = String(op.get("nome", item_id))
 
 	var nome := _rotulo(String(op.get("nome", item_id)), 15, TEXTO)
 	nome.position = Vector2(12.0, 7.0)
@@ -2146,11 +2992,21 @@ func _linha_da_opcao(op: Dictionary, _tem_fila: bool, rival: bool) -> Button:
 
 	if bloqueado:
 		b.modulate = Color(1.0, 1.0, 1.0, 0.45)
+		# Indisponível não entra na fila: o clique só explica o motivo na tela.
+		var motivo := _motivo_da_opcao(op)
+		b.pressed.connect(func(): _avisar_bloqueio(item_id, motivo))
 	elif rival:
 		b.modulate = Color(1.0, 1.0, 1.0, 0.55)
 	else:
 		b.pressed.connect(func(): pedido_produzir.emit(_cidade_id, item_id))
 	return b
+
+
+func _avisar_bloqueio(item_id: String, motivo: String) -> void:
+	# O clique numa linha indisponível não vira pedido de produção: a tela diz por que não
+	# dá, com a frase que a própria linha já mostra.
+	var nome := String(_nomes_opcoes.get(item_id, item_id))
+	avisar("%s indisponível: %s." % [nome, motivo], VERMELHO)
 
 
 func _ler_fila(detalhe: Dictionary) -> Dictionary:

@@ -54,6 +54,16 @@ const CAMINHO_SALVO := "user://partida.json"
 const COR_ESPERA := Color(0.85, 0.70, 0.40)
 const COR_RECUSA := Color(0.85, 0.45, 0.42)
 
+# Arrasto do mapa: quantos pixels o ponteiro tem de andar com o botão esquerdo apertado para
+# o gesto deixar de ser clique. Seis é folgado para o tremor da mão e curto o bastante para
+# ninguém precisar de dois cliques: abaixo disso o soltar continua chamando o mesmo
+# _click_select de sempre, então selecionar, fundar e abrir cidade não mudam.
+const LIMIAR_DE_ARRASTO := 6.0
+# Teto de custo da rota desenhada. É o mesmo ALCANCE_DA_ROTA de scripts/sim/jogo.gd (1 << 30):
+# a cópia local existe porque main.gd não tem contrato nenhum sobre a constante do modelo, e
+# aqui ela só serve para a busca de rota da linha não parar num destino longe.
+const ALCANCE_DA_LINHA := 1 << 30
+
 var grid
 var rig
 var sun: DirectionalLight3D
@@ -66,6 +76,15 @@ var hovered := Vector2i(-999, -999)
 # Travamento do ponteiro só para as provas: em headless o mouse fica no canto da tela e
 # _update_hover sobrescreveria a casa que a prova acabou de escolher.
 var hover_travado := false
+# Gesto do botão esquerdo: armado no aperto, vira arrasto quando o ponteiro passa do limiar.
+# O clique do mapa só é executado no soltar, que é o que deixa o mesmo botão arrastar a câmera.
+var _arrasto_armado := false
+var _arrastando := false
+var _arrasto_origem := Vector2.ZERO
+var _arrasto_ultimo := Vector2.ZERO
+# Controlador da linha pontilhada do destino e a digital do que a última malha desenhou.
+var _linha_rota
+var _linha_chave := ""
 
 var jogo
 var fronteira
@@ -93,6 +112,14 @@ var eventos_vistos := 0
 # Estado do tutorial: dicionario simples {indice, concluido}, dono e a cena.
 var tutorial := {}
 var partida_encerrada := false
+# Configuração escolhida na tela de partida nova (T17): o tamanho do mapa e o rival valem
+# para a partida inteira, inclusive para o R e para o botão do painel de fim, que recomeçam
+# com a mesma configuração sem passar pela tela outra vez.
+var tamanho_mapa := Vector2i(34, 24)
+var lider_escolhido := ""
+# Estado da última partida encerrada: o painel do fim é refeito a partir dele quando o
+# jogador volta do menu para uma partida que já acabou.
+var _fim_estado := {}
 
 # Cache da última prévia entregue ao HUD, para não repintar a cada quadro.
 var _previa_chave := ""
@@ -101,11 +128,17 @@ var _escala_barras := 0.0
 var _recomeco_armado_em := 0.0
 # Tecnologia que espera o segundo clique para trocar a pesquisa e zerar o acumulado.
 var _tec_confirmacao := ""
+# Ligada só no jogo normal: a tela de pesquisa abre sozinha quando não há pesquisa
+# escolhida. Nas provas e nas capturas ela atrapalharia o quadro, então fica desligada.
+var _abertura_automatica := false
 
 var shot_path := ""
 var cidade_na_captura := false
 # Só serve para a captura: abre a tela de tecnologia antes do quadro.
 var tecnologia_na_captura := false
+# Só serve para a captura: rola a lista de produção da cidade até os itens travados, para a
+# imagem mostrar o motivo escrito na linha de cada um.
+var lista_na_captura := false
 # Só serve para a captura: abre a tela de diplomacia antes do quadro.
 var diplomacia_na_captura := false
 var combate_na_captura := false
@@ -117,6 +150,11 @@ var casa_na_captura := false
 var menu_na_captura := false
 # So serve para a captura: fecha a partida por cultura antes do quadro.
 var fim_na_captura := false
+# So serve para a captura: abre a tela de partida nova antes do quadro.
+var partida_nova_na_captura := false
+# Só serve para a captura: seleciona uma unidade e aponta a linha da rota para uma casa
+# explorada e alcançável, para a imagem registrar o pontilhado de duas cores.
+var linha_na_captura := false
 # Só serve para a captura: desliga a textura do terreno, para o par antes e depois do documento.
 var textura_desligada_na_captura := false
 
@@ -149,6 +187,9 @@ func _ready() -> void:
 		elif arg == "--tecnologia":
 			# Só serve para a captura: abre a tela de tecnologia antes do quadro.
 			tecnologia_na_captura = true
+		elif arg == "--lista":
+			# Só serve para a captura: rola a lista de produção até os itens travados.
+			lista_na_captura = true
 		elif arg == "--diplomacia":
 			# Só serve para a captura: abre a tela de diplomacia antes do quadro.
 			diplomacia_na_captura = true
@@ -160,6 +201,12 @@ func _ready() -> void:
 		elif arg == "--menu":
 			# So serve para a captura: abre o menu inicial antes do quadro.
 			menu_na_captura = true
+		elif arg == "--partida-nova":
+			# So serve para a captura: abre a tela de partida nova antes do quadro.
+			partida_nova_na_captura = true
+		elif arg == "--linha":
+			# Só serve para a captura: deixa a linha da rota visível, com o destino escolhido.
+			linha_na_captura = true
 		elif arg == "--so-construcao":
 			# Roda só as provas de cena da cidade e sai: serve para quem mexe em construcao.gd.
 			so_construcao = true
@@ -184,6 +231,7 @@ func _ready() -> void:
 	_setup_environment()
 	_setup_grid()
 	_setup_markers()
+	_setup_linha_rota()
 	_setup_fronteira()
 	_setup_nevoa()
 	_setup_hud()
@@ -192,6 +240,7 @@ func _ready() -> void:
 
 	if not bench and not autotest and not so_textura and not so_construcao and shot_path == "":
 		# O jogo abre no menu; a partida já está montada atrás dele.
+		_abertura_automatica = true
 		_abrir_menu()
 
 	if bench:
@@ -892,11 +941,21 @@ func _verificar_fim() -> void:
 	if fase == "jogando":
 		return
 	partida_encerrada = true
+	_fim_estado = estado
 	_previa_chave = ""
 	_marcar_alvo(Vector2i(-999, -999))
 	hud.esconder_previsao()
 	hud.esconder_unidade()
 	hud.mostrar_fim(fase, String(estado.get("motivo", "")), estado)
+
+
+func _mostrar_painel_fim() -> void:
+	# O painel do fim some quando o jogador escolhe nova partida ou carrega; voltar para uma
+	# partida encerrada precisa dele de novo, com o mesmo estado que fechou a partida.
+	if hud == null or not partida_encerrada:
+		return
+	hud.mostrar_fim(String(_fim_estado.get("fase", "jogando")), String(_fim_estado.get("motivo", "")),
+		_fim_estado)
 
 
 func _esconder_painel_fim() -> void:
@@ -928,12 +987,22 @@ func _setup_hud() -> void:
 		hud.pedido_menu_tela.connect(_menu_tela_cheia)
 	if hud.has_signal("pedido_menu_sair"):
 		hud.pedido_menu_sair.connect(_menu_sair)
+	# Tela de partida nova: o Começar traz a configuração escolhida e o Voltar só pede o menu.
+	if hud.has_signal("pedido_partida_nova"):
+		hud.pedido_partida_nova.connect(_comecar_partida_nova)
+	if hud.has_signal("pedido_partida_nova_voltar"):
+		hud.pedido_partida_nova_voltar.connect(_voltar_da_partida_nova)
 	if hud.has_signal("pedido_cancelar"):
 		hud.pedido_cancelar.connect(_cancelar)
 	if hud.has_signal("pedido_pesquisar"):
 		hud.pedido_pesquisar.connect(_pedir_pesquisa)
-	if hud.has_signal("pedido_pesquisa_automatica"):
-		hud.pedido_pesquisa_automatica.connect(_voltar_pesquisa_automatica)
+	# A escolha da pesquisa é do jogador: o cartão e a tecla T abrem a tela de escolha.
+	if hud.has_signal("pedido_abrir_tecnologia"):
+		hud.pedido_abrir_tecnologia.connect(_abrir_tecnologia)
+	if hud.has_signal("pedido_renomear"):
+		hud.pedido_renomear.connect(_renomear)
+	if hud.has_signal("pedido_parar"):
+		hud.pedido_parar.connect(_parar_unidade)
 	if hud.has_signal("pedido_comprar_tile"):
 		hud.pedido_comprar_tile.connect(_comprar_casa)
 	if hud.has_signal("pedido_diplomacia"):
@@ -966,15 +1035,61 @@ func _menu_continuar() -> void:
 	# retoma do passo em que estava, sem reiniciar a contagem.
 	if hud != null:
 		hud.esconder_menu()
+	if partida_encerrada:
+		# Partida já encerrada: o painel do fim pode ter sido fechado pelo Voltar da tela de
+		# partida nova, e Continuar devolve a leitura em vez de uma partida muda.
+		_mostrar_painel_fim()
+		return
 	_atualizar_tutorial()
+	# Continuar com a pesquisa em aberto devolve a escolha ao jogador em vez de deixar o
+	# turno passar sem acumular nada.
+	_talvez_abrir_pesquisa()
 
 
 func _menu_nova() -> void:
+	# "Nova partida" não gera mais o mapa na hora: abre a tela T17, onde o jogador escolhe
+	# tamanho, semente e rival antes de qualquer coisa ser gerada.
 	if hud != null:
 		hud.esconder_menu()
-	tutorial = TutorialScript.inicial()
+	_abrir_partida_nova()
+
+
+func _abrir_partida_nova() -> void:
+	# A tela cobre a tela inteira: fecha o que estiver aberto para não voltar com dois
+	# painéis abertos depois do Começar.
+	if hud == null or not hud.has_method("mostrar_partida_nova"):
+		return
+	hud.esconder_cidade()
+	hud.esconder_casa()
+	hud.esconder_tecnologia()
+	hud.esconder_diplomacia()
+	hud.esconder_unidade()
+	hud.esconder_previsao()
+	hud.esconder_progresso()
+	# A semente já vem sorteada: o jogador pode trocar o número ou deixar como veio.
+	hud.mostrar_partida_nova(jogo.lideres_para_escolha(), randi() % 1000000)
+
+
+func _comecar_partida_nova(semente: int, largura: int, altura: int, lider: String) -> void:
+	# O que a tela T17 devolve passa a valer para esta partida e fica guardado para o R e
+	# para o botão do painel de fim, que recomeçam a mesma configuração.
+	seed_value = semente
+	tamanho_mapa = Vector2i(maxi(12, largura), maxi(10, altura))
+	lider_escolhido = lider
+	if hud != null:
+		hud.esconder_partida_nova()
+	# O painel do fim já se fechou no próprio botão, mas o caminho do R não passa por ele.
+	_esconder_painel_fim()
 	_reiniciar_partida()
 	_atualizar_tutorial()
+
+
+func _voltar_da_partida_nova() -> void:
+	# Voltar não mexe na partida: nada foi reiniciado enquanto a tela estava aberta, então
+	# ela continua no turno, na semente e no mapa em que estava.
+	if hud != null:
+		hud.esconder_partida_nova()
+	_abrir_menu()
 
 
 func _menu_carregar() -> void:
@@ -983,6 +1098,8 @@ func _menu_carregar() -> void:
 	_carregar_partida()
 	tutorial = TutorialScript.inicial()
 	_atualizar_tutorial()
+	# O save pode ter voltado sem pesquisa escolhida, então a tela abre aqui também.
+	_talvez_abrir_pesquisa()
 
 
 func _menu_tela_cheia() -> void:
@@ -1089,6 +1206,7 @@ func _cartao_da_unidade(u: Dictionary) -> Dictionary:
 		"movimentos": int(u.movimentos),
 		"movimentos_max": int(u.movimentos_max),
 		"casa": u.tile,
+		"tem_rota": not jogo.rota_da_unidade(int(u.id)).is_empty(),
 	}
 
 
@@ -1152,6 +1270,10 @@ func _atualizar_painel_cidade() -> void:
 		return
 	var id: int = hud.cidade_em_exibicao()
 	if id < 0:
+		return
+	# Com o renomeio aberto o painel não é redesenhado: redesenhar fecharia o campo e
+	# apagaria o nome que o jogador está digitando.
+	if hud.has_method("renomeando") and hud.renomeando():
 		return
 	var detalhe: Dictionary = jogo.cidade_detalhe(id)
 	if detalhe.is_empty():
@@ -1229,6 +1351,36 @@ func _fechar_tecnologia() -> void:
 		hud.esconder_tecnologia()
 
 
+func _abrir_tecnologia() -> void:
+	# Porta única da tela: o botão do cartão de pesquisa e a tecla T fazem a mesma coisa.
+	if hud == null or hud.tecnologia_em_exibicao():
+		return
+	_tec_confirmacao = ""
+	hud.mostrar_tecnologia(_dados_da_tecnologia())
+
+
+func _talvez_abrir_pesquisa() -> void:
+	# Sem pesquisa escolhida o turno passa acumulando zero. A tela abre sozinha nesse caso,
+	# no começo da partida e quando uma pesquisa termina sem próxima escolha.
+	if hud == null or not _abertura_automatica:
+		return
+	if partida_encerrada:
+		return
+	if hud.tecnologia_em_exibicao() or hud.menu_em_exibicao() or hud.partida_nova_em_exibicao():
+		return
+	if hud.cidade_em_exibicao() >= 0 or hud.diplomacia_em_exibicao() or hud.casa_em_exibicao().x >= 0:
+		return
+	if String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", "")) != "":
+		return
+	# Sem nenhuma tecnologia disponível não existe escolha a fazer: a tela não abriria com
+	# nada clicável e o aviso seria mentira.
+	if jogo.tecnologias_disponiveis(DONO_HUMANO).is_empty():
+		return
+	_tec_confirmacao = ""
+	hud.mostrar_tecnologia(_dados_da_tecnologia())
+	hud.avisar("Escolha o que pesquisar: a escolha é sua.", COR_ESPERA)
+
+
 func _atualizar_tela_tecnologia() -> void:
 	# Repinta só com a tela aberta: fechada, nem consulta a simulação à toa.
 	if hud == null:
@@ -1281,6 +1433,9 @@ func _dados_da_tecnologia() -> Dictionary:
 			"turnos": turnos,
 		},
 		"eras": lista,
+		# A lista do que o jogador pode escolher agora vem da simulação. A tela não recalcula
+		# pré-requisito: ela só acende os nós que estão nesta lista.
+		"disponiveis": jogo.tecnologias_disponiveis(DONO_HUMANO),
 	}
 
 
@@ -1452,29 +1607,110 @@ func _pedir_pesquisa(tec_id: String) -> void:
 		return
 	_sincronizar_pecas()
 	hud.avisar("Pesquisa agora é %s." % nome)
+	# A escolha feita fecha a tela: o cartão de pesquisa passa a mostrar o que foi
+	# escolhido, e o próximo turno acumula nessa tecnologia.
+	_update_hud()
+	_fechar_tecnologia()
 
 
-func _voltar_pesquisa_automatica() -> void:
-	# Voltar ao automático é devolver a escolha para a simulação: o estado de pesquisa
-	# fica sem tecnologia e o próximo turno escolhe a mais barata disponível.
+func _abrir_renomeio() -> void:
+	# Porta de teclado do mesmo campo que o botão do painel abre. Sem cidade em painel, abre
+	# o painel da cidade em foco em vez de responder nada.
+	if hud == null:
+		return
+	if hud.cidade_em_exibicao() < 0:
+		var id := _cidade_em_foco()
+		if id < 0:
+			hud.avisar("Clique numa cidade e abra o painel para renomear.", COR_ESPERA)
+			return
+		var detalhe: Dictionary = jogo.cidade_detalhe(id)
+		if detalhe.is_empty():
+			hud.avisar("A cidade não abriu o painel: clique nela de novo.", COR_RECUSA)
+			return
+		hud.mostrar_cidade(detalhe)
+	var cidade_id: int = hud.cidade_em_exibicao()
+	var cidade: Dictionary = jogo.cidade_por_id(cidade_id)
+	if cidade.is_empty():
+		return
+	hud.abrir_renomeio(String(cidade.get("nome", "")))
+
+
+func _renomear(cidade_id: int, nome: String) -> void:
+	# O HUD manda o texto cru; quem diz se o nome vale é a simulação, com as mesmas regras
+	# de qualquer outra ordem.
+	if hud == null:
+		return
+	if partida_encerrada:
+		hud.recusar_renomeio("A partida acabou: o nome não muda mais.")
+		return
+	var r: Dictionary = jogo.executar({"tipo": "renomear", "jogador": DONO_HUMANO,
+		"cidade": cidade_id, "nome": nome})
+	if not bool(r.get("ok", false)):
+		var motivo := String(r.get("motivo", "")).strip_edges()
+		if motivo == "":
+			motivo = "a simulação não aceitou o nome"
+		# A recusa fica na linha do painel e o campo continua aberto com o que foi digitado.
+		hud.recusar_renomeio("Nome recusado: " + motivo)
+		return
+	var cidade: Dictionary = jogo.cidade_por_id(cidade_id)
+	if not cidade.is_empty():
+		# O nome que fica na tela é o que a simulação guardou (ela apara os espaços das
+		# pontas): ler de volta evita mostrar um nome diferente do salvo.
+		var guardado := String(cidade.get("nome", ""))
+		hud.fechar_renomeio()
+		hud.mostrar_cidade(jogo.cidade_detalhe(cidade_id))
+		hud.avisar("A cidade agora se chama %s." % guardado)
+	_publicar_avisos()
+	_update_hud()
+
+
+func _parar_unidade(unidade_id: int) -> void:
+	# Parar a rota é uma ordem como as outras: o HUD pede, a simulação decide.
 	if hud == null:
 		return
 	if busy:
 		hud.avisar("O turno está em andamento: aguarde a animação terminar.", COR_ESPERA)
 		return
 	if partida_encerrada:
-		hud.avisar("A partida acabou: a pesquisa não muda mais.", COR_RECUSA)
+		hud.avisar("A partida acabou: a rota não muda mais.", COR_RECUSA)
 		return
-	_tec_confirmacao = ""
-	var estado: Dictionary = jogo.estado_pesquisa(DONO_HUMANO)
-	if String(estado.get("atual", "")) == "":
-		_atualizar_tela_tecnologia()
-		hud.avisar("A pesquisa já está automática: a simulação escolhe a próxima.", COR_ESPERA)
+	var r: Dictionary = jogo.executar({"tipo": "parar", "unidade": unidade_id})
+	if not bool(r.get("ok", false)):
+		var motivo := String(r.get("motivo", "")).strip_edges()
+		if motivo == "":
+			motivo = "a simulação não parou a rota"
+		hud.avisar("Parar recusado: " + motivo, COR_RECUSA)
 		return
-	estado.atual = ""
-	estado.acumulado = 0
-	_atualizar_tela_tecnologia()
-	hud.avisar("Pesquisa automática: a simulação volta a escolher a próxima tecnologia.")
+	_limpar_linha_rota()
+	_publicar_avisos()
+	_update_hud()
+	hud.avisar("Rota cancelada: a unidade fica onde está.")
+
+
+func _alternar_grade_de_leitura() -> void:
+	# G liga e desliga a malha de linhas do hex_grid. O estado mora no próprio grid, então
+	# recomeçar a partida não deixa a tecla fora de sincronia: a grade nova nasce desligada
+	# e a primeira G liga. O aviso diz em que estado ficou, porque a diferença na tela é
+	# discreta e a tecla não tem botão.
+	if grid == null:
+		return
+	var ligada: bool = not bool(grid.mostrar_linhas)
+	grid.definir_linhas(ligada)
+	if hud != null:
+		hud.avisar("Grade ligada" if ligada else "Grade desligada", COR_ESPERA)
+
+
+func _parar_selecionada() -> void:
+	# P e o botão do cartão pedem a mesma coisa: parar a rota da unidade selecionada.
+	if hud == null:
+		return
+	if selecionada < 0:
+		hud.avisar("Selecione a unidade que deve parar.", COR_ESPERA)
+		return
+	if jogo.rota_da_unidade(selecionada).is_empty():
+		hud.avisar("A unidade selecionada não tem rota marcada.", COR_ESPERA)
+		return
+	_parar_unidade(selecionada)
 
 
 # ------------------------------------------------------------------ tela de diplomacia
@@ -1574,6 +1810,7 @@ func _cancelar(cidade_id: int) -> void:
 
 func _process(delta: float) -> void:
 	_update_hover()
+	_atualizar_linha_rota()
 	_atualizar_previa()
 	_ajustar_barras()
 	_handle_camera(delta)
@@ -1619,7 +1856,192 @@ func _update_hover() -> void:
 	hover_marker.visible = true
 
 
+# ---------------------------------------------- arrasto da câmera e linha da rota (fase 17)
+
+func _input(event: InputEvent) -> void:
+	# O movimento do mouse do arrasto entra por aqui, e não pelo _unhandled_input: depois do
+	# aperto no mapa, um painel do HUD que apareça no caminho não pode roubar o meio do gesto.
+	# O aperto continua no _unhandled_input, que é onde o painel tem a vez primeiro.
+	if event is InputEventMouseMotion and _arrasto_armado:
+		_arrastar(event as InputEventMouseMotion)
+
+
+func _apertar_botao_esquerdo(pos: Vector2) -> void:
+	# O clique do mapa passou a ser decidido no soltar: só assim o mesmo botão arrasta. Aqui
+	# fica guardado só o ponto do aperto, que é a origem do arrasto e da conta do limiar.
+	_arrasto_armado = true
+	_arrastando = false
+	_arrasto_origem = pos
+	_arrasto_ultimo = pos
+
+
+func _soltar_botao_esquerdo(pos: Vector2) -> void:
+	var arrastou := _arrastando
+	var armado := _arrasto_armado
+	_arrasto_armado = false
+	_arrastando = false
+	_arrasto_ultimo = pos
+	if arrastou:
+		# Arrasto acima do limiar não é clique: nada de selecionar, fundar, abrir cidade nem
+		# dar ordem. O gesto só devolve o cursor ao normal.
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+		return
+	if armado:
+		# Abaixo do limiar é o clique de sempre, pela mesma função que o mouse chamava antes.
+		# A casa já vem do _update_hover, que lê o mouse de verdade a cada quadro.
+		_click_select()
+
+
+func _arrastar(evento: InputEventMouseMotion) -> void:
+	if hud != null and (hud.menu_em_exibicao() or hud.partida_nova_em_exibicao()):
+		_cancelar_arrasto()
+		return
+	if not (evento.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		# Sem o botão apertado não existe arrasto: o soltar pode ter sido consumido por um
+		# painel, e o gesto guardado não pode continuar valendo no quadro seguinte.
+		_cancelar_arrasto()
+		return
+	var pos := evento.position
+	if not _arrastando:
+		if pos.distance_to(_arrasto_origem) < LIMIAR_DE_ARRASTO:
+			# Abaixo do limiar ainda é clique: a câmera não se mexe e o soltar escolhe.
+			return
+		_arrastando = true
+		# Arrastar não escolhe alvo: a seleção pendente do clique morre aqui, e a linha do
+		# destino some enquanto o mapa anda debaixo do ponteiro.
+		_limpar_linha_rota()
+		Input.set_default_cursor_shape(Input.CURSOR_DRAG)
+		_pan_pelo_arrasto(_arrasto_origem, pos)
+		_arrasto_ultimo = pos
+		return
+	_pan_pelo_arrasto(_arrasto_ultimo, pos)
+	_arrasto_ultimo = pos
+
+
+func _cancelar_arrasto() -> void:
+	if not _arrasto_armado and not _arrastando:
+		return
+	_arrasto_armado = false
+	_arrastando = false
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+
+
+func _pan_pelo_arrasto(de: Vector2, para: Vector2) -> void:
+	if rig == null or grid == null:
+		return
+	var antes = _ponto_no_chao(de)
+	var agora = _ponto_no_chao(para)
+	if antes == null or agora == null:
+		# Ponteiro acima do horizonte: o raio não alcança o chão, então o gesto fica parado em
+		# vez de jogar a câmera para um ponto que não existe.
+		return
+	var deslocamento := Vector3(antes.x - agora.x, 0.0, antes.z - agora.z)
+	if not is_finite(deslocamento.x) or not is_finite(deslocamento.z):
+		return
+	rig.target += deslocamento
+	# Mesmo limite do teclado e do zoom: arrasto comprido não joga a câmera fora do mapa.
+	rig.clamp_target()
+
+
+func _ponto_no_chao(tela: Vector2):
+	# Ponto do plano do chão sob um pixel. É ele que dá o um para um do contrato: o mapa anda
+	# junto com o cursor no plano do chão, e não na proporção do zoom.
+	var raio: Array = rig.ray_from_screen(tela)
+	return Plane(Vector3.UP, 0.0).intersects_ray(raio[0], raio[1])
+
+
+func _setup_linha_rota() -> void:
+	# Mesma receita do fronteira3d e do nevoa3d: um controlador dono de uma malha só, criado
+	# uma vez e reconstruído inteiro quando o destino muda. A classe mora no fim deste arquivo
+	# porque scripts/main.gd é o único arquivo desta frente.
+	_linha_rota = LinhaRota.new()
+	_linha_rota.construir(self, grid)
+
+
+func _limpar_linha_rota() -> void:
+	# Some com o pontilhado na hora, sem esperar o quadro seguinte: é o que o arrasto e as
+	# provas leem logo depois.
+	_linha_chave = ""
+	if _linha_rota != null:
+		_linha_rota.limpar()
+
+
+func _atualizar_linha_rota() -> void:
+	# A linha do destino é refeita só quando a digital muda: outra unidade selecionada, outra
+	# casa sob o ponteiro, outra rota agendada, outro movimento no turno ou outro turno. Uma
+	# busca de rota por mudança de casa é o que o contrato aceita; uma por quadro, não.
+	if _linha_rota == null or jogo == null or grid == null:
+		return
+	var u: Dictionary = {} if selecionada < 0 else jogo.unidade_por_id(selecionada)
+	var casa_da_unidade := Vector2i(-999, -999)
+	if not u.is_empty():
+		casa_da_unidade = Vector2i(u.tile)
+	var pode_desenhar := not u.is_empty() and int(u.get("dono", -1)) == DONO_HUMANO \
+		and not _arrastando
+	# Rota agendada da própria unidade: quando ela existe, manda na linha, porque é o caminho
+	# que a unidade vai andar de verdade, e não a hipótese do ponteiro. É leitura pura do modelo,
+	# a mesma que a interface usa para saber quanto falta.
+	var pendente: Array[Vector2i] = []
+	if pode_desenhar:
+		pendente = jogo.rota_da_unidade(selecionada)
+	var casas: Array[Vector2i] = []
+	var chave := "sem"
+	if pode_desenhar and pendente.size() >= 2:
+		chave = "rota|%d|%d|%d|%d" % [selecionada, jogo.turno, pendente.hash(),
+			int(u.get("movimentos", 0))]
+		casas.append(pendente[0])
+		for i in range(1, pendente.size()):
+			# A linha só cobre o que o jogador já viu: no primeiro ponto cego ela para, em vez de
+			# entregar o desenho do mapa inteiro que a prévia de movimento ainda entrega.
+			if not jogo.explorado_por(DONO_HUMANO, pendente[i]):
+				break
+			casas.append(pendente[i])
+	elif pode_desenhar and grid.has_tile(hovered) and hovered != casa_da_unidade:
+		chave = "previa|%d|%d,%d|%d,%d|%d|%d" % [selecionada, casa_da_unidade.x,
+			casa_da_unidade.y, hovered.x, hovered.y, int(u.get("movimentos", 0)), jogo.turno]
+		# A rota vem da função pública do modelo, a mesma que a ordem de movimento usa
+		# (jogo.caminho, que embrulha o Dijkstra de _caminho). Aqui a linha é a prévia de uma
+		# ordem nova, então a conta é entre a casa da unidade e o ponteiro.
+		var passos: Array = jogo.caminho(casa_da_unidade, hovered, ALCANCE_DA_LINHA)
+		casas.append(casa_da_unidade)
+		for passo_bruto in passos:
+			var passo: Vector2i = passo_bruto
+			if not jogo.explorado_por(DONO_HUMANO, passo):
+				break
+			casas.append(passo)
+	if chave == _linha_chave:
+		return
+	_linha_chave = chave
+	if chave == "sem" or casas.size() < 2:
+		_linha_rota.limpar()
+		return
+	var pontos: Array[Vector3] = []
+	for casa in casas:
+		var mundo: Vector3 = grid.tile_to_world(casa.x, casa.y)
+		# Cada casa levanta o traço com o próprio relevo: é isso que faz o pontilhado subir a
+		# encosta em vez de atravessar a montanha.
+		pontos.append(Vector3(mundo.x, float(grid.tile_top(casa)) + LinhaRota.DESLOCAMENTO_Y, mundo.z))
+	# Onde acaba o movimento deste turno: o trecho até a primeira casa que passa do orçamento
+	# sai em âmbar claro e o resto sai mais apagado. O custo é o mesmo da regra de movimento, e
+	# vale igual para a rota agendada: o que o turno paga hoje, o resto fica para depois.
+	var orcamento := int(u.get("movimentos", 0))
+	var gasto := 0
+	var divisao := -1
+	for i in range(1, casas.size()):
+		gasto += int(jogo.mapa.custo_movimento(casas[i]))
+		if gasto > orcamento:
+			divisao = i
+			break
+	_linha_rota.atualizar(pontos, divisao)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if hud != null and hud.has_method("partida_nova_em_exibicao") and hud.partida_nova_em_exibicao():
+		# Tela de partida nova aberta: o mapa não recebe nada. Tab e Enter são do foco do
+		# próprio Godot; aqui só o Esc tem trabalho, que é voltar ao menu sem começar nada.
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			_voltar_da_partida_nova()
+		return
 	if hud != null and hud.menu_em_exibicao():
 		# Menu aberto: o mapa nao recebe nada. Enter continua, Esc fecha, F10 reabre.
 		if event is InputEventKey and event.pressed and not event.echo:
@@ -1648,7 +2070,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					_alternar_diplomacia()
 				KEY_ESCAPE:
 					# Esc continua fechando painel, como na partida em andamento.
-					if hud != null and hud.diplomacia_em_exibicao():
+					if hud != null and hud.renomeando():
+						hud.fechar_renomeio()
+					elif hud != null and hud.diplomacia_em_exibicao():
 						_fechar_diplomacia()
 					elif hud != null and hud.tecnologia_em_exibicao():
 						_fechar_tecnologia()
@@ -1664,20 +2088,29 @@ func _unhandled_input(event: InputEvent) -> void:
 					elif hud != null:
 						hud.avisar("A partida acabou: R recomeça ou o painel abre outra partida.",
 							COR_ESPERA)
+				KEY_G:
+					# A grade de leitura é do olho, não da partida: continua valendo depois
+					# do fim, como a tela de tecnologia e a leitura da diplomacia.
+					_alternar_grade_de_leitura()
 				KEY_N, KEY_B, KEY_C, KEY_F5, KEY_F9:
 					if hud != null:
 						hud.avisar("A partida acabou: R recomeça ou o painel abre outra partida.",
 							COR_ESPERA)
 		return
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_zoom(-1.0, event.position)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_zoom(1.0, event.position)
+	if event is InputEventMouseButton:
+		if event.pressed:
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_zoom(-1.0, event.position)
+			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_zoom(1.0, event.position)
+			elif event.button_index == MOUSE_BUTTON_LEFT:
+				# O clique esquerdo é só armado aqui: quem decide se ele vale é o soltar, que
+				# é o que deixa o mesmo botão arrastar o mapa.
+				_apertar_botao_esquerdo(event.position)
+			elif event.button_index == MOUSE_BUTTON_RIGHT:
+				_click_move()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
-			_click_select()
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_click_move()
+			_soltar_botao_esquerdo(event.position)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_N:
@@ -1692,6 +2125,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				_alternar_diplomacia()
 			KEY_I:
 				_alternar_casa()
+			KEY_G:
+				# G alterna a grade de leitura do mapa: é a única porta de definir_linhas.
+				_alternar_grade_de_leitura()
+			KEY_P:
+				# P para a unidade selecionada: é a mesma ordem do botão do cartão.
+				_parar_selecionada()
+			KEY_F2:
+				# F2 abre o campo de nome da cidade no painel, sem esconder o painel.
+				_abrir_renomeio()
 			KEY_R:
 				_pedir_recomeco()
 			KEY_F5:
@@ -1708,8 +2150,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					hud.avisar("Dica do tutorial visivel" if visivel else "Dica do tutorial escondida", COR_ESPERA)
 			KEY_ESCAPE:
 				# Esc fecha a tela de diplomacia primeiro, depois a de tecnologia, depois
-				# o painel da cidade, o da casa e, por último, limpa a seleção.
-				if hud != null and hud.diplomacia_em_exibicao():
+				# o painel da cidade, o da casa e, por último, limpa a seleção. Com o
+				# renomeio aberto, Esc cancela só o campo e o painel continua aberto.
+				if hud != null and hud.renomeando():
+					hud.fechar_renomeio()
+				elif hud != null and hud.diplomacia_em_exibicao():
 					_fechar_diplomacia()
 				elif hud != null and hud.tecnologia_em_exibicao():
 					_fechar_tecnologia()
@@ -1855,24 +2300,54 @@ func _mover_selecionada(destino: Vector2i) -> void:
 	# Quem decide se o movimento vale é a simulação: ela conhece casa ocupada, unidade
 	# sem movimentos e destino fora do alcance, e devolve o motivo exato da recusa.
 	var origem: Vector2i = u.tile
+	# A rota é calculada antes da ordem pela mesma função pública que a simulação usa por dentro:
+	# é a rota inteira, a que pode custar mais do que o turno paga.
+	var rota_inteira: Array = jogo.caminho(origem, destino, ALCANCE_DA_LINHA)
 	var res: Dictionary = jogo.executar({"tipo": "mover", "unidade": selecionada, "destino": destino})
 	if not bool(res.ok):
 		hud.avisar("Movimento recusado: " + String(res.motivo), Color(0.85, 0.45, 0.42))
 		return
 	busy = true
-	# O caminho agora é só desenho: a unidade já está no destino pela simulação.
-	var caminho: Array = jogo.caminho(origem, destino, 99)
-	if caminho.is_empty():
-		caminho = [destino]
+	# A simulação guarda a rota que falta e anda só o que o turno paga, então a peça não pode
+	# mais ir até o destino clicado: ela anda os passos que a unidade andou de verdade e para na
+	# casa em que a unidade parou. O que ficou para os próximos turnos é desenho da linha.
+	var casa_final := Vector2i(u.tile)
+	var por_andar: Array = _passos_deste_turno(origem, rota_inteira, casa_final)
 	var node = unidades_view.get(selecionada)
 	if node != null:
-		for passo in caminho:
+		for i in range(1, por_andar.size()):
 			var tw := create_tween()
-			tw.tween_property(node, "position", _unit_position(passo), 0.12)
+			tw.tween_property(node, "position", _unit_position(por_andar[i]), 0.12)
 			await tw.finished
+		# Rede de segurança: mesmo que a conta do turno divirja, a peça e a simulação terminam na
+		# mesma casa. Peça longe da casa da unidade é o defeito que esta ordem não pode repetir.
+		node.position = _unit_position(casa_final)
 	busy = false
 	_atualizar_marcador()
 	_update_hud()
+
+
+func _passos_deste_turno(origem: Vector2i, rota_inteira: Array,
+		casa_final: Vector2i) -> Array[Vector2i]:
+	# Passos que a unidade andou nesta ordem: a frente da rota inteira que a simulação não guardou
+	# mais como pendente. Se a conta não fechar, refaz a rota só até a casa final, que é o que a
+	# peça precisa desenhar.
+	var saida: Array[Vector2i] = [origem]
+	var restante: Array = jogo.rota_da_unidade(selecionada)
+	var faltam: int = maxi(restante.size() - 1, 0)
+	if not rota_inteira.is_empty() and faltam <= rota_inteira.size():
+		for i in range(rota_inteira.size() - faltam):
+			saida.append(Vector2i(rota_inteira[i]))
+		if saida.size() >= 2 and saida[saida.size() - 1] == casa_final:
+			return saida
+	saida.clear()
+	saida.append(origem)
+	var ate_ali: Array = jogo.caminho(origem, casa_final, ALCANCE_DA_LINHA)
+	for passo_bruto in ate_ali:
+		saida.append(Vector2i(passo_bruto))
+	if saida.size() == 1 and casa_final != origem:
+		saida.append(casa_final)
+	return saida
 
 
 func _found_city() -> void:
@@ -1910,14 +2385,20 @@ func _next_turn() -> void:
 	# inclusive posição e barra de vida de quem sobreviveu.
 	_sincronizar_pecas()
 	_verificar_fim()
+	# A pesquisa que terminou neste turno não escolhe a próxima sozinha: a tela abre para o
+	# jogador decidir o que vem depois.
+	_talvez_abrir_pesquisa()
 
 
 func _nova_partida() -> void:
-	# Pedido do painel de fim: zera a cena e começa outro mapa do zero.
-	_reiniciar_partida()
+	# Pedido do painel de fim: também passa pela tela de partida nova, que é o único caminho
+	# para começar um mapa do zero. O painel já se fechou no próprio botão.
+	_abrir_partida_nova()
 
 
 func _regenerate() -> void:
+	# R sorteia semente nova e recomeça na mesma configuração escolhida na tela T17 (mapa e
+	# rival): a tecla continua sendo o atalho que não passa pela tela.
 	seed_value = int(Time.get_unix_time_from_system()) % 100000
 	_reiniciar_partida()
 	if hud != null:
@@ -1953,8 +2434,10 @@ func _reiniciar_partida() -> void:
 		hud.esconder_unidade()
 	_destruir_pecas()
 	selecionada = -1
-	jogo.iniciar(seed_value, 34, 24)
-	grid.generate(seed_value, 34, 24)
+	# Mapa e rival saem da configuração da partida, que vem da tela T17 no começo do jogo e
+	# continua a mesma no R e no botão do painel de fim.
+	jogo.iniciar(seed_value, tamanho_mapa.x, tamanho_mapa.y, {"lider": lider_escolhido})
+	grid.generate(seed_value, tamanho_mapa.x, tamanho_mapa.y)
 	var bounds: Array = grid.map_bounds()
 	rig.bounds_min = bounds[0]
 	rig.bounds_max = bounds[1]
@@ -1964,11 +2447,16 @@ func _reiniciar_partida() -> void:
 	_centralizar_no_inicio()
 	tutorial = TutorialScript.inicial()
 	_atualizar_tutorial()
+	# Partida nova nasce sem pesquisa escolhida: a tela abre para o jogador escolher em vez
+	# de deixar o turno passar acumulando zero.
+	_talvez_abrir_pesquisa()
 
 
 func _destruir_pecas() -> void:
 	# Some com tudo que é desenho. Serve para reiniciar e para carregar: a partida
 	# carregada pode ter outro mapa, outras peças e outro turno.
+	_cancelar_arrasto()
+	_limpar_linha_rota()
 	for id in unidades_view.keys():
 		unidades_view[id].queue_free()
 	unidades_view.clear()
@@ -2017,6 +2505,10 @@ func _carregar_partida() -> void:
 	var largura_salva: int = jogo.mapa.largura
 	var altura_salva: int = jogo.mapa.altura
 	seed_value = semente_salva
+	# A partida carregada pode ter outro mapa e outro rival: o R e o painel de fim passam a
+	# recomeçar o que veio do arquivo, não a configuração da partida anterior.
+	tamanho_mapa = Vector2i(largura_salva, altura_salva)
+	lider_escolhido = String(jogo.lider_atual)
 	grid.generate(semente_salva, largura_salva, altura_salva)
 	var bounds: Array = grid.map_bounds()
 	rig.bounds_min = bounds[0]
@@ -2194,8 +2686,57 @@ func _perparar_casa_para_captura() -> void:
 	hud.mostrar_casa(jogo.dados_da_casa(alvo, DONO_HUMANO))
 
 
+func _perparar_linha_para_captura() -> void:
+	# Captura da linha da rota: unidade do jogador selecionada, câmera nela e ponteiro parado
+	# numa casa explorada e alcançável, longe o bastante para a linha ter os dois trechos.
+	_cancelar_arrasto()
+	var unidade := -1
+	for u in jogo.unidades:
+		if int(u.dono) != DONO_HUMANO or String(u.tipo) == "colono":
+			continue
+		unidade = int(u.id)
+		break
+	if unidade < 0:
+		return
+	var mim: Dictionary = jogo.unidade_por_id(unidade)
+	if mim.is_empty():
+		return
+	_center_on(mim.tile)
+	# Seleção de verdade e ponteiro travado: sem isso o _update_hover desfaria a casa escolhida
+	# antes do quadro, e a captura sairia sem linha.
+	_select(unidade)
+	hover_travado = true
+	var melhor := Vector2i(-999, -999)
+	var melhor_custo := 0
+	for casa_bruta in jogo.tiles_explorados(DONO_HUMANO):
+		var casa: Vector2i = casa_bruta
+		if casa == Vector2i(mim.tile) or not jogo.mapa.passavel(casa):
+			continue
+		if not jogo.unidade_no_tile(casa).is_empty() or not jogo.cidade_no_tile(casa).is_empty():
+			continue
+		var passos: Array = jogo.caminho(mim.tile, casa, ALCANCE_DA_LINHA)
+		# De três a seis casas: perto o bastante para caber no quadro, longe o bastante para a
+		# linha passar do movimento do turno e mostrar o trecho apagado.
+		if passos.size() < 3 or passos.size() > 6:
+			continue
+		var custo := 0
+		for passo in passos:
+			custo += int(jogo.mapa.custo_movimento(passo))
+		if custo > melhor_custo:
+			melhor_custo = custo
+			melhor = casa
+	if melhor.x < 0:
+		return
+	hovered = melhor
+	_atualizar_linha_rota()
+	# A captura também é registro: sem os números, a imagem não prova qual trecho é qual.
+	print("linha na captura: unidade=%d destino=%d,%d custo=%d movimentos=%d" % [
+		unidade, melhor.x, melhor.y, melhor_custo, int(mim.get("movimentos", 0))])
+
+
 func _perparar_combate_para_captura() -> void:
 	# Monta uma cena de combate só para o quadro: inimigo ferido ao lado do guerreiro do jogador.
+
 	var guerreiro := -1
 	for u in jogo.unidades:
 		if int(u.dono) == 0 and String(u.tipo) == "guerreiro":
@@ -2251,8 +2792,13 @@ func _frame_for_shot() -> void:
 		_perparar_combate_para_captura()
 	if casa_na_captura:
 		_perparar_casa_para_captura()
+	if linha_na_captura:
+		_perparar_linha_para_captura()
 	if menu_na_captura:
 		_abrir_menu()
+	if partida_nova_na_captura:
+		# Mesma porta do menu: a tela abre com o sorteio da semente, como para o jogador.
+		_abrir_partida_nova()
 	if fim_na_captura:
 		jogo.jogadores[0]["cultura_total"] = 900
 		_verificar_fim()
@@ -2260,6 +2806,11 @@ func _frame_for_shot() -> void:
 		# Par de comparação do documento de arte: o mesmo quadro sem a textura procedural.
 		grid.ajustar_textura(0.0)
 	await get_tree().create_timer(1.4).timeout
+	if cidade_na_captura and lista_na_captura and hud._rolo_cidade != null:
+		# A ordem da lista é por custo, então os itens travados ficam no fim: a captura rola
+		# até eles depois do quadro assentado, senão o ScrollContainer ainda não sabe o teto.
+		hud._rolo_cidade.scroll_vertical = 100000
+		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	var err := img.save_png(shot_path)
@@ -2351,6 +2902,9 @@ func _autotest() -> void:
 			c_ref.progresso = 0
 			c_ref.travada = false
 			hud.mostrar_cidade(jogo.cidade_detalhe(int(cidade.id)))
+	# Arrasto da câmera e linha da rota da fase 17: as provas ficam aqui porque precisam de uma
+	# cidade do jogador no mapa, e é aqui que a primeira cidade acabou de nascer.
+	await _autotest_linha_e_arrasto()
 	hovered = Vector2i(-1, -1)
 	# Fechar o jogo e voltar: grava a partida, muda o estado, carrega e compara a
 	# assinatura da simulação antes e depois. Sem isso o jogador perde tudo ao sair.
@@ -2461,9 +3015,21 @@ func _autotest() -> void:
 		_ok_print(false, "há cidade do rival para a prova de guarnição")
 	# Caminhos de entrada que antes voltavam calados: cada um tem de deixar aviso na tela.
 	await _autotest_entrada()
-	# Tela de tecnologia: teclas, exclusão mútua com a cidade, os cinco estados dos nós,
-	# o comando que passa pela simulação, a confirmação de troca e a volta ao automático.
+	# Tela de tecnologia: teclas, exclusão mútua com a cidade, os cinco estados dos nós e o
+	# comando que passa pela simulação.
 	await _autotest_tecnologia()
+	# Lista de produção com a linha bloqueada e o motivo escrito nela, o campo de renomear
+	# cidade e o controle que para a unidade com rota agendada.
+	await _autotest_construcoes_da_cidade()
+	await _autotest_renomear_cidade()
+	await _autotest_parar_rota()
+	# Encaixe da dica da barra do topo e a tecla G da grade de leitura: as duas são medidas
+	# na geometria do HUD e na malha do grid, não no olho.
+	await _autotest_dica_da_barra()
+	await _autotest_grade_de_leitura()
+	# Escolha da pesquisa: a tela lista só o que a simulação oferece, o cartão mostra a
+	# escolha e a tela volta sozinha quando a pesquisa termina sem próxima escolha.
+	await _autotest_escolha_da_pesquisa()
 	# Tela de diplomacia: a tecla D, o líder com nome e título, a opinião com a palavra da
 	# faixa, os motivos com turno, as seis ações com motivo de recusa e o comando que passa
 	# pela simulação sem cobrar quando ela recusa.
@@ -2491,14 +3057,26 @@ func _autotest() -> void:
 	# Menu inicial: abrir, continuar, carregar desabilitado sem arquivo, Esc e F10 e a
 	# nova partida que zera a contagem do tutorial.
 	await _autotest_menu()
+	# Tela T17 (partida nova): tamanho, semente e rival escolhidos com clique de verdade, o
+	# Começar que chega na simulação, o Voltar que não mexe na partida e as teclas da tela.
+	await _autotest_partida_nova()
+	# Abertura automática da pesquisa: a partida nasce sem pesquisa escolhida e a tela
+	# aparece sozinha. Fica aqui porque reinicia a partida, e o R abaixo reinicia de novo.
+	await _autotest_abertura_da_pesquisa()
 	# R apaga a partida: o primeiro toque arma e não muda nada, o segundo em até
-	# quatro segundos recomeça. Fica por último porque zera o estado do teste.
+	# quatro segundos recomeça. Fica por último porque zera o estado do teste. A partida
+	# que o R recomeça é a que a T17 configurou, e o R não passa pela tela: o mapa e o
+	# rival escolhidos continuam valendo.
+	var largura_do_r: int = int(jogo.mapa.largura)
+	var lider_do_r: String = String(jogo.lider_atual)
 	var turno_antes_do_r: int = jogo.turno
 	_pedir_recomeco()
 	_ok_print(jogo.turno == turno_antes_do_r, "o primeiro R não recomeça a partida")
 	_pedir_recomeco()
 	_ok_print(jogo.turno == 1 and unidades_view.size() == jogo.unidades.size(),
 		"o segundo R recomeça a partida e a cena redesenha as unidades")
+	_ok_print(int(jogo.mapa.largura) == largura_do_r and String(jogo.lider_atual) == lider_do_r,
+		"e o R recomeça com o mapa e o rival escolhidos na T17, sem abrir a tela (%d de largura, rival %s)" % [largura_do_r, lider_do_r])
 	print("log provas_ok=", autotest_oks, " falhas=", autotest_falhas)
 	if autotest_falhas > 0:
 		print("AUTOTEST FALHOU: ", autotest_falhas, " prova(s)")
@@ -2713,13 +3291,268 @@ func _autotest_menu() -> void:
 		_ok_print(hud.cidade_em_exibicao() < 0, "o menu barra o clique no mapa")
 		_ok_print(hud.menu_em_exibicao(), "e continua aberto depois do clique")
 
-	# Nova partida pelo menu: partida nova e tutorial de volta ao começo.
-	_menu_nova()
-	_ok_print(not hud.menu_em_exibicao(), "nova partida fecha o menu")
-	_ok_print(int(jogo.turno) == 1, "nova partida volta ao turno 1")
-	_ok_print(not TutorialScript.concluido(tutorial) and int(tutorial.get("indice", 9)) <= 1,
-		"nova partida recomeça o tutorial do primeiro passo")
-	_ok_print(hud.progresso_em_exibicao() == "tutorial", "e o cartão volta a mostrar o tutorial")
+	# Nova partida pelo menu: o fluxo mudou na fase 16. O botão não gera mais o mapa na
+	# hora: ele abre a tela de partida nova (T17), e quem começa a partida é o Começar de
+	# lá. A promessa antiga continua de pé, conferida depois do Começar: menu fechado,
+	# partida no turno 1 e tutorial do começo. As escolhas da tela em si ficam em
+	# _autotest_partida_nova.
+	var btn_nova: Button = hud.botao_do_menu_por_texto("Nova partida")
+	_ok_print(btn_nova != null, "o menu tem o botão nova partida")
+	if btn_nova != null:
+		await _clicar(btn_nova)
+		_ok_print(not hud.menu_em_exibicao(), "nova partida fecha o menu")
+		_ok_print(hud.partida_nova_em_exibicao(), "o botão nova partida abre a tela de partida nova")
+		await _clicar(hud.botao_do_comecar())
+		_ok_print(not hud.partida_nova_em_exibicao(), "Começar fecha a tela de partida nova")
+		_ok_print(int(jogo.turno) == 1, "nova partida volta ao turno 1")
+		_ok_print(not TutorialScript.concluido(tutorial) and int(tutorial.get("indice", 9)) <= 1,
+			"nova partida recomeça o tutorial do primeiro passo")
+		_ok_print(hud.progresso_em_exibicao() == "tutorial",
+			"e o cartão volta a mostrar o tutorial")
+
+
+func _autotest_partida_nova() -> void:
+	# Tela T17: as escolhas de mapa, semente e rival são feitas com clique de verdade e o que
+	# chega na simulação é conferido no estado dela. O caminho é o do jogador: menu, Nova
+	# partida, escolhas e Começar. Nenhuma prova chama a função do botão direto.
+	_abrir_menu()
+	var btn_nova: Button = hud.botao_do_menu_por_texto("Nova partida")
+	_ok_print(btn_nova != null, "há o botão nova partida para abrir a T17")
+	if btn_nova == null:
+		return
+	await _clicar(btn_nova)
+
+	# 1. A tela abre pelo menu, já no mapa normal e com uma semente sorteada no campo.
+	_ok_print(hud.partida_nova_em_exibicao(), "a T17 abre pelo botão nova partida do menu")
+	_ok_print(not hud.menu_em_exibicao(), "e o menu se fecha atrás dela")
+	_ok_print(hud.tamanho_da_partida_nova() == "normal", "a T17 abre com o mapa normal escolhido")
+	_ok_print(hud.lider_da_partida_nova() == "", "e com o rival sorteado pela semente")
+	_ok_print(hud.foco_da_partida_nova().begins_with("[x] Normal"),
+		"e o foco começa no mapa normal")
+	var semente_inicial: int = hud.semente_da_partida_nova()
+	_ok_print(semente_inicial >= 0 and semente_inicial <= 999999,
+		"a T17 abre com semente sorteada (%d)" % semente_inicial)
+	var campo: LineEdit = hud.campo_da_partida_nova()
+	_ok_print(campo != null and campo.text == str(semente_inicial),
+		"o campo da semente mostra o número escolhido")
+	var resumo_inicial: String = hud.resumo_da_partida_nova()
+	_ok_print(resumo_inicial == "Mapa normal, semente %d, rival sorteado pela semente" % semente_inicial,
+		"o resumo abre no formato do contrato: %s" % resumo_inicial)
+	_ok_print(hud.resumo_cabe_na_linha(), "e o resumo cabe numa linha só do cartão")
+	# A cortina da T17 cobre o quadro inteiro e é opaca: o HUD do jogo não fica aparecendo
+	# atrás dela, e o clique não chega num cartão do jogo por baixo. As outras sobreposições
+	# do HUD (fim, tecnologia, diplomacia) usam a mesma receita com alfa menor.
+	var cortina: Panel = hud.cortina_da_partida_nova()
+	_ok_print(cortina != null, "a T17 tem cortina própria")
+	if cortina != null:
+		var tinta: Color = cortina.get_theme_stylebox("panel").bg_color
+		_ok_print(cortina.get_global_rect() == Rect2(0.0, 0.0, 1600.0, 900.0),
+			"a cortina cobre o quadro inteiro (%s)" % cortina.get_global_rect())
+		_ok_print(is_equal_approx(tinta.a, 1.0), "e é opaca (alfa %.2f)" % tinta.a)
+
+	# 2. Pequeno: o tamanho escolhido muda e o resumo muda junto.
+	await _clicar(hud.botao_do_tamanho("pequeno"))
+	_ok_print(hud.tamanho_da_partida_nova() == "pequeno", "clicar Pequeno escolhe o mapa pequeno")
+	var resumo_pequeno: String = hud.resumo_da_partida_nova()
+	_ok_print(resumo_pequeno != resumo_inicial, "e o resumo muda junto")
+	_ok_print(resumo_pequeno.begins_with("Mapa pequeno, semente %d" % semente_inicial),
+		"o resumo diz o mapa e a semente escolhidos: %s" % resumo_pequeno)
+
+	# 3. Sortear troca o número do campo, e o número do campo é o que a tela tem escolhido.
+	var semente_antes: String = campo.text
+	await _clicar(hud.botao_do_sorteio())
+	var semente_depois: String = campo.text
+	_ok_print(semente_depois != semente_antes,
+		"Sortear troca o número do campo (%s para %s)" % [semente_antes, semente_depois])
+	_ok_print(hud.semente_da_partida_nova() == int(semente_depois),
+		"e a semente da tela é a do campo (%d)" % hud.semente_da_partida_nova())
+
+	# 3b. A semente também aceita número digitado, não só sorteado: o campo é um LineEdit de
+	# verdade, com o cuidado no meio, e o que a tela guarda é o que está escrito nele.
+	await _clicar(campo)
+	_ok_print(hud.foco_da_partida_nova() == "campo", "clicar o campo da semente põe o cursor nele")
+	await _apertar_tecla(KEY_END)
+	for _i in 8:
+		await _apertar_tecla(KEY_BACKSPACE)
+	_ok_print(campo.text == "", "Backspace limpa a semente escrita")
+	_ok_print(hud.semente_da_partida_nova() == 0, "e o campo vazio vale semente zero")
+	for digito in [KEY_1, KEY_2, KEY_3, KEY_4]:
+		await _apertar_tecla(digito)
+	semente_depois = campo.text
+	_ok_print(semente_depois == "1234", "quatro teclas escrevem a semente 1234, o campo tem %s" % semente_depois)
+	_ok_print(hud.semente_da_partida_nova() == 1234, "e a tela passa a valer a semente digitada")
+	_ok_print(hud.resumo_da_partida_nova().contains("semente 1234"),
+		"o resumo acompanha a semente digitada: %s" % hud.resumo_da_partida_nova())
+	# Enter no campo confirma o número e leva o foco ao Começar, sem começar a partida: quem
+	# acabou de digitar a semente ainda escolhe o rival antes de apertar Enter de novo.
+	await _apertar_tecla(KEY_ENTER)
+	_ok_print(hud.foco_da_partida_nova() == "Começar",
+		"Enter no campo da semente leva o foco ao Começar (foi para %s)" % hud.foco_da_partida_nova())
+	_ok_print(hud.partida_nova_em_exibicao() and hud.semente_da_partida_nova() == 1234,
+		"e o Enter não começa a partida: a tela segue aberta com a semente 1234")
+
+	# 4. Um líder escolhido pelo nome e o Começar: o mapa, a semente e o rival da simulação
+	# têm que ser exatamente os que estavam na tela.
+	var lideres: Array = jogo.lideres_para_escolha()
+	_ok_print(lideres.size() == 8, "a T17 recebe os oito líderes da simulação, achou %d" % lideres.size())
+	if lideres.size() < 2:
+		return
+	var alvo: Dictionary = lideres[1]
+	var id_alvo := String(alvo.get("id", ""))
+	# A linha 0 é o sorteio pela semente; a linha i é o líder i - 1 da lista da simulação.
+	var linha_do_lider: Button = hud.botao_de_lider(2)
+	_ok_print(linha_do_lider != null, "a T17 tem a linha do segundo líder")
+	if linha_do_lider == null:
+		return
+	await _clicar(linha_do_lider)
+	_ok_print(hud.lider_da_partida_nova() == id_alvo,
+		"clicar a linha escolhe o id do líder (%s)" % id_alvo)
+	_ok_print(linha_do_lider.text.begins_with("[x] "), "a linha do líder escolhido fica marcada")
+	_ok_print(linha_do_lider.text.contains(String(alvo.get("nome", ""))),
+		"e a linha mostra o nome do líder (%s)" % String(alvo.get("nome", "")))
+	_ok_print(linha_do_lider.text.contains(String(alvo.get("titulo", ""))),
+		"e o título dele (%s)" % String(alvo.get("titulo", "")))
+	_ok_print(hud.resumo_da_partida_nova().ends_with(String(alvo.get("nome", ""))),
+		"o resumo passa a nomear o rival escolhido: %s" % hud.resumo_da_partida_nova())
+	_ok_print(hud.resumo_cabe_na_linha(), "e o resumo com o nome do rival ainda cabe numa linha")
+
+	await _clicar(hud.botao_do_comecar())
+	_ok_print(not hud.partida_nova_em_exibicao(), "Começar fecha a T17")
+	_ok_print(int(jogo.mapa.largura) == 24 and int(jogo.mapa.altura) == 18,
+		"o mapa nasce no tamanho escolhido, 24x18, veio %dx%d" % [jogo.mapa.largura, jogo.mapa.altura])
+	_ok_print(jogo.semente == int(semente_depois),
+		"e com a semente do campo (%d), veio %d" % [int(semente_depois), jogo.semente])
+	_ok_print(String(jogo.lider_atual) == id_alvo,
+		"e o rival é o líder escolhido na tela (%s), veio %s" % [id_alvo, jogo.lider_atual])
+	_ok_print(int(jogo.turno) == 1, "a partida começa no turno 1")
+
+	# 5. Voltar não começa nada: a partida anterior continua no mesmo turno e na mesma semente.
+	var turno_antes := int(jogo.turno)
+	var semente_no_voltar := int(jogo.semente)
+	_abrir_menu()
+	await _clicar(hud.botao_do_menu_por_texto("Nova partida"))
+	_ok_print(hud.partida_nova_em_exibicao(), "a T17 abre de novo depois de a partida já ter começado")
+	await _clicar(hud.botao_do_voltar())
+	_ok_print(not hud.partida_nova_em_exibicao(), "Voltar fecha a T17")
+	_ok_print(hud.menu_em_exibicao(), "e devolve o menu principal")
+	_ok_print(int(jogo.turno) == turno_antes and int(jogo.semente) == semente_no_voltar,
+		"Voltar não mexe na partida em andamento (turno %d, semente %d)" % [jogo.turno, jogo.semente])
+
+	# 6. Grande escolhido e Começar: o mapa cresce para 44x30.
+	await _clicar(hud.botao_do_menu_por_texto("Nova partida"))
+	_ok_print(hud.tamanho_da_partida_nova() == "normal", "reabrir a T17 volta ao mapa normal")
+	await _clicar(hud.botao_do_tamanho("grande"))
+	_ok_print(hud.resumo_da_partida_nova().begins_with("Mapa grande"),
+		"o resumo acompanha o mapa grande: %s" % hud.resumo_da_partida_nova())
+	_ok_print(hud.resumo_cabe_na_linha(), "e o resumo do mapa grande também cabe numa linha")
+	# O rival escolhido aqui fica guardado para a prova do R, que recomeça sem passar pela tela.
+	var lider_do_r := String(lideres[0].get("id", ""))
+	await _clicar(hud.botao_de_lider(1))
+	_ok_print(hud.lider_da_partida_nova() == lider_do_r,
+		"o rival escolhido no mapa grande fica na tela (%s)" % lider_do_r)
+	await _clicar(hud.botao_do_comecar())
+	_ok_print(int(jogo.mapa.largura) == 44,
+		"o mapa grande tem 44 de largura, veio %d" % jogo.mapa.largura)
+	_ok_print(int(jogo.mapa.altura) == 30, "e 30 de altura, veio %d" % jogo.mapa.altura)
+	_ok_print(String(jogo.lider_atual) == lider_do_r,
+		"e o rival é o escolhido agora (%s), veio %s" % [lider_do_r, jogo.lider_atual])
+
+	# Teclado: Tab anda pela tela, Enter age no controle com foco e Esc volta ao menu.
+	_abrir_menu()
+	_ok_print(hud.menu_em_exibicao(), "o menu está aberto para a prova de teclado da T17")
+	await _clicar(hud.botao_do_menu_por_texto("Nova partida"))
+	# Depois do clique a tela abre no padrão: Normal com foco, sem herdar o Grande da vez
+	# anterior. Sem esta conferência a prova de Tab podia estar andando de outro ponto.
+	_ok_print(hud.partida_nova_em_exibicao() and hud.tamanho_da_partida_nova() == "normal",
+		"a T17 reabre no mapa normal antes da prova das teclas")
+	await _apertar_tecla(KEY_TAB)
+	_ok_print(hud.foco_da_partida_nova().begins_with("[ ] Grande"),
+		"Tab leva o foco de Normal para Grande (foi para %s)" % hud.foco_da_partida_nova())
+	await _apertar_tecla(KEY_ENTER)
+	_ok_print(hud.tamanho_da_partida_nova() == "grande", "Enter escolhe o controle que está com foco")
+	await _apertar_tecla(KEY_ESCAPE)
+	_ok_print(not hud.partida_nova_em_exibicao() and hud.menu_em_exibicao(),
+		"Esc na T17 volta ao menu sem começar partida")
+	_ok_print(int(jogo.mapa.largura) == 44 and int(jogo.turno) == 1,
+		"e o Esc não mexeu no mapa nem no turno")
+
+	# O jogo volta ao estado de uma partida qualquer para as provas seguintes.
+	_menu_continuar()
+
+	# 7. O outro caminho de entrada: com a partida já encerrada, o painel do fim leva à T17 e o
+	# Começar começa uma partida nova de verdade, sem o fim da anterior grudado por cima. O menu
+	# fica fechado de propósito: aberto, ele fica na frente do painel de fim e o clique da prova
+	# cairia num botão do menu em vez do botão do painel.
+	jogo.jogadores[0]["cultura_total"] = 900
+	_verificar_fim()
+	_ok_print(partida_encerrada, "a partida fecha por cultura para a prova do painel de fim")
+	_mostrar_painel_fim()
+	_ok_print(hud.painel_fim_em_exibicao() and not hud.menu_em_exibicao(),
+		"o painel do fim abre com a partida encerrada e o menu fechado")
+	await _clicar(hud._btn_nova_partida)
+	_ok_print(hud.partida_nova_em_exibicao() and not hud.painel_fim_em_exibicao(),
+		"Nova partida no painel do fim abre a T17 e fecha o painel")
+	await _clicar(hud.botao_do_tamanho("pequeno"))
+	await _clicar(hud.botao_de_lider(1))
+	await _clicar(hud.botao_do_comecar())
+	_ok_print(not partida_encerrada and not hud.painel_fim_em_exibicao(),
+		"Começar deixa o fim da partida para trás, sem o painel do fim reaparecer")
+	var lider_da_nova := String(lideres[0].get("id", ""))
+	_ok_print(jogo.turno == 1 and int(jogo.mapa.largura) == 24 and int(jogo.mapa.altura) == 18,
+		"e a partida nova começa do turno 1 no mapa escolhido (%dx%d, turno %d)"
+			% [jogo.mapa.largura, jogo.mapa.altura, jogo.turno])
+	_ok_print(String(jogo.lider_atual) == lider_da_nova,
+		"e com o rival escolhido na T17 no lugar do rival da partida encerrada (%s)" % lider_da_nova)
+
+
+func _clicar(botao: Control) -> void:
+	# Clique de verdade: o evento entra pela fila de entrada do Godot com o ponteiro no centro
+	# do controle, em vez de uma chamada direta do sinal. Assim a prova cobre também o alvo do
+	# botão, o foco e a sobreposição que estiver por cima dele.
+	if botao == null:
+		_ok_print(false, "a prova de clique recebeu um controle nulo")
+		return
+	var centro: Vector2 = botao.get_global_rect().get_center()
+	var aperta := InputEventMouseButton.new()
+	aperta.button_index = MOUSE_BUTTON_LEFT
+	aperta.pressed = true
+	aperta.button_mask = MOUSE_BUTTON_MASK_LEFT
+	aperta.position = centro
+	aperta.global_position = centro
+	Input.parse_input_event(aperta)
+	await get_tree().process_frame
+	var solta := InputEventMouseButton.new()
+	solta.button_index = MOUSE_BUTTON_LEFT
+	solta.pressed = false
+	solta.position = centro
+	solta.global_position = centro
+	Input.parse_input_event(solta)
+	# Dois quadros: o botão solta no release e o sinal pode abrir outra tela, que precisa
+	# estar montada antes da conferência da prova.
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _apertar_tecla(codigo: int) -> void:
+	# Tecla completa, com press e release pelo mesmo caminho do teclado de verdade. O unicode
+	# é o que o sistema preenche a partir do layout e é o que o LineEdit usa para escrever o
+	# caractere, então as provas que digitam precisam dele: para as teclas imprimíveis o
+	# código ASCII do dígito e da letra é o próprio código da tecla.
+	var imprimivel: bool = codigo >= 32 and codigo <= 126
+	var aperta := InputEventKey.new()
+	aperta.keycode = codigo
+	aperta.pressed = true
+	if imprimivel:
+		aperta.unicode = codigo
+	Input.parse_input_event(aperta)
+	await get_tree().process_frame
+	var solta := InputEventKey.new()
+	solta.keycode = codigo
+	solta.pressed = false
+	if imprimivel:
+		solta.unicode = codigo
+	Input.parse_input_event(solta)
+	await get_tree().process_frame
 
 
 func _cidade_do_jogador() -> Dictionary:
@@ -2829,6 +3662,26 @@ func _autotest_vitoria() -> void:
 	_ok_print(fim.contains("Legado"), "o painel lista o Legado dos dois lados")
 	_ok_print(fim.contains("Ciência"), "o painel lista as tecnologias da partida")
 	_ok_print(hud.progresso_em_exibicao() == "", "o cartão do canto sai quando o painel de fim abre")
+
+	# O painel de fim entra no mesmo caminho do menu: Nova partida abre a T17 em vez de gerar
+	# o mapa na hora, e o Voltar devolve o menu sem tocar na partida encerrada.
+	_mostrar_painel_fim()
+	_ok_print(hud.painel_fim_em_exibicao(),
+		"o painel de fim reabre a partir do estado guardado da partida")
+	var btn_fim: Button = hud._btn_nova_partida
+	_ok_print(btn_fim != null, "o painel de fim tem o botão nova partida")
+	if btn_fim != null:
+		await _clicar(btn_fim)
+		_ok_print(hud.partida_nova_em_exibicao(),
+			"Nova partida no painel de fim abre a T17, não gera o mapa")
+		_ok_print(not hud.painel_fim_em_exibicao(), "e o painel de fim se fecha")
+		await _clicar(hud.botao_do_voltar())
+		_ok_print(hud.menu_em_exibicao() and not hud.partida_nova_em_exibicao(),
+			"Voltar da T17 devolve o menu com a partida encerrada de pé")
+		_ok_print(partida_encerrada and int(jogo.turno) > 0,
+			"e a partida encerrada não foi reiniciada pelo caminho do painel de fim")
+		# O menu fica aberto: a prova do painel de fim termina com a partida clara para o R.
+		hud.esconder_menu()
 	jogo.jogadores[0]["cultura_total"] = cultura_antes
 	_esconder_painel_fim()
 	partida_encerrada = false
@@ -3023,9 +3876,9 @@ func _autotest_entrada() -> void:
 
 
 func _autotest_tecnologia() -> void:
-	# Prova da tela de tecnologia pela mesma porta do jogador: tecla, clique no nó,
-	# botão do rodapé e aviso. O estado é restaurado no fim para o R que zera a
-	# partida continuar valendo.
+	# Tela de tecnologia pela mesma porta do jogador: tecla de verdade, clique de verdade
+	# no no e o aviso que a propria tela escreve. A lista de escolhiveis e a da simulacao:
+	# a tela nao recalcula pre-requisito nem inventa tecnologia.
 	var pilha: VBoxContainer = hud._pilha_avisos
 	_ok_print(pilha != null, "a pilha de avisos existe para as provas da tela de tecnologia")
 	if pilha == null:
@@ -3034,43 +3887,18 @@ func _autotest_tecnologia() -> void:
 	partida_encerrada = false
 	_tec_confirmacao = ""
 	hud.esconder_cidade()
+	hud.esconder_diplomacia()
+	hud.esconder_casa()
 	hud.esconder_tecnologia()
 	_select(-1)
 
-	# 1. T abre a tela.
-	_tecla_do_teste(KEY_T)
-	await get_tree().process_frame
+	# 1. T abre a tela e T fecha.
+	await _apertar_tecla(KEY_T)
 	_ok_print(hud.tecnologia_em_exibicao(), "a tecla T abre a tela de tecnologia")
-
-	# 2. A tela desenha todas as tecnologias do arquivo, agrupadas pelas eras.
-	var total_tecnologias: int = jogo.tecnologias.size()
-	_ok_print(hud._botoes_tec.size() == total_tecnologias and hud._tec_eras_desenhadas == 5,
-		"a tela desenha as 30 tecnologias nas 5 eras do arquivo")
-
-	# 2b. O nó diz o que a tecnologia destrava, não só o nome e o custo.
-	var no_com_libera := ""
-	for bruto_no in jogo.tecnologias.values():
-		var dados_no: Dictionary = bruto_no
-		var bruto_alvos: Array = dados_no.get("desbloqueia", [])
-		if not bruto_alvos.is_empty():
-			no_com_libera = String(dados_no.get("id", ""))
-			break
-	var texto_do_no := ""
-	if no_com_libera != "" and hud._botoes_tec.has(no_com_libera):
-		var botao_no: Button = hud._botoes_tec[no_com_libera]
-		for filho in botao_no.get_children():
-			var rotulo_no := filho as Label
-			if rotulo_no != null:
-				texto_do_no += rotulo_no.text + " "
-	_ok_print(texto_do_no.contains("Libera: "),
-		"o no da tecnologia escreve o que ela destrava")
-
-	# 3. T fecha a tela.
-	_tecla_do_teste(KEY_T)
-	await get_tree().process_frame
+	await _apertar_tecla(KEY_T)
 	_ok_print(not hud.tecnologia_em_exibicao(), "a tecla T fecha a tela de tecnologia")
 
-	# 4. Esc fecha a tela antes de mexer na seleção.
+	# 2. Esc fecha a tela antes de limpar a selecao.
 	var unidade_da_prova := -1
 	for uni in jogo.unidades:
 		if int(uni.dono) == DONO_HUMANO:
@@ -3078,181 +3906,892 @@ func _autotest_tecnologia() -> void:
 			break
 	if unidade_da_prova >= 0:
 		_select(unidade_da_prova)
-	_tecla_do_teste(KEY_T)
-	await get_tree().process_frame
-	_tecla_do_teste(KEY_ESCAPE)
-	await get_tree().process_frame
+	await _apertar_tecla(KEY_T)
+	await _apertar_tecla(KEY_ESCAPE)
 	_ok_print(not hud.tecnologia_em_exibicao() and selecionada == unidade_da_prova,
-		"Esc fecha a tela de tecnologia antes de limpar a seleção")
+		"Esc fecha a tela de tecnologia antes de limpar a selecao")
 	_select(-1)
 
-	# 5. As duas sobreposições nunca ficam abertas juntas.
+	# 3. A tela desenha um no para cada tecnologia do arquivo, nas eras do arquivo.
+	await _apertar_tecla(KEY_T)
+	var total_tecnologias: int = jogo.tecnologias.size()
+	var total_eras: int = TecnologiasScript.eras(jogo.tecnologias).size()
+	_ok_print(hud._botoes_tec.size() == total_tecnologias,
+		"a tela desenha um no para cada uma das %d tecnologias do arquivo" % total_tecnologias)
+	_ok_print(hud._tec_eras_desenhadas == total_eras,
+		"a tela desenha as %d eras do arquivo em vez de um numero fixo" % total_eras)
+
+	# 3b. O no diz o que a tecnologia destrava, nao so o nome e o custo.
+	var no_com_libera := ""
+	for chave in jogo.tecnologias.keys():
+		var dados_no: Dictionary = jogo.tecnologias[chave]
+		var bruto_alvos = dados_no.get("desbloqueia", [])
+		var alvos: Array = bruto_alvos if bruto_alvos is Array else []
+		if not alvos.is_empty():
+			no_com_libera = String(chave)
+			break
+	_ok_print(no_com_libera != "" and hud.texto_do_no(no_com_libera).contains("Libera: "),
+		"o no da tecnologia escreve o que ela destrava")
+
+	# 3c. Rodape: concluidas sobre o total, contado do arquivo.
+	var feitas_no_rodape: Array = jogo.tecnologias_concluidas(DONO_HUMANO)
+	_ok_print(String(hud._lbl_tec_rodape.text) == "%d de %d concluídas" % [
+		feitas_no_rodape.size(), total_tecnologias],
+		"o rodape mostra as concluidas sobre o total de tecnologias")
+
+	# 4. As duas sobreposicoes nunca ficam abertas juntas.
 	var cidade_da_prova := {"id": 1, "nome": "Cidade da prova", "dono": 0, "pop": 1,
 		"tile": Vector2i(0, 0), "producao": 1, "fila": "", "progresso": 0,
-		"custo": 0, "turnos_restantes": 0, "opcoes": []}
+		"custo": 0, "turnos_restantes": 0, "felicidade": 0, "faixa_felicidade": "",
+		"multiplicador_producao": 1.0, "opcoes": []}
+	hud.esconder_tecnologia()
 	hud.mostrar_cidade(cidade_da_prova)
-	_tecla_do_teste(KEY_T)
-	await get_tree().process_frame
+	await _apertar_tecla(KEY_T)
 	_ok_print(hud.tecnologia_em_exibicao() and hud.cidade_em_exibicao() < 0,
 		"abrir a tela de tecnologia fecha o painel da cidade")
 	hud.mostrar_cidade(cidade_da_prova)
 	_ok_print(not hud.tecnologia_em_exibicao() and hud.cidade_em_exibicao() == 1,
 		"abrir o painel da cidade fecha a tela de tecnologia")
 	hud.esconder_cidade()
-	hud.esconder_tecnologia()
 
-	# Reabre para as provas dos nós.
-	_tecla_do_teste(KEY_T)
-	await get_tree().process_frame
-
-	# 6. Nó concluído: o texto e o estado vêm da simulação.
+	# 5. No concluido: estado e texto vem da simulacao.
+	await _apertar_tecla(KEY_T)
 	var estado: Dictionary = jogo.estado_pesquisa(DONO_HUMANO)
 	var bruto_concluidas = estado.get("concluidas", [])
 	var concluidas: Array = bruto_concluidas if bruto_concluidas is Array else []
+	var forjada := ""
 	if concluidas.is_empty():
-		# Partida curta pode não ter concluído nada: conclui uma tecnologia só para a
-		# prova do desenho. O R do fim do autoteste apaga o estado forjado.
-		var atual_forjado := String(estado.get("atual", ""))
+		# Partida sem nada concluido: uma tecnologia entra na lista so para a prova e sai
+		# no fim, para as provas seguintes verem o estado de antes.
 		for chave in jogo.tecnologias.keys():
-			if String(chave) != atual_forjado:
-				concluidas.append(String(chave))
+			if String(chave) != String(estado.get("atual", "")):
+				forjada = String(chave)
+				concluidas.append(forjada)
 				break
 		_atualizar_tela_tecnologia()
-	_ok_print(not concluidas.is_empty(), "há tecnologia concluída para a prova do nó")
+	_ok_print(not concluidas.is_empty(), "ha tecnologia concluida para a prova do no")
 	if not concluidas.is_empty():
 		var concluida := String(concluidas[0])
 		_ok_print(hud.estado_do_no(concluida) == "concluida"
 			and hud.texto_do_no(concluida).contains("Concluída"),
-			"o nó concluído escreve Concluída")
+			"o no da tecnologia concluida escreve o estado de concluida")
 
-	# 7. Nó bloqueado: o clique não muda a pesquisa e o aviso diz o que falta.
+	# 6. No bloqueado: escreve o que falta e o clique nao manda ordem.
 	var bloqueada := ""
 	for chave in hud._botoes_tec.keys():
 		if hud.estado_do_no(String(chave)) == "bloqueada":
 			bloqueada = String(chave)
 			break
-	_ok_print(bloqueada != "", "há tecnologia bloqueada para a prova do clique")
+	_ok_print(bloqueada != "", "ha tecnologia bloqueada por pre-requisito para a prova")
 	if bloqueada != "":
 		_ok_print(hud.texto_do_no(bloqueada).contains("Falta"),
-			"o nó bloqueado escreve o pré-requisito que falta")
-		var atual_bloqueio := String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", ""))
-		hud._botoes_tec[bloqueada].pressed.emit()
-		_ok_print(String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", "")) == atual_bloqueio
-			and _ultimo_aviso(pilha).contains("Falta concluir"),
-			"clique no nó bloqueado não muda a pesquisa e avisa o que falta")
-	else:
-		_ok_print(false, "o nó bloqueado escreve o pré-requisito que falta")
-		_ok_print(false, "clique no nó bloqueado não muda a pesquisa e avisa o que falta")
+			"o no bloqueado escreve o pre-requisito que falta")
+		var atual_antes_do_clique: String = jogo.pesquisa_atual(DONO_HUMANO)
+		# A tela pode ter sido fechada por uma prova anterior: sem ela aberta o aviso nao
+		# chega na linha do rodape e a prova acusaria errado o que o clique fez.
+		if not hud.tecnologia_em_exibicao():
+			_tecla_do_teste(KEY_T)
+			await get_tree().process_frame
+		var caminho_bloqueado := await _clicar_no_da_tecnologia(bloqueada)
+		_ok_print(caminho_bloqueado != "", "o clique do no bloqueado sai por algum caminho")
+		_ok_print(jogo.pesquisa_atual(DONO_HUMANO) == atual_antes_do_clique,
+			"clicar no no bloqueado nao manda ordem de pesquisa")
+		_ok_print(_ultimo_aviso(pilha).contains("não está disponível")
+			and String(hud._lbl_tec_aviso.text).contains("não está disponível"),
+			"o clique no no bloqueado explica o motivo na propria tela (caminho %s)"
+			% caminho_bloqueado)
 
-	# 8. Nó disponível: o clique passa pelo comando da simulação.
-	var atual_agora := String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", ""))
+	# 7. No disponivel: o clique escolhe na simulacao e fecha a tela.
+	var atual_agora: String = jogo.pesquisa_atual(DONO_HUMANO)
 	var alvo := ""
-	for bruto_id in jogo.disponiveis(DONO_HUMANO):
+	for bruto_id in jogo.tecnologias_disponiveis(DONO_HUMANO):
 		if String(bruto_id) != atual_agora:
 			alvo = String(bruto_id)
 			break
-	_ok_print(alvo != "", "há tecnologia disponível para a prova do clique")
+	_ok_print(alvo != "", "ha tecnologia disponivel para a prova do clique")
 	if alvo != "":
-		# Acumulado zerado: o clique é escolha limpa, não troca a confirmar.
 		estado.acumulado = 0
 		_atualizar_tela_tecnologia()
-		hud._botoes_tec[alvo].pressed.emit()
-		var depois: Dictionary = jogo.estado_pesquisa(DONO_HUMANO)
-		_ok_print(String(depois.get("atual", "")) == alvo and int(depois.get("acumulado", 0)) == 0,
-			"clicar num nó disponível emite o comando e a simulação pesquisa a tecnologia")
-	else:
-		_ok_print(false, "clicar num nó disponível emite o comando e a simulação pesquisa a tecnologia")
+		var caminho_do_clique := await _clicar_no_da_tecnologia(alvo)
+		_ok_print(caminho_do_clique == "mouse",
+			"o clique na tecnologia disponivel alcanca o no pela coordenada de verdade")
+		_ok_print(jogo.pesquisa_atual(DONO_HUMANO) == alvo,
+			"clicar no no disponivel escolhe a pesquisa na simulacao")
+		_ok_print(not hud.tecnologia_em_exibicao(),
+			"a escolha fecha a tela e devolve o mapa")
+		_ok_print(String(hud._lbl_pesq_nome.text) == _nome_da_tecnologia(alvo),
+			"o cartao de pesquisa passa a mostrar o nome da tecnologia escolhida")
 
-	# 9. Troca com acumulado: o primeiro clique pergunta, o segundo troca.
-	var atual_troca := String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", ""))
+	# 8. Troca com acumulado: o primeiro clique pergunta, o segundo troca.
+	await _apertar_tecla(KEY_T)
 	var alternativa := ""
-	for bruto_id in jogo.disponiveis(DONO_HUMANO):
-		if String(bruto_id) != atual_troca:
+	for bruto_id in jogo.tecnologias_disponiveis(DONO_HUMANO):
+		if String(bruto_id) != alvo:
 			alternativa = String(bruto_id)
 			break
-	if alternativa == "" and not jogo.disponiveis(DONO_HUMANO).is_empty():
-		# Sem segunda opção disponível, a troca é de "nada" para a única tecnologia.
-		estado.atual = ""
-		alternativa = String(jogo.disponiveis(DONO_HUMANO)[0])
-	_ok_print(alternativa != "", "há tecnologia para a prova da confirmação de troca")
+	_ok_print(alternativa != "", "ha outra tecnologia disponivel para a prova da troca")
 	if alternativa != "":
 		estado.acumulado = 30
 		_atualizar_tela_tecnologia()
-		hud._botoes_tec[alternativa].pressed.emit()
-		_ok_print(String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", "")) != alternativa
+		var caminho_troca := await _clicar_no_da_tecnologia(alternativa)
+		_ok_print(caminho_troca != "" and jogo.pesquisa_atual(DONO_HUMANO) == alvo
 			and _ultimo_aviso(pilha).contains("clique de novo"),
-			"trocar com acumulado pede confirmação em vez de zerar calado")
-		hud._botoes_tec[alternativa].pressed.emit()
+			"trocar com acumulado pede confirmacao em vez de zerar calado")
+		_ok_print(hud.estado_do_no(alternativa) == "confirmar"
+			and hud.texto_do_no(alternativa).contains("Clique de novo para confirmar"),
+			"o no da troca pendente avisa que falta um segundo clique")
+		var caminho_confirma := await _clicar_no_da_tecnologia(alternativa)
 		var confirmado: Dictionary = jogo.estado_pesquisa(DONO_HUMANO)
-		_ok_print(String(confirmado.get("atual", "")) == alternativa
+		_ok_print(caminho_confirma != "" and String(confirmado.get("atual", "")) == alternativa
 			and int(confirmado.get("acumulado", 0)) == 0,
-			"o segundo clique no mesmo nó troca a pesquisa e zera o acumulado")
-	else:
-		_ok_print(false, "trocar com acumulado pede confirmação em vez de zerar calado")
-		_ok_print(false, "o segundo clique no mesmo nó troca a pesquisa e zera o acumulado")
+			"o segundo clique troca a pesquisa e zera o acumulado")
 
-	# 10. Rodapé: concluídas sobre o total de tecnologias do arquivo.
-	var bruto_feitas = jogo.estado_pesquisa(DONO_HUMANO).get("concluidas", [])
-	var feitas: Array = bruto_feitas if bruto_feitas is Array else []
-	_ok_print(hud._lbl_tec_rodape.text == "%d de %d concluídas" % [feitas.size(), total_tecnologias],
-		"o rodapé mostra as concluídas sobre o total de tecnologias")
-
-	# 11. O botão do rodapé devolve a escolha para a simulação.
-	_ok_print(hud._btn_tec_auto != null
-		and hud._btn_tec_auto.text == "Voltar à pesquisa automática",
-		"o botão do rodapé tem o texto de voltar à pesquisa automática")
-	hud._btn_tec_auto.pressed.emit()
-	_ok_print(String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", "")) == "",
-		"o botão volta à pesquisa automática e limpa a escolha")
-
-	# 12. No turno seguinte a simulação escolhe sozinha de novo.
-	var turno_antes_do_auto: int = jogo.turno
-	_next_turn()
-	var escolhida := String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", ""))
-	var mais_barata := ""
-	for bruto_id in jogo.disponiveis(DONO_HUMANO):
-		var candidata := String(bruto_id)
-		if mais_barata == "" or jogo.custo_pesquisa(candidata) < jogo.custo_pesquisa(mais_barata):
-			mais_barata = candidata
-	_ok_print(jogo.turno == turno_antes_do_auto + 1 and escolhida != "" and escolhida == mais_barata,
-		"o turno seguinte volta a escolher a pesquisa automática mais barata")
-
-	# 13. Com a animação em andamento o clique avisa em vez de calar.
-	var atual_pausado := String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", ""))
-	var chave_pausada := ""
-	if not hud._botoes_tec.is_empty():
-		chave_pausada = String(hud._botoes_tec.keys()[0])
+	# 9. Com o turno em andamento o clique avisa em vez de calar.
+	await _apertar_tecla(KEY_T)
+	var atual_pausado: String = jogo.pesquisa_atual(DONO_HUMANO)
+	var chave_qualquer := ""
+	# O no escolhido precisa estar disponivel: no bloqueado ou concluido quem recusa e o
+	# HUD, antes do pedido chegar na cena, e a prova nao mediria o aviso do turno.
+	for chave in hud._botoes_tec.keys():
+		if hud.estado_do_no(String(chave)) == "disponivel":
+			chave_qualquer = String(chave)
+			break
 	busy = true
-	if chave_pausada != "":
-		hud._botoes_tec[chave_pausada].pressed.emit()
+	if chave_qualquer != "":
+		hud._botoes_tec[chave_qualquer].pressed.emit()
+		await get_tree().process_frame
 	_ok_print(_ultimo_aviso(pilha).contains("em andamento")
-		and String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", "")) == atual_pausado,
-		"clique com o turno em andamento avisa e não muda a pesquisa")
+		and jogo.pesquisa_atual(DONO_HUMANO) == atual_pausado,
+		"clique com o turno em andamento avisa e nao muda a pesquisa")
 	busy = false
 
-	# 14. Com a partida encerrada o clique avisa em vez de calar.
+	# 10. Com a partida encerrada o clique avisa; T e Esc continuam valendo.
 	partida_encerrada = true
-	if chave_pausada != "":
-		hud._botoes_tec[chave_pausada].pressed.emit()
+	if chave_qualquer != "":
+		hud._botoes_tec[chave_qualquer].pressed.emit()
+		await get_tree().process_frame
 	_ok_print(_ultimo_aviso(pilha).contains("A partida acabou")
-		and String(jogo.estado_pesquisa(DONO_HUMANO).get("atual", "")) == atual_pausado,
-		"clique com a partida encerrada avisa e não muda a pesquisa")
-
-	# 15. T e Esc continuam valendo com a partida encerrada.
-	_tecla_do_teste(KEY_ESCAPE)
-	await get_tree().process_frame
+		and jogo.pesquisa_atual(DONO_HUMANO) == atual_pausado,
+		"clique com a partida encerrada avisa e nao muda a pesquisa")
+	await _apertar_tecla(KEY_ESCAPE)
 	_ok_print(not hud.tecnologia_em_exibicao(),
 		"Esc fecha a tela de tecnologia na partida encerrada")
-	_tecla_do_teste(KEY_T)
-	await get_tree().process_frame
+	await _apertar_tecla(KEY_T)
 	_ok_print(hud.tecnologia_em_exibicao(),
 		"T abre a tela de tecnologia na partida encerrada")
-
 	partida_encerrada = false
-	_tec_confirmacao = ""
+
+	# Devolve o que a prova mexeu: a tecnologia forjada sai e a tela fecha.
+	if forjada != "":
+		jogo.tecnologias_concluidas(DONO_HUMANO).erase(forjada)
 	busy = false
+	_tec_confirmacao = ""
 	_fechar_tecnologia()
 	_select(-1)
+
+
+func _autotest_escolha_da_pesquisa() -> void:
+	# A escolha da pesquisa e do jogador: a tela lista so o que a simulacao oferece, o
+	# cartao mostra a escolha em andamento e, quando a pesquisa termina sem proxima
+	# escolhida, a tela volta sozinha em vez de o turno passar acumulando zero.
+	if hud == null:
+		_ok_print(false, "ha HUD para as provas da escolha da pesquisa")
+		return
+	busy = false
+	partida_encerrada = false
+	hud.esconder_cidade()
+	hud.esconder_diplomacia()
+	hud.esconder_casa()
+	hud.esconder_tecnologia()
+	_select(-1)
+	_tec_confirmacao = ""
+	var estado: Dictionary = jogo.estado_pesquisa(DONO_HUMANO)
+	if estado.is_empty():
+		_ok_print(false, "a simulacao guarda o estado de pesquisa do humano")
+		return
+	var atual_antes := String(estado.get("atual", ""))
+	var acumulado_antes := int(estado.get("acumulado", 0))
+	var abertura_antes := _abertura_automatica
+	_abertura_automatica = false
+	estado.atual = ""
+	estado.acumulado = 0
+	_update_hud()
+
+	# 1. Cartao de pesquisa sem escolha: nome e apoio em linhas que nao se sobrepoem.
+	_ok_print(String(hud._lbl_pesq_nome.text) == "Nenhuma pesquisa escolhida",
+		"o cartao de pesquisa sem escolha diz que nao ha pesquisa escolhida")
+	_ok_print(String(hud._lbl_pesq_valor.text).contains("Aperte T"),
+		"e o cartao sem escolha ensina a tecla que abre a tela")
+	var retangulos: Array = hud.retangulos_da_pesquisa()
+	_ok_print(retangulos.size() == 3, "o cartao de pesquisa tem tres textos para conferir")
+	var encostam := false
+	for i in range(retangulos.size()):
+		for j in range(i + 1, retangulos.size()):
+			var a: Rect2 = retangulos[i]
+			var b: Rect2 = retangulos[j]
+			if a.intersects(b):
+				encostam = true
+	_ok_print(not encostam,
+		"os tres textos do cartao de pesquisa nao se sobrepoem, com os retangulos do HUD")
+
+	# 2. T abre a tela e ela lista exatamente o que a simulacao oferece.
+	await _apertar_tecla(KEY_T)
+	_ok_print(hud.tecnologia_em_exibicao(), "a tecla T abre a tela da escolha da pesquisa")
+	var disponiveis: Array = jogo.tecnologias_disponiveis(DONO_HUMANO).duplicate()
+	disponiveis.sort()
+	var escolhiveis: Array = []
+	for chave in hud._botoes_tec.keys():
+		if hud.tecnologia_escolhivel(String(chave)):
+			escolhiveis.append(String(chave))
+	escolhiveis.sort()
+	_ok_print(str(escolhiveis) == str(disponiveis),
+		"a tela oferece exatamente as %d tecnologias que a simulacao lista" % disponiveis.size())
+	_ok_print(String(hud._lbl_tec_status.text).contains(
+		"%d disponíveis para escolher" % disponiveis.size()),
+		"o topo da tela diz quantas tecnologias estao disponiveis agora")
+	var estado_de_cada := ""
+	for chave in hud._botoes_tec.keys():
+		var id := String(chave)
+		if hud.tecnologia_escolhivel(id) and hud.estado_do_no(id) != "disponivel":
+			estado_de_cada = id
+	_ok_print(estado_de_cada == "",
+		"todo no que a simulacao oferece esta desenhado como disponivel")
+
+	# 3. No fora da lista: o clique nao manda ordem e explica na tela.
+	var fora_da_lista := ""
+	for chave in hud._botoes_tec.keys():
+		if not hud.tecnologia_escolhivel(String(chave)):
+			fora_da_lista = String(chave)
+			break
+	_ok_print(fora_da_lista != "", "a tela desenha no que a simulacao nao oferece agora")
+	if fora_da_lista != "":
+		var caminho_recusado := await _clicar_no_da_tecnologia(fora_da_lista)
+		_ok_print(caminho_recusado != "" and jogo.pesquisa_atual(DONO_HUMANO) == "",
+			"clicar no no fora da lista nao manda ordem de pesquisa")
+		_ok_print(_ultimo_aviso(hud._pilha_avisos).contains("não está disponível"),
+			"e o aviso explica por que aquele no nao responde")
+
+	# 4. No disponivel: escolhe de verdade, fecha a tela e o cartao mostra a escolha.
+	var alvo := ""
+	if not disponiveis.is_empty():
+		alvo = String(disponiveis[0])
+	if alvo == "":
+		_ok_print(false, "ha tecnologia disponivel para a prova da escolha")
+	else:
+		_ok_print(String(hud._lbl_tec_status.text).contains("clique numa"),
+			"a tela sem pesquisa escolhida ensina que o clique escolhe")
+		var caminho_escolha := await _clicar_no_da_tecnologia(alvo)
+		_ok_print(caminho_escolha == "mouse" and jogo.pesquisa_atual(DONO_HUMANO) == alvo,
+			"o clique na tecnologia disponivel manda a ordem de pesquisa")
+		_ok_print(not hud.tecnologia_em_exibicao(),
+			"a escolha fecha a tela: o jogador volta a ver o mapa")
+		_ok_print(String(hud._lbl_pesq_nome.text) == _nome_da_tecnologia(alvo)
+			and String(hud._lbl_pesq_rotulo.text) == "PESQUISANDO",
+			"o cartao de pesquisa passa a mostrar a escolha em andamento")
+
+	# 5. A pesquisa termina sem proxima escolha: a tela abre sozinha.
+	if alvo != "":
+		var custo: int = jogo.custo_pesquisa(alvo)
+		estado.acumulado = maxi(custo - 1, 0)
+		_abertura_automatica = true
+		for _i in range(12):
+			if jogo.pesquisa_atual(DONO_HUMANO) != alvo:
+				break
+			_next_turn()
+			await get_tree().process_frame
+		_abertura_automatica = false
+		var concluidas: Array = jogo.tecnologias_concluidas(DONO_HUMANO)
+		_ok_print(concluidas.has(alvo),
+			"o turno com o acumulado cheio conclui a pesquisa escolhida")
+		_ok_print(hud.tecnologia_em_exibicao(),
+			"a tela da pesquisa abre sozinha quando a pesquisa termina sem proxima escolha")
+		_ok_print(_ultimo_aviso(hud._pilha_avisos).contains("Escolha o que pesquisar"),
+			"e o aviso diz que a proxima escolha e do jogador")
+		var reaberta: Array = jogo.tecnologias_disponiveis(DONO_HUMANO)
+		_ok_print(reaberta.size() >= 1 and not reaberta.has(alvo),
+			"a tecnologia concluida sai da lista de disponiveis da tela")
+		_fechar_tecnologia()
+		concluidas.erase(alvo)
+
+	# Devolve o estado que as provas seguintes esperam.
+	estado.atual = atual_antes
+	estado.acumulado = acumulado_antes
+	_abertura_automatica = abertura_antes
+	_tec_confirmacao = ""
+	hud.esconder_tecnologia()
+	_update_hud()
+	_select(-1)
+
+
+func _autotest_construcoes_da_cidade() -> void:
+	# Construcao e unidade bloqueadas continuam na lista, com o motivo escrito na propria
+	# linha: o clique nao enfileira nada e explica. O Banco so libera com a tecnologia e o
+	# Trirreme so em cidade costeira.
+	if hud == null:
+		_ok_print(false, "ha HUD para as provas da lista de construcoes")
+		return
+	var cidade: Dictionary = _cidade_do_jogador()
+	_ok_print(not cidade.is_empty(), "ha cidade do jogador para a lista de construcoes")
+	if cidade.is_empty():
+		return
+	var id := int(cidade.id)
+	var pilha: VBoxContainer = hud._pilha_avisos
+	busy = false
+	partida_encerrada = false
+	hud.esconder_tecnologia()
+	hud.esconder_diplomacia()
+	hud.esconder_casa()
+	_select(-1)
+	# Abre o painel pelo mesmo caminho do clique na cidade.
+	hovered = Vector2i(cidade.tile)
+	_alternar_cidade()
+	_ok_print(hud.cidade_em_exibicao() == id, "o painel da cidade abre para as provas da lista")
+	if hud.cidade_em_exibicao() != id:
+		return
+	# A fila que ja existia volta no fim: a prova mexe na fila para ver o pedido entrar.
+	var fila_antes: String = String(hud._ler_fila(cidade).get("id", ""))
+	if fila_antes != "":
+		jogo.executar({"tipo": "cancelar", "jogador": DONO_HUMANO, "cidade": id})
+		hud.mostrar_cidade(jogo.cidade_detalhe(id))
+
+	# 1. Edificio bloqueado por tecnologia: aparece na lista com o motivo escrito.
+	var concluidas: Array = jogo.tecnologias_concluidas(DONO_HUMANO)
+	var bloqueado := ""
+	var tech_do_bloqueado := ""
+	for chave in jogo.catalogo_edificios.keys():
+		var ed: Dictionary = jogo.catalogo_edificios[chave]
+		var exige := String(ed.get("requer_tecnologia", ""))
+		if exige == "" or concluidas.has(exige):
+			continue
+		if (cidade.get("edificios", []) as Array).has(String(chave)):
+			continue
+		if bloqueado == "" or String(chave) == "banco":
+			bloqueado = String(chave)
+			tech_do_bloqueado = exige
+	_ok_print(bloqueado != "", "ha edificio bloqueado por tecnologia para a prova da lista")
+	if bloqueado != "":
+		var nome_do_bloqueado := String(
+			(jogo.catalogo_edificios[bloqueado] as Dictionary).get("nome", bloqueado))
+		var motivo_esperado := "exige a tecnologia " + _nome_da_tecnologia(tech_do_bloqueado)
+		_ok_print(String(jogo.disponibilidade(id, bloqueado).get("motivo", "")) == motivo_esperado,
+			"a simulacao recusa o edificio sem a tecnologia: %s" % motivo_esperado)
+		var texto_lista := _texto_da_lista_cidade(hud._lista_cidade)
+		_ok_print(texto_lista.contains(nome_do_bloqueado)
+			and texto_lista.contains(motivo_esperado),
+			"a lista mostra o edificio bloqueado com o motivo da tecnologia na linha")
+		var caminho_bloqueado := await _clicar_na_linha_da_cidade(id, bloqueado)
+		var fila_depois: String = String(hud._ler_fila(jogo.cidade_por_id(id)).get("id", ""))
+		_ok_print(caminho_bloqueado != "" and fila_depois == "",
+			"clicar na linha bloqueada nao enfileira nada")
+		_ok_print(_ultimo_aviso(pilha).contains("indisponível"),
+			"e o clique na linha bloqueada explica o motivo na tela")
+
+		# 2. Com a tecnologia concluida o mesmo edificio passa a entrar na fila.
+		concluidas.append(tech_do_bloqueado)
+		hud.mostrar_cidade(jogo.cidade_detalhe(id))
+		_ok_print(bool(jogo.disponibilidade(id, bloqueado).get("pode", false)),
+			"com a tecnologia concluida o edificio fica disponivel")
+		_ok_print(not _texto_da_lista_cidade(hud._lista_cidade).contains(motivo_esperado),
+			"e a linha deixa de escrever o motivo da tecnologia")
+		var caminho_livre := await _clicar_na_linha_da_cidade(id, bloqueado)
+		var fila_liberada: String = String(hud._ler_fila(jogo.cidade_por_id(id)).get("id", ""))
+		_ok_print(caminho_livre != "" and fila_liberada == bloqueado,
+			"o clique na linha liberada enfileira o edificio")
+		jogo.executar({"tipo": "cancelar", "jogador": DONO_HUMANO, "cidade": id})
+		concluidas.erase(tech_do_bloqueado)
+		hud.mostrar_cidade(jogo.cidade_detalhe(id))
+
+	# 3. Trirreme: so cidade costeira constroi. O tile da cidade e trocado so nesta prova,
+	# para a regra valer mesmo quando a partida sorteou uma cidade costeira.
+	var tile_original: Vector2i = cidade.tile
+	var tile_inland := _tile_de_terra(tile_original, false)
+	var tile_costa := _tile_de_terra(tile_original, true)
+	_ok_print(tile_inland.x >= 0 and tile_costa.x >= 0,
+		"o mapa tem casa de terra com e sem agua vizinha para a prova da costa")
+	if tile_inland.x >= 0 and tile_costa.x >= 0:
+		cidade.tile = tile_inland
+		hud.mostrar_cidade(jogo.cidade_detalhe(id))
+		_ok_print(String(jogo.disponibilidade(id, "trirreme").get("motivo", ""))
+			== "exige cidade costeira",
+			"cidade sem costa nao oferece o Trirreme")
+		_ok_print(_texto_da_lista_cidade(hud._lista_cidade).contains("exige cidade costeira"),
+			"a linha do Trirreme escreve o motivo da costa")
+		var recusa: Dictionary = jogo.executar({"tipo": "produzir", "jogador": DONO_HUMANO,
+			"cidade": id, "item": "trirreme"})
+		_ok_print(not bool(recusa.get("ok", false)),
+			"a ordem de produzir navio em cidade sem costa e recusada pela simulacao")
+		var caminho_navio_bloqueado := await _clicar_na_linha_da_cidade(id, "trirreme")
+		_ok_print(caminho_navio_bloqueado != ""
+			and String(hud._ler_fila(jogo.cidade_por_id(id)).get("id", "")) == "",
+			"e o clique na linha do navio bloqueado nao enfileira nada")
+		cidade.tile = tile_costa
+		hud.mostrar_cidade(jogo.cidade_detalhe(id))
+		_ok_print(bool(jogo.disponibilidade(id, "trirreme").get("pode", false)),
+			"cidade costeira oferece o Trirreme")
+		var caminho_navio := await _clicar_na_linha_da_cidade(id, "trirreme")
+		_ok_print(caminho_navio != ""
+			and String(hud._ler_fila(jogo.cidade_por_id(id)).get("id", "")) == "trirreme",
+			"e o clique na linha do Trirreme enfileira o navio")
+		jogo.executar({"tipo": "cancelar", "jogador": DONO_HUMANO, "cidade": id})
+	cidade.tile = tile_original
+	# Devolve a fila de antes e fecha o painel.
+	jogo.executar({"tipo": "cancelar", "jogador": DONO_HUMANO, "cidade": id})
+	if fila_antes != "":
+		jogo.executar({"tipo": "produzir", "jogador": DONO_HUMANO, "cidade": id,
+			"item": fila_antes})
+	hud.mostrar_cidade(jogo.cidade_detalhe(id))
+	hud.esconder_cidade()
+	_select(-1)
+
+
+func _autotest_renomear_cidade() -> void:
+	# Renomear pelo mesmo caminho do jogador: botao do painel, campo com o nome atual,
+	# Enter confirma e Esc cancela. Quem aceita ou recusa o nome e a simulacao, e a recusa
+	# fica na linha do painel sem fechar o campo.
+	if hud == null:
+		_ok_print(false, "ha HUD para as provas do renomeio")
+		return
+	var cidade: Dictionary = _cidade_do_jogador()
+	_ok_print(not cidade.is_empty(), "ha cidade do jogador para as provas do renomeio")
+	if cidade.is_empty():
+		return
+	var id := int(cidade.id)
+	busy = false
+	partida_encerrada = false
+	hud.esconder_tecnologia()
+	hud.esconder_diplomacia()
+	hud.esconder_casa()
+	_select(-1)
+	hovered = Vector2i(cidade.tile)
+	_alternar_cidade()
+	_ok_print(hud.cidade_em_exibicao() == id, "o painel da cidade abre para as provas do renomeio")
+	if hud.cidade_em_exibicao() != id:
+		return
+	var nome_original := String(cidade.get("nome", ""))
+	# O campo nasce fechado: so o botao (ou o F2) abre.
+	_ok_print(not hud.renomeando(), "o campo de nome nasce fechado no painel da cidade")
+
+	# 1. O botao Renomear abre o campo com o nome atual e o foco no texto.
+	await _clicar(hud._btn_renomear)
+	_ok_print(hud.renomeando(), "o botao Renomear abre o campo de nome")
+	_ok_print(String(hud._campo_nome.text) == nome_original,
+		"o campo abre com o nome atual da cidade")
+	_ok_print(hud._campo_nome.has_focus(), "e o campo ja esta com o foco para digitar")
+	_ok_print(not hud._btn_fechar_rodape.visible and not hud._btn_renomear.visible,
+		"com o campo aberto os botoes do rodape saem da frente")
+
+	# 2. Digitar seis teclas e confirmar com Enter troca o nome no modelo e na tela.
+	for letra in [KEY_A, KEY_U, KEY_R, KEY_O, KEY_R, KEY_A]:
+		await _apertar_tecla(letra)
+	_ok_print(String(hud._campo_nome.text) == "AURORA",
+		"as teclas escrevem o nome novo no campo")
+	await _apertar_tecla(KEY_ENTER)
+	_ok_print(String(jogo.cidade_por_id(id).get("nome", "")) == "AURORA",
+		"Enter confirma o nome na simulacao")
+	_ok_print(not hud.renomeando(), "e o campo fecha depois de confirmar")
+	_ok_print(String(hud._lbl_cid_nome.text) == "AURORA",
+		"o nome novo aparece no titulo do painel da cidade")
+	hud.mostrar_casa(jogo.dados_da_casa(Vector2i(cidade.tile), DONO_HUMANO))
+	_ok_print(String(hud._lbl_casa_dono.text).contains("AURORA"),
+		"o nome novo aparece tambem onde o nome da cidade e desenhado na casa")
+	hud.mostrar_cidade(jogo.cidade_detalhe(id))
+	_ok_print(str(jogo.retrato_para_arquivo()).contains("AURORA"),
+		"o nome novo esta no retrato que o jogo salva")
+
+	# 3. Nome vazio: a simulacao recusa, o campo continua aberto e a linha diz o motivo.
+	await _clicar(hud._btn_renomear)
+	hud._campo_nome.text = ""
+	await _apertar_tecla(KEY_ENTER)
+	_ok_print(hud.renomeando(), "nome vazio nao fecha o campo de nome")
+	_ok_print(String(jogo.cidade_por_id(id).get("nome", "")) == "AURORA",
+		"e o nome da cidade continua o de antes")
+	_ok_print(String(hud._lbl_cid_aviso.text).contains("nome vazio"),
+		"a linha do painel escreve o motivo da recusa do nome vazio")
+
+	# 4. Nome longo demais: a recusa tambem fica na tela, sem fechar o campo. A prova digita
+	# as teclas em vez de escrever no texto, porque e digitando que a pessoa passa do limite;
+	# de quebra, ela cobre o campo continuar aceitando teclas depois de um Enter recusado.
+	for letra in range(25):
+		await _apertar_tecla(KEY_A)
+	_ok_print(String(hud._campo_nome.text).length() == 25,
+		"depois da recusa o campo ainda aceita teclas: 25 letras, uma acima do limite")
+	await _apertar_tecla(KEY_ENTER)
+	_ok_print(hud.renomeando()
+		and String(jogo.cidade_por_id(id).get("nome", "")) == "AURORA",
+		"nome acima do limite e recusado sem mexer no nome")
+	_ok_print(String(hud._lbl_cid_aviso.text).contains("nome longo demais"),
+		"e a linha do painel escreve o motivo do nome longo")
+
+	# 5. Esc cancela o campo e deixa o painel aberto com o nome de antes.
+	await _apertar_tecla(KEY_ESCAPE)
+	_ok_print(not hud.renomeando() and hud.cidade_em_exibicao() == id,
+		"Esc cancela o campo e o painel da cidade continua aberto")
+	_ok_print(String(hud._lbl_cid_nome.text) == "AURORA",
+		"o cancelamento nao mexe no nome da cidade")
+
+	# 6. O nome volta ao original pela ordem de verdade.
+	var volta: Dictionary = jogo.executar({"tipo": "renomear", "jogador": DONO_HUMANO,
+		"cidade": id, "nome": nome_original})
+	_ok_print(bool(volta.get("ok", false))
+		and String(jogo.cidade_por_id(id).get("nome", "")) == nome_original,
+		"o nome original volta pela ordem de renomear")
+	hud.mostrar_cidade(jogo.cidade_detalhe(id))
+	hud.esconder_cidade()
+	_select(-1)
+
+
+func _autotest_parar_rota() -> void:
+	# Unidade com rota agendada anda sozinha nos turnos seguintes: o cartao da unidade tem
+	# o controle Parar e a tecla P, e o arrasto do mapa nao pode disparar nenhum dos dois.
+	if hud == null:
+		_ok_print(false, "ha HUD para as provas de parar a rota")
+		return
+	var pilha: VBoxContainer = hud._pilha_avisos
+	busy = false
+	partida_encerrada = false
+	hud.esconder_cidade()
+	hud.esconder_tecnologia()
+	hud.esconder_diplomacia()
+	hud.esconder_casa()
+	_select(-1)
+	var unidade_id := -1
+	for uni in jogo.unidades:
+		if int(uni.dono) == DONO_HUMANO:
+			unidade_id = int(uni.id)
+			break
+	_ok_print(unidade_id >= 0, "ha unidade do jogador para as provas da rota")
+	if unidade_id < 0:
+		return
+	var u: Dictionary = jogo.unidade_por_id(unidade_id)
+	var movimentos_antes := int(u.movimentos)
+	var rota_antes: Array = jogo.rota_da_unidade(unidade_id).duplicate()
+	u.rota = []
+	u.movimentos = 1
+	_update_hud()
+
+	# 1. Ordem para longe com um movimento so: sobra rota para os proximos turnos.
+	var rota: Array = []
+	var destino := _casa_alcancavel_da_linha(Vector2i(u.tile), 1)
+	for _tentativa in range(3):
+		if destino.x < 0:
+			destino = _destino_com_sobra(u)
+		if destino.x < 0:
+			break
+		u.movimentos = 1
+		_select(unidade_id)
+		hovered = destino
+		_click_move()
+		await _esperar_ocioso()
+		rota = jogo.rota_da_unidade(unidade_id)
+		if not rota.is_empty():
+			break
+		_select(unidade_id)
+		destino = _destino_com_sobra(u)
+	_ok_print(not rota.is_empty(),
+		"ordem para longe com um movimento deixa rota agendada para os proximos turnos")
+	_ok_print(hud._btn_parar.visible,
+		"o cartao da unidade mostra o controle Parar com rota marcada")
+
+	# 2. O clique no controle manda a ordem de parar e o controle some.
+	if hud._btn_parar.visible:
+		await _clicar(hud._btn_parar)
+		await _esperar_ocioso()
+		_ok_print(jogo.rota_da_unidade(unidade_id).is_empty(),
+			"o clique no Parar do cartao zera a rota na simulacao")
+		_ok_print(not hud._btn_parar.visible,
+			"e o controle some porque nao ha mais rota para parar")
+		_ok_print(_ultimo_aviso(pilha).contains("Rota cancelada"),
+			"e o aviso diz que a rota foi cancelada")
+
+	# 3. A tecla P faz o mesmo pela unidade selecionada, com uma rota nova marcada.
+	var destino_p := _casa_alcancavel_da_linha(Vector2i(u.tile), 1)
+	if destino_p.x < 0:
+		destino_p = _destino_com_sobra(u)
+	if destino_p.x >= 0:
+		u.movimentos = 1
+		u.rota = [destino_p]
+		_select(unidade_id)
+		_update_hud()
+		_ok_print(hud._btn_parar.visible, "a rota marcada pela prova acende o controle Parar")
+		await _apertar_tecla(KEY_P)
+		_ok_print(jogo.rota_da_unidade(unidade_id).is_empty(),
+			"a tecla P zera a rota da unidade selecionada")
+		_ok_print(_ultimo_aviso(pilha).contains("Rota cancelada")
+			and not hud._btn_parar.visible,
+			"e o cartao perde o controle junto com o aviso da rota cancelada")
+
+	# 4. Arrastar o mapa nao dispara a ordem de parar.
+	u.rota = [destino_p] if destino_p.x >= 0 else []
+	_select(unidade_id)
+	_update_hud()
+	var rota_do_arrasto: Array = jogo.rota_da_unidade(unidade_id).duplicate()
+	var aviso_antes_do_arrasto := _ultimo_aviso(pilha)
+	hover_travado = true
+	var tela: Vector2 = get_viewport().get_visible_rect().size * 0.5
+	_mouse_apertado(tela)
+	await get_tree().process_frame
+	_mouse_arrastado(tela, tela + Vector2(220.0, 0.0))
+	await get_tree().process_frame
+	_mouse_solto(tela + Vector2(220.0, 0.0))
+	await get_tree().process_frame
+	hover_travado = false
+	_ok_print(str(jogo.rota_da_unidade(unidade_id)) == str(rota_do_arrasto)
+		and _ultimo_aviso(pilha) == aviso_antes_do_arrasto,
+		"arrastar o mapa nao dispara a ordem de parar nem muda a rota")
+	if not jogo.rota_da_unidade(unidade_id).is_empty():
+		jogo.executar({"tipo": "parar", "unidade": unidade_id})
+
+	# 5. P sem rota e P sem unidade avisam em vez de calar.
+	_select(unidade_id)
+	await _apertar_tecla(KEY_P)
+	_ok_print(_ultimo_aviso(pilha).contains("não tem rota marcada"),
+		"P com a unidade parada avisa que nao ha rota marcada")
+	_select(-1)
+	await _apertar_tecla(KEY_P)
+	_ok_print(_ultimo_aviso(pilha).contains("Selecione a unidade"),
+		"P sem unidade selecionada avisa que falta escolher a unidade")
+
+	# Devolve o que a prova mexeu e fecha o cartao da unidade.
+	u.movimentos = movimentos_antes
+	u.rota = rota_antes
+	_select(-1)
+	_update_hud()
+
+
+func _autotest_dica_da_barra() -> void:
+	# A dica da barra do topo cresceu com os atalhos novos e passou a desenhar tres linhas
+	# de 19 px dentro de um fundo de 56 px: a terceira caia fora da barra, em cima do mapa.
+	# A prova mede o retangulo do Label contra o da barra, contra a altura que a fonte exige
+	# e contra o resumo do rival. Geometria medida, nao olho.
+	if hud == null:
+		_ok_print(false, "ha HUD para as provas da dica da barra")
+		return
+	partida_encerrada = false
+	_update_hud()
+	await get_tree().process_frame
+	var barra: Rect2 = hud.retangulo_da_barra()
+	var dica: Rect2 = hud.retangulo_da_dica()
+	var rival: Rect2 = hud.retangulo_do_rival()
+	_ok_print(barra.size.x > 0.0 and dica.size.x > 0.0,
+		"a barra do topo e a dica da barra existem para a prova de encaixe")
+	_ok_print(dica.position.y >= barra.position.y
+		and dica.position.y + dica.size.y <= barra.position.y + barra.size.y,
+		"a dica cabe no fundo da barra: base em %.0f, fundo da barra em %.0f" % [
+			dica.position.y + dica.size.y, barra.position.y + barra.size.y])
+	_ok_print(dica.end.x <= rival.position.x,
+		"a dica termina em x=%.0f, antes do resumo do rival em x=%.0f" % [
+			dica.end.x, rival.position.x])
+	_ok_print(not dica.intersects(rival),
+		"o retangulo da dica nao cruza o do resumo do rival")
+	var linhas: PackedStringArray = hud.linhas_da_dica()
+	_ok_print(linhas.size() == 2,
+		"a dica e pedida em duas linhas, nao em tres (linhas=%d)" % linhas.size())
+	var altura_da_fonte: float = hud.altura_minima_da_dica()
+	_ok_print(altura_da_fonte <= dica.size.y,
+		"as linhas que a fonte exige (%.0f) cabem na altura reservada (%.0f)" % [
+			altura_da_fonte, dica.size.y])
+	var larguras: PackedFloat32Array = hud.largura_das_linhas_da_dica()
+	var todas_cabem := true
+	for largura in larguras:
+		if largura > dica.size.x - 4.0:
+			todas_cabem = false
+	_ok_print(todas_cabem,
+		"cada linha da dica cabe nos %.0f px reservados, com folga" % dica.size.x)
+	var texto := String(hud._lbl_dica.text)
+	for atalho in ["T pesquisa", "P para a rota", "F2 renomeia", "G grade", "Esc fecha"]:
+		_ok_print(texto.contains(atalho), "a dica da barra anuncia %s" % atalho)
+
+
+func _autotest_grade_de_leitura() -> void:
+	# O hex_grid ganhou definir_linhas e o comentario prometia a tecla G, mas nenhuma tecla
+	# chamava a funcao. A prova liga e desliga pela tecla de verdade, olha a malha de linhas
+	# desenhada e repete o arrasto do mapa para o G nao disparar no meio de um pan.
+	if hud == null or grid == null:
+		_ok_print(false, "ha HUD e grid para as provas da grade de leitura")
+		return
+	var pilha: VBoxContainer = hud._pilha_avisos
+	busy = false
+	partida_encerrada = false
+	grid.definir_linhas(false)
+	_ok_print(not bool(grid.mostrar_linhas)
+		and (grid.line_mesh == null or grid.line_mesh.mesh == null),
+		"a grade de leitura nasce desligada, sem malha de linhas")
+	await _apertar_tecla(KEY_G)
+	_ok_print(bool(grid.mostrar_linhas), "a tecla G liga a grade de leitura")
+	_ok_print(grid.line_mesh != null and grid.line_mesh.mesh != null
+		and grid.line_mesh.mesh.get_surface_count() == 1,
+		"com G a malha de linhas passa a ter superficie desenhada")
+	_ok_print(_ultimo_aviso(pilha).contains("Grade ligada"),
+		"e o aviso diz que a grade ficou ligada")
+	await _apertar_tecla(KEY_G)
+	_ok_print(not bool(grid.mostrar_linhas)
+		and (grid.line_mesh == null or grid.line_mesh.mesh == null),
+		"G de novo desliga a grade e a malha de linhas some")
+	_ok_print(_ultimo_aviso(pilha).contains("Grade desligada"),
+		"e o aviso diz que a grade ficou desligada")
+	# Arrastar o mapa nao e tecla: a grade tem de ficar como estava e o aviso nao mudar.
+	var aviso_antes := _ultimo_aviso(pilha)
+	var tela: Vector2 = get_viewport().get_visible_rect().size * 0.5
+	hover_travado = true
+	_mouse_apertado(tela)
+	await get_tree().process_frame
+	_mouse_arrastado(tela, tela + Vector2(180.0, 0.0))
+	await get_tree().process_frame
+	_mouse_solto(tela + Vector2(180.0, 0.0))
+	await get_tree().process_frame
+	hover_travado = false
+	_ok_print(not bool(grid.mostrar_linhas)
+		and (grid.line_mesh == null or grid.line_mesh.mesh == null)
+		and _ultimo_aviso(pilha) == aviso_antes,
+		"arrastar o mapa nao dispara a tecla G nem liga a grade")
+	_ok_print(String(hud._lbl_dica.text).contains("G grade"),
+		"e a dica da barra anuncia a tecla G")
+
+
+func _autotest_abertura_da_pesquisa() -> void:
+	# Sem pesquisa escolhida o turno nao acumula nada: a tela abre sozinha no comeco da
+	# partida, pela mesma chave que a partida de verdade usa (o autoteste desliga a
+	# abertura enquanto roda, para o mapa ficar limpo).
+	if hud == null:
+		_ok_print(false, "ha HUD para as provas da abertura automatica da pesquisa")
+		return
+	_abertura_automatica = false
+	_reiniciar_partida()
+	_ok_print(not hud.tecnologia_em_exibicao(),
+		"com a abertura automatica desligada a tela de pesquisa nao abre sozinha")
+	_abertura_automatica = true
+	_reiniciar_partida()
+	_ok_print(hud.tecnologia_em_exibicao(),
+		"com a abertura automatica ligada a tela de pesquisa abre no comeco da partida")
+	_ok_print(_ultimo_aviso(hud._pilha_avisos).contains("Escolha o que pesquisar"),
+		"e o aviso diz que a escolha da pesquisa e do jogador")
+	var disponiveis: Array = jogo.tecnologias_disponiveis(DONO_HUMANO)
+	_ok_print(disponiveis.size() > 0 and jogo.pesquisa_atual(DONO_HUMANO) == "",
+		"a partida nova nasce sem pesquisa escolhida e com tecnologia para escolher")
+	_abertura_automatica = false
+	_fechar_tecnologia()
+	_select(-1)
+
+
+func _esperar_ocioso(limite := 300) -> void:
+	# Espera a animacao do turno terminar, como o jogador esperaria antes de clicar de novo.
+	for _i in range(limite):
+		if not busy:
+			return
+		await get_tree().process_frame
+
+
+func _clicar_no_da_tecnologia(tec_id: String) -> String:
+	# Clique de verdade no no quando ele esta dentro do cartao; no fora do cartao o evento
+	# cairia noutro controle, entao o clique vai pelo sinal e a prova diz o caminho.
+	if hud == null or not hud._botoes_tec.has(tec_id):
+		return ""
+	var botao: Button = hud._botoes_tec[tec_id]
+	if botao == null or not botao.is_visible_in_tree():
+		return ""
+	var dentro_do_cartao: bool = botao.position.y + botao.size.y \
+		<= float(HudScript.TEC_RODAPE_Y) - 4.0
+	var dentro_da_janela: bool = botao.position.x + botao.size.x <= float(HudScript.TEC_LARGURA)
+	if dentro_do_cartao and dentro_da_janela:
+		await _clicar(botao)
+		return "mouse"
+	botao.pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return "sinal"
+
+
+func _destino_com_sobra(u: Dictionary) -> Vector2i:
+	# Casa livre a duas ou mais casas de distancia: com um movimento so, o passo deste
+	# turno nao chega ao destino e a rota fica agendada para os turnos seguintes.
+	var origem: Vector2i = u.tile
+	var fila: Array = [origem]
+	var saltos := {origem: 0}
+	while not fila.is_empty():
+		var atual: Vector2i = fila.pop_front()
+		var passos := int(saltos[atual])
+		if passos >= 2 and jogo.unidade_no_tile(atual).is_empty() \
+				and jogo.cidade_no_tile(atual).is_empty() \
+				and not jogo.caminho(origem, atual, ALCANCE_DA_LINHA).is_empty():
+			return atual
+		if passos >= 6:
+			continue
+		for vizinha in jogo.mapa.vizinhos(atual):
+			if saltos.has(vizinha):
+				continue
+			if not jogo.mapa.existe(vizinha) or not jogo.mapa.passavel(vizinha):
+				continue
+			saltos[vizinha] = passos + 1
+			fila.append(vizinha)
+	return Vector2i(-999, -999)
+
+
+func _tile_de_terra(origem: Vector2i, quer_costa: bool) -> Vector2i:
+	# Primeira casa de terra passavel, em largura a partir da origem, com ou sem agua
+	# vizinha: serve para provar a regra da costa sem depender do mapa sorteado.
+	var fila: Array = [origem]
+	var vistos := {origem: true}
+	while not fila.is_empty():
+		var atual: Vector2i = fila.pop_front()
+		if jogo.mapa.existe(atual) and jogo.mapa.passavel(atual):
+			var tem_agua := false
+			for vizinha in jogo.mapa.vizinhos(atual):
+				if String(jogo.mapa.tipo(vizinha)) == "água":
+					tem_agua = true
+					break
+			if tem_agua == quer_costa:
+				return atual
+		for vizinha in jogo.mapa.vizinhos(atual):
+			if vistos.has(vizinha):
+				continue
+			vistos[vizinha] = true
+			fila.append(vizinha)
+	return Vector2i(-999, -999)
+
+
+func _linha_da_cidade_com(cidade_id: int, item_id: String) -> Button:
+	# A lista desenha as opcoes na ordem que a simulacao devolve: a posicao do item nessa
+	# ordem e a posicao da linha na lista.
+	if hud == null:
+		return null
+	var detalhe: Dictionary = jogo.cidade_detalhe(cidade_id)
+	var bruta = detalhe.get("opcoes", [])
+	var opcoes: Array = bruta if bruta is Array else []
+	for i in range(opcoes.size()):
+		var op: Dictionary = opcoes[i]
+		if String(op.get("id", "")) != item_id:
+			continue
+		if i >= hud._lista_cidade.get_child_count():
+			return null
+		return hud._lista_cidade.get_child(i) as Button
+	return null
+
+
+func _clicar_na_linha_da_cidade(cidade_id: int, item_id: String) -> String:
+	# Clique de verdade na linha quando ela esta visivel na rolagem; fora da vista o evento
+	# cairia noutra linha, entao o clique vai pelo sinal e a prova diz o caminho.
+	var linha := _linha_da_cidade_com(cidade_id, item_id)
+	if linha == null or not linha.is_visible_in_tree():
+		return ""
+	var caixa := linha.get_parent()
+	var rolagem: ScrollContainer = null
+	if caixa != null and caixa.get_parent() is ScrollContainer:
+		rolagem = caixa.get_parent() as ScrollContainer
+	if rolagem != null:
+		rolagem.ensure_control_visible(linha)
+		await get_tree().process_frame
+		await get_tree().process_frame
+	var vista := Rect2(Vector2.ZERO, Vector2(HudScript.LARGURA, HudScript.ALTURA))
+	if rolagem != null:
+		vista = rolagem.get_global_rect()
+	var alvo: Rect2 = linha.get_global_rect()
+	if vista.encloses(alvo) and hud._painel_cidade.get_global_rect().encloses(alvo):
+		await _clicar(linha)
+		return "mouse"
+	linha.pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return "sinal"
 
 
 func _autotest_diplomacia() -> void:
@@ -3720,13 +5259,27 @@ func _autotest_nevoa() -> void:
 	var arrays := malha.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	_ok_print(vertices.size() == 7 and indices.size() == 18,
-		"o hexágono da névoa gasta seis triângulos e sete vértices")
+	# A malha da névoa é prisma: leque de seis triângulos no topo mais uma parede por lado
+	# descendo a saia, sem fundo. O que a prova guarda é o gasto de geometria e o desenho das
+	# duas partes: são 19 vértices e 54 índices (18 do leque mais 36 da saia). Os vértices são o
+	# centro e o anel do tampo no plano do topo (7, que o `index()` do SurfaceTool junta em 6
+	# cantos repetidos), mais o anel de cima da saia (6, um pouco abaixo do tampo) e o anel de
+	# baixo (6, aberto no raio com sobra): 7 + 12 = 19. O anel de cima da saia não se junta ao
+	# tampo porque fica um pouco abaixo dele, e é assim de propósito: parede no plano da tinta
+	# levaria a tinta duas vezes no mesmo pixel e viraria linha preta em toda aresta.
+	_ok_print(vertices.size() == 19 and indices.size() == 54,
+		"o hexágono da névoa tem leque e saia sem vértice sobrando (%d vértices, %d índices)" % [vertices.size(), indices.size()])
 	var maior := 0.0
+	var raio_do_tampo := 0.0
 	for v in vertices:
-		maior = maxf(maior, Vector2(v.x, v.z).length())
+		var raio_do_vertice := Vector2(v.x, v.z).length()
+		maior = maxf(maior, raio_do_vertice)
+		if is_zero_approx(v.y):
+			raio_do_tampo = maxf(raio_do_tampo, raio_do_vertice)
 	_ok_print(is_equal_approx(maior, NevoaScript.R * NevoaScript.SOBRA),
-		"o hexágono da névoa passa um pouco da casa, sem abrir risco entre elas")
+		"o fundo da saia da névoa passa um pouco da casa, para ficar na frente da parede do degrau")
+	_ok_print(is_equal_approx(raio_do_tampo, NevoaScript.RAIO_DA_CASA),
+		"o tampo da névoa fecha no raio exato da casa, sem sobrepor o tampo vizinho")
 
 	# Cada peça do rival só aparece quando a visão do jogador alcança a casa dela. A prova não
 	# cria peça nenhuma: confere o que já está na cena contra a regra da simulação.
@@ -4017,6 +5570,433 @@ func _ultimo_aviso(pilha: VBoxContainer) -> String:
 	return "" if rotulo == null else rotulo.text
 
 
+# ------------------------------------ provas do arrasto e da linha da rota (fase 17)
+
+func _mouse_apertado(pos: Vector2) -> void:
+	# Aperto de esquerda de verdade na fila de entrada do Godot: é o mesmo evento que o mouse
+	# do jogador entrega, com o botão marcado como apertado.
+	var evento := InputEventMouseButton.new()
+	evento.button_index = MOUSE_BUTTON_LEFT
+	evento.pressed = true
+	evento.button_mask = MOUSE_BUTTON_MASK_LEFT
+	evento.position = pos
+	evento.global_position = pos
+	Input.parse_input_event(evento)
+
+
+func _mouse_solto(pos: Vector2) -> void:
+	var evento := InputEventMouseButton.new()
+	evento.button_index = MOUSE_BUTTON_LEFT
+	evento.pressed = false
+	evento.position = pos
+	evento.global_position = pos
+	Input.parse_input_event(evento)
+
+
+func _mouse_arrastado(de: Vector2, para: Vector2) -> void:
+	# Um passo de arrasto: o movimento carrega o botão esquerdo apertado, como o Godot entrega
+	# enquanto o jogador segura o botão.
+	var evento := InputEventMouseMotion.new()
+	evento.position = para
+	evento.global_position = para
+	evento.relative = para - de
+	evento.button_mask = MOUSE_BUTTON_MASK_LEFT
+	Input.parse_input_event(evento)
+
+
+func _ponto_da_casa(casa: Vector2i) -> Vector3:
+	# Onde a linha deveria por o ponto desta casa: centro do hexágono, um pouco acima do tampo.
+	var mundo: Vector3 = grid.tile_to_world(casa.x, casa.y)
+	return Vector3(mundo.x, float(grid.tile_top(casa)) + LinhaRota.DESLOCAMENTO_Y, mundo.z)
+
+
+func _casa_do_ponto(ponto: Vector3) -> Vector2i:
+	return grid.world_to_tile(Vector3(ponto.x, 0.0, ponto.z))
+
+
+func _casa_alcancavel_da_linha(origem: Vector2i, movimentos: int) -> Vector2i:
+	# Casa explorada, passável, vazia e com rota inteira em casa explorada. Prefere uma cujo
+	# custo passe do movimento do turno, para a linha ter o trecho claro e o trecho apagado.
+	var primeiro := Vector2i(-999, -999)
+	var longo := Vector2i(-999, -999)
+	var longo_custo := 1 << 30
+	var longo_passos := 99
+	for casa_bruta in jogo.tiles_explorados(DONO_HUMANO):
+		var casa: Vector2i = casa_bruta
+		if casa == origem or not jogo.mapa.passavel(casa):
+			continue
+		if not jogo.unidade_no_tile(casa).is_empty() or not jogo.cidade_no_tile(casa).is_empty():
+			continue
+		var passos: Array = jogo.caminho(origem, casa, ALCANCE_DA_LINHA)
+		if passos.size() < 2 or passos.size() > 5:
+			continue
+		var tudo_explorado := true
+		var custo := 0
+		for passo_bruto in passos:
+			var passo: Vector2i = passo_bruto
+			if not jogo.explorado_por(DONO_HUMANO, passo):
+				tudo_explorado = false
+				break
+			custo += int(jogo.mapa.custo_movimento(passo))
+		if not tudo_explorado:
+			continue
+		if primeiro.x == -999:
+			primeiro = casa
+		if custo > movimentos and (custo < longo_custo
+				or (custo == longo_custo and passos.size() < longo_passos)):
+			longo = casa
+			longo_custo = custo
+			longo_passos = passos.size()
+	if longo.x != -999:
+		return longo
+	return primeiro
+
+
+func _outra_casa_alcancavel(origem: Vector2i, evitar: Vector2i) -> Vector2i:
+	for casa_bruta in jogo.tiles_explorados(DONO_HUMANO):
+		var casa: Vector2i = casa_bruta
+		if casa == origem or casa == evitar or not jogo.mapa.passavel(casa):
+			continue
+		if not jogo.explorado_por(DONO_HUMANO, casa):
+			continue
+		if jogo.caminho(origem, casa, ALCANCE_DA_LINHA).is_empty():
+			continue
+		return casa
+	return Vector2i(-999, -999)
+
+
+func _casa_desconhecida_alcancavel(origem: Vector2i) -> Vector2i:
+	# Casa passável fora da visão que ainda tem rota a partir da unidade: é o destino que prova
+	# que a linha para no escuro em vez de desenhar o mapa inteiro. A rota mais curta é a que
+	# deixa mais trecho explorado antes do primeiro ponto cego.
+	var melhor := Vector2i(-999, -999)
+	var melhor_passos := 1 << 30
+	for linha in range(int(grid.height)):
+		for coluna in range(int(grid.width)):
+			var casa := Vector2i(coluna, linha)
+			if not grid.has_tile(casa) or not jogo.mapa.passavel(casa):
+				continue
+			if jogo.explorado_por(DONO_HUMANO, casa):
+				continue
+			var passos: Array = jogo.caminho(origem, casa, ALCANCE_DA_LINHA)
+			if passos.is_empty():
+				continue
+			if passos.size() < melhor_passos:
+				melhor_passos = passos.size()
+				melhor = casa
+	return melhor
+
+
+func _casa_de_passo_caro(origem: Vector2i, orcamento: int) -> Vector2i:
+	# Destino cujo primeiro passo da rota custa mais do que este turno paga: a unidade não anda,
+	# guarda a rota inteira, e é o caso em que a animação antiga levava a peça até a casa
+	# clicada sem a simulação ter andado nada.
+	for casa_bruta in jogo.tiles_explorados(DONO_HUMANO):
+		var casa: Vector2i = casa_bruta
+		if casa == origem or not jogo.mapa.passavel(casa):
+			continue
+		if not jogo.unidade_no_tile(casa).is_empty() or not jogo.cidade_no_tile(casa).is_empty():
+			continue
+		var passos: Array = jogo.caminho(origem, casa, ALCANCE_DA_LINHA)
+		if passos.size() < 2:
+			continue
+		if int(jogo.mapa.custo_movimento(Vector2i(passos[0]))) <= orcamento:
+			continue
+		var tudo_explorado := true
+		for passo_bruto in passos:
+			if not jogo.explorado_por(DONO_HUMANO, Vector2i(passo_bruto)):
+				tudo_explorado = false
+				break
+		if not tudo_explorado:
+			continue
+		return casa
+	return Vector2i(-999, -999)
+
+
+func _autotest_linha_e_arrasto() -> void:
+	# Os dois pedidos da fase 17 pelo caminho do mouse de verdade: clicar e arrastar move a
+	# câmera, e a linha pontilhada mostra unidade, rota e onde o turno para.
+	_ok_print(_linha_rota != null, "ha controlador da linha da rota montado na cena")
+	hud.esconder_cidade()
+	hud.esconder_casa()
+	hud.esconder_tecnologia()
+	hud.esconder_diplomacia()
+	hud.esconder_unidade()
+	while busy:
+		await get_tree().process_frame
+	# O mouse de verdade fica parado longe do mapa durante a prova: quem escolhe a casa sob o
+	# ponteiro é a prova, como a prova da casa já faz.
+	hover_travado = true
+	var tela: Vector2 = get_viewport().get_visible_rect().size * 0.5
+
+	# Arrasto de 200 px: o alvo da câmera anda, e nada de inclinação, giro ou zoom muda.
+	var antes_alvo: Vector3 = rig.target
+	var antes_tombo: float = rig.pitch_deg
+	var antes_giro: float = rig.yaw_deg
+	var antes_zoom: float = rig.distance
+	_mouse_apertado(tela)
+	await get_tree().process_frame
+	_mouse_arrastado(tela, tela + Vector2(200.0, 0.0))
+	await get_tree().process_frame
+	var andou: float = (rig.target - antes_alvo).length()
+	_ok_print(andou > 1.0, "arrasto de 200 px anda com o alvo da camera: %.2f" % andou)
+	_ok_print(is_equal_approx(rig.pitch_deg, antes_tombo),
+		"o arrasto mantem a inclinacao da camera em %.1f" % rig.pitch_deg)
+	_ok_print(is_equal_approx(rig.yaw_deg, antes_giro),
+		"o arrasto mantem o giro da camera em %.1f" % rig.yaw_deg)
+	_ok_print(is_equal_approx(rig.distance, antes_zoom),
+		"o arrasto mantem o zoom da camera em %.1f" % rig.distance)
+	# Sentido: arrastar para a direita leva o mapa para a direita, então o alvo anda para a
+	# esquerda do mundo, no mesmo tanto que o cursor andou no plano do chão.
+	_ok_print(rig.target.x < antes_alvo.x, "o alvo da camera anda no sentido do arrasto")
+	_ok_print(Input.get_current_cursor_shape() == Input.CURSOR_DRAG,
+		"o cursor vira mao durante o arrasto")
+	_mouse_solto(tela + Vector2(200.0, 0.0))
+	await get_tree().process_frame
+	_ok_print(Input.get_current_cursor_shape() == Input.CURSOR_ARROW,
+		"o cursor volta ao normal ao soltar o botao")
+
+	# Arrasto de 3 px: abaixo do limiar é clique, então não mexe na câmera e seleciona.
+	var unidade_prova := -1
+	for uni in jogo.unidades:
+		if int(uni.dono) != DONO_HUMANO or String(uni.tipo) == "colono":
+			continue
+		if not jogo.cidade_no_tile(Vector2i(uni.tile)).is_empty():
+			continue
+		# Unidade com rota agendada desenha a rota dela, e não a prévia do ponteiro: as provas da
+		# prévia precisam de uma unidade parada.
+		if not jogo.rota_da_unidade(int(uni.id)).is_empty():
+			continue
+		unidade_prova = int(uni.id)
+		break
+	_ok_print(unidade_prova >= 0, "ha unidade do jogador livre para as provas do clique")
+	var casa_unidade := Vector2i(-999, -999)
+	if unidade_prova >= 0:
+		var mim_clique: Dictionary = jogo.unidade_por_id(unidade_prova)
+		casa_unidade = Vector2i(mim_clique.tile)
+		_center_on(casa_unidade)
+		selecionada = -1
+		_atualizar_marcador()
+		hovered = casa_unidade
+		var antes_curto: Vector3 = rig.target
+		_mouse_apertado(tela)
+		await get_tree().process_frame
+		_mouse_arrastado(tela, tela + Vector2(3.0, 0.0))
+		_mouse_solto(tela + Vector2(3.0, 0.0))
+		await get_tree().process_frame
+		_ok_print((rig.target - antes_curto).length() < 0.001,
+			"arrasto de 3 px nao move a camera")
+		_ok_print(selecionada == unidade_prova, "arrasto de 3 px ainda seleciona a unidade")
+
+	# Arrasto acima do limiar com o ponteiro em cima de uma cidade: nenhuma seleção entra e o
+	# painel da cidade não abre, porque o clique foi cancelado.
+	var cidade_prova := -1
+	for c in jogo.cidades:
+		if int(c.dono) == DONO_HUMANO:
+			cidade_prova = int(c.id)
+			break
+	_ok_print(cidade_prova >= 0, "ha cidade do jogador para a prova do arrasto que cancela o clique")
+	if cidade_prova >= 0:
+		var hash_antes: int = jogo.assinatura().hash()
+		selecionada = -1
+		_atualizar_marcador()
+		hovered = Vector2i(jogo.cidade_por_id(cidade_prova).tile)
+		_mouse_apertado(tela)
+		await get_tree().process_frame
+		for passo in range(1, 5):
+			_mouse_arrastado(tela + Vector2(50.0 * float(passo - 1), 0.0),
+				tela + Vector2(50.0 * float(passo), 0.0))
+			await get_tree().process_frame
+		_mouse_solto(tela + Vector2(200.0, 0.0))
+		await get_tree().process_frame
+		_ok_print(selecionada == -1, "arrasto acima do limiar nao seleciona unidade")
+		_ok_print(hud.cidade_em_exibicao() == -1, "arrasto acima do limiar nao abre o painel da cidade")
+		_ok_print(jogo.assinatura().hash() == hash_antes, "arrasto acima do limiar nao muda a partida")
+
+	# Arrasto de 5000 px: o alvo da câmera não pode sair do retângulo do mapa.
+	rig.set_distance(rig.max_distance)
+	_center_on(Vector2i(int(grid.width) / 2, int(grid.height) / 2))
+	var antes_longe: Vector3 = rig.target
+	_mouse_apertado(tela + Vector2(-300.0, 0.0))
+	await get_tree().process_frame
+	_mouse_arrastado(tela + Vector2(-300.0, 0.0), tela + Vector2(4700.0, 0.0))
+	await get_tree().process_frame
+	_mouse_solto(tela + Vector2(4700.0, 0.0))
+	await get_tree().process_frame
+	_ok_print((rig.target - antes_longe).length() > 1.0, "arrasto de 5000 px anda com o alvo da camera")
+	var dentro: bool = rig.target.x >= rig.bounds_min.x - 0.001 and rig.target.x <= rig.bounds_max.x + 0.001 \
+		and rig.target.z >= rig.bounds_min.z - 0.001 and rig.target.z <= rig.bounds_max.z + 0.001
+	_ok_print(dentro, "arrasto de 5000 px mantem o alvo dentro do mapa: %.2f,%.2f" % [
+		rig.target.x, rig.target.z])
+	rig.set_distance(24.0)
+	_center_on(casa_unidade if unidade_prova >= 0 else Vector2i(0, 0))
+
+	# Linha da unidade até o destino: existe, tem pelo menos dois pontos e nasce na unidade.
+	if unidade_prova >= 0:
+		var mim: Dictionary = jogo.unidade_por_id(unidade_prova)
+		var casa_da_unidade := Vector2i(mim.tile)
+		var movimentos := int(mim.get("movimentos", 0))
+		_center_on(casa_da_unidade)
+		_select(unidade_prova)
+		var destino := _casa_alcancavel_da_linha(casa_da_unidade, movimentos)
+		_ok_print(destino.x != -999, "ha casa explorada e alcancavel para a prova da linha")
+		if destino.x != -999:
+			hovered = destino
+			_atualizar_linha_rota()
+			var pontos: Array = _linha_rota.pontos().duplicate()
+			_ok_print(_linha_rota.visivel(), "a linha da rota aparece com unidade e destino no mapa")
+			_ok_print(pontos.size() >= 2, "a linha tem pelo menos dois pontos: %d" % pontos.size())
+			if pontos.size() >= 2:
+				var primeira: Vector3 = pontos[0]
+				_ok_print(primeira.distance_to(_ponto_da_casa(casa_da_unidade)) < 0.001,
+					"o primeiro ponto da linha e o centro da casa da unidade")
+				var altura_ok := true
+				var altura_detalhe := ""
+				for ponto_bruto in pontos:
+					var ponto: Vector3 = ponto_bruto
+					var casa := _casa_do_ponto(ponto)
+					var altura: float = ponto.y - float(grid.tile_top(casa))
+					if altura <= 0.0 or altura >= 0.3:
+						altura_ok = false
+						altura_detalhe = " casa %d,%d altura %.3f" % [casa.x, casa.y, altura]
+						break
+				_ok_print(altura_ok, "cada ponto fica acima do tampo da casa e abaixo de 0,30" + altura_detalhe)
+				# Duas cores: o trecho do turno em âmbar claro e o resto apagado.
+				_ok_print(_linha_rota.divisao() >= 0, "a linha separa o trecho do turno do resto da rota")
+				_ok_print(_linha_rota.tracos_do_turno() > 0, "o trecho do turno tem traco claro")
+				_ok_print(_linha_rota.tracos_futuros() > 0, "o resto da rota tem traco apagado")
+				# Destino parado não reconstrói a malha: a linha não é refeita a cada quadro.
+				var reconstrucoes: int = _linha_rota.reconstrucoes()
+				for quadro in range(10):
+					await get_tree().process_frame
+				_ok_print(_linha_rota.reconstrucoes() == reconstrucoes,
+					"destino parado nao reconstroi a malha da linha em 10 quadros")
+				# Outro destino muda a malha e a ponta da linha.
+				var outro := _outra_casa_alcancavel(casa_da_unidade, destino)
+				if outro.x != -999:
+					var ponta_antes: Vector3 = pontos[pontos.size() - 1]
+					hovered = outro
+					_atualizar_linha_rota()
+					var pontos_outro: Array = _linha_rota.pontos().duplicate()
+					var ponta_depois: Vector3 = pontos_outro[pontos_outro.size() - 1]
+					_ok_print(_linha_rota.reconstrucoes() > reconstrucoes,
+						"mudar o destino reconstroi a malha da linha")
+					_ok_print(ponta_depois.distance_to(ponta_antes) > 0.5,
+						"mudar o destino muda a ponta da linha")
+				# Casa desconhecida como destino: a linha para no escuro, sem ponto cego.
+				var escura := _casa_desconhecida_alcancavel(casa_da_unidade)
+				_ok_print(escura.x != -999, "ha casa desconhecida alcancavel para a prova da nevoa")
+				if escura.x != -999:
+					hovered = escura
+					_atualizar_linha_rota()
+					var pontos_escuro: Array = _linha_rota.pontos().duplicate()
+					var todas_exploradas := true
+					for ponto_bruto in pontos_escuro:
+						var ponto: Vector3 = ponto_bruto
+						if not jogo.explorado_por(DONO_HUMANO, _casa_do_ponto(ponto)):
+							todas_exploradas = false
+					_ok_print(todas_exploradas and pontos_escuro.size() >= 1,
+						"com destino no escuro a linha so cobre casa explorada: %d pontos" % pontos_escuro.size())
+					if pontos_escuro.size() >= 1:
+						var ultima := _casa_do_ponto(Vector3(pontos_escuro[pontos_escuro.size() - 1]))
+						_ok_print(ultima != escura,
+							"com destino no escuro nenhum ponto chega a casa desconhecida")
+				# A linha some: sem unidade, com destino na própria casa e com ponteiro fora do mapa.
+				hovered = destino
+				_atualizar_linha_rota()
+				_ok_print(_linha_rota.visivel(), "a linha esta visivel antes das provas de sumico")
+				selecionada = -1
+				_atualizar_marcador()
+				_atualizar_linha_rota()
+				_ok_print(not _linha_rota.visivel(), "sem unidade selecionada a linha some")
+				_select(unidade_prova)
+				hovered = casa_da_unidade
+				_atualizar_linha_rota()
+				_ok_print(not _linha_rota.visivel(), "com o destino na casa da propria unidade a linha some")
+				hovered = Vector2i(-999, -999)
+				_atualizar_linha_rota()
+				_ok_print(not _linha_rota.visivel(), "com o ponteiro fora do mapa a linha some")
+				# Arrastar apaga a linha na hora, e soltar traz de volta.
+				hovered = destino
+				_atualizar_linha_rota()
+				_ok_print(_linha_rota.visivel(), "a linha volta antes da prova do arrasto que a apaga")
+				_mouse_apertado(tela)
+				await get_tree().process_frame
+				_mouse_arrastado(tela, tela + Vector2(40.0, 0.0))
+				await get_tree().process_frame
+				_ok_print(not _linha_rota.visivel(), "comecar o arrasto apaga a linha da rota")
+				_mouse_solto(tela + Vector2(40.0, 0.0))
+				# Dois quadros: o sinal process_frame chega antes do _process, e é o _process do
+				# quadro seguinte que refaz a linha com o arrasto já encerrado.
+				await get_tree().process_frame
+				await get_tree().process_frame
+				_ok_print(_linha_rota.visivel(), "ao soltar o arrasto a linha volta")
+
+				# Rota agendada: quando a unidade tem caminho guardado, a linha desenha a rota de
+				# verdade (jogo.rota_da_unidade), e não a hipótese do ponteiro.
+				var guarda_rota: Array = mim.get("rota", [])
+				var rota_agendada: Array = jogo.caminho(casa_da_unidade, destino, ALCANCE_DA_LINHA)
+				mim["rota"] = rota_agendada
+				hovered = Vector2i(-999, -999)
+				_atualizar_linha_rota()
+				var pontos_agenda: Array = _linha_rota.pontos().duplicate()
+				_ok_print(pontos_agenda.size() == rota_agendada.size() + 1,
+					"a linha desenha a rota agendada inteira: %d pontos para %d passos" % [
+						pontos_agenda.size(), rota_agendada.size()])
+				if pontos_agenda.size() >= 2:
+					var ponta_agenda: Vector3 = pontos_agenda[pontos_agenda.size() - 1]
+					_ok_print(_casa_do_ponto(ponta_agenda) == destino,
+						"a ponta da linha da rota agendada e o destino guardado")
+				_ok_print(_linha_rota.divisao() >= 0 and _linha_rota.tracos_do_turno() > 0,
+					"a rota agendada separa o que o turno paga do que fica para depois")
+				mim["rota"] = guarda_rota
+				_atualizar_linha_rota()
+
+	# Ordem de movimento com rota de vários turnos: a unidade não anda neste turno, e a peça não
+	# pode ir para a casa clicada. É o defeito que a animação antiga tinha quando a rota passava
+	# do movimento do turno, e é o que a ordem de hoje não pode repetir.
+	if unidade_prova >= 0:
+		var u_mov: Dictionary = jogo.unidade_por_id(unidade_prova)
+		var casa_parta := Vector2i(u_mov.tile)
+		var mov_antes := int(u_mov.get("movimentos", 0))
+		var rota_antes: Array = u_mov.get("rota", [])
+		u_mov["movimentos"] = 1
+		var destino_caro := _casa_de_passo_caro(casa_parta, 1)
+		_ok_print(destino_caro.x != -999, "ha destino de primeiro passo caro para a prova da animacao")
+		if destino_caro.x != -999:
+			_select(unidade_prova)
+			hovered = destino_caro
+			_mover_selecionada(destino_caro)
+			while busy:
+				await get_tree().process_frame
+			var u_parou: Dictionary = jogo.unidade_por_id(unidade_prova)
+			_ok_print(Vector2i(u_parou.tile) == casa_parta,
+				"a unidade nao anda quando o primeiro passo custa mais que o turno")
+			_ok_print(not jogo.rota_da_unidade(unidade_prova).is_empty(),
+				"e a rota fica agendada para os proximos turnos")
+			var no_unidade = unidades_view.get(unidade_prova)
+			if no_unidade != null:
+				_ok_print(no_unidade.position.distance_to(_unit_position(casa_parta)) < 0.05,
+					"a peca fica na casa em que a unidade parou, nao na casa clicada")
+			# Devolve a unidade ao estado de antes: as provas seguintes contam com ele.
+			u_parou["tile"] = casa_parta
+			u_parou["movimentos"] = mov_antes
+			u_parou["rota"] = rota_antes
+			if no_unidade != null:
+				no_unidade.position = _unit_position(casa_parta)
+			_atualizar_marcador()
+			_atualizar_linha_rota()
+
+	# Devolve a cena ao estado das provas seguintes: sem travamento de ponteiro e sem seleção.
+	hover_travado = false
+	hovered = Vector2i(-999, -999)
+	selecionada = -1
+	_atualizar_marcador()
+	_atualizar_linha_rota()
+	_mouse_solto(tela)
+	await get_tree().process_frame
+
+
 func _ok_print(condicao: bool, texto: String) -> void:
 	if condicao:
 		autotest_oks += 1
@@ -4248,3 +6228,146 @@ func _medida_do_terreno(com_textura: Image, sem_textura: Image) -> Dictionary:
 		"media": soma / n,
 		"razao": razao,
 	}
+
+
+# ------------------------------------------------------- linha da rota (fase 17)
+
+class LinhaRota extends RefCounted:
+	# Pontilhado do destino pela mesma receita do fronteira3d e do nevoa3d: um controlador dono
+	# de uma malha só, criado uma vez e reconstruído inteiro quando o destino muda. Não existe
+	# nó por casa e não existe reconstrução por quadro: quem chama já comparou a digital.
+	const DESLOCAMENTO_Y := 0.10
+	const COMPRIMENTO_DO_TRACO := 0.26
+	const ESPACO_ENTRE_TRACOS := 0.20
+	const LARGURA_DO_TRACO := 0.085
+	# Âmbar claro é o que o movimento deste turno alcança. O resto sai mais apagado e mais
+	# transparente, para o jogador ver onde a unidade para hoje sem perder o destino de vista.
+	const COR_DO_TURNO := Color(0.98, 0.82, 0.42)
+	const COR_DOS_PROXIMOS := Color(0.70, 0.58, 0.32, 0.40)
+
+	var _no: MeshInstance3D = null
+	var _material: StandardMaterial3D = null
+	var _grade = null
+	var _pontos: Array[Vector3] = []
+	var _dividir_em := -1
+	var _reconstrucoes := 0
+	var _tracos_do_turno := 0
+	var _tracos_futuros := 0
+
+	func construir(pai: Node3D, grade) -> void:
+		# Chamar de novo não duplica o nó: o que existe é reaproveitado, e só muda de pai se o
+		# pai pedido for outro. É a mesma defesa do nevoa3d.construir.
+		_grade = grade
+		if _no == null:
+			_no = MeshInstance3D.new()
+			_no.name = "LinhaDaRota"
+			# Traço chapado por cima do terreno não projeta sombra.
+			_no.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_no.material_override = material()
+		if pai == null:
+			return
+		if _no.get_parent() != pai:
+			if _no.get_parent() != null:
+				_no.get_parent().remove_child(_no)
+			pai.add_child(_no)
+
+	func material() -> StandardMaterial3D:
+		# Material próprio, sem shader novo e sem textura, criado uma vez. O traço lê como
+		# pintura no chão e não recebe sol, então sobe a encosta sem mudar de cor.
+		if _material == null:
+			_material = StandardMaterial3D.new()
+			_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_material.vertex_color_use_as_albedo = true
+			_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_material.albedo_color = Color.WHITE
+			_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return _material
+
+	func atualizar(pontos: Array, dividir_em: int) -> void:
+		# Reconstrói a malha inteira de uma vez: cada trecho entre duas casas vira uma fila de
+		# traços curtos e o vão entre eles fica vazio, que é o pontilhado.
+		_pontos.clear()
+		for ponto in pontos:
+			_pontos.append(ponto)
+		_dividir_em = dividir_em
+		_tracos_do_turno = 0
+		_tracos_futuros = 0
+		if _no == null:
+			return
+		if _pontos.size() < 2:
+			_no.mesh = null
+			_no.visible = false
+			return
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in range(_pontos.size() - 1):
+			var futuro := _dividir_em >= 0 and i + 1 >= _dividir_em
+			var cor := COR_DOS_PROXIMOS if futuro else COR_DO_TURNO
+			_tracos(st, _pontos[i], _pontos[i + 1], cor, futuro)
+		_no.mesh = st.commit()
+		_no.visible = true
+		_reconstrucoes += 1
+
+	func limpar() -> void:
+		# A linha some sem gastar malha: solta a malha do nó e esquece os pontos, para a próxima
+		# atualizar reconstruir do zero em vez de herdar trecho velho.
+		_pontos.clear()
+		_dividir_em = -1
+		_tracos_do_turno = 0
+		_tracos_futuros = 0
+		if _no != null:
+			_no.mesh = null
+			_no.visible = false
+
+	func _tracos(st: SurfaceTool, a: Vector3, b: Vector3, cor: Color, futuro: bool) -> void:
+		var delta := b - a
+		var comprimento := Vector2(delta.x, delta.z).length()
+		if comprimento < 0.001:
+			return
+		var dir := delta / maxf(delta.length(), 0.001)
+		var lado := Vector3(-dir.z, 0.0, dir.x).normalized() * (LARGURA_DO_TRACO * 0.5)
+		var passo := COMPRIMENTO_DO_TRACO + ESPACO_ENTRE_TRACOS
+		var quantos := maxi(int(floor(comprimento / passo)), 1)
+		var total := float(quantos) * COMPRIMENTO_DO_TRACO + float(quantos - 1) * ESPACO_ENTRE_TRACOS
+		# A sobra do trecho é dividida nas duas pontas: o traço nasce e morre longe da casa, e
+		# o centro de cada casa continua limpo para o marcador.
+		var inicio := maxf((comprimento - total) * 0.5, 0.0)
+		st.set_color(cor)
+		for k in range(quantos):
+			var ini := inicio + float(k) * passo
+			if comprimento - ini <= 0.001:
+				break
+			var fim := ini + minf(COMPRIMENTO_DO_TRACO, comprimento - ini)
+			var p0 := a + dir * ini
+			var p1 := a + dir * fim
+			st.add_vertex(p0 - lado)
+			st.add_vertex(p0 + lado)
+			st.add_vertex(p1 + lado)
+			st.add_vertex(p0 - lado)
+			st.add_vertex(p1 + lado)
+			st.add_vertex(p1 - lado)
+			if futuro:
+				_tracos_futuros += 1
+			else:
+				_tracos_do_turno += 1
+
+	func pontos() -> Array[Vector3]:
+		# Pontos da última malha, na ordem da rota: primeiro a casa da unidade, depois casa a casa.
+		return _pontos
+
+	func divisao() -> int:
+		# Índice do primeiro ponto que passa do movimento do turno, ou -1 quando a rota toda cabe.
+		return _dividir_em
+
+	func visivel() -> bool:
+		return _no != null and _no.visible and _no.mesh != null
+
+	func reconstrucoes() -> int:
+		# Quantas vezes a malha foi refeita: é o que prova que o quadro parado não reconstrói.
+		return _reconstrucoes
+
+	func tracos_do_turno() -> int:
+		return _tracos_do_turno
+
+	func tracos_futuros() -> int:
+		return _tracos_futuros

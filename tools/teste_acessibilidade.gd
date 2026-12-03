@@ -52,6 +52,7 @@ func _rodar() -> void:
 	_conferir_limites()
 	_conferir_foco_do_menu()
 	_conferir_teclas_da_barra()
+	_conferir_teclas_das_acoes_novas()
 	_conferir_barra_de_cultura()
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas == 0:
@@ -347,6 +348,10 @@ func _conferir_teclas_da_barra() -> void:
 		"B funda": "KEY_B",
 		"C abre a cidade": "KEY_C",
 		"I casa": "KEY_I",
+		"T pesquisa": "KEY_T",
+		"P para a rota": "KEY_P",
+		"F2 renomeia": "KEY_F2",
+		"G grade": "KEY_G",
 		"Esc fecha": "KEY_ESCAPE",
 	}
 	for promessa in prometidas.keys():
@@ -358,7 +363,10 @@ func _conferir_teclas_da_barra() -> void:
 		"pedido_turno": "N",
 		"pedido_fundar": "B",
 		"pedido_cancelar": "Esc",
-		"pedido_pesquisa_automatica": "tecnologia",
+		"pedido_pesquisar": "tecnologia",
+		"pedido_abrir_tecnologia": "T",
+		"pedido_renomear": "F2",
+		"pedido_parar": "P",
 		"pedido_nova_partida": "R",
 		"pedido_menu_nova": "menu",
 		"pedido_menu_continuar": "menu",
@@ -373,6 +381,57 @@ func _conferir_teclas_da_barra() -> void:
 	_ok(hud_texto.contains("grab_focus"), "o menu entrega o foco ao abrir")
 	_ok(main_texto.contains("hud.menu_em_exibicao()"), "a cena barra o mapa enquanto o menu está aberto")
 	_ok(main_texto.contains("KEY_F10"), "F10 reabre o menu durante a partida")
+
+
+func _conferir_teclas_das_acoes_novas() -> void:
+	# Escolher a pesquisa, renomear a cidade e parar a rota são ações que o jogador decide.
+	# Cada uma precisa de controle visível com a tecla escrita e do pedido certo: tecla
+	# escondida não é acessível, e um botão que não avisa a cena não serve para nada.
+	_ok(String(hud._btn_pesquisa.text).contains("T"),
+		"o botão da pesquisa escreve a tecla T: %s" % String(hud._btn_pesquisa.text))
+	var pedidos_da_tela := []
+	hud.pedido_abrir_tecnologia.connect(func() -> void: pedidos_da_tela.append(true))
+	hud._btn_pesquisa.pressed.emit()
+	_ok(pedidos_da_tela.size() == 1, "o botão da pesquisa pede a tela de tecnologia uma vez")
+	_ok(String(hud._btn_renomear.text).contains("F2"),
+		"o botão de renomear escreve a tecla F2: %s" % String(hud._btn_renomear.text))
+
+	# O cartão da unidade só mostra o Parar com rota agendada, e o pedido leva o id do
+	# cartão: quem sabe se a rota ainda existe é a simulação, não a tela.
+	var paradas := []
+	hud.pedido_parar.connect(func(unidade: int) -> void: paradas.append(unidade))
+	var unidade := {"id": 12, "nome": "Legião", "vida": 70, "forca": 6,
+		"movimentos": 1, "movimentos_max": 3}
+	unidade["tem_rota"] = false
+	hud.mostrar_unidade(unidade)
+	_ok(not hud._btn_parar.visible, "sem rota o cartão da unidade esconde o Parar")
+	unidade["tem_rota"] = true
+	hud.mostrar_unidade(unidade)
+	_ok(hud._btn_parar.visible, "com rota o cartão da unidade mostra o Parar")
+	_ok(String(hud._btn_parar.text).contains("P"),
+		"o botão de parar escreve a tecla P: %s" % String(hud._btn_parar.text))
+	hud._btn_parar.pressed.emit()
+	_ok(paradas.size() == 1 and int(paradas[0]) == 12,
+		"o Parar pede a parada da unidade do cartão, pediu %s" % str(paradas))
+	hud.esconder_unidade()
+	_ok(not hud._btn_parar.visible, "sem unidade selecionada o Parar some de novo")
+	for alvo in [hud._btn_parar, hud._btn_renomear, hud._btn_pesquisa]:
+		var botao: Button = alvo
+		_ok(botao.size.x >= ALVO_MINIMO and botao.size.y >= ALVO_MINIMO,
+			"o alvo de %s passa do mínimo de %.0f px" % [String(botao.text), ALVO_MINIMO])
+
+	# O campo de renomear abre com o nome de hoje e já com o foco: quem joga de teclado não
+	# precisa clicar no campo nem redigitar o nome inteiro para trocar uma letra.
+	hud.abrir_renomeio("AURORA")
+	_ok(hud.renomeando(), "renomear abre o modo de edição do nome")
+	_ok(String(hud._campo_nome.text) == "AURORA", "o campo abre com o nome atual: %s" % String(hud._campo_nome.text))
+	_ok(hud._campo_nome.visible and hud._campo_nome.has_focus(),
+		"o campo do nome aparece e fica com o foco do teclado")
+	_ok(hud._btn_salvar_nome.visible and not hud._btn_renomear.visible,
+		"o rodapé troca o Renomear por OK e Cancelar")
+	hud.fechar_renomeio()
+	_ok(not hud.renomeando() and not hud._campo_nome.visible,
+		"fechar o renomeio devolve o painel ao estado de antes")
 
 
 # ------------------------------------------------------------------ barra de cultura

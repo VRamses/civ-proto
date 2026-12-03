@@ -4,10 +4,14 @@ extends SceneTree
 # a lista de prédios respeita população e lugares, montar() desenha o que predios() promete,
 # o material é um só por cidade, a praça é cacheada por dono e nenhum lugar sai do tampo.
 # Nenhum número de triângulos fica escrito aqui: tudo sai de get_faces() da própria malha.
+# A seção 11 é da regra da simulação, não da vista: desbloqueio de edifício por pesquisa e
+# unidade naval só em cidade costeira, dirigindo jogo.gd sem tela pela mesma disponibilidade()
+# que o painel usa.
 # Console 100% ASCII. Exit 0 só com zero falhas.
 # Rodar: Godot --headless --path . --script tools/teste_construcao.gd --quit
 
 const CONSTRUCAO := preload("res://scripts/construcao.gd")
+const JOGO := preload("res://scripts/sim/jogo.gd")
 const CAMINHO_EDIFICIOS := "res://data/sim/edificios.json"
 
 # Os seis arquétipos que a vista sabe desenhar. A casa é o padrão quando o id não tem mapa.
@@ -33,6 +37,7 @@ func _initialize() -> void:
 	_conferir_material_unico()
 	_conferir_praca()
 	_conferir_lugares_dentro_do_tampo()
+	_conferir_desbloqueio_e_costa()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
@@ -376,3 +381,231 @@ func _conferir_lugares_dentro_do_tampo() -> void:
 		if _comprimento_xz(p["lugar"]) >= TAMANHO_DO_TAMPO:
 			vazios += 1
 	_ok(vazios == 0, "os lugares do dicionario vazio tambem ficam no tampo, fora: %d" % vazios)
+
+
+# ---------------------------------------- 11. desbloqueio por pesquisa e cidade costeira
+
+# Seção nova da fase 17, que não é da vista e sim da regra da simulação: a mesma
+# disponibilidade() que o painel da cidade usa. O que se prova aqui é que o bloqueio de
+# edifício sai do campo "requer_tecnologia" do próprio edifício (e não da lista "desbloqueia"
+# da tecnologia, onde os edifícios da Antiguidade aparecem) e que unidade naval só é oferecida
+# em cidade com água encostada. Por isso esta seção monta uma simulação de verdade e a dirige
+# sem tela, como as outras provas de simulação; a vista não entra nela.
+
+func _simulacao(semente: int = 20261217):
+	var j = JOGO.new()
+	var ok: bool = j.iniciar(semente, 34, 24)
+	if not ok:
+		print("FALHA: nao consegui iniciar a simulacao da secao de desbloqueio")
+		quit(1)
+	_ok(ok, "iniciar a simulacao para a prova de desbloqueio")
+	return j
+
+
+# Funda a cidade do dono na casa pedida, movendo o colono dele para lá: o cenário da prova
+# precisa da casa (costa ou interior), e não da casa em que o colono nasceu.
+func _fundar_em(j, dono: int, casa: Vector2i) -> int:
+	var colono := {}
+	for u in j.unidades:
+		if String(u.tipo) == "colono" and int(u.dono) == dono:
+			colono = u
+			break
+	if colono.is_empty():
+		return -1
+	colono.tile = casa
+	var resultado: Dictionary = j.executar({"tipo": "fundar", "unidade": int(colono.id), "jogador": dono})
+	if not bool(resultado.ok):
+		return -1
+	var cidade: Dictionary = j.cidade_no_tile(casa)
+	if cidade.is_empty():
+		return -1
+	return int(cidade.id)
+
+
+# Primeira casa de terra passável, livre de unidade e de cidade, que encosta em água.
+func _casa_de_costa(j) -> Vector2i:
+	for y in range(j.mapa.altura):
+		for x in range(j.mapa.largura):
+			var casa := Vector2i(x, y)
+			if String(j.mapa.tipo(casa)) == "água" or not j.mapa.passavel(casa):
+				continue
+			if not j.unidade_no_tile(casa).is_empty() or not j.cidade_no_tile(casa).is_empty():
+				continue
+			var tem_agua := false
+			for vizinha_bruta in j.mapa.vizinhos(casa):
+				var vizinha: Vector2i = vizinha_bruta
+				if String(j.mapa.tipo(vizinha)) == "água":
+					tem_agua = true
+			if tem_agua:
+				return casa
+	return Vector2i(-9999, -9999)
+
+
+# Primeira casa de terra passável, livre, sem água em nenhuma vizinha (cidade do interior).
+func _casa_do_interior(j) -> Vector2i:
+	for y in range(j.mapa.altura):
+		for x in range(j.mapa.largura):
+			var casa := Vector2i(x, y)
+			if String(j.mapa.tipo(casa)) == "água" or not j.mapa.passavel(casa):
+				continue
+			if not j.unidade_no_tile(casa).is_empty() or not j.cidade_no_tile(casa).is_empty():
+				continue
+			var tem_agua := false
+			for vizinha_bruta in j.mapa.vizinhos(casa):
+				var vizinha: Vector2i = vizinha_bruta
+				if String(j.mapa.tipo(vizinha)) == "água":
+					tem_agua = true
+			if not tem_agua:
+				return casa
+	return Vector2i(-9999, -9999)
+
+
+# Um edifício aparece na lista "desbloqueia" de alguma tecnologia?
+func _listado_em_desbloqueia(j, edificio_id: String) -> bool:
+	for chave in j.tecnologias.keys():
+		var no: Dictionary = j.tecnologias[chave]
+		for bruto in no.get("desbloqueia", []):
+			if String(bruto) == edificio_id:
+				return true
+	return false
+
+
+func _linha_da_lista(lista: Array, item_id: String) -> Dictionary:
+	for bruto in lista:
+		var linha: Dictionary = bruto
+		if String(linha.get("id", "")) == item_id:
+			return linha
+	return {}
+
+
+func _conferir_desbloqueio_e_costa() -> void:
+	# O campo do dado é a regra: "requer_tecnologia" no edifício, "precisa_costa" na unidade.
+	var j = _simulacao()
+	_ok(int(j.catalogo_edificios.get("banco", {}).get("requer_tecnologia", "") != ""),
+		"o banco declara requer_tecnologia no dado")
+	_ok(String(j.catalogo_edificios["banco"].requer_tecnologia) == "banca",
+		"o banco exige a tecnologia banca, veio %s" % String(j.catalogo_edificios["banco"].requer_tecnologia))
+	_ok(bool(j.catalogo_unidades.get("trirreme", {}).get("precisa_costa", false)),
+		"o trirreme declara precisa_costa no dado")
+	_ok(not bool(j.catalogo_unidades.get("guerreiro", {}).get("precisa_costa", false)),
+		"o guerreiro nao declara precisa_costa")
+
+	var interior := _casa_do_interior(j)
+	_ok(interior != Vector2i(-9999, -9999), "o mapa tem casa do interior livre")
+	if interior == Vector2i(-9999, -9999):
+		return
+	var cid_interior := _fundar_em(j, 0, interior)
+	_ok(cid_interior > 0, "existe cidade do interior para a prova de desbloqueio, veio %d" % cid_interior)
+	if cid_interior <= 0:
+		return
+
+	# Sem a tecnologia, o banco não pode e o motivo é o nome dela em português.
+	var nome_da_banca := String(j.tecnologias["banca"].nome)
+	var banco_antes: Dictionary = j.disponibilidade(cid_interior, "banco")
+	_ok(not bool(banco_antes.pode), "o banco nao pode ser construido sem a tecnologia")
+	_ok(String(banco_antes.motivo) == "exige a tecnologia %s" % nome_da_banca,
+		"o motivo do banco sem tecnologia e \"exige a tecnologia %s\", veio \"%s\"" % [
+			nome_da_banca, String(banco_antes.motivo),
+		])
+	var produzir_banco: Dictionary = j.executar({"tipo": "produzir", "cidade": cid_interior, "item": "banco"})
+	_ok(not bool(produzir_banco.ok), "produzir o banco sem tecnologia e recusado pela mesma regra")
+	_ok(String(j.cidade_por_id(cid_interior).fila) != "banco",
+		"a cidade nao fica com o banco na fila depois da recusa")
+
+	# Com a tecnologia concluída, o banco passa. O caminho real seria pesquisar; aqui a
+	# concluída entra direto no retrato do dono, que é o que a regra lê.
+	j.pesquisa[0].concluidas.append("banca")
+	_ok(j.tecnologias_concluidas(0).has("banca"), "a tecnologia banca entra nas concluidas do dono")
+	var banco_depois: Dictionary = j.disponibilidade(cid_interior, "banco")
+	_ok(bool(banco_depois.pode) and String(banco_depois.motivo) == "",
+		"com a tecnologia o banco pode e o motivo fica vazio, veio \"%s\"" % String(banco_depois.motivo))
+
+	# Já construído: o mesmo id deixa de poder, com o motivo próprio.
+	j.cidade_por_id(cid_interior).edificios.append("banco")
+	var banco_erguido: Dictionary = j.disponibilidade(cid_interior, "banco")
+	_ok(not bool(banco_erguido.pode) and String(banco_erguido.motivo) == "já construído",
+		"edificio ja erguido e recusado como ja construido, veio \"%s\"" % String(banco_erguido.motivo))
+
+	# Edifício da Antiguidade que aparece em "desbloqueia" continua liberado na largada: a regra
+	# lê o campo do edifício, não a lista da tecnologia.
+	var antigos: Array = []
+	for chave in j.catalogo_edificios.keys():
+		var edificio: Dictionary = j.catalogo_edificios[chave]
+		var ed_id := String(edificio.id)
+		if String(edificio.get("requer_tecnologia", "")) != "":
+			continue
+		if _listado_em_desbloqueia(j, ed_id):
+			antigos.append(ed_id)
+	_ok(antigos.size() >= 6,
+		"ha pelo menos seis edificios antigos listados em desbloqueia sem requer_tecnologia, veio %d" % antigos.size())
+	var todos_livres := true
+	for ed_id in antigos:
+		if not bool(j.disponibilidade(cid_interior, String(ed_id)).pode):
+			todos_livres = false
+	_ok(todos_livres, "todo edificio antigo listado em desbloqueia continua liberado na largada")
+	_ok(antigos.has("celeiro"), "o celeiro esta na lista de desbloqueia e nao pede tecnologia")
+	_ok(bool(j.disponibilidade(cid_interior, "celeiro").pode), "o celeiro pode ser construido na largada")
+	_ok(j.tecnologias_concluidas(0).has("banca") and not j.tecnologias_concluidas(0).has("agricultura"),
+		"o celeiro pode sem agricultura concluida, que e o que a lista da tecnologia diria")
+
+	# Unidade naval: só em cidade com água encostada.
+	var trirreme_interior: Dictionary = j.disponibilidade(cid_interior, "trirreme")
+	_ok(not bool(trirreme_interior.pode), "a cidade sem costa nao oferece o trirreme")
+	_ok(String(trirreme_interior.motivo) == "exige cidade costeira",
+		"o motivo do trirreme no interior e \"exige cidade costeira\", veio \"%s\"" % String(trirreme_interior.motivo))
+	_ok(bool(j.disponibilidade(cid_interior, "guerreiro").pode), "unidade de terra continua liberada no interior")
+
+	var j2 = _simulacao(20261218)
+	var costa := _casa_de_costa(j2)
+	_ok(costa != Vector2i(-9999, -9999), "o mapa tem casa de terra encostada em agua, veio %s" % str(costa))
+	if costa == Vector2i(-9999, -9999):
+		return
+	var cid_costa := _fundar_em(j2, 0, costa)
+	_ok(cid_costa > 0, "existe cidade costeira para a prova do trirreme, veio %d" % cid_costa)
+	if cid_costa <= 0:
+		return
+	_ok(bool(j2.disponibilidade(cid_costa, "trirreme").pode),
+		"a cidade costeira oferece o trirreme, motivo \"%s\"" % String(j2.disponibilidade(cid_costa, "trirreme").motivo))
+	_ok(String(j2.disponibilidade(cid_costa, "trirreme").motivo) == "",
+		"na cidade costeira o motivo do trirreme fica vazio")
+
+	# Motivos das bordas: cidade e alvo que não existem.
+	_ok(String(j2.disponibilidade(99999, "banco").motivo) == "cidade inexistente",
+		"disponibilidade de cidade inexistente diz cidade inexistente")
+	_ok(String(j2.disponibilidade(cid_costa, "predio_fantasma").motivo) == "alvo inexistente",
+		"disponibilidade de alvo desconhecido diz alvo inexistente")
+
+	# A lista que o painel da cidade desenha vem da consulta, linha por linha.
+	var lista: Array = j2.opcoes_da_cidade(cid_costa)
+	_ok(not lista.is_empty(), "a cidade costeira tem lista de opcoes, veio %d" % lista.size())
+	var todas_da_consulta := true
+	for bruto in lista:
+		var linha: Dictionary = bruto
+		var d: Dictionary = j2.disponibilidade(cid_costa, String(linha.id))
+		if String(linha.get("bloqueio", "")) != String(d.motivo):
+			todas_da_consulta = false
+	_ok(todas_da_consulta, "todo bloqueio da lista da cidade e o motivo de disponibilidade()")
+	var linha_trirreme := _linha_da_lista(lista, "trirreme")
+	_ok(not linha_trirreme.is_empty() and String(linha_trirreme.get("bloqueio", "")) == "",
+		"a linha do trirreme na cidade costeira sai sem bloqueio")
+	var linha_banco := _linha_da_lista(lista, "banco")
+	_ok(not linha_banco.is_empty() and String(linha_banco.get("bloqueio", "")) != "",
+		"a linha do banco sai com o motivo, e nao some da lista")
+	_ok(String(linha_banco.get("bloqueio", "")) == "exige a tecnologia %s" % nome_da_banca,
+		"a linha do banco repetem o motivo da consulta, veio \"%s\"" % String(linha_banco.get("bloqueio", "")))
+	var lista_interior: Array = j.opcoes_da_cidade(cid_interior)
+	var linha_trirreme_interior := _linha_da_lista(lista_interior, "trirreme")
+	_ok(String(linha_trirreme_interior.get("bloqueio", "")) == "exige cidade costeira",
+		"a linha do trirreme no interior traz o motivo da costa, veio \"%s\"" % String(linha_trirreme_interior.get("bloqueio", "")))
+
+	# A lista geral do dono também passa pela mesma parte da regra (tecnologia), mesmo sem a
+	# regra da casa, que é da cidade. Aqui a cidade costeira não ergueu o banco, então o que
+	# aparece é só o bloqueio da tecnologia.
+	var geral: Array = j2.opcoes_producao(0)
+	var banco_geral := _linha_da_lista(geral, "banco")
+	_ok(String(banco_geral.get("bloqueio", "")) == "exige a tecnologia %s" % nome_da_banca,
+		"na lista do dono o banco bloqueado traz o motivo da tecnologia, veio \"%s\"" % String(banco_geral.get("bloqueio", "")))
+	j2.pesquisa[0].concluidas.append("banca")
+	var banco_geral_depois := _linha_da_lista(j2.opcoes_producao(0), "banco")
+	_ok(String(banco_geral_depois.get("bloqueio", "")) == "",
+		"na lista do dono o banco ja liberado pela tecnologia sai sem bloqueio, veio \"%s\"" % String(banco_geral_depois.get("bloqueio", "")))
