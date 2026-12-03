@@ -91,6 +91,23 @@ Edifício com `requer_tecnologia` só entra na lista de construção quando o jo
 Unidade com `precisa_costa` só entra na lista da cidade que tem casa de água vizinha. A lista de
 construção passa a mostrar o motivo da ausência: falta tecnologia ou falta costa.
 
+### 4.6 API que ficou de pé (para a fase 18 não redescobrir)
+
+| função ou ordem | o que devolve |
+|---|---|
+| `tecnologias_disponiveis(jogador := 0)` | ids na ordem do arquivo, sem as concluídas e sem as de pré-requisito pendente |
+| `pesquisa_atual(jogador := 0)` | id em pesquisa, `""` quando não há escolha |
+| `{"tipo": "pesquisar", "tecnologia": id}` | recusa com motivo: inexistente, já pesquisada, pré-requisito não cumprido |
+| `disponibilidade(cidade_id, alvo)` | `{"pode": bool, "motivo": String}`, leitura pura, sem validar dono |
+| `{"tipo": "renomear", "cidade": cid, "nome": texto}` | recusa com motivo: cidade inexistente, de outro jogador, nome vazio, nome longo demais |
+| `{"tipo": "parar", "unidade": id}` | cancela a rota, idempotente, não custa movimento |
+| `rota_da_unidade(id)` | casa atual mais o que falta da rota, vazio quando parada ou inexistente |
+| `avancar_turno()["ataques_de_cidade"]` | um registro por cidade que bateu: alvo, tipo, dano, vida restante e se derrubou |
+
+Dois motivos que parecem existir e não existem: **não há recusa por falta de produção** (a produção
+se acumula por turno, nada é recusado por custar mais de um turno) e **não há motivo de distância**
+para fundar cidade (a regra continua sendo só "já existe cidade aqui").
+
 ## 5. Provas exigidas
 
 Modelo (movimento): rota longa agendada chega em N turnos gastando o movimento certo por turno;

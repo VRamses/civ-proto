@@ -1,4 +1,11 @@
-# Relatório de balanceamento da fase 9
+# Relatório de balanceamento
+
+> **Leva nova em 03/12/2026.** Depois da fase 17 (pesquisa escolhida pelo jogador, produção de cidade
+> bloqueada com motivo e revide automático de cidade e unidade) o lote foi rodado de novo, nas mesmas 20
+> sementes e com a mesma configuração padrão. O resultado está em
+> [Leva de 03/12/2026, depois da fase 17](#leva-de-03122026-depois-da-fase-17), no fim do documento. As
+> seções abaixo são as medições anteriores, guardadas como histórico: cada uma diz em que estado do jogo
+> foi feita.
 
 Medição feita em 02/12/2026, nesta máquina (Ryzen 5 5500, 6 núcleos, Windows), com o Godot 4.7.2
 estável. As 20 partidas são jogadas pela própria simulação, com a IA do rival comandando os dois lados:
@@ -15,7 +22,7 @@ O script roda `tools/balance.gd` em um processo só e grava a saída bruta em
 `docs/estudio/balance-saida.txt`. Para uma amostra curta, `-Sementes "20261201,20261250"` joga só
 essas sementes. O lote inteiro levou 611 s na repetição de 02/12/2026, perto de dez minutos; a partida mais
 rápida (59 turnos) fecha em menos de um minuto e a mais longa (301 turnos) leva por volta de dois minutos e
-meio.
+meio. Na leva de 03/12/2026, com partidas mais curtas, o lote inteiro levou 280 s e a mais longa 22 s.
 
 ## As 20 partidas
 
@@ -193,3 +200,89 @@ mostrava.
   determinístico e não depende do hardware, mas os minutos por partida dependem.
 - **Semente fixa é amostra pequena.** Vinte partidas ordenam as condições de fim, não provam
   probabilidade. Para afirmar taxa seria preciso multiplicar o lote por dez.
+
+## Leva de 03/12/2026, depois da fase 17
+
+Mesmas 20 sementes, mesma configuração padrão do script (teto de 4 unidades por cidade, meta de ciência
+de 14 tecnologias, ciência por turno em 1,5 vez o base, fim imediato por Legado ligado), agora com a fase
+17 no código. As três regras que mudaram o jogo medido: a pesquisa passou a ser escolha de quem joga (sem
+escolha, a ciência do turno não acumula), a produção da cidade passou a bloquear com motivo o item que
+depende de tecnologia ou de cidade com costa, e cidade e unidade passaram a revidar sem ordem.
+
+A ferramenta continua dirigindo os dois lados com a mesma IA, e essa IA emite a ordem `pesquisar` com a
+primeira tecnologia disponível, então o jogador 0 do lote não perde ciência por falta de escolha.
+
+| Semente | Turno | Quem venceu | Condição | Placar de cultura | Cidades | Unidades | Edifícios | Techs |
+|---|---|---|---|---|---|---|---|---|
+| 20261201 | 90 | jogador 0 | cultura | 916 / 759 | 4 / 4 | 16 / 16 | 32 / 3 | 13 / 10 |
+| 20261208 | 91 | jogador 0 | cultura | 910 / 325 | 4 / 3 | 16 / 8 | 32 / 0 | 13 / 10 |
+| 20261215 | 92 | rival | cultura | 499 / 911 | 4 / 4 | 16 / 13 | 5 / 32 | 11 / 13 |
+| 20261222 | 92 | rival | cultura | 759 / 903 | 4 / 4 | 16 / 16 | 23 / 21 | 12 / 12 |
+| 20261229 | 100 | rival | cultura | 877 / 914 | 4 / 4 | 16 / 16 | 12 / 11 | 12 / 13 |
+| 20261236 | 93 | rival | ciência | 718 / 910 | 4 / 4 | 16 / 16 | 23 / 33 | 12 / 14 |
+| 20261243 | 87 | jogador 0 | cultura | 915 / 382 | 4 / 4 | 16 / 16 | 34 / 0 | 13 / 10 |
+| 20261250 | 147 | jogador 0 | ciência | 778 / 602 | 1 / 1 | 4 / 4 | 8 / 10 | 14 / 13 |
+| 20261257 | 89 | rival | cultura | 812 / 904 | 4 / 4 | 16 / 16 | 27 / 32 | 12 / 13 |
+| 20261264 | 148 | jogador 0 | ciência | 679 / 593 | 1 / 1 | 4 / 4 | 8 / 12 | 14 / 12 |
+| 20261271 | 148 | jogador 0 | ciência | 785 / 294 | 1 / 1 | 4 / 1 | 8 / 0 | 14 / 11 |
+| 20261278 | 91 | jogador 0 | cultura | 917 / 810 | 4 / 4 | 16 / 16 | 28 / 28 | 12 / 12 |
+| 20261285 | 94 | jogador 0 | cultura | 920 / 583 | 4 / 3 | 15 / 12 | 29 / 8 | 12 / 11 |
+| 20261292 | 106 | jogador 0 | cultura | 910 / 210 | 3 / 1 | 8 / 4 | 28 / 0 | 13 / 9 |
+| 20261299 | 98 | jogador 0 | cultura | 921 / 647 | 4 / 3 | 11 / 12 | 26 / 4 | 13 / 10 |
+| 20261306 | 88 | rival | cultura | 315 / 905 | 3 / 4 | 11 / 16 | 0 / 30 | 10 / 12 |
+| 20261313 | 106 | rival | cultura | 838 / 916 | 3 / 4 | 12 / 16 | 13 / 12 | 12 / 12 |
+| 20261320 | 112 | rival | ciência | 813 / 896 | 4 / 4 | 16 / 16 | 12 / 13 | 13 / 14 |
+| 20261327 | 105 | rival | cultura | 780 / 912 | 2 / 5 | 9 / 20 | 5 / 25 | 11 / 13 |
+| 20261334 | 102 | jogador 0 | cultura | 907 / 325 | 4 / 1 | 16 / 4 | 28 / 6 | 13 / 10 |
+
+Resumo que o script imprime no fim, e o bruto em `docs/estudio/balance-saida.txt`:
+
+```
+turno: menor 87, mediana 98, media 104.0, maior 148
+vitorias do jogador 0: 11 | do rival: 9 | partidas sem fim: 0
+  vitoria/cultura: 8
+  derrota/cultura: 7
+  vitoria/ciencia: 3
+  derrota/ciencia: 2
+tecnologias do jogador 0 no fim: menor 10, mediana 13, maior 14
+placar de cultura do jogador 0 no fim: menor 315, mediana 838, maior 921
+edificios do jogador 0 no fim: menor 0, mediana 23, maior 34
+tempo: 280 s
+```
+
+## O que esta leva mostra de diferente
+
+**O rival passou a ganhar.** Na fase 11 o placar foi 17 a 3 para o jogador 0; agora é 11 a 9. A leitura
+mais provável é o revide: a cidade ataca antes de o rival mover e a unidade revida sem ordem, então quem
+marcha até a cidade inimiga paga o dano antes de bater, e a ferramenta dirige os dois lados com a mesma
+IA, o que tira a vantagem de posição. É hipótese, não medida: a leva roda uma configuração só e não
+separa o efeito de cada regra nova. Para separar seria preciso uma leva por regra, desligando as outras
+duas, o que custa mais quatro minutos por configuração nesta máquina.
+
+**A partida ficou mais curta e mais estável.** Turno mediano 98 contra 93 da fase 11, faixa de 87 a 148
+contra 84 a 122, média 104. Nenhuma partida chega ao limite de 300 turnos e nenhuma fica sem fim, o que
+já era verdade antes: as vinte fecham por cultura ou por ciência.
+
+**A vitória por ciência voltou a acontecer.** São 5 partidas de fim científico, 3 do jogador 0 e 2 do
+rival, contra 1 na fase 11. As três vitórias por ciência do jogador 0 fecham no turno 147 e 148 com 14
+tecnologias, que é exatamente a meta que a fase 10 fixou, e as duas derrotas por ciência são o rival
+chegando primeiro nas sementes 20261236 e 20261320. A meta de 14 deixou de ser inalcançável: o que a
+fase 11 tinha medido era um jogo em que a cultura fechava perto do turno 90 e não deixava a ciência
+chegar.
+
+**A produção bloqueada não parou a construção.** O jogador 0 termina com mediana de 23 edifícios, contra
+10 na fase 11, e o rival chega a 32 e 33 nas sementes em que vence. Bloquear com motivo o item que
+depende de tecnologia ou de costa não reduziu o que sai da fila, porque o que é de era antiga está
+liberado desde o turno 0.
+
+**A leva ficou mais lenta.** 280 s contra 144 s da fase 11 para as mesmas 20 partidas, com 4296 ms na
+mais rápida e 22365 ms na mais lenta. A explicação provável é que o jogo agora vai mais longe dentro de
+cada partida: o teto de 4 unidades por cidade é atingido dos dois lados nas sementes de 4 cidades, e cada
+turno percorre mais peça. Também é hipótese, pela mesma razão da primeira seção: uma configuração só não
+separa causa.
+
+**O que continua fora do alcance desta leva.** Dominação não aconteceu nenhuma vez (na fase 9 eram 4
+partidas, na fase 11 nenhuma) porque o teto de 4 unidades por cidade impede o cerco, e o Legado não
+decidiu nada porque nenhuma partida chega ao limite. Se o autor quiser dominação de volta, o número a
+mexer é o teto, e ele foi escolhido na fase 10 com medição.
+

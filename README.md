@@ -42,13 +42,17 @@ Assinar custaria um certificado de assinatura de código (a partir de algumas ce
 
 | Ação | Tecla |
 |---|---|
-| Mover a câmera | W A S D ou setas |
+| Mover a câmera | W A S D, setas ou arrastar o mapa com o botão esquerdo |
 | Aproximar e afastar | roda do mouse (aproxima no ponto do cursor) |
 | Selecionar unidade | clique esquerdo |
-| Mover unidade | clique direito no destino |
+| Mover unidade | clique direito no destino, que agenda a rota quando o destino está longe demais para um turno |
+| Parar a rota marcada | P, com a unidade selecionada |
 | Atacar | clique esquerdo ou direito sobre o inimigo com a prévia válida |
 | Fundar cidade | B, com uma unidade do jogador selecionada |
 | Abrir o painel da cidade | clique na cidade ou C |
+| Renomear a cidade aberta | F2, e Enter confirma e Esc cancela |
+| Escolher a pesquisa | T, que abre a tela de tecnologia |
+| Liga e desliga a grade de leitura | G |
 | Escolher a produção | clique no item da lista do painel da cidade |
 | Cancelar a produção da fila | botão Cancelar, no rodapé do painel |
 | Próximo turno | N ou o botão no canto |
@@ -70,12 +74,13 @@ Toda ação que tem botão tem tecla: o menu abre em `F10`, anda de seta, confir
 - Terreno com cel shading em três bandas: shader próprio em `shaders/terreno.gdshader`, com luz quantizada e sem gradiente suave.
 - Câmera em perspectiva com inclinação fixa de 52 graus, pan e zoom no cursor, sem rotação (a rotação existe no código atrás de `allow_rotation`, desligada).
 - Simulação separada da cena, em `scripts/sim/`: mesma semente gera o mesmo mapa e a mesma partida, e toda ação passa por comandos (`mover`, `fundar`, `pesquisar`, `produzir`, `turno`) que devolvem ok, motivo e eventos.
-- Quatro unidades, seleção, caminho por busca em largura, animação de movimento e gasto de movimentos.
+- Unidades com seleção, caminho por busca em largura, animação de movimento e gasto de movimentos. Clique longe da unidade agenda a rota: ela anda o que os movimentos do turno alcançam, continua no turno seguinte e desenha uma linha pontilhada do pé da unidade até o destino, com `P` para parar.
 - Fundação de cidade, crescimento por comida, rendimento de ouro, ciência, cultura e produção por cidade.
 - Fila de produção na cidade: um item por vez acumula a produção do turno e sai como unidade ou edifício quando o custo fecha, entre 24 edifícios e 20 unidades que vêm de `data/sim/`.
-- Pesquisa com as 30 tecnologias do contrato: pré-requisito, custo por era, conclusão automática e escolha da próxima.
+- Pesquisa com as 30 tecnologias do contrato: pré-requisito, custo por era e conclusão. A pesquisa é escolha do jogador, não automática: sem escolha, a ciência do turno não vai para nada e o cartão do canto pede a decisão na tecla `T`; o rival escolhe sozinho no fim do turno dele.
 - Tela de tecnologia na tecla `T`: as 30 tecnologias em cinco eras, com custo, pré-requisito que falta, o que cada uma destrava, confirmação antes de zerar o acumulado e o botão que devolve a escolha para a simulação.
 - HUD com turno, ouro, ciência por turno, cultura, cidades, cartão de pesquisa com progresso, avisos de evento, cartão da unidade com o botão de fundar, painel da cidade com a fila de produção na tecla `C` e tela de tecnologia na tecla `T`.
+- Produção com motivo escrito em vez de item escondido: a lista mostra o que falta, o edifício que depende de tecnologia aparece bloqueado com o nome dela, e navio só sai em cidade com costa. O que é de era antiga não espera pesquisa: monumento, celeiro, biblioteca, muralha, granja, mina, olaria e escola de escribas estão liberados no turno 0. A cidade também aceita nome novo pela tecla `F2`, com 24 caracteres, e o nome aparece na barra do topo e no painel.
 - Combate: `scripts/sim/combate.gd` com a matemática pura do dano de ataque, da retaliação, da defesa, da vida e do tiro de cidade, tudo sem estado e sem arquivo.
 - Barra de vida em 3D sobre cada unidade, desenhada com `SurfaceTool` e virada para a câmera, com a cor mudando por faixa de vida e o mesmo tamanho na tela em qualquer zoom.
 - Prévia de ataque ao passar o mouse sobre um inimigo: dano no alvo, dano no atacante e se mata, com disco vermelho marcando o alvo; o clique confirma o ataque e a animação de golpe responde.
@@ -92,7 +97,7 @@ Toda ação que tem botão tem tecla: o menu abre em `F10`, anda de seta, confir
 - Névoa de guerra em três estados: casa visível, casa explorada em tom escuro e casa
   desconhecida coberta, com raio de visão por unidade e por cidade (2, mais 1 para batedor
   e mais 1 para origem em relevo de nível 3 ou mais, teto 4), memória do que já foi visto
-  guardada na partida, save na versão 3 com a chave `explorado` e o desenho em
+  guardada na partida, save na versão 4 com a chave `explorado` e o desenho em
   `scripts/nevoa3d.gd` sobre um `MultiMeshInstance3D`; a regra pura fica em
   `scripts/sim/visao.gd`. Atacar só aceita alvo em visão, com o rival isento.
 - Acessibilidade medida: contraste de cada par da paleta, tamanho mínimo de 12 px, alvos de 32 a 40 px, anel de foco e texto de motivo em toda tela nova, com a paleta conferida por `tools/teste_acessibilidade.gd`.
@@ -156,17 +161,17 @@ validar.cmd
 ```
 
 O primeiro comando pega erro de script. Os seguintes rodam as baterias sem abrir janela: combate
-(63 provas), simulação (371), diplomacia (643), salvar e carregar (209), vitória e Legado (202),
-cidade e produção (196), tutorial (113), decisão do rival (111), partida inteira (104),
-território (76), fronteira (58), árvore de tecnologia (60), acessibilidade (188), conteúdo
-integrado (29), economia (78), textura (54), vista de cidade (60), peças de modelo (65) e visão
-e névoa (150), somando 2830 provas nas dezenove suítes; o validador da proposta de conteúdo soma
-mais 25 e fecha 2855 provas de script. A partida inteira inclui o rival fundando cidade e
+(63 provas), simulação (593), diplomacia (643), salvar e carregar (253), vitória e Legado (202),
+cidade e produção (263), tutorial (113), decisão do rival (111), partida inteira (177),
+território (76), fronteira (58), árvore de tecnologia (93), acessibilidade (255), conteúdo
+integrado (45), economia (78), textura (54), vista de cidade (97), peças de modelo (65) e visão
+e névoa (150), somando 3389 provas nas dezenove suítes; o validador da proposta de conteúdo soma
+mais 25 e fecha 3414 provas de script. A partida inteira inclui o rival fundando cidade e
 produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem recusada, e duas partidas
 com a mesma semente terminando com a mesma assinatura. Salvar e carregar prova ida e volta do
 retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o
 cancelamento da fila, a recusa em cidade do rival, o motivo de cidade travada, o rendimento dos
-edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 287 provas de cena,
+edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 503 provas de cena,
 incluindo as nove provas de textura do terreno, as trinta e duas das peças 3D (a unidade assenta
 no tampo do hexágono, todo id do catálogo tem peça, os vinte ids cabem em sete arquétipos, a
 árvore cabe no teto de triângulo, o mapa abre com cenário espalhado, toda malha de cenário usa o
@@ -174,7 +179,7 @@ material único) e as dezesseis da cidade desenhada (a peça assenta no tampo do
 hexagonal de dezoito triângulos, um material só para a cidade inteira, a cidade dentro do teto
 de triângulo, a assinatura que refaz a peça quando muda o dono ou a população), o painel da casa
 na tecla `I` com rendimento, dono e compra pelo botão, a malha da fronteira com seis vértices
-por aresta que é refeita só quando a posse muda e as trinta e uma provas da névoa 3D, com o nó
+por aresta que é refeita só quando a posse muda e as provas da névoa 3D, com o nó
 `Nevoa`, o material sem sombra e a contagem de tinta por estado: confere que o raio do clique
 devolve a mesma casa que está desenhada no relevo das 275 casas visíveis, aceitando a casa da
 frente quando ela tapa o pixel por ser mais alta, e que o relevo tapa menos de 5% delas, move a
