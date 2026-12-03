@@ -98,8 +98,10 @@ Toda ação que tem botão tem tecla: o menu abre em `F10`, anda de seta, confir
   desconhecida coberta, com raio de visão por unidade e por cidade (2, mais 1 para batedor
   e mais 1 para origem em relevo de nível 3 ou mais, teto 4), memória do que já foi visto
   guardada na partida, save na versão 4 com a chave `explorado` e o desenho em
-  `scripts/nevoa3d.gd` sobre duas `MultiMeshInstance3D`, uma opaca que apaga o relevo da casa
-  desconhecida e uma multiplicativa que só escurece a casa já vista; a regra pura fica em
+  `scripts/nevoa3d.gd`, que guarda o estado de cada casa numa imagem de dois bytes e manda
+  essa imagem para `shaders/terreno.gdshader`: a tinta é pintada no fragmento do próprio
+  hexágono, uma cobertura chapada que apaga o relevo da casa desconhecida e uma multiplicação
+  que só escurece a casa já vista; a regra pura fica em
   `scripts/sim/visao.gd`. Atacar só aceita alvo em visão, com o rival isento.
 - Acessibilidade medida: contraste de cada par da paleta, tamanho mínimo de 12 px, alvos de 32 a 40 px, anel de foco e texto de motivo em toda tela nova, com a paleta conferida por `tools/teste_acessibilidade.gd`.
 - Captura de tela automática para conferência visual (`--shot=arquivo.png`, com `--cidade` e `--combate` para abrir os painéis, e `--sem-textura` para o mesmo quadro com a textura do terreno desligada) e teste da simulação sem abrir janela. No `build/CivProto.exe` o caminho relativo do `--shot` cai dentro de `build/`, então capture com caminho absoluto.
@@ -113,7 +115,7 @@ Toda ação que tem botão tem tecla: o menu abre em `F10`, anda de seta, confir
 | `scripts/main.gd` | ambiente, peças 3D, entrada e tradução de clique em comando |
 | `scripts/hud.gd` | barra de recursos, cartão de pesquisa, avisos, cartão da unidade e painel da cidade |
 | `scripts/hex_grid.gd` | matemática hexagonal, geração do terreno e malha |
-| `shaders/terreno.gdshader` | rampa de luz em três bandas sobre a cor do vértice |
+| `shaders/terreno.gdshader` | rampa de luz em três bandas sobre a cor do vértice e a tinta da névoa pintada no fragmento |
 | `scripts/sim/mapa.gd` | mapa da simulação: terreno, altura, custo de movimento e vizinhos |
 | `scripts/sim/jogo.gd` | estado da partida: jogadores, unidades, cidades, fila de produção, pesquisa, turnos |
 | `scripts/sim/combate.gd` | matemática do combate: dano, retaliação, defesa, vida e tiro de cidade |
@@ -134,7 +136,7 @@ Toda ação que tem botão tem tecla: o menu abre em `F10`, anda de seta, confir
 | `tools/teste_textura.gd` | teste da textura procedural do terreno, da normal por face e do bisel do tampo, roda sem abrir janela |
 | `tools/teste_construcao.gd` | teste da vista de cidade: catálogo contra arquétipo, orçamento de triângulo, praça, material único e assinatura, roda sem abrir janela |
 | `scripts/construcao.gd` | vista da cidade: a malha dos prédios em código, sem arquivo de modelo |
-| `scripts/nevoa3d.gd` | vista da névoa: dois hexágonos por casa, cobertura opaca e memória multiplicativa, sem sombra |
+| `scripts/nevoa3d.gd` | estado da névoa: uma imagem de dois bytes por casa e os nove valores que o shader do terreno lê |
 | `validar.cmd` | atalho do validador na raiz |
 | `capturas/` | imagens de conferência |
 
@@ -165,14 +167,14 @@ O primeiro comando pega erro de script. Os seguintes rodam as baterias sem abrir
 (63 provas), simulação (699), diplomacia (643), salvar e carregar (267), vitória e Legado (202),
 cidade e produção (279), tutorial (113), decisão do rival (114), partida inteira (177),
 território (76), fronteira (58), árvore de tecnologia (93), acessibilidade (265), conteúdo
-integrado (45), economia (78), textura (94), vista de cidade (97), peças de modelo (65) e visão
-e névoa (150), somando 3578 provas nas dezenove suítes; o validador da proposta de conteúdo soma
-mais 25 e fecha 3603 provas de script. A partida inteira inclui o rival fundando cidade e
+integrado (45), economia (78), textura (104), vista de cidade (97), peças de modelo (65) e visão
+e névoa (150), somando 3588 provas nas dezenove suítes; o validador da proposta de conteúdo soma
+mais 25 e fecha 3613 provas de script. A partida inteira inclui o rival fundando cidade e
 produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem recusada, e duas partidas
 com a mesma semente terminando com a mesma assinatura. Salvar e carregar prova ida e volta do
 retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o
 cancelamento da fila, a recusa em cidade do rival, o motivo de cidade travada, o rendimento dos
-edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 530 provas de cena,
+edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 540 provas de cena,
 incluindo as onze provas de textura do terreno, as cinco da vegetação (mínimo de quatro árvores por
 casa de mata, teto de árvores por casa, casa cheia, árvore e pedra entregues e a contagem de
 triângulos da vegetação), as trinta e duas das peças 3D (a unidade assenta
@@ -182,8 +184,9 @@ material único) e as dezesseis da cidade desenhada (a peça assenta no tampo do
 hexagonal de dezoito triângulos, um material só para a cidade inteira, a cidade dentro do teto
 de triângulo, a assinatura que refaz a peça quando muda o dono ou a população), o painel da casa
 na tecla `I` com rendimento, dono e compra pelo botão, a malha da fronteira com seis vértices
-por aresta que é refeita só quando a posse muda e as provas da névoa 3D, com as duas camadas
-(`Nevoa` e `NevoaExplorada`), os dois materiais e a contagem de tinta por estado: confere que o raio do clique
+por aresta que é refeita só quando a posse muda e as provas da névoa 3D, com a imagem de estado em
+dois bytes por casa, as nove uniformes que o shader do terreno lê e a contagem de tinta por estado:
+confere que o raio do clique
 devolve a mesma casa que está desenhada no relevo das 275 casas visíveis, aceitando a casa da
 frente quando ela tapa o pixel por ser mais alta, e que o relevo tapa menos de 5% delas, move a
 unidade pela função que o botão direito chama, aciona as teclas N e B pelo mesmo

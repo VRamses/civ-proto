@@ -337,6 +337,11 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 	side.a = 0.0
 	# UV2 não é coordenada de imagem aqui: x é a camada do bioma e y é o deslocamento do hexágono.
 	var uv := Vector2(camada_do_tipo(str(tile.type)), _variacao_do_hex(c))
+	# UV é a casa em coluna e linha, e nada mais. A névoa de guerra é pintada no fragmento do
+	# próprio terreno, então o shader precisa saber a que casa o pixel pertence para amostrar o
+	# estado na imagem de névoa. Os três vértices de toda face levam a casa inteira, então a
+	# interpolação devolve o mesmo par em todo pixel da casa e a emenda não tem meio-termo.
+	var casa := Vector2(float(tile.pos.x), float(tile.pos.y))
 	# Água: a faixa de profundidade vai no alfa da cor do vértice, com a terra em zero. A casa de
 	# terra que encosta no mar clareia a beirada, que é a espuma vista de cima.
 	var e_agua := bool(tile.water)
@@ -377,21 +382,27 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 			var b := _corner(c, i + 1) + Vector3(0.0, h, 0.0)
 			var ai := _corner(c, i, R * raio_miolo) + Vector3(0.0, y_anel, 0.0)
 			var bi := _corner(c, i + 1, R * raio_miolo) + Vector3(0.0, y_anel, 0.0)
+			st.set_uv(casa)
 			st.set_uv2(uv)
 			st.set_color(cor_bisel)
 			st.add_vertex(a)
+			st.set_uv(casa)
 			st.set_uv2(uv)
 			st.set_color(cor_bisel)
 			st.add_vertex(b)
+			st.set_uv(casa)
 			st.set_uv2(uv)
 			st.set_color(cor_bisel)
 			st.add_vertex(bi)
+			st.set_uv(casa)
 			st.set_uv2(uv)
 			st.set_color(cor_bisel)
 			st.add_vertex(a)
+			st.set_uv(casa)
 			st.set_uv2(uv)
 			st.set_color(cor_bisel)
 			st.add_vertex(bi)
+			st.set_uv(casa)
 			st.set_uv2(uv)
 			st.set_color(cor_bisel)
 			st.add_vertex(ai)
@@ -399,12 +410,15 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 	for i in range(6):
 		var a := _corner(c, i, R * raio_miolo) + Vector3(0.0, y_anel, 0.0)
 		var b := _corner(c, i + 1, R * raio_miolo) + Vector3(0.0, y_anel, 0.0)
+		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(top)
 		st.add_vertex(Vector3(c.x + desvio.x, y_centro, c.z + desvio.z))
+		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(top)
 		st.add_vertex(a)
+		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(top)
 		st.add_vertex(b)
@@ -413,7 +427,7 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 	# cor própria por altura. A base pousa no plano do miolo (y_anel), então a casa continua fechada
 	# e o cume não precisa de fundo.
 	if tile.type == "montanha":
-		_desenhar_cumes(st, tile, y_anel, uv, top)
+		_desenhar_cumes(st, tile, y_anel, uv, casa, top)
 
 	# Paredes laterais: só onde a casa vizinha é mais baixa. Antes toda casa desenhava as seis
 	# paredes desde o nível do mar, e mesmo num planalto plano as duas paredes de cada divisa
@@ -439,27 +453,34 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 		# aresta clara o topo do degrau vira uma linha, e a base escura separa do chão de baixo.
 		var cor_topo := side.lightened(CLAREIA_TOPO_DA_PAREDE)
 		var cor_pe := side.darkened(ESCURECE_PE_DA_PAREDE)
+		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(cor_topo)
 		st.add_vertex(a1)
+		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(cor_topo)
 		st.add_vertex(b1)
+		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(cor_pe)
 		st.add_vertex(b0)
+		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(cor_topo)
 		st.add_vertex(a1)
+		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(cor_pe)
 		st.add_vertex(b0)
+		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(cor_pe)
 		st.add_vertex(a0)
 
 
-func _desenhar_cumes(st: SurfaceTool, tile: Dictionary, y_anel: float, uv: Vector2, top: Color) -> void:
+func _desenhar_cumes(st: SurfaceTool, tile: Dictionary, y_anel: float, uv: Vector2,
+		casa: Vector2, top: Color) -> void:
 	var cumes := _cumes(tile)
 	if cumes.is_empty():
 		return
@@ -495,9 +516,9 @@ func _desenhar_cumes(st: SurfaceTool, tile: Dictionary, y_anel: float, uv: Vecto
 			# Encosta: base escura embaixo, ombro médio em cima. O gradiente de cor por altura é o
 			# que deixa a altitude legível sem contar casa por casa, e a face fica com normal própria
 			# para a rampa de três bandas separar o lado iluminado do lado na sombra.
-			_face(st, uv, [a0, b0, b1], [cor_base, cor_base, cor_ombro])
-			_face(st, uv, [a0, b1, a1], [cor_base, cor_ombro, cor_ombro])
-			_face(st, uv, [a1, b1, apice], [cor_ombro, cor_ombro, cor_do_apice])
+			_face(st, uv, casa, [a0, b0, b1], [cor_base, cor_base, cor_ombro])
+			_face(st, uv, casa, [a0, b1, a1], [cor_base, cor_ombro, cor_ombro])
+			_face(st, uv, casa, [a1, b1, apice], [cor_ombro, cor_ombro, cor_do_apice])
 
 
 func _ponto_do_cume(centro: Vector3, raio: float, giro: float, i: int, y: float) -> Vector3:
@@ -505,8 +526,9 @@ func _ponto_do_cume(centro: Vector3, raio: float, giro: float, i: int, y: float)
 	return Vector3(centro.x + raio * cos(angulo), y, centro.z + raio * sin(angulo))
 
 
-func _face(st: SurfaceTool, uv: Vector2, pontos: Array, cores: Array) -> void:
+func _face(st: SurfaceTool, uv: Vector2, casa: Vector2, pontos: Array, cores: Array) -> void:
 	for i in range(3):
+		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(cores[i])
 		st.add_vertex(pontos[i])

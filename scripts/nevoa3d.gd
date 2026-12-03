@@ -1,104 +1,176 @@
 extends RefCounted
-# Névoa de guerra no estilo do Civ V: a casa que o jogador nunca viu fica tapada por um hexágono
-# chapado e opaco, e a casa já vista que saiu de visão continua escurecida por multiplicação.
+# Névoa de guerra no estilo do Civ V, pintada na superfície do terreno.
 #
-# Três estados de casa, como em docs/estudio/28-contrato-fase-15.md, seção 4: casa em visão não
-# leva tinta, casa explorada fica escurecida e casa desconhecida fica coberta. Contrato desta
-# rodada:
+# Três estados de casa, como em docs/estudio/28-contrato-fase-15.md, seção 4: casa em visão não leva
+# tinta, casa explorada fora de visão fica escurecida por multiplicação e casa desconhecida fica
+# coberta. A cobertura e a memória são pintadas no fragmento do próprio terreno, em
+# shaders/terreno.gdshader: a casa coberta pinta a superfície dela, parede do degrau e cume
+# incluídos, então nada da casa atravessa a tinta e nada flutua acima do terreno.
 #
-# - casa desconhecida: hexágono PLANO, opaco, sem luz e sem relevo nenhum atrás. O plano pousa
-#   acima de tudo que a casa pode ter (tampo, bisel e cume da serra), então nada da casa
-#   atravessa a tinta. A leitura do mosaico fica por conta do anel de contorno mais claro, que
-#   viaja na cor do vértice, e de uma variação pequena de tom por casa, que viaja na cor da
-#   instância.
-# - casa explorada fora de visão: continua multiplicando a cor do terreno, com o mesmo material
-#   de antes, para o relevo que o jogador já conhece continuar legível.
+# A chapa plana que fazia esse papel foi reprovada em 03/12/2026. Ela pousava acima do pior relevo
+# para não ser cortada, e com isso a parede do degrau entre duas casas de alturas diferentes sobrava
+# acima da tinta: o campo de névoa lia como mosaico com rejunte brilhante, de 0,7% a 6,97% dos pixels
+# do recorte medido. Não existe mais plano, MultiMesh, vértice nem deslocamento de câmera aqui.
 #
-# A parte pura (cor_da_casa, jitter_da_casa) não toca em nó de cena e roda no headless. A parte 3D
-# é um controlador, do mesmo jeito de scripts/fronteira3d.gd: construir(pai, grade) cria os nós
-# filhos de pai e atualizar(grade, visivel, explorado) reconstrói as duas MultiMesh de uma vez,
-# quando a visão muda. O controlador não é nó de cena, então quem usa instancia com NEVOA.new() e
-# guarda a referência.
+# O que este arquivo guarda é o estado, numa imagem de duas bandas do tamanho do mapa:
+# - canal R: estado da casa, DESCONHECIDA (0), EXPLORADA (128) ou EM_VISAO (255);
+# - canal G: o tom próprio da casa, sorteado pela coordenada e gravado aqui para o shader não repetir
+#   a conta de hash. É o que separa uma casa coberta da vizinha sem desenhar aresta.
+# O shader amostra essa imagem pela casa que chega no UV do vértice, e por isso as cores e os raios
+# moram neste arquivo e viajam para o material como parâmetro: a prova lê o parâmetro do material
+# para saber que o shader recebeu o mesmo número que está aqui, do mesmo jeito que hex_grid.gd
+# espelha as constantes do terreno.
 #
-# Por que duas MultiMesh e não uma: um MultiMeshInstance3D desenha com um material só, e as duas
-# tintas pedem misturas diferentes. A de cobertura é opaca e chapada, para apagar a casa; a de
-# memória é multiplicação, para escurecer o terreno sem escondê-lo.
+# A parte pura (estado_da_casa, cor_da_casa, jitter_da_casa, tom_da_casa, contar_por_tinta) não toca
+# em nó de cena e roda no headless.
 
 const TERRENO := preload("res://scripts/hex_grid.gd")
 
-const R := 1.0
-# Raio da casa. O hexágono da tinta fecha exatamente neste raio: o tampo encosta no da vizinha sem
-# sobreposição, e cada pixel da emenda é pintado uma vez só pela regra de preenchimento.
-const RAIO_DA_CASA := R
+const R := TERRENO.R
+# Raio inscrito do hexágono de topo pontudo, que é o divisor da métrica no shader: a aresta fica em
+# 1,0 e a conta da tinta não precisa saber de ângulo.
+const INRAIO := TERRENO.SQRT3 * 0.5 * R
 # Onde o corpo chapado termina e o anel de contorno começa. O anel é a única coisa que separa uma
-# casa coberta da vizinha, então ele mora na borda: 1,5 % do raio, uns 1,3 pixel no zoom de perto.
+# casa coberta da vizinha, então ele mora na borda: 1,5% do raio, uns 1,3 pixel no zoom de perto.
 const RAIO_DO_MIOLO := R * 0.985
-# A sobra que a saia tinha no fundo morreu com a saia. O plano chapado fecha no raio exato da casa
-# (RAIO_DA_CASA), então a tinta não avança para dentro da vizinha e não existe mais múltiplo de
-# sobra: quem quiser conferir o raio da tinta lê RAIO_DA_CASA.
-# Folga da tinta acima do ponto mais alto da casa. A conta fecha com as constantes do terreno, e
-# não com um número escolhido aqui: o ponto mais alto de qualquer casa é o ápice do cume de uma
-# serra, que sobe CUME_ALTO sobre o miolo do tampo, e o miolo sobe BISEL_ALTURA sobre o nível da
-# casa. A neve entra na conta valendo zero, porque ela é cor de vértice e não geometria (ver
-# scripts/hex_grid.gd: NEVE não desloca nenhum vértice). DESLOCAMENTO_Y é a margem para o plano
-# não brigar com o ápice no mesmo pixel.
-const SOBRA_DA_NEVE := 0.0
-const DESLOCAMENTO_Y := 0.06
-const ALTURA_DA_TINTA := TERRENO.BISEL_ALTURA + TERRENO.CUME_ALTO + SOBRA_DA_NEVE + DESLOCAMENTO_Y
-# Abaixo disto o plano da tinta cortaria o miolo do tampo e não sobraria tinta no anel do bisel.
-#
-# O plano sobe ALTURA_DA_TINTA e a câmera olha de cima e do norte, então um plano levantado aparece
-# no quadro deslocado para o norte. Para ele pousar de novo sobre a própria casa, e não sobre a
-# vizinha de cima, o plano avança para o sul (z positivo) no mesmo tanto em que a altura o desloca:
-# é a cotangente da inclinação da câmera fixa, a mesma de scripts/camera_rig.gd (pitch_deg = 52).
-# Sem este avanço a tinta cobria só a faixa norte da casa e a faixa sul ficava com a parede do
-# degrau e a borda do relevo à mostra, que era o vazamento medido em build/.
-const INCLINACAO_DA_CAMERA := 52.0
-const AVANCO_DO_PLANO := ALTURA_DA_TINTA / tan(deg_to_rad(INCLINACAO_DA_CAMERA))
 
-# A cor viaja em luz linear, direto no albedo, porque a tinta de cobertura não recebe sol: o que
-# chega ao quadro é o valor do albedo. Medido em build/sonda_tonemap.gd com o ambiente da partida:
-# o quadro guarda 255 * luz linear, então 1,5 % de luz vira pixel 4 de 255 e continua sendo a
-# mancha mais escura do mapa, como a tinta de antes (que media 5). Subir isto clareia a cobertura
-# e traz de volta o relevo, que é o defeito que a rodada corrige.
+# Os três estados, gravados no canal R da imagem de névoa. Os valores são 0, 128 e 255 para caberem
+# num byte e caírem longe das fronteiras de comparação do shader (0,25 e 0,75 em 0 a 1).
+const DESCONHECIDA := 0
+const EXPLORADA := 128
+const EM_VISAO := 255
+
+# Corpo da casa coberta, em espaço linear. É o tom mais escuro da tela e ele não recebe luz: o shader
+# zera o albedo e escreve a tinta na emissão, então relevo, cume, árvore e mar da casa somem.
 const COR_DESCONHECIDA := Color(0.015, 0.0165, 0.0195)
-# O anel é o mesmo tom multiplicado. Em 4 de 255 um anel de 1,6 ficaria em 6 e não se leria: com
-# 2,6 ele mede 12, que é a diferença que faz o mosaico aparecer sem clarear o corpo da tinta.
+# O anel de contorno é o corpo vezes este fator: continua escuro o bastante para ler como névoa e
+# claro o bastante para o olho achar a aresta de cada casa do mosaico.
 const FATOR_DO_ANEL := 2.6
 const COR_DO_ANEL := Color(0.039, 0.0429, 0.0507)
-# 62 %: lê-se o terreno, mas o relevo não compete com o que está em visão.
+# Memória: multiplica a cor do terreno que já era conhecido, sem esconder o relevo.
 const COR_EXPLORADA := Color(0.62, 0.64, 0.68)
-# Variação de tom por casa coberta, em fração do próprio tom. Sem ela o mapa coberto era uma chapa
-# única; com ela cada casa sai um pouco diferente da vizinha. Como o tom é escuro, 2 % mexem menos
-# de um nível de 255: o que faz o mosaico ler é o anel, e o jitter só tira a uniformidade perfeita.
+# Metade da faixa de tom de cada casa coberta, em fração do tom do corpo.
 const JITTER_MAXIMO := 0.02
 
-var _no: MultiMeshInstance3D
-var _no_explorada: MultiMeshInstance3D
-var _material: StandardMaterial3D
-var _material_explorada: StandardMaterial3D
-var _malha: ArrayMesh
-var _malha_explorada: ArrayMesh
-var _grade
+var _largura := 0
+var _altura := 0
+# Estado de cada casa em byte, na mesma ordem da imagem: é o que a comparação do atualizar lê sem
+# passar pelo Image a cada casa.
+var _estado := PackedByteArray()
+var _imagem: Image
+var _textura: ImageTexture
+var _material: ShaderMaterial
 var _contagem := {"desconhecida": 0, "explorada": 0, "visivel": 0}
 
 
-# --- parte pura -------------------------------------------------------------
+func construir(grade) -> void:
+	# Monta a imagem do tamanho do mapa, toda desconhecida, e a textura que vai para o shader.
+	# Chamar de novo refaz a imagem do zero, sem duplicar nada: não existe nó de cena aqui.
+	_largura = int(grade.width)
+	_altura = int(grade.height)
+	_estado = PackedByteArray()
+	_estado.resize(_largura * _altura)
+	_imagem = Image.create(_largura, _altura, false, Image.FORMAT_RG8)
+	for linha in range(_altura):
+		for coluna in range(_largura):
+			_pintar(Vector2i(coluna, linha), DESCONHECIDA)
+	_textura = ImageTexture.create_from_image(_imagem)
+	var casas := 0
+	for tile in grade.tiles.values():
+		if bool(grade.has_tile(tile.pos)):
+			casas += 1
+	_contagem = {"desconhecida": casas, "explorada": 0, "visivel": 0}
 
-static func cor_da_casa(explorada: bool, visivel: bool) -> Color:
-	# Casa em visão não leva tinta: branco é o neutro da multiplicação. O resto sai das duas
-	# constantes do contrato. Função pura de propósito, para a prova medir a tinta sem cena.
-	if visivel:
+
+func atualizar(grade, visivel: Dictionary, explorado: Dictionary) -> void:
+	# Reescreve só a casa que mudou de estado, e só manda a imagem para a placa de vídeo quando alguma
+	# mudou: a digital de main.gd já segura a chamada, e esta comparação segura o upload.
+	if grade == null or _imagem == null:
+		return
+	var mudou := false
+	var contagem := {"desconhecida": 0, "explorada": 0, "visivel": 0}
+	for linha in range(_altura):
+		for coluna in range(_largura):
+			var p := Vector2i(coluna, linha)
+			if not bool(grade.has_tile(p)):
+				continue
+			var novo := DESCONHECIDA
+			if visivel.has(p):
+				novo = EM_VISAO
+				contagem["visivel"] += 1
+			elif explorado.has(p):
+				novo = EXPLORADA
+				contagem["explorada"] += 1
+			else:
+				contagem["desconhecida"] += 1
+			if _estado[p.y * _largura + p.x] != novo:
+				_pintar(p, novo)
+				mudou = true
+	_contagem = contagem
+	if mudou:
+		_textura.update(_imagem)
+
+
+func ligar(material: Material) -> void:
+	# Entrega o estado e as tintas ao material do terreno e liga a pintura. Sem material não há o que
+	# ligar: a névoa é o próprio terreno, então quem não tem o shader do terreno não tem névoa.
+	_empurrar(material, 1.0)
+
+
+func desligar(material: Material) -> void:
+	# Devolve o terreno intacto: com zero o shader não entra na pintura e o quadro fica igual ao de
+	# antes da névoa existir, byte por byte. O estado continua na imagem para religar sem refazer.
+	_empurrar(material, 0.0)
+
+
+func _empurrar(material: Material, ligada: float) -> void:
+	var m := material as ShaderMaterial
+	if m == null or _textura == null:
+		return
+	_material = m
+	m.set_shader_parameter("nevoa_estado", _textura)
+	m.set_shader_parameter("nevoa_tamanho", Vector2(float(_largura), float(_altura)))
+	m.set_shader_parameter("nevoa_cor_desconhecida", vetor_de(COR_DESCONHECIDA))
+	m.set_shader_parameter("nevoa_cor_anel", vetor_de(COR_DO_ANEL))
+	m.set_shader_parameter("nevoa_cor_explorada", vetor_de(COR_EXPLORADA))
+	m.set_shader_parameter("nevoa_raio_da_casa", R)
+	m.set_shader_parameter("nevoa_raio_do_miolo", RAIO_DO_MIOLO)
+	m.set_shader_parameter("nevoa_jitter_maximo", JITTER_MAXIMO)
+	m.set_shader_parameter("nevoa_ligada", ligada)
+
+
+static func vetor_de(cor: Color) -> Vector3:
+	# As tintas viajam como vec3 linear, sem o hint source_color do shader: se fossem Color com
+	# source_color, o motor converteria de sRGB para linear e a cor chegaria escura duas vezes.
+	return Vector3(cor.r, cor.g, cor.b)
+
+
+# --- estado, sem cena -------------------------------------------------------
+
+func estado_da_casa(p: Vector2i) -> int:
+	if p.x < 0 or p.y < 0 or p.x >= _largura or p.y >= _altura:
+		return DESCONHECIDA
+	return int(_estado[p.y * _largura + p.x])
+
+
+static func cor_do_estado(estado: int) -> Color:
+	# Tinta que o shader usa para o estado: branco é o neutro da memória, porque a casa em visão não
+	# leva tinta nenhuma. Função pura de propósito, para a prova medir a tinta sem cena.
+	if estado == EM_VISAO:
 		return Color(1, 1, 1)
-	if explorada:
+	if estado == EXPLORADA:
 		return COR_EXPLORADA
 	return COR_DESCONHECIDA
 
 
+func cor_da_casa(p: Vector2i) -> Color:
+	return cor_do_estado(estado_da_casa(p))
+
+
 static func jitter_da_casa(p: Vector2i) -> float:
-	# Tom da casa coberta, em fração do tom do corpo: sai de uma conta com as coordenadas, sem
-	# estado e sem sorteio, então a mesma casa devolve sempre o mesmo tom em qualquer execução. É
-	# o que a cor da instância do MultiMesh carrega, e ela multiplica a cor do vértice.
+	# Tom da casa coberta, em fração do tom do corpo: sai de uma conta com as coordenadas, sem estado
+	# e sem sorteio, então a mesma casa devolve sempre o mesmo tom em qualquer execução. O valor vai
+	# para o canal G da imagem, e é o shader que o aplica.
 	var n := (p.x * 73856093) ^ (p.y * 19349663)
 	n = (n ^ (n >> 13)) * 1274126177
 	n = n ^ (n >> 16)
@@ -106,250 +178,45 @@ static func jitter_da_casa(p: Vector2i) -> float:
 	return (fracao * 2.0 - 1.0) * JITTER_MAXIMO
 
 
-static func tom_da_casa(p: Vector2i) -> Color:
-	# A cor da instância: um cinza em volta do branco, que multiplica a cor do vértice sem mudar a
-	# matiz nem o alfa. Alfa 1,0 porque a tinta de cobertura é opaca.
+func tom_da_casa(p: Vector2i) -> Color:
+	# O multiplicador de tom que o shader aplica à tinta da casa: um cinza em volta do branco, que não
+	# muda a matiz nem o alfa.
 	var j := 1.0 + jitter_da_casa(p)
 	return Color(j, j, j, 1.0)
 
 
-# --- parte 3D ---------------------------------------------------------------
-
-func construir(pai: Node3D, grade) -> void:
-	# Cria os dois MultiMeshInstance3D filhos de pai, cada um com o material dele. Chamar de novo
-	# não duplica nó: o que já existe é reaproveitado, e só muda de pai se o pai pedido for outro.
-	_grade = grade
-	if _no == null:
-		_no = MultiMeshInstance3D.new()
-		_no.name = "Nevoa"
-		# Tinta chapada por cima do terreno não projeta sombra.
-		_no.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if _no_explorada == null:
-		_no_explorada = MultiMeshInstance3D.new()
-		_no_explorada.name = "NevoaExplorada"
-		_no_explorada.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_no.material_override = material()
-	_no_explorada.material_override = material_da_explorada()
-	if pai == null:
-		return
-	for no in [_no, _no_explorada]:
-		if no.get_parent() != pai:
-			if no.get_parent() != null:
-				no.get_parent().remove_child(no)
-			pai.add_child(no)
-
-
-func atualizar(grade, visivel: Dictionary, explorado: Dictionary) -> void:
-	# Reconstrói as duas MultiMesh de uma vez: uma instância por casa da grade que não está em
-	# visão, na camada do estado dela. A contagem por tinta sai da mesma varredura, então ela
-	# nunca discorda do que foi desenhado.
-	if grade == null:
-		grade = _grade
-	if grade == null:
-		_limpar()
-		return
-	_grade = grade
-
-	var desconhecidas: Array[Vector2i] = []
-	var exploradas: Array[Vector2i] = []
-	var contagem := {"desconhecida": 0, "explorada": 0, "visivel": 0}
-	for linha in range(int(grade.height)):
-		for coluna in range(int(grade.width)):
-			var p := Vector2i(coluna, linha)
-			if not bool(grade.has_tile(p)):
-				continue
-			if visivel.has(p):
-				contagem["visivel"] += 1
-				continue
-			if explorado.has(p):
-				contagem["explorada"] += 1
-				exploradas.append(p)
-			else:
-				contagem["desconhecida"] += 1
-				desconhecidas.append(p)
-	_contagem = contagem
-	if _no == null and _no_explorada == null:
-		# Sem nó montado a contagem ainda sai: é o que deixa a prova headless medir a tinta
-		# sem abrir cena.
-		return
-	_montar(_no, malha_do_hex(), desconhecidas, true)
-	_montar(_no_explorada, malha_da_explorada(), exploradas, false)
-
-
-func origem_da_casa(grade, p: Vector2i) -> Vector3:
-	# Onde o plano da tinta de cobertura pousa. É a mesma altura para toda casa desconhecida, de
-	# propósito: um plano só acima do pior relevo do mapa vale para a planície e para a serra, e
-	# não existe mais conta por casa para o fundo da tinta. O avanço para o sul é o mesmo para toda
-	# casa e existe para o plano coberto cair sobre a projeção da própria casa, e não sobre a
-	# vizinha de cima (ver AVANCO_DO_PLANO).
-	var centro := Vector3.ZERO
-	if grade != null and grade.has_method("tile_to_world"):
-		centro = grade.tile_to_world(p.x, p.y)
-	return Vector3(centro.x, altura_da_casa(grade, p), centro.z + AVANCO_DO_PLANO)
-
-
-func altura_da_casa(grade, p: Vector2i) -> float:
-	# Altura do plano da tinta acima do zero do mapa. Sai do tampo da casa mais a soma de
-	# constantes do terreno em ALTURA_DA_TINTA.
-	return _tampo(grade, p) + ALTURA_DA_TINTA
-
-
-func origem_da_explorada(grade, p: Vector2i) -> Vector3:
-	# A camada da memória não é chapada nem opaca: ela multiplica o terreno que já era conhecido,
-	# então o plano pousa logo acima do relevo da própria casa, como antes, e o relevo continua
-	# desenhando por baixo dela.
-	var centro := Vector3.ZERO
-	if grade != null and grade.has_method("tile_to_world"):
-		centro = grade.tile_to_world(p.x, p.y)
-	return Vector3(centro.x, altura_da_explorada(grade, p), centro.z)
-
-
-func altura_da_explorada(grade, p: Vector2i) -> float:
-	# Tampo mais relevo da casa mais a folga: mesmo plano de antes, agora sem a saia que descia
-	# pela parede do degrau (a parede continua à vista, multiplicada pelo plano da casa vizinha e
-	# pelo dela mesma quando a parede pertence a ela).
-	var relevo := 0.0
-	if grade != null and grade.has_method("altura_do_relevo"):
-		relevo = float(grade.altura_do_relevo(p))
-	return _tampo(grade, p) + relevo + DESLOCAMENTO_Y
-
-
 func contar_por_tinta() -> Dictionary:
-	# Contagem da última atualizar: casa da grade em visão, casa explorada fora de visão e casa
-	# nunca vista. Antes da primeira atualizar as três saem zeradas.
+	# Sai da última varredura do atualizar, então nunca discorda do que está na imagem.
 	return _contagem.duplicate()
 
 
-func material() -> StandardMaterial3D:
-	# Material da tinta de cobertura: opaco, sem luz e com mistura comum. Opaco é o que resolve o
-	# defeito: o que está atrás do plano não aparece mais, então o cume da serra não pode mais
-	# atravessar a névoa como uma cúpula cinza. A cor de cada casa chega pela cor da instância e a
-	# separação entre corpo e anel chega pela cor do vértice.
-	if _material == null:
-		_material = StandardMaterial3D.new()
-		_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_material.vertex_color_use_as_albedo = true
-		_material.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-		_material.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-		_material.albedo_color = Color.WHITE
-		# Sem descarte de face: a camada precisa valer vista de qualquer ângulo da câmera.
-		_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+# --- acessores da imagem ----------------------------------------------------
+
+func imagem() -> Image:
+	return _imagem
+
+
+func textura() -> ImageTexture:
+	return _textura
+
+
+func tamanho() -> Vector2i:
+	return Vector2i(_largura, _altura)
+
+
+func material() -> ShaderMaterial:
 	return _material
 
 
-func material_da_explorada() -> StandardMaterial3D:
-	# Material da memória: multiplica a cor do terreno, com alfa, como a tinta de antes.
-	if _material_explorada == null:
-		_material_explorada = StandardMaterial3D.new()
-		_material_explorada.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_material_explorada.vertex_color_use_as_albedo = true
-		_material_explorada.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_material_explorada.blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-		_material_explorada.albedo_color = Color.WHITE
-		_material_explorada.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return _material_explorada
+func _pintar(p: Vector2i, estado: int) -> void:
+	# Grava o estado no canal R e o tom no canal G. O tom é quantizado em oito bits de propósito: o
+	# shader o lê de volta e não existe nada entre um valor e o seguinte.
+	_estado[p.y * _largura + p.x] = estado
+	_imagem.set_pixel(p.x, p.y, Color8(estado, _canal_do_tom(p), 0))
 
 
-func malha_do_hex() -> ArrayMesh:
-	# Hexágono plano da tinta de cobertura, sem nada abaixo do plano: leque de seis triângulos do
-	# centro até RAIO_DO_MIOLO, mais um anel de doze triângulos de RAIO_DO_MIOLO até RAIO_DA_CASA.
-	# A matemática de canto é a mesma de scripts/hex_grid.gd (canto m em 60 * m - 30 graus).
-	#
-	# A cor sai no vértice: o corpo leva COR_DESCONHECIDA e o anel leva COR_DO_ANEL. O anel tem
-	# vértice na mesma posição do canto do corpo com cor diferente, e é por isso que ele não se
-	# junta no index(): são dois anéis de cor, e não uma emenda.
-	if _malha != null:
-		return _malha
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for m in range(6):
-		_vertice(st, Vector3.ZERO, COR_DESCONHECIDA)
-		_vertice(st, _canto(m, RAIO_DO_MIOLO), COR_DESCONHECIDA)
-		_vertice(st, _canto(m + 1, RAIO_DO_MIOLO), COR_DESCONHECIDA)
-	for m in range(6):
-		var a_miolo := _canto(m, RAIO_DO_MIOLO)
-		var b_miolo := _canto(m + 1, RAIO_DO_MIOLO)
-		var a_borda := _canto(m, RAIO_DA_CASA)
-		var b_borda := _canto(m + 1, RAIO_DA_CASA)
-		_vertice(st, a_miolo, COR_DO_ANEL)
-		_vertice(st, b_miolo, COR_DO_ANEL)
-		_vertice(st, b_borda, COR_DO_ANEL)
-		_vertice(st, a_miolo, COR_DO_ANEL)
-		_vertice(st, b_borda, COR_DO_ANEL)
-		_vertice(st, a_borda, COR_DO_ANEL)
-	st.index()
-	_malha = st.commit()
-	return _malha
-
-
-func malha_da_explorada() -> ArrayMesh:
-	# Hexágono plano da memória: leque de seis triângulos, sem anel e sem vértice abaixo do plano.
-	# A cor do vértice é a tinta de memória, e a cor da instância multiplica por branco.
-	if _malha_explorada != null:
-		return _malha_explorada
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for m in range(6):
-		_vertice(st, Vector3.ZERO, COR_EXPLORADA)
-		_vertice(st, _canto(m, RAIO_DA_CASA), COR_EXPLORADA)
-		_vertice(st, _canto(m + 1, RAIO_DA_CASA), COR_EXPLORADA)
-	st.index()
-	_malha_explorada = st.commit()
-	return _malha_explorada
-
-
-# --- apoio ------------------------------------------------------------------
-
-func _montar(no: MultiMeshInstance3D, malha: ArrayMesh, casas: Array[Vector2i],
-		com_jitter: bool) -> void:
-	# Uma MultiMesh por camada, com uma instância por casa da lista. Casa em visão não entra em
-	# lista nenhuma, então ela não recebe tinta.
-	if no == null:
-		return
-	if casas.is_empty():
-		no.multimesh = null
-		no.visible = false
-		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = malha
-	mm.instance_count = casas.size()
-	for i in range(casas.size()):
-		var p: Vector2i = casas[i]
-		var origem := origem_da_casa(_grade, p) if com_jitter else origem_da_explorada(_grade, p)
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, origem))
-		mm.set_instance_color(i, tom_da_casa(p) if com_jitter else Color.WHITE)
-	no.multimesh = mm
-	no.visible = true
-
-
-func _limpar() -> void:
-	# Sem grade não existe casa para pintar: as duas camadas somem e a contagem volta a zero.
-	_contagem = {"desconhecida": 0, "explorada": 0, "visivel": 0}
-	for no in [_no, _no_explorada]:
-		if no == null:
-			continue
-		no.multimesh = null
-		no.visible = false
-
-
-func _tampo(grade, p: Vector2i) -> float:
-	if grade != null and grade.has_method("tile_top"):
-		return float(grade.tile_top(p))
-	return 0.0
-
-
-func _canto(m: int, raio: float) -> Vector3:
-	# Mesma matemática de _corner em scripts/hex_grid.gd: canto a cada 60 graus, começando em
-	# -30, para casar com o topo pontudo do hexágono da casa.
-	var angulo := deg_to_rad(60.0 * float(m) - 30.0)
-	return Vector3(cos(angulo) * raio, 0.0, sin(angulo) * raio)
-
-
-func _vertice(st: SurfaceTool, posicao: Vector3, cor: Color) -> void:
-	# Normal para cima, mesmo sem luz no material, e a cor da peça: corpo ou anel na cobertura,
-	# tinta de memória no hexágono da explorada.
-	st.set_normal(Vector3.UP)
-	st.set_color(cor)
-	st.add_vertex(posicao)
+func _canal_do_tom(p: Vector2i) -> int:
+	# O canal G guarda o tom em 0 a 255 com o zero no meio da faixa, então o shader devolve o mesmo
+	# desvio com uma conta só: (G / 255) * 2 - 1, vezes JITTER_MAXIMO.
+	var fracao := (jitter_da_casa(p) / JITTER_MAXIMO + 1.0) * 0.5
+	return int(round(clampf(fracao, 0.0, 1.0) * 255.0))

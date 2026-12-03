@@ -376,16 +376,16 @@ func _digital_das_posses() -> String:
 
 
 func _setup_nevoa() -> void:
-	# Uma MultiMesh para o mapa inteiro: casa visível não leva instância, casa explorada leva a
-	# tinta escura e casa desconhecida leva a tinta de cobertura.
+	# A névoa não é geometria: o estado de cada casa vira uma imagem do tamanho do mapa, e o shader do
+	# terreno pinta a casa por cima do próprio terreno, com a casa que chega no UV do vértice.
 	nevoa = NevoaScript.new()
-	nevoa.construir(grid, grid)
+	nevoa.construir(grid)
 	_atualizar_nevoa(true)
 
 
 func _atualizar_nevoa(forcar := false) -> void:
-	# Como a fronteira, a camada só é refeita quando a visão muda: uma volta nas casas por
-	# chamada de sincronização, e não a cada quadro.
+	# Como a fronteira, o estado só é reescrito quando a visão muda: uma volta nas casas por chamada
+	# de sincronização, e não a cada quadro.
 	if nevoa == null or grid == null or jogo == null:
 		return
 	var digital := "sem" if sem_nevoa else _digital_da_nevoa()
@@ -393,14 +393,26 @@ func _atualizar_nevoa(forcar := false) -> void:
 		return
 	_nevoa_digital = digital
 	if sem_nevoa:
-		# Provas antigas de cena: tudo em visão, então nenhuma casa recebe tinta.
+		# Provas antigas de cena: tudo em visão, e a pintura desligada no material, para o terreno
+		# sair idêntico ao de antes da névoa existir.
 		var tudo := {}
 		for y in range(jogo.mapa.altura):
 			for x in range(jogo.mapa.largura):
 				tudo[Vector2i(x, y)] = true
 		nevoa.atualizar(grid, tudo, tudo)
+		nevoa.desligar(_material_do_terreno())
 		return
 	nevoa.atualizar(grid, jogo.visivel_do_jogador, jogo.explorado_do_jogador)
+	nevoa.ligar(_material_do_terreno())
+
+
+func _material_do_terreno() -> Material:
+	# O material que o shader do terreno usa é o do land_mesh de hex_grid.gd, e é nele que a névoa
+	# escreve a imagem de estado e as tintas. Sem ele a névoa não tem onde pintar.
+	if grid == null or grid.land_mesh == null:
+		return null
+	return grid.land_mesh.material_override
+
 
 
 func _digital_da_nevoa() -> String:
@@ -800,7 +812,13 @@ func _atualizar_previa() -> void:
 		return
 	var previa := {}
 	var alvo := Vector2i(-999, -999)
-	if not partida_encerrada and selecionada >= 0 and grid.has_tile(hovered) and _tem_inimigo_em(hovered):
+	# Casa que o jogador ainda não explorou não vira alvo na tela, mesmo com peça do rival dentro:
+	# o disco vermelho e o cartão de prévia são desenho e denunciariam a posição. A peça também
+	# precisa estar em visão, e não só na memória, porque o disco marca quem está à vista agora.
+	# Quem manda atacar continua sendo previsao_ataque no clique: aqui só se decide o desenho.
+	if not partida_encerrada and selecionada >= 0 and grid.has_tile(hovered) \
+		and _casa_mostravel(hovered) and (sem_nevoa or jogo.visivel_para(DONO_HUMANO, hovered)) \
+		and _tem_inimigo_em(hovered):
 		previa = _previa_de_ataque(hovered)
 		if bool(previa.get("ok", false)):
 			alvo = hovered
@@ -818,7 +836,8 @@ func _atualizar_previa() -> void:
 func _marcar_alvo(tile: Vector2i) -> void:
 	if alvo_marker == null:
 		return
-	if not grid.has_tile(tile):
+	# Mesmo filtro do realce do ponteiro: o disco vermelho também é desenho por cima do terreno.
+	if not grid.has_tile(tile) or not _casa_mostravel(tile):
 		alvo_marker.visible = false
 		return
 	var world: Vector3 = grid.tile_to_world(tile.x, tile.y)
@@ -1790,6 +1809,14 @@ func _update_hover() -> void:
 	# A casa vem do próprio relevo, e não do plano do chão: com degraus de até 1,90 a mira no chão
 	# acertava a casa de trás.
 	var tile: Vector2i = grid.tile_at_ray(ray[0], ray[1])
+	_realce_do_ponteiro(tile)
+
+
+func _realce_do_ponteiro(tile: Vector2i) -> void:
+	# A casa em hovered e o realce que o jogador vê saem daqui. O realce é malha desenhada por
+	# cima do terreno, então não passa pelo shader que pinta a névoa: casa ainda coberta não
+	# acende, senão a tinta não esconde nada. A casa continua em hovered porque o clique e a
+	# linha da rota já filtram por conta própria, e o realce é só a resposta visual.
 	if not grid.has_tile(tile):
 		hovered = Vector2i(-999, -999)
 		hover_marker.visible = false
@@ -1797,7 +1824,7 @@ func _update_hover() -> void:
 	hovered = tile
 	var world: Vector3 = grid.tile_to_world(tile.x, tile.y)
 	hover_marker.position = world + Vector3(0.0, grid.tile_top(tile) + 0.05, 0.0)
-	hover_marker.visible = true
+	hover_marker.visible = _casa_mostravel(tile)
 
 
 # ---------------------------------------------- arrasto da câmera e linha da rota (fase 17)
@@ -2271,7 +2298,10 @@ func _atualizar_marcador() -> void:
 		return
 	var world: Vector3 = grid.tile_to_world(u.tile.x, u.tile.y)
 	select_marker.position = world + Vector3(0.0, grid.tile_top(u.tile) + 0.06, 0.0)
-	select_marker.visible = true
+	# Hoje a peça do jogador sempre está em casa visível, então este filtro nunca apaga nada em
+	# partida normal. Ele fica porque o desenho não pode depender disso para sempre: a regra é a
+	# mesma do realce do ponteiro e do disco de alvo, e vale para qualquer peça selecionável.
+	select_marker.visible = _casa_mostravel(u.tile)
 
 
 func _click_move() -> void:
@@ -5259,16 +5289,10 @@ func _autotest_fronteira() -> void:
 		_ok_print(no_da_malha.visible, "com o território de volta a fronteira reaparece")
 
 
-func _cor_parecida(a: Color, b: Color, tolerancia := 0.01) -> bool:
-	# Comparação de cor para prova: o valor guardado no atributo de cor da malha volta em 8 bits
-	# em alguns drivers, então igualdade exata não serve.
-	return absf(a.r - b.r) <= tolerancia and absf(a.g - b.g) <= tolerancia \
-		and absf(a.b - b.b) <= tolerancia
-
-
 func _autotest_nevoa() -> void:
-	# A névoa é tinta desenhada, não texto: a prova lê a contagem por estado, o material, a
-	# malha e o que cada peça do rival faz na tela.
+	# A névoa não é mais desenhada: ela é pintada no fragmento do terreno, a partir de uma imagem de
+	# estado do tamanho do mapa. A prova lê a imagem, o material do terreno e o que cada peça do
+	# rival faz na tela, e não uma malha de tinta que não existe.
 	if nevoa == null or grid == null:
 		_ok_print(false, "a névoa foi montada na cena")
 		return
@@ -5282,17 +5306,42 @@ func _autotest_nevoa() -> void:
 		for coluna in range(int(jogo.mapa.largura)):
 			if jogo.mapa.existe(Vector2i(coluna, linha)):
 				total += 1
+	# A chapa plana foi reprovada porque vazava pela parede do degrau. Agora não existe plano: nada
+	# de MultiMesh, nada de malha de tinta, nada flutuando acima do terreno.
 	var quantos_nos := 0
-	var quantos_da_memoria := 0
 	for filho in grid.get_children():
-		if String(filho.name) == "Nevoa":
+		if String(filho.name) == "Nevoa" or String(filho.name) == "NevoaExplorada":
 			quantos_nos += 1
-		elif String(filho.name) == "NevoaExplorada":
-			quantos_da_memoria += 1
-	_ok_print(quantos_nos == 1, "a cena tem uma camada de névoa só, mesmo depois de várias sincronizações")
-	_ok_print(quantos_da_memoria == 1, "a camada da memória também é uma só, ao lado da cobertura")
-	var no_da_nevoa := grid.get_node_or_null("Nevoa") as MultiMeshInstance3D
-	_ok_print(no_da_nevoa != null, "a camada da névoa é um nó MultiMeshInstance3D")
+	_ok_print(quantos_nos == 0, "a névoa não monta nó nenhum na cena: não existe tinta flutuando")
+
+	var material := _material_do_terreno()
+	var mat := material as ShaderMaterial
+	_ok_print(mat != null, "o terreno tem material de shader para a névoa pintar")
+	if mat == null:
+		return
+	_ok_print(mat.get_shader_parameter("nevoa_estado") is ImageTexture,
+		"o material do terreno recebe a imagem de estado da névoa")
+	var tamanho: Vector2 = mat.get_shader_parameter("nevoa_tamanho")
+	_ok_print(tamanho == Vector2(float(grid.width), float(grid.height))
+		and nevoa.tamanho() == Vector2i(int(grid.width), int(grid.height)),
+		"a imagem de estado tem o tamanho do mapa e o shader recebe o mesmo tamanho")
+	_ok_print(is_equal_approx(float(mat.get_shader_parameter("nevoa_ligada")), 1.0),
+		"com a névoa ligada o shader do terreno pinta a casa")
+	# As tintas e os raios saem de scripts/nevoa3d.gd e chegam ao shader como parâmetro de material:
+	# a prova lê o parâmetro, e não o texto do shader, para saber que o número é o mesmo.
+	var cor_desconhecida: Vector3 = mat.get_shader_parameter("nevoa_cor_desconhecida")
+	var cor_do_anel: Vector3 = mat.get_shader_parameter("nevoa_cor_anel")
+	var cor_explorada: Vector3 = mat.get_shader_parameter("nevoa_cor_explorada")
+	_ok_print(cor_desconhecida.is_equal_approx(NevoaScript.vetor_de(NevoaScript.COR_DESCONHECIDA))
+		and cor_do_anel.is_equal_approx(NevoaScript.vetor_de(NevoaScript.COR_DO_ANEL))
+		and cor_explorada.is_equal_approx(NevoaScript.vetor_de(NevoaScript.COR_EXPLORADA))
+		and is_equal_approx(float(mat.get_shader_parameter("nevoa_raio_do_miolo")),
+			NevoaScript.RAIO_DO_MIOLO)
+		and is_equal_approx(float(mat.get_shader_parameter("nevoa_raio_da_casa")),
+			NevoaScript.R)
+		and is_equal_approx(float(mat.get_shader_parameter("nevoa_jitter_maximo")),
+			NevoaScript.JITTER_MAXIMO),
+		"o shader recebe as três tintas, o raio do miolo e o tom de nevoa3d.gd, sem número repetido")
 
 	var tinta: Dictionary = nevoa.contar_por_tinta()
 	var visiveis: int = jogo.casas_visiveis(DONO_HUMANO)
@@ -5307,78 +5356,29 @@ func _autotest_nevoa() -> void:
 	_ok_print(int(tinta["desconhecida"]) > 0, "boa parte do mapa começa desconhecida")
 	_ok_print(exploradas >= visiveis, "o já explorado contém tudo que está em visão")
 
-	# Duas camadas, uma MultiMesh cada, porque uma MultiMesh desenha com um material só: a
-	# cobertura é opaca e apaga a casa, a memória multiplica e só escurece o que já foi visto.
-	var no_da_cobertura := grid.get_node_or_null("Nevoa") as MultiMeshInstance3D
-	var no_da_memoria := grid.get_node_or_null("NevoaExplorada") as MultiMeshInstance3D
-	if no_da_cobertura != null:
-		var na_cobertura := 0
-		if no_da_cobertura.multimesh != null:
-			na_cobertura = no_da_cobertura.multimesh.instance_count
-		_ok_print(na_cobertura == total - exploradas,
-			"a cobertura desenha uma instância por casa desconhecida")
-	if no_da_memoria != null:
-		var na_memoria := 0
-		if no_da_memoria.multimesh != null:
-			na_memoria = no_da_memoria.multimesh.instance_count
-		_ok_print(na_memoria == exploradas - visiveis,
-			"a memória desenha uma instância por casa já vista fora de visão")
-	_ok_print(no_da_cobertura != null and no_da_memoria != null
-		and no_da_cobertura.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		and no_da_memoria.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
-		"nenhuma das duas camadas de névoa projeta sombra")
-	var mat: StandardMaterial3D = nevoa.material()
-	_ok_print(mat.blend_mode == BaseMaterial3D.BLEND_MODE_MIX
-		and mat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED,
-		"a cobertura pinta por cima do terreno, em vez de multiplicar a cor dele")
-	var mat_memoria: StandardMaterial3D = nevoa.material_da_explorada()
-	_ok_print(mat_memoria.blend_mode == BaseMaterial3D.BLEND_MODE_MUL,
-		"a memória multiplica a cor do terreno, em vez de cobrir")
-	_ok_print(mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED
-		and mat.vertex_color_use_as_albedo,
-		"a névoa não recebe luz do sol e a cor de cada casa vem do vértice")
+	# A imagem que o shader amostra tem que dizer o mesmo que a regra da visão, casa a casa: é ela
+	# que decide o que o jogador vê coberto.
+	var divergentes := 0
+	var leitura_errada := 0
+	for linha in range(int(jogo.mapa.altura)):
+		for coluna in range(int(jogo.mapa.largura)):
+			var p := Vector2i(coluna, linha)
+			if not jogo.mapa.existe(p):
+				continue
+			var esperado: int = NevoaScript.EM_VISAO
+			if not jogo.explorado_por(DONO_HUMANO, p):
+				esperado = NevoaScript.DESCONHECIDA
+			elif not jogo.visivel_para(DONO_HUMANO, p):
+				esperado = NevoaScript.EXPLORADA
+			var byte := int(round(nevoa.imagem().get_pixel(p.x, p.y).r * 255.0))
+			if byte != esperado:
+				divergentes += 1
+			if nevoa.estado_da_casa(p) != esperado:
+				leitura_errada += 1
+	_ok_print(divergentes == 0, "a imagem de névoa diz o mesmo que a regra da visão em toda casa")
+	_ok_print(leitura_errada == 0,
+		"o estado lido por casa vem da mesma imagem, e não de uma segunda conta")
 
-	var malha: ArrayMesh = nevoa.malha_do_hex()
-	var arrays := malha.surface_get_arrays(0)
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var cores: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-	# A malha é plana: leque de seis triângulos do centro até o miolo da casa mais um anel de
-	# doze triângulos do miolo até a borda. São 19 vértices e 54 índices, e o desenho do mosaico
-	# mora na cor do vértice: o corpo leva o tom da cobertura, o anel leva o mesmo tom claro que
-	# separa uma casa da vizinha. O `index()` do SurfaceTool junta os cantos repetidos de cada
-	# parte (7 no corpo, 12 no anel) mas não junta corpo com anel, porque a cor difere.
-	_ok_print(vertices.size() == 19 and indices.size() == 54,
-		"o hexágono chapado tem miolo e anel de contorno sem vértice sobrando (%d vértices, %d índices)" % [vertices.size(), indices.size()])
-	var abaixo := 0
-	var maior := 0.0
-	var maior_do_miolo := 0.0
-	var do_corpo := 0
-	var do_anel := 0
-	for i in range(vertices.size()):
-		var v: Vector3 = vertices[i]
-		if v.y < -0.0001:
-			abaixo += 1
-		var raio_do_vertice := Vector2(v.x, v.z).length()
-		maior = maxf(maior, raio_do_vertice)
-		var cor: Color = cores[i] if i < cores.size() else Color.BLACK
-		if _cor_parecida(cor, NevoaScript.COR_DO_ANEL):
-			do_anel += 1
-		elif _cor_parecida(cor, NevoaScript.COR_DESCONHECIDA):
-			do_corpo += 1
-			maior_do_miolo = maxf(maior_do_miolo, raio_do_vertice)
-	_ok_print(abaixo == 0, "nenhum vértice da cobertura fica abaixo do plano da tinta")
-	_ok_print(do_corpo == 7 and do_anel == 12
-		and not _cor_parecida(NevoaScript.COR_DO_ANEL, NevoaScript.COR_DESCONHECIDA),
-		"o corpo e o anel de contorno têm cores próprias, e o anel é mais claro que o corpo")
-	_ok_print(is_equal_approx(maior, NevoaScript.RAIO_DA_CASA)
-		and is_equal_approx(maior_do_miolo, NevoaScript.RAIO_DO_MIOLO),
-		"o anel chega na borda da casa e o corpo para no miolo, sem sobrepor o tampo vizinho")
-
-	# O plano da tinta pousa acima do pior relevo possível da casa, e a conta sai das constantes
-	# do terreno, não de um número escolhido aqui.
-	_ok_print(NevoaScript.ALTURA_DA_TINTA > HexGridScript.BISEL_ALTURA + HexGridScript.CUME_ALTO,
-		"o plano da cobertura fica acima do ponto mais alto que uma casa pode ter")
 	var uma_coberta := Vector2i(-1, -1)
 	for linha in range(int(jogo.mapa.altura)):
 		for coluna in range(int(jogo.mapa.largura)):
@@ -5389,16 +5389,6 @@ func _autotest_nevoa() -> void:
 		if uma_coberta.x >= 0:
 			break
 	if uma_coberta.x >= 0:
-		var origem: Vector3 = nevoa.origem_da_casa(grid, uma_coberta)
-		var centro: Vector3 = grid.tile_to_world(uma_coberta.x, uma_coberta.y)
-		_ok_print(is_equal_approx(origem.y - float(grid.tile_top(uma_coberta)),
-			NevoaScript.ALTURA_DA_TINTA),
-			"a cobertura pousa na altura da tinta acima do tampo da casa")
-		# O plano sobe e a câmera olha de cima e do norte: sem avançar para o sul ele apareceria
-		# deslocado para o norte, e a faixa sul de cada casa ficaria aberta.
-		_ok_print(is_equal_approx(origem.z - centro.z, NevoaScript.AVANCO_DO_PLANO)
-			and is_equal_approx(NevoaScript.INCLINACAO_DA_CAMERA, absf(rig.pitch_deg)),
-			"o plano avança para o sul o tanto que a altura o desloca, na inclinação da câmera")
 		var j1 := NevoaScript.jitter_da_casa(uma_coberta)
 		var j2 := NevoaScript.jitter_da_casa(uma_coberta)
 		var j3 := NevoaScript.jitter_da_casa(uma_coberta + Vector2i(1, 0))
@@ -5406,6 +5396,16 @@ func _autotest_nevoa() -> void:
 		_ok_print(is_equal_approx(j1, j2) and absf(j1) <= NevoaScript.JITTER_MAXIMO
 			and (not is_equal_approx(j1, j3) or not is_equal_approx(j1, j4)),
 			"o tom da casa coberta é determinístico, pequeno e diferente do da vizinha")
+		var canal := int(round(nevoa.imagem().get_pixel(uma_coberta.x, uma_coberta.y).g * 255.0))
+		var esperado_canal := int(round((j1 / NevoaScript.JITTER_MAXIMO + 1.0) * 0.5 * 255.0))
+		_ok_print(abs(canal - esperado_canal) <= 1,
+			"o canal G da imagem guarda o tom da casa, que é o que o shader usa para diferenciar vizinhas")
+
+	# A tinta da casa depende do estado dela, e só dele: visão é branco, que é neutro na memória.
+	_ok_print(nevoa.cor_da_casa(uma_coberta) == NevoaScript.COR_DESCONHECIDA
+		and NevoaScript.cor_do_estado(NevoaScript.EM_VISAO) == Color(1, 1, 1),
+		"a casa desconhecida leva a tinta do corpo e a casa em visão fica sem tinta")
+
 
 	# Cada peça do rival só aparece quando a visão do jogador alcança a casa dela. A prova não
 	# cria peça nenhuma: confere o que já está na cena contra a regra da simulação.
@@ -5494,6 +5494,192 @@ func _autotest_nevoa() -> void:
 			_ok_print(selecionada < 0 and hud.cidade_em_exibicao() < 0,
 				"clique em casa não explorada não abre painel nem seleciona peça escondida")
 
+	# O realce do ponteiro, o disco da unidade selecionada e o disco de alvo são malha desenhada
+	# por cima do terreno, então não passam pelo shader que pinta a névoa: cada um tem de
+	# consultar o mesmo predicado da casa mostrável, senão a tinta escurece o chão e o desenho
+	# entrega a peça. hover_travado segura o ponteiro do jogador fora da conta enquanto a prova
+	# chama as funções de desenho com a casa escolhida.
+	var dono_rival := -1
+	for jogador_de_prova in jogo.jogadores:
+		if int(jogador_de_prova.id) != DONO_HUMANO:
+			dono_rival = int(jogador_de_prova.id)
+			break
+	var memoria := Vector2i(-1, -1)
+	for linha in range(int(jogo.mapa.altura)):
+		for coluna in range(int(jogo.mapa.largura)):
+			var p := Vector2i(coluna, linha)
+			if jogo.mapa.existe(p) and jogo.explorado_por(DONO_HUMANO, p) \
+				and not jogo.visivel_para(DONO_HUMANO, p):
+				memoria = p
+				break
+		if memoria.x >= 0:
+			break
+	hover_travado = true
+	_realce_do_ponteiro(coberta)
+	_ok_print(hovered == coberta and not hover_marker.visible,
+		"o realce do ponteiro não acende a casa que o jogador ainda não explorou")
+	if memoria.x >= 0:
+		_realce_do_ponteiro(memoria)
+		_ok_print(hovered == memoria and hover_marker.visible,
+			"o realce do ponteiro acende a casa já explorada, mesmo fora de visão agora")
+	if centro.x >= 0:
+		_realce_do_ponteiro(centro)
+		_ok_print(hovered == centro and hover_marker.visible,
+			"o realce do ponteiro acende a casa visível")
+	# Disco da unidade selecionada: a peça do jogador acende, e a peça do rival escondida pela
+	# névoa não acende nem quando a seleção é forçada por dentro, que é o caso defensivo.
+	var humana_de_prova := -1
+	for uni in jogo.unidades:
+		if int(uni.dono) == DONO_HUMANO:
+			humana_de_prova = int(uni.id)
+			break
+	if humana_de_prova >= 0:
+		_select(humana_de_prova)
+		_ok_print(select_marker.visible
+			and _casa_mostravel(jogo.unidade_por_id(humana_de_prova).tile),
+			"o disco da unidade selecionada acende na casa da peça do jogador")
+	_select(-1)
+	var rival_id := -1
+	if dono_rival >= 0:
+		for linha in range(int(jogo.mapa.altura)):
+			for coluna in range(int(jogo.mapa.largura)):
+				var p := Vector2i(coluna, linha)
+				if not jogo.mapa.existe(p) or jogo.explorado_por(DONO_HUMANO, p):
+					continue
+				if not jogo.unidade_no_tile(p).is_empty() or not jogo.cidade_no_tile(p).is_empty():
+					continue
+				rival_id = jogo._criar_unidade(dono_rival, "guerreiro", p, 2)
+				break
+			if rival_id >= 0:
+				break
+	if rival_id >= 0:
+		_select(rival_id)
+		_ok_print(not select_marker.visible,
+			"o disco de seleção não acende em peça que a névoa esconde")
+		_select(-1)
+		# Peça criada para a prova sai do mapa antes da próxima, senão ela apareceria nas provas
+		# seguintes como se fosse do jogo.
+		for indice in range(jogo.unidades.size() - 1, -1, -1):
+			if int(jogo.unidades[indice].id) == rival_id:
+				jogo.unidades.remove_at(indice)
+		jogo._recalcular_visao()
+		_sincronizar_pecas()
+	# Disco de alvo e cartão de prévia: o caso que escapa da visão normal é o alcance 3 da
+	# artilharia, porque a peça enxerga 2 casas e atira em 3. A prova monta o caso no mapa de
+	# verdade (peça do rival em casa desconhecida a três casas de uma artilharia do jogador) e
+	# confere que a simulação aceita o ataque e o desenho não sai.
+	var alvo_oculto := Vector2i(-1, -1)
+	var posto_da_artilharia := Vector2i(-1, -1)
+	var rival_oculto := -1
+	var artilharia := -1
+	if dono_rival >= 0:
+		for linha in range(int(jogo.mapa.altura)):
+			for coluna in range(int(jogo.mapa.largura)):
+				var p := Vector2i(coluna, linha)
+				if not jogo.mapa.existe(p) or jogo.explorado_por(DONO_HUMANO, p):
+					continue
+				if not jogo.unidade_no_tile(p).is_empty() or not jogo.cidade_no_tile(p).is_empty():
+					continue
+				for passeio in range(-3, 4):
+					for passo in range(-3, 4):
+						var q := p + Vector2i(passo, passeio)
+						if not jogo.mapa.existe(q) or jogo._distancia_hex(p, q) != 3:
+							continue
+						if not jogo.unidade_no_tile(q).is_empty() or not jogo.cidade_no_tile(q).is_empty():
+							continue
+						# Artilharia em relevo alto enxergaria as três casas e o caso sumiria: o
+						# posto tem de ser plano o bastante para ela ficar com o raio base.
+						if jogo.mapa.nivel(q) >= 3:
+							continue
+						alvo_oculto = p
+						posto_da_artilharia = q
+						break
+					if alvo_oculto.x >= 0:
+						break
+				if alvo_oculto.x >= 0:
+					break
+			if alvo_oculto.x >= 0:
+				break
+	if alvo_oculto.x >= 0:
+		rival_oculto = jogo._criar_unidade(dono_rival, "guerreiro", alvo_oculto, 2)
+		artilharia = jogo._criar_unidade(DONO_HUMANO, "artilharia", posto_da_artilharia, 1)
+		# A peça criada abre visão em volta dela: se a artilharia passou a enxergar a casa do
+		# alvo, o caso perdeu a graça e a prova diz isso em vez de fingir que mediu.
+		_ok_print(not jogo.explorado_por(DONO_HUMANO, alvo_oculto),
+			"a casa do alvo continua desconhecida com a artilharia a três casas")
+		_select(artilharia)
+		hovered = alvo_oculto
+		_previa_chave = ""
+		_atualizar_previa()
+		_ok_print(bool(_previa_de_ataque(alvo_oculto).get("ok", false)),
+			"a simulação aceita o ataque a três casas, então o vazamento tinha caso real")
+		_ok_print(not alvo_marker.visible,
+			"o disco de alvo não acende na casa que o jogador ainda não explorou")
+		_ok_print(hud == null or not hud._cartao_previa.visible,
+			"e o cartão de prévia não conta o inimigo que a névoa esconde")
+		# Com a casa em visão, disco e cartão voltam: o filtro é da névoa, não um desligamento.
+		jogo.explorado_do_jogador[alvo_oculto] = true
+		jogo.visivel_do_jogador[alvo_oculto] = true
+		_previa_chave = ""
+		_atualizar_previa()
+		_ok_print(alvo_marker.visible,
+			"com a casa em visão o disco de alvo acende")
+		_ok_print(hud == null or hud._cartao_previa.visible,
+			"e o cartão de prévia volta a contar o ataque")
+		# Desmonte: a casa forçada sai da visão e da memória, as duas peças de prova saem do
+		# mapa, e a cena se redesenha com o estado de antes.
+		jogo.visivel_do_jogador.erase(alvo_oculto)
+		jogo.explorado_do_jogador.erase(alvo_oculto)
+		for indice in range(jogo.unidades.size() - 1, -1, -1):
+			if int(jogo.unidades[indice].id) == rival_oculto \
+				or int(jogo.unidades[indice].id) == artilharia:
+				jogo.unidades.remove_at(indice)
+		jogo._recalcular_visao()
+		_nevoa_digital = ""
+		_previa_chave = ""
+		_select(-1)
+		_marcar_alvo(Vector2i(-999, -999))
+		hovered = Vector2i(-999, -999)
+		_sincronizar_pecas()
+		_ok_print(not alvo_marker.visible and jogo.unidade_por_id(artilharia).is_empty(),
+			"o desmonte da prova tira o disco de alvo e as peças criadas")
+	hover_travado = false
+
+	# A vegetação é outro nó, com MultiMesh próprio, e também não passa pelo shader da névoa: ela
+	# consulta o mesmo predicado, então só nasce em casa mostrável. Casa já vista que saiu de
+	# visão continua com a mata desenhada de propósito, para o mapa não piscar quando a unidade
+	# anda; é por isso que a mata da memória aparece mais clara que o chão tingido.
+	if vegetacao != null:
+		var postos: Array = vegetacao.postos()
+		var postos_fora_da_regra := 0
+		var em_memoria := 0
+		for posto in postos:
+			var p: Vector2i = posto["casa"]
+			if not _casa_mostravel(p):
+				postos_fora_da_regra += 1
+			elif not jogo.visivel_para(DONO_HUMANO, p):
+				em_memoria += 1
+		_ok_print(not postos.is_empty() and postos_fora_da_regra == 0,
+			"vegetação só nasce em casa que o jogador pode ver (%d postos)" % postos.size())
+		_ok_print(em_memoria > 0,
+			"e a mata da casa já vista continua desenhada fora de visão (%d postos), de propósito"
+			% em_memoria)
+	# A grade de leitura (tecla G) é a exceção conhecida: ela desenha as arestas de toda casa, com
+	# a altura do relevo, inclusive nas desconhecidas. Nasce desligada e mora no hex_grid, fora
+	# desta cena, então fica medida aqui como limite registrado, com a malha contada.
+	grid.definir_linhas(true)
+	var vertices_da_grade := 0
+	if grid.line_mesh != null and grid.line_mesh.mesh != null \
+		and grid.line_mesh.mesh.get_surface_count() == 1:
+		var dados_da_grade: Array = grid.line_mesh.mesh.surface_get_arrays(0)
+		if dados_da_grade.size() > Mesh.ARRAY_VERTEX:
+			vertices_da_grade = (dados_da_grade[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var casas_do_mapa := int(grid.tiles.size())
+	_ok_print(casas_do_mapa > 0 and vertices_da_grade == casas_do_mapa * 12,
+		"a grade de leitura desenha as 6 arestas das %d casas do mapa, inclusive as desconhecidas: limite registrado"
+		% casas_do_mapa)
+	grid.definir_linhas(false)
+
 	# A fronteira do rival não atravessa a névoa: com o conjunto das exploradas, a malha
 	# não guarda nenhuma casa fora dele.
 	var posses_prova: Dictionary = fronteira.posses_do_jogo(jogo)
@@ -5514,21 +5700,23 @@ func _autotest_nevoa() -> void:
 	_atualizar_nevoa()
 	_ok_print(_nevoa_digital == digital_parada, "sem mudança de visão a névoa não é reconstruída")
 
-	# Com a camada desligada, nada fica coberto: é o estado que as provas antigas de cena usam.
+	# Com a pintura desligada, nada fica coberto: é o estado que as provas antigas de cena usam, e o
+	# shader tem de devolver o terreno intacto, sem tinta nenhuma.
 	sem_nevoa = true
 	_nevoa_digital = ""
 	_sincronizar_pecas()
 	var sem_tinta: Dictionary = nevoa.contar_por_tinta()
 	_ok_print(int(sem_tinta["desconhecida"]) == 0 and int(sem_tinta["explorada"]) == 0,
 		"com a névoa desligada nenhuma casa fica coberta")
-	if no_da_nevoa != null:
-		_ok_print(no_da_nevoa.multimesh == null or no_da_nevoa.multimesh.instance_count == 0,
-			"com a névoa desligada o nó não desenha instância")
+	_ok_print(is_equal_approx(float(mat.get_shader_parameter("nevoa_ligada")), 0.0),
+		"com a névoa desligada o shader do terreno não pinta nada")
 	sem_nevoa = false
 	_nevoa_digital = ""
 	_sincronizar_pecas()
 	_ok_print(int(nevoa.contar_por_tinta()["desconhecida"]) > 0,
 		"religar a névoa cobre o mapa de novo")
+	_ok_print(is_equal_approx(float(mat.get_shader_parameter("nevoa_ligada")), 1.0),
+		"religar a névoa volta a mandar o shader pintar")
 
 
 func _autotest_ponteiro() -> void:

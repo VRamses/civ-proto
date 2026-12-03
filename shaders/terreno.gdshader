@@ -61,11 +61,39 @@ uniform vec3 agua_funda : source_color = vec3(0.085, 0.22, 0.31);
 uniform float velocidade_da_onda : hint_range(0.0, 4.0) = 1.35;
 uniform float brilho_da_onda : hint_range(0.0, 0.4) = 0.16;
 
+// Névoa de guerra pintada na superfície do terreno, e não num plano por cima dele: a chapa flutuante
+// foi reprovada em 03/12/2026 porque entre duas casas de alturas diferentes a parede do degrau subia
+// acima da tinta e o campo de névoa lia como mosaico com rejunte brilhante. Aqui a casa coberta pinta
+// o próprio terreno, parede e cume incluídos, então não existe geometria de névoa para vazar.
+//
+// O estado vem de scripts/nevoa3d.gd numa imagem de duas bandas do tamanho do mapa: R é o estado da
+// casa (0 desconhecida, 128 explorada, 255 em visão) e G é o tom próprio da casa, já sorteado lá para
+// esta conta não se repetir em dois lugares. A casa do pixel chega no UV do vértice, que hex_grid.gd
+// preenche com coluna e linha exatas.
+uniform sampler2D nevoa_estado : filter_nearest, repeat_disable;
+// Tamanho da imagem de névoa, em casas. A casa do UV vira o centro do texel com meio texel de folga.
+uniform vec2 nevoa_tamanho = vec2(1.0, 1.0);
+// Zero devolve o terreno intacto: é o interruptor que as provas antigas de cena usam.
+uniform float nevoa_ligada : hint_range(0.0, 1.0) = 0.0;
+// As três tintas chegam em espaço linear, direto das constantes de scripts/nevoa3d.gd, por isso não
+// levam o hint source_color: a conversão de sRGB aconteceria duas vezes.
+uniform vec3 nevoa_cor_desconhecida = vec3(0.015, 0.0165, 0.0195);
+uniform vec3 nevoa_cor_anel = vec3(0.039, 0.0429, 0.0507);
+uniform vec3 nevoa_cor_explorada = vec3(0.62, 0.64, 0.68);
+// Raio da casa e raio onde o corpo chapado termina e o anel de contorno começa, em unidades de mundo.
+uniform float nevoa_raio_da_casa : hint_range(0.5, 4.0) = 1.0;
+uniform float nevoa_raio_do_miolo : hint_range(0.5, 1.0) = 0.985;
+// Metade da faixa de tom de cada casa coberta: é o que separa uma casa da vizinha sem desenhar aresta.
+uniform float nevoa_jitter_maximo : hint_range(0.0, 0.1) = 0.02;
+
 
 varying vec3 mundo;
 varying vec3 normal_mundo;
 varying float bioma;
 varying float variacao;
+// Casa do fragmento, em coluna e linha. Os três vértices de toda face levam a mesma casa, então não
+// há interpolação entre casas e a emenda da tinta cai na aresta.
+varying vec2 casa;
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -194,6 +222,9 @@ void vertex() {
 	// O que chega em UV2 vem de hex_grid.gd: x é a camada do bioma, y é a variação de tom do hexágono.
 	bioma = UV2.x;
 	variacao = UV2.y;
+	// UV é a casa: coluna em x e linha em y. hex_grid.gd escreve o mesmo par nos três vértices de
+	// toda face, então o valor interpolado é a casa inteira e nunca um ponto no meio de duas.
+	casa = UV;
 }
 
 void fragment() {
@@ -250,15 +281,24 @@ void fragment() {
 		// como brilho de superfície. Todo o detalhe do mar respeita a força da textura: é o mesmo
 		// botão que liga o grão do terreno, então o mar chapado da prova de quadro (força zero) é
 		// chapado de verdade, sem marulho nem onda.
+		// A revisão de 03/12/2026 disse que a textura da água tinha decaído, e a primeira resposta
+		// foi subir o peso do marulho largo de 0,34 para 0,95. Errado: aquele peso multiplica a soma
+		// do bioma, que já traz a mancha do tamanho do hexágono, e a mancha foi de ±5 % para ±14 % do
+		// brilho: lê como nuvem sobre o azul, não como superfície. A marca que faltava não era essa.
+		// O peso largo volta ao de sempre e a superfície entra separada, três vezes mais curta, que é
+		// a escala em que o olho lê água em vez de névoa. Toda ela respeita a força da textura.
 		float marulho = padrao_do_bioma(mundo.xz * textura_escala * 2.6, 0.0);
-		mar *= 0.90 + (marulho - 0.5) * 0.34 * forca;
+		vec2 q_fino = mundo.xz * textura_escala * 7.8
+			+ vec2(TIME * ondulacao * 0.85, -TIME * ondulacao * 0.55);
+		float fino = fbm2(q_fino);
+		mar *= 0.90 + ((marulho - 0.5) * 0.34 + (fino - 0.5) * 0.45) * forca;
 		// Onda direcional: a frente anda na diagonal, e a crista é estreita de propósito. Uma crista
 		// larga num mar de cor quase uniforme não lê como onda: lê como faixa clara atravessando o
 		// azul, que é a mesma duna de antes com outro nome. Estreita, ela lê como linha de onda.
 		float frente = dot(mundo.xz, vec2(0.62, 0.78));
 		float onda = sin(frente * 2.2 + TIME * velocidade_da_onda) * 0.5 + 0.5;
 		float crista = smoothstep(0.86, 1.0, onda);
-		mar *= 0.94 + crista * 0.20 * forca;
+		mar *= 0.94 + crista * 0.30 * forca;
 		// Cintilância curta na crista: é o que diz que a superfície é líquida, já que o material não
 		// tem especular (o `specular_disabled` do topo do arquivo é do shader do terreno).
 		mar += mar * smoothstep(0.92, 1.0, onda) * brilho_da_onda * 2.0 * forca;
@@ -271,6 +311,58 @@ void fragment() {
 	ALBEDO = cor;
 	ROUGHNESS = aspereza;
 	METALLIC = 0.0;
+
+	// Névoa de guerra na própria superfície do terreno. Nenhum plano, nenhuma malha, nenhum desvio:
+	// o que está coberto é este fragmento, e o que não está coberto não é tocado.
+	if (nevoa_ligada > 0.5) {
+		vec2 amostra = (casa + vec2(0.5)) / nevoa_tamanho;
+		vec4 da_imagem = texture(nevoa_estado, amostra);
+		// Centro da casa no mundo, pela mesma conta de tile_to_world em scripts/hex_grid.gd:
+		// x = raiz(3) * raio * (coluna + linha / 2), z = 1,5 * raio * linha. Como a casa do pixel vem
+		// do UV e não de uma projeção de tela, a conta fecha em qualquer canto do mapa.
+		vec2 centro = vec2(1.7320508075688772 * nevoa_raio_da_casa * (casa.x + casa.y * 0.5),
+			1.5 * nevoa_raio_da_casa * casa.y);
+		vec2 d = mundo.xz - centro;
+		// Métrica do hexágono de topo pontudo: a distância até a aresta é o maior dos três eixos
+		// normais, e o divisor é o raio inscrito, então a aresta vale exatamente 1,0 e a tinta para
+		// no raio da casa, sem invadir a vizinha.
+		float inraio = 0.8660254037844386 * nevoa_raio_da_casa;
+		float raio = max(abs(d.x), max(abs(0.5 * d.x + inraio * d.y),
+			abs(0.5 * d.x - inraio * d.y))) / inraio;
+		float jitter = da_imagem.g * 2.0 - 1.0;
+		if (da_imagem.r < 0.25) {
+			// Casa desconhecida: chapa opaca e chapada. Sem albedo não entra luz do sol (o diffuse
+			// multiplica o albedo), e o especular do topo do arquivo já está desligado no render_mode,
+			// então não há brilho de sol para escrever aqui. O ambiente do céu é outra história: ele é
+			// lido do SH do céu, não multiplica o albedo e é a NORMAL que decide quanto cada face
+			// recebe. Com o sol fora e o ambiente dentro, o cume da montanha continuava com uma face
+			// mais clara que a outra dentro da tinta, e o relevo aparecia como fantasma de 46 a 53.
+			// Achatar a normal em "para cima" na casa coberta iguala o ambiente em toda a superfície
+			// dela, e como a tinta é só EMISSION o resto do desenho não muda. Custo: uma conta por
+			// fragmento, sem leitura de textura a mais.
+			// A parede do degrau é superfície da casa mais alta, então ela também recebe a tinta
+			// desta casa, e recebe o corpo, não o anel: pintada com o anel ela virava uma cunha clara
+			// de 20 a 40 px entre duas casas cobertas, que é o rejunte brilhante da chapa. Só o tampo
+			// leva o contorno, e é o contorno que desenha o hexágono. A normal do mundo separa os dois
+			// sem nenhum dado novo na malha: o bisel do tampo sobe 0,03 em 0,12 de raio, então ele é
+			// quase horizontal e cai no anel; a parede é vertical e cai no corpo.
+			vec3 normal_do_mundo = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+			float tampo = smoothstep(0.55, 0.85, normal_do_mundo.y);
+			vec3 tinta = nevoa_cor_desconhecida;
+			if (raio > nevoa_raio_do_miolo) {
+				tinta = mix(nevoa_cor_desconhecida, nevoa_cor_anel, tampo);
+			}
+			NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+			ALBEDO = vec3(0.0);
+			EMISSION = tinta * (1.0 + jitter * nevoa_jitter_maximo);
+			ROUGHNESS = 1.0;
+			METALLIC = 0.0;
+		} else if (da_imagem.r < 0.75) {
+			// Casa explorada e fora de visão: memória, não cobertura. A cor do terreno continua
+			// ali, só escurecida, para o relevo que o jogador já conhece continuar legível.
+			ALBEDO = cor * nevoa_cor_explorada;
+		}
+	}
 }
 
 void light() {

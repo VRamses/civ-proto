@@ -2,8 +2,9 @@
 
 Entrega da frente de terreno, sobre as decisões de `docs/estudio/31-terreno-referencias.md`.
 Quatro frentes, na ordem de impacto que o autor pediu: árvore, montanha, mar e custo medido.
-A integração veio depois e trouxe uma segunda passada, a névoa ligada sobre o terreno novo, que
-fecha com dois defeitos medidos e sete provas novas.
+A integração veio depois e trouxe a névoa sobre o terreno novo: a segunda passada entregou uma chapa
+por cima do terreno, reprovada na conferência visual, e a terceira passada pintou a névoa na própria
+superfície do terreno, no fragmento do hexágono, sem plano nenhum.
 
 ## O que mudou
 
@@ -69,95 +70,119 @@ de vértice.
   como onda, lê como faixa clara, que é a duna de novo com outro nome.
 - Todo o detalhe do mar multiplica pela força da textura do terreno, para a captura de comparação
   com força zero continuar sendo um mar chapado de verdade.
+- O marulho chegava ao quadro com uns 2 % de variação, porque a amplitude já sai reduzida a um terço
+  dentro de `padrao_do_bioma` e o fragmento reduzia de novo (fator `0.34`): o mar lia como cor
+  chapada mesmo com a textura ligada.
+- A primeira resposta a isso, em 03/12/2026, foi subir aquele fator para `0.95`. Estava errado e foi
+  desfeito: aquele peso multiplica a **soma** do bioma, que já traz a mancha do tamanho do hexágono,
+  então a mancha larga foi de ±5 % para ±14 % do brilho e o azul virou nuvem. Medido no mesmo quadro
+  (`build/_ab_agua.gd`, casa 20,12 a distância 24, névoa desligada), 36,4 % dos pixels de água
+  mudaram mais de 2 níveis e 16,1 % mais de 6, com salto máximo de 25 níveis, enquanto o detalhe de
+  pixel vizinho quase não subiu: 0,70 para 0,80 de 255. Ou seja: mudou o borrão, não a superfície.
+- O que ficou: a mancha larga voltou ao peso de sempre (`0.34`) e a superfície entrou como
+  componente própria, três vezes mais curta (`textura_escala * 7.8` em vez de `* 2.6`, com deriva
+  lenta própria), somada dentro da mesma conta. No mesmo par de quadros, o detalhe de pixel vizinho
+  na água vai de 0,70 para 1,65 de 255 (2,3 vezes), com o brilho médio do mar em 88,2 e 89,1 e a
+  dispersão entre blocos de 8x8 praticamente igual (16,9 para 15,5): ganhou marca fina sem ganhar
+  mancha. A crista da onda continua em `0.30`, estreita como antes.
+- A imagem de antes e depois, no mesmo enquadramento e trocando só o shader em memória, está em
+  `capturas/agua-marulho.png`. Os quadros saem de `build/_ab_agua.gd` (shader do HEAD em
+  `build/_terreno_034.gdshader` contra o da árvore, mesma câmera e névoa desligada) e os números saem
+  de `build/medir_detalhe.ps1` (brilho médio, diferença média entre pixel e vizinho da direita dentro
+  da máscara de água, dispersão entre blocos de 8x8; em PowerShell com LockBits, porque o mesmo laço
+  em GDScript levava minutos por quadro).
 
-## Segunda passada: a névoa sobre o terreno novo
+## Terceira passada: a névoa é a superfície do terreno
 
-Com a névoa ligada, a serra da frente 1 aparecia antes de ser explorada. Em `build/fase18-geral.png`
-(casa 17,12, distância 40) cada casa preta mostrava uma cúpula cinza por cima, e no fechamento de
-`build/nevoa-antes-serra.png` (casa 12,3, distância 15) algumas casas de serra cobertas mostravam
-ainda uma faixa branca na base. São dois defeitos diferentes, e o primeiro não era onde parecia.
+A segunda passada entregou uma chapa por cima do terreno e ela foi reprovada na conferência visual:
+entre duas casas cobertas sobrava uma teia de lascas de terreno iluminado, verde, bege, ciano e
+branco de neve, de 5 a 20 px, por todo o campo de névoa, e o quadro lia como mosaico com rejunte
+brilhante. O que segue registra por que a chapa morreu e o que a substituiu.
 
-### A hipótese testada e refutada
+### O que a chapa não conseguia fazer
 
-Hipótese: `origem_da_casa` levanta a tinta só pela altura do relevo da própria casa, então o ápice de
-um cume deslocado cairia dentro de uma casa vizinha de tinta mais baixa e sairia de cima dela.
+Duas causas somadas, nenhuma delas de ajuste de constante:
 
-Medido com `build/diag_tinta.gd` (semente 20261129, 34x24, 816 casas, 43836 vértices):
+- **o avanço é ortográfico e a câmera é perspectiva.** O plano subia `ALTURA_DA_TINTA` e avançava
+  `AVANCO_DO_PLANO = ALTURA_DA_TINTA / tan(52°)` para o sul, para cair sobre a projeção da própria
+  casa. A conta vale para projeção ortográfica; com fov 38 a 15 de distância, fora do centro do
+  quadro o erro era de alguns por cento de casa, o bastante para o plano sair de cima do tampo em
+  toda a moldura;
+- **a parede do degrau fica acima da tinta baixa.** O plano cobria o tampo da própria casa e não a
+  parede que desce até a vizinha, então entre duas casas desconhecidas de alturas diferentes a
+  parede da mais alta continuava à vista.
 
-- maior alcance horizontal de um cume a partir do centro da própria casa: **0,6276** (casa 25,15)
-  contra o apótema **0,8660**. Cume nenhum alcança a casa vizinha.
-- vértice de terreno mais alto dentro do miolo da casa contra a tinta da casa onde ele é desenhado:
-  **0 violações**, menor folga **0,0600**, que é exatamente a constante `DESLOCAMENTO_Y`. Pior caso,
-  casa (11,3) de colina: `topo 1,000 + relevo 0,190 = vértice 1,190`, tinta em `1,250`.
+Cobrir a parede pediria esticar o hexágono por casa, que o contrato proíbe. Medido nas capturas da
+chapa, em recortes só de névoa: de 0,74 % a 6,97 % dos pixels com tom de terreno, com o pixel mais
+claro entre nível 138 e 161 de 255, contra teto de 90 na tinta; num recorte sem degrau, 0,00 % e
+nível 69. O ensaio de fator que fixou a tinta em 1,5 %, com `BLEND_MODE_MUL` sobre a chapa, mediu
+2,82 % dos pixels acima de 0,06 de luz contra 89,03 % a 10 %, e essa decisão de cor sobreviveu à
+troca de mecanismo: hoje o corpo da casa coberta usa exatamente os 1,5 %.
 
-Ou seja: nenhum vértice de relevo fica acima da tinta, e a hipótese está refutada. A prova de captura
-fecha o assunto: pintando a tinta desconhecida de preto puro (`--tinta-preta`) e medindo os
-1.078.750 pixels cobertos, a área coberta foi de **4880 pixels acima de 0,06 de luz (máximo 0,6235)**
-para **0 pixel (máximo 0,0000)**. Antes da correção havia um vazamento geométrico real, mas ele era
-pequeno e ficava na base da parede, não no topo do cume.
+### A névoa pintada no fragmento
 
-### A causa medida da cúpula: luz, não geometria
+Nada de plano: a tinta é pintada dentro de `shaders/terreno.gdshader`, no fragmento do hexágono que
+o jogador já vê. Não existe geometria nova, material novo nem nó novo, e não há como haver paralaxe
+ou parede acima da tinta, porque não há duas superfícies: a parede do degrau é a superfície da casa
+mais alta e recebe a tinta dela.
 
-A tinta desconhecida é `BLEND_MODE_MUL`: ela não tapa, escurece. O cume é cerca de 3,5 vezes mais
-claro que o chão da casa, e a razão sobrevive à multiplicação, então a 10 % o relevo continuava
-legível. Medido sob a mesma máscara de 1.078.750 pixels, mesma câmera (casa 12,3, distância 15),
-trocando só o fator da tinta:
+O estado de cada casa continua em `scripts/nevoa3d.gd`, mas agora numa imagem do tamanho do mapa em
+`FORMAT_RG8`, dois bytes por casa: `R` com o estado (0 desconhecida, 128 explorada, 255 em visão) e
+`G` com o tom. A casa do pixel chega ao fragmento pelo `UV`, que estava livre (o bioma viaja no
+`UV2`), então `(casa + 0.5) / nevoa_tamanho` lê o byte exato da casa com filtro `nearest` e sem
+repetição, em qualquer canto do mapa. Os números continuam saindo de `scripts/nevoa3d.gd` e chegando
+ao shader como uniformes, e `_material_do_terreno()` é o ponto único que lê
+`grid.land_mesh.material_override`, para `sem_nevoa` e `nevoa_ligada` não saírem de sincronia.
 
-| tinta desconhecida | mediana | p90 | média | pixels acima de 0,06 |
-|---|---|---|---|---|
-| 10 % (antes) | 0,1080 | 0,1605 | 0,1132 | 89,03 % |
-| 3 % | 0,0432 | 0,0695 | 0,0519 | 23,82 % |
-| **1,5 % (entregue)** | **0,0210** | **0,0381** | **0,0323** | **2,82 %** |
-
-`p99 = 0,4299` e `máximo = 0,5114` são iguais nos três: são os pixels que não estão sob a tinta
-(fundo e vegetação), e servem de controle de que a máscara está certa.
-
-`COR_DESCONHECIDA` passou de `Color(0.10, 0.11, 0.13)` para `Color(0.015, 0.0165, 0.0195)`. A casa
-desconhecida continua não virando preto absoluto: o que sobra é a aresta clara do hexágono, que é o
-ponto mais claro do terreno e por isso a última coisa a apagar (medido em 0,14 de luz em sRGB), e o
-tom do bioma fica como dica fraca. O preço está nas fragilidades abaixo.
-
-### O segundo defeito: a saia curta (a saia morreu nesta rodada)
-
-A saia da tinta começava no tampo da casa mais o relevo dela (`tile_top + relevo`) e descia sempre
-`PROFUNDIDADE_DA_SAIA = 1.4`. Com a vizinha um nível abaixo (`PASSO_DE_NIVEL = 0.45`), ou dois, o fim
-da saia parava acima do tampo da vizinha e a parede do degrau aparecia branca sob a casa coberta.
-Medido nas 816 casas: a saia antiga ficava **0,5752 acima** da linha que precisava cobrir (o tampo da
-vizinha mais baixa menos `MARGEM_DA_SAIA`), com 66 casas de serra no mapa.
-
-A tentativa da segunda passada foi calcular a profundidade por casa
-(`max(PROFUNDIDADE_DA_SAIA, origem.y - tampo_da_vizinha_mais_baixa + MARGEM_DA_SAIA)`), esticando a
-instância só em Y em torno do anel de cima: **0 casas com fresta**, **59 de 816 casas esticadas**,
-maior escala **1,772** e maior profundidade **2,4815**. Isso resolvia a fresta e cobrava um preço
-pior: a tinta deixava de ser um plano, virava um prisma por casa, e um relevo que o jogador nunca viu
-era desenhado em relevo pela própria saia.
-
-Nesta rodada a saia foi **apagada**, junto com `profundidade_da_casa`, `fundo_da_casa` e
-`transformacao_da_casa`. A casa desconhecida é hoje um hexágono plano, opaco, sem vértice nenhum
-abaixo do plano, pousado em `tile_top + ALTURA_DA_TINTA` (`ALTURA_DA_TINTA = BISEL_ALTURA +
-CUME_ALTO + SOBRA_DA_NEVE + DESLOCAMENTO_Y = 1,15`), com o plano avançado `AVANCO_DO_PLANO =
-ALTURA_DA_TINTA / tan(52°) = 0,90` para o sul, porque a câmera olha de cima e do norte e um plano
-levantado aparece deslocado para o norte. As duas provas de geometria que fecham isso medem a malha
-do terreno, e não a fórmula: nenhum vértice do terreno fica acima do plano, e nenhum vértice da
-tinta fica abaixo dele.
-
-**Limite medido desta geometria:** o plano cobre o tampo da própria casa, e não a parede do degrau.
-Entre duas casas desconhecidas vizinhas de alturas diferentes, a parede da mais alta continua à
-vista. Medido em `capturas/nevoa.png` e `capturas/nevoa-geral.png`, em recortes só de névoa, com
-`build/medir_prova_pixel.gd`:
-
-| recorte | pixels com tom de terreno | pixel mais claro |
+| item | valor | por quê |
 |---|---|---|
-| geral, canto noroeste 300x260 | 5,97 % | nível 161 de 255 |
-| geral, faixa sul 420x260 | 2,18 % | nível 148 |
-| serra, faixa sul 420x260 | 6,97 % | nível 150 |
-| serra, canto nordeste 420x300 | 0,74 % | nível 138 |
-| serra, miolo coberto sem degrau 200x150 | **0,00 %** | **nível 69** |
+| `RAIO_DA_CASA` | 1.0 | espelho de `HEX_GRID.R` para a conta da borda |
+| `RAIO_DO_MIOLO` | 0.985 | onde o corpo chapado termina e o anel de contorno começa |
+| `COR_DESCONHECIDA` | `Color(0.015, 0.0165, 0.0195)` | 1,5 % da luz, no corpo da casa coberta |
+| `COR_DO_ANEL` | `Color(0.039, 0.0429, 0.0507)` | 2,6 vezes o corpo: é o contorno que faz o mosaico ler |
+| `JITTER_MAXIMO` | 0.02 | variação de tom por casa, tirada de uma conta com as coordenadas e guardada no `G` |
+| `COR_EXPLORADA` | `Color(0.62, 0.64, 0.68)` | memória multiplica o terreno por 62 % |
 
-O teto da tinta é nível 90 (corpo de 38 a 42, anel até 90), então o miolo coberto sem degrau não
-passa do próprio anel, e o que passa é sempre parede de degrau ou neve de serra, nunca terreno
-chapado lido por baixo da tinta. Cobrir a parede exige esticar o hexágono por casa, que é o desenho
-que esta rodada descartou; o número fica registrado como limite aceito, não como pendência escondida.
+Casa desconhecida leva `ALBEDO = 0` e `EMISSION = tinta`: com albedo zero o sol não entra, porque o
+motor multiplica o `DIFFUSE_LIGHT` pelo albedo no fim. Isso sozinho não achata o relevo: o ambiente do
+céu não multiplica o albedo e o peso que cada face recebe vem da `NORMAL`, então o cume de uma serra
+coberta continuava com 46 a 53 de nível dentro da tinta e o relevo aparecia como fantasma. A correção
+foi achatar a `NORMAL` em "para cima" do mundo na casa coberta: o ambiente entra igual em toda a
+superfície, o miolo fica em 46 a 47 com amplitude zero e a diferença de média entre casa de montanha e
+casa plana vizinha cai para 1,0 nível. Custo: uma conta por fragmento, sem leitura de textura a mais.
+Casa explorada e fora de visão leva `ALBEDO = cor * COR_EXPLORADA`, mantendo o relevo que o jogador já
+conhece. Casa em visão não é tocada.
+
+O anel só vai no tampo: a parede do degrau recebe o corpo da tinta, e não o anel, senão ela virava
+uma cunha clara de 20 a 40 px entre duas casas cobertas, que é o rejunte brilhante da chapa. Quem
+separa os dois é a normal do mundo no fragmento, sem dado novo na malha: o bisel do tampo sobe 0,03
+em 0,12 de raio (`BISEL_ALTURA` e `BISEL_RAIO`), então ele é quase horizontal e cai no anel; a parede
+é vertical e cai no corpo.
+
+Medido nas duas capturas entregues, com `build/medir_prova_pixel.gd`, nos mesmos cinco recortes só
+de névoa da rodada anterior:
+
+| recorte | pixels com tom de terreno | pixels acima do nível 90 | pixel mais claro |
+|---|---|---|---|
+| geral, canto noroeste 300x260 | **0,00 %** | **0** | nível 76 |
+| geral, faixa sul 420x260 | **0,00 %** | **0** | nível 76 |
+| serra, faixa sul 420x260 | **0,00 %** | **0** | nível 76 |
+| serra, canto nordeste 420x300 | **0,00 %** | **0** | nível 76 |
+| serra, miolo coberto 200x150 | **0,00 %** | **0** | nível 76 |
+
+O pixel mais claro de qualquer área coberta é o próprio anel, nível 76 de 255, contra teto de 90.
+Varrendo cada quadro inteiro em recortes de 400x300, a captura da serra dá zero em todos os doze e a
+captura geral só acusa tom de terreno onde estão a memória e a visão do jogador, que não são
+cobertura. `build/captura_depurar_cor.gd` confirma a classificação num quadro só: corpo em verde,
+anel em vermelho, e o que a máscara de tampo tirou do anel aparece sem tinta.
+
+A captura sem névoa continua sendo o controle negativo, e agora é literal: `nevoa_ligada = 0` faz o
+fragmento não entrar no bloco da névoa, sem escrever nada em `ALBEDO` nem em `EMISSION`. Os dois
+quadros de controle saem na mesma rodada da captura, com o argumento `sem-nevoa` de
+`build/captura_limpa.gd`, e estão em `build/limpa-serra3-sem.png` e `build/limpa-geral3-sem.png`.
+A comparação byte a byte entre eles e os quadros com névoa foi feita na rodada anterior e é sensível
+ao relógio do quadro (água e vegetação animam com `TIME`), então o que vale conferir nela é onde as
+diferenças caem: nas áreas de água e de vegetação, nunca na tinta, que é uniforme por construção.
 
 ## Custo medido
 
@@ -185,31 +210,31 @@ Custo em fragmento: a faixa da água é um `clamp`, duas misturas, um ruído e u
 
 ## Provas
 
-- Bateria completa (`cmd /c rodar_testes.cmd`): 19 suítes, **3572 provas**, `suites com falha: 0`.
-- Autoteste de cena (`--autotest`): `provas_ok=514 falhas=0`, `AUTOTEST OK`, incluindo a prova de
+- Bateria completa (`cmd /c rodar_testes.cmd`): 19 suítes, **3588 provas**, `suites com falha: 0`.
+- Autoteste de cena (`--autotest`): `provas_ok=540 falhas=0`, `AUTOTEST OK`, incluindo a prova de
   quadro que compara o terreno com textura e o mesmo terreno chapado.
 - `tools/teste_textura.gd` ganhou 10 provas de vegetação: nós `"Arvores"`/`"Pedras"` no nível do
   cenário com material único, divisão de instâncias entre os nós, ocupação por tipo de casa,
   pouso exato em `tile_top`, raio dentro de `RAIO_DO_CENARIO`, teto por casa, orçamento de triângulos
   e determinismo na reconstrução. Total da suíte na frente 1: 81 provas.
-- `tools/teste_textura.gd` ganhou 19 provas no lugar das 7 da saia, em `_conferir_nevoa` e
-  `_conferir_nevoa_explorada`: a camada de cobertura monta uma MultiMesh com uma instância por casa
-  sem visão, o plano pousa em `tile_top + ALTURA_DA_TINTA`, o avanço do plano é a cotangente da
-  inclinação da câmera (conferida contra `scripts/camera_rig.gd`) e toda casa o aplica, nenhum vértice
-  do terreno fica acima do plano (medido na malha, com 19/54 da tinta), nenhum vértice da tinta fica
-  abaixo do plano, a malha mantém dezenove vértices e cinquenta e quatro índices, toda casa tem anel
-  de contorno com miolo e borda, a cor do anel é a mais clara das duas, o tom por casa é o mesmo a
-  cada chamada e fica em ±2 %, as casas não saem todas do mesmo tom, a tinta é opaca, chapada e
-  `BLEND_MODE_MIX`; e a camada da memória monta uma segunda MultiMesh com material próprio, divide as
-  casas com a cobertura, continua `BLEND_MODE_MUL` com alfa, pousa em `tile_top + relevo +
-  DESLOCAMENTO_Y` e a `contar_por_tinta()` conta as duas. Total da suíte: **94 provas, 0 falhas**.
+- `tools/teste_textura.gd` ganhou 29 provas em `_conferir_nevoa` e `_conferir_nevoa_explorada`, no
+  lugar das 19 da chapa: a imagem de estado tem o tamanho do mapa e `FORMAT_RG8`, o canal `G` é o
+  tom, a cena não tem mais nó `Nevoa` nem `NevoaExplorada`, `nevoa_estado` é `ImageTexture`,
+  `nevoa_tamanho` bate com a grade, as nove uniformes existem, nenhuma cor viaja com `source_color`
+  (o `Color` do GDScript já é linear), o `Shader.code` declara `filter_nearest` e `repeat_disable`, a
+  métrica da borda vale 1,0 na aresta e 0,985 no miolo, o anel é o corpo vezes `FATOR_DO_ANEL` e é a
+  tinta mais clara, o tom por casa é determinístico, `desligar` zera `nevoa_ligada`, a tabela de
+  `cor_do_estado` fecha, os bytes da imagem batem com `estado_da_casa` casa a casa,
+  `contar_por_tinta()` soma o que está na imagem e `atualizar` é idempotente. A malha inteira também
+  é conferida: todo vértice do terreno tem `UV` que arredonda para uma casa existente e cai a menos
+  de `R` do `tile_to_world` dela, que é o que faz o fragmento ler o byte certo. Total da suíte:
+  **104 provas, 0 falhas**.
 
-A prova de reversão da saia saiu junto com a saia. O código da segunda passada não serve mais como
-controle negativo: ele chama `profundidade_da_casa`, `fundo_da_casa` e `transformacao_da_casa`, que
-não existem mais em `scripts/nevoa3d.gd`, então a suíte falha por função ausente antes de medir
-qualquer coisa. O controle negativo desta rodada é outro, e está no quadro: a captura sem névoa
-(`build/limpa-serra-sem.png`, `build/limpa-geral-sem.png`), feita pela mesma ferramenta e no mesmo
-enquadramento, é o termo de comparação das medições de tinta da seção anterior.
+O controle negativo desta rodada é a captura sem névoa (`build/limpa-serra3-sem.png` e
+`build/limpa-geral3-sem.png`), feita pela mesma ferramenta e no mesmo enquadramento, com
+`nevoa_ligada = 0`. A prova de reversão da chapa saiu junto com a chapa: o código da segunda passada
+chama `profundidade_da_casa`, `fundo_da_casa` e `transformacao_da_casa`, que não existem mais em
+`scripts/nevoa3d.gd`, então ele falha por função ausente antes de medir qualquer coisa.
 
 ## Capturas em `build/`
 
@@ -238,15 +263,26 @@ Névoa (segunda passada), sempre com a névoa ligada:
   `z-serra-depois.png` (recorte 2x da casa 12,3): os pares ampliados que mostram a cúpula e a faixa
   branca sumindo.
 
-Névoa chapada (esta rodada), casa 12,3 distância 15 e casa 17,12 distância 40:
+Névoa pintada na superfície (esta rodada), casa 12,3 distância 15 e casa 17,12 distância 40:
 
-- `limpa-serra2.png` e `limpa-geral2.png`: os dois quadros entregues, sem HUD e sem menu, gerados por
+- `limpa-serra4.png` e `limpa-geral4.png`: os dois quadros entregues, sem HUD e sem menu, gerados por
   `build/captura_limpa.gd` (que instancia `scripts/main.gd`, esconde o HUD, chama
   `_perparar_nevoa_para_captura()`, centraliza na casa e salva o quadro). São exatamente os arquivos
   copiados para `capturas/nevoa.png` e `capturas/nevoa-geral.png`.
-- `limpa-serra-sem.png` e `limpa-geral-sem.png`: o mesmo enquadramento com `--sem-textura` desligando a
-  névoa, que é o termo de comparação de `build/medir_prova_pixel.gd` (coluna "identicos ao quadro sem
+- `limpa-serra3-sem.png` e `limpa-geral3-sem.png`: o mesmo enquadramento com o argumento `sem-nevoa`,
+  que põe `sem_nevoa = true` e chama `_atualizar_nevoa(true)`, ou seja, `nevoa_ligada = 0` no
+  material. É o termo de comparação de `build/medir_prova_pixel.gd` (coluna "identicos ao quadro sem
   nevoa" e o tom de terreno).
+- `_ab-034.png` e `_ab-atual.png` (casa 20,12, distância 24, névoa desligada): o par da água entre o
+  shader do HEAD e o da árvore, gerado por `build/_ab_agua.gd`, que troca o shader do material do
+  terreno em memória entre um quadro e outro (o do HEAD fica em `build/_terreno_034.gdshader`). A
+  comparação empilhada com rótulo, que é a de `capturas/agua-marulho.png`, é o arquivo
+  `build/agua-fina-ab.png`.
+- `limpa-serra3.png` e `limpa-geral3.png` e `limpa-serra2.png`/`limpa-geral2.png`: as tentativas da
+  chapa, guardadas só como histórico da reprovação.
+- `depurar-serra.png`: o quadro de `build/captura_depurar_cor.gd`, que pinta o corpo de verde, o anel
+  de vermelho e deixa sem tinta o que a máscara de tampo tirou do anel, para conferir a classificação
+  num quadro só.
 - `build/medir_prova_pixel.gd` imprime, por recorte: pixels, pixel mais claro com posição e RGB, mais
   escuro, faixas de nível (corpo 39 a 42, anel 43 a 60, anel 61 a 90) e quantos pixels têm tom de
   terreno, quantos passam de 90 e quantos são idênticos ao quadro sem névoa.
@@ -263,12 +299,15 @@ vegetacao.construir(cenario_raiz, grade, modelos.material_unico(), Callable(self
 E chamar `vegetacao.atualizar()` quando a névoa mudar (`_atualizar_nevoa()`), com a mesma assinatura
 que o módulo calcula sozinho.
 
-A névoa chapada também não pede nada novo à integração: `scripts/nevoa3d.gd` continua sendo
-construído e atualizado como antes (`construir(pai, grade)` e `atualizar(grade, visivel, explorado)`).
-O que mudou foi a API de dentro: `profundidade_da_casa`, `fundo_da_casa` e `transformacao_da_casa`
-não existem mais, e quem precisar da altura do plano de cobertura usa `altura_da_casa(grade, p)`
-(tampo da casa mais `ALTURA_DA_TINTA`) ou `origem_da_casa(grade, p)`, que já inclui o avanço para o
-sul. Nada pode tratar `PROFUNDIDADE_DA_SAIA` como fundo: a saia não existe, e o plano não tem fundo.
+A névoa pintada na superfície também não pede nada novo à integração: `scripts/nevoa3d.gd` é
+construído com `construir(grade)`, atualizado com `atualizar(grade, visivel, explorado)` e ligado e
+desligado pelo material do terreno com `ligar(material)` e `desligar(material)`. Como não existe mais
+nó na cena, o módulo não recebe pai nenhum, e quem manda na pintura é o `ShaderMaterial` que o
+`HexGrid` já pôs em `land_mesh.material_override`; em `scripts/main.gd` o acesso passa todo por
+`_material_do_terreno()`, para `sem_nevoa` e `nevoa_ligada` não saírem de sincronia. Nada pode tratar
+o material do terreno como material de terreno puro: com a névoa ligada ele carrega nove uniformes a
+mais, e `altura_da_casa`, `origem_da_casa`, `profundidade_da_casa` e `PROFUNDIDADE_DA_SAIA` não
+existem desde que a chapa saiu.
 
 Cuidados que a prova de cenário de `scripts/main.gd` impõe, e que o módulo já respeita:
 
@@ -294,28 +333,31 @@ Cuidados que a prova de cenário de `scripts/main.gd` impõe, e que o módulo j�
 - O item 6 da pesquisa (tom por bioma, com floresta em 0.26 e água em 0.10) **não foi implementado**:
   ficou só a variação global `VARIACAO_TOM = 0.08`. Fica para uma segunda passada, junto com um
   `variacao_tom` por camada no shader.
-- **O fator da tinta desconhecida é constante de gosto e agora está em 1,5 %.** `docs/estudio/28` foi
-  atualizado nesta rodada e registra o mesmo número, então os dois textos concordam. Custo da escolha:
-  com 1,5 % o tom do bioma sob a tinta quase não se lê mais; o que mantém a casa desconhecida legível
-  é o anel de contorno do hexágono, que é mais claro que o corpo. A prova de luz que existia aqui
-  (limite 0,02) saiu junto com a mistura multiplicada da cobertura: hoje a casa desconhecida é opaca,
-  então não sobra relevo nenhum para a luz do cume atravessar, e quem quiser recuperar o tom do bioma
-  tem que fazer isso pela cor do corpo ou do anel, não reintroduzindo transparência.
-- **A camada de cobertura tem uma altura só e não tem fundo.** O plano pousa em
-  `tile_top + ALTURA_DA_TINTA` (1,15) e avança `AVANCO_DO_PLANO` (0,90) para o sul; não existe
-  transformação por casa, nem prisma, nem saia. Qualquer coisa que leia a caixa da camada, some
-  `PROFUNDIDADE_DA_SAIA` como se fosse o fundo ou assuma um prisma de forma fixa está errada. Use
-  `altura_da_casa` e `origem_da_casa`.
-- **A tinta chapada deixa a parede do degrau à vista**: entre duas casas desconhecidas de alturas
-  diferentes, a parede da mais alta aparece entre as tintas. Medido de 0,74 % a 6,97 % dos pixels com
-  tom de terreno em recortes só de névoa, com pixel mais claro entre 138 e 161 de 255 (teto da tinta:
-  90). É limite aceito desta geometria, e a alternativa (esticar o hexágono por casa) foi descartada
-  por contrato. Num recorte sem degrau, medido 0,00 % e nível máximo 69.
+- **O fator da tinta desconhecida é constante de gosto e está em 1,5 %.** `docs/estudio/28` registra
+  o mesmo número, então os dois textos concordam. Custo da escolha: com 1,5 % o tom do bioma sob a
+  tinta não se lê mais, e o que mantém a casa desconhecida legível é o anel de contorno, 2,6 vezes o
+  corpo. Não dá para recuperar o tom do bioma reintroduzindo transparência: a cobertura é chapada por
+  decisão, e o corpo é `EMISSION` puro.
+- **A cobertura é do material do terreno e vale para a malha inteira.** Não existe camada, prisma nem
+  nó: quem pinta é o fragmento, guiado pela imagem de estado. Consequência: todo fragmento do terreno
+  precisa de `UV` de casa válido (a prova de malha cobre isso) e o material do terreno não pode ser
+  trocado sem passar por `_material_do_terreno()`, senão `sem_nevoa` e `nevoa_ligada` saem de
+  sincronia e a névoa fica pintada com o jogo dizendo que está desligada.
+- **A parede do degrau some porque leva a tinta da casa mais alta, não porque foi apagada.** Ela é
+  superfície da casa alta, então recebe o corpo da tinta, e não o anel, pela máscara de normal. Quem
+  mexer no bisel (`BISEL_ALTURA`, `BISEL_RAIO`) mexe na inclinação que a máscara usa: bisel muito
+  íngreme deixa de cair no anel e o contorno do hexágono afina ou some, e bisel virado parede passa a
+  pintar anel no lugar de corpo.
+- **A tinta chapada depende de a imagem de estado estar alinhada com a malha.** O `UV` do vértice é
+  arredondado em `tile_to_world`, e é isso que faz o fragmento ler o byte da casa certa; malha gerada
+  por outro caminho cai no vizinho. A prova de malha da suíte confere casa a casa que o `UV`
+  arredonda para uma casa existente e cai a menos de `R` do centro dela.
 - **A vegetação não é multiplicada pela tinta**: árvore e pedra estão em nós separados, desenhados
   sem a névoa por cima. O que impede árvore aparecer em casa desconhecida é só o `_casa_mostravel`
   que o `main.gd` passa para `vegetacao3d.construir`. Se a integração deixar de filtrar, a floresta
-  acende no meio da névoa e nenhuma prova de névoa acusa, porque a prova olha só a malha da tinta.
-- A folga de 0,06 entre o ápice e a tinta é fina por construção. A medição dá alcance máximo do cume
-  em 0,6276 contra 0,8660 de apótema, ou seja 0,238 de sobra lateral; subir `RAIO_DO_CUME` de 0,48
-  para perto de 0,74 come essa sobra e a prova "nenhum vértice acima da tinta" passa a falhar antes
-  de o defeito aparecer na tela, que é o comportamento desejado.
+  acende no meio da névoa e nenhuma prova de névoa acusa, porque a prova olha a imagem de estado e as
+  uniformes, não o cenário.
+- **A medição de vazamento é manual.** Quem mede pixel de quadro é `build/medir_prova_pixel.gd`, fora
+  das dezenove suítes, que são headless e não leem cor final. O teto de 90, a contagem de pixels com
+  tom de terreno e a comparação com o quadro sem névoa só existem porque alguém roda a ferramenta nas
+  duas capturas; nenhuma prova automática acusa uma lasca de terreno iluminado voltando.

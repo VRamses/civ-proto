@@ -207,7 +207,7 @@ lista de telas faltantes da seção 3 custa o dobro do que parece.
 
 ### 1.9 O que prova isso
 
-- **Provas de cena:** 525 chamadas de `_ok_print(` em `scripts/main.gd` hoje. O
+- **Provas de cena:** 540 chamadas de `_ok_print(` em `scripts/main.gd` hoje. O
   `docs/estudio/33-declutter-hud.md:40` fala em 503 provas de cena e a tabela do mesmo doc em
   `provas_ok=502`. O `docs/estudio/37-camera-arrasto-do-meio.md:49` registra `provas_ok=523
   falhas=0` depois da rodada 19. Os três números são de instantes diferentes do arquivo do lead;

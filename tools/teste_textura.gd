@@ -116,6 +116,26 @@ func _conferir_malha() -> void:
 	_ok(uv.size() == vertices.size(), "todo vértice tem UV2")
 	_ok(cores.size() == vertices.size(), "todo vértice continua com cor")
 
+	# A névoa é pintada no fragmento do terreno e precisa saber a que casa o pixel pertence: isso
+	# viaja em UV, que estava livre (o bioma viaja em UV2 e o ajustar_textura nunca chamou set_uv).
+	# A casa no UV tem de existir no mapa e tem de ser a casa onde o vértice está de verdade: é a
+	# prova de que a tinta de uma casa não pode cair sobre a vizinha.
+	var uv_bruto = arr[Mesh.ARRAY_TEX_UV]
+	_ok(uv_bruto != null, "a malha do terreno tem UV com a casa de cada vértice")
+	var uvs: PackedVector2Array = uv_bruto
+	_ok(uvs.size() == vertices.size(), "todo vértice leva a casa dele no UV")
+	var casa_fora := 0
+	for i in range(vertices.size()):
+		var p := Vector2i(int(round(uvs[i].x)), int(round(uvs[i].y)))
+		if not g.has_tile(p) or absf(uvs[i].x - float(p.x)) > 0.0001 \
+				or absf(uvs[i].y - float(p.y)) > 0.0001:
+			casa_fora += 1
+			continue
+		var centro: Vector3 = g.tile_to_world(p.x, p.y)
+		if Vector2(vertices[i].x - centro.x, vertices[i].z - centro.z).length() > HEX_GRID.R + 0.001:
+			casa_fora += 1
+	_ok(casa_fora == 0, "todo vértice mora na casa que o UV dele diz, e a casa existe no mapa")
+
 	# Normais por face. Com o grupo suave padrão do SurfaceTool, o tampo e a parede de um mesmo canto
 	# dividem vértice e a normal sai na média: cada hexágono virava uma bolha iluminada, que foi o
 	# defeito que o autor viu no mapa. Esta prova fixa o grupo -1 do _add_tile_geometry.
@@ -252,151 +272,139 @@ func _conferir_serra(g, cumes_por_casa: Dictionary) -> void:
 
 
 func _conferir_nevoa() -> void:
-	# Casa desconhecida: hexágono PLANO e opaco pousado acima de tudo que a casa pode ter. A saia
-	# morreu, então a malha não tem vértice nenhum abaixo do plano; o mosaico se lê pelo anel de
-	# contorno, que viaja na cor do vértice, e pelo tom pequeno de cada casa, que viaja na cor da
-	# instância. A prova mede a malha do terreno, e não a conta que desenha a tinta, para não
-	# repetir a fórmula que está conferindo.
+	# A névoa deixou de ser geometria: ela é pintada no fragmento do terreno, a partir de uma imagem
+	# de estado do tamanho do mapa. A prova lê os uniformes do shader, o material do terreno e a
+	# imagem, e não a conta que pinta, para não repetir a fórmula que está conferindo.
 	var g := HEX_GRID.new()
 	g.generate(SEMENTE, 20, 14)
 	var nevoa = NEVOA.new()
-	nevoa.construir(g, g)
+	nevoa.construir(g)
 	nevoa.atualizar(g, {}, {})
-	var no := g.get_node_or_null("Nevoa") as MultiMeshInstance3D
-	_ok(no != null and no.multimesh != null, "a camada da névoa monta uma MultiMesh")
-	if no == null or no.multimesh == null:
-		g.free()
-		return
-	var mm := no.multimesh
-	_ok(mm.instance_count == g.tiles.size(), "a névoa desenha uma instância por casa sem visão")
-	# A transformação da MultiMesh não volta no renderer dummy do headless, então a prova lê a mesma
-	# função que monta a instância em vez de reler a matriz.
-	var plano_fora := 0
-	var pior_desvio := 0.0
+	_ok(nevoa.imagem() != null and nevoa.imagem().get_width() == int(g.width)
+			and nevoa.imagem().get_height() == int(g.height)
+			and nevoa.tamanho() == Vector2i(int(g.width), int(g.height)),
+		"a imagem de estado da névoa tem um pixel por casa, do tamanho do mapa")
+	_ok(nevoa.imagem().get_format() == Image.FORMAT_RG8,
+		"a imagem de estado tem duas bandas: o estado da casa e o tom dela")
+	var sem_estado := 0
+	var tom_fora := 0
 	for tile in g.tiles.values():
 		var p: Vector2i = tile.pos
-		var esperado := float(g.tile_top(p)) + NEVOA.ALTURA_DA_TINTA
-		var origem: Vector3 = nevoa.origem_da_casa(g, p)
-		if absf(origem.y - esperado) > 0.001:
-			plano_fora += 1
-			pior_desvio = maxf(pior_desvio, absf(origem.y - esperado))
-	_ok(plano_fora == 0,
-		"o plano da tinta pousa no tampo da casa mais a altura da tinta (pior desvio %.4f)" % pior_desvio)
-	# O avanço para o sul é a cotangente da inclinação da câmera fixa, e não um número escolhido: o
-	# plano levantado aparece deslocado para o norte no quadro, e o avanço devolve o plano sobre a
-	# projeção da própria casa. A prova confere a conta e confere a constante contra a câmera real.
-	var camera = CAMERA.new()
-	_ok(is_equal_approx(NEVOA.AVANCO_DO_PLANO,
-			NEVOA.ALTURA_DA_TINTA / tan(deg_to_rad(NEVOA.INCLINACAO_DA_CAMERA)))
-			and is_equal_approx(absf(float(camera.pitch_deg)), NEVOA.INCLINACAO_DA_CAMERA),
-		"o avanço do plano é a cotangente da inclinação da câmera, sem número inventado")
-	camera.free()
-	var avanco_fora := 0
-	for tile in g.tiles.values():
-		var p: Vector2i = tile.pos
-		var centro := g.tile_to_world(p.x, p.y)
-		if absf(nevoa.origem_da_casa(g, p).z - (centro.z + NEVOA.AVANCO_DO_PLANO)) > 0.0001:
-			avanco_fora += 1
-	_ok(avanco_fora == 0, "toda casa coberta avança o plano para o sul, e a tinta pousa sobre ela")
-	# A altura da tinta é a soma das constantes do terreno, e não um número escolhido aqui: o ponto
-	# mais alto de qualquer casa é o ápice do cume de uma serra, que sobe CUME_ALTO sobre o miolo do
-	# tampo, e o miolo sobe BISEL_ALTURA sobre o nível da casa.
-	var soma := HEX_GRID.BISEL_ALTURA + HEX_GRID.CUME_ALTO + NEVOA.SOBRA_DA_NEVE + NEVOA.DESLOCAMENTO_Y
-	var vertices_do_terreno: PackedVector3Array = _malha(g)[Mesh.ARRAY_VERTEX]
-	# Só o miolo da casa conta: vértice de aresta pertence à casa vizinha ou à parede do degrau.
-	var miolo := 0.8660254037844386 - 0.05
-	var acima_da_tinta := 0
-	var pior_acima := 0.0
-	var serras_medidas := 0
-	for v in vertices_do_terreno:
-		var p: Vector2i = g.world_to_tile(v)
-		if not g.has_tile(p):
+		var cor := nevoa.imagem().get_pixel(p.x, p.y)
+		if int(round(cor.r * 255.0)) != NEVOA.DESCONHECIDA \
+				or nevoa.estado_da_casa(p) != NEVOA.DESCONHECIDA:
+			sem_estado += 1
+		var esperado := (NEVOA.jitter_da_casa(p) / NEVOA.JITTER_MAXIMO + 1.0) * 0.5
+		if absf(cor.g - esperado) > 0.005:
+			tom_fora += 1
+	_ok(sem_estado == 0, "casa sem visão nenhuma entra na imagem como desconhecida")
+	_ok(tom_fora == 0, "o canal de tom da imagem é o mesmo tom que a função pura devolve")
+	# Nenhuma geometria de névoa: nem nó, nem malha, nem material próprio. Quem pinta é o material do
+	# terreno, que já existia para a textura.
+	_ok(g.get_node_or_null("Nevoa") == null and g.get_node_or_null("NevoaExplorada") == null,
+		"a névoa não monta nó nenhum na cena: não existe chapa flutuando sobre o terreno")
+	_ok(not nevoa.has_method("malha_do_hex") and not nevoa.has_method("origem_da_casa")
+			and not nevoa.has_method("material_da_explorada"),
+		"o módulo da névoa não guarda mais malha, plano nem material próprio")
+	var mat := g.land_mesh.material_override as ShaderMaterial
+	_ok(mat != null, "o material do terreno existe para a névoa pintar")
+	nevoa.ligar(mat)
+	_ok(mat.get_shader_parameter("nevoa_estado") is ImageTexture,
+		"o material do terreno recebe a textura de estado da névoa")
+	_ok(mat.get_shader_parameter("nevoa_tamanho") == Vector2(float(g.width), float(g.height)),
+		"o material recebe o tamanho da imagem, que é o do mapa")
+	_ok(is_equal_approx(float(mat.get_shader_parameter("nevoa_ligada")), 1.0),
+		"ligar a névoa manda o shader pintar a casa")
+	# O shader declara os nove ajustes da pintura, e nenhuma das tintas leva o hint source_color: as
+	# constantes de nevoa3d.gd já estão em espaço linear e a conversão aconteceria duas vezes.
+	var u := _uniformes()
+	var nomes := ["nevoa_estado", "nevoa_tamanho", "nevoa_ligada", "nevoa_cor_desconhecida",
+		"nevoa_cor_anel", "nevoa_cor_explorada", "nevoa_raio_da_casa", "nevoa_raio_do_miolo",
+		"nevoa_jitter_maximo"]
+	var faltando := 0
+	var com_srgb := 0
+	for nome in nomes:
+		if not u.has(nome):
+			faltando += 1
 			continue
-		var centro := g.tile_to_world(p.x, p.y)
-		if Vector2(v.x - centro.x, v.z - centro.z).length() > miolo:
-			continue
-		var excesso := float(v.y) - (float(g.tile_top(p)) + soma)
-		if excesso > 0.0001:
-			acima_da_tinta += 1
-			pior_acima = maxf(pior_acima, excesso)
-		if str(g.tile_at(p).type) == "montanha":
-			serras_medidas += 1
-	_ok(acima_da_tinta == 0,
-		"nenhum vértice do terreno fica acima do plano da tinta (pior excesso %.4f)" % pior_acima)
-	_ok(is_equal_approx(NEVOA.ALTURA_DA_TINTA, soma) and serras_medidas > 0,
-		"a altura da tinta é a soma das constantes do terreno, e a prova encontra serra para medir")
-	# A malha da tinta: leque do corpo até RAIO_DO_MIOLO e anel de doze triângulos até RAIO_DA_CASA,
-	# tudo no plano y = 0. Nenhum vértice abaixo do plano é a prova de que não sobrou saia.
-	var arrays := nevoa.malha_do_hex().surface_get_arrays(0)
-	var tinta: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var cores: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-	var abaixo_do_plano := 0
-	var anel_no_miolo := 0
-	var anel_na_borda := 0
-	var corpo := 0
-	# A cor chega quantizada em 8 bits, então a prova separa corpo de anel pelo meio da distância
-	# entre as duas luminâncias em vez de comparar o flutuante exato da constante.
-	var limiar := (NEVOA.COR_DESCONHECIDA.get_luminance() + NEVOA.COR_DO_ANEL.get_luminance()) * 0.5
-	for i in range(tinta.size()):
-		if tinta[i].y < -0.0001:
-			abaixo_do_plano += 1
-		var raio := Vector2(tinta[i].x, tinta[i].z).length()
-		if cores[i].get_luminance() > limiar:
-			if is_equal_approx(raio, NEVOA.RAIO_DO_MIOLO):
-				anel_no_miolo += 1
-			if is_equal_approx(raio, NEVOA.RAIO_DA_CASA):
-				anel_na_borda += 1
-		else:
-			corpo += 1
-	_ok(abaixo_do_plano == 0, "nenhum vértice da tinta fica abaixo do plano: não existe saia")
-	_ok(tinta.size() == 19 and indices.size() == 54,
-		"a malha da tinta continua com dezenove vértices e cinquenta e quatro índices")
-	_ok(anel_no_miolo >= 6 and anel_na_borda >= 6 and corpo > 0,
-		"toda casa coberta tem anel de contorno na borda (miolo=%d borda=%d corpo=%d)"
-			% [anel_no_miolo, anel_na_borda, corpo])
-	_ok(NEVOA.COR_DO_ANEL.get_luminance() > NEVOA.COR_DESCONHECIDA.get_luminance(),
-		"a cor do anel de contorno difere da cor do corpo e é a mais clara das duas")
+		var d: Dictionary = u[nome]
+		if str(d.get("hint_string", "")).contains("source_color"):
+			com_srgb += 1
+	_ok(faltando == 0, "o shader do terreno declara os nove ajustes da névoa")
+	_ok(com_srgb == 0, "as tintas da névoa chegam em espaço linear, sem conversão de sRGB no shader")
+	# O amostrador não aparece com o filtro na lista de uniformes (a lista devolve só "Texture2D"), então
+	# a prova lê a declaração: sem filtro e sem repetição, uma casa é um pixel e a borda do mapa não
+	# puxa casa do outro lado.
+	var codigo: String = (load(CAMINHO_SHADER) as Shader).code
+	_ok(codigo.contains("filter_nearest") and codigo.contains("repeat_disable"),
+		"a imagem de névoa é amostrada sem filtro e sem repetição: uma casa é um pixel")
+	# As tintas e os raios são os mesmos que o módulo publica, e chegam como parâmetro de material:
+	# nenhum número duplicado no shader.
+	_ok((mat.get_shader_parameter("nevoa_cor_desconhecida") as Vector3).is_equal_approx(
+				NEVOA.vetor_de(NEVOA.COR_DESCONHECIDA))
+			and (mat.get_shader_parameter("nevoa_cor_anel") as Vector3).is_equal_approx(
+				NEVOA.vetor_de(NEVOA.COR_DO_ANEL))
+			and (mat.get_shader_parameter("nevoa_cor_explorada") as Vector3).is_equal_approx(
+				NEVOA.vetor_de(NEVOA.COR_EXPLORADA))
+			and is_equal_approx(float(mat.get_shader_parameter("nevoa_raio_do_miolo")),
+				NEVOA.RAIO_DO_MIOLO)
+			and is_equal_approx(float(mat.get_shader_parameter("nevoa_raio_da_casa")), NEVOA.R)
+			and is_equal_approx(float(mat.get_shader_parameter("nevoa_jitter_maximo")),
+				NEVOA.JITTER_MAXIMO),
+		"o shader recebe as três tintas, o raio da casa e o do miolo e o tom, sem número repetido")
+	# A métrica do shader é a do hexágono de topo pontudo: raio inscrito igual a raiz de três sobre
+	# dois, aresta em 1,0 e miolo que para antes da borda.
+	_ok(is_equal_approx(NEVOA.R, HEX_GRID.R)
+			and is_equal_approx(NEVOA.INRAIO, HEX_GRID.SQRT3 * 0.5 * HEX_GRID.R)
+			and NEVOA.RAIO_DO_MIOLO < NEVOA.R,
+		"o raio da casa e o raio inscrito da métrica são os do hexágono, e o miolo para antes da borda")
+	# O anel de contorno é o que faz o mosaico se ler: é o corpo vezes um fator, e continua a tinta
+	# mais clara da cobertura. A prova compara só o RGB, porque o alfa da constante do anel é 1 e o do
+	# produto é o fator.
+	var corpo: Color = NEVOA.COR_DESCONHECIDA
+	var anel: Color = NEVOA.COR_DO_ANEL
+	_ok(anel.get_luminance() > corpo.get_luminance()
+			and absf(anel.r - corpo.r * NEVOA.FATOR_DO_ANEL) < 0.0005
+			and absf(anel.g - corpo.g * NEVOA.FATOR_DO_ANEL) < 0.0005
+			and absf(anel.b - corpo.b * NEVOA.FATOR_DO_ANEL) < 0.0005,
+		"o anel de contorno é o corpo vezes FATOR_DO_ANEL, e é a tinta mais clara da cobertura")
 	# O tom por casa: sai de uma conta com as coordenadas, então a mesma casa devolve sempre o mesmo
-	# número em qualquer execução, e o módulo não passa de JITTER_MAXIMO. A cor da instância é
-	# opaca, porque a tinta de cobertura é opaca.
-	var jitter_instavel := 0
-	var jitter_fora := 0
+	# número em qualquer execução, e o módulo não passa de JITTER_MAXIMO.
 	var tons := {}
+	var instavel := 0
+	var jitter_fora := 0
 	for tile in g.tiles.values():
 		var p: Vector2i = tile.pos
 		var j := NEVOA.jitter_da_casa(p)
-		if not is_equal_approx(j, nevoa.jitter_da_casa(p)):
-			jitter_instavel += 1
-		var tom: Color = nevoa.tom_da_casa(p)
-		if absf(j) > NEVOA.JITTER_MAXIMO + 0.0001 or absf(tom.r - (1.0 + j)) > 0.0001:
+		if not is_equal_approx(j, NEVOA.jitter_da_casa(p)):
+			instavel += 1
+		if absf(j) > NEVOA.JITTER_MAXIMO + 0.0001:
 			jitter_fora += 1
-		if not is_equal_approx(tom.a, 1.0) or not is_equal_approx(tom.r, tom.g) \
-				or not is_equal_approx(tom.g, tom.b):
-			jitter_fora += 1
-		tons[Vector2(tom.r, tom.g)] = true
-	_ok(jitter_instavel == 0, "o tom da casa coberta é o mesmo a cada chamada: sem sorteio e sem estado")
-	_ok(jitter_fora == 0, "o tom de cada casa fica dentro de ±2 % e a cor da instância é opaca e cinza")
+		tons[snappedf(j, 0.0001)] = true
+	_ok(instavel == 0, "o tom da casa coberta é o mesmo a cada chamada: sem sorteio e sem estado")
+	_ok(jitter_fora == 0, "o tom de cada casa fica dentro de ±2 %")
 	_ok(tons.size() > g.tiles.size() / 4,
 		"as casas cobertas não saem todas do mesmo tom (tons distintos=%d)" % tons.size())
-	var material := nevoa.material()
-	_ok(material.blend_mode == BaseMaterial3D.BLEND_MODE_MIX
-			and material.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
-			and material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED
-			and material.vertex_color_use_as_albedo,
-		"a tinta desconhecida é opaca, chapada, sem luz e com mistura comum")
-	no.queue_free()
+	# Desligar devolve o terreno sem tinta, e não apaga o estado: religar não precisa refazer nada.
+	nevoa.desligar(mat)
+	_ok(is_equal_approx(float(mat.get_shader_parameter("nevoa_ligada")), 0.0)
+			and nevoa.estado_da_casa(Vector2i(0, 0)) == NEVOA.DESCONHECIDA,
+		"desligar a névoa devolve o terreno sem tinta e não apaga o estado das casas")
+	_ok(NEVOA.cor_do_estado(NEVOA.EM_VISAO) == Color(1, 1, 1)
+			and NEVOA.cor_do_estado(NEVOA.EXPLORADA) == NEVOA.COR_EXPLORADA
+			and NEVOA.cor_do_estado(NEVOA.DESCONHECIDA) == NEVOA.COR_DESCONHECIDA,
+		"a tinta de cada estado sai da mesma tabela: casa em visão é branco, que é o neutro")
 	g.free()
 
 
 func _conferir_nevoa_explorada() -> void:
-	# Casa explorada fora de visão: continua multiplicando a cor do terreno, na segunda MultiMesh,
-	# com material próprio. Um MultiMeshInstance3D desenha com um material só, então as duas tintas
-	# não cabem na mesma camada.
+	# Casa explorada fora de visão: a memória multiplica a cor do terreno no próprio fragmento, então
+	# o relevo que o jogador já conhece continua desenhando por baixo. Não existe segunda camada, nem
+	# segundo material: é o mesmo shader, com um caminho por estado da casa.
 	var g := HEX_GRID.new()
 	g.generate(SEMENTE, 20, 14)
 	var nevoa = NEVOA.new()
-	nevoa.construir(g, g)
+	nevoa.construir(g)
 	var visivel := {}
 	var explorado := {}
 	var i := 0
@@ -407,43 +415,40 @@ func _conferir_nevoa_explorada() -> void:
 			explorado[tile.pos] = true
 		i += 1
 	nevoa.atualizar(g, visivel, explorado)
-	var no := g.get_node_or_null("Nevoa") as MultiMeshInstance3D
-	var no_explorada := g.get_node_or_null("NevoaExplorada") as MultiMeshInstance3D
-	_ok(no != null and no_explorada != null and no != no_explorada,
-		"a névoa monta duas camadas separadas, uma para cada tinta")
-	if no_explorada == null or no_explorada.multimesh == null:
-		_ok(false, "a camada da memória monta uma MultiMesh")
-		g.free()
-		return
-	var mm := no_explorada.multimesh
-	_ok(no.multimesh.instance_count == g.tiles.size() - visivel.size() - explorado.size()
-			and mm.instance_count == explorado.size(),
-		"as casas se dividem entre as duas camadas, e casa em visão não leva tinta nenhuma")
-	var material := nevoa.material_da_explorada()
-	_ok(material.blend_mode == BaseMaterial3D.BLEND_MODE_MUL
-			and material.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
-			and material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED
-			and material.vertex_color_use_as_albedo
-			and material != nevoa.material(),
-		"a camada da memória continua multiplicando, com material próprio")
-	# O plano da memória pousa logo acima do relevo da própria casa: o relevo que o jogador já
-	# conhece continua desenhando por baixo da tinta, e não fica escondido por ela.
-	var plano_fora := 0
+	var erradas := 0
+	var lidas_erradas := 0
 	for tile in g.tiles.values():
-		if not explorado.has(tile.pos):
-			continue
 		var p: Vector2i = tile.pos
-		var esperado := float(g.tile_top(p)) + float(g.altura_do_relevo(p)) + NEVOA.DESLOCAMENTO_Y
-		if absf(nevoa.origem_da_explorada(g, p).y - esperado) > 0.001:
-			plano_fora += 1
-	_ok(plano_fora == 0, "o plano da memória pousa acima do relevo da própria casa")
+		var esperado: int = NEVOA.DESCONHECIDA
+		if visivel.has(p):
+			esperado = NEVOA.EM_VISAO
+		elif explorado.has(p):
+			esperado = NEVOA.EXPLORADA
+		var byte := int(round(nevoa.imagem().get_pixel(p.x, p.y).r * 255.0))
+		if byte != esperado:
+			erradas += 1
+		if nevoa.estado_da_casa(p) != esperado:
+			lidas_erradas += 1
+	_ok(erradas == 0, "a imagem de estado guarda o estado certo em cada casa do mapa")
+	_ok(lidas_erradas == 0,
+		"o estado lido por casa vem da mesma imagem, e não de uma segunda conta")
 	var contagem: Dictionary = nevoa.contar_por_tinta()
 	_ok(int(contagem["visivel"]) == visivel.size()
 			and int(contagem["explorada"]) == explorado.size()
 			and int(contagem["desconhecida"]) == g.tiles.size() - visivel.size() - explorado.size(),
-		"a contagem por tinta conta as duas camadas e a casa em visão")
-	no.queue_free()
-	no_explorada.queue_free()
+		"a contagem por estado bate com os três conjuntos e fecha com o mapa")
+	# A memória escurece sem apagar: é uma multiplicação, então o relevo que o jogador já conhece
+	# continua à vista. A cobertura é o contrário, e a cor dela está na prova anterior.
+	_ok(NEVOA.COR_EXPLORADA.r > 0.3 and NEVOA.COR_EXPLORADA.r < 1.0
+			and NEVOA.COR_EXPLORADA.r > NEVOA.COR_DESCONHECIDA.r,
+		"a casa em memória escurece sem apagar: multiplica por 0,62 e deixa o relevo à vista")
+	# Atualizar duas vezes com o mesmo estado não reescreve a imagem: só casa que muda de estado é
+	# repintada, e é isso que segura o envio da imagem para a placa de vídeo.
+	var antes: PackedByteArray = nevoa.imagem().get_data()
+	nevoa.atualizar(g, visivel, explorado)
+	_ok(nevoa.imagem().get_data() == antes, "sem mudança de estado a imagem de névoa não é reescrita")
+	nevoa.atualizar(g, {}, {})
+	_ok(nevoa.imagem().get_data() != antes, "casa que sai de visão volta para o estado certo na imagem")
 	g.free()
 
 
