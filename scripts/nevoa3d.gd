@@ -33,10 +33,9 @@ const RAIO_DA_CASA := R
 # Onde o corpo chapado termina e o anel de contorno começa. O anel é a única coisa que separa uma
 # casa coberta da vizinha, então ele mora na borda: 1,5 % do raio, uns 1,3 pixel no zoom de perto.
 const RAIO_DO_MIOLO := R * 0.985
-# A sobra que a saia tinha no fundo morreu com a saia. O plano chapado fecha no raio exato da casa,
-# então a sobra vale 1,0 e a tinta não avança para dentro da vizinha. O nome fica porque é o
-# múltiplo que a prova de cena lê, e ele agora diz o contrário do que dizia: não há sobra nenhuma.
-const SOBRA := 1.0
+# A sobra que a saia tinha no fundo morreu com a saia. O plano chapado fecha no raio exato da casa
+# (RAIO_DA_CASA), então a tinta não avança para dentro da vizinha e não existe mais múltiplo de
+# sobra: quem quiser conferir o raio da tinta lê RAIO_DA_CASA.
 # Folga da tinta acima do ponto mais alto da casa. A conta fecha com as constantes do terreno, e
 # não com um número escolhido aqui: o ponto mais alto de qualquer casa é o ápice do cume de uma
 # serra, que sobe CUME_ALTO sobre o miolo do tampo, e o miolo sobe BISEL_ALTURA sobre o nível da

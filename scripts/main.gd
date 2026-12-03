@@ -5259,6 +5259,13 @@ func _autotest_fronteira() -> void:
 		_ok_print(no_da_malha.visible, "com o território de volta a fronteira reaparece")
 
 
+func _cor_parecida(a: Color, b: Color, tolerancia := 0.01) -> bool:
+	# Comparação de cor para prova: o valor guardado no atributo de cor da malha volta em 8 bits
+	# em alguns drivers, então igualdade exata não serve.
+	return absf(a.r - b.r) <= tolerancia and absf(a.g - b.g) <= tolerancia \
+		and absf(a.b - b.b) <= tolerancia
+
+
 func _autotest_nevoa() -> void:
 	# A névoa é tinta desenhada, não texto: a prova lê a contagem por estado, o material, a
 	# malha e o que cada peça do rival faz na tela.
@@ -5276,10 +5283,14 @@ func _autotest_nevoa() -> void:
 			if jogo.mapa.existe(Vector2i(coluna, linha)):
 				total += 1
 	var quantos_nos := 0
+	var quantos_da_memoria := 0
 	for filho in grid.get_children():
 		if String(filho.name) == "Nevoa":
 			quantos_nos += 1
+		elif String(filho.name) == "NevoaExplorada":
+			quantos_da_memoria += 1
 	_ok_print(quantos_nos == 1, "a cena tem uma camada de névoa só, mesmo depois de várias sincronizações")
+	_ok_print(quantos_da_memoria == 1, "a camada da memória também é uma só, ao lado da cobertura")
 	var no_da_nevoa := grid.get_node_or_null("Nevoa") as MultiMeshInstance3D
 	_ok_print(no_da_nevoa != null, "a camada da névoa é um nó MultiMeshInstance3D")
 
@@ -5296,44 +5307,105 @@ func _autotest_nevoa() -> void:
 	_ok_print(int(tinta["desconhecida"]) > 0, "boa parte do mapa começa desconhecida")
 	_ok_print(exploradas >= visiveis, "o já explorado contém tudo que está em visão")
 
-	if no_da_nevoa != null:
-		_ok_print(no_da_nevoa.multimesh != null
-			and no_da_nevoa.multimesh.instance_count == total - visiveis,
-			"o nó desenha uma instância por casa sem visão")
-		_ok_print(no_da_nevoa.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
-			"a névoa não projeta sombra")
+	# Duas camadas, uma MultiMesh cada, porque uma MultiMesh desenha com um material só: a
+	# cobertura é opaca e apaga a casa, a memória multiplica e só escurece o que já foi visto.
+	var no_da_cobertura := grid.get_node_or_null("Nevoa") as MultiMeshInstance3D
+	var no_da_memoria := grid.get_node_or_null("NevoaExplorada") as MultiMeshInstance3D
+	if no_da_cobertura != null:
+		var na_cobertura := 0
+		if no_da_cobertura.multimesh != null:
+			na_cobertura = no_da_cobertura.multimesh.instance_count
+		_ok_print(na_cobertura == total - exploradas,
+			"a cobertura desenha uma instância por casa desconhecida")
+	if no_da_memoria != null:
+		var na_memoria := 0
+		if no_da_memoria.multimesh != null:
+			na_memoria = no_da_memoria.multimesh.instance_count
+		_ok_print(na_memoria == exploradas - visiveis,
+			"a memória desenha uma instância por casa já vista fora de visão")
+	_ok_print(no_da_cobertura != null and no_da_memoria != null
+		and no_da_cobertura.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and no_da_memoria.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+		"nenhuma das duas camadas de névoa projeta sombra")
 	var mat: StandardMaterial3D = nevoa.material()
-	_ok_print(mat.blend_mode == BaseMaterial3D.BLEND_MODE_MUL,
-		"a tinta multiplica a cor do terreno em vez de cobrir")
-	_ok_print(mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED,
-		"a névoa não recebe luz do sol")
-	_ok_print(mat.vertex_color_use_as_albedo, "a cor de cada casa vem do vértice")
+	_ok_print(mat.blend_mode == BaseMaterial3D.BLEND_MODE_MIX
+		and mat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED,
+		"a cobertura pinta por cima do terreno, em vez de multiplicar a cor dele")
+	var mat_memoria: StandardMaterial3D = nevoa.material_da_explorada()
+	_ok_print(mat_memoria.blend_mode == BaseMaterial3D.BLEND_MODE_MUL,
+		"a memória multiplica a cor do terreno, em vez de cobrir")
+	_ok_print(mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED
+		and mat.vertex_color_use_as_albedo,
+		"a névoa não recebe luz do sol e a cor de cada casa vem do vértice")
 
 	var malha: ArrayMesh = nevoa.malha_do_hex()
 	var arrays := malha.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	# A malha da névoa é prisma: leque de seis triângulos no topo mais uma parede por lado
-	# descendo a saia, sem fundo. O que a prova guarda é o gasto de geometria e o desenho das
-	# duas partes: são 19 vértices e 54 índices (18 do leque mais 36 da saia). Os vértices são o
-	# centro e o anel do tampo no plano do topo (7, que o `index()` do SurfaceTool junta em 6
-	# cantos repetidos), mais o anel de cima da saia (6, um pouco abaixo do tampo) e o anel de
-	# baixo (6, aberto no raio com sobra): 7 + 12 = 19. O anel de cima da saia não se junta ao
-	# tampo porque fica um pouco abaixo dele, e é assim de propósito: parede no plano da tinta
-	# levaria a tinta duas vezes no mesmo pixel e viraria linha preta em toda aresta.
+	var cores: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	# A malha é plana: leque de seis triângulos do centro até o miolo da casa mais um anel de
+	# doze triângulos do miolo até a borda. São 19 vértices e 54 índices, e o desenho do mosaico
+	# mora na cor do vértice: o corpo leva o tom da cobertura, o anel leva o mesmo tom claro que
+	# separa uma casa da vizinha. O `index()` do SurfaceTool junta os cantos repetidos de cada
+	# parte (7 no corpo, 12 no anel) mas não junta corpo com anel, porque a cor difere.
 	_ok_print(vertices.size() == 19 and indices.size() == 54,
-		"o hexágono da névoa tem leque e saia sem vértice sobrando (%d vértices, %d índices)" % [vertices.size(), indices.size()])
+		"o hexágono chapado tem miolo e anel de contorno sem vértice sobrando (%d vértices, %d índices)" % [vertices.size(), indices.size()])
+	var abaixo := 0
 	var maior := 0.0
-	var raio_do_tampo := 0.0
-	for v in vertices:
+	var maior_do_miolo := 0.0
+	var do_corpo := 0
+	var do_anel := 0
+	for i in range(vertices.size()):
+		var v: Vector3 = vertices[i]
+		if v.y < -0.0001:
+			abaixo += 1
 		var raio_do_vertice := Vector2(v.x, v.z).length()
 		maior = maxf(maior, raio_do_vertice)
-		if is_zero_approx(v.y):
-			raio_do_tampo = maxf(raio_do_tampo, raio_do_vertice)
-	_ok_print(is_equal_approx(maior, NevoaScript.R * NevoaScript.SOBRA),
-		"o fundo da saia da névoa passa um pouco da casa, para ficar na frente da parede do degrau")
-	_ok_print(is_equal_approx(raio_do_tampo, NevoaScript.RAIO_DA_CASA),
-		"o tampo da névoa fecha no raio exato da casa, sem sobrepor o tampo vizinho")
+		var cor: Color = cores[i] if i < cores.size() else Color.BLACK
+		if _cor_parecida(cor, NevoaScript.COR_DO_ANEL):
+			do_anel += 1
+		elif _cor_parecida(cor, NevoaScript.COR_DESCONHECIDA):
+			do_corpo += 1
+			maior_do_miolo = maxf(maior_do_miolo, raio_do_vertice)
+	_ok_print(abaixo == 0, "nenhum vértice da cobertura fica abaixo do plano da tinta")
+	_ok_print(do_corpo == 7 and do_anel == 12
+		and not _cor_parecida(NevoaScript.COR_DO_ANEL, NevoaScript.COR_DESCONHECIDA),
+		"o corpo e o anel de contorno têm cores próprias, e o anel é mais claro que o corpo")
+	_ok_print(is_equal_approx(maior, NevoaScript.RAIO_DA_CASA)
+		and is_equal_approx(maior_do_miolo, NevoaScript.RAIO_DO_MIOLO),
+		"o anel chega na borda da casa e o corpo para no miolo, sem sobrepor o tampo vizinho")
+
+	# O plano da tinta pousa acima do pior relevo possível da casa, e a conta sai das constantes
+	# do terreno, não de um número escolhido aqui.
+	_ok_print(NevoaScript.ALTURA_DA_TINTA > HexGridScript.BISEL_ALTURA + HexGridScript.CUME_ALTO,
+		"o plano da cobertura fica acima do ponto mais alto que uma casa pode ter")
+	var uma_coberta := Vector2i(-1, -1)
+	for linha in range(int(jogo.mapa.altura)):
+		for coluna in range(int(jogo.mapa.largura)):
+			var p := Vector2i(coluna, linha)
+			if jogo.mapa.existe(p) and not jogo.explorado_por(DONO_HUMANO, p):
+				uma_coberta = p
+				break
+		if uma_coberta.x >= 0:
+			break
+	if uma_coberta.x >= 0:
+		var origem: Vector3 = nevoa.origem_da_casa(grid, uma_coberta)
+		var centro: Vector3 = grid.tile_to_world(uma_coberta.x, uma_coberta.y)
+		_ok_print(is_equal_approx(origem.y - float(grid.tile_top(uma_coberta)),
+			NevoaScript.ALTURA_DA_TINTA),
+			"a cobertura pousa na altura da tinta acima do tampo da casa")
+		# O plano sobe e a câmera olha de cima e do norte: sem avançar para o sul ele apareceria
+		# deslocado para o norte, e a faixa sul de cada casa ficaria aberta.
+		_ok_print(is_equal_approx(origem.z - centro.z, NevoaScript.AVANCO_DO_PLANO)
+			and is_equal_approx(NevoaScript.INCLINACAO_DA_CAMERA, absf(rig.pitch_deg)),
+			"o plano avança para o sul o tanto que a altura o desloca, na inclinação da câmera")
+		var j1 := NevoaScript.jitter_da_casa(uma_coberta)
+		var j2 := NevoaScript.jitter_da_casa(uma_coberta)
+		var j3 := NevoaScript.jitter_da_casa(uma_coberta + Vector2i(1, 0))
+		var j4 := NevoaScript.jitter_da_casa(uma_coberta + Vector2i(0, 1))
+		_ok_print(is_equal_approx(j1, j2) and absf(j1) <= NevoaScript.JITTER_MAXIMO
+			and (not is_equal_approx(j1, j3) or not is_equal_approx(j1, j4)),
+			"o tom da casa coberta é determinístico, pequeno e diferente do da vizinha")
 
 	# Cada peça do rival só aparece quando a visão do jogador alcança a casa dela. A prova não
 	# cria peça nenhuma: confere o que já está na cena contra a regra da simulação.

@@ -108,7 +108,6 @@ pedem misturas diferentes:
 |---|---|---|
 | `RAIO_DA_CASA` | 1.0 | o hexágono fecha no raio exato da casa, então o tampo encosta no da vizinha sem sobreposição |
 | `RAIO_DO_MIOLO` | 0.985 | onde o corpo chapado termina e o anel de contorno começa: 1,5 % do raio |
-| `SOBRA` | 1.0 | não existe mais saia: o plano fecha no raio da casa e não avança sobre a vizinha |
 | `ALTURA_DA_TINTA` | 1.15 | `BISEL_ALTURA + CUME_ALTO + SOBRA_DA_NEVE (0) + DESLOCAMENTO_Y`: o ápice do cume de serra é o ponto mais alto que uma casa pode ter, e o plano pousa acima dele |
 | `AVANCO_DO_PLANO` | 0.90 | `ALTURA_DA_TINTA / tan(52°)`: o plano sobe e a câmera olha de cima e do norte, então o plano aparece deslocado para o norte; o avanço para o sul devolve o plano sobre a projeção da própria casa |
 | `COR_DESCONHECIDA` | `Color(0.015, 0.0165, 0.0195)` | 1,5 % da luz, no corpo da casa coberta. Era 10 % até a fase 18, e a 10 % o cume da serra atravessava a tinta como mancha cinza |
