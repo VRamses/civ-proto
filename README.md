@@ -161,18 +161,20 @@ validar.cmd
 ```
 
 O primeiro comando pega erro de script. Os seguintes rodam as baterias sem abrir janela: combate
-(63 provas), simulação (593), diplomacia (643), salvar e carregar (253), vitória e Legado (202),
-cidade e produção (263), tutorial (113), decisão do rival (111), partida inteira (177),
-território (76), fronteira (58), árvore de tecnologia (93), acessibilidade (255), conteúdo
-integrado (45), economia (78), textura (54), vista de cidade (97), peças de modelo (65) e visão
-e névoa (150), somando 3389 provas nas dezenove suítes; o validador da proposta de conteúdo soma
-mais 25 e fecha 3414 provas de script. A partida inteira inclui o rival fundando cidade e
+(63 provas), simulação (699), diplomacia (643), salvar e carregar (267), vitória e Legado (202),
+cidade e produção (279), tutorial (113), decisão do rival (114), partida inteira (177),
+território (76), fronteira (58), árvore de tecnologia (93), acessibilidade (265), conteúdo
+integrado (45), economia (78), textura (81), vista de cidade (97), peças de modelo (65) e visão
+e névoa (150), somando 3565 provas nas dezenove suítes; o validador da proposta de conteúdo soma
+mais 25 e fecha 3590 provas de script. A partida inteira inclui o rival fundando cidade e
 produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem recusada, e duas partidas
 com a mesma semente terminando com a mesma assinatura. Salvar e carregar prova ida e volta do
 retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o
 cancelamento da fila, a recusa em cidade do rival, o motivo de cidade travada, o rendimento dos
-edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 503 provas de cena,
-incluindo as nove provas de textura do terreno, as trinta e duas das peças 3D (a unidade assenta
+edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 514 provas de cena,
+incluindo as onze provas de textura do terreno, as cinco da vegetação (mínimo de quatro árvores por
+casa de mata, teto de árvores por casa, casa cheia, árvore e pedra entregues e a contagem de
+triângulos da vegetação), as trinta e duas das peças 3D (a unidade assenta
 no tampo do hexágono, todo id do catálogo tem peça, os vinte ids cabem em sete arquétipos, a
 árvore cabe no teto de triângulo, o mapa abre com cenário espalhado, toda malha de cenário usa o
 material único) e as dezesseis da cidade desenhada (a peça assenta no tampo do hexágono, a praça
@@ -235,6 +237,11 @@ O plano de produção fica em `docs/estudio/`. É o contrato de trabalho das fai
 | [Contrato da fase 10](docs/estudio/23-contrato-fase-10.md) | Teto de unidade, meta de ciência, ciência por turno, fim imediato por Legado e a matriz de 20 partidas por configuração |
 | [Contrato da fase 11](docs/estudio/24-contrato-fase-11.md) | Manutenção de ouro, felicidade local, o que o painel passa a mostrar e o risco medido |
 | [Contrato da fase 12](docs/estudio/25-contrato-fase-12.md) | Textura procedural do terreno: UV2 por bioma, dez uniformes, prova de quadro, o custo medido e a revisão de 2 de dezembro |
+| [Terreno por referência](docs/estudio/31-terreno-referencias.md) | Pesquisa visual de árvore, montanha e mar que alimenta a frente de terreno da fase 18 |
+| [Contrato da fase 18](docs/estudio/32-contrato-fase-18.md) | Povos reais, regras firmes, interface limpa e terreno legível: o que a fase entrega |
+| [Declutter do HUD](docs/estudio/33-declutter-hud.md) | A fonte única de tokens, a barra do topo medida e o aviso que não empilha cópia |
+| [Povos reais](docs/estudio/34-povos-reais.md) | Os oito povos com líderes históricos no lugar dos arquétipos fictícios |
+| [Entrega do terreno](docs/estudio/35-terreno-entrega.md) | Floresta como massa, serra de cumes, degrau com faixa de rocha e mar de quatro faixas |
 
 ## Licença
 
