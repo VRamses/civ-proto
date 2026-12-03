@@ -1,0 +1,478 @@
+# 36 - Interface: o que existe hoje
+
+Aberto em 03/12/2026, na fase 18, na frente `interface`, a pedido do lead: medir a HUD que o
+jogo tem hoje, dizer o que a rodada de declutter entregou, o que ficou e o que falta, sem
+inventar tela que não existe.
+
+**Como foi medido.** Só leitura: código, documentos de `docs/estudio/` e as capturas de
+`capturas/`. O Godot **não foi rodado** nesta frente, porque outra instância está em uso e
+`scripts/main.gd` está em edição pelo lead. Nenhum número aqui é saída de prova desta sessão:
+onde um número vem de prova, é o número que o documento da rodada registrou, e está dito assim.
+O que não deu para conferir está escrito **não conferido**, nunca chutado.
+
+**Tamanho dos arquivos nesta leitura.** `scripts/hud.gd` 3307 linhas, `scripts/ui/tokens.gd`
+119, `scripts/construcao.gd` 264, `scripts/sim/jogo.gd` 2886, `scripts/sim/salvar.gd` 272,
+`scripts/sim/tutorial.gd` 121, `tools/teste_acessibilidade.gd` 540 e `scripts/main.gd` 6530. O
+`main.gd` cresce enquanto esta frente roda (começou a sessão com 6405 linhas), então **toda
+linha citada dele é a de um instante**; nos outros arquivos a linha citada continua valendo.
+
+## 1. O que a HUD é hoje
+
+### 1.1 Onde mora
+
+| Arquivo | Papel | Medida |
+|---|---|---|
+| `scripts/hud.gd` | a HUD inteira, construída à mão em `Control` posicionado por pixel | 3307 linhas |
+| `scripts/ui/tokens.gd` | fonte única de espaço, tipo, raio, cor, elevação e interação | 119 linhas |
+| `scripts/main.gd` | quem alimenta a HUD: os dados, os sinais e o teclado | 6530 linhas, cerca de 590 chamadas `hud.` em 564 linhas |
+| `scripts/construcao.gd` | os prédios 3D da cidade, que a HUD desenha em painel mas não controla | 264 linhas |
+| `tools/teste_acessibilidade.gd` | a suíte que mede texto, alvo e contraste | 540 linhas, 82 chamadas `_ok(` |
+
+Não há cena `.tscn` de HUD: `montar()` (`scripts/hud.gd:321`) constrói tudo em código, na ordem
+de desenho. Nenhum `Container` faz layout de tela: os painéis nascem em `_painel()`
+(`scripts/hud.gd:3170`) com x, y, largura e altura literais, e os rótulos em `_rotulo()`
+(`scripts/hud.gd:3185`).
+
+### 1.2 Os 14 blocos de `montar()`
+
+`montar()` (`scripts/hud.gd:321-347`) levanta 14 blocos, nesta ordem:
+
+| # | Bloco | Linha | O que o jogador vê |
+|---|---|---|---|
+| 1 | `_barra_superior` | 351 | os cinco números do turno, o resumo do rival e a dica de teclas |
+| 2 | `_cartao_pesquisa` | 434 | pesquisa atual, progresso, botão de escolher |
+| 3 | `_area_avisos` | 486 | pilha de avisos do turno, com contagem de repetição |
+| 4 | `_cartao_da_unidade` | 496 | unidade selecionada: vida, força, movimento, fundar, parar |
+| 5 | `_cartao_da_previa` | 551 | prévia do ataque: mata, volta, motivo da recusa |
+| 6 | `_botao_turno` | 586 | `Próximo turno  N` |
+| 7 | `_painel_do_fim` | 597 | vitória ou derrota, motivo e o que fazer depois |
+| 8 | `_painel_do_progresso` | 633 | cartão do tutorial e, depois dele, o caminho da vitória |
+| 9 | `_painel_da_cidade` | 658 | produção em fila com rolagem, cancelar, renomear, fechar |
+| 10 | `_painel_da_casa` | 1312 | terreno, cinco rendimentos, dono, comprar casa |
+| 11 | `_tela_da_tecnologia` | 1484 | 30 tecnologias em cinco colunas de era |
+| 12 | `_tela_da_diplomacia` | 1816 | líder rival, opinião, memória, promessa, ações |
+| 13 | `_painel_do_menu` | 2192 | `Nova partida`, `Continuar`, `Carregar jogo salvo`, `Tela cheia`, `Sair` |
+| 14 | `_tela_da_partida_nova` | 2324 | tamanho do mapa, semente, rival, `Começar` |
+
+O bloco 14 mora num `CanvasLayer` próprio (`scripts/hud.gd:2327-2337`), acima de todos os
+outros, com cortina opaca: é a única tela que não divide camada com o jogo.
+
+### 1.3 Quantas telas existem
+
+O contrato de UX inventariou 16 telas, T01 a T16 (`docs/estudio/03-ux.md:50-67`), e a fase 16
+acrescentou a T17, partida nova (`docs/estudio/29-contrato-fase-16.md:47`). Dezessete previstas.
+Estado de hoje, com o "pronto quando" do inventário como régua:
+
+**Existem e cumprem o "pronto quando" do contrato:** T01 mapa e HUD (cinco números e botão de
+turno), T02 unidade (movimento, força, ação), T04 cidade produção (custo em cada linha,
+`scripts/hud.gd:3062`, fila com rolagem e os turnos do item atual, 709-713), T06 tecnologia (30
+nós em cinco eras, com prévia de desbloqueio), T07 diplomacia (humor, memória, promessa, ação),
+T15 menu, T17 partida nova.
+
+**Existem pela metade:**
+
+- **T03, painel do hexágono.** Mostra rendimento e dono; não mostra recurso porque o mapa não tem
+  recurso (`scripts/sim/mapa.gd` tem zero ocorrências de `recurso`).
+- **T08, notificações.** Sem prioridade em três níveis e sem histórico, e o teto é de 4 cartões
+  (`scripts/hud.gd:1120`) quando o contrato diz "nunca mais de três cartões na tela ao mesmo
+  tempo" (`docs/estudio/03-ux.md:77`).
+- **T10, combate.** Mostra se mata, qual é o alvo e se a unidade volta (`scripts/hud.gd:562-576`),
+  mas não mostra o dano em número, e o contrato pede "prévia de dano e de baixa"
+  (`docs/estudio/03-ux.md:61`).
+- **T12, vitória.** Mostra título e motivo (`scripts/hud.gd:613-624`); não mostra linha do tempo.
+
+**Não existem:** T05 cidadãos da cidade, T09 fundar cidade como tela, T11 relatório de turno, T13
+lista de salvamentos, T14 opções e T16 civilopedia.
+
+Dos 14 blocos de `montar()`, três são mobília sempre ligada (a barra, a pilha de avisos e o botão
+de turno) e os outros onze são tela: oito painéis que o jogador abre (cidade, casa, fim, progresso,
+menu, tecnologia, diplomacia, partida nova) e três cartões de conteúdo (pesquisa, unidade, prévia).
+O `docs/estudio/33-declutter-hud.md:12` também conta "onze telas", com outra enumeração, feita
+pelas capturas; o número coincide, o critério não, e a diferença não muda o trabalho daqui.
+
+### 1.4 Os atalhos que sobraram na barra
+
+**No teclado, quinze teclas em jogo** (`scripts/main.gd:2131-2166`): N turno, B funda, C cidade,
+T tecnologia, D diplomacia, I casa, G grade, P para a rota, F2 renomeia, R recomeça, F5 salva,
+F9 carrega, F10 menu, F1 dica, Esc fecha. Mais três ramos de entrada com regra própria: partida
+nova só aceita Esc (`scripts/main.gd:2048-2053`), menu aceita Enter, Esc e F10
+(`scripts/main.gd:2054-2063`), partida encerrada aceita R, T, D, Esc, I e G e responde nas
+outras cinco com um aviso (`scripts/main.gd:2065-2107`).
+
+**Na barra, doze itens em duas linhas** (`scripts/hud.gd:1004`):
+
+```
+Direito move · I casa · P para a rota · G grade · Esc fecha · F1 dica
+T pesquisa · F2 renomeia · F5 salva · F9 carrega · F10 menu · R recomeça
+```
+
+São onze teclas mais um gesto de mouse. A parede anterior tinha 15 atalhos em duas linhas de 12
+px (`docs/estudio/33-declutter-hud.md:76-82`). Três teclas saíram da dica porque já estão
+escritas no botão que as usa: `Fundar cidade  B` (`scripts/hud.gd:530`), `Fechar  Esc  C`
+(`scripts/hud.gd:783`) e `Próximo turno  N` (`scripts/hud.gd:587`). A suíte enumera exatamente
+essas onze teclas como prometidas (`tools/teste_acessibilidade.gd:344-356`) e confere as três
+que moram em botão (`tools/teste_acessibilidade.gd:363-367`).
+
+**O que não é anunciado em lugar nenhum:**
+
+- **A tecla D.** Abre a diplomacia (`scripts/main.gd:2139`), e o botão de fechar da tela diz só
+  `Fechar` (`scripts/hud.gd:1920`). A tabela de teclado do contrato também não tem D
+  (`docs/estudio/03-ux.md:120-131`). Cobertura de anúncio: 14 das 15 teclas.
+- **A roda e o meio do mouse.** A roda dá zoom e o meio arrasta o mapa
+  (`scripts/main.gd:2109-2128`), e a dica só diz `Direito move`. O próprio documento do gesto
+  assume isso (`docs/estudio/37-camera-arrasto-do-meio.md:54-57`): quem anuncia é o README, na
+  tela o gesto é descoberto por tentativa. O tutorial de cinco passos não ensina mouse nenhum
+  (`scripts/sim/tutorial.gd:21-50`).
+
+### 1.5 Como a barra é medida
+
+Três peças, nesta ordem:
+
+1. **Fluxo, não x fixo.** `_reflow_da_barra()` (`scripts/hud.gd:404-420`) começa em
+   `T.ESPACO_5`, soma a largura real de cada rótulo mais `T.ESPACO_5` e passa o x adiante. A
+   dica nasce em `maxf(DICA_X, x + T.ESPACO_2)`, com `DICA_X := 780.0` (`scripts/hud.gd:61`), e
+   termina em `_lbl_rival.position.x - T.ESPACO_2`, que é o resumo do rival em x 1290
+   (`scripts/hud.gd:377-383`). É chamado no fim do `montar()` (`scripts/hud.gd:399`) e a cada
+   `atualizar()` (`scripts/hud.gd:936`), porque o texto do ouro muda de tamanho quando o saldo
+   fica negativo.
+2. **Largura de texto medida na fonte do tema.** `_largura_do_texto()`
+   (`scripts/hud.gd:425-431`) pega `get_theme_font("font")` e `get_string_size()` com o tamanho
+   real do rótulo. É a única régua de texto do arquivo.
+3. **Prova de geometria, não de olho.** `_autotest_dica_da_barra()`
+   (`scripts/main.gd:4615-4656`) compara retângulo da dica contra retângulo da barra, contra o
+   resumo do rival e contra a altura que a fonte exige, e ainda confere que as linhas pedidas
+   são duas, não três. Os getters que a prova usa estão em `scripts/hud.gd:1010-1050`:
+   `retangulo_da_barra`, `retangulo_da_dica`, `retangulo_do_rival`, `linhas_da_dica`,
+   `altura_minima_da_dica` e `largura_das_linhas_da_dica`. As duas linhas foram medidas em 372
+   px e 412 px na rodada do declutter (`docs/estudio/33-declutter-hud.md:80`).
+
+A barra tem 56 px de altura (`scripts/hud.gd:352`) e a dica ocupa 520x38 px em y 9
+(`scripts/hud.gd:385-398`): duas linhas de 19 px cabem com 9 px de folga, e é justamente essa
+folga que a prova mede.
+
+### 1.6 Tokens: uma fonte só, quase
+
+`scripts/ui/tokens.gd` tem 119 linhas e cobre espaço (`ESPACO_1..6`, 4 a 32), tipo
+(`TEXTO_1..6`, 12 a 26, com papéis), raio (2, 6, 10, 12), as doze cores da escala cinza mais
+cinco cores de estado, elevação, cortina (0.92 de tela, 1.0 de menu), sombra, interação
+(`APAGADO 0.45`, `RECUADO 0.55`) e os apelidos semânticos (`FUNDO`, `CARTAO`, `BORDA`,
+`TEXTO_SECUNDARIO`, `SEM_BORDA` e outros).
+
+Números de hoje, medidos por busca:
+
+- **104 leituras de `T.*` em 95 linhas** de `scripts/hud.gd`. O `docs/estudio/33-declutter-hud.md:36`
+  registra 106. A diferença de 2 não foi conferida; `hud.gd` é compartilhado e pode ter mudado
+  depois daquela contagem, e ocorrência não é a mesma coisa que linha.
+- **3 usos de `Color(`** sobrando em `scripts/hud.gd` (linhas 1733, 3090 e 3095), todos do
+  mesmo formato `Color(1.0, 1.0, 1.0, T.RECUADO)`: modulação de alfa, não cor nova. Eram 45
+  antes da rodada (`docs/estudio/33-declutter-hud.md:34-36`).
+- **63 de 85 chamadas de `_rotulo()`** ainda passam tamanho de fonte literal em vez de passo da
+  escala (era 69 antes da rodada, `docs/estudio/33-declutter-hud.md:35`).
+- **Só `scripts/hud.gd` lê token.** `scripts/main.gd` não lê token nenhum e tem 47 `Color(`
+  próprios; `scripts/construcao.gd` tem 5. O HUD é a única superfície tokenizada do projeto.
+
+### 1.7 `construcao.gd` não é HUD
+
+`scripts/construcao.gd` (264 linhas) gera as malhas 3D dos prédios da cidade: `TETO_TRIANGULOS
+192`, o mapa `ARQUETIPO` (linhas 21-31), os `LUGARES` (35-42), `CASAS_POR_POPULACAO 3`,
+`MAXIMO_EDIFICIOS 3` e a paleta `PAREDE/PEDRA/MADEIRA` (47-49). Tem 5 `Color(` literais e não lê
+token. Ele aparece nesta lista porque o painel da cidade da HUD desenha o que ele produz, mas
+não há fronteira de layout entre os dois: quem quiser mexer em cor de prédio mexe ali, não em
+`tokens.gd`, e isso é uma dívida declarada, não um bug.
+
+### 1.8 A HUD que mora no `main.gd`
+
+`scripts/main.gd` tem cerca de 590 chamadas `hud.` em 564 linhas. O que ele faz pela HUD, em
+ordem:
+
+| Papel | Função | Linha |
+|---|---|---|
+| montar e ligar os sinais | `_setup_hud()` | 911 |
+| alimentar tudo a cada quadro de jogo | `_update_hud()` | 1061 |
+| cartão da unidade, a partir do estado da simulação | `_cartao_da_unidade()` | 1141 |
+| publicar os avisos que a simulação emitiu | `_publicar_avisos()` | 1155-1161 |
+| painel da cidade e painel da casa | `_atualizar_painel_cidade()` / `_atualizar_painel_casa()` | 1209 / 1265 |
+| abrir, fechar e alimentar a tela de tecnologia | `_alternar_tecnologia()` / `_dados_da_tecnologia()` | 1277 / 1336 |
+| estado de cada nó da árvore | `_no_da_arvore()` | 1437-1477 |
+| abrir, fechar e alimentar a diplomacia | `_alternar_diplomacia()` / `_dados_da_diplomacia()` | 1662 / 1687 |
+| os cinco itens do menu e seus handlers | `_abrir_menu()` e os handlers | 964, 975 a 1056 |
+| partida nova, começar e voltar | `_abrir_partida_nova()` / `_comecar_partida_nova()` / `_voltar_da_partida_nova()` | 999 / 1015 / 1029 |
+| salvar e carregar | `_salvar_partida()` / `_carregar_partida()` | 2491 / 2500 |
+| tutorial e vitória no cartão de progresso | `_atualizar_tutorial()` | 1122 |
+
+Esse desenho é o que permite a HUD não saber regra de jogo: ela recebe dicionário pronto
+(`mostrar_cidade`, `mostrar_tecnologia`, `mostrar_diplomacia`) e devolve sinal de pedido. O
+preço é que qualquer número novo de tela exige mexer nos dois arquivos, e é por isso que a
+lista de telas faltantes da seção 3 custa o dobro do que parece.
+
+### 1.9 O que prova isso
+
+- **Provas de cena:** 525 chamadas de `_ok_print(` em `scripts/main.gd` hoje. O
+  `docs/estudio/33-declutter-hud.md:40` fala em 503 provas de cena e a tabela do mesmo doc em
+  `provas_ok=502`. O `docs/estudio/37-camera-arrasto-do-meio.md:49` registra `provas_ok=523
+  falhas=0` depois da rodada 19. Os três números são de instantes diferentes do arquivo do lead;
+  contagem de chamada não é contagem de prova executada, porque prova dentro de laço conta
+  várias. **Nada disso foi reexecutado nesta sessão.**
+- **Suíte de acessibilidade:** 82 chamadas de `_ok(` em 540 linhas, que o doc 33 registra como
+  265 provas executadas. Pisos em `tools/teste_acessibilidade.gd:19-23`: texto mínimo 12 px,
+  alvo de clique 32 px, contraste 4.5 para texto, 3.0 para texto grande e para gráfico.
+- **Suítes headless:** 19, na lista de `rodar_testes.cmd:10`. Não rodadas aqui.
+
+## 2. O que a rodada de declutter entregou e o que sobrou
+
+A rodada é o `docs/estudio/33-declutter-hud.md`, de 03/12/2026, mesma fase. Ela atacou seis
+problemas (`docs/estudio/33-declutter-hud.md:44-119`) e deixou sete tarefas com regra escrita
+(`docs/estudio/33-declutter-hud.md:239-256`). Na tabela abaixo, seis linhas de "feito" são da
+rodada e a sétima (`Outra era`) foi fechada depois, pelo lead. Conferência de hoje, item a item,
+contra o código:
+
+| Item medido | Feito | Feito parcial | Não feito |
+|---|---|---|---|
+| barra do topo em fluxo, sem sobreposição | sim: `_reflow_da_barra()` em `scripts/hud.gd:404`, chamado em 399 e 936 | | |
+| dica da barra com 12 itens em duas linhas | sim: `scripts/hud.gd:1004`, com prova em `scripts/main.gd:4640-4656` | | |
+| cabeçalho de era em 12 px | sim: `T.TEXTO_LEGENDA` em `scripts/hud.gd:1648-1652` | | |
+| cortina 0.92 nas telas de fim, tecnologia e diplomacia | sim: `scripts/hud.gd:601-603`, 1487-1489, 1817-1819 | | |
+| um desenho por estado de nó da tecnologia | sim: `_estilo_do_no()` em `scripts/hud.gd:3240` | | |
+| aviso repetido vira contagem, não cartão novo | sim: `scripts/hud.gd:1084-1127`, com teto de 4 em 1120 | | |
+| `Fora do alcance desta era` virou `Outra era` | sim: `scripts/main.gd:1463-1465`, e era tarefa do lead | | |
+| trocar os 63 tamanhos literais de `_rotulo` por passo da escala | | 22 das 85 chamadas já usam `T.TEXTO_*`, as outras 63 continuam com número literal | |
+| a tecla T anunciada três vezes na mesma tela | | | `Aperte T para escolher` (`scripts/hud.gd:454`), `Escolher pesquisa  T` (466) e `T pesquisa` (1004) |
+| `Botão direito move` duplicado no cartão da unidade | | | `scripts/hud.gd:545` e de novo em 982, contra `Direito move` da barra |
+| menu com cortina atrás do cartão | | | `scripts/hud.gd:2195` monta o `_painel_menu` em `CARTAO` direto sobre a cena, sem `T.CORTINA_DA_TELA` |
+| cartões de aviso com largura comum | | não conferido na tela: a pilha é um `VBoxContainer` de 544 px (`scripts/hud.gd:487-489`) e, no Godot, filho de VBox preenche a largura por padrão, então a borda direita provavelmente já está alinhada e o doc 33 pode ter medido a versão anterior | |
+| nó concluído dizer em que era foi concluído | | aceitável hoje: o detalhe diz só `Concluída` (`scripts/main.gd:1445-1447`), mas a coluna da era ordena a tela, então a informação está no lugar (`docs/estudio/33-declutter-hud.md:254-256`) | |
+
+Além dos sete itens da lista, o doc 33 deixou três observações de "olhos novos"
+(`docs/estudio/33-declutter-hud.md:258-273`) que continuam abertas: a dica da barra ainda ocupa
+o centro (poderia encostar à direita), a cortina poderia ir de 0.92 para 0.96, e o aviso não
+decai sozinho (fica na tela até outro chegar). Nenhuma delas é bug; todas são a próxima camada
+de polimento e nenhuma tem prova hoje.
+
+**O que o declutter não tocou.** As quatro telas ausentes da seção 3, o histórico de avisos, o
+relatório de turno e a escolha de povo do jogador. A rodada foi de acabamento da HUD que existia,
+e o que ficou de fora é exatamente o que ainda não existe.
+
+## 3. As telas que faltam
+
+Nenhuma delas tem atalho reservado: as 15 teclas em jogo na seção 1.4 ocupam
+`scripts/main.gd:2131-2166`, e F3, F4, F6, F7, F8 e F11 estão livres. Também não há esboço,
+comentário de `TODO` nem teste esperando por elas em `scripts/`; o que está escrito sobre elas são
+os contratos (`docs/estudio/03-ux.md:50-67` e `docs/estudio/03-ux-wireframes.md:167-168`) e a
+lista de pendências do salvamento (`docs/estudio/10-salvar-carregar.md:183-199`).
+
+### 3.1 T11, relatório de turno
+
+**O que já existe, e é quase tudo:** a simulação já grava o que aconteceu. `jogo.eventos`
+(`scripts/sim/jogo.gd:92`) recebe `{"turno", "tipo", "texto"}` em `_avisar()`
+(`scripts/sim/jogo.gd:2270-2271`), são 13 tipos em 25 chamadas de `_avisar` (cidade, combate,
+conquista, crescimento, diplomacia, edificio, fim, fronteira, inicio, ouro, rival, rota,
+tecnologia), a lista é limpa no começo da partida (`scripts/sim/jogo.gd:145`), entra no retrato
+(`scripts/sim/jogo.gd:2623`) e volta no carregar (`scripts/sim/jogo.gd:2863-2865`). A cena já
+consome essa fila: `_publicar_avisos()` (`scripts/main.gd:1155-1161`) percorre o que ainda não
+foi visto e chama `hud.avisar()`. Os avisos são o relatório de turno em miniatura, mas somem:
+teto de 4 cartões (`scripts/hud.gd:1120`) e nenhum histórico.
+
+**O que é folha em branco:** a tela em si. Estrutura sugerida pelo que já existe na casa: cortina
+`T.CORTINA_DA_TELA`, um `ScrollContainer` como o da fila de produção
+(`scripts/hud.gd:751-758`), uma linha por evento do turno com o tipo em cor e o texto em
+`T.TEXTO_CORPO`, contagem por tipo no cabeçalho (a mesma do `docs/estudio/33-declutter-hud.md:92-105`)
+e o `Fechar` com tecla. O dado não precisa de campo novo na simulação; precisa de um filtro por
+turno e de uma tecla.
+
+**Custo honesto:** 5 a 6 horas, sendo metade em layout e prova de geometria, porque toda tela
+nova da HUD hoje exige prova de cena em `scripts/main.gd`.
+
+### 3.2 T13, lista de salvamentos
+
+**O que já existe:** o salvamento funciona e é versionado. `scripts/sim/salvar.gd` tem
+`VERSAO := 4` (linha 15), `VERSAO_MINIMA := 1` (17), envelope `{"versao", "gravado_em",
+"estado"}` em `montar()` (26-31), `gravar()` (35-61) e `ler()` (66 e seguintes). O caminho é um
+só, fixo: `CAMINHO_SALVO := "user://partida.json"` (`scripts/main.gd:49`), usado por F5 e F9
+(`scripts/main.gd:2491` e 2500) e pelo item `Carregar jogo salvo` do menu, que fica desabilitado
+quando não há arquivo (`scripts/hud.gd:2270`).
+
+**O que é folha em branco:** a lista. Não há escolha de arquivo, não há confirmação de
+sobrescrita (F5 grava por cima sem perguntar), não há metadado na tela (o `gravado_em` existe no
+JSON e nunca é lido), não há vários slots, não há autosave nem "continuar" separado de
+"carregar". A lista de pendências está escrita em `docs/estudio/10-salvar-carregar.md:183-199`,
+com a mesma leitura.
+
+**Custo honesto:** 4 a 5 horas. É a tela mais barata das quatro, porque o dado já está no
+arquivo e o que falta é ler três campos e desenhar quatro linhas.
+
+### 3.3 T14, opções
+
+**O que já existe:** uma opção, e ela não mora numa tela de opções: `Tela cheia` no menu, que lê
+`DisplayServer.window_get_mode()` e alterna em `_menu_tela_cheia()`
+(`scripts/main.gd:1047-1051`). Fora dela, o projeto não tem infraestrutura de configuração
+nenhuma: busca em `scripts/` não acha `ConfigFile`, `AudioServer` nem `InputMap` em arquivo
+algum. Áudio, vídeo, acessibilidade e teclas do contrato (`docs/estudio/03-ux.md:65`, a linha da
+T14) não têm nem o esqueleto.
+
+**O que é folha em branco:** tudo, inclusive a decisão do que é opção de verdade. O
+`docs/estudio/03-ux-wireframes.md:167-168` já tinha a regra certa: T16 e T14 só existem quando
+houver opção de verdade, para não fabricar tela de enfeite. Hoje existiria: tela cheia (a única
+implementada), tamanho do texto, ligar e desligar a dica da barra e o tempo de vida do aviso, que
+a seção 2 registra como aberto.
+
+**Custo honesto:** 2 horas para uma tela de três opções ligadas a variável, 8 a 10 horas se
+entrar persistência em `ConfigFile` e remapeamento de tecla, que é o que o contrato pede.
+
+### 3.4 T16, civilopedia
+
+**O que já existe:** o conteúdo. `data/sim/` tem 30 tecnologias, 20 unidades, 24 edifícios e 8
+líderes em JSON, e a tela de tecnologia já sabe montar um verbete: `texto_do_no()`
+(`scripts/hud.gd:1587`) junta nome, custo, estado, o que falta e o que a tecnologia libera, a
+partir de `_dados_da_tecnologia()` (`scripts/main.gd:1336`). O jogo tem dois campos de texto, os dois da HUD: o do renomeio da cidade (`scripts/hud.gd:792`) e o
+da semente (`_campo_da_semente()`, `scripts/hud.gd:2447`), com `_campo_de_texto()` já pronto em
+`scripts/hud.gd:2452`: dá para reaproveitar para busca.
+
+**O que é folha em branco:** a tela. Não há busca, não há índice por categoria, não há ligação de
+um verbete para outro (unidade para tecnologia que a libera, edifício para era). E não há texto
+para mostrar: nenhum dos quatro catálogos de `data/sim/` tem campo de descrição (busca por
+`descricao` neles: zero ocorrências). Uma civilopedia de verdade pede uma coluna de texto por
+entrada, que hoje não existe em catálogo nenhum.
+
+**Custo honesto:** 6 a 8 horas, e a maior parte não é a tela: é escrever o texto que a
+civilopedia mostra, ou aceitar uma civilopedia de números.
+
+## 4. Escolha de povo na partida nova
+
+### 4.1 O que existe hoje
+
+O jogador **não escolhe povo**. Na simulação, os dois jogadores nascem fixos
+(`scripts/sim/jogo.gd:153-156`): o jogador é `{"id": 0, "nome": "Jogador", "cor": "verde", ...}`
+e o rival `{"id": 1, "nome": "Rival", "cor": "vermelho", ...}`. Nenhum dos dois tem campo de
+povo nem de líder. O que a tela de partida nova escolhe é o **líder do rival**:
+
+- o sinal leva `lider` e só ele (`scripts/hud.gd:26`);
+- o rótulo da seção diz `RIVAL` (`scripts/hud.gd:2400`);
+- são nove botões em duas colunas (`scripts/hud.gd:2404-2417`), o primeiro é
+  `Sorteado pela semente` e os outros oito são os líderes de `data/sim/lideres.json`
+  (`_preencher_lideres()`, `scripts/hud.gd:2531`);
+- a cena guarda em `lider_escolhido` (`scripts/main.gd:123`, escrito em 1020 e 2529) e passa
+  `{"lider": lider_escolhido}` para `jogo.iniciar()` (`scripts/main.gd:2457`);
+- a simulação lê `config.get("lider", "")` (`scripts/sim/jogo.gd:138`) e sorteia ou aceita o
+  líder (`_escolher_lider()`, `scripts/sim/jogo.gd:2375`), guardando em `lider_atual`
+  (`scripts/sim/jogo.gd:79`).
+
+O `docs/estudio/34-povos-reais.md` entregou oito povos reais (Egito, Roma, Maias, Estados Unidos,
+Portugal, Índia, Inglaterra, Brasil) como identidade de rival, com líder e título. Do lado do
+jogador, nada: ele é "Jogador" na simulação e "Você" na tela
+(`scripts/hud.gd:2904-2907` troca o nome por "Você" na hora de escrever).
+
+### 4.2 O corte mais barato
+
+O caminho mais curto, em cinco pontos, sem tela nova:
+
+1. **Sinal:** `pedido_partida_nova` (`scripts/hud.gd:26`) ganha um `povo: String` depois de
+   `lider`. Quem emite é `_comecar_partida()` no próprio `hud.gd` (2686).
+2. **Estado da cena:** `var povo_escolhido := ""` ao lado de `lider_escolhido`
+   (`scripts/main.gd:123`), escrito em `_comecar_partida_nova()` (`scripts/main.gd:1015`) e lido
+   em `_reiniciar_partida()`.
+3. **Simulação:** `config.get("povo", "")` em `iniciar()` (`scripts/sim/jogo.gd:133-138`), e o
+   campo entra em `jogadores[0]` (`scripts/sim/jogo.gd:154`) como `povo`, **sem trocar `nome`**:
+   `nome` continua "Jogador" para não quebrar as frases de vitória, que dizem "Você venceu"
+   (prova em `scripts/main.gd:3714`) e o texto de diplomacia, que chama o jogador de você.
+4. **Retrato:** a chave `jogadores` já viaja dentro do retrato atual
+   (`scripts/sim/jogo.gd:2619` guarda `jogadores` inteiro), então salvar e carregar
+   funcionam sem mudança em `salvar.gd`, desde que o carregar não recrie `jogadores` do zero. É
+   o ponto que precisa de conferência na hora de implementar, não de suposição.
+5. **Tela:** a mesma grade de duas colunas da seção do rival serve, com abas `RIVAL` e `SEU
+   POVO` por cima dos mesmos nove botões, ou com duas seções iguais uma embaixo da outra, o que
+   pede `PN_ALTURA` maior que os 620 px de hoje (`scripts/hud.gd:106`). O resumo de uma linha
+   (`resumo_da_partida_nova()`, `scripts/hud.gd:2705`) ganha o povo, e a prova
+   `resumo_cabe_na_linha()` (2774) já mede se o texto cabe.
+
+**Custo honesto:** 3 a 4 horas com abas no mesmo grid, 5 a 6 se a tela crescer em altura. A
+escolha vira identidade do jogador de imediato: a barra pode mostrar o povo no lugar do rótulo
+genérico, e o "Você" passa a ter nação. É o maior retorno emocional por hora da lista inteira.
+
+### 4.3 O que fica de fora
+
+Traço de líder, bônus de civilização e unidade única não existem no dado: `lideres.json` tem id,
+nome, título e povo, e nada mais. Escolher povo hoje escolhe nome e cor, não regra. Prometer
+isso na tela seria a mesma coisa que a T14 sem opção de verdade que o contrato proíbe.
+
+## 5. Devlibs: por que não entra
+
+O kit de componentes que esta sessão anuncia, e que o briefing desta frente dá como 106
+bibliotecas, é em esmagadora maioria React, Svelte, Astro, SwiftUI ou CSS puro. **Nada disso
+roda dentro do Godot.** O HUD é
+GDScript com `Control` posicionado por pixel; não há DOM, não há npm, não há folha de estilo, e
+não existe caminho de integração entre um `.svelte` e um `PanelContainer`. Traduzir um
+componente do kit para GDScript significaria reescrever a peça inteira no vocabulário do Godot,
+o que não é integração, é reimplementação.
+
+O que é aproveitável é o que o kit carrega de **conhecimento**, não de código:
+
+- **Contraste:** o par mínimo de 4.5 para texto e 3.0 para texto grande, já em
+  `tools/teste_acessibilidade.gd:19-23`, e a regra de que a cor de estado nunca é o único sinal.
+- **Alvo de clique:** 32 px de piso, o mesmo número da suíte, contra os 36 px dos botões do
+  cartão da unidade (`scripts/hud.gd:532`) e os 44 px dos botões de decisão
+  (`scripts/hud.gd:2429`).
+- **Escala de espaço e de tipo:** 4/8/12/16/24/32 e 12/13/16/18/22/26, que é o que
+  `scripts/ui/tokens.gd` já implementa.
+- **Hierarquia e estado:** o desenho de repouso, ponteiro, foco e desabilitado, que a HUD já
+  segue nos cinco estados de nó da tecnologia (`_estilo_do_no()`, `scripts/hud.gd:3240`).
+
+Isso já foi dito na rodada do declutter e continua valendo: "os componentes web do devlibs não
+rodam dentro do Godot, então nada de componente foi copiado, só a arquitetura de token"
+(`docs/estudio/33-declutter-hud.md:130-131`), e o que se copiou foi a arquitetura de token do
+Radix Themes, com a paleta do jogo.
+
+**O que não foi conferido nesta sessão:** o número de 106 bibliotecas. Veio no briefing desta
+frente, não de uma consulta ao kit (as ferramentas do kit não estão expostas nesta sessão), e o
+único registro do assunto no repositório é a linha do doc 33 citada acima. O que **está**
+conferido é o outro lado: nenhum arquivo de `scripts/` ou de `data/` é web, e não há `package.json`
+na raiz do projeto.
+
+## 6. Cinco próximos passos, por impacto no jogo jogável
+
+1. **Relatório de turno (T11).** Arquivo: `scripts/hud.gd` mais o gancho em `scripts/main.gd`.
+   **6 horas.** Fica bom quando, depois de virar 10 turnos, a tela lista todos os eventos
+   daquele turno agrupados por tipo, com contagem, e a prova de cena confere que o número de
+   linhas desenhadas é igual ao número de eventos filtrados, sem perder nenhum para o teto de 4
+   cartões da pilha.
+2. **Escolha de povo do jogador.** Arquivos: `scripts/hud.gd`, `scripts/main.gd`,
+   `scripts/sim/jogo.gd`. **4 horas.** Fica bom quando começar com Brasil grava
+   `jogadores[0].povo == "Brasil"`, o resumo da tela mostra o povo, o save leva a escolha, o
+   carregar devolve a mesma, e a prova lê os quatro pontos no estado da simulação.
+3. **Lista de salvamentos (T13).** Arquivos: `scripts/hud.gd`, `scripts/main.gd`,
+   `scripts/sim/salvar.gd`. **5 horas.** Fica bom quando o jogo passa a gravar em
+   `user://saves/` (pasta que ainda não existe), o menu lista os slots com data, turno e líder
+   lidos do envelope, F5 pede confirmação antes de sobrescrever, e carregar o mais antigo
+   restaura o turno que está escrito na lista.
+4. **Fechar a lista do declutter.** Arquivo: `scripts/hud.gd` apenas. **3 horas.** Fica bom
+   quando a tecla T aparece uma vez só, `Botão direito move` aparece uma vez só, o menu tem
+   cortina, e a contagem de `_rotulo(` com tamanho literal cai de 63 para zero (ou para as
+   exceções que a rodada documentar), com as provas de geometria da barra ainda passando.
+5. **Civilopedia a partir do nó (T16).** Arquivos: `scripts/hud.gd` e `scripts/main.gd`.
+   **7 horas.** Fica bom quando uma busca de texto filtra as 30 tecnologias, as 20 unidades, os
+   24 edifícios e os 8 líderes, o clique num nó da árvore abre o verbete correspondente, e a
+   prova confere que buscar `ferrovia` devolve exatamente as duas entradas que contêm a palavra
+   hoje (a tecnologia `ferrovia` e o edifício `estacao_ferroviaria`, medido por busca nos quatro
+   catálogos) e nenhuma unidade.
+
+A T14 de opções fica de fora de propósito, e não por esquecimento: hoje ela teria uma opção de
+verdade (tela cheia) e três de enfeite, e o contrato do projeto já decidiu esperar
+(`docs/estudio/03-ux-wireframes.md:167-168`).
+
+## O que não foi conferido
+
+- **Nada foi rodado.** Sem `--autotest`, sem `--headless`, sem `rodar_testes.cmd`, sem captura.
+  Todos os números de prova citados são os que os documentos registram.
+- **As capturas de `capturas/` são anteriores ao declutter, e a `hud.png` é mais antiga que a
+  parede de 15 atalhos.** Ela é de 02/12/2026 09:17 e mostra onze itens na dica: `Botão direito
+  move · B funda · clique ou C abre a cidade · I casa · N turno` na primeira linha e `F5 salva ·
+  F9 carrega · R recomeça · F1 dica · F10 menu · Esc fecha o painel` na segunda. O `T pesquisa` e
+  o `P para a rota` que o `docs/estudio/33-declutter-hud.md:76-82` descreve entraram depois dessa
+  foto, então a parede de 15 atalhos não tem captura. Só as duas de névoa são de 03/12 e não
+  servem de retrato da HUD. A barra de hoje também não tem foto: a descrição dela vem do código e
+  das provas, não da imagem.
+- **`scripts/main.gd` estava em edição** durante toda a leitura: linha citada dele pode ter
+  andado. As funções citadas existiam no instante da leitura.
+- **A diferença de 106 para 104 leituras de `T.*`** no doc 33 não foi explicada.
+- **A largura comum dos cartões de aviso** não foi observada em tela; a leitura do código sugere
+  que o `VBoxContainer` já iguala as larguras, mas sem rodar não afirmo.
+- **O número de 106 bibliotecas do devlibs** veio do briefing, não de consulta ao kit.
