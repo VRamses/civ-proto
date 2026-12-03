@@ -84,7 +84,8 @@ de vértice.
   lenta própria), somada dentro da mesma conta. No mesmo par de quadros, o detalhe de pixel vizinho
   na água vai de 0,70 para 1,65 de 255 (2,3 vezes), com o brilho médio do mar em 88,2 e 89,1 e a
   dispersão entre blocos de 8x8 praticamente igual (16,9 para 15,5): ganhou marca fina sem ganhar
-  mancha. A crista da onda continua em `0.30`, estreita como antes.
+  mancha. A crista da onda fica em `0.30` (era `0.20` no HEAD) e continua estreita, uma faixa que
+  acompanha a frente e não uma mancha; é ela que mantém a linha de onda visível de longe.
 - A imagem de antes e depois, no mesmo enquadramento e trocando só o shader em memória, está em
   `capturas/agua-marulho.png`. Os quadros saem de `build/_ab_agua.gd` (shader do HEAD em
   `build/_terreno_034.gdshader` contra o da árvore, mesma câmera e névoa desligada) e os números saem
