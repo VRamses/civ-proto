@@ -5,6 +5,8 @@ extends SceneTree
 # Roda sem tela: Godot --headless --path . --script tools/teste_textura.gd --quit
 
 const HEX_GRID := preload("res://scripts/hex_grid.gd")
+const NEVOA := preload("res://scripts/nevoa3d.gd")
+const VEGETACAO := preload("res://scripts/vegetacao3d.gd")
 const CAMINHO_SHADER := "res://shaders/terreno.gdshader"
 const SEMENTE := 20261201
 
@@ -21,6 +23,8 @@ func _initialize() -> void:
 	_conferir_malha()
 	_conferir_cores()
 	_conferir_material()
+	_conferir_nevoa()
+	_conferir_vegetacao()
 	_conferir_determinismo()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
@@ -149,10 +153,26 @@ func _conferir_malha() -> void:
 		var ny := ns[f * 3].y
 		if ny > 0.05 and ny < 0.999:
 			inclinadas += 1
-	_ok(inclinadas == 12 * casas_de_terra + 6 * com_pico,
-		"cada casa de terra tem as seis faces inclinadas do bisel")
+	# A conta da serra: colina continua com o domo de seis faces, montanha agora entrega dois ou três
+	# cumes, cada cume com cinco encostas (dois triângulos cada) e cinco triângulos de ápice. Os
+	# parâmetros saem da mesma função que desenha, então a prova pega qualquer cume que suma do
+	# desenho, mas não recalcula a silhueta por conta própria.
+	var esperadas_inclinadas := 12 * casas_de_terra
+	var cumes_por_casa := {}
+	for tile in g.tiles.values():
+		if str(tile.type) == "montanha":
+			var quantos: int = g.cumes_da_casa(tile.pos).size()
+			cumes_por_casa[quantos] = int(cumes_por_casa.get(quantos, 0)) + 1
+			esperadas_inclinadas += g.faces_do_cume() * quantos
+		elif str(tile.type) == "colina":
+			esperadas_inclinadas += 6
+	_ok(inclinadas == esperadas_inclinadas,
+		"cada casa de terra tem as faces inclinadas do bisel e do relevo (contadas %d, esperadas %d)" % [inclinadas, esperadas_inclinadas])
+	_ok(g.faces_do_cume() == HEX_GRID.LADOS_DO_CUME * 3,
+		"o cume custa cinco encostas de dois triângulos mais cinco triângulos de ápice")
 	_ok(HEX_GRID.BISEL_ALTURA > 0.0 and HEX_GRID.BISEL_RAIO > 0.5 and HEX_GRID.BISEL_RAIO < 1.0,
 		"o bisel sobe e o miolo é menor que a casa")
+	_conferir_serra(g, cumes_por_casa)
 
 	# A camada que chega ao shader tem que cobrir exatamente os biomas que existem no mapa.
 	var esperadas := {}
@@ -178,6 +198,105 @@ func _conferir_malha() -> void:
 	g.free()
 
 
+func _conferir_serra(g, cumes_por_casa: Dictionary) -> void:
+	# A serra é silhueta, não cor: cada casa de montanha tem dois ou três cumes alinhados numa crista,
+	# o mais alto dentro da faixa declarada, e todos com o pé dentro do miolo da própria casa.
+	var casas_de_montanha := 0
+	var fora_da_faixa := 0
+	var pe_fora := 0
+	var mais_alto := 0.0
+	for tile in g.tiles.values():
+		if str(tile.type) != "montanha":
+			continue
+		casas_de_montanha += 1
+		var cumes: Array = g.cumes_da_casa(tile.pos)
+		var centro: Vector3 = tile.center
+		for cume in cumes:
+			var altura := float(cume["altura"])
+			mais_alto = maxf(mais_alto, altura)
+			if altura > HEX_GRID.CUME_ALTO + 0.0001:
+				fora_da_faixa += 1
+			var d: Vector3 = (cume["centro"] as Vector3) - centro
+			if Vector2(d.x, d.z).length() + float(cume["raio"]) > HEX_GRID.BISEL_RAIO:
+				pe_fora += 1
+	var quantos_ok := true
+	for quantos in cumes_por_casa.keys():
+		if int(quantos) < HEX_GRID.CUMES_MIN or int(quantos) > HEX_GRID.CUMES_MAX:
+			quantos_ok = false
+	_ok(casas_de_montanha > 0 and quantos_ok, "toda casa de montanha tem de dois a três cumes")
+	_ok(fora_da_faixa == 0 and mais_alto >= HEX_GRID.CUME_BAIXO,
+		"o cume mais alto fica entre o cume baixo e o cume alto declarados")
+	_ok(pe_fora == 0, "o pé de cada cume cabe no miolo da própria casa")
+	_ok(mais_alto <= HEX_GRID.CUME_ALTO + 0.0001, "nenhuma serra passa do teto de altura")
+	# O relevo que a névoa lê é altura da geometria acima do tampo, e sai da mesma função do desenho.
+	var relevo_errado := 0
+	for tile in g.tiles.values():
+		var esperado := 0.0
+		if not bool(tile.water):
+			if str(tile.type) == "montanha":
+				var alto := 0.0
+				for cume in g.cumes_da_casa(tile.pos):
+					alto = maxf(alto, float(cume["altura"]))
+				esperado = HEX_GRID.BISEL_ALTURA + alto
+			elif str(tile.type) == "colina":
+				esperado = HEX_GRID.BISEL_ALTURA + 0.16
+			else:
+				esperado = HEX_GRID.BISEL_ALTURA + 0.02
+		if absf(float(tile.relief) - esperado) > 0.0001:
+			relevo_errado += 1
+		if absf(float(g.altura_do_relevo(tile.pos)) - float(tile.relief)) > 0.0001:
+			relevo_errado += 1
+	_ok(relevo_errado == 0, "a altura de relevo de cada casa acompanha a geometria dela")
+
+
+func _conferir_nevoa() -> void:
+	# A tinta da névoa pousa acima do relevo da própria casa. Era o defeito do pico atravessando a
+	# névoa em casa desconhecida. A malha é a de sempre: o que muda é só a altura da instância.
+	var g := HEX_GRID.new()
+	g.generate(SEMENTE, 20, 14)
+	var nevoa = NEVOA.new()
+	nevoa.construir(g, g)
+	nevoa.atualizar(g, {}, {})
+	var no := g.get_node_or_null("Nevoa") as MultiMeshInstance3D
+	_ok(no != null and no.multimesh != null, "a camada da névoa monta uma MultiMesh")
+	if no == null or no.multimesh == null:
+		g.free()
+		return
+	var mm := no.multimesh
+	_ok(mm.instance_count == g.tiles.size(), "a névoa desenha uma instância por casa sem visão")
+	# A transformação da MultiMesh não volta no renderer dummy do headless, então a prova lê a mesma
+	# função que monta a instância em vez de reler a matriz.
+	var no_tampo := 0
+	var acima_da_tinta := 0
+	var relevos_ok := 0
+	for tile in g.tiles.values():
+		var p: Vector2i = tile.pos
+		var origem: Vector3 = nevoa.origem_da_casa(g, p)
+		var esperado := float(g.tile_top(p)) + float(g.altura_do_relevo(p)) + NEVOA.DESLOCAMENTO_Y
+		if absf(origem.y - esperado) > 0.001:
+			no_tampo += 1
+		if origem.y < float(g.tile_top(p)) + float(g.altura_do_relevo(p)):
+			acima_da_tinta += 1
+		if str(tile.type) == "montanha" and origem.y > float(g.tile_top(p)) + 0.2:
+			relevos_ok += 1
+	_ok(no_tampo == 0, "a tinta sobe com o relevo da casa em vez de ficar presa no tampo")
+	_ok(acima_da_tinta == 0, "nenhum pico fica acima da tinta da névoa")
+	_ok(relevos_ok > 0, "a tinta das casas de serra sobe mais que a das casas planas")
+	var arrays := nevoa.malha_do_hex().surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	_ok(vertices.size() == 19 and indices.size() == 54,
+		"a malha da névoa continua com dezenove vértices e cinquenta e quatro índices")
+	var raio_do_tampo := 0.0
+	for v in vertices:
+		if is_zero_approx(v.y):
+			raio_do_tampo = maxf(raio_do_tampo, Vector2(v.x, v.z).length())
+	_ok(is_equal_approx(raio_do_tampo, NEVOA.RAIO_DA_CASA),
+		"o tampo da névoa continua no raio exato da casa")
+	no.queue_free()
+	g.free()
+
+
 func _conferir_cores() -> void:
 	var g := HEX_GRID.new()
 	g.generate(SEMENTE, 12, 10)
@@ -193,24 +312,58 @@ func _conferir_cores() -> void:
 		esperadas[top.darkened(HEX_GRID.ESCURECE_BISEL)] = true
 		esperadas[side] = true
 		esperadas[side.darkened(HEX_GRID.ESCURECE_LATERAL2)] = true
+		# A serra acrescenta a paleta da rocha: base escura, ombro médio, ápice claro e, em casa de
+		# nível alto, o gorro de neve do cume mais alto. Sai do tampo já escurecido, porque é essa a
+		# cor que a casa de montanha entrega ao cume.
+		esperadas[top.darkened(HEX_GRID.ESCURECE_MONTANHA)] = true
+		esperadas[top.darkened(HEX_GRID.ESCURECE_MONTANHA).darkened(HEX_GRID.ROCHA_BAIXA)] = true
+		esperadas[top.darkened(HEX_GRID.ESCURECE_MONTANHA).darkened(HEX_GRID.ROCHA_BAIXA * 0.4)] = true
+		esperadas[top.darkened(HEX_GRID.ESCURECE_MONTANHA).lightened(HEX_GRID.ROCHA_ALTA)] = true
+		if int(tile.get("level", 0)) >= HEX_GRID.NIVEL_DA_NEVE:
+			esperadas[HEX_GRID.NEVE.srgb_to_linear()] = true
+		# Degrau: a aresta clara do topo e a faixa de rocha do pé.
+		esperadas[side.lightened(HEX_GRID.CLAREIA_TOPO_DA_PAREDE)] = true
+		esperadas[side.darkened(HEX_GRID.ESCURECE_PE_DA_PAREDE)] = true
+		# Costa: a beirada da casa de terra que encosta no mar clareia com a espuma.
+		esperadas[top.lerp(HEX_GRID.COR_ESPUMA.srgb_to_linear(), HEX_GRID.ESPUMA_NA_COSTA)] = true
 	var fora_da_paleta := 0
 	for i in range(cores.size()):
 		var achou := false
 		for esperada in esperadas.keys():
 			var d: Color = cores[i]
 			var e: Color = esperada
-			if absf(d.r - e.r) < 0.012 and absf(d.g - e.g) < 0.012 and absf(d.b - e.b) < 0.012 and absf(d.a - e.a) < 0.012:
+			# O alfa fica de fora desta prova porque ele passou a ser canal de faixa de água, e é
+			# provado logo abaixo. Aqui interessa que o RGB venha da cor do bioma.
+			if absf(d.r - e.r) < 0.012 and absf(d.g - e.g) < 0.012 and absf(d.b - e.b) < 0.012:
 				achou = true
 				break
 		if not achou:
 			fora_da_paleta += 1
+
 	_ok(fora_da_paleta == 0, "toda cor de vértice sai da cor do bioma, a textura só multiplica por cima")
-	# O alpha do vértice é 1.0: a textura não inventa transparência nem no tampo nem na lateral.
-	var todos_opacos := true
+	# O alfa do vértice é o canal da faixa de profundidade do mar: zero em terra, e de 1 a 4 faixas
+	# na água (gravado como faixa / 5). Nenhum outro valor é aceito, e a terra continua opaca, que
+	# era a prova antiga: a água é a única exceção e ela é discreta, não um alfa qualquer.
+	var fora_da_faixa := 0
+	var com_faixa := 0
+	var terra_opaca := true
+	var tem_agua := false
+	for tile in g.tiles.values():
+		if bool(tile.water):
+			tem_agua = true
 	for i in range(cores.size()):
-		if not is_equal_approx(cores[i].a, 1.0):
-			todos_opacos = false
-	_ok(todos_opacos, "o vértice continua opaco, com ou sem textura")
+		var a: float = cores[i].a
+		if is_zero_approx(a):
+			continue
+		terra_opaca = false
+		var faixa: float = a * float(HEX_GRID.FAIXAS_DA_AGUA + 1)
+		if faixa >= 0.999 and faixa <= float(HEX_GRID.FAIXAS_DA_AGUA) + 0.001 and absf(faixa - roundf(faixa)) < 0.001:
+			com_faixa += 1
+		else:
+			fora_da_faixa += 1
+	_ok(fora_da_faixa == 0, "o alfa do vértice só carrega faixa inteira de água, de 1 a 4")
+	_ok(not tem_agua or com_faixa > 0, "o mar do mapa de prova tem faixa de profundidade marcada")
+	_ok(tem_agua or terra_opaca, "sem mar no mapa, todo vértice continua em terra")
 	g.free()
 
 
@@ -236,6 +389,92 @@ func _conferir_material() -> void:
 	_ok(is_equal_approx(float(mat.get_shader_parameter("textura_forca")), 0.0), "ajustar_textura aceita desligar a textura")
 	g.ajustar_textura(2.0)
 	_ok(is_equal_approx(float(mat.get_shader_parameter("textura_forca")), 1.0), "ajustar_textura prende o teto em 1")
+	g.free()
+
+
+func _conferir_vegetacao() -> void:
+	# A vegetação é a única peça do cenário que não mexe na malha do terreno: ela é instância por
+	# cima dele. O que se prova é a regra de ocupação (árvore só em floresta, pedra só em colina e
+	# montanha), o assentamento exato no tampo da casa e o custo em triângulo por casa.
+	var g := HEX_GRID.new()
+	g.generate(SEMENTE, 14, 12)
+	var raiz := Node3D.new()
+	root.add_child(raiz)
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	var vegetacao := VEGETACAO.new()
+	vegetacao.construir(raiz, g, material)
+	_ok(raiz.get_child_count() >= 1, "a vegetação pendura os nós dela no cenário")
+	var do_topo := 0
+	var com_material := 0
+	for filho in raiz.get_children():
+		var mm := filho as MultiMeshInstance3D
+		if mm == null:
+			continue
+		do_topo += 1
+		if mm.material_override == material:
+			com_material += 1
+	_ok(do_topo == raiz.get_child_count() and do_topo >= 2,
+		"todo nó de vegetação no cenário é MultiMeshInstance3D")
+	_ok(com_material == do_topo, "toda MultiMesh de vegetação usa o material que veio de fora")
+	# "Arvores" leva as árvores (com os desenhos 2 e 3 pendurados nela) e "Pedras" leva as pedras: é o
+	# que a prova do cenário em main.gd confere pela regra de tipo por nome de nó.
+	var arvores_no := 0
+	var pedras_no := 0
+	for filho in raiz.get_children():
+		var mm := filho as MultiMeshInstance3D
+		if mm == null or mm.multimesh == null:
+			continue
+		var quantas := mm.multimesh.instance_count
+		for neto in mm.get_children():
+			var pendurada := neto as MultiMeshInstance3D
+			if pendurada != null and pendurada.multimesh != null:
+				quantas += pendurada.multimesh.instance_count
+		if str(mm.name).begins_with("Arvores"):
+			arvores_no += quantas
+		elif str(mm.name) == "Pedras":
+			pedras_no += quantas
+	_ok(arvores_no == vegetacao.arvores() and pedras_no == vegetacao.pedras(),
+		"as instâncias se dividem certo entre os nós Arvores e Pedras")
+	_ok(vegetacao.instancias() > 20, "o mapa de prova tem vegetação de sobra")
+	_ok(vegetacao.arvores() > 0 and vegetacao.pedras() > 0, "o mapa de prova tem árvore e pedra")
+	# Ocupação: árvore nunca cai em casa de pedra e pedra nunca cai em floresta.
+	var fora_do_tipo := 0
+	var fora_da_altura := 0
+	var fora_do_raio := 0
+	var por_casa := {}
+	for posto in vegetacao.postos():
+		var p: Vector2i = posto["casa"]
+		var tipo := str(g.tile_at(p).get("type", ""))
+		if bool(posto["arvore"]):
+			if tipo != "floresta":
+				fora_do_tipo += 1
+			por_casa[p] = int(por_casa.get(p, 0)) + 1
+		elif tipo != "colina" and tipo != "montanha":
+			fora_do_tipo += 1
+		# Assentamento: a instância fica no tampo da casa, dentro do disco do cenário.
+		var posicao: Vector3 = posto["posicao"]
+		if absf(posicao.y - g.tile_top(p)) > 0.0001:
+			fora_da_altura += 1
+		var centro := g.tile_to_world(p.x, p.y)
+		if Vector2(posicao.x - centro.x, posicao.z - centro.z).length() > VEGETACAO.RAIO_DO_CENARIO + 0.0001:
+			fora_do_raio += 1
+	_ok(fora_do_tipo == 0, "árvore só em floresta, pedra só em colina e montanha")
+	_ok(fora_da_altura == 0, "toda instância assenta no tampo exato da casa")
+	_ok(fora_do_raio == 0, "nenhuma instância sai do disco do cenário")
+	var maior_grupo := 0
+	for n in por_casa.values():
+		maior_grupo = maxi(maior_grupo, int(n))
+	_ok(maior_grupo <= VEGETACAO.ARVORES_MAX, "nenhuma casa passa do teto de árvores")
+	# Custo: no máximo TETO_DE_ARVORE por árvore e 25 por pedra, que é a malha de cinco lados.
+	_ok(vegetacao.triangulos() <= vegetacao.arvores() * VEGETACAO.TETO_DE_ARVORE
+			+ vegetacao.pedras() * 25, "o custo em triângulo cabe no teto por casa")
+	# Determinismo: nada aqui usa rand de cena, então a segunda construção sai igual.
+	var antes := "%d|%d" % [vegetacao.instancias(), vegetacao.triangulos()]
+	vegetacao.atualizar("prova", true)
+	_ok("%d|%d" % [vegetacao.instancias(), vegetacao.triangulos()] == antes,
+		"a vegetação sai igual na segunda construção")
+	raiz.queue_free()
 	g.free()
 
 

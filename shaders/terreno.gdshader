@@ -26,12 +26,12 @@ uniform float saturacao : hint_range(0.0, 1.0) = 0.78;
 uniform float ganho_cor : hint_range(0.8, 1.2) = 1.0;
 
 // Quanto o detalhe mexe no albedo. Zero devolve o terreno chapado de antes desta rodada.
-uniform float textura_forca : hint_range(0.0, 1.0) = 0.85;
+uniform float textura_forca : hint_range(0.0, 1.0) = 0.98;
 // Repetições do padrão por unidade de mundo. O hexágono tem raio 1, então 1.6 põe uma mancha grande
 // a cada terço de hexágono, que é a escala que sobrevive na câmera de abertura.
-uniform float textura_escala : hint_range(0.05, 4.0) = 1.6;
+uniform float textura_escala : hint_range(0.05, 4.0) = 1.9;
 // Abre ou fecha o contraste da mancha sem mexer na cor.
-uniform float textura_contraste : hint_range(0.2, 3.0) = 1.0;
+uniform float textura_contraste : hint_range(0.2, 3.0) = 1.60;
 // Quanto do detalhe sobrevive ao longe, para o mapa aberto não virar chuvisco.
 uniform float textura_longe : hint_range(0.0, 1.0) = 0.40;
 // Água: deslocamento lento do marulho, em unidade por segundo. Zero congela a superfície.
@@ -43,12 +43,24 @@ uniform float relevo_escala : hint_range(0.5, 8.0) = 3.4;
 // Exposição da rampa de luz do terreno. A medição na captura de abertura mostrava planície em 69% de
 // valor, acima da faixa de 25% a 55% que docs/estudio/02-arte.md fixa; este ajuste traz o render para
 // dentro da faixa sem mexer na paleta de hex_grid.gd.
+// Luz mínima nas faces inclinadas. Sem ela a face na sombra fica com a cor do ambiente do céu, que
+// é azul, e a serra inteira puxa para o azul-escuro em vez de cinza de rocha.
+uniform float piso_de_luz : hint_range(0.0, 1.0) = 0.55;
 uniform float exposicao : hint_range(0.2, 2.0) = 1.0;
 // Diferença de brilho entre dois hexágonos vizinhos: dá identidade a cada casa sem virar xadrez.
 uniform float variacao_tom : hint_range(0.0, 0.4) = 0.20;
 // Variação de brilho em escala de província, medida em dezenas de hexágonos. Quebra o tapete
 // uniforme do mapa aberto.
 uniform float mancha_regional : hint_range(0.0, 0.4) = 0.12;
+
+// Mar: três tons do raso para o fundo, mais a onda. A faixa de profundidade não é uniforme: ela
+// chega pelo alfa da cor do vértice, calculada em hex_grid.gd pela distância até a costa.
+uniform vec3 agua_rasa : source_color = vec3(0.19, 0.44, 0.46);
+uniform vec3 agua_meia : source_color = vec3(0.13, 0.32, 0.39);
+uniform vec3 agua_funda : source_color = vec3(0.085, 0.22, 0.31);
+uniform float velocidade_da_onda : hint_range(0.0, 4.0) = 1.35;
+uniform float brilho_da_onda : hint_range(0.0, 0.4) = 0.16;
+
 
 varying vec3 mundo;
 varying vec3 normal_mundo;
@@ -223,16 +235,53 @@ void fragment() {
 	// Tom próprio de cada hexágono: diferença de brilho, não de matiz, para não virar xadrez colorido.
 	cor *= 1.0 + (variacao - 0.5) * variacao_tom;
 
+	// Mar em três faixas. O alfa do vértice vem de hex_grid.gd com a distância até a costa, então a
+	// borda de cada faixa cai na aresta do hexágono e nenhuma faixa precisa de triângulo próprio.
+	// A água era chapada: um azul só, com o mesmo brilho do tampo da montanha, e o olho não achava
+	// onde o continente termina. Aqui ela escurece para o fundo, e a onda é uma frente só.
+	if (COLOR.a > 0.05) {
+		// O mar não herda o multiplicador do terreno: a água chapada que o autor viu era justamente
+		// o tampo do hexágono com textura de lavoura e falso relevo, que no mar vira duna branca.
+		// Aqui a cor sai só da faixa, do marulho fino e da onda.
+		float t = clamp((COLOR.a - 0.2) / 0.6, 0.0, 1.0);
+		vec3 mar = t < 0.5 ? mix(agua_rasa, agua_meia, t * 2.0) : mix(agua_meia, agua_funda, (t - 0.5) * 2.0);
+		// Marulho em frequência alta: na frequência do tampo, a mancha larga do bioma voltava a
+		// aparecer na água como faixa clara atravessando o azul, que é a duna de novo. Fina, ela lê
+		// como brilho de superfície. Todo o detalhe do mar respeita a força da textura: é o mesmo
+		// botão que liga o grão do terreno, então o mar chapado da prova de quadro (força zero) é
+		// chapado de verdade, sem marulho nem onda.
+		float marulho = padrao_do_bioma(mundo.xz * textura_escala * 2.6, 0.0);
+		mar *= 0.90 + (marulho - 0.5) * 0.34 * forca;
+		// Onda direcional: a frente anda na diagonal, e a crista é estreita de propósito. Uma crista
+		// larga num mar de cor quase uniforme não lê como onda: lê como faixa clara atravessando o
+		// azul, que é a mesma duna de antes com outro nome. Estreita, ela lê como linha de onda.
+		float frente = dot(mundo.xz, vec2(0.62, 0.78));
+		float onda = sin(frente * 2.2 + TIME * velocidade_da_onda) * 0.5 + 0.5;
+		float crista = smoothstep(0.86, 1.0, onda);
+		mar *= 0.94 + crista * 0.20 * forca;
+		// Cintilância curta na crista: é o que diz que a superfície é líquida, já que o material não
+		// tem especular (o `specular_disabled` do topo do arquivo é do shader do terreno).
+		mar += mar * smoothstep(0.92, 1.0, onda) * brilho_da_onda * 2.0 * forca;
+		// A espuma fica toda na beirada da casa de terra (hex_grid.gd clareia o bisel), não aqui: no
+		// mar a faixa é por casa inteira, então qualquer espuma no fragmento virava um anel largo e
+		// claro em volta de todo continente.
+		cor = mar;
+	}
+
 	ALBEDO = cor;
 	ROUGHNESS = aspereza;
 	METALLIC = 0.0;
 }
 
 void light() {
-	float n = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	// A normal usada aqui é a geométrica do vértice (varying), não a NORMAL do fragmento: o terreno
+	// é desenhado com cull_disabled, então numa parede virada para longe do sol a NORMAL chega
+	// virada para a câmera. Com ela, a parede caía na banda alta e o enchimento não entrava, e o
+	// que sobrava era só o ambiente azul do céu: é a parede azul-escura que o autor apontou.
+	float n = clamp(dot(normalize(normal_mundo), LIGHT), 0.0, 1.0);
 	// Pequena quebra na fronteira da banda para o contorno não ficar serrilhado.
 	// A função de luz não recebe VERTEX, então o ruído sai da normal.
-	float ruido = fract(sin(dot(NORMAL.xz, vec2(12.9898, 78.233))) * 43758.5453);
+	float ruido = fract(sin(dot(normal_mundo.xz, vec2(12.9898, 78.233))) * 43758.5453);
 	float b = banda_baixa + (ruido - 0.5) * quebra;
 	float fator;
 	if (n < b) {
@@ -242,5 +291,12 @@ void light() {
 	} else {
 		fator = forca_alta;
 	}
-	DIFFUSE_LIGHT += fator * exposicao * ATTENUATION * LIGHT_COLOR / PI;
+	// Enchimento nas faces que ficaram na banda baixa. A rampa manda a face virada para longe do sol
+	// para a banda baixa, e ali a única luz que sobra é o ambiente do céu, que é azul: a parede da
+	// serra lia azul-escuro ao lado do cume claro, que é o defeito que o autor apontou. O enchimento
+	// é luz do próprio sol (LIGHT_COLOR, quente), não passa pela sombra (ATTENUATION) e só vale
+	// abaixo de banda_baixa: o tampo plano e a face iluminada continuam exatamente na rampa.
+	float baixo = 1.0 - smoothstep(0.0, banda_baixa, n);
+	float enchimento = piso_de_luz * baixo;
+	DIFFUSE_LIGHT += (fator * ATTENUATION + enchimento) * exposicao * LIGHT_COLOR / PI;
 }

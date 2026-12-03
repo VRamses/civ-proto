@@ -130,18 +130,34 @@ func atualizar(grade, visivel: Dictionary, explorado: Dictionary) -> void:
 	mm.instance_count = casas.size()
 	for i in range(casas.size()):
 		var p: Vector2i = casas[i]
-		var centro: Vector3 = grade.tile_to_world(p.x, p.y)
 		# Translação pura: a casa já é desenhada no plano XZ e o raio com a sobra já está na
 		# malha, então escala e giro aqui seriam conta repetida.
-		var origem := Vector3(centro.x, float(grade.tile_top(p)) + DESLOCAMENTO_Y, centro.z)
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, origem))
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, origem_da_casa(grade, p)))
 		mm.set_instance_color(i, cor_da_casa(explorado.has(p), visivel.has(p)))
 	_no.multimesh = mm
 	_no.visible = not casas.is_empty()
 
 
-func contar_por_tinta() -> Dictionary:
-	# Contagem da última atualizar: casa da grade em visão, casa explorada fora de visão e casa
+func origem_da_casa(grade, p: Vector2i) -> Vector3:
+	# Onde a tinta desta casa pousa. A tinta sobe com o relevo da própria casa, não só com o tampo:
+	# o pico da serra chega a 1,05 acima do tampo e a tinta ficava presa em tampo + 0,06, então em
+	# casa desconhecida o pico atravessava a névoa e o relevo aparecia antes de ser explorado. A
+	# malha continua com os mesmos 19 vértices e 54 índices e o tampo no raio exato da casa: o que
+	# muda é só a altura em que a instância é desenhada.
+	var centro := Vector3.ZERO
+	var tampo := 0.0
+	var relevo := 0.0
+	if grade != null:
+		if grade.has_method("tile_to_world"):
+			centro = grade.tile_to_world(p.x, p.y)
+		if grade.has_method("tile_top"):
+			tampo = float(grade.tile_top(p))
+		if grade.has_method("altura_do_relevo"):
+			relevo = float(grade.altura_do_relevo(p))
+	return Vector3(centro.x, tampo + relevo + DESLOCAMENTO_Y, centro.z)
+
+
+func contar_por_tinta() -> Dictionary:	# Contagem da última atualizar: casa da grade em visão, casa explorada fora de visão e casa
 	# nunca vista. Antes da primeira atualizar as três saem zeradas.
 	return _contagem.duplicate()
 
