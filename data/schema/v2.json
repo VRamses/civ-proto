@@ -1,8 +1,8 @@
 {
   "versao": 2,
   "atualizado_em": "2026-12-02",
-  "nota": "Contrato C1, versao 2. Formato proprio, subconjunto de JSON Schema. O validador em tools/validar.gd entende exatamente estes campos e nada alem. A versao 2 acrescenta defesa e manutencao ao edificio e manutencao a unidade: com isso Muralha e Quartel param de ter efeito escrito no codigo.",
-  "tipos_validos": ["texto", "inteiro", "lista_texto", "mapa_inteiro"],
+  "nota": "Contrato C1, versao 2. Formato proprio, subconjunto de JSON Schema. O validador em tools/validar.gd entende exatamente estes campos e nada alem. A versao 2 acrescenta defesa e manutencao ao edificio e manutencao a unidade: com isso Muralha e Quartel param de ter efeito escrito no codigo. A fase 17 acrescenta dois campos opcionais: requer_tecnologia no edificio e precisa_costa na unidade, cada um com o significado em description.",
+  "tipos_validos": ["texto", "inteiro", "lista_texto", "mapa_inteiro", "logico"],
   "entidades": {
     "tecnologia": {
       "arquivo": "res://data/sim/tecnologias.json",
@@ -53,7 +53,14 @@
           "max": 5
         },
         "defesa": { "tipo": "inteiro", "obrigatorio": true, "min": 0, "max": 20 },
-        "manutencao": { "tipo": "inteiro", "obrigatorio": true, "min": 0, "max": 10 }
+        "manutencao": { "tipo": "inteiro", "obrigatorio": true, "min": 0, "max": 10 },
+        "requer_tecnologia": {
+          "tipo": "texto",
+          "obrigatorio": false,
+          "ref": "tecnologia",
+          "padrao": "^[a-z][a-z0-9_]*$",
+          "description": "Id de uma tecnologia de data/sim/tecnologias.json que libera o edifício. Com o campo, o edifício só entra na lista de construção quando o jogador tem essa tecnologia pesquisada. Sem o campo, o edifício está liberado desde o início, que é o caso de todo edifício de era antiga."
+        }
       },
       "checagens": []
     },
@@ -79,7 +86,12 @@
         "forca": { "tipo": "inteiro", "obrigatorio": true, "min": 0, "max": 45 },
         "movimento": { "tipo": "inteiro", "obrigatorio": true, "min": 1, "max": 5 },
         "alcance": { "tipo": "inteiro", "obrigatorio": true, "min": 1, "max": 3 },
-        "manutencao": { "tipo": "inteiro", "obrigatorio": true, "min": 0, "max": 10 }
+        "manutencao": { "tipo": "inteiro", "obrigatorio": true, "min": 0, "max": 10 },
+        "precisa_costa": {
+          "tipo": "logico",
+          "obrigatorio": false,
+          "description": "Verdadeiro quando a unidade só entra na lista de construção da cidade que tem casa de água vizinha. Hoje é o caso de toda unidade de classe naval, como o trirreme. Unidade terrestre não recebe o campo."
+        }
       },
       "checagens": []
     },

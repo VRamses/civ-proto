@@ -167,6 +167,8 @@ func _tipo_ok(valor, tipo: String) -> bool:
 				if typeof(v) != TYPE_FLOAT and typeof(v) != TYPE_INT:
 					return false
 			return true
+		"logico":
+			return typeof(valor) == TYPE_BOOL
 	return false
 
 func _conferir_referencias() -> void:
@@ -183,7 +185,13 @@ func _conferir_referencias() -> void:
 			elif typeof(alvo) == TYPE_ARRAY:
 				alvos = alvo
 			for item in listas[nome]:
-				var valores = item.get(campo, [])
+				# O contrato referencia id em lista (requer, desbloqueia) e em texto único
+				# (requer_tecnologia), então um valor de texto vira lista de um item só.
+				var valores = item.get(campo, null)
+				if valores == null:
+					continue
+				if typeof(valores) == TYPE_STRING:
+					valores = [valores]
 				if typeof(valores) != TYPE_ARRAY:
 					continue
 				for v in valores:

@@ -4,7 +4,7 @@
   {"id":"trabalhador","nome":"Trabalhador","era":"antiga","classe":"civil","custo":25,"forca":0,"alcance":1,"movimento":3,"manutencao":0},
   {"id":"arqueiro","nome":"Arqueiro","era":"classica","classe":"militar","custo":40,"forca":10,"alcance":2,"movimento":2,"manutencao":1},
   {"id":"lanceiro","nome":"Lanceiro","era":"classica","classe":"militar","custo":55,"forca":12,"alcance":1,"movimento":2,"manutencao":1},
-  {"id":"trirreme","nome":"Trirreme","era":"classica","classe":"naval","custo":70,"forca":0,"alcance":1,"movimento":4,"manutencao":1},
+  {"id":"trirreme","nome":"Trirreme","era":"classica","classe":"naval","custo":70,"forca":0,"alcance":1,"movimento":4,"manutencao":1,"precisa_costa":true},
   {"id":"catapulta","nome":"Catapulta","era":"medieval","classe":"militar","custo":90,"forca":15,"alcance":2,"movimento":2,"manutencao":1},
   {"id":"cavaleiro","nome":"Cavaleiro","era":"medieval","classe":"militar","custo":120,"forca":20,"alcance":1,"movimento":4,"manutencao":1},
   {"id":"batedor","nome":"Batedor","era":"antiga","classe":"militar","custo":15,"forca":5,"alcance":1,"movimento":3,"manutencao":1},
@@ -13,10 +13,10 @@
   {"id":"espadachim","nome":"Espadachim","era":"classica","classe":"militar","custo":65,"forca":16,"alcance":1,"movimento":2,"manutencao":1},
   {"id":"besteiro","nome":"Besteiro","era":"medieval","classe":"militar","custo":80,"forca":18,"alcance":2,"movimento":2,"manutencao":1},
   {"id":"piqueiro","nome":"Piqueiro","era":"medieval","classe":"militar","custo":75,"forca":15,"alcance":1,"movimento":2,"manutencao":1},
-  {"id":"galera","nome":"Galera","era":"medieval","classe":"naval","custo":90,"forca":12,"alcance":1,"movimento":3,"manutencao":1},
+  {"id":"galera","nome":"Galera","era":"medieval","classe":"naval","custo":90,"forca":12,"alcance":1,"movimento":3,"manutencao":1,"precisa_costa":true},
   {"id":"bombarda","nome":"Bombarda","era":"renascentista","classe":"militar","custo":150,"forca":22,"alcance":2,"movimento":2,"manutencao":1},
   {"id":"mosqueteiro","nome":"Mosqueteiro","era":"renascentista","classe":"militar","custo":130,"forca":20,"alcance":1,"movimento":2,"manutencao":1},
-  {"id":"caravela","nome":"Caravela","era":"renascentista","classe":"naval","custo":120,"forca":10,"alcance":1,"movimento":4,"manutencao":1},
+  {"id":"caravela","nome":"Caravela","era":"renascentista","classe":"naval","custo":120,"forca":10,"alcance":1,"movimento":4,"manutencao":1,"precisa_costa":true},
   {"id":"hussardo","nome":"Hussardo","era":"industrial","classe":"militar","custo":200,"forca":28,"alcance":1,"movimento":4,"manutencao":1},
-  {"id":"artilharia","nome":"Artilharia","era":"industrial","classe":"militar","custo":240,"forca":30,"alcance":3,"movimento":2,"manutencao":1,"manutencao":1}
+  {"id":"artilharia","nome":"Artilharia","era":"industrial","classe":"militar","custo":240,"forca":30,"alcance":3,"movimento":2,"manutencao":1}
 ]

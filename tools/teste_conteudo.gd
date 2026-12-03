@@ -1,9 +1,14 @@
 extends SceneTree
-# Prova de que a proposta de conteudo v1 esta integrada nos dados em uso: os 12 edificios e
-# as 12 unidades entraram, cada edificio foi ligado a tecnologia que declara em
+# Prova de que a proposta de conteúdo v1 está integrada nos dados em uso: os 12 edifícios e
+# as 12 unidades entraram, cada edifício foi ligado à tecnologia que declara em
 # requer_tecnologia, nenhum item antigo saiu ou mudou de custo, nenhuma tecnologia foi
-# inventada e maravilhas e recursos ficaram fora do escopo. Nao altera nada.
-# Console 100% ASCII. Exit 0 so com zero falhas.
+# inventada e maravilhas e recursos ficaram fora do escopo.
+# A fase 17 acrescenta as provas do desbloqueio por pesquisa e do porto: todo requisito de
+# edifício aponta para tecnologia que existe, todo edifício de era não antiga tem requisito,
+# nenhum de era antiga tem (e o conjunto liberado no início não fica vazio), toda unidade
+# naval exige costa e nenhuma terrestre, nenhum json de data/sim tem chave duplicada (o
+# conferidor é provado antes, num texto sintético) e o esquema declara os dois campos novos.
+# Não altera nada. Console 100% ASCII: os textos impressos aqui não têm acento.
 # Rodar: Godot --headless --path . --script tools/teste_conteudo.gd --quit
 
 const CAMINHO_PROPOSTA := "res://data/sim/propostas/conteudo-v1.json"
@@ -12,7 +17,38 @@ const CAMINHO_UNIDADES := "res://data/sim/unidades.json"
 const CAMINHO_TECNOLOGIAS := "res://data/sim/tecnologias.json"
 const CAMINHO_SCHEMA := "res://data/schema/v2.json"
 const CAMINHO_SCHEMA_V1 := "res://data/schema/v1.json"
+const CAMINHO_DATA_SIM := "res://data/sim"
 const CHAVES_RENDIMENTO: Array[String] = ["ouro", "ciencia", "cultura", "producao", "felicidade"]
+# Todo json que mora em data/sim hoje. Se um arquivo novo aparecer, ele também é varrido; a
+# lista existe para a prova não passar por acidente quando um destes sumir do disco.
+const JSON_CONHECIDOS: Array[String] = [
+	"res://data/sim/edificios.json",
+	"res://data/sim/lideres.json",
+	"res://data/sim/tecnologias.json",
+	"res://data/sim/unidades.json",
+	"res://data/sim/propostas/conteudo-v1.json",
+]
+# O requisito de pesquisa de cada edifício de era não antiga, conferido contra o que o
+# arquivo de tecnologias já declara em desbloqueia. O Banco depende de banca, e banca vem de
+# comercio; a Universidade depende de imprensa, a tecnologia de conhecimento da era dela.
+const REQUISITOS_ESPERADOS: Dictionary = {
+	"mercado": "comercio",
+	"templo": "filosofia",
+	"quartel": "burocracia",
+	"teatro": "artes",
+	"oficina": "mecanica",
+	"universidade": "imprensa",
+	"banco": "banca",
+	"fabrica": "maquina_a_vapor",
+	"forja": "metalurgia",
+	"porto": "navegacao",
+	"academia": "filosofia",
+	"aqueduto": "engenharia",
+	"catedral": "teologia",
+	"imprensa": "imprensa",
+	"observatorio": "astronomia",
+	"estacao_ferroviaria": "ferrovia",
+}
 const IDS_ORIGINAIS_ED: Array[String] = [
 	"monumento", "celeiro", "biblioteca", "muralha", "mercado", "templo",
 	"quartel", "teatro", "oficina", "universidade", "banco", "fabrica",
@@ -62,6 +98,11 @@ func _initialize() -> void:
 	_conferir_fora_de_escopo()
 	_conferir_contrato()
 	_conferir_economia()
+	_conferir_requisitos()
+	_conferir_costa()
+	_conferir_chaves()
+	_conferir_esquema_novo()
+	_conferir_inicio()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
@@ -195,15 +236,29 @@ func _conferir_edificios_novos() -> void:
 				divergentes.append(ident + "/" + chave)
 	_ok(divergentes.is_empty(), "os 12 edificios novos estao nos dados com os campos da proposta", _j(divergentes))
 
-	var com_campo_extra: Array[String] = []
+	# A proposta é a origem do conteúdo: os oito edifícios novos de era não antiga têm de
+	# carregar o mesmo requer_tecnologia que ela declara, e os quatro de era antiga não têm
+	# o campo, porque eles nascem liberados.
+	var com_requisito_divergente: Array[String] = []
+	var antigo_com_requisito: Array[String] = []
 	for novo: Dictionary in _lista_da_proposta("edificios"):
 		var ident: String = String(novo.get("id", ""))
 		var na_base: Dictionary = _item_por_id(edificios, ident)
-		if not na_base.is_empty() and na_base.has("requer_tecnologia"):
-			com_campo_extra.append(ident)
-	_ok(com_campo_extra.is_empty(),
-		"o campo requer_tecnologia da proposta nao foi copiado para os dados em uso",
-		_j(com_campo_extra))
+		if na_base.is_empty():
+			continue
+		var tech_da_proposta: String = String(novo.get("requer_tecnologia", ""))
+		var tech_na_base: String = String(na_base.get("requer_tecnologia", ""))
+		if String(novo.get("era", "")) == "antiga":
+			if not tech_na_base.is_empty():
+				antigo_com_requisito.append(ident)
+		elif tech_da_proposta != tech_na_base:
+			com_requisito_divergente.append("%s->%s" % [ident, tech_na_base])
+	var motivo_novos: Array[String] = []
+	motivo_novos.append_array(com_requisito_divergente)
+	motivo_novos.append_array(antigo_com_requisito)
+	_ok(com_requisito_divergente.is_empty() and antigo_com_requisito.is_empty(),
+		"os edificios novos de era nao antiga carregam o requer_tecnologia da proposta, e os antigos nao",
+		_j(motivo_novos))
 
 
 func _conferir_unidades_novas() -> void:
@@ -436,3 +491,266 @@ func _conferir_economia() -> void:
 			var campos_v1: Dictionary = (entidades_v1["edificio"] as Dictionary).get("campos", {})
 			v1_limpo = not campos_v1.has("defesa") and not campos_v1.has("manutencao")
 	_ok(v1_limpo, "o contrato v1 continua sem os campos da economia, porque versao antiga nao muda")
+
+
+# ------------------------------------------------------------------ desbloqueio por pesquisa
+
+# A regra do modelo (fase 17) só vai olhar o campo; aqui se prova que o dado está pronto para
+# ela: o id existe no arquivo de tecnologias, todo edifício fora da era antiga tem requisito,
+# a era antiga continua livre no início e o requisito é o mesmo que a tecnologia já declara.
+func _conferir_requisitos() -> void:
+	var techs: Array[String] = _ids(tecnologias)
+	var fora: Array[String] = []
+	for item: Dictionary in edificios:
+		if not item.has("requer_tecnologia"):
+			continue
+		var ident: String = String(item.get("id", ""))
+		var tech: String = String(item.get("requer_tecnologia", ""))
+		if tech.is_empty() or not techs.has(tech):
+			fora.append("%s->%s" % [ident, tech])
+	_ok(fora.is_empty(), "todo requer_tecnologia de edificio aponta para id existente em tecnologias", _j(fora))
+
+	var sem_requisito: Array[String] = []
+	var antigo_com_requisito: Array[String] = []
+	for item: Dictionary in edificios:
+		var ident: String = String(item.get("id", ""))
+		if String(item.get("era", "")) == "antiga":
+			if item.has("requer_tecnologia"):
+				antigo_com_requisito.append(ident)
+		elif not item.has("requer_tecnologia"):
+			sem_requisito.append(ident)
+	_ok(sem_requisito.is_empty(), "todo edificio de era nao antiga tem requer_tecnologia", _j(sem_requisito))
+	_ok(antigo_com_requisito.is_empty(), "nenhum edificio de era antiga tem requer_tecnologia", _j(antigo_com_requisito))
+
+	var errados: Array[String] = []
+	for ident_variante: Variant in REQUISITOS_ESPERADOS.keys():
+		var ident: String = String(ident_variante)
+		var item: Dictionary = _item_por_id(edificios, ident)
+		if item.is_empty():
+			errados.append(ident + "/ausente")
+			continue
+		var veio: String = String(item.get("requer_tecnologia", ""))
+		if veio != String(REQUISITOS_ESPERADOS[ident]):
+			errados.append("%s->%s" % [ident, veio])
+	_ok(errados.is_empty(), "cada edificio nao antigo exige a tecnologia prevista, com o Banco em banca", _j(errados))
+
+	var banca: Dictionary = _item_por_id(tecnologias, "banca")
+	var requer_da_banca: Array = []
+	if not banca.is_empty():
+		var bruto: Variant = banca.get("requer", [])
+		if typeof(bruto) == TYPE_ARRAY:
+			requer_da_banca = bruto as Array
+	var banco: Dictionary = _item_por_id(edificios, "banco")
+	var requisito_do_banco: String = String(banco.get("requer_tecnologia", ""))
+	_ok(requer_da_banca.has("comercio") and requisito_do_banco == "banca",
+		"o Banco depende do comercio, porque banca exige comercio",
+		"banca.requer=%s banco=%s" % [str(requer_da_banca), requisito_do_banco])
+
+	var fora_do_desbloqueia: Array[String] = []
+	for item: Dictionary in edificios:
+		if not item.has("requer_tecnologia"):
+			continue
+		var ident: String = String(item.get("id", ""))
+		var tech: String = String(item.get("requer_tecnologia", ""))
+		if not _desbloqueia_da(tech).has(ident):
+			fora_do_desbloqueia.append("%s/%s" % [ident, tech])
+	_ok(fora_do_desbloqueia.is_empty(), "todo edificio com requisito esta no desbloqueia da tecnologia que declara", _j(fora_do_desbloqueia))
+
+
+# ------------------------------------------------------------------ costa
+
+# A segunda regra do modelo: unidade com precisa_costa só entra na cidade que tem água
+# vizinha. A prova garante que toda naval tem o campo verdadeiro e nenhuma terrestre tem.
+func _conferir_costa() -> void:
+	var navais: int = 0
+	var navais_sem: Array[String] = []
+	var navais_falsos: Array[String] = []
+	var terrestres_com: Array[String] = []
+	for item: Dictionary in unidades:
+		var ident: String = String(item.get("id", ""))
+		if String(item.get("classe", "")) == "naval":
+			navais += 1
+			if not item.has("precisa_costa"):
+				navais_sem.append(ident)
+			elif typeof(item["precisa_costa"]) != TYPE_BOOL or not bool(item["precisa_costa"]):
+				navais_falsos.append(ident)
+		elif item.has("precisa_costa"):
+			terrestres_com.append(ident)
+	var problema: Array[String] = []
+	problema.append_array(navais_sem)
+	problema.append_array(navais_falsos)
+	_ok(navais == 3 and problema.is_empty(),
+		"toda unidade naval (3) tem precisa_costa verdadeiro",
+		"navais=%d problema=%s" % [navais, _j(problema)])
+	_ok(terrestres_com.is_empty(), "nenhuma unidade terrestre tem precisa_costa", _j(terrestres_com))
+
+
+# ------------------------------------------------------------------ chave duplicada em json
+
+# JSON com chave repetida é conteúdo inválido mesmo quando o leitor aceita e fica com a última.
+# O conferidor é escrito aqui, sem biblioteca nova: varre o texto, guarda o que já viu em cada
+# objeto e compara. Antes de valer para os dados, ele é provado em dois textos sintéticos, um
+# com a repetição e outro com a mesma chave em objetos diferentes (que é legal).
+func _conferir_chaves() -> void:
+	var repetida: Array[String] = _chaves_duplicadas("{\"a\": 1, \"a\": 2}", "sintetico")
+	_ok(repetida.size() == 1, "o conferidor acusa chave repetida num objeto", _j(repetida))
+	var aceita: Array[String] = _chaves_duplicadas("{\"a\": {\"b\": 1, \"c\": [{\"d\": 2}, {\"d\": 3}]}, \"e\": \"x:y\"}", "sintetico")
+	_ok(aceita.is_empty(), "o conferidor aceita a mesma chave em objetos distintos e dois pontos dentro de texto", _j(aceita))
+
+	var arquivos: Array[String] = []
+	_arquivos_json(CAMINHO_DATA_SIM, arquivos)
+	arquivos.sort()
+	var faltando: Array[String] = []
+	for caminho: String in JSON_CONHECIDOS:
+		if not arquivos.has(caminho):
+			faltando.append(caminho.trim_prefix("res://"))
+	var duplicadas: Array[String] = []
+	for caminho: String in arquivos:
+		duplicadas.append_array(_chaves_duplicadas(FileAccess.get_file_as_string(caminho), caminho.trim_prefix("res://")))
+	_ok(faltando.is_empty() and arquivos.size() >= JSON_CONHECIDOS.size(),
+		"o conferidor varre os cinco json conhecidos de data/sim",
+		"varridos=%d faltando=%s" % [arquivos.size(), _j(faltando)])
+	_ok(duplicadas.is_empty(), "nenhum json de data/sim tem chave duplicada em objeto", _j(duplicadas))
+
+
+func _chaves_duplicadas(texto: String, rotulo: String) -> Array[String]:
+	var achados: Array[String] = []
+	var tipos: Array[String] = []
+	var vistos: Array[Dictionary] = []
+	var espera_chave: Array[bool] = []
+	var i: int = 0
+	var linha: int = 1
+	while i < texto.length():
+		var c: String = texto[i]
+		if c == "\"":
+			var j: int = i + 1
+			var chave: String = ""
+			while j < texto.length():
+				var d: String = texto[j]
+				if d == "\\":
+					chave += texto.substr(j, 2)
+					j += 2
+					continue
+				if d == "\"":
+					break
+				chave += d
+				j += 1
+			var e_chave: bool = not tipos.is_empty() \
+				and tipos[tipos.size() - 1] == "objeto" \
+				and espera_chave[espera_chave.size() - 1]
+			if e_chave:
+				var do_nivel: Dictionary = vistos[vistos.size() - 1]
+				if do_nivel.has(chave):
+					achados.append("%s:%d repete \"%s\" (antes na linha %d)" % [rotulo, linha, chave, int(do_nivel[chave])])
+				else:
+					do_nivel[chave] = linha
+				espera_chave[espera_chave.size() - 1] = false
+			i = j + 1
+			continue
+		match c:
+			"{":
+				tipos.append("objeto")
+				vistos.append({})
+				espera_chave.append(true)
+			"[":
+				tipos.append("lista")
+				vistos.append({})
+				espera_chave.append(false)
+			"}", "]":
+				if not tipos.is_empty():
+					tipos.pop_back()
+					vistos.pop_back()
+					espera_chave.pop_back()
+			",":
+				if not tipos.is_empty():
+					espera_chave[espera_chave.size() - 1] = tipos[tipos.size() - 1] == "objeto"
+			":":
+				if not tipos.is_empty():
+					espera_chave[espera_chave.size() - 1] = false
+			"\n":
+				linha += 1
+		i += 1
+	return achados
+
+
+func _arquivos_json(pasta: String, saida: Array[String]) -> void:
+	var dir: DirAccess = DirAccess.open(pasta)
+	if dir == null:
+		return
+	for nome: String in dir.get_files():
+		if nome.ends_with(".json"):
+			saida.append(pasta.path_join(nome))
+	for nome: String in dir.get_directories():
+		_arquivos_json(pasta.path_join(nome), saida)
+
+
+# ------------------------------------------------------------------ esquema
+
+func _regra_do_esquema(entidade: String, campo: String) -> Dictionary:
+	var entidades: Dictionary = schema.get("entidades", {})
+	var regra: Dictionary = entidades.get(entidade, {})
+	var campos: Dictionary = regra.get("campos", {})
+	return campos.get(campo, {})
+
+
+# Os dois campos novos são opcionais, então o esquema precisa declará-los (senão o validador
+# acusa campo desconhecido) e o tipo tem de existir. A prova também confere que a declaração
+# não afrouxou campo que já era obrigatório.
+func _conferir_esquema_novo() -> void:
+	var edificio: Dictionary = _regra_do_esquema("edificio", "requer_tecnologia")
+	_ok(not edificio.is_empty()
+		and String(edificio.get("tipo", "")) == "texto"
+		and not bool(edificio.get("obrigatorio", true))
+		and String(edificio.get("description", "")).length() >= 20,
+		"o esquema declara requer_tecnologia opcional de texto no edificio",
+		"tipo=%s obrigatorio=%s" % [str(edificio.get("tipo", "")), str(edificio.get("obrigatorio", ""))])
+
+	var unidade: Dictionary = _regra_do_esquema("unidade", "precisa_costa")
+	_ok(not unidade.is_empty()
+		and String(unidade.get("tipo", "")) == "logico"
+		and not bool(unidade.get("obrigatorio", true))
+		and String(unidade.get("description", "")).length() >= 20,
+		"o esquema declara precisa_costa opcional logico na unidade",
+		"tipo=%s obrigatorio=%s" % [str(unidade.get("tipo", "")), str(unidade.get("obrigatorio", ""))])
+
+	var tipos_brutos: Variant = schema.get("tipos_validos", [])
+	var tipos: Array = []
+	if typeof(tipos_brutos) == TYPE_ARRAY:
+		tipos = tipos_brutos as Array
+	var tipos_ok: bool = tipos.has("logico") and tipos.has("texto") and tipos.has("inteiro") \
+		and tipos.has("lista_texto") and tipos.has("mapa_inteiro")
+	var custo: Dictionary = _regra_do_esquema("edificio", "custo")
+	var nome: Dictionary = _regra_do_esquema("edificio", "nome")
+	var manutencao_unidade: Dictionary = _regra_do_esquema("unidade", "manutencao")
+	_ok(tipos_ok
+		and bool(custo.get("obrigatorio", false))
+		and bool(nome.get("obrigatorio", false))
+		and bool(manutencao_unidade.get("obrigatorio", false)),
+		"o esquema nao afrouxou os campos obrigatorios de edificio e unidade",
+		"tipos=%s" % str(tipos))
+
+
+# ------------------------------------------------------------------ o que nasce liberado
+
+# A regra é "ausência de requer_tecnologia significa liberado desde o início". Se o campo
+# vazasse para a era antiga, o começo da partida ficaria sem construção nenhuma.
+func _conferir_inicio() -> void:
+	var liberados: Array[String] = []
+	var antigos: Array[String] = []
+	for item: Dictionary in edificios:
+		var ident: String = String(item.get("id", ""))
+		if String(item.get("era", "")) == "antiga":
+			antigos.append(ident)
+		if not item.has("requer_tecnologia"):
+			liberados.append(ident)
+	liberados.sort()
+	antigos.sort()
+	var iguais: bool = liberados.size() == antigos.size()
+	if iguais:
+		for k: int in liberados.size():
+			if liberados[k] != antigos[k]:
+				iguais = false
+				break
+	_ok(iguais and liberados.size() > 0,
+		"o conjunto de edificios liberados no inicio nao e vazio e e exatamente o da era antiga",
+		"liberados=%d antigos=%d" % [liberados.size(), antigos.size()])
