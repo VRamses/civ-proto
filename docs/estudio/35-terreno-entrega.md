@@ -117,7 +117,7 @@ desconhecida continua não virando preto absoluto: o que sobra é a aresta clara
 ponto mais claro do terreno e por isso a última coisa a apagar (medido em 0,14 de luz em sRGB), e o
 tom do bioma fica como dica fraca. O preço está nas fragilidades abaixo.
 
-### O segundo defeito: a saia curta (esse sim, geométrico)
+### O segundo defeito: a saia curta (a saia morreu nesta rodada)
 
 A saia da tinta começava no tampo da casa mais o relevo dela (`tile_top + relevo`) e descia sempre
 `PROFUNDIDADE_DA_SAIA = 1.4`. Com a vizinha um nível abaixo (`PASSO_DE_NIVEL = 0.45`), ou dois, o fim
@@ -125,13 +125,39 @@ da saia parava acima do tampo da vizinha e a parede do degrau aparecia branca so
 Medido nas 816 casas: a saia antiga ficava **0,5752 acima** da linha que precisava cobrir (o tampo da
 vizinha mais baixa menos `MARGEM_DA_SAIA`), com 66 casas de serra no mapa.
 
-Correção: `profundidade_da_casa(grade, p)` calcula por casa
-`max(PROFUNDIDADE_DA_SAIA, origem.y - tampo_da_vizinha_mais_baixa + MARGEM_DA_SAIA)` e
-`transformacao_da_casa` estica a instância só em Y, em torno do anel de cima da saia, que continua
-exatamente no tampo da casa. `fundo_da_casa` expõe o fundo. Medido depois: **0 casas com fresta**
-(maior sobra 0,0000, isto é, cada casa termina exatamente na margem), **59 de 816 casas esticadas**,
-maior escala **1,772** e maior profundidade **2,4815**. Casa que não precisa de mais que o mínimo sai
-com escala 1,0 e a transformação idêntica à translação pura de antes.
+A tentativa da segunda passada foi calcular a profundidade por casa
+(`max(PROFUNDIDADE_DA_SAIA, origem.y - tampo_da_vizinha_mais_baixa + MARGEM_DA_SAIA)`), esticando a
+instância só em Y em torno do anel de cima: **0 casas com fresta**, **59 de 816 casas esticadas**,
+maior escala **1,772** e maior profundidade **2,4815**. Isso resolvia a fresta e cobrava um preço
+pior: a tinta deixava de ser um plano, virava um prisma por casa, e um relevo que o jogador nunca viu
+era desenhado em relevo pela própria saia.
+
+Nesta rodada a saia foi **apagada**, junto com `profundidade_da_casa`, `fundo_da_casa` e
+`transformacao_da_casa`. A casa desconhecida é hoje um hexágono plano, opaco, sem vértice nenhum
+abaixo do plano, pousado em `tile_top + ALTURA_DA_TINTA` (`ALTURA_DA_TINTA = BISEL_ALTURA +
+CUME_ALTO + SOBRA_DA_NEVE + DESLOCAMENTO_Y = 1,15`), com o plano avançado `AVANCO_DO_PLANO =
+ALTURA_DA_TINTA / tan(52°) = 0,90` para o sul, porque a câmera olha de cima e do norte e um plano
+levantado aparece deslocado para o norte. As duas provas de geometria que fecham isso medem a malha
+do terreno, e não a fórmula: nenhum vértice do terreno fica acima do plano, e nenhum vértice da
+tinta fica abaixo dele.
+
+**Limite medido desta geometria:** o plano cobre o tampo da própria casa, e não a parede do degrau.
+Entre duas casas desconhecidas vizinhas de alturas diferentes, a parede da mais alta continua à
+vista. Medido em `capturas/nevoa.png` e `capturas/nevoa-geral.png`, em recortes só de névoa, com
+`build/medir_prova_pixel.gd`:
+
+| recorte | pixels com tom de terreno | pixel mais claro |
+|---|---|---|
+| geral, canto noroeste 300x260 | 5,97 % | nível 161 de 255 |
+| geral, faixa sul 420x260 | 2,18 % | nível 148 |
+| serra, faixa sul 420x260 | 6,97 % | nível 150 |
+| serra, canto nordeste 420x300 | 0,74 % | nível 138 |
+| serra, miolo coberto sem degrau 200x150 | **0,00 %** | **nível 69** |
+
+O teto da tinta é nível 90 (corpo de 38 a 42, anel até 90), então o miolo coberto sem degrau não
+passa do próprio anel, e o que passa é sempre parede de degrau ou neve de serra, nunca terreno
+chapado lido por baixo da tinta. Cobrir a parede exige esticar o hexágono por casa, que é o desenho
+que esta rodada descartou; o número fica registrado como limite aceito, não como pendência escondida.
 
 ## Custo medido
 
@@ -166,24 +192,24 @@ Custo em fragmento: a faixa da água é um `clamp`, duas misturas, um ruído e u
   cenário com material único, divisão de instâncias entre os nós, ocupação por tipo de casa,
   pouso exato em `tile_top`, raio dentro de `RAIO_DO_CENARIO`, teto por casa, orçamento de triângulos
   e determinismo na reconstrução. Total da suíte na frente 1: 81 provas.
-- `tools/teste_textura.gd` ganhou 7 provas de tinta na segunda passada (`_conferir_tinta_cobre_a_casa`):
-  nenhum vértice acima da tinta da casa onde é desenhado, nenhum abaixo do fundo da saia, a saia de
-  cada casa desce abaixo do tampo da vizinha mais baixa menos a margem, a amostra tem serra alta,
-  a luz que sobra do cume sob a tinta desconhecida fica abaixo de 0,02, o tampo da tinta não desce
-  abaixo de `tile_top + relevo + DESLOCAMENTO_Y` e o alto da saia fica exatamente em
-  `tile_top + relevo`. Total da suíte: **88 provas, 0 falhas**.
+- `tools/teste_textura.gd` ganhou 19 provas no lugar das 7 da saia, em `_conferir_nevoa` e
+  `_conferir_nevoa_explorada`: a camada de cobertura monta uma MultiMesh com uma instância por casa
+  sem visão, o plano pousa em `tile_top + ALTURA_DA_TINTA`, o avanço do plano é a cotangente da
+  inclinação da câmera (conferida contra `scripts/camera_rig.gd`) e toda casa o aplica, nenhum vértice
+  do terreno fica acima do plano (medido na malha, com 19/54 da tinta), nenhum vértice da tinta fica
+  abaixo do plano, a malha mantém dezenove vértices e cinquenta e quatro índices, toda casa tem anel
+  de contorno com miolo e borda, a cor do anel é a mais clara das duas, o tom por casa é o mesmo a
+  cada chamada e fica em ±2 %, as casas não saem todas do mesmo tom, a tinta é opaca, chapada e
+  `BLEND_MODE_MIX`; e a camada da memória monta uma segunda MultiMesh com material próprio, divide as
+  casas com a cobertura, continua `BLEND_MODE_MUL` com alfa, pousa em `tile_top + relevo +
+  DESLOCAMENTO_Y` e a `contar_por_tinta()` conta as duas. Total da suíte: **94 provas, 0 falhas**.
 
-Prova de que as provas novas pegam o defeito: rodando a mesma suíte contra a névoa da frente 1
-(`build/antes/nevoa3d.gd`, tinta 10 % e saia fixa em 1,4) saem 2 falhas em 88, e são exatamente as
-duas corrigidas:
-
-```
-FALHA: a saia da tinta desce abaixo do tampo da vizinha mais baixa (pior fresta 0.5752)
-FALHA: sob a tinta desconhecida o cume fica abaixo de 0,02 de luz (luz=0.0984)
-
-provas: 88 | falhas: 2
-TESTE DA TEXTURA FALHOU
-```
+A prova de reversão da saia saiu junto com a saia. O código da segunda passada não serve mais como
+controle negativo: ele chama `profundidade_da_casa`, `fundo_da_casa` e `transformacao_da_casa`, que
+não existem mais em `scripts/nevoa3d.gd`, então a suíte falha por função ausente antes de medir
+qualquer coisa. O controle negativo desta rodada é outro, e está no quadro: a captura sem névoa
+(`build/limpa-serra-sem.png`, `build/limpa-geral-sem.png`), feita pela mesma ferramenta e no mesmo
+enquadramento, é o termo de comparação das medições de tinta da seção anterior.
 
 ## Capturas em `build/`
 
@@ -212,6 +238,19 @@ Névoa (segunda passada), sempre com a névoa ligada:
   `z-serra-depois.png` (recorte 2x da casa 12,3): os pares ampliados que mostram a cúpula e a faixa
   branca sumindo.
 
+Névoa chapada (esta rodada), casa 12,3 distância 15 e casa 17,12 distância 40:
+
+- `limpa-serra2.png` e `limpa-geral2.png`: os dois quadros entregues, sem HUD e sem menu, gerados por
+  `build/captura_limpa.gd` (que instancia `scripts/main.gd`, esconde o HUD, chama
+  `_perparar_nevoa_para_captura()`, centraliza na casa e salva o quadro). São exatamente os arquivos
+  copiados para `capturas/nevoa.png` e `capturas/nevoa-geral.png`.
+- `limpa-serra-sem.png` e `limpa-geral-sem.png`: o mesmo enquadramento com `--sem-textura` desligando a
+  névoa, que é o termo de comparação de `build/medir_prova_pixel.gd` (coluna "identicos ao quadro sem
+  nevoa" e o tom de terreno).
+- `build/medir_prova_pixel.gd` imprime, por recorte: pixels, pixel mais claro com posição e RGB, mais
+  escuro, faixas de nível (corpo 39 a 42, anel 43 a 60, anel 61 a 90) e quantos pixels têm tom de
+  terreno, quantos passam de 90 e quantos são idênticos ao quadro sem névoa.
+
 ## O que a integração precisa fazer
 
 `scripts/main.gd` precisa chamar o módulo em `_povoar_cenario()`, depois de criar o `HexGrid`:
@@ -224,9 +263,12 @@ vegetacao.construir(cenario_raiz, grade, modelos.material_unico(), Callable(self
 E chamar `vegetacao.atualizar()` quando a névoa mudar (`_atualizar_nevoa()`), com a mesma assinatura
 que o módulo calcula sozinho.
 
-A segunda passada da névoa não pede nada à integração: `scripts/nevoa3d.gd` continua sendo construído
-e atualizado como antes (`construir`, `atualizar`), e as funções novas (`profundidade_da_casa`,
-`fundo_da_casa`, `transformacao_da_casa`) são usadas por ele mesmo e pela prova. O `main.gd` não muda.
+A névoa chapada também não pede nada novo à integração: `scripts/nevoa3d.gd` continua sendo
+construído e atualizado como antes (`construir(pai, grade)` e `atualizar(grade, visivel, explorado)`).
+O que mudou foi a API de dentro: `profundidade_da_casa`, `fundo_da_casa` e `transformacao_da_casa`
+não existem mais, e quem precisar da altura do plano de cobertura usa `altura_da_casa(grade, p)`
+(tampo da casa mais `ALTURA_DA_TINTA`) ou `origem_da_casa(grade, p)`, que já inclui o avanço para o
+sul. Nada pode tratar `PROFUNDIDADE_DA_SAIA` como fundo: a saia não existe, e o plano não tem fundo.
 
 Cuidados que a prova de cenário de `scripts/main.gd` impõe, e que o módulo já respeita:
 
@@ -252,17 +294,23 @@ Cuidados que a prova de cenário de `scripts/main.gd` impõe, e que o módulo j�
 - O item 6 da pesquisa (tom por bioma, com floresta em 0.26 e água em 0.10) **não foi implementado**:
   ficou só a variação global `VARIACAO_TOM = 0.08`. Fica para uma segunda passada, junto com um
   `variacao_tom` por camada no shader.
-- **O fator da tinta desconhecida é constante de gosto e agora está em 1,5 %**, contra os 10 % que
-  `docs/estudio/28` registra. Essa decisão é de outro documento e não foi editada nesta frente: quem
-  fechar a entrega precisa atualizar o número lá, senão os dois textos discordam. Custo da escolha:
+- **O fator da tinta desconhecida é constante de gosto e agora está em 1,5 %.** `docs/estudio/28` foi
+  atualizado nesta rodada e registra o mesmo número, então os dois textos concordam. Custo da escolha:
   com 1,5 % o tom do bioma sob a tinta quase não se lê mais; o que mantém a casa desconhecida legível
-  é a aresta clara do hexágono. A prova de luz (limite 0,02) impede voltar ao valor antigo sem falhar,
-  então quem quiser recuperar o tom do bioma tem que resolver por outro caminho, não subindo o fator.
-- **A camada de tinta não tem mais uma profundidade só.** A saia de cada casa agora depende dos
-  vizinhos: medido de 1,4 (mínimo) a 2,4815 no mapa de 34x24, com 59 casas esticadas. A transformação
-  da instância é anisotrópica em Y (escala só no eixo Y, em torno do anel de cima), então qualquer
-  coisa que leia a caixa da camada, some `PROFUNDIDADE_DA_SAIA` como se fosse o fundo ou assuma um
-  prisma de forma fixa está errada. Use `fundo_da_casa` e `profundidade_da_casa`.
+  é o anel de contorno do hexágono, que é mais claro que o corpo. A prova de luz que existia aqui
+  (limite 0,02) saiu junto com a mistura multiplicada da cobertura: hoje a casa desconhecida é opaca,
+  então não sobra relevo nenhum para a luz do cume atravessar, e quem quiser recuperar o tom do bioma
+  tem que fazer isso pela cor do corpo ou do anel, não reintroduzindo transparência.
+- **A camada de cobertura tem uma altura só e não tem fundo.** O plano pousa em
+  `tile_top + ALTURA_DA_TINTA` (1,15) e avança `AVANCO_DO_PLANO` (0,90) para o sul; não existe
+  transformação por casa, nem prisma, nem saia. Qualquer coisa que leia a caixa da camada, some
+  `PROFUNDIDADE_DA_SAIA` como se fosse o fundo ou assuma um prisma de forma fixa está errada. Use
+  `altura_da_casa` e `origem_da_casa`.
+- **A tinta chapada deixa a parede do degrau à vista**: entre duas casas desconhecidas de alturas
+  diferentes, a parede da mais alta aparece entre as tintas. Medido de 0,74 % a 6,97 % dos pixels com
+  tom de terreno em recortes só de névoa, com pixel mais claro entre 138 e 161 de 255 (teto da tinta:
+  90). É limite aceito desta geometria, e a alternativa (esticar o hexágono por casa) foi descartada
+  por contrato. Num recorte sem degrau, medido 0,00 % e nível máximo 69.
 - **A vegetação não é multiplicada pela tinta**: árvore e pedra estão em nós separados, desenhados
   sem a névoa por cima. O que impede árvore aparecer em casa desconhecida é só o `_casa_mostravel`
   que o `main.gd` passa para `vegetacao3d.construir`. Se a integração deixar de filtrar, a floresta

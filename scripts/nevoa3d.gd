@@ -1,70 +1,85 @@
 extends RefCounted
-# Névoa de guerra: a tinta por cima do terreno, um hexágono cheio por casa coberta, tudo numa
-# MultiMeshInstance3D só.
+# Névoa de guerra no estilo do Civ V: a casa que o jogador nunca viu fica tapada por um hexágono
+# chapado e opaco, e a casa já vista que saiu de visão continua escurecida por multiplicação.
 #
-# Três estados de casa e uma tinta para cada, como em docs/estudio/28-contrato-fase-15.md,
-# seção 4: casa em visão não leva tinta, casa explorada fica escurecida e casa desconhecida
-# fica coberta. A parte pura (cor_da_casa) não toca em nó de cena e roda no headless. A parte
-# 3D é um controlador, do mesmo jeito de scripts/fronteira3d.gd: construir(pai, grade) cria o
-# MultiMeshInstance3D filho de pai e atualizar(grade, visivel, explorado) reconstrói a
-# MultiMesh inteira de uma vez, quando a visão muda. O controlador não é nó de cena, então
-# quem usa instancia com NEVOA.new() e guarda a referência.
+# Três estados de casa, como em docs/estudio/28-contrato-fase-15.md, seção 4: casa em visão não
+# leva tinta, casa explorada fica escurecida e casa desconhecida fica coberta. Contrato desta
+# rodada:
 #
-# Uma malha só, com use_colors ligado e cor por instância: o estado de cada casa é a cor da
-# instância, e não existe um nó por casa, como o resto do mapa já faz com árvore e pedra.
+# - casa desconhecida: hexágono PLANO, opaco, sem luz e sem relevo nenhum atrás. O plano pousa
+#   acima de tudo que a casa pode ter (tampo, bisel e cume da serra), então nada da casa
+#   atravessa a tinta. A leitura do mosaico fica por conta do anel de contorno mais claro, que
+#   viaja na cor do vértice, e de uma variação pequena de tom por casa, que viaja na cor da
+#   instância.
+# - casa explorada fora de visão: continua multiplicando a cor do terreno, com o mesmo material
+#   de antes, para o relevo que o jogador já conhece continuar legível.
 #
-# Por que BLEND_MODE_MUL e não alfa comum: a tinta multiplica a cor do terreno em vez de
-# cobrir. Com alfa comum a casa coberta virava uma chapa chapada e levava junto o bisel do
-# tampo e o degrau de relevo; multiplicando, o que está embaixo continua legível na proporção
-# da tinta, então o mapa segue lendo como mapa mesmo com a névoa por cima.
+# A parte pura (cor_da_casa, jitter_da_casa) não toca em nó de cena e roda no headless. A parte 3D
+# é um controlador, do mesmo jeito de scripts/fronteira3d.gd: construir(pai, grade) cria os nós
+# filhos de pai e atualizar(grade, visivel, explorado) reconstrói as duas MultiMesh de uma vez,
+# quando a visão muda. O controlador não é nó de cena, então quem usa instancia com NEVOA.new() e
+# guarda a referência.
+#
+# Por que duas MultiMesh e não uma: um MultiMeshInstance3D desenha com um material só, e as duas
+# tintas pedem misturas diferentes. A de cobertura é opaca e chapada, para apagar a casa; a de
+# memória é multiplicação, para escurecer o terreno sem escondê-lo.
+
+const TERRENO := preload("res://scripts/hex_grid.gd")
 
 const R := 1.0
-# Raio do tampo da tinta. Separado de R só para o nome dizer o que ele é: o tampo encosta no
-# raio da casa, sem sobra, e é a saia que abre para fora no fundo.
+# Raio da casa. O hexágono da tinta fecha exatamente neste raio: o tampo encosta no da vizinha sem
+# sobreposição, e cada pixel da emenda é pintado uma vez só pela regra de preenchimento.
 const RAIO_DA_CASA := R
-# A sobra mora no FUNDO DA SAIA, e não no tampo. O tampo fecha no raio exato da casa: como ele
-# é coplanar com os tampos vizinhos e a mistura é multiplicação, qualquer sobra no tampo faz a
-# faixa de emenda receber a tinta duas vezes e virar uma linha escura em cada aresta, que é a
-# sujeira que se via no mapa coberto. Encostado e sem sobra, cada pixel da emenda é coberto
-# uma vez só, pela regra de preenchimento do rasterizador, então não abre risco nem escurece.
-# A sobra existe na saia porque ela precisa ficar na frente da parede do degrau de relevo:
-# coplanar com essa parede, a tinta brigaria com o terreno, e afastada ela cobre a parede sem
-# brigar. O que a saia avança para dentro do vizinho fica escondido pelo terreno opaco dele ou
-# pela tinta dele, que está por cima.
-const SOBRA := 1.005
-# A tinta fica ACIMA do tampo da casa, e não encostada nele: o tampo tem um miolo levantado
-# (BISEL_ALTURA em scripts/hex_grid.gd), então um plano dentro dessa folga corta o miolo e
-# sobra tinta só no anel do bisel, que é exatamente a borda escura que se via em cada casa.
-# 0.06 passa por cima do miolo da planície, do campo e também do pico: o cume mais alto sobe
-# 1,06 e a tinta pousa em relevo + 0,06, então nenhum vértice da casa fica acima dela (medido em
-# tools/teste_textura.gd, que varre a malha do terreno).
+# Onde o corpo chapado termina e o anel de contorno começa. O anel é a única coisa que separa uma
+# casa coberta da vizinha, então ele mora na borda: 1,5 % do raio, uns 1,3 pixel no zoom de perto.
+const RAIO_DO_MIOLO := R * 0.985
+# A sobra que a saia tinha no fundo morreu com a saia. O plano chapado fecha no raio exato da casa,
+# então a sobra vale 1,0 e a tinta não avança para dentro da vizinha. O nome fica porque é o
+# múltiplo que a prova de cena lê, e ele agora diz o contrário do que dizia: não há sobra nenhuma.
+const SOBRA := 1.0
+# Folga da tinta acima do ponto mais alto da casa. A conta fecha com as constantes do terreno, e
+# não com um número escolhido aqui: o ponto mais alto de qualquer casa é o ápice do cume de uma
+# serra, que sobe CUME_ALTO sobre o miolo do tampo, e o miolo sobe BISEL_ALTURA sobre o nível da
+# casa. A neve entra na conta valendo zero, porque ela é cor de vértice e não geometria (ver
+# scripts/hex_grid.gd: NEVE não desloca nenhum vértice). DESLOCAMENTO_Y é a margem para o plano
+# não brigar com o ápice no mesmo pixel.
+const SOBRA_DA_NEVE := 0.0
 const DESLOCAMENTO_Y := 0.06
-# A saia desce do tampo até abaixo da parede da casa, para a face vertical também receber
-# tinta: sem ela o mapa coberto ficava com riscos claros em cada degrau de relevo. O que passa
-# do fundo da parede fica escondido pelo terreno da casa vizinha, que é opaco. Este é o fundo
-# MÍNIMO: a serra precisa de mais, e quem calcula casa por casa é profundidade_da_casa.
-const PROFUNDIDADE_DA_SAIA := 1.4
-# Folga do fundo da saia para baixo do tampo da vizinha mais baixa: a parede do degrau termina
-# exatamente nesse tampo, e sem folga a última faixa dela fica no limite do pixel.
-const MARGEM_DA_SAIA := 0.10
-
-# As duas tintas entram como fração de luz, direto, sem srgb_to_linear como em
-# scripts/hex_grid.gd e scripts/fronteira3d.gd: com BLEND_MODE_MUL o valor multiplica a luz
-# que já está no buffer, e o contrato pede uma fração da luz, não um tom sRGB a reproduzir.
+const ALTURA_DA_TINTA := TERRENO.BISEL_ALTURA + TERRENO.CUME_ALTO + SOBRA_DA_NEVE + DESLOCAMENTO_Y
+# Abaixo disto o plano da tinta cortaria o miolo do tampo e não sobraria tinta no anel do bisel.
 #
-# 1,5 %: a casa some sem virar preto absoluto. Era 10 % até esta frente, e com 10 % a serra
-# aparecia antes de ser explorada: a tinta não cobria, ela escurecia, e o cume 3,5 vezes mais
-# claro que o chão virava uma cúpula cinza dentro de cada casa preta (medido em build/, sob a
-# tinta: mediana de 0,108 de luz e 89 % dos pixels acima de 0,06 com 10 %; 0,021 e 2,8 % com
-# 1,5 %). O que ainda se lê na casa desconhecida é a aresta clara do hexágono, que é o mais claro
-# do terreno e por isso a última coisa a apagar, e o tom do bioma fica de dica.
+# O plano sobe ALTURA_DA_TINTA e a câmera olha de cima e do norte, então um plano levantado aparece
+# no quadro deslocado para o norte. Para ele pousar de novo sobre a própria casa, e não sobre a
+# vizinha de cima, o plano avança para o sul (z positivo) no mesmo tanto em que a altura o desloca:
+# é a cotangente da inclinação da câmera fixa, a mesma de scripts/camera_rig.gd (pitch_deg = 52).
+# Sem este avanço a tinta cobria só a faixa norte da casa e a faixa sul ficava com a parede do
+# degrau e a borda do relevo à mostra, que era o vazamento medido em build/.
+const INCLINACAO_DA_CAMERA := 52.0
+const AVANCO_DO_PLANO := ALTURA_DA_TINTA / tan(deg_to_rad(INCLINACAO_DA_CAMERA))
+
+# A cor viaja em luz linear, direto no albedo, porque a tinta de cobertura não recebe sol: o que
+# chega ao quadro é o valor do albedo. Medido em build/sonda_tonemap.gd com o ambiente da partida:
+# o quadro guarda 255 * luz linear, então 1,5 % de luz vira pixel 4 de 255 e continua sendo a
+# mancha mais escura do mapa, como a tinta de antes (que media 5). Subir isto clareia a cobertura
+# e traz de volta o relevo, que é o defeito que a rodada corrige.
 const COR_DESCONHECIDA := Color(0.015, 0.0165, 0.0195)
+# O anel é o mesmo tom multiplicado. Em 4 de 255 um anel de 1,6 ficaria em 6 e não se leria: com
+# 2,6 ele mede 12, que é a diferença que faz o mosaico aparecer sem clarear o corpo da tinta.
+const FATOR_DO_ANEL := 2.6
+const COR_DO_ANEL := Color(0.039, 0.0429, 0.0507)
 # 62 %: lê-se o terreno, mas o relevo não compete com o que está em visão.
 const COR_EXPLORADA := Color(0.62, 0.64, 0.68)
+# Variação de tom por casa coberta, em fração do próprio tom. Sem ela o mapa coberto era uma chapa
+# única; com ela cada casa sai um pouco diferente da vizinha. Como o tom é escuro, 2 % mexem menos
+# de um nível de 255: o que faz o mosaico ler é o anel, e o jitter só tira a uniformidade perfeita.
+const JITTER_MAXIMO := 0.02
 
 var _no: MultiMeshInstance3D
+var _no_explorada: MultiMeshInstance3D
 var _material: StandardMaterial3D
+var _material_explorada: StandardMaterial3D
 var _malha: ArrayMesh
+var _malha_explorada: ArrayMesh
 var _grade
 var _contagem := {"desconhecida": 0, "explorada": 0, "visivel": 0}
 
@@ -81,31 +96,54 @@ static func cor_da_casa(explorada: bool, visivel: bool) -> Color:
 	return COR_DESCONHECIDA
 
 
+static func jitter_da_casa(p: Vector2i) -> float:
+	# Tom da casa coberta, em fração do tom do corpo: sai de uma conta com as coordenadas, sem
+	# estado e sem sorteio, então a mesma casa devolve sempre o mesmo tom em qualquer execução. É
+	# o que a cor da instância do MultiMesh carrega, e ela multiplica a cor do vértice.
+	var n := (p.x * 73856093) ^ (p.y * 19349663)
+	n = (n ^ (n >> 13)) * 1274126177
+	n = n ^ (n >> 16)
+	var fracao := float(n & 0xffff) / 65535.0
+	return (fracao * 2.0 - 1.0) * JITTER_MAXIMO
+
+
+static func tom_da_casa(p: Vector2i) -> Color:
+	# A cor da instância: um cinza em volta do branco, que multiplica a cor do vértice sem mudar a
+	# matiz nem o alfa. Alfa 1,0 porque a tinta de cobertura é opaca.
+	var j := 1.0 + jitter_da_casa(p)
+	return Color(j, j, j, 1.0)
+
+
 # --- parte 3D ---------------------------------------------------------------
 
 func construir(pai: Node3D, grade) -> void:
-	# Cria o MultiMeshInstance3D filho de pai, com material próprio, e guarda a referência.
-	# Chamar de novo não duplica o nó: o que já existe é reaproveitado, e só muda de pai se o
-	# pai pedido for outro.
+	# Cria os dois MultiMeshInstance3D filhos de pai, cada um com o material dele. Chamar de novo
+	# não duplica nó: o que já existe é reaproveitado, e só muda de pai se o pai pedido for outro.
 	_grade = grade
 	if _no == null:
 		_no = MultiMeshInstance3D.new()
 		_no.name = "Nevoa"
 		# Tinta chapada por cima do terreno não projeta sombra.
 		_no.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _no_explorada == null:
+		_no_explorada = MultiMeshInstance3D.new()
+		_no_explorada.name = "NevoaExplorada"
+		_no_explorada.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_no.material_override = material()
+	_no_explorada.material_override = material_da_explorada()
 	if pai == null:
 		return
-	if _no.get_parent() != pai:
-		if _no.get_parent() != null:
-			_no.get_parent().remove_child(_no)
-		pai.add_child(_no)
+	for no in [_no, _no_explorada]:
+		if no.get_parent() != pai:
+			if no.get_parent() != null:
+				no.get_parent().remove_child(no)
+			pai.add_child(no)
 
 
 func atualizar(grade, visivel: Dictionary, explorado: Dictionary) -> void:
-	# Reconstrói a MultiMesh inteira de uma vez: uma instância por casa da grade que não está
-	# em visão, com a cor do estado dela. A contagem por tinta sai da mesma varredura, então
-	# ela nunca discorda do que foi desenhado.
+	# Reconstrói as duas MultiMesh de uma vez: uma instância por casa da grade que não está em
+	# visão, na camada do estado dela. A contagem por tinta sai da mesma varredura, então ela
+	# nunca discorda do que foi desenhado.
 	if grade == null:
 		grade = _grade
 	if grade == null:
@@ -113,7 +151,8 @@ func atualizar(grade, visivel: Dictionary, explorado: Dictionary) -> void:
 		return
 	_grade = grade
 
-	var casas: Array[Vector2i] = []
+	var desconhecidas: Array[Vector2i] = []
+	var exploradas: Array[Vector2i] = []
 	var contagem := {"desconhecida": 0, "explorada": 0, "visivel": 0}
 	for linha in range(int(grade.height)):
 		for coluna in range(int(grade.width)):
@@ -125,165 +164,181 @@ func atualizar(grade, visivel: Dictionary, explorado: Dictionary) -> void:
 				continue
 			if explorado.has(p):
 				contagem["explorada"] += 1
+				exploradas.append(p)
 			else:
 				contagem["desconhecida"] += 1
-			casas.append(p)
+				desconhecidas.append(p)
 	_contagem = contagem
-	if _no == null:
+	if _no == null and _no_explorada == null:
 		# Sem nó montado a contagem ainda sai: é o que deixa a prova headless medir a tinta
 		# sem abrir cena.
 		return
-
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = malha_do_hex()
-	mm.instance_count = casas.size()
-	for i in range(casas.size()):
-		var p: Vector2i = casas[i]
-		# A casa já é desenhada no plano XZ e o raio com a sobra já está na malha, então giro aqui
-		# seria conta repetida. A transformação é translação pura, ou translação com estica em Y
-		# quando a saia daquela casa precisa descer mais que a profundidade mínima.
-		mm.set_instance_transform(i, transformacao_da_casa(grade, p))
-		mm.set_instance_color(i, cor_da_casa(explorado.has(p), visivel.has(p)))
-	_no.multimesh = mm
-	_no.visible = not casas.is_empty()
+	_montar(_no, malha_do_hex(), desconhecidas, true)
+	_montar(_no_explorada, malha_da_explorada(), exploradas, false)
 
 
 func origem_da_casa(grade, p: Vector2i) -> Vector3:
-	# Onde a tinta desta casa pousa. A tinta sobe com o relevo da própria casa, não só com o tampo:
-	# o pico da serra chega a 1,05 acima do tampo e a tinta ficava presa em tampo + 0,06, então em
-	# casa desconhecida o pico atravessava a névoa e o relevo aparecia antes de ser explorado. A
-	# malha continua com os mesmos 19 vértices e 54 índices e o tampo no raio exato da casa: o que
-	# muda é só a altura em que a instância é desenhada.
+	# Onde o plano da tinta de cobertura pousa. É a mesma altura para toda casa desconhecida, de
+	# propósito: um plano só acima do pior relevo do mapa vale para a planície e para a serra, e
+	# não existe mais conta por casa para o fundo da tinta. O avanço para o sul é o mesmo para toda
+	# casa e existe para o plano coberto cair sobre a projeção da própria casa, e não sobre a
+	# vizinha de cima (ver AVANCO_DO_PLANO).
 	var centro := Vector3.ZERO
-	var tampo := 0.0
+	if grade != null and grade.has_method("tile_to_world"):
+		centro = grade.tile_to_world(p.x, p.y)
+	return Vector3(centro.x, altura_da_casa(grade, p), centro.z + AVANCO_DO_PLANO)
+
+
+func altura_da_casa(grade, p: Vector2i) -> float:
+	# Altura do plano da tinta acima do zero do mapa. Sai do tampo da casa mais a soma de
+	# constantes do terreno em ALTURA_DA_TINTA.
+	return _tampo(grade, p) + ALTURA_DA_TINTA
+
+
+func origem_da_explorada(grade, p: Vector2i) -> Vector3:
+	# A camada da memória não é chapada nem opaca: ela multiplica o terreno que já era conhecido,
+	# então o plano pousa logo acima do relevo da própria casa, como antes, e o relevo continua
+	# desenhando por baixo dela.
+	var centro := Vector3.ZERO
+	if grade != null and grade.has_method("tile_to_world"):
+		centro = grade.tile_to_world(p.x, p.y)
+	return Vector3(centro.x, altura_da_explorada(grade, p), centro.z)
+
+
+func altura_da_explorada(grade, p: Vector2i) -> float:
+	# Tampo mais relevo da casa mais a folga: mesmo plano de antes, agora sem a saia que descia
+	# pela parede do degrau (a parede continua à vista, multiplicada pelo plano da casa vizinha e
+	# pelo dela mesma quando a parede pertence a ela).
 	var relevo := 0.0
-	if grade != null:
-		if grade.has_method("tile_to_world"):
-			centro = grade.tile_to_world(p.x, p.y)
-		if grade.has_method("tile_top"):
-			tampo = float(grade.tile_top(p))
-		if grade.has_method("altura_do_relevo"):
-			relevo = float(grade.altura_do_relevo(p))
-	return Vector3(centro.x, tampo + relevo + DESLOCAMENTO_Y, centro.z)
+	if grade != null and grade.has_method("altura_do_relevo"):
+		relevo = float(grade.altura_do_relevo(p))
+	return _tampo(grade, p) + relevo + DESLOCAMENTO_Y
 
 
-func profundidade_da_casa(grade, p: Vector2i) -> float:
-	# A saia existe para cobrir a parede do degrau de relevo, e essa parede desce até o tampo da
-	# casa vizinha mais baixa. Com a profundidade fixa de PROFUNDIDADE_DA_SAIA a conta fechava
-	# para casa plana (a parede tem um degrau só) e não fechava para a serra: a tinta da serra
-	# sobe 1,09 acima do tampo, então o fundo da saia ficava 1,34 abaixo do tampo e a vizinha de
-	# um degrau abaixo tem o tampo 0,45 abaixo. Sobravam 0,20 de parede sem tinta, que é a faixa
-	# clara que aparecia no pé de cada serra coberta.
-	var origem := origem_da_casa(grade, p)
-	var mais_baixo := origem.y
-	var achou := false
-	if grade != null and grade.has_method("neighbors"):
-		for q_bruta in grade.neighbors(p):
-			var q: Vector2i = q_bruta
-			var topo := float(grade.tile_top(q))
-			if not achou or topo < mais_baixo:
-				mais_baixo = topo
-				achou = true
-	if not achou:
-		return PROFUNDIDADE_DA_SAIA
-	# Do tampo da tinta até abaixo do tampo da vizinha mais baixa, com a folga da margem.
-	return maxf(PROFUNDIDADE_DA_SAIA, origem.y - mais_baixo + MARGEM_DA_SAIA)
-
-
-func fundo_da_casa(grade, p: Vector2i) -> float:
-	# Onde o fundo da saia pousa. A prova lê esta função, e não a matriz da instância: o renderer
-	# dummy do headless descarta a transformação do MultiMesh.
-	return origem_da_casa(grade, p).y - profundidade_da_casa(grade, p)
-
-
-func transformacao_da_casa(grade, p: Vector2i) -> Transform3D:
-	# A malha é uma só para todas as casas, então a profundidade variável sai da transformação: a
-	# escala em Y estica a saia e a translação é corrigida para o alto da saia não sair do lugar,
-	# que é o tampo do terreno (a aresta onde a saia encosta no tampo da tinta). O tampo da tinta
-	# sobe no máximo DESLOCAMENTO_Y * (escala - 1), ou seja 5 cm no pior caso do mapa, o que só
-	# aumenta a folga que ele já tem por cima do relevo. Sem esticar, a matriz é a translação pura
-	# de antes, casa por casa igual ao que era.
-	var origem := origem_da_casa(grade, p)
-	var escala := profundidade_da_casa(grade, p) / PROFUNDIDADE_DA_SAIA
-	if is_equal_approx(escala, 1.0):
-		return Transform3D(Basis.IDENTITY, origem)
-	var base := Basis(Vector3(1.0, 0.0, 0.0), Vector3(0.0, escala, 0.0), Vector3(0.0, 0.0, 1.0))
-	var altura := origem.y - DESLOCAMENTO_Y + escala * DESLOCAMENTO_Y
-	return Transform3D(base, Vector3(origem.x, altura, origem.z))
-
-
-func contar_por_tinta() -> Dictionary:	# Contagem da última atualizar: casa da grade em visão, casa explorada fora de visão e casa
+func contar_por_tinta() -> Dictionary:
+	# Contagem da última atualizar: casa da grade em visão, casa explorada fora de visão e casa
 	# nunca vista. Antes da primeira atualizar as três saem zeradas.
 	return _contagem.duplicate()
 
 
 func material() -> StandardMaterial3D:
-	# Material próprio, criado uma vez e sem shader novo e sem textura: é o que deixa a tinta
-	# multiplicar a cor do terreno, e não cobrir.
+	# Material da tinta de cobertura: opaco, sem luz e com mistura comum. Opaco é o que resolve o
+	# defeito: o que está atrás do plano não aparece mais, então o cume da serra não pode mais
+	# atravessar a névoa como uma cúpula cinza. A cor de cada casa chega pela cor da instância e a
+	# separação entre corpo e anel chega pela cor do vértice.
 	if _material == null:
 		_material = StandardMaterial3D.new()
-		# Névoa não recebe sol: tinta constante é o que faz o mapa ler como mapa.
 		_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_material.vertex_color_use_as_albedo = true
-		_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_material.blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+		_material.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+		_material.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
 		_material.albedo_color = Color.WHITE
 		# Sem descarte de face: a camada precisa valer vista de qualquer ângulo da câmera.
 		_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return _material
 
 
+func material_da_explorada() -> StandardMaterial3D:
+	# Material da memória: multiplica a cor do terreno, com alfa, como a tinta de antes.
+	if _material_explorada == null:
+		_material_explorada = StandardMaterial3D.new()
+		_material_explorada.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_material_explorada.vertex_color_use_as_albedo = true
+		_material_explorada.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_material_explorada.blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+		_material_explorada.albedo_color = Color.WHITE
+		_material_explorada.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _material_explorada
+
+
 func malha_do_hex() -> ArrayMesh:
-	# Prisma de seis lados, sem fundo: leque de seis triângulos do centro para os cantos, mais
-	# uma parede por lado descendo PROFUNDIDADE_DA_SAIA. A matemática de canto é a mesma de
-	# scripts/hex_grid.gd (canto m em 60 * m - 30 graus, topo pontudo).
+	# Hexágono plano da tinta de cobertura, sem nada abaixo do plano: leque de seis triângulos do
+	# centro até RAIO_DO_MIOLO, mais um anel de doze triângulos de RAIO_DO_MIOLO até RAIO_DA_CASA.
+	# A matemática de canto é a mesma de scripts/hex_grid.gd (canto m em 60 * m - 30 graus).
 	#
-	# O tampo usa RAIO_DA_CASA, sem sobra, e a saia abre de RAIO_DA_CASA no alto até R * SOBRA no
-	# fundo: é essa diferença que deixa o tampo emendado sem sobreposição (sem a linha escura da
-	# tinta dupla) e ainda assim põe a saia na frente da parede do degrau, que é o que ela
-	# precisa cobrir. Só a saia tem vértice no raio com sobra, e o topo dela coincide com a
-	# aresta do tampo, então não sobra fresta entre os dois.
+	# A cor sai no vértice: o corpo leva COR_DESCONHECIDA e o anel leva COR_DO_ANEL. O anel tem
+	# vértice na mesma posição do canto do corpo com cor diferente, e é por isso que ele não se
+	# junta no index(): são dois anéis de cor, e não uma emenda.
 	if _malha != null:
 		return _malha
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for m in range(6):
-		_vertice(st, Vector3.ZERO)
-		_vertice(st, _canto(m, RAIO_DA_CASA))
-		_vertice(st, _canto(m + 1, RAIO_DA_CASA))
-	var fundo := Vector3(0.0, -PROFUNDIDADE_DA_SAIA, 0.0)
+		_vertice(st, Vector3.ZERO, COR_DESCONHECIDA)
+		_vertice(st, _canto(m, RAIO_DO_MIOLO), COR_DESCONHECIDA)
+		_vertice(st, _canto(m + 1, RAIO_DO_MIOLO), COR_DESCONHECIDA)
 	for m in range(6):
-		# A saia começa no tampo do TERRENO, e não no plano da tinta: a faixa de 0.06 entre os
-		# dois é ar, e uma parede ali leva a tinta duas vezes no mesmo pixel (a do tampo e a da
-		# parede), o que vira uma linha preta em cada aresta. Começando no terreno, a saia cobre
-		# a parede do degrau de relevo, que é para o que ela existe, e não sobe acima do chão.
-		var a_topo := _canto(m, RAIO_DA_CASA) - Vector3(0.0, DESLOCAMENTO_Y, 0.0)
-		var b_topo := _canto(m + 1, RAIO_DA_CASA) - Vector3(0.0, DESLOCAMENTO_Y, 0.0)
-		var a_fundo := _canto(m, R * SOBRA) + fundo
-		var b_fundo := _canto(m + 1, R * SOBRA) + fundo
-		_vertice(st, a_topo)
-		_vertice(st, b_topo)
-		_vertice(st, b_fundo)
-		_vertice(st, a_topo)
-		_vertice(st, b_fundo)
-		_vertice(st, a_fundo)
-	# Junta os vértices repetidos do leque e do alto da saia: uma malha só, sem costura interna.
+		var a_miolo := _canto(m, RAIO_DO_MIOLO)
+		var b_miolo := _canto(m + 1, RAIO_DO_MIOLO)
+		var a_borda := _canto(m, RAIO_DA_CASA)
+		var b_borda := _canto(m + 1, RAIO_DA_CASA)
+		_vertice(st, a_miolo, COR_DO_ANEL)
+		_vertice(st, b_miolo, COR_DO_ANEL)
+		_vertice(st, b_borda, COR_DO_ANEL)
+		_vertice(st, a_miolo, COR_DO_ANEL)
+		_vertice(st, b_borda, COR_DO_ANEL)
+		_vertice(st, a_borda, COR_DO_ANEL)
 	st.index()
 	_malha = st.commit()
 	return _malha
 
 
+func malha_da_explorada() -> ArrayMesh:
+	# Hexágono plano da memória: leque de seis triângulos, sem anel e sem vértice abaixo do plano.
+	# A cor do vértice é a tinta de memória, e a cor da instância multiplica por branco.
+	if _malha_explorada != null:
+		return _malha_explorada
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for m in range(6):
+		_vertice(st, Vector3.ZERO, COR_EXPLORADA)
+		_vertice(st, _canto(m, RAIO_DA_CASA), COR_EXPLORADA)
+		_vertice(st, _canto(m + 1, RAIO_DA_CASA), COR_EXPLORADA)
+	st.index()
+	_malha_explorada = st.commit()
+	return _malha_explorada
+
+
 # --- apoio ------------------------------------------------------------------
 
-func _limpar() -> void:
-	# Sem grade não existe casa para pintar: a camada some e a contagem volta a zero.
-	_contagem = {"desconhecida": 0, "explorada": 0, "visivel": 0}
-	if _no == null:
+func _montar(no: MultiMeshInstance3D, malha: ArrayMesh, casas: Array[Vector2i],
+		com_jitter: bool) -> void:
+	# Uma MultiMesh por camada, com uma instância por casa da lista. Casa em visão não entra em
+	# lista nenhuma, então ela não recebe tinta.
+	if no == null:
 		return
-	_no.multimesh = null
-	_no.visible = false
+	if casas.is_empty():
+		no.multimesh = null
+		no.visible = false
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = malha
+	mm.instance_count = casas.size()
+	for i in range(casas.size()):
+		var p: Vector2i = casas[i]
+		var origem := origem_da_casa(_grade, p) if com_jitter else origem_da_explorada(_grade, p)
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, origem))
+		mm.set_instance_color(i, tom_da_casa(p) if com_jitter else Color.WHITE)
+	no.multimesh = mm
+	no.visible = true
+
+
+func _limpar() -> void:
+	# Sem grade não existe casa para pintar: as duas camadas somem e a contagem volta a zero.
+	_contagem = {"desconhecida": 0, "explorada": 0, "visivel": 0}
+	for no in [_no, _no_explorada]:
+		if no == null:
+			continue
+		no.multimesh = null
+		no.visible = false
+
+
+func _tampo(grade, p: Vector2i) -> float:
+	if grade != null and grade.has_method("tile_top"):
+		return float(grade.tile_top(p))
+	return 0.0
 
 
 func _canto(m: int, raio: float) -> Vector3:
@@ -293,9 +348,9 @@ func _canto(m: int, raio: float) -> Vector3:
 	return Vector3(cos(angulo) * raio, 0.0, sin(angulo) * raio)
 
 
-func _vertice(st: SurfaceTool, posicao: Vector3) -> void:
-	# Normal para cima e cor branca, o neutro da multiplicação: a tinta de verdade chega pela
-	# cor da instância do MultiMesh.
+func _vertice(st: SurfaceTool, posicao: Vector3, cor: Color) -> void:
+	# Normal para cima, mesmo sem luz no material, e a cor da peça: corpo ou anel na cobertura,
+	# tinta de memória no hexágono da explorada.
 	st.set_normal(Vector3.UP)
-	st.set_color(Color(1, 1, 1))
+	st.set_color(cor)
 	st.add_vertex(posicao)

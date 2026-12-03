@@ -100,26 +100,47 @@ permanência: a cidade continua revelando sozinha depois que a unidade sai de ci
 
 ## 4. A regra da tinta
 
-A camada visual é um `MultiMeshInstance3D` com um hexágono de 6 triângulos por casa
-coberta, filho de um nó próprio, e material próprio:
+A camada visual são **duas** `MultiMeshInstance3D`, cada uma filha de um nó próprio e com
+material próprio, porque um `MultiMeshInstance3D` desenha com um material só e as duas tintas
+pedem misturas diferentes:
 
 | item | valor | por quê |
 |---|---|---|
-| `SOBRA` | 1.005 | meio por cento, e só no fundo da saia: o tampo fecha no raio exato da casa para a emenda não escurecer duas vezes |
-| `DESLOCAMENTO_Y` | 0.06 | fica acima do tampo e da folga do bisel, que tem 0,02 |
-| `COR_DESCONHECIDA` | `Color(0.015, 0.0165, 0.0195)` | 1,5 % da luz. Era 10 % até a fase 18, e a 10 % o cume da serra atravessava a tinta como mancha cinza, porque a mistura multiplica e a razão de luz do cume sobrevive à multiplicação |
-| `COR_EXPLORADA` | `Color(0.62, 0.64, 0.68)` | 62 %: lê-se o terreno, mas o relevo não compete com o que está em visão |
-| mistura | `BLEND_MODE_MUL` | multiplica em vez de cobrir, então a cor do terreno e o bisel continuam valendo |
-| sombreamento | `UNSHADED` | névoa não recebe sol; tinta constante é o que faz o mapa ler como mapa |
+| `RAIO_DA_CASA` | 1.0 | o hexágono fecha no raio exato da casa, então o tampo encosta no da vizinha sem sobreposição |
+| `RAIO_DO_MIOLO` | 0.985 | onde o corpo chapado termina e o anel de contorno começa: 1,5 % do raio |
+| `SOBRA` | 1.0 | não existe mais saia: o plano fecha no raio da casa e não avança sobre a vizinha |
+| `ALTURA_DA_TINTA` | 1.15 | `BISEL_ALTURA + CUME_ALTO + SOBRA_DA_NEVE (0) + DESLOCAMENTO_Y`: o ápice do cume de serra é o ponto mais alto que uma casa pode ter, e o plano pousa acima dele |
+| `AVANCO_DO_PLANO` | 0.90 | `ALTURA_DA_TINTA / tan(52°)`: o plano sobe e a câmera olha de cima e do norte, então o plano aparece deslocado para o norte; o avanço para o sul devolve o plano sobre a projeção da própria casa |
+| `COR_DESCONHECIDA` | `Color(0.015, 0.0165, 0.0195)` | 1,5 % da luz, no corpo da casa coberta. Era 10 % até a fase 18, e a 10 % o cume da serra atravessava a tinta como mancha cinza |
+| `FATOR_DO_ANEL` / `COR_DO_ANEL` | 2.6 / `Color(0.039, 0.0429, 0.0507)` | o anel de contorno, 2,6 vezes o corpo, é o que faz o mosaico ler |
+| `JITTER_MAXIMO` | 0.02 | variação de tom por casa, na cor da instância, tirada de uma conta com as coordenadas |
+| `COR_EXPLORADA` | `Color(0.62, 0.64, 0.68)` | 62 % na multiplicação: lê-se o terreno, mas o relevo não compete com o que está em visão |
+| mistura da cobertura | `BLEND_MODE_MIX`, opaco, `UNSHADED` | tapa a casa: o que está atrás do plano não aparece, e o cume da serra não atravessa mais a névoa |
+| mistura da memória | `BLEND_MODE_MUL`, alfa, `UNSHADED` | multiplica o terreno conhecido, como a tinta da fase 15 |
 
-A tinta sobe até o relevo da casa (`tile_top + altura_do_relevo + DESLOCAMENTO_Y`) e a saia
-desce até abaixo do tampo da vizinha mais baixa, com profundidade calculada por casa, entre
-1,4 e 2,5 neste mapa. A tabela acima é a da fase 15; a segunda passada da fase 18 está em
-[35-terreno-entrega.md](35-terreno-entrega.md).
+A casa desconhecida leva um plano **chapado**, sem vértice nenhum abaixo dele: nenhum vértice do
+terreno fica acima da tinta, e o que faz o mosaico ler é o anel de contorno, que viaja na cor do
+vértice, mais a variação de 2 % de tom por casa, que viaja na cor da instância. A casa explorada
+fora de visão continua multiplicando, no plano de antes (tampo mais relevo mais
+`DESLOCAMENTO_Y`), para o relevo que o jogador já conhece continuar legível.
 
-Uma malha só, com `use_colors` ligado e cor por instância: o estado de cada casa é a cor
-da instância, e a reconstrução inteira acontece quando a visão muda, do mesmo jeito que
-`fronteira3d.gd` reconstrói a malha da fronteira.
+`atualizar` distribui as casas entre as duas camadas: casa em visão não entra em nenhuma, casa
+desconhecida entra na camada de cobertura e casa explorada entra na de memória. A camada que fica
+vazia solta a `MultiMesh` (`multimesh = null`, `visible = false`), e `contar_por_tinta()` devolve a
+contagem das três.
+
+Limite medido desta geometria: o plano chapado cobre o tampo da própria casa, e não a parede do
+degrau. Onde duas casas desconhecidas vizinhas têm alturas diferentes, a parede da mais alta
+continua à vista entre as duas tintas. Em recortes só de névoa de `capturas/nevoa.png` e
+`capturas/nevoa-geral.png` isso mede de 0,74 % a 6,97 % dos pixels com tom de terreno, e o pixel
+mais claro chega a nível 138 a 161 de 255, contra teto de 90 na tinta (corpo de 38 a 42, anel até
+90). Num recorte inteiramente dentro de casas desconhecidas, sem degrau, o pixel mais claro mede 69
+e nenhum pixel passa de 90. Cobrir a parede exigiria esticar o hexágono por casa, e o contrato
+desta rodada proíbe transformação por casa.
+
+Uma `MultiMesh` por camada, com `use_colors` ligado e cor por instância: o estado de cada casa
+chega na cor da instância, e a reconstrução inteira acontece quando a visão muda, do mesmo jeito
+que `fronteira3d.gd` reconstrói a malha da fronteira.
 
 O que a névoa esconde além da tinta:
 
