@@ -35,19 +35,30 @@ const SOBRA := 1.005
 # A tinta fica ACIMA do tampo da casa, e não encostada nele: o tampo tem um miolo levantado
 # (BISEL_ALTURA em scripts/hex_grid.gd), então um plano dentro dessa folga corta o miolo e
 # sobra tinta só no anel do bisel, que é exatamente a borda escura que se via em cada casa.
-# 0.06 passa por cima do miolo da planície e do campo; o pico de colina e de montanha ainda
-# fura a tinta, e é o que continua imperfeito nesta camada.
+# 0.06 passa por cima do miolo da planície, do campo e também do pico: o cume mais alto sobe
+# 1,06 e a tinta pousa em relevo + 0,06, então nenhum vértice da casa fica acima dela (medido em
+# tools/teste_textura.gd, que varre a malha do terreno).
 const DESLOCAMENTO_Y := 0.06
 # A saia desce do tampo até abaixo da parede da casa, para a face vertical também receber
 # tinta: sem ela o mapa coberto ficava com riscos claros em cada degrau de relevo. O que passa
-# do fundo da parede fica escondido pelo terreno da casa vizinha, que é opaco.
+# do fundo da parede fica escondido pelo terreno da casa vizinha, que é opaco. Este é o fundo
+# MÍNIMO: a serra precisa de mais, e quem calcula casa por casa é profundidade_da_casa.
 const PROFUNDIDADE_DA_SAIA := 1.4
+# Folga do fundo da saia para baixo do tampo da vizinha mais baixa: a parede do degrau termina
+# exatamente nesse tampo, e sem folga a última faixa dela fica no limite do pixel.
+const MARGEM_DA_SAIA := 0.10
 
 # As duas tintas entram como fração de luz, direto, sem srgb_to_linear como em
 # scripts/hex_grid.gd e scripts/fronteira3d.gd: com BLEND_MODE_MUL o valor multiplica a luz
-# que já está no buffer, e o contrato pede 10 % e 62 % da luz, não um tom sRGB a reproduzir.
-# 10 %: a casa some sem virar preto absoluto.
-const COR_DESCONHECIDA := Color(0.10, 0.11, 0.13)
+# que já está no buffer, e o contrato pede uma fração da luz, não um tom sRGB a reproduzir.
+#
+# 1,5 %: a casa some sem virar preto absoluto. Era 10 % até esta frente, e com 10 % a serra
+# aparecia antes de ser explorada: a tinta não cobria, ela escurecia, e o cume 3,5 vezes mais
+# claro que o chão virava uma cúpula cinza dentro de cada casa preta (medido em build/, sob a
+# tinta: mediana de 0,108 de luz e 89 % dos pixels acima de 0,06 com 10 %; 0,021 e 2,8 % com
+# 1,5 %). O que ainda se lê na casa desconhecida é a aresta clara do hexágono, que é o mais claro
+# do terreno e por isso a última coisa a apagar, e o tom do bioma fica de dica.
+const COR_DESCONHECIDA := Color(0.015, 0.0165, 0.0195)
 # 62 %: lê-se o terreno, mas o relevo não compete com o que está em visão.
 const COR_EXPLORADA := Color(0.62, 0.64, 0.68)
 
@@ -130,9 +141,10 @@ func atualizar(grade, visivel: Dictionary, explorado: Dictionary) -> void:
 	mm.instance_count = casas.size()
 	for i in range(casas.size()):
 		var p: Vector2i = casas[i]
-		# Translação pura: a casa já é desenhada no plano XZ e o raio com a sobra já está na
-		# malha, então escala e giro aqui seriam conta repetida.
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, origem_da_casa(grade, p)))
+		# A casa já é desenhada no plano XZ e o raio com a sobra já está na malha, então giro aqui
+		# seria conta repetida. A transformação é translação pura, ou translação com estica em Y
+		# quando a saia daquela casa precisa descer mais que a profundidade mínima.
+		mm.set_instance_transform(i, transformacao_da_casa(grade, p))
 		mm.set_instance_color(i, cor_da_casa(explorado.has(p), visivel.has(p)))
 	_no.multimesh = mm
 	_no.visible = not casas.is_empty()
@@ -155,6 +167,51 @@ func origem_da_casa(grade, p: Vector2i) -> Vector3:
 		if grade.has_method("altura_do_relevo"):
 			relevo = float(grade.altura_do_relevo(p))
 	return Vector3(centro.x, tampo + relevo + DESLOCAMENTO_Y, centro.z)
+
+
+func profundidade_da_casa(grade, p: Vector2i) -> float:
+	# A saia existe para cobrir a parede do degrau de relevo, e essa parede desce até o tampo da
+	# casa vizinha mais baixa. Com a profundidade fixa de PROFUNDIDADE_DA_SAIA a conta fechava
+	# para casa plana (a parede tem um degrau só) e não fechava para a serra: a tinta da serra
+	# sobe 1,09 acima do tampo, então o fundo da saia ficava 1,34 abaixo do tampo e a vizinha de
+	# um degrau abaixo tem o tampo 0,45 abaixo. Sobravam 0,20 de parede sem tinta, que é a faixa
+	# clara que aparecia no pé de cada serra coberta.
+	var origem := origem_da_casa(grade, p)
+	var mais_baixo := origem.y
+	var achou := false
+	if grade != null and grade.has_method("neighbors"):
+		for q_bruta in grade.neighbors(p):
+			var q: Vector2i = q_bruta
+			var topo := float(grade.tile_top(q))
+			if not achou or topo < mais_baixo:
+				mais_baixo = topo
+				achou = true
+	if not achou:
+		return PROFUNDIDADE_DA_SAIA
+	# Do tampo da tinta até abaixo do tampo da vizinha mais baixa, com a folga da margem.
+	return maxf(PROFUNDIDADE_DA_SAIA, origem.y - mais_baixo + MARGEM_DA_SAIA)
+
+
+func fundo_da_casa(grade, p: Vector2i) -> float:
+	# Onde o fundo da saia pousa. A prova lê esta função, e não a matriz da instância: o renderer
+	# dummy do headless descarta a transformação do MultiMesh.
+	return origem_da_casa(grade, p).y - profundidade_da_casa(grade, p)
+
+
+func transformacao_da_casa(grade, p: Vector2i) -> Transform3D:
+	# A malha é uma só para todas as casas, então a profundidade variável sai da transformação: a
+	# escala em Y estica a saia e a translação é corrigida para o alto da saia não sair do lugar,
+	# que é o tampo do terreno (a aresta onde a saia encosta no tampo da tinta). O tampo da tinta
+	# sobe no máximo DESLOCAMENTO_Y * (escala - 1), ou seja 5 cm no pior caso do mapa, o que só
+	# aumenta a folga que ele já tem por cima do relevo. Sem esticar, a matriz é a translação pura
+	# de antes, casa por casa igual ao que era.
+	var origem := origem_da_casa(grade, p)
+	var escala := profundidade_da_casa(grade, p) / PROFUNDIDADE_DA_SAIA
+	if is_equal_approx(escala, 1.0):
+		return Transform3D(Basis.IDENTITY, origem)
+	var base := Basis(Vector3(1.0, 0.0, 0.0), Vector3(0.0, escala, 0.0), Vector3(0.0, 0.0, 1.0))
+	var altura := origem.y - DESLOCAMENTO_Y + escala * DESLOCAMENTO_Y
+	return Transform3D(base, Vector3(origem.x, altura, origem.z))
 
 
 func contar_por_tinta() -> Dictionary:	# Contagem da última atualizar: casa da grade em visão, casa explorada fora de visão e casa

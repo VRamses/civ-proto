@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_conferir_cores()
 	_conferir_material()
 	_conferir_nevoa()
+	_conferir_tinta_cobre_a_casa()
 	_conferir_vegetacao()
 	_conferir_determinismo()
 	print("")
@@ -295,6 +296,92 @@ func _conferir_nevoa() -> void:
 		"o tampo da névoa continua no raio exato da casa")
 	no.queue_free()
 	g.free()
+
+
+func _conferir_tinta_cobre_a_casa() -> void:
+	# A tinta cobre a casa inteira, e não só o tampo. São duas pontas, e as duas foram defeito:
+	# vértice acima do tampo da tinta é o cume furando a névoa, e vértice abaixo do fundo da saia
+	# é a faixa clara no pé da parede da serra coberta. A medida sai da malha do terreno, e não da
+	# fórmula que desenha a tinta, para a prova não repetir a conta que está conferindo.
+	var g := HEX_GRID.new()
+	g.generate(SEMENTE, 20, 14)
+	var nevoa = NEVOA.new()
+	nevoa.construir(g, g)
+	var vertices: PackedVector3Array = _malha(g)[Mesh.ARRAY_VERTEX]
+	# Só o miolo da casa conta: vértice de aresta pertence à casa vizinha ou à parede do degrau,
+	# que é coberta pela saia da casa de cima.
+	var miolo := 0.8660254037844386 - 0.05
+	var acima := 0
+	var abaixo := 0
+	var pior_acima := 0.0
+	var pior_abaixo := 0.0
+	for v in vertices:
+		var p: Vector2i = g.world_to_tile(v)
+		if not g.has_tile(p):
+			continue
+		var centro := g.tile_to_world(p.x, p.y)
+		if Vector2(v.x - centro.x, v.z - centro.z).length() > miolo:
+			continue
+		var tampo := nevoa.origem_da_casa(g, p).y
+		var fundo := nevoa.fundo_da_casa(g, p)
+		if v.y > tampo + 0.0001:
+			acima += 1
+			pior_acima = maxf(pior_acima, v.y - tampo)
+		if v.y < fundo - 0.0001:
+			abaixo += 1
+			pior_abaixo = maxf(pior_abaixo, fundo - v.y)
+	_ok(acima == 0, "nenhum vertice da casa fica acima do tampo da tinta (pior excesso %.4f)" % pior_acima)
+	# A ponta de baixo é medida contra o tampo da vizinha mais baixa, e não contra o miolo: a
+	# parede do degrau é justamente a aresta da casa, e é ela que a saia existe para cobrir.
+	var frestas := 0
+	var pior_fresta := 0.0
+	var serras_medidas := 0
+	for tile in g.tiles.values():
+		var p: Vector2i = tile.pos
+		var fundo := nevoa.fundo_da_casa(g, p)
+		var mais_baixo := INF
+		for q_bruta in g.neighbors(p):
+			var q: Vector2i = q_bruta
+			mais_baixo = minf(mais_baixo, float(g.tile_top(q)))
+		if mais_baixo == INF:
+			continue
+		var excesso := fundo - (mais_baixo - NEVOA.MARGEM_DA_SAIA)
+		if excesso > 0.0001:
+			frestas += 1
+			pior_fresta = maxf(pior_fresta, excesso)
+		if str(tile.type) == "montanha" and float(g.altura_do_relevo(p)) > 0.5:
+			serras_medidas += 1
+	_ok(frestas == 0, "a saia da tinta desce abaixo do tampo da vizinha mais baixa (pior fresta %.4f)" % pior_fresta)
+	_ok(abaixo == 0, "nenhum vertice da casa fica abaixo do fundo da saia da tinta (pior fresta %.4f)" % pior_abaixo)
+	_ok(serras_medidas > 0, "a prova da saia encontra serra alta para medir")
+	# A tinta desconhecida nao pode deixar o relevo se ler antes de ser explorado. O cume mais claro
+	# e o da neve, com 0,90 de luz: o que sobra e a tinta vezes ele. O limite de 0,02 e onde o cume
+	# deixa de se ler como mancha clara dentro da casa preta (medido em build/: 10 % deixava 0,098
+	# e virava cupula cinza; 1,5 % deixa 0,015 e some).
+	var luz_do_cume := NEVOA.COR_DESCONHECIDA.get_luminance() * 0.90
+	_ok(luz_do_cume <= 0.02, "sob a tinta desconhecida o cume fica abaixo de 0,02 de luz (luz=%.4f)" % luz_do_cume)
+	# A transformacao da instancia nao volta no renderer dummy do headless, entao a prova confere a
+	# funcao que a monta: o tampo da tinta e o alto da saia nao podem sair do lugar, e a saia so
+	# pode esticar para baixo.
+	var tampo_fora := 0
+	var saia_curta := 0
+	for tile in g.tiles.values():
+		var p: Vector2i = tile.pos
+		var t: Transform3D = nevoa.transformacao_da_casa(g, p)
+		var alto := t * Vector3(0.0, 0.0, 0.0)
+		var pe := t * Vector3(0.0, -NEVOA.DESLOCAMENTO_Y, 0.0)
+		if alto.y < float(g.tile_top(p)) + float(g.altura_do_relevo(p)) + NEVOA.DESLOCAMENTO_Y - 0.0001:
+			tampo_fora += 1
+		if absf(pe.y - (float(g.tile_top(p)) + float(g.altura_do_relevo(p)))) > 0.0001:
+			saia_curta += 1
+	_ok(tampo_fora == 0, "o tampo da tinta de toda casa fica acima do relevo dela")
+	_ok(saia_curta == 0, "o alto da saia de toda casa encosta no tampo da propria casa")
+	no_da_nevoa(g).queue_free()
+	g.free()
+
+
+func no_da_nevoa(g) -> Node:
+	return g.get_node_or_null("Nevoa")
 
 
 func _conferir_cores() -> void:

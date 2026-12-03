@@ -164,9 +164,9 @@ O primeiro comando pega erro de script. Os seguintes rodam as baterias sem abrir
 (63 provas), simulação (699), diplomacia (643), salvar e carregar (267), vitória e Legado (202),
 cidade e produção (279), tutorial (113), decisão do rival (114), partida inteira (177),
 território (76), fronteira (58), árvore de tecnologia (93), acessibilidade (265), conteúdo
-integrado (45), economia (78), textura (81), vista de cidade (97), peças de modelo (65) e visão
-e névoa (150), somando 3565 provas nas dezenove suítes; o validador da proposta de conteúdo soma
-mais 25 e fecha 3590 provas de script. A partida inteira inclui o rival fundando cidade e
+integrado (45), economia (78), textura (88), vista de cidade (97), peças de modelo (65) e visão
+e névoa (150), somando 3572 provas nas dezenove suítes; o validador da proposta de conteúdo soma
+mais 25 e fecha 3597 provas de script. A partida inteira inclui o rival fundando cidade e
 produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem recusada, e duas partidas
 com a mesma semente terminando com a mesma assinatura. Salvar e carregar prova ida e volta do
 retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o

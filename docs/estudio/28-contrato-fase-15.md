@@ -105,12 +105,17 @@ coberta, filho de um nó próprio, e material próprio:
 
 | item | valor | por quê |
 |---|---|---|
-| `SOBRA` | 1.03 | o hexágono da névoa é 3 % maior que o da casa, para não abrir risco no encontro |
-| `DESLOCAMENTO_Y` | 0.03 | fica acima do tampo, e abaixo do marcador de seleção |
-| `COR_DESCONHECIDA` | `Color(0.10, 0.11, 0.13)` | 10 % da luz: a casa some sem virar preto absoluto |
+| `SOBRA` | 1.005 | meio por cento, e só no fundo da saia: o tampo fecha no raio exato da casa para a emenda não escurecer duas vezes |
+| `DESLOCAMENTO_Y` | 0.06 | fica acima do tampo e da folga do bisel, que tem 0,02 |
+| `COR_DESCONHECIDA` | `Color(0.015, 0.0165, 0.0195)` | 1,5 % da luz. Era 10 % até a fase 18, e a 10 % o cume da serra atravessava a tinta como mancha cinza, porque a mistura multiplica e a razão de luz do cume sobrevive à multiplicação |
 | `COR_EXPLORADA` | `Color(0.62, 0.64, 0.68)` | 62 %: lê-se o terreno, mas o relevo não compete com o que está em visão |
 | mistura | `BLEND_MODE_MUL` | multiplica em vez de cobrir, então a cor do terreno e o bisel continuam valendo |
 | sombreamento | `UNSHADED` | névoa não recebe sol; tinta constante é o que faz o mapa ler como mapa |
+
+A tinta sobe até o relevo da casa (`tile_top + altura_do_relevo + DESLOCAMENTO_Y`) e a saia
+desce até abaixo do tampo da vizinha mais baixa, com profundidade calculada por casa, entre
+1,4 e 2,5 neste mapa. A tabela acima é a da fase 15; a segunda passada da fase 18 está em
+[35-terreno-entrega.md](35-terreno-entrega.md).
 
 Uma malha só, com `use_colors` ligado e cor por instância: o estado de cada casa é a cor
 da instância, e a reconstrução inteira acontece quando a visão muda, do mesmo jeito que
