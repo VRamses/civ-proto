@@ -25,6 +25,9 @@ func _initialize() -> void:
 	_conferir_sementes_diferentes()
 	_conferir_turnos()
 	_conferir_movimento()
+	_conferir_rota_agendada()
+	_conferir_rota_substituida()
+	_conferir_rota_da_unidade()
 	_conferir_casa()
 	_conferir_fundacao()
 	_conferir_pesquisa()
@@ -54,6 +57,13 @@ func _initialize() -> void:
 	_conferir_ataque_fora_de_vista()
 	_conferir_ataque_rival_sem_nevoa()
 	_conferir_unidade_nova_visao()
+	_conferir_tamanhos_de_mapa()
+	_conferir_inicios_dos_tamanhos()
+	_conferir_lider_pedido()
+	_conferir_lider_sorteado()
+	_conferir_nome_do_tamanho()
+	_conferir_tamanho_minimo()
+	_conferir_caminho_mais_barato()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
@@ -160,12 +170,27 @@ func _conferir_turnos() -> void:
 	j.executar({"tipo": "turno"})
 	_ok(int(j.jogadores[0].ouro) == ouro_antes + int(r.ouro), "o ouro soma o rendimento do turno")
 	_ok(int(j.jogadores[0].ciencia) == ciencia_antes, "a ciência por turno é taxa, não estoque")
-	_ok(int(j.pesquisa[0].acumulado) > 0, "a pesquisa acumula ciência no fim do turno")
-	_ok(String(j.pesquisa[0].atual) != "", "há uma tecnologia em pesquisa sem escolha manual")
+	# A fase 17 tirou o sorteio automático de pesquisa: quem escolhe é o jogador. A prova cobra
+	# as duas metades da regra nova, sem escolha não acumula e com escolha acumula.
+	_ok(String(j.pesquisa_atual(0)) == "", "a partida nasce sem tecnologia escolhida")
+	_ok(int(j.pesquisa[0].acumulado) == 0, "sem escolha a pesquisa não acumula ciência no turno")
+	var escolhida: Dictionary = j.executar({"tipo": "pesquisar", "jogador": 0,
+		"tecnologia": String(j.tecnologias_disponiveis(0)[0])})
+	_ok(bool(escolhida.get("ok", false)),
+		"o jogador escolhe a pesquisa pela ordem pesquisar: " + String(escolhida.get("motivo", "")))
+	j.executar({"tipo": "turno"})
+	_ok(int(j.pesquisa[0].acumulado) > 0, "com escolha a pesquisa acumula ciência no fim do turno")
+	_ok(String(j.pesquisa[0].atual) != "", "há uma tecnologia em pesquisa depois da escolha")
 
-	# 60 turnos de pesquisa precisam produzir tecnologias concluídas.
+	# 60 turnos de pesquisa precisam produzir tecnologias concluídas. A escolha é feita antes de
+	# cada turno, na ordem da árvore, que é a mesma que o painel desenha; antes da fase 17 o
+	# sorteio era automático e é por isso que esta laço tem a linha de "pesquisar".
 	var k = _novo()
 	for i in range(60):
+		if String(k.pesquisa_atual(0)) == "":
+			var lista: Array = k.tecnologias_disponiveis(0)
+			if not lista.is_empty():
+				k.executar({"tipo": "pesquisar", "jogador": 0, "tecnologia": String(lista[0])})
 		k.executar({"tipo": "turno"})
 	var concluidas: Array = k.pesquisa[0].concluidas
 	_ok(concluidas.size() >= 3, "60 turnos concluem ao menos 3 tecnologias, veio %d" % concluidas.size())
@@ -940,6 +965,616 @@ func _conferir_unidade_nova_visao() -> void:
 			faltando += 1
 	_ok(faltando == 0,
 		"o alcance inteiro da unidade nova entra na visao na hora, raio %d, faltaram %d" % [raio, faltando])
+
+
+# ------------------------------------------------------------------ partida nova
+
+# Os três tamanhos da tela de partida nova, na ordem em que ela oferece.
+const TAMANHOS_DA_TELA := ["pequeno", "normal", "grande"]
+# Semente própria das provas desta fase. As provas antigas não usam este número, então o
+# bloco novo mede o modelo da fase 16 sem mexer no resultado de nenhuma prova anterior.
+const SEMENTE_PARTIDA_NOVA := 20261203
+# Sementes de endurecimento dos inícios: a semente decide o terreno, e o mapa pequeno é onde
+# dois inícios correm risco de nascer perto. O contrato pede pelo menos 6 casas em qualquer uma.
+const SEMENTES_DE_INICIO := [20261203, 20261204, 20261205, 20261206, 1234, 0, -7]
+# Semente da prova de partida longa, a mesma de tools/teste_partida.gd: foi nesse mapa grande
+# que a IA do rival repetia ordem de movimento recusada, então a prova da rota também passa nele.
+const SEMENTE_DA_PARTIDA := 20261129
+
+
+# Inícios reais da partida: a casa de cada colono é a casa que `_inicios` devolveu.
+func _inicios_da_partida(j) -> Array:
+	var saida := []
+	for dono in [0, 1]:
+		var casa := Vector2i(-9999, -9999)
+		for u in j.unidades:
+			if int(u.dono) == dono and String(u.tipo) == "colono":
+				casa = u.tile
+				break
+		saida.append(casa)
+	return saida
+
+
+# A fórmula de distância do contrato, escrita como o contrato pede:
+# int((|dq| + |dr| + |dq + dr|) / 2), com dq := b.x - a.x e dr := b.y - a.y.
+func _distancia_da_formula(a: Vector2i, b: Vector2i) -> int:
+	var dq := b.x - a.x
+	var dr := b.y - a.y
+	return int((absi(dq) + absi(dr) + absi(dq + dr)) / 2)
+
+
+# Requisito 1: `iniciar` aceita os três tamanhos e o mapa nasce com a largura e a altura pedidas.
+func _conferir_tamanhos_de_mapa() -> void:
+	for nome in TAMANHOS_DA_TELA:
+		var alvo: Vector2i = JOGO.TAMANHOS_DE_MAPA[nome]
+		var j = JOGO.new()
+		var ok: bool = j.iniciar(SEMENTE_PARTIDA_NOVA, alvo.x, alvo.y)
+		_ok(ok, "iniciar devolve true no tamanho %s %dx%d" % [nome, alvo.x, alvo.y])
+		_ok(int(j.mapa.largura) == alvo.x and int(j.mapa.altura) == alvo.y,
+			"o mapa %s tem %dx%d, veio %dx%d" % [nome, alvo.x, alvo.y, int(j.mapa.largura), int(j.mapa.altura)])
+		# Quatro peças: colono e guerreiro de cada lado. Peça em casa inválida ou duas peças
+		# na mesma casa quebram o primeiro clique da partida em qualquer tamanho.
+		_ok(j.unidades.size() == 4, "o mapa %s nasce com quatro peças, vieram %d" % [nome, j.unidades.size()])
+		var casas_validas := true
+		var casas_distintas := true
+		var ocupadas := {}
+		for u in j.unidades:
+			if not j.mapa.passavel(u.tile):
+				casas_validas = false
+			if ocupadas.has(u.tile):
+				casas_distintas = false
+			ocupadas[u.tile] = true
+		_ok(casas_validas, "toda peça inicial do mapa %s nasce em casa passável" % nome)
+		_ok(casas_distintas, "nenhuma peça inicial do mapa %s nasce na casa de outra" % nome)
+
+
+# Requisito 2: dois inícios distintos, passáveis e a pelo menos 6 casas de distância.
+# Endurecido em SEMENTES_DE_INICIO, porque o tamanho novo muda o terreno de cada semente.
+func _conferir_inicios_dos_tamanhos() -> void:
+	for nome in TAMANHOS_DA_TELA:
+		var alvo: Vector2i = JOGO.TAMANHOS_DE_MAPA[nome]
+		var j = JOGO.new()
+		var ok: bool = j.iniciar(SEMENTE_PARTIDA_NOVA, alvo.x, alvo.y)
+		_ok(ok, "iniciar para medir os inícios do mapa %s" % nome)
+		var inicios := _inicios_da_partida(j)
+		var achou := inicios.size() == 2
+		for casa_bruta in inicios:
+			var casa: Vector2i = casa_bruta
+			if casa == Vector2i(-9999, -9999):
+				achou = false
+		_ok(achou, "o mapa %s tem os dois inícios, vieram %s" % [nome, str(inicios)])
+		if not achou:
+			continue
+		var a: Vector2i = inicios[0]
+		var b: Vector2i = inicios[1]
+		_ok(a != b, "os dois inícios do mapa %s são casas diferentes" % nome)
+		_ok(j.mapa.passavel(a) and j.mapa.passavel(b),
+			"os dois inícios do mapa %s são passáveis, %s e %s" % [nome, str(a), str(b)])
+		var d := _distancia_da_formula(a, b)
+		_ok(d >= 6, "os inícios do mapa %s ficam a %d casas, mínimo 6" % [nome, d])
+		# A conta do contrato e a max(|dq|, |dr|, |dq + dr|) que o projeto já usa são a mesma.
+		_ok(d == _distancia_hex(a, b),
+			"a fórmula do contrato bate com a distância do projeto no mapa %s" % nome)
+
+		var menor := 999
+		var todas_boas := true
+		for semente in SEMENTES_DE_INICIO:
+			var k = JOGO.new()
+			if not k.iniciar(int(semente), alvo.x, alvo.y):
+				todas_boas = false
+				continue
+			var par := _inicios_da_partida(k)
+			if par.size() != 2 or par[0] == Vector2i(-9999, -9999) or par[1] == Vector2i(-9999, -9999):
+				todas_boas = false
+				continue
+			var casa_a: Vector2i = par[0]
+			var casa_b: Vector2i = par[1]
+			var dk := _distancia_da_formula(casa_a, casa_b)
+			menor = mini(menor, dk)
+			if casa_a == casa_b or not k.mapa.passavel(casa_a) or not k.mapa.passavel(casa_b) or dk < 6:
+				todas_boas = false
+		_ok(todas_boas, "os inícios do mapa %s ficam a 6 casas ou mais em %d sementes, menor %d" % [
+			nome, SEMENTES_DE_INICIO.size(), menor])
+
+
+# Requisito 3: o líder pedido vence o sorteio nos oito ids do catálogo.
+func _conferir_lider_pedido() -> void:
+	var base = JOGO.new()
+	_ok(base.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24), "iniciar para ler a lista de líderes")
+	var lista: Array = base.lideres_para_escolha()
+	_ok(lista.size() == 8, "o catálogo oferece oito líderes para escolha, veio %d" % lista.size())
+	_ok(base.lideres_para_escolha_ids().size() == lista.size(),
+		"a lista de ids tem o mesmo tamanho da lista de líderes")
+	var ordenada := true
+	var anterior := ""
+	for item in lista:
+		var id := String(item.get("id", ""))
+		if anterior != "" and id <= anterior:
+			ordenada = false
+		anterior = id
+	_ok(ordenada, "a lista de líderes vem em ordem de id")
+	for item in lista:
+		var id := String(item.get("id", ""))
+		var nome_esperado := String(item.get("nome", ""))
+		var j = JOGO.new()
+		var ok: bool = j.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"lider": id})
+		_ok(ok, "iniciar com o líder %s devolve true" % id)
+		_ok(String(j.lider_atual) == id,
+			"o líder pedido %s é o da partida, veio \"%s\"" % [id, String(j.lider_atual)])
+		_ok(String(j.lider().get("nome", "")) == nome_esperado,
+			"o nome do líder %s é \"%s\", veio \"%s\"" % [id, nome_esperado, String(j.lider().get("nome", ""))])
+		# A escolha precisa chegar na diplomacia, não só no campo: o evento de início anuncia
+		# o nome e a relação nasce com o líder escolhido.
+		_ok(_tem_evento(j, "diplomacia", nome_esperado),
+			"o evento de início anuncia o líder escolhido %s" % nome_esperado)
+		_ok(String(j.relacao.get("lider", "")) == id,
+			"a relação da partida nasce com o líder %s, veio \"%s\"" % [id, String(j.relacao.get("lider", ""))])
+
+
+# Requisito 4: id inválido e config vazia caem no sorteio pela semente, com o mesmo resultado
+# da chamada antiga de três argumentos.
+func _conferir_lider_sorteado() -> void:
+	var base = JOGO.new()
+	var ok_base: bool = base.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24)
+	_ok(ok_base, "iniciar com três argumentos para o sorteio do líder")
+	var ids: Array = base.lideres_para_escolha_ids()
+	var esperado := String(ids[absi(SEMENTE_PARTIDA_NOVA) % ids.size()])
+	_ok(String(base.lider_atual) == esperado,
+		"a chamada de três argumentos sorteia pela semente, veio \"%s\" e esperava \"%s\"" % [
+			String(base.lider_atual), esperado])
+
+	var invalido = JOGO.new()
+	var ok_invalido: bool = invalido.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"lider": "nao_existe"})
+	_ok(ok_invalido, "iniciar com líder inexistente ainda começa a partida")
+	_ok(String(invalido.lider_atual) == String(base.lider_atual),
+		"líder inexistente cai no sorteio, veio \"%s\" e o sorteio deu \"%s\"" % [
+			String(invalido.lider_atual), String(base.lider_atual)])
+	_ok(invalido.assinatura() == base.assinatura(),
+		"líder inexistente produz a mesma partida da chamada de três argumentos")
+
+	var vazio = JOGO.new()
+	var ok_vazio: bool = vazio.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {})
+	_ok(ok_vazio, "iniciar com configuração vazia ainda começa a partida")
+	_ok(String(vazio.lider_atual) == String(base.lider_atual),
+		"configuração vazia cai no sorteio, veio \"%s\" e o sorteio deu \"%s\"" % [
+			String(vazio.lider_atual), String(base.lider_atual)])
+	_ok(vazio.assinatura() == base.assinatura(),
+		"configuração vazia produz a mesma partida da chamada de três argumentos")
+
+	# Semente negativa também é sorteio: a conta do projeto usa absi, e o mapa e o líder têm
+	# de sair da mesma semente com o sinal trocado de propósito.
+	var negativa = JOGO.new()
+	var ok_negativa: bool = negativa.iniciar(-SEMENTE_PARTIDA_NOVA, 34, 24)
+	_ok(ok_negativa, "iniciar com semente negativa devolve true")
+	var esperado_negativa := String(ids[absi(-SEMENTE_PARTIDA_NOVA) % ids.size()])
+	_ok(String(negativa.lider_atual) == esperado_negativa,
+		"semente negativa sorteia pelo valor absoluto, veio \"%s\" e esperava \"%s\"" % [
+			String(negativa.lider_atual), esperado_negativa])
+
+	# Recomeço no mesmo objeto, que é o que a tecla R faz: a configuração de cada chamada vale
+	# só para ela, e líder pedido numa chamada não pode grudar na chamada seguinte.
+	var reuso = JOGO.new()
+	_ok(reuso.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"lider": String(ids[0])}),
+		"iniciar com líder pedido prepara o teste de recomeço")
+	_ok(reuso.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24), "recomeçar no mesmo objeto devolve true")
+	_ok(String(reuso.lider_atual) == esperado,
+		"recomeçar sem configuração volta ao sorteio, veio \"%s\" e esperava \"%s\"" % [
+			String(reuso.lider_atual), esperado])
+	_ok(reuso.assinatura() == base.assinatura(),
+		"recomeçar no mesmo objeto produz a mesma partida de um objeto novo")
+	var outro := String(ids[ids.size() - 1])
+	_ok(reuso.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"lider": outro}),
+		"trocar de líder no mesmo objeto devolve true")
+	_ok(String(reuso.lider_atual) == outro,
+		"a configuração mais nova vence a anterior, veio \"%s\" e esperava \"%s\"" % [
+			String(reuso.lider_atual), outro])
+
+
+# Requisito 5: nome do tamanho para a tela, com o par fora dos três tamanhos em número.
+func _conferir_nome_do_tamanho() -> void:
+	_ok(JOGO.TAMANHOS_DE_MAPA["pequeno"] == Vector2i(24, 18),
+		"o tamanho pequeno do contrato é 24x18, veio %s" % str(JOGO.TAMANHOS_DE_MAPA["pequeno"]))
+	_ok(JOGO.TAMANHOS_DE_MAPA["normal"] == Vector2i(34, 24),
+		"o tamanho normal do contrato é 34x24, veio %s" % str(JOGO.TAMANHOS_DE_MAPA["normal"]))
+	_ok(JOGO.TAMANHOS_DE_MAPA["grande"] == Vector2i(44, 30),
+		"o tamanho grande do contrato é 44x30, veio %s" % str(JOGO.TAMANHOS_DE_MAPA["grande"]))
+	_ok(JOGO.nome_do_tamanho(24, 18) == "pequeno",
+		"nome_do_tamanho(24, 18) devolve pequeno, veio \"%s\"" % JOGO.nome_do_tamanho(24, 18))
+	_ok(JOGO.nome_do_tamanho(34, 24) == "normal",
+		"nome_do_tamanho(34, 24) devolve normal, veio \"%s\"" % JOGO.nome_do_tamanho(34, 24))
+	_ok(JOGO.nome_do_tamanho(44, 30) == "grande",
+		"nome_do_tamanho(44, 30) devolve grande, veio \"%s\"" % JOGO.nome_do_tamanho(44, 30))
+	_ok(JOGO.nome_do_tamanho(30, 20) == "30x20",
+		"nome_do_tamanho(30, 20) devolve 30x20, veio \"%s\"" % JOGO.nome_do_tamanho(30, 20))
+	for nome in TAMANHOS_DA_TELA:
+		var t: Vector2i = JOGO.TAMANHOS_DE_MAPA[nome]
+		_ok(JOGO.nome_do_tamanho(t.x, t.y) == nome,
+			"nome_do_tamanho fecha a volta com o tamanho %s" % nome)
+
+
+# O contrato prende largura em no mínimo 12 e altura em no mínimo 10. Abaixo disso o mapa
+# não tem espaço para dois inícios, e a tela não pode pedir um mapa que a simulação recusa.
+func _conferir_tamanho_minimo() -> void:
+	var j = JOGO.new()
+	var ok: bool = j.iniciar(SEMENTE_PARTIDA_NOVA, 8, 6)
+	_ok(ok, "iniciar abaixo do tamanho mínimo devolve true em vez de falhar")
+	_ok(int(j.mapa.largura) == 12 and int(j.mapa.altura) == 10,
+		"o mapa prende o tamanho em 12x10, veio %dx%d" % [int(j.mapa.largura), int(j.mapa.altura)])
+	var inicios := _inicios_da_partida(j)
+	var achou := inicios.size() == 2
+	for casa_bruta in inicios:
+		var casa: Vector2i = casa_bruta
+		if casa == Vector2i(-9999, -9999):
+			achou = false
+	_ok(achou, "o mapa no tamanho mínimo ainda tem os dois inícios, vieram %s" % str(inicios))
+	if achou:
+		var a: Vector2i = inicios[0]
+		var b: Vector2i = inicios[1]
+		_ok(a != b and j.mapa.passavel(a) and j.mapa.passavel(b),
+			"os dois inícios do tamanho mínimo são casas passáveis e distintas")
+
+
+# A ordem de movimento vale para o destino inteiro, e não só para o que cabe no movimento do
+# turno: o que sobra fica agendado e a unidade anda sozinha nos turnos seguintes, até chegar.
+func _conferir_rota_agendada() -> void:
+	var j = _novo()
+	# Só as peças do jogador: a caminhada não pode ser interrompida pela peça do rival, que anda
+	# no fim de cada turno e pode parar em cima do caminho.
+	j.unidades = j.unidades.filter(func(x): return int(x.dono) == 0)
+	j._recalcular_visao()
+	var u: Dictionary = _unidade_do_jogador(j, "guerreiro")
+	_ok(not u.is_empty(), "existe guerreiro do jogador para a prova de rota agendada")
+	if u.is_empty():
+		return
+	var id := int(u.id)
+	var origem: Vector2i = u.tile
+	var destino: Vector2i = _destino_a_distancia(j, origem, 5)
+	_ok(destino.x >= 0, "existe destino livre a cinco casas ou mais, veio " + str(destino))
+	if destino.x < 0:
+		return
+	var caminho_longo: Array = j.caminho(origem, destino, 1 << 30)
+	_ok(not caminho_longo.is_empty(), "o mapa tem rota ate o destino longe")
+	if caminho_longo.is_empty():
+		return
+	var custo := _custo_dos_passos(j, caminho_longo)
+	var mov_max := int(u.movimentos_max)
+	_ok(custo > mov_max, "a rota custa %d e o turno paga %d, nao cabe num turno so" % [custo, mov_max])
+	_ok(j.rota_da_unidade(id).is_empty(), "unidade parada nao tem rota")
+
+	var r: Dictionary = j.executar({"tipo": "mover", "unidade": id, "destino": destino})
+	_ok(bool(r.ok), "mover para destino mais longe que o movimento e aceito, motivo: " + String(r.motivo))
+	if not bool(r.ok):
+		return
+	var esperado := _caminhada_simulada(j, caminho_longo, mov_max)
+	_ok(int(r.get("gasto", -1)) == int(esperado.gasto_primeiro),
+		"o primeiro turno gastou %d de movimento, esperado %d" % [int(r.get("gasto", -1)), int(esperado.gasto_primeiro)])
+	var rota_da_ordem: Array = j.rota_da_unidade(id)
+	var passo_atual: Vector2i = j.unidade_por_id(id).tile
+	_ok(not rota_da_ordem.is_empty(), "a sobra da ordem ficou agendada na unidade")
+	_ok(not rota_da_ordem.is_empty() and (rota_da_ordem[0] as Vector2i) == passo_atual,
+		"a rota agendada comeca na casa em que a unidade esta")
+	_ok(rota_da_ordem.size() > 1 and (rota_da_ordem[rota_da_ordem.size() - 1] as Vector2i) == destino,
+		"a rota agendada termina no destino pedido")
+
+	var voltas := 0
+	var gasto_total := int(r.get("gasto", 0))
+	while not j.rota_da_unidade(id).is_empty() and voltas < 40:
+		var rota_antes: Array = j.rota_da_unidade(id)
+		var restante_antes := _custo_dos_passos(j, rota_antes.slice(1))
+		var turno_feito: Dictionary = j.executar({"tipo": "turno"})
+		_ok(bool(turno_feito.get("ok", false)), "o turno %d da caminhada e aceito" % (voltas + 1))
+		voltas += 1
+		var rota_depois: Array = j.rota_da_unidade(id)
+		var restante_depois := _custo_dos_passos(j, rota_depois.slice(1))
+		var gasto_da_volta := restante_antes - restante_depois
+		_ok(gasto_da_volta > 0, "no turno %d a unidade continuou andando sem ordem nova, gasto %d" % [voltas, gasto_da_volta])
+		_ok(gasto_da_volta <= mov_max, "no turno %d a unidade gastou %d, teto do turno %d" % [voltas, gasto_da_volta, mov_max])
+		_ok(rota_depois.is_empty() or rota_depois.size() < rota_antes.size(),
+			"a rota encurtou no turno %d, de %d para %d casas" % [voltas, rota_antes.size(), rota_depois.size()])
+		gasto_total += gasto_da_volta
+	_ok(voltas == int(esperado.voltas) - 1, "a caminhada andou em %d viradas de turno, esperado %d" % [
+		voltas, int(esperado.voltas) - 1])
+	_ok(j.rota_da_unidade(id).is_empty(), "ao chegar a rota fica vazia")
+	var chegada: Dictionary = j.unidade_por_id(id)
+	_ok(not chegada.is_empty() and chegada.tile == destino, "a unidade chegou no destino longe")
+	_ok(gasto_total == custo, "a caminhada inteira gastou o custo da rota, %d de %d" % [gasto_total, custo])
+
+	# Chegou e não recebeu ordem nova: fica parada, não anda sozinha para lugar nenhum.
+	for _i in range(3):
+		j.executar({"tipo": "turno"})
+	var parada: Dictionary = j.unidade_por_id(id)
+	_ok(not parada.is_empty() and parada.tile == destino, "sem rota a unidade fica parada depois de chegar")
+
+
+# Ordem nova vence a ordem velha, parar deixa a unidade parada e atacar também cancela a rota.
+func _conferir_rota_substituida() -> void:
+	var j = _novo()
+	j.unidades = j.unidades.filter(func(x): return int(x.dono) == 0)
+	j._recalcular_visao()
+	var u: Dictionary = _unidade_do_jogador(j, "guerreiro")
+	var id := int(u.id)
+	var origem: Vector2i = u.tile
+	var destino: Vector2i = _destino_a_distancia(j, origem, 5)
+	var caminho_longo: Array = j.caminho(origem, destino, 1 << 30)
+	_ok(not caminho_longo.is_empty(), "existe rota longa para a prova de substituicao")
+	if caminho_longo.is_empty():
+		return
+	var r: Dictionary = j.executar({"tipo": "mover", "unidade": id, "destino": destino})
+	_ok(bool(r.ok), "a ordem longa e aceita: " + String(r.motivo))
+	_ok(not j.rota_da_unidade(id).is_empty(), "a ordem longa deixou rota agendada")
+
+	var parou: Dictionary = j.executar({"tipo": "parar", "unidade": id})
+	_ok(bool(parou.ok), "parar e aceito: " + String(parou.motivo))
+	_ok(j.rota_da_unidade(id).is_empty(), "parar cancela a rota agendada")
+	var casa_parada: Vector2i = j.unidade_por_id(id).tile
+	var assinatura_parada: String = j.assinatura()
+	var parou_de_novo: Dictionary = j.executar({"tipo": "parar", "unidade": id})
+	_ok(bool(parou_de_novo.ok), "parar quem ja esta parado e aceito")
+	_ok(j.assinatura() == assinatura_parada, "parar unidade ja parada nao mexe no estado")
+	for _i in range(3):
+		j.executar({"tipo": "turno"})
+	var depois_parada: Dictionary = j.unidade_por_id(id)
+	_ok(not depois_parada.is_empty() and depois_parada.tile == casa_parada,
+		"depois de parar a unidade fica na casa em que estava")
+	_ok(j.rota_da_unidade(id).is_empty(), "depois de parar nao sobra rota")
+
+	# Ordem nova vence a antiga, inclusive com o movimento do turno já gasto: a rota nova
+	# começa a ser andada no próximo turno e a velha não volta.
+	var casa_atual: Vector2i = j.unidade_por_id(id).tile
+	var outro_longe: Vector2i = _destino_a_distancia(j, casa_atual, 5)
+	_ok(outro_longe.x >= 0, "existe segundo destino longe, veio " + str(outro_longe))
+	if outro_longe.x < 0:
+		return
+	var r_longa: Dictionary = j.executar({"tipo": "mover", "unidade": id, "destino": outro_longe})
+	_ok(bool(r_longa.ok), "a segunda ordem longa e aceita: " + String(r_longa.motivo))
+	_ok(not j.rota_da_unidade(id).is_empty(), "a segunda ordem longa deixou rota agendada")
+	var vizinha: Vector2i = _vizinho_livre(j, j.unidade_por_id(id).tile)
+	_ok(vizinha.x >= 0, "existe vizinha livre para a ordem curta")
+	if vizinha.x < 0:
+		return
+	var curta: Dictionary = j.executar({"tipo": "mover", "unidade": id, "destino": vizinha})
+	_ok(bool(curta.ok), "a ordem curta e aceita: " + String(curta.motivo))
+	var rota_curta: Array = j.rota_da_unidade(id)
+	_ok(rota_curta.is_empty() or (rota_curta[rota_curta.size() - 1] as Vector2i) == vizinha,
+		"a rota de agora termina na vizinha, nao no destino velho")
+	var chegou_na_vizinha := false
+	for _i in range(4):
+		j.executar({"tipo": "turno"})
+		var agora: Dictionary = j.unidade_por_id(id)
+		if agora.is_empty():
+			break
+		if agora.tile == vizinha:
+			chegou_na_vizinha = true
+			break
+	_ok(chegou_na_vizinha, "com a rota nova a unidade chega na vizinha e nao retoma o destino velho")
+
+	# Recusas da ordem de parar: unidade que não existe e unidade de outro jogador.
+	var sem_unidade: Dictionary = j.executar({"tipo": "parar", "unidade": 9999})
+	_ok(not bool(sem_unidade.ok), "parar unidade inexistente e recusado")
+	_ok(String(sem_unidade.get("motivo", "")) == "unidade inexistente", "o motivo de parar diz unidade inexistente")
+	var longe_do_conflito: Vector2i = _destino_a_distancia(j, j.unidade_por_id(id).tile, 8)
+	var id_do_rival := -1
+	if longe_do_conflito.x >= 0:
+		id_do_rival = j._criar_unidade(1, "guerreiro", longe_do_conflito, 2)
+	var de_outro: Dictionary = j.executar({"tipo": "parar", "unidade": id_do_rival})
+	_ok(not bool(de_outro.ok), "parar unidade do rival e recusado")
+	_ok(String(de_outro.get("motivo", "")) == "unidade de outro jogador",
+		"o motivo de parar diz unidade de outro jogador, veio \"%s\"" % String(de_outro.get("motivo", "")))
+
+	# Atacar também vence a rota: quem bateu não sai andando no fim do turno com a ordem velha.
+	var ataque_jogo = _novo()
+	var atacante: Dictionary = _unidade_do_jogador(ataque_jogo, "guerreiro")
+	var alvo_casa: Vector2i = _vizinho_livre(ataque_jogo, atacante.tile)
+	_ok(alvo_casa.x >= 0, "existe vizinha livre para o alvo do ataque")
+	if alvo_casa.x < 0:
+		return
+	ataque_jogo._criar_unidade(1, "guerreiro", alvo_casa, 2)
+	var rota_velha: Array = ataque_jogo.caminho(atacante.tile, _destino_a_distancia(ataque_jogo, atacante.tile, 5), 1 << 30)
+	atacante.rota = rota_velha.duplicate()
+	var atacou: Dictionary = ataque_jogo.executar({"tipo": "atacar", "unidade": int(atacante.id), "alvo": alvo_casa})
+	_ok(bool(atacou.ok), "atacar com rota guardada e aceito: " + String(atacou.motivo))
+	_ok(ataque_jogo.rota_da_unidade(int(atacante.id)).is_empty(), "atacar cancela a rota agendada")
+
+
+# Leitura da rota pela interface: função pura, começando pela casa atual e vazia quando não há
+# caminhada. A linha tracejada do front sai daqui, então ela não pode gasta movimento nem visão.
+func _conferir_rota_da_unidade() -> void:
+	var j = _novo()
+	var u: Dictionary = _unidade_do_jogador(j, "guerreiro")
+	var id := int(u.id)
+	_ok(j.rota_da_unidade(9999).is_empty(), "rota de unidade inexistente e vazia")
+	_ok(j.rota_da_unidade(id).is_empty(), "rota de unidade parada e vazia")
+	var tipo_do_retorno: int = typeof(j.rota_da_unidade(id))
+	_ok(tipo_do_retorno == TYPE_ARRAY, "rota_da_unidade devolve lista tipada, veio %d" % tipo_do_retorno)
+
+	var origem: Vector2i = u.tile
+	var destino: Vector2i = _destino_a_distancia(j, origem, 5)
+	_ok(destino.x >= 0, "existe destino para a prova de leitura da rota")
+	if destino.x < 0:
+		return
+	var r: Dictionary = j.executar({"tipo": "mover", "unidade": id, "destino": destino})
+	_ok(bool(r.ok), "a ordem para a prova de leitura e aceita: " + String(r.motivo))
+	if not bool(r.ok):
+		return
+	var assinatura: String = j.assinatura()
+	var rota: Array[Vector2i] = j.rota_da_unidade(id)
+	_ok(not rota.is_empty(), "com ordem a rota devolvida nao e vazia")
+	_ok((rota[0] as Vector2i) == j.unidade_por_id(id).tile, "a rota devolvida comeca na casa atual")
+	_ok((rota[rota.size() - 1] as Vector2i) == destino, "a rota devolvida termina no destino")
+	var restante: Array = j.caminho(j.unidade_por_id(id).tile, destino, 1 << 30)
+	var igual := restante.size() + 1 == rota.size()
+	if igual:
+		for indice in range(restante.size()):
+			if (rota[indice + 1] as Vector2i) != (restante[indice] as Vector2i):
+				igual = false
+	_ok(igual, "a rota devolvida e a caminhada que falta, casa por casa")
+	_ok(j.assinatura() == assinatura, "ler a rota nao mexe no estado")
+	# Cópia: mexer no que a interface recebeu não pode mexer na unidade.
+	while not rota.is_empty():
+		rota.remove_at(0)
+	_ok(not j.rota_da_unidade(id).is_empty(), "a rota devolvida e copia, nao a rota da unidade")
+
+	# A rota guardada entra na assinatura: duas partidas iguais divergem quando uma tem ordem.
+	var a = _novo()
+	var b = _novo()
+	var ub: Dictionary = _unidade_do_jogador(b, "guerreiro")
+	var vizinha: Vector2i = _vizinho_livre(b, ub.tile)
+	_ok(vizinha.x >= 0, "existe vizinha livre para a prova de assinatura da rota")
+	if vizinha.x < 0:
+		return
+	var assinatura_a: String = a.assinatura()
+	_ok(a.assinatura() == b.assinatura(), "duas partidas iguais comecam com a mesma assinatura")
+	ub.rota = [vizinha]
+	_ok(b.assinatura() != assinatura_a, "rota guardada muda a assinatura com a unidade na mesma casa")
+
+
+# Custo de um trecho de rota em movimento, somando o custo de cada casa.
+func _custo_dos_passos(j, passos: Array) -> int:
+	var total := 0
+	for passo_bruto in passos:
+		var passo: Vector2i = passo_bruto
+		total += int(j.mapa.custo_movimento(passo))
+	return total
+
+
+# Andada prevista da caminhada inteira: o primeiro turno gasta o que cabe no movimento, e cada
+# virada de turno começa com o movimento cheio de novo. É a regra que _andar_pela_rota aplica.
+func _caminhada_simulada(j, caminho: Array, mov_max: int) -> Dictionary:
+	var mov := mov_max
+	var voltas := 1
+	var gasto_primeiro := 0
+	var gasto_total := 0
+	for passo_bruto in caminho:
+		var passo: Vector2i = passo_bruto
+		var custo := int(j.mapa.custo_movimento(passo))
+		if custo > mov_max:
+			break
+		while custo > mov:
+			mov = mov_max
+			voltas += 1
+		mov -= custo
+		gasto_total += custo
+		if voltas == 1:
+			gasto_primeiro += custo
+	return {"gasto_primeiro": gasto_primeiro, "voltas": voltas, "gasto_total": gasto_total}
+
+
+# Primeira casa livre a pelo menos essa distância hexagonal: o destino da caminhada longa, sem
+# depender de coordenada fixa que um ajuste de terreno ou de mapa invalidaria.
+func _destino_a_distancia(j, origem: Vector2i, distancia: int) -> Vector2i:
+	for linha in range(int(j.mapa.altura)):
+		for coluna in range(int(j.mapa.largura)):
+			var p := Vector2i(coluna, linha)
+			if _distancia_hex(origem, p) >= distancia and _livre_para_peca(j, p):
+				return p
+	return Vector2i(-9999, -9999)
+
+
+# Primeira vizinha passável e vazia, na ordem do mapa: a casa curta da ordem que vence a longa.
+func _vizinho_livre(j, casa: Vector2i) -> Vector2i:
+	var achadas := []
+	for vizinha_bruta in j.mapa.vizinhos(casa):
+		var vizinha: Vector2i = vizinha_bruta
+		if _livre_para_peca(j, vizinha):
+			achadas.append(vizinha)
+	achadas.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
+	return achadas[0] if not achadas.is_empty() else Vector2i(-9999, -9999)
+
+
+# A rota que a simulação devolve tem de ser a mais barata dentro do alcance, não a primeira
+# que o BFS encontra. Era isso que recusava movimento no mapa grande: a rota de menos passos
+# pode custar mais caro que uma rota mais longa, e a unidade repetia a ordem recusada.
+func _conferir_caminho_mais_barato() -> void:
+	var alcance := 8
+	var conferidos := 0
+	var fundos := 0
+	var divergentes := ""
+	for semente in [SEMENTE_PARTIDA_NOVA, SEMENTE_DA_PARTIDA]:
+		var j = JOGO.new()
+		j.iniciar(semente, 44, 30)
+		for origem_bruta in _origens_de_rota(j.mapa):
+			var origem: Vector2i = origem_bruta
+			var custos := _custos_ate(j.mapa, origem, alcance)
+			for linha in range(j.mapa.altura):
+				for coluna in range(j.mapa.largura):
+					var destino := Vector2i(coluna, linha)
+					if destino == origem or not j.mapa.passavel(destino):
+						continue
+					var minimo := int(custos.get(destino, -1))
+					var caminho: Array = j.caminho(origem, destino, alcance)
+					if minimo < 0 or minimo > alcance:
+						if not caminho.is_empty():
+							divergentes = "rota além do alcance %s -> %s" % [str(origem), str(destino)]
+						continue
+					if caminho.is_empty():
+						divergentes = "sem rota dentro do alcance %s -> %s custo %d" % [
+							str(origem), str(destino), minimo]
+						continue
+					var total := 0
+					var anterior: Vector2i = origem
+					for passo_bruto in caminho:
+						var passo: Vector2i = passo_bruto
+						if not j.mapa.passavel(passo) or not j.mapa.vizinhos(anterior).has(passo):
+							divergentes = "rota quebrada %s -> %s" % [str(origem), str(destino)]
+						total += int(j.mapa.custo_movimento(passo))
+						anterior = passo
+					if total != minimo:
+						divergentes = "rota cara %s -> %s total %d minimo %d" % [
+							str(origem), str(destino), total, minimo]
+						continue
+					if minimo >= 3:
+						fundos += 1
+					conferidos += 1
+	print("rotas conferidas no mapa grande: %d, com custo 3 ou mais: %d" % [conferidos, fundos])
+	_ok(conferidos >= 240, "a conferência de rota comparou %d caminhos no mapa grande" % conferidos)
+	_ok(fundos >= 40, "a conferência de rota cobriu %d destinos de custo 3 ou mais" % fundos)
+	_ok(divergentes == "", "toda rota devolvida é a mais barata dentro do alcance: %s" % divergentes)
+
+
+# Uma origem por canto do mapa, na casa passável mais perto do canto: assim a conferência
+# cobre o mapa inteiro sem depender de coordenada fixa que um ajuste de terreno invalidaria.
+func _origens_de_rota(mapa) -> Array:
+	var alvos := [Vector2(0.12, 0.12), Vector2(0.88, 0.15), Vector2(0.2, 0.85), Vector2(0.8, 0.8)]
+	var saida := []
+	for alvo_bruto in alvos:
+		var alvo: Vector2 = alvo_bruto
+		var melhor := Vector2i(-1, -1)
+		var melhor_dist := 1 << 30
+		for linha in range(mapa.altura):
+			for coluna in range(mapa.largura):
+				var p := Vector2i(coluna, linha)
+				if not mapa.passavel(p):
+					continue
+				var dx := float(p.x) / float(mapa.largura) - alvo.x
+				var dy := float(p.y) / float(mapa.altura) - alvo.y
+				var dist := int(round((dx * dx + dy * dy) * 1000000.0))
+				if dist < melhor_dist:
+					melhor_dist = dist
+					melhor = p
+		if melhor.x >= 0:
+			saida.append(melhor)
+	return saida
+
+
+# Custo mínimo por relaxação repetida (Bellman-Ford simples), de propósito diferente do
+# Dijkstra que a simulação usa: a prova não pode repetir o mesmo algoritmo que está provando.
+func _custos_ate(mapa, origem: Vector2i, teto: int) -> Dictionary:
+	var custo := {origem: 0}
+	for _rodada in range(teto):
+		for linha in range(mapa.altura):
+			for coluna in range(mapa.largura):
+				var p := Vector2i(coluna, linha)
+				if not custo.has(p):
+					continue
+				for n in mapa.vizinhos(p):
+					if not mapa.passavel(n):
+						continue
+					var novo: int = int(custo[p]) + int(mapa.custo_movimento(n))
+					if novo > teto:
+						continue
+					if not custo.has(n) or novo < int(custo[n]):
+						custo[n] = novo
+	return custo
 
 
 func _achar(j, tipo: String) -> Vector2i:

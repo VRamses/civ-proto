@@ -1,7 +1,7 @@
 extends SceneTree
-# Prova da gravação e da leitura: envelope, versão, migração da v1 para a v2 e da v2 para a v3,
-# ida e volta, memória da névoa, recusas, conferência e o ciclo completo de uma partida real
-# com território.
+# Prova da gravação e da leitura: envelope, versão, migração da v1 para a v2, da v2 para a v3 e da
+# v3 para a v4, ida e volta, memória da névoa, rota agendada, recusas, conferência e o ciclo
+# completo de uma partida real com território.
 # Roda sem tela: Godot --headless --path . --script tools/teste_salvar.gd --quit
 # Contrato: docs/estudio/10-salvar-carregar.md
 
@@ -37,6 +37,9 @@ func _initialize() -> void:
 	_conferir_partida_real()
 	_conferir_arquivo_v1_territorio()
 	_conferir_arquivo_v2_sem_nevoa()
+	_conferir_arquivo_v3_sem_rota()
+	_conferir_rota_no_arquivo()
+	_conferir_recusa_de_rota()
 	_limpar()
 	_ok(not DirAccess.dir_exists_absolute(PASTA), "a pasta temporaria em user:// foi apagada no fim")
 	_ok(not DirAccess.dir_exists_absolute(PASTA_NO_PROJETO), "o projeto nao guarda pasta temporaria da suite")
@@ -166,7 +169,7 @@ func _apagar(caminho: String) -> void:
 func _conferir_versao() -> void:
 	var script: GDScript = SALVAR
 	_ok(String(script.get_global_name()) == "Salvar", "o modulo registra class_name Salvar")
-	_ok(SALVAR.versao() == 3, "versao() devolve 3, veio %d" % SALVAR.versao())
+	_ok(SALVAR.versao() == 4, "versao() devolve 4, veio %d" % SALVAR.versao())
 	_ok(typeof(SALVAR.versao()) == TYPE_INT, "versao() devolve int")
 	_ok(SALVAR.VERSAO_MINIMA == 1, "VERSAO_MINIMA vale 1, veio %d" % SALVAR.VERSAO_MINIMA)
 	_ok(typeof(SALVAR.VERSAO_MINIMA) == TYPE_INT, "VERSAO_MINIMA e int")
@@ -186,7 +189,7 @@ func _conferir_montar() -> void:
 	var antes: int = hash(estado)
 	var envelope: Dictionary = SALVAR.montar(estado)
 	_ok(envelope.size() == 3, "o envelope tem as tres chaves, veio %d" % envelope.size())
-	_ok(int(envelope.get("versao", 0)) == 3, "o envelope nasce com versao 3")
+	_ok(int(envelope.get("versao", 0)) == 4, "o envelope nasce com versao 4")
 	_ok(int(envelope.get("versao", 0)) == SALVAR.versao(), "a versao do envelope e a de versao()")
 	_ok(typeof(envelope.get("estado", null)) == TYPE_DICTIONARY, "o envelope carrega o estado")
 	_ok(_mesmo(envelope.get("estado", {}), estado), "o estado do envelope e igual ao recebido")
@@ -216,7 +219,25 @@ func _conferir_migrar() -> void:
 	_ok(int(cidade.get("raio", -1)) == 1, "migrar(1) acrescenta raio 1, veio %d" % int(cidade.get("raio", -1)))
 	_ok(int(cidade.get("cultura_gasta", -1)) == 0, "migrar(1) acrescenta cultura_gasta 0")
 	_ok(not cidade.has("tiles"), "migrar(1) deixa tiles como estava, sem inventar territorio")
-	_ok(_mesmo(migrado.get("unidades", []), v1.get("unidades", [])), "migrar(1) preserva as unidades")
+	# v1 também não conhecia rota: a unidade ganha rota vazia, que é unidade parada, e o resto
+	# do que a unidade sabia continua igual.
+	var unidades_migradas: Array = migrado.get("unidades", [])
+	var unidades_origem: Array = v1.get("unidades", [])
+	_ok(unidades_migradas.size() == unidades_origem.size(), "migrar(1) mantem as tres unidades, veio %d" % unidades_migradas.size())
+	var rota_vazia := true
+	var resto_igual := true
+	if unidades_migradas.size() == unidades_origem.size():
+		for indice in range(unidades_migradas.size()):
+			var unidade_migrada: Dictionary = unidades_migradas[indice]
+			var unidade_origem: Dictionary = unidades_origem[indice]
+			if not unidade_migrada.has("rota") or not (unidade_migrada["rota"] as Array).is_empty():
+				rota_vazia = false
+			for chave in unidade_origem.keys():
+				if not _mesmo(unidade_migrada.get(chave, null), unidade_origem[chave]):
+					resto_igual = false
+	_ok(rota_vazia, "migrar(1) acrescenta rota vazia em toda unidade")
+	_ok(resto_igual, "migrar(1) mantem o resto dos campos das unidades")
+	_ok(not (unidades_origem[0] as Dictionary).has("rota"), "migrar(1) nao escreve rota no estado recebido")
 	_ok(_mesmo(migrado.get("pesquisa", {}), v1.get("pesquisa", {})), "migrar(1) preserva a pesquisa")
 	_ok(int(migrado.get("turno", 0)) == 12, "migrar(1) preserva o turno")
 
@@ -226,12 +247,25 @@ func _conferir_migrar() -> void:
 	_ok(String(original.get("nome", "")) == "Nínive", "mexer na cidade migrada nao mexe no original")
 	_ok(not original.has("raio"), "acrescentar raio na migrada nao cria raio no original")
 
-	# Versão 2 para 3: cópia igual, mas não o mesmo objeto, e sem inventar a memória da névoa.
+	# Versão 2 para 3: cópia, sem inventar a memória da névoa, e a rota da v4 nasce vazia. O resto
+	# do estado tem de sair igual, campo por campo.
 	var v2: Dictionary = _estado_exemplo()
 	var copia: Dictionary = SALVAR.migrar(v2, 2)
-	_ok(_mesmo(copia, v2), "migrar(2) devolve copia igual ao estado")
 	_ok(not is_same(copia, v2), "migrar(2) devolve um dicionario novo")
 	_ok(not copia.has("explorado"), "migrar(2) nao inventa o explorado que o arquivo nao guardava")
+	_ok(_mesmo(copia.get("cidades", []), v2.get("cidades", [])), "migrar(2) devolve as cidades iguais")
+	_ok(_mesmo(copia.get("pesquisa", {}), v2.get("pesquisa", {})), "migrar(2) devolve a pesquisa igual")
+	_ok(int(copia.get("turno", 0)) == 12, "migrar(2) preserva o turno")
+	var unidades_v2: Array = v2.get("unidades", [])
+	var unidades_copia: Array = copia.get("unidades", [])
+	var copia_rota_vazia: bool = unidades_copia.size() == unidades_v2.size() and not unidades_copia.is_empty()
+	if copia_rota_vazia:
+		for indice in range(unidades_copia.size()):
+			var da_copia: Dictionary = unidades_copia[indice]
+			if not (da_copia.get("rota", []) as Array).is_empty():
+				copia_rota_vazia = false
+	_ok(copia_rota_vazia, "migrar(2) acrescenta rota vazia em toda unidade")
+	_ok(not (unidades_v2[0] as Dictionary).has("rota"), "migrar(2) nao escreve rota nas unidades recebidas")
 	_ok(not is_same(copia["cidades"], v2["cidades"]), "a copia da v2 tambem separa a lista de cidades")
 	copia["turno"] = 99
 	var copia_cidade: Dictionary = copia["cidades"][0]
@@ -239,6 +273,21 @@ func _conferir_migrar() -> void:
 	var original_v2: Dictionary = v2["cidades"][0]
 	_ok(int(v2.get("turno", 0)) == 12, "mexer na copia da v2 nao altera o turno original")
 	_ok(String(original_v2.get("nome", "")) == "Nínive", "mexer na copia da v2 nao altera a cidade original")
+
+	# Versão 3 para 4: a v3 já tinha o explorado, e a única coisa que falta é a rota da unidade.
+	var v3: Dictionary = _estado_exemplo()
+	v3["explorado"] = [{"x": 9, "y": 7}, {"x": 10, "y": 7}]
+	var copia_v3: Dictionary = SALVAR.migrar(v3, 3)
+	_ok(not is_same(copia_v3, v3), "migrar(3) devolve um dicionario novo")
+	_ok((copia_v3.get("explorado", []) as Array).size() == 2, "migrar(3) preserva o explorado da v3")
+	var unidades_v3: Array = copia_v3.get("unidades", [])
+	var rota_vazia_v3: bool = not unidades_v3.is_empty()
+	for indice in range(unidades_v3.size()):
+		var da_v3: Dictionary = unidades_v3[indice]
+		if not (da_v3.get("rota", []) as Array).is_empty():
+			rota_vazia_v3 = false
+	_ok(rota_vazia_v3, "migrar(3) acrescenta rota vazia em toda unidade")
+	_ok(not ((v3.get("unidades", []) as Array)[0] as Dictionary).has("rota"), "migrar(3) nao escreve rota no estado recebido")
 
 	# Versão desconhecida: duplicata, sem tocar no estado.
 	var estranha_zero: Dictionary = SALVAR.migrar(v1, 0)
@@ -265,13 +314,13 @@ func _conferir_ida_e_volta() -> void:
 	_ok(texto.contains("\n\t"), "o JSON foi gravado indentado com tabulacao")
 	_ok(JSON.parse_string(texto) != null, "o texto gravado e JSON valido")
 	_ok(texto.contains("\"estado\"") and texto.contains("\"versao\""), "o arquivo guarda o envelope, nao o estado solto")
-	_ok(texto.contains("\"tiles\""), "o arquivo v3 guarda o territorio da cidade")
+	_ok(texto.contains("\"tiles\""), "o arquivo guarda o territorio da cidade")
 
 	var lido: Dictionary = SALVAR.ler(ARQ)
 	_ok(bool(lido.get("ok", false)), "ler devolve ok=true, motivo: " + String(lido.get("motivo", "")))
 	_ok(String(lido.get("motivo", "x")).is_empty(), "ler com sucesso devolve motivo vazio")
 	_ok(lido.size() == 4, "ler devolve ok, motivo, estado e versao_origem, veio %d" % lido.size())
-	_ok(int(lido.get("versao_origem", -1)) == 3, "ler um envelope v3 devolve versao_origem 3, veio %d" % int(lido.get("versao_origem", -1)))
+	_ok(int(lido.get("versao_origem", -1)) == 4, "ler um envelope v4 devolve versao_origem 4, veio %d" % int(lido.get("versao_origem", -1)))
 	_ok(typeof(lido.get("versao_origem", null)) == TYPE_INT, "versao_origem e int")
 	_ok(lido.has("ok") and lido.has("estado"), "o chamador antigo continua achando ok e estado")
 	_ok(_mesmo(lido.get("estado", {}), estado), "ida e volta devolve o estado igual ao original")
@@ -309,7 +358,20 @@ func _conferir_envelope_v1() -> void:
 	_ok(int(lido.get("versao_origem", -1)) == 1, "ler envelope v1 devolve versao_origem 1, veio %d" % int(lido.get("versao_origem", -1)))
 	var voltado: Dictionary = lido.get("estado", {})
 	_ok(not voltado.is_empty(), "ler envelope v1 devolve o estado")
-	_ok(_mesmo(voltado.get("unidades", []), estado.get("unidades", [])), "a leitura da v1 preserva as unidades")
+	# A v1 não tinha rota: as unidades voltam iguais em tudo, com rota vazia a mais.
+	var unidades_voltadas: Array = voltado.get("unidades", [])
+	var unidades_v1: Array = estado.get("unidades", [])
+	var v1_preservada: bool = unidades_voltadas.size() == unidades_v1.size()
+	if v1_preservada:
+		for indice in range(unidades_voltadas.size()):
+			var da_volta: Dictionary = unidades_voltadas[indice]
+			var da_v1: Dictionary = unidades_v1[indice]
+			if not (da_volta.get("rota", null) is Array) or not (da_volta["rota"] as Array).is_empty():
+				v1_preservada = false
+			for chave in da_v1.keys():
+				if not _mesmo(da_volta.get(chave, null), da_v1[chave]):
+					v1_preservada = false
+	_ok(v1_preservada, "a leitura da v1 preserva as unidades e completa a rota vazia")
 	var cidades: Array = voltado.get("cidades", [])
 	_ok(cidades.size() == 1, "a leitura da v1 mantem a cidade, veio %d" % cidades.size())
 	if cidades.is_empty():
@@ -359,18 +421,18 @@ func _conferir_lixo() -> void:
 func _conferir_versao_diferente() -> void:
 	# Acima da atual continua recusado, dizendo a versão encontrada e a esperada.
 	var futura: Dictionary = SALVAR.montar(_estado_exemplo())
-	futura["versao"] = 4
-	var caminho_futura: String = PASTA + "/versao4.json"
+	futura["versao"] = 5
+	var caminho_futura: String = PASTA + "/versao5.json"
 	var g: Dictionary = SALVAR.gravar(caminho_futura, futura)
-	_ok(bool(g.get("ok", false)), "gravar envelope de versao 4 funciona")
+	_ok(bool(g.get("ok", false)), "gravar envelope de versao 5 funciona")
 	var r: Dictionary = SALVAR.ler(caminho_futura)
 	_ok(not bool(r.get("ok", true)), "envelope de versao acima da atual e recusado")
 	var motivo: String = r.get("motivo", "")
-	_ok(motivo.contains("4"), "o motivo da versao diz o numero encontrado 4, veio: " + motivo)
-	_ok(motivo.contains("3"), "o motivo da versao diz a versao esperada 3, veio: " + motivo)
+	_ok(motivo.contains("5"), "o motivo da versao diz o numero encontrado 5, veio: " + motivo)
+	_ok(motivo.contains("4"), "o motivo da versao diz a versao esperada 4, veio: " + motivo)
 	var vazio: Dictionary = r.get("estado", {})
 	_ok(vazio.is_empty(), "envelope recusado nao devolve estado")
-	_ok(int(r.get("versao_origem", -1)) == 4, "a recusa informa a versao encontrada, veio %d" % int(r.get("versao_origem", -1)))
+	_ok(int(r.get("versao_origem", -1)) == 5, "a recusa informa a versao encontrada, veio %d" % int(r.get("versao_origem", -1)))
 
 	var zero: Dictionary = SALVAR.montar(_estado_v1())
 	zero["versao"] = 0
@@ -582,7 +644,7 @@ func _conferir_partida_real() -> void:
 	_ok(bool(r_gravar.get("ok", false)), "gravar a partida real funciona, motivo: " + String(r_gravar.get("motivo", "")))
 	var lido: Dictionary = SALVAR.ler(ARQ)
 	_ok(bool(lido.get("ok", false)), "ler a partida real funciona, motivo: " + String(lido.get("motivo", "")))
-	_ok(int(lido.get("versao_origem", -1)) == 3, "a partida real foi lida como versao 3, veio %d" % int(lido.get("versao_origem", -1)))
+	_ok(int(lido.get("versao_origem", -1)) == 4, "a partida real foi lida como versao 4, veio %d" % int(lido.get("versao_origem", -1)))
 	var estado_lido: Dictionary = lido.get("estado", {})
 	var conferido: Dictionary = SALVAR.conferir(estado_lido)
 	_ok(bool(conferido.get("ok", false)), "conferir aceita a partida real lida do disco, motivo: " + String(conferido.get("motivo", "")))
@@ -809,3 +871,199 @@ func _livres_vizinhas(jogo, cidade_id: int) -> Array:
 	var saida: Array = candidatas.keys()
 	saida.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
 	return saida
+
+
+# A rota agendada é estado de jogo: tem de ir e voltar pelo arquivo na mesma ordem, e a unidade
+# tem de continuar a caminhada depois de carregar. Meia caminhada é o caso que interessa, porque
+# a rota vazia passaria sem guardar nada.
+func _conferir_rota_no_arquivo() -> void:
+	var jogo = JOGO.new()
+	var iniciou: bool = jogo.iniciar(SEMENTE, 34, 24)
+	_ok(iniciou, "a partida da rota no arquivo inicia com a semente %d" % SEMENTE)
+	if not iniciou:
+		return
+	var unidade := {}
+	for u in jogo.unidades:
+		if int(u.dono) == 0 and String(u.tipo) == "guerreiro":
+			unidade = u
+			break
+	_ok(not unidade.is_empty(), "existe guerreiro do jogador para a rota no arquivo")
+	if unidade.is_empty():
+		return
+	var id := int(unidade.id)
+	var origem: Vector2i = unidade.tile
+	var destino := _destino_longe(jogo, origem, 5)
+	_ok(destino.x >= 0, "existe destino a cinco casas ou mais para a rota no arquivo, veio " + str(destino))
+	if destino.x < 0:
+		return
+	var ordem: Dictionary = jogo.executar({"tipo": "mover", "unidade": id, "destino": destino})
+	_ok(bool(ordem.ok), "a ordem longa e aceita antes de gravar: " + String(ordem.motivo))
+	if not bool(ordem.ok):
+		return
+	var rota_antes: Array[Vector2i] = jogo.rota_da_unidade(id)
+	_ok(rota_antes.size() > 1, "antes de gravar a unidade ainda tem caminhada, %d casas" % rota_antes.size())
+	var assinatura_antes: String = jogo.assinatura()
+
+	var estado: Dictionary = jogo.retrato_para_arquivo()
+	var rota_no_retrato := -1
+	for unidade_bruta in estado.get("unidades", []):
+		var da_estado: Dictionary = unidade_bruta
+		if int(da_estado.get("id", -1)) == id:
+			rota_no_retrato = (da_estado.get("rota", []) as Array).size()
+	_ok(rota_no_retrato == rota_antes.size() - 1,
+		"o retrato guarda as %d casas que faltam, sem repetir a casa atual, veio %d" % [
+			rota_antes.size() - 1, rota_no_retrato])
+	var texto: String = _escrever_e_ler(ARQ, SALVAR.montar(estado))
+	_ok(texto.contains("\"rota\""), "o arquivo gravado leva a chave rota")
+	var lido: Dictionary = SALVAR.ler(ARQ)
+	_ok(bool(lido.get("ok", false)), "ler a partida com rota agendada funciona: " + String(lido.get("motivo", "")))
+	var estado_lido: Dictionary = lido.get("estado", {})
+	var conferido: Dictionary = SALVAR.conferir(estado_lido)
+	_ok(bool(conferido.get("ok", false)), "conferir aceita a rota gravada: " + String(conferido.get("motivo", "")))
+
+	var novo = JOGO.new()
+	var carregou: bool = novo.carregar_retrato(estado_lido)
+	_ok(carregou, "carregar_retrato aceita a partida com rota agendada")
+	if not carregou:
+		return
+	var rota_depois: Array[Vector2i] = novo.rota_da_unidade(id)
+	var mesma_rota: bool = rota_depois.size() == rota_antes.size()
+	if mesma_rota:
+		for indice in range(rota_depois.size()):
+			if rota_depois[indice] != rota_antes[indice]:
+				mesma_rota = false
+	_ok(mesma_rota, "a rota volta na mesma ordem, casa por casa")
+	_ok(novo.assinatura() == assinatura_antes, "a assinatura com rota agendada sobrevive ao ciclo de salvar e carregar")
+	var voltas := 0
+	while not novo.rota_da_unidade(id).is_empty() and voltas < 40:
+		novo.executar({"tipo": "turno"})
+		voltas += 1
+	var chegada: Dictionary = novo.unidade_por_id(id)
+	_ok(not chegada.is_empty() and chegada.tile == destino,
+		"depois de carregar a unidade continua a caminhada ate o destino")
+	_ok(novo.rota_da_unidade(id).is_empty(), "depois de chegar nao sobra rota no jogo carregado")
+
+	# Rota estragada no arquivo não pode teletransportar a unidade: o passo torto é cortado, e a
+	# caminhada que sobra é só a que encosta casa a casa na anterior.
+	var estragado: Dictionary = jogo.retrato_para_arquivo()
+	for unidade_bruta in estragado.get("unidades", []):
+		var da_estado: Dictionary = unidade_bruta
+		if int(da_estado.get("id", -1)) != id:
+			continue
+		var rota_estragada: Array = da_estado.get("rota", [])
+		rota_estragada.append({"x": 0, "y": 0})
+	var outro = JOGO.new()
+	var carregou_estragado: bool = outro.carregar_retrato(estragado)
+	_ok(carregou_estragado, "carregar_retrato aceita a rota estragada, cortando o passo torto")
+	if carregou_estragado:
+		var rota_cortada: Array[Vector2i] = outro.rota_da_unidade(id)
+		_ok(rota_cortada.size() == rota_antes.size(),
+			"a rota estragada descarta so o passo torto do fim, veio com %d casas de %d" % [
+				rota_cortada.size(), rota_antes.size()])
+		_ok(not rota_cortada.is_empty() and rota_cortada[0] == outro.unidade_por_id(id).tile,
+			"a rota cortada continua comecando na casa da unidade")
+
+
+# Arquivo no formato v3 simulado, sem a chave "rota" nas unidades: carrega, e toda unidade volta
+# parada, que é o comportamento certo para quem foi salvo antes de a rota existir.
+func _conferir_arquivo_v3_sem_rota() -> void:
+	var jogo = JOGO.new()
+	var iniciou: bool = jogo.iniciar(SEMENTE, 34, 24)
+	_ok(iniciou, "a partida do arquivo v3 inicia com a semente %d" % SEMENTE)
+	if not iniciou:
+		return
+	var estado: Dictionary = jogo.retrato_para_arquivo()
+	var tirou_rota := true
+	for unidade_bruta in estado.get("unidades", []):
+		var da_estado: Dictionary = unidade_bruta
+		da_estado.erase("rota")
+		if da_estado.has("rota"):
+			tirou_rota = false
+	_ok(tirou_rota, "o estado simulado da v3 nao tem rota nenhuma")
+	var caminho: String = PASTA + "/partida_v3.json"
+	var envelope: Dictionary = {"versao": 3, "gravado_em": "2026-12-01T00:00:00Z", "estado": estado}
+	_ok(bool(SALVAR.gravar(caminho, envelope).get("ok", false)), "gravar o arquivo v3 simulado funciona")
+
+	var lido: Dictionary = SALVAR.ler(caminho)
+	_ok(bool(lido.get("ok", false)), "ler o arquivo v3 simulado funciona: " + String(lido.get("motivo", "")))
+	_ok(int(lido.get("versao_origem", -1)) == 3, "o arquivo v3 simulado volta como versao_origem 3, veio %d" % int(lido.get("versao_origem", -1)))
+	var estado_lido: Dictionary = lido.get("estado", {})
+	var todas_vazias := true
+	for unidade_bruta in estado_lido.get("unidades", []):
+		var da_lido: Dictionary = unidade_bruta
+		if not (da_lido.get("rota", null) is Array) or not (da_lido["rota"] as Array).is_empty():
+			todas_vazias = false
+	_ok(todas_vazias, "a leitura da v3 completa rota vazia em toda unidade")
+	var conferido: Dictionary = SALVAR.conferir(estado_lido)
+	_ok(bool(conferido.get("ok", false)), "conferir aceita a v3 migrada: " + String(conferido.get("motivo", "")))
+
+	var novo = JOGO.new()
+	var carregou: bool = novo.carregar_retrato(estado_lido)
+	_ok(carregou, "carregar_retrato aceita o estado v3 migrado")
+	if not carregou:
+		return
+	var todas_paradas := true
+	for u in novo.unidades:
+		if not novo.rota_da_unidade(int(u.id)).is_empty():
+			todas_paradas = false
+	_ok(todas_paradas, "depois de carregar o arquivo v3 toda unidade esta parada")
+
+
+# A conferência recusa rota de formato torto, e continua aceitando arquivo antigo sem rota.
+func _conferir_recusa_de_rota() -> void:
+	var sem_rota: Dictionary = _estado_exemplo()
+	_ok(bool(SALVAR.conferir(sem_rota).get("ok", false)), "conferir aceita estado antigo sem rota nenhuma")
+
+	var nao_e_lista: Dictionary = _estado_exemplo()
+	(nao_e_lista["unidades"][0] as Dictionary)["rota"] = "norte"
+	var r1: Dictionary = SALVAR.conferir(nao_e_lista)
+	_ok(not bool(r1.get("ok", true)), "conferir recusa rota que nao e lista")
+	_ok(String(r1.get("motivo", "")) == "rota da unidade 1 nao e lista",
+		"o motivo da rota diz qual unidade, veio \"%s\"" % String(r1.get("motivo", "")))
+
+	var passo_torto: Dictionary = _estado_exemplo()
+	(passo_torto["unidades"][0] as Dictionary)["rota"] = [{"x": 8, "y": 6}, {"x": 9}, {"x": 10, "y": 6}]
+	var r2: Dictionary = SALVAR.conferir(passo_torto)
+	_ok(not bool(r2.get("ok", true)), "conferir recusa passo de rota sem duas coordenadas")
+	_ok(String(r2.get("motivo", "")) == "passo 2 da rota da unidade 1 nao tem dois numeros",
+		"o motivo do passo diz o passo e a unidade, veio \"%s\"" % String(r2.get("motivo", "")))
+
+	var boa: Dictionary = _estado_exemplo()
+	(boa["unidades"][0] as Dictionary)["rota"] = [{"x": 8, "y": 6}, {"x": 9, "y": 6}]
+	_ok(bool(SALVAR.conferir(boa).get("ok", false)), "conferir aceita rota bem formada")
+
+
+# Grava e devolve o texto do arquivo, para provar o que foi escrito sem abrir caminho novo.
+func _escrever_e_ler(caminho: String, envelope: Dictionary) -> String:
+	var gravou: Dictionary = SALVAR.gravar(caminho, envelope)
+	_ok(bool(gravou.get("ok", false)), "gravar o envelope funciona: " + String(gravou.get("motivo", "")))
+	var arquivo: FileAccess = FileAccess.open(caminho, FileAccess.READ)
+	if arquivo == null:
+		return ""
+	return arquivo.get_as_text()
+
+
+# Primeira casa livre a pelo menos essa distância hexagonal da origem: o destino longo, sem
+# depender de coordenada fixa que um ajuste de mapa invalidaria.
+func _destino_longe(jogo, origem: Vector2i, distancia: int) -> Vector2i:
+	for linha in range(int(jogo.mapa.altura)):
+		for coluna in range(int(jogo.mapa.largura)):
+			var p := Vector2i(coluna, linha)
+			if _hex_distancia(origem, p) < distancia:
+				continue
+			if not jogo.mapa.passavel(p):
+				continue
+			if not jogo.unidade_no_tile(p).is_empty():
+				continue
+			if not jogo.cidade_no_tile(p).is_empty():
+				continue
+			return p
+	return Vector2i(-9999, -9999)
+
+
+# Distância hexagonal na axial, a mesma regra de território.tiles_do_raio:
+# max(|dx|, |dy|, |dx + dy|).
+func _hex_distancia(a: Vector2i, b: Vector2i) -> int:
+	var dx := b.x - a.x
+	var dy := b.y - a.y
+	return maxi(absi(dx), maxi(absi(dy), absi(dx + dy)))

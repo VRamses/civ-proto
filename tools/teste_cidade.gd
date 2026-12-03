@@ -31,6 +31,8 @@ func _initialize() -> void:
 	_conferir_edificio_soma_no_tile()
 	_conferir_piso_de_um()
 	_conferir_determinismo_do_rendimento()
+	_conferir_ataque_da_cidade()
+	_conferir_renomear()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
@@ -1014,3 +1016,301 @@ func _conferir_teto_de_unidades() -> void:
 	outro.teto_por_populacao = 0
 	outro.teto_por_cidade = 3
 	_ok(outro.teto_de_unidades(0) == 3, "com as duas contas ligadas vale a por cidade, veio %d" % outro.teto_de_unidades(0))
+
+
+# ------------------------------------------------------------------ 18: ataque da cidade
+
+# A fase 17 deu à cidade um ataque no começo do turno do dono: um alvo só, o inimigo encostado
+# de menor vida, com dano igual à defesa que a cidade já tinha. As provas abaixo leem o campo
+# "ataques_de_cidade" que avancar_turno devolve, e por isso provam o número do dano e não só
+# que a unidade levou dano.
+
+# Casas vizinhas do centro sem unidade e sem outra cidade em cima: onde o alvo pode ficar.
+func _casas_livres_encostadas(j, cidade_id: int) -> Array:
+	var saida := []
+	var cidade: Dictionary = j.cidade_por_id(cidade_id)
+	if cidade.is_empty():
+		return saida
+	for casa_bruta in j.mapa.vizinhos(cidade.tile):
+		var casa: Vector2i = casa_bruta
+		if not j.mapa.passavel(casa):
+			continue
+		if not j.unidade_no_tile(casa).is_empty():
+			continue
+		if not j.cidade_no_tile(casa).is_empty():
+			continue
+		saida.append(casa)
+	return saida
+
+
+# Casa passável e livre a dois passos do centro, para provar que a cidade não alcança quem
+# não está encostado. Devolve (-9999,-9999) quando o mapa não dá.
+func _casa_a_dois_passos(j, cidade_id: int) -> Vector2i:
+	var cidade: Dictionary = j.cidade_por_id(cidade_id)
+	if cidade.is_empty():
+		return Vector2i(-9999, -9999)
+	var centro: Vector2i = cidade.tile
+	for primeira_bruta in j.mapa.vizinhos(centro):
+		var primeira: Vector2i = primeira_bruta
+		for segunda_bruta in j.mapa.vizinhos(primeira):
+			var segunda: Vector2i = segunda_bruta
+			if segunda == centro or j.mapa.vizinhos(centro).has(segunda):
+				continue
+			if not j.mapa.passavel(segunda):
+				continue
+			if not j.unidade_no_tile(segunda).is_empty():
+				continue
+			if not j.cidade_no_tile(segunda).is_empty():
+				continue
+			return segunda
+	return Vector2i(-9999, -9999)
+
+
+func _ataques_da_cidade(resultado: Dictionary, cidade_id: int) -> Array:
+	var saida := []
+	for bruto in resultado.get("ataques_de_cidade", []):
+		var ataque: Dictionary = bruto
+		if int(ataque.get("cidade", -1)) == cidade_id:
+			saida.append(ataque)
+	return saida
+
+
+func _ataque_da_cidade(resultado: Dictionary, cidade_id: int) -> Dictionary:
+	var lista := _ataques_da_cidade(resultado, cidade_id)
+	if lista.is_empty():
+		return {}
+	return lista[0]
+
+
+func _conferir_ataque_da_cidade() -> void:
+	# Dano, alvo e alcance: um inimigo encostado leva a defesa da cidade, um a dois passos
+	# não é tocado, e o ataque acontece no começo do turno do dono da cidade.
+	var j = _novo()
+	var cid := _fundar(j, 0)
+	_ok(cid > 0, "existe cidade do jogador para o teste do ataque, veio %d" % cid)
+	if cid <= 0:
+		return
+	var cidade: Dictionary = j.cidade_por_id(cid)
+	var casas: Array = _casas_livres_encostadas(j, cid)
+	_ok(casas.size() >= 1, "a cidade tem casa livre encostada, veio %d" % casas.size())
+	if casas.is_empty():
+		return
+	var populacao := int(cidade.populacao)
+	var defesa := int(j.defesa_da_cidade(cid))
+	_ok(defesa == 6 + populacao, "a defesa da cidade e 6 mais populacao, veio %d com pop %d" % [defesa, populacao])
+	var alvo := int(j._criar_unidade(1, "guerreiro", casas[0], 2))
+	var longe_em: Vector2i = _casa_a_dois_passos(j, cid)
+	var distante := -1
+	if longe_em != Vector2i(-9999, -9999):
+		distante = int(j._criar_unidade(1, "guerreiro", longe_em, 2))
+	var resultado: Dictionary = j.executar({"tipo": "turno"})
+	var registro := _ataque_da_cidade(resultado, cid)
+	_ok(not registro.is_empty(), "a cidade ataca o inimigo encostado no comeco do turno")
+	if registro.is_empty():
+		return
+	_ok(int(registro.dano) == defesa, "o dano e a defesa da cidade (%d), veio %d" % [defesa, int(registro.dano)])
+	_ok(int(registro.alvo) == alvo, "o alvo e o inimigo encostado, veio %d e esperava %d" % [int(registro.alvo), alvo])
+	_ok(int(registro.vida) == COMBATE.VIDA_MAX - defesa,
+		"restam %d de vida no alvo, veio %d" % [COMBATE.VIDA_MAX - defesa, int(registro.vida)])
+	_ok(not bool(registro.derrubou), "com vida cheia o ataque nao derruba")
+	_ok(String(registro.tipo_alvo) == "guerreiro", "o registro diz o tipo do alvo, veio %s" % String(registro.tipo_alvo))
+	_ok(resultado.eventos.has("combate"), "o canal de combate entra nos eventos do turno")
+	var avisou := false
+	var nome_da_cidade := String(cidade.nome)
+	for evento in j.eventos:
+		if String(evento.get("tipo", "")) != "combate":
+			continue
+		var texto := String(evento.get("texto", ""))
+		if texto.contains(nome_da_cidade) and texto.contains("acertou"):
+			avisou = true
+	_ok(avisou, "o ataque da cidade deixa evento no canal combate, com cidade e dano")
+	if distante > 0:
+		_ok(int(j.unidade_por_id(distante).get("vida", -1)) == COMBATE.VIDA_MAX,
+			"o inimigo a dois passos nao e tocado, vida %d" % int(j.unidade_por_id(distante).get("vida", -1)))
+		var tocado := false
+		for ataque_variante in resultado.get("ataques_de_cidade", []):
+			var ataque: Dictionary = ataque_variante
+			if int(ataque.alvo) == distante:
+				tocado = true
+		_ok(not tocado, "nenhum registro de ataque aponta para quem nao esta encostado")
+
+	# Menor vida, empate pelo menor id e um alvo só por turno.
+	var j2 = _novo()
+	var cid2 := _fundar(j2, 0)
+	_ok(cid2 > 0, "existe cidade do jogador para o teste de alvo, veio %d" % cid2)
+	if cid2 <= 0:
+		return
+	var casas2: Array = _casas_livres_encostadas(j2, cid2)
+	_ok(casas2.size() >= 3, "a cidade tem tres casas livres encostadas, veio %d" % casas2.size())
+	if casas2.size() < 3:
+		return
+	var cheio := int(j2._criar_unidade(1, "guerreiro", casas2[0], 2))
+	var baixo_a := int(j2._criar_unidade(1, "guerreiro", casas2[1], 2))
+	var baixo_b := int(j2._criar_unidade(1, "guerreiro", casas2[2], 2))
+	j2.unidade_por_id(cheio).vida = 90
+	j2.unidade_por_id(baixo_a).vida = 40
+	j2.unidade_por_id(baixo_b).vida = 40
+	var defesa2 := int(j2.defesa_da_cidade(cid2))
+	var resultado2: Dictionary = j2.executar({"tipo": "turno"})
+	var registro2 := _ataque_da_cidade(resultado2, cid2)
+	_ok(not registro2.is_empty(), "a cidade escolhe um alvo entre tres encostados")
+	_ok(int(registro2.get("alvo", -1)) == baixo_a,
+		"o alvo e o de menor vida e, no empate, o de menor id (%d), veio %d" % [baixo_a, int(registro2.get("alvo", -1))])
+	_ok(int(registro2.get("vida", -1)) == 40 - defesa2,
+		"o alvo de 40 perde a defesa da cidade (%d), veio %d" % [defesa2, int(registro2.get("vida", -1))])
+	_ok(_ataques_da_cidade(resultado2, cid2).size() == 1,
+		"a cidade bate num alvo so por turno, veio %d" % _ataques_da_cidade(resultado2, cid2).size())
+	# A vida do terceiro não entra nesta prova porque o combate de unidade do turno do rival
+	# também mexe nela; o que a cidade escolhe é o que o registro diz, e esse é o alvo de baixo.
+	var acertou_o_cheio := false
+	for ataque_variante in resultado2.get("ataques_de_cidade", []):
+		var ataque: Dictionary = ataque_variante
+		if int(ataque.alvo) == cheio:
+			acertou_o_cheio = true
+	_ok(not acertou_o_cheio, "o encostado de vida alta nao e o alvo do ataque da cidade")
+
+	# Edifício de defesa aumenta o ataque, porque o dano e a mesma defesa que o painel mostra.
+	var j3 = _novo()
+	var cid3 := _fundar(j3, 0)
+	_ok(cid3 > 0, "existe cidade do jogador para o teste de edificio, veio %d" % cid3)
+	if cid3 <= 0:
+		return
+	var cidade3: Dictionary = j3.cidade_por_id(cid3)
+	var base3 := int(j3.defesa_da_cidade(cid3))
+	_erguer(cidade3, "muralha")
+	_erguer(cidade3, "quartel")
+	var com3 := int(j3.defesa_da_cidade(cid3))
+	_ok(com3 == base3 + 5, "muralha e quartel somam 5 de defesa, veio %d e base %d" % [com3, base3])
+	var casas3: Array = _casas_livres_encostadas(j3, cid3)
+	_ok(casas3.size() >= 1, "a cidade com edificio tem casa livre encostada, veio %d" % casas3.size())
+	if casas3.is_empty():
+		return
+	var alvo3 := int(j3._criar_unidade(1, "guerreiro", casas3[0], 2))
+	var resultado3: Dictionary = j3.executar({"tipo": "turno"})
+	var registro3 := _ataque_da_cidade(resultado3, cid3)
+	_ok(int(registro3.get("dano", -1)) == com3,
+		"com muralha e quartel o dano sobe para %d, veio %d" % [com3, int(registro3.get("dano", -1))])
+	_ok(int(registro3.get("alvo", -1)) == alvo3, "o alvo com edificio continua sendo o encostado")
+
+	# Vida zerada: a unidade sai do mapa e o evento fala que a cidade derrubou.
+	var j4 = _novo()
+	var cid4 := _fundar(j4, 0)
+	_ok(cid4 > 0, "existe cidade do jogador para o teste de derrubar, veio %d" % cid4)
+	if cid4 <= 0:
+		return
+	var casas4: Array = _casas_livres_encostadas(j4, cid4)
+	_ok(casas4.size() >= 1, "a cidade do teste de derrubar tem casa livre, veio %d" % casas4.size())
+	if casas4.is_empty():
+		return
+	var morto := int(j4._criar_unidade(1, "guerreiro", casas4[0], 2))
+	j4.unidade_por_id(morto).vida = 5
+	var resultado4: Dictionary = j4.executar({"tipo": "turno"})
+	var registro4 := _ataque_da_cidade(resultado4, cid4)
+	_ok(not registro4.is_empty() and bool(registro4.get("derrubou", false)),
+		"unidade com vida menor que o dano e derrubada")
+	_ok(int(registro4.get("vida", -1)) == 0, "a vida do derrubado fica em zero, veio %d" % int(registro4.get("vida", -1)))
+	_ok(j4.unidade_por_id(morto).is_empty(), "a unidade zerada sai da lista de unidades")
+	var derrubou_no_evento := false
+	for evento in j4.eventos:
+		if String(evento.get("tipo", "")) == "combate" and String(evento.get("texto", "")).contains("derrubou"):
+			derrubou_no_evento = true
+	_ok(derrubou_no_evento, "o evento do canal combate conta que a cidade derrubou a unidade")
+
+	# Sem inimigo encostado não há ataque nem registro.
+	var j5 = _novo()
+	var cid5 := _fundar(j5, 0)
+	_ok(cid5 > 0, "existe cidade do jogador para o teste sem alvo, veio %d" % cid5)
+	if cid5 <= 0:
+		return
+	var resultado5: Dictionary = j5.executar({"tipo": "turno"})
+	_ok(_ataques_da_cidade(resultado5, cid5).is_empty(), "sem inimigo encostado a cidade nao ataca")
+	_ok(int(j5.cidade_por_id(cid5).vida) > 0, "a cidade sem alvo continua de pe")
+
+	# A cidade do rival também ataca, no começo do bloco dele.
+	var j6 = _novo()
+	var cid_rival := _fundar(j6, 1)
+	_ok(cid_rival > 0, "o rival funda cidade para o teste do ataque dele, veio %d" % cid_rival)
+	if cid_rival <= 0:
+		return
+	var casas6: Array = _casas_livres_encostadas(j6, cid_rival)
+	_ok(casas6.size() >= 1, "a cidade do rival tem casa livre encostada, veio %d" % casas6.size())
+	if casas6.is_empty():
+		return
+	var nosso := int(j6._criar_unidade(0, "guerreiro", casas6[0], 2))
+	var defesa6 := int(j6.defesa_da_cidade(cid_rival))
+	var resultado6: Dictionary = j6.executar({"tipo": "turno"})
+	var registro6 := _ataque_da_cidade(resultado6, cid_rival)
+	_ok(not registro6.is_empty(), "a cidade do rival tambem ataca no comeco do bloco dele")
+	_ok(int(registro6.get("alvo", -1)) == nosso, "o alvo do rival e a unidade encostada do jogador")
+	_ok(int(registro6.get("dano", -1)) == defesa6,
+		"o rival bate a defesa da cidade dele (%d), veio %d" % [defesa6, int(registro6.get("dano", -1))])
+
+
+# ------------------------------------------------------------------ 19: renomear cidade
+
+# O nome é escolha do dono: a ordem "renomear" aceita acento e até 24 caracteres, recusa cidade
+# que não existe, cidade de outro jogador, nome vazio ou só de espaços e nome comprido, e o nome
+# novo é o que o painel lê e o que o save guarda.
+func _conferir_renomear() -> void:
+	var j = _novo()
+	var cid := _fundar(j, 0)
+	_ok(cid > 0, "existe cidade do jogador para o teste de renomear, veio %d" % cid)
+	if cid <= 0:
+		return
+	var limite := int(JOGO.LIMITE_NOME_DE_CIDADE)
+	_ok(limite == 24, "o limite de nome de cidade e 24, veio %d" % limite)
+	var bom := "Mênfis do Nilo Acima"
+	_ok(bom.length() <= limite, "o nome de prova cabe no limite, tem %d" % bom.length())
+
+	var resultado: Dictionary = j.executar({"tipo": "renomear", "cidade": cid, "nome": bom})
+	_ok(bool(resultado.ok), "renomear cidade do jogador e aceito: " + String(resultado.motivo))
+	_ok(String(j.cidade_por_id(cid).nome) == bom, "o nome gravado e o nome pedido, com acento")
+	_ok(String(j.cidade_detalhe(cid).get("nome", "")) == bom, "o painel da cidade le o nome novo")
+	_ok(resultado.eventos.has("cidade"), "o renomear avisa no canal cidade")
+
+	# Nome vazio ou só de espaços é recusado e não muda o que estava gravado.
+	var vazio: Dictionary = j.executar({"tipo": "renomear", "cidade": cid, "nome": "   "})
+	_ok(not bool(vazio.ok) and String(vazio.motivo) == "nome vazio",
+		"nome so de espacos e recusado como vazio, veio \"%s\"" % String(vazio.motivo))
+	_ok(String(j.cidade_por_id(cid).nome) == bom, "a recusa de nome vazio nao muda o nome")
+
+	# Um caractere a mais que o limite é recusado; exatamente no limite é aceito.
+	var comprido := "A".repeat(limite + 1)
+	var longo: Dictionary = j.executar({"tipo": "renomear", "cidade": cid, "nome": comprido})
+	_ok(not bool(longo.ok) and String(longo.motivo) == "nome longo demais",
+		"nome com %d caracteres e recusado como longo, veio \"%s\"" % [comprido.length(), String(longo.motivo)])
+	_ok(String(j.cidade_por_id(cid).nome) == bom, "a recusa de nome longo nao muda o nome")
+	var no_limite := "B".repeat(limite)
+	var aceito_no_limite: Dictionary = j.executar({"tipo": "renomear", "cidade": cid, "nome": no_limite})
+	_ok(bool(aceito_no_limite.ok) and String(j.cidade_por_id(cid).nome) == no_limite,
+		"nome com exatamente %d caracteres e aceito" % limite)
+
+	# Cidade que não existe e cidade de outro jogador, cada uma com o motivo dela.
+	var inexistente: Dictionary = j.executar({"tipo": "renomear", "cidade": 99999, "nome": "Vila Nada"})
+	_ok(not bool(inexistente.ok) and String(inexistente.motivo) == "cidade inexistente",
+		"cidade inexistente e recusada, veio \"%s\"" % String(inexistente.motivo))
+	var cid_rival := _fundar(j, 1)
+	_ok(cid_rival > 0, "o rival funda cidade para o teste de dono, veio %d" % cid_rival)
+	if cid_rival > 0:
+		var alheia: Dictionary = j.executar({"tipo": "renomear", "cidade": cid_rival, "nome": "Vila Alheia"})
+		_ok(not bool(alheia.ok) and String(alheia.motivo) == "cidade de outro jogador",
+			"cidade de outro jogador e recusada, veio \"%s\"" % String(alheia.motivo))
+		_ok(String(j.cidade_por_id(cid_rival).nome) != "Vila Alheia", "a cidade do rival nao foi renomeada")
+
+	# O nome sobrevive ao save: é o campo que o retrato leva e o que o carregar devolve.
+	j.executar({"tipo": "renomear", "cidade": cid, "nome": "Ácido Nilo Azul"})
+	var nome_final := String(j.cidade_por_id(cid).nome)
+	_ok(nome_final == "Ácido Nilo Azul", "o segundo renomear tambem grava, veio %s" % nome_final)
+	var retrato: Dictionary = j.retrato_para_arquivo()
+	var guardado := ""
+	for cidade_bruta in retrato.get("cidades", []):
+		var cidade_do_retrato: Dictionary = cidade_bruta
+		if int(cidade_do_retrato.get("id", -1)) == cid:
+			guardado = String(cidade_do_retrato.get("nome", ""))
+	_ok(guardado == nome_final, "o retrato guarda o nome novo, veio %s" % guardado)
+	var carregado = JOGO.new()
+	_ok(bool(carregado.carregar_retrato(retrato)), "o retrato da cidade renomeada carrega")
+	_ok(String(carregado.cidade_por_id(cid).get("nome", "")) == nome_final,
+		"o nome da cidade sobrevive ao save, veio %s" % String(carregado.cidade_por_id(cid).get("nome", "")))
+	_ok(String(carregado.cidade_detalhe(cid).get("nome", "")) == nome_final,
+		"depois de carregar, o painel continua lendo o nome novo")

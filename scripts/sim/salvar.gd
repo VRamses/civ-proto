@@ -6,10 +6,13 @@ extends RefCounted
 # v3: o estado carrega "explorado", a lista de casas já vistas pelo jogador, que é a memória da
 # névoa de guerra. Arquivo v1 e v2 continua aceito: sem a chave, a névoa nasce do que a visão do
 # momento cobre, porque o arquivo antigo não guardava o mapa já visto.
+# v4: a unidade guarda "rota", as casas que faltam andar da ordem de movimento agendada. Arquivo
+# v1, v2 e v3 continua aceito: sem a chave a unidade volta parada, que é o que a partida antiga
+# sabia fazer, e a caminhada que o jogador não agendou não é inventada.
 # Formato do envelope e limites: docs/estudio/10-salvar-carregar.md
 # Carregado por preload: const SALVAR := preload("res://scripts/sim/salvar.gd")
 
-const VERSAO := 3
+const VERSAO := 4
 # Versão mais antiga que a leitura ainda aceita. Abaixo disto não existe de onde migrar.
 const VERSAO_MINIMA := 1
 
@@ -107,9 +110,24 @@ static func ler(caminho: String) -> Dictionary:
 # que jogo.gd reconstrói do centro, e "tiles" fica como está para quem carrega decidir.
 # Na v2 não há o que completar: "explorado" ausente não é campo faltando, é a verdade do arquivo
 # antigo, que nunca guardou o mapa já visto. Quem carrega deriva a névoa da visão do momento.
+# Na v3 a unidade não conhecia rota: ganha rota vazia, que é unidade parada. Inventar caminhada
+# que a partida antiga não tinha seria mover peça do jogador pelas costas dele.
 static func migrar(estado: Dictionary, de_versao: int) -> Dictionary:
 	var novo: Dictionary = estado.duplicate(true)
-	if de_versao != 1:
+	var completar_cidade: bool = de_versao == 1
+	var completar_rota: bool = de_versao >= 1 and de_versao <= 3
+	if not completar_cidade and not completar_rota:
+		return novo
+	if completar_rota:
+		var unidades: Variant = novo.get("unidades", null)
+		if typeof(unidades) == TYPE_ARRAY:
+			for unidade_bruta in unidades:
+				if typeof(unidade_bruta) != TYPE_DICTIONARY:
+					continue
+				var unidade: Dictionary = unidade_bruta
+				if not unidade.has("rota"):
+					unidade["rota"] = []
+	if not completar_cidade:
 		return novo
 	var cidades: Variant = novo.get("cidades", null)
 	if typeof(cidades) != TYPE_ARRAY:
@@ -155,6 +173,15 @@ static func conferir(estado: Dictionary) -> Dictionary:
 			return _motivo("unidade %d sem tile" % posicao)
 		if not _tile(unidade.get("tile", null)):
 			return _motivo("tile da unidade %d nao tem dois numeros" % posicao)
+		# Arquivo v1, v2 e v3 não tem rota, e a ausência é formato antigo, não erro. Quando a
+		# chave existe ela tem de ser lista de casas: rota torta moveria a unidade para o nada.
+		if unidade.has("rota"):
+			if typeof(unidade["rota"]) != TYPE_ARRAY:
+				return _motivo("rota da unidade %d nao e lista" % posicao)
+			var passos: Array = unidade["rota"]
+			for passo in range(passos.size()):
+				if not _tile(passos[passo]):
+					return _motivo("passo %d da rota da unidade %d nao tem dois numeros" % [passo + 1, posicao])
 
 	var cidades: Array = estado["cidades"]
 	for indice in range(cidades.size()):

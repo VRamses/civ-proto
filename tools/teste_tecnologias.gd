@@ -3,6 +3,7 @@ extends SceneTree
 # Roda sem tela: Godot --headless --path . --script tools/teste_tecnologias.gd
 
 const TEC := preload("res://scripts/sim/tecnologias.gd")
+const JOGO := preload("res://scripts/sim/jogo.gd")
 const CAMINHO_TECNOLOGIAS := "res://data/sim/tecnologias.json"
 const CAMINHO_EDIFICIOS := "res://data/sim/edificios.json"
 const CAMINHO_UNIDADES := "res://data/sim/unidades.json"
@@ -32,6 +33,7 @@ func _initialize() -> void:
 	_conferir_caminho()
 	_conferir_custo()
 	_conferir_destrava()
+	_conferir_escolha_do_jogador()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
@@ -444,3 +446,122 @@ func _e_inteiro(valor: Variant) -> bool:
 		var numero: float = float(valor)
 		return numero == floor(numero)
 	return false
+
+
+# ---------------------------------------------------- 8: escolha do jogador
+
+# A fase 17 tirou o sorteio automatico: quem escolhe a tecnologia e o dono, pela ordem
+# "pesquisar". Esta secao prova a lista de disponiveis, as tres recusas com motivo proprio, a
+# troca que preserva o acumulado, a conclusao que devolve a escolha e o save que guarda tudo.
+func _conferir_escolha_do_jogador() -> void:
+	var e = JOGO.new()
+	_ok(bool(e.iniciar(23, 34, 24)), "a partida inicia para a prova de escolha")
+	_ok(String(e.pesquisa_atual(0)) == "", "a partida nasce sem tecnologia escolhida")
+	_ok(int(e.pesquisa[0].acumulado) == 0, "sem escolha o acumulado comeca em zero")
+	var disp: Array = e.tecnologias_disponiveis(0)
+	_ok(not disp.is_empty(), "ha tecnologias disponiveis na largada, veio %d" % disp.size())
+
+	# A lista e a ordem do arquivo, sem as concluidas e so com pre-requisitos cumpridos.
+	var concluidas: Array = e.tecnologias_concluidas(0)
+	var esperado: Array = []
+	for chave in e.tecnologias.keys():
+		var id_tec := String(chave)
+		if concluidas.has(id_tec):
+			continue
+		var falta := false
+		for req_variante in e.tecnologias[id_tec].get("requer", []):
+			if not concluidas.has(String(req_variante)):
+				falta = true
+		if not falta:
+			esperado.append(id_tec)
+	_ok(str(disp) == str(esperado),
+		"tecnologias_disponiveis segue a ordem do arquivo e os pre-requisitos, veio %s" % str(disp))
+	_ok(disp.has("agricultura"), "agricultura esta na lista da largada")
+	_ok(not disp.has("escrita"), "escrita nao esta na lista da largada")
+
+	# Turno sem escolha nao acumula nada.
+	e.executar({"tipo": "turno"})
+	_ok(int(e.pesquisa[0].acumulado) == 0, "turno sem escolha nao acumula ciencia")
+
+	# As tres recusas, cada uma com o motivo dela.
+	var r_inexistente: Dictionary = e.executar({"tipo": "pesquisar", "jogador": 0, "tecnologia": "tecnologia_fantasma"})
+	_ok(not bool(r_inexistente.ok) and String(r_inexistente.motivo) == "tecnologia inexistente",
+		"tecnologia desconhecida e recusada como inexistente, veio %s" % String(r_inexistente.motivo))
+	var bloqueada := ""
+	for chave in e.tecnologias.keys():
+		var id_tec := String(chave)
+		if esperado.has(id_tec) or concluidas.has(id_tec):
+			continue
+		bloqueada = id_tec
+		break
+	_ok(bloqueada != "", "existe tecnologia fora da lista da largada, veio %s" % bloqueada)
+	var r_bloqueada: Dictionary = e.executar({"tipo": "pesquisar", "jogador": 0, "tecnologia": bloqueada})
+	_ok(not bool(r_bloqueada.ok) and String(r_bloqueada.motivo) == "pré-requisito não cumprido",
+		"tecnologia sem pre-requisito cumprido e recusada, veio %s" % String(r_bloqueada.motivo))
+
+	# Escolher a disponivel e aceito, e a escolha vale no turno seguinte.
+	var primeira := String(esperado[0])
+	var r_ok: Dictionary = e.executar({"tipo": "pesquisar", "jogador": 0, "tecnologia": primeira})
+	_ok(bool(r_ok.ok), "pesquisar tecnologia disponivel e aceito: " + String(r_ok.motivo))
+	_ok(String(e.pesquisa_atual(0)) == primeira, "pesquisa_atual devolve a escolha, veio %s" % String(e.pesquisa_atual(0)))
+	e.executar({"tipo": "turno"})
+	var acumulado := int(e.pesquisa[0].acumulado)
+	_ok(acumulado > 0, "com escolha o turno acumula ciencia, veio %d" % acumulado)
+
+	# Re-escolher a mesma tecnologia preserva o acumulado; trocar zera.
+	var r_mesma: Dictionary = e.executar({"tipo": "pesquisar", "jogador": 0, "tecnologia": primeira})
+	_ok(bool(r_mesma.ok) and int(e.pesquisa[0].acumulado) == acumulado,
+		"re-escolher a mesma tecnologia preserva o acumulado, veio %d e antes %d" % [
+			int(e.pesquisa[0].acumulado), acumulado,
+		])
+	var outra := String(esperado[1])
+	_ok(outra != primeira, "a lista tem uma segunda tecnologia para trocar, veio %s" % outra)
+	var r_troca: Dictionary = e.executar({"tipo": "pesquisar", "jogador": 0, "tecnologia": outra})
+	_ok(bool(r_troca.ok) and int(e.pesquisa[0].acumulado) == 0,
+		"trocar de tecnologia zera o acumulado, veio %d" % int(e.pesquisa[0].acumulado))
+	_ok(String(e.pesquisa_atual(0)) == outra, "a escolha trocada fica em pesquisa_atual")
+
+	# Conclusao: a escolha volta a vazia, o acumulado zera e o efeito de conclusao continua.
+	var tecnologico = JOGO.new()
+	_ok(bool(tecnologico.iniciar(17, 34, 24)), "a partida inicia para a prova de conclusao")
+	var barata := ""
+	for id_tec in tecnologico.tecnologias_disponiveis(0):
+		if barata == "" or tecnologico.custo_pesquisa(String(id_tec)) < tecnologico.custo_pesquisa(barata):
+			barata = String(id_tec)
+	tecnologico.executar({"tipo": "pesquisar", "jogador": 0, "tecnologia": barata})
+	var turnos := 0
+	while tecnologico.tecnologias_concluidas(0).is_empty() and turnos < 60:
+		tecnologico.executar({"tipo": "turno"})
+		turnos += 1
+	_ok(turnos < 60, "a tecnologia barata conclui em menos de 60 turnos, veio %d" % turnos)
+	_ok(tecnologico.tecnologias_concluidas(0).has(barata), "a tecnologia escolhida entra em concluidas")
+	_ok(String(tecnologico.pesquisa_atual(0)) == "", "ao concluir, a escolha volta a ser vazia")
+	_ok(int(tecnologico.pesquisa[0].acumulado) == 0, "ao concluir, o acumulado volta a zero")
+	var nome_da_tec := String(tecnologico.tecnologias[barata].nome)
+	var avisou := false
+	for ev in tecnologico.eventos:
+		if String(ev.get("tipo", "")) == "tecnologia" and String(ev.get("texto", "")).contains(nome_da_tec):
+			avisou = true
+	_ok(avisou, "a conclusao avisa no canal tecnologia, com o nome da tecnologia")
+	_ok(tecnologico.tecnologias_disponiveis(0).size() >= 1, "concluir abre a lista de novo")
+	var r_repetida: Dictionary = tecnologico.executar({"tipo": "pesquisar", "jogador": 0, "tecnologia": barata})
+	_ok(not bool(r_repetida.ok) and String(r_repetida.motivo) == "tecnologia já pesquisada",
+		"tecnologia ja concluida e recusada como ja pesquisada, veio %s" % String(r_repetida.motivo))
+
+	# A escolha entra na assinatura e sobrevive ao save.
+	var a = JOGO.new()
+	var b = JOGO.new()
+	_ok(bool(a.iniciar(31, 20, 14)) and bool(b.iniciar(31, 20, 14)), "duas partidas com a mesma semente iniciam")
+	_ok(a.assinatura() == b.assinatura(), "sem escolha, a mesma semente da a mesma assinatura")
+	var tec_a := String(a.tecnologias_disponiveis(0)[0])
+	var tec_b := String(b.tecnologias_disponiveis(0)[1])
+	a.executar({"tipo": "pesquisar", "jogador": 0, "tecnologia": tec_a})
+	b.executar({"tipo": "pesquisar", "jogador": 0, "tecnologia": tec_b})
+	_ok(a.assinatura() != b.assinatura(), "a escolha de pesquisa entra na assinatura do jogo")
+	a.executar({"tipo": "turno"})
+	_ok(String(a.pesquisa_atual(0)) == tec_a, "a escolha continua valendo depois de um turno inteiro")
+	var retrato: Dictionary = a.retrato_para_arquivo()
+	var carregado = JOGO.new()
+	_ok(bool(carregado.carregar_retrato(retrato)), "o retrato da partida com escolha carrega")
+	_ok(String(carregado.pesquisa_atual(0)) == tec_a, "a escolha de pesquisa sobrevive ao save")
+	_ok(carregado.assinatura() == a.assinatura(), "o retrato carregado devolve a mesma assinatura")

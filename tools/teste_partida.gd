@@ -5,6 +5,12 @@ extends SceneTree
 const JOGO := preload("res://scripts/sim/jogo.gd")
 const COMBATE := preload("res://scripts/sim/combate.gd")
 const SEMENTE := 20261129
+# Tamanhos da tela de partida nova, do contrato da fase 16. A partida inteira tem de rodar
+# no menor e no maior mapa do menu, não só no normal que todas as provas antigas usam.
+const TAMANHOS_DA_PARTIDA := [
+	{"nome": "pequeno", "largura": 24, "altura": 18, "turnos": 60},
+	{"nome": "grande", "largura": 44, "altura": 30, "turnos": 60},
+]
 
 var falhas := 0
 var provas := 0
@@ -22,6 +28,8 @@ func _initialize() -> void:
 	_conferir_fim()
 	_conferir_rival_sem_recusa()
 	_conferir_rival_joga()
+	_conferir_rota_na_partida()
+	_conferir_partida_nos_tamanhos()
 	_conferir_determinismo()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
@@ -370,6 +378,261 @@ func _conferir_rival_joga() -> void:
 	_ok(fase == "jogando" or fase == "vitoria" or fase == "derrota", "a fase depois de 60 turnos e conhecida: " + fase)
 
 
+func _conferir_partida_nos_tamanhos() -> void:
+	# Contrato da fase 16: a partida inteira tem de rodar no mapa pequeno e no grande, com
+	# cidade fundada e produção andando até o último turno, e o rival jogando sozinho do
+	# jeito que ele joga no mapa normal.
+	for tamanho in TAMANHOS_DA_PARTIDA:
+		_conferir_partida_no_tamanho(String(tamanho.nome), int(tamanho.largura),
+			int(tamanho.altura), int(tamanho.turnos))
+
+
+func _conferir_partida_no_tamanho(nome: String, largura: int, altura: int, turnos: int) -> void:
+	var j = JOGO.new()
+	var ok: bool = j.iniciar(SEMENTE, largura, altura)
+	_ok(ok, "iniciar a partida no mapa %s devolve true" % nome)
+	_ok(int(j.mapa.largura) == largura and int(j.mapa.altura) == altura,
+		"a partida do mapa %s começa em %dx%d, veio %dx%d" % [
+			nome, largura, altura, int(j.mapa.largura), int(j.mapa.altura)])
+	var colono := _unidade_do(j, 0, "colono")
+	_ok(not colono.is_empty(), "existe colono do jogador no mapa %s" % nome)
+	if colono.is_empty():
+		return
+	var fundou: Dictionary = j.executar({"tipo": "fundar", "unidade": int(colono.id), "jogador": 0})
+	_ok(bool(fundou.get("ok", false)),
+		"o colono funda cidade no mapa %s: %s" % [nome, String(fundou.get("motivo", ""))])
+	var cidade: Dictionary = j.cidade_no_tile(colono.tile)
+	_ok(not cidade.is_empty(), "a cidade do jogador existe no mapa %s" % nome)
+	if cidade.is_empty():
+		return
+	var cid := int(cidade.id)
+
+	# Produção até o fim: quando a fila está vazia, ou travada por teto de unidade, o teste
+	# repõe a fila com o item mais barato que a cidade aceita, e o turno roda por `executar`.
+	var enfileirou := 0
+	var concluiu := 0
+	var avancos := 0
+	var erro_producao := ""
+	var producao_minima := 99999
+	var produziu_no_ultimo := false
+	# O rival é medido pelo pico, não pelo número final: no mapa pequeno ele chega antes à
+	# cidade do jogador e perde a tropa atacando (a regra de ataque manda atacar com vida
+	# cheia, e a defesa da cidade derruba o atacante). Isso é comportamento da IA, não falha
+	# do tamanho, então a prova cobra que ele cresceu e jogou, não quanto sobrou no turno 60.
+	var rival_pico := 0
+	var rival_cidades_pico := 0
+	var rival_moveu := 0
+	for i in range(turnos):
+		var fase := String(j.estado_partida().fase)
+		var segue := fase == "jogando" and int(cidade.get("dono", -1)) == 0
+		if segue:
+			var fila_vazia := String(cidade.get("fila", "")) == ""
+			var travada := bool(cidade.get("travada", false))
+			if fila_vazia or travada:
+				var escolha := _escolha_de_producao(j, cidade)
+				if escolha.is_empty():
+					if erro_producao == "":
+						erro_producao = "sem opcao de producao no turno %d" % (i + 1)
+				else:
+					var r: Dictionary = j.executar({
+						"tipo": "produzir", "cidade": cid, "item": String(escolha.id)})
+					if not bool(r.get("ok", false)):
+						erro_producao = "produzir recusado no turno %d: %s" % [
+							i + 1, String(r.get("motivo", ""))]
+					else:
+						enfileirou += 1
+			producao_minima = mini(producao_minima, j.producao_efetiva(cid))
+			if i == turnos - 1:
+				produziu_no_ultimo = j.producao_efetiva(cid) > 0
+		var fila_antes := String(cidade.get("fila", ""))
+		var progresso_antes := int(cidade.get("progresso", 0))
+		var eventos_antes: int = j.eventos.size()
+		var turno_feito: Dictionary = j.executar({"tipo": "turno"})
+		if not bool(turno_feito.get("ok", false)):
+			erro_producao = "turno %d recusado: %s" % [i + 1, String(turno_feito.get("motivo", ""))]
+		if fila_antes != "" and String(cidade.get("fila", "")) != fila_antes:
+			concluiu += 1
+		elif fila_antes != "" and int(cidade.get("progresso", 0)) > progresso_antes:
+			avancos += 1
+		var unidades_rival_agora := 0
+		var cidades_rival_agora := 0
+		for u in j.unidades:
+			if int(u.dono) == 1:
+				unidades_rival_agora += 1
+		for c in j.cidades:
+			if int(c.dono) == 1:
+				cidades_rival_agora += 1
+		rival_pico = maxi(rival_pico, unidades_rival_agora)
+		rival_cidades_pico = maxi(rival_cidades_pico, cidades_rival_agora)
+		var eventos_agora: int = j.eventos.size()
+		for k in range(eventos_antes, eventos_agora):
+			var evento_turno: Dictionary = j.eventos[k]
+			if String(evento_turno.get("tipo", "")) == "rival" \
+				and String(evento_turno.get("texto", "")).contains("mover"):
+				rival_moveu += 1
+				break
+
+	_ok(erro_producao == "", "a producao do mapa %s andou sem recusa em %d turnos: %s" % [
+		nome, turnos, erro_producao])
+	_ok(enfileirou >= 1, "a cidade do mapa %s recebeu item na fila %d vezes em %d turnos" % [
+		nome, enfileirou, turnos])
+	_ok(concluiu >= 1, "a cidade do mapa %s entregou ao menos um item, entregou %d" % [nome, concluiu])
+	# Produção parada é cidade travada: se o progresso subiu em quase todo turno, a fila
+	# nunca ficou sem andamento no meio do caminho.
+	_ok(avancos >= turnos / 2, "o progresso da cidade do mapa %s subiu em %d de %d turnos" % [
+		nome, avancos, turnos])
+	_ok(produziu_no_ultimo, "a cidade do mapa %s ainda tem producao no ultimo turno, minima %d" % [
+		nome, producao_minima])
+	_ok(int(j.turno) == turnos + 1, "os %d turnos do mapa %s avancam o contador, veio %d" % [
+		turnos, nome, int(j.turno)])
+	var fase_fim := String(j.estado_partida().fase)
+	_ok(fase_fim == "jogando" or fase_fim == "vitoria" or fase_fim == "derrota",
+		"a fase depois de %d turnos no mapa %s e conhecida: %s" % [turnos, nome, fase_fim])
+
+	# O rival joga sozinho em qualquer tamanho: funda cidade, produz, anda e nenhuma ordem dele
+	# é recusada, mesma regra da prova do mapa normal. O número final de unidades não entra na
+	# prova: a IA ataca com vida cheia e pode perder a tropa toda contra a cidade do jogador, o
+	# que é decisão de combate, não falha de configuração do tamanho.
+	var cidades_rival := 0
+	var unidades_rival := 0
+	for c in j.cidades:
+		if int(c.dono) == 1:
+			cidades_rival += 1
+	for u in j.unidades:
+		if int(u.dono) == 1:
+			unidades_rival += 1
+	_ok(cidades_rival >= 1, "o rival fundou cidade no mapa %s, veio %d" % [nome, cidades_rival])
+	_ok(rival_cidades_pico >= 2, "o rival expandiu para duas cidades no mapa %s, pico %d" % [
+		nome, rival_cidades_pico])
+	_ok(rival_pico >= 3, "o rival teve tres unidades ou mais no mapa %s, pico %d" % [nome, rival_pico])
+	_ok(rival_moveu >= 1, "o rival andou com unidade no mapa %s em %d turnos" % [nome, rival_moveu])
+	var recusas := 0
+	for e in j.eventos:
+		if String(e.get("texto", "")).contains("recusada"):
+			recusas += 1
+	_ok(recusas == 0, "nenhuma ordem do rival e recusada no mapa %s, recusas %d" % [nome, recusas])
+	var vida_ok := true
+	for u in j.unidades:
+		if int(u.vida) < 1 or int(u.vida) > COMBATE.VIDA_MAX:
+			vida_ok = false
+	_ok(vida_ok, "nenhuma unidade do mapa %s fica com vida fora de 1 a 100" % nome)
+
+	print("mapa %s %dx%d: %d turnos, enfileirou %d, entregou %d, avancos %d, producao minima %d, fase %s, rival cidades %d pico %d, unidades pico %d fim %d, turnos com movimento %d" % [
+		nome, largura, altura, turnos, enfileirou, concluiu, avancos, producao_minima, fase_fim,
+		cidades_rival, rival_cidades_pico, rival_pico, unidades_rival, rival_moveu])
+
+
+# Item mais barato que a cidade aceita agora. Com a fila travada por teto de unidade, unidade
+# não anda, então o teste pede edifício, que é o que o painel da cidade oferece.
+func _escolha_de_producao(j, cidade: Dictionary) -> Dictionary:
+	var quer_predio := bool(cidade.get("travada", false)) \
+		and String(cidade.get("motivo_travada", "")) == "teto"
+	var escolha := {}
+	for bruta in j.opcoes_da_cidade(int(cidade.id)):
+		var op: Dictionary = bruta
+		if String(op.get("bloqueio", "")) != "":
+			continue
+		if quer_predio and String(op.get("tipo", "")) != "edificio":
+			continue
+		if escolha.is_empty() or int(op.get("custo", 0)) < int(escolha.get("custo", 0)):
+			escolha = op
+	return escolha
+
+
+func _conferir_rota_na_partida() -> void:
+	# A ordem de movimento agendada roda dentro da partida inteira: a unidade anda sozinha nos
+	# turnos seguintes, sem ordem nova, e para quando chega.
+	var j = _novo()
+	var u := _unidade_do(j, 0, "guerreiro")
+	_ok(not u.is_empty(), "existe guerreiro do jogador para a rota agendada na partida")
+	if u.is_empty():
+		return
+	var origem: Vector2i = u.tile
+	var destino := _destino_longe(j, origem, 5)
+	_ok(destino.x >= 0, "existe destino a cinco casas ou mais na partida, veio " + str(destino))
+	if destino.x < 0:
+		return
+	# Sem peça do rival: a caminhada não pode ser interrompida por quem anda no fim de cada turno.
+	j.unidades = j.unidades.filter(func(x): return int(x.dono) == 0)
+	j._recalcular_visao()
+	var caminho: Array = j.caminho(origem, destino, 1 << 30)
+	_ok(not caminho.is_empty(), "a partida tem caminho ate o destino longe")
+	if caminho.is_empty():
+		return
+	var custo_total := 0
+	for passo_bruto in caminho:
+		var passo: Vector2i = passo_bruto
+		custo_total += int(j.mapa.custo_movimento(passo))
+	var mov_max := int(u.movimentos_max)
+	var id := int(u.id)
+	var ordem: Dictionary = j.executar({"tipo": "mover", "unidade": id, "destino": destino})
+	_ok(bool(ordem.ok), "a ordem longa e aceita na partida: " + String(ordem.motivo))
+	if not bool(ordem.ok):
+		return
+	_ok(not j.rota_da_unidade(id).is_empty(), "a partida guardou a rota agendada")
+	var gasto := int(ordem.get("gasto", 0))
+	var voltas := 0
+	while not j.rota_da_unidade(id).is_empty() and voltas < 30:
+		var restante_antes := _custo_restante(j, j.rota_da_unidade(id))
+		var turno_feito: Dictionary = j.executar({"tipo": "turno"})
+		_ok(bool(turno_feito.get("ok", false)), "o turno %d da caminhada na partida e aceito" % (voltas + 1))
+		voltas += 1
+		var restante_depois := _custo_restante(j, j.rota_da_unidade(id))
+		var andou := restante_antes - restante_depois
+		_ok(andou > 0 and andou <= mov_max,
+			"no turno %d a unidade andou %d de movimento, teto do turno %d" % [voltas, andou, mov_max])
+		gasto += andou
+	_ok(j.rota_da_unidade(id).is_empty(), "a caminhada na partida terminou dentro de %d turnos" % voltas)
+	var chegada: Dictionary = j.unidade_por_id(id)
+	_ok(not chegada.is_empty() and chegada.tile == destino, "a unidade da partida chegou no destino")
+	_ok(gasto == custo_total, "a caminhada na partida gastou o custo inteiro, %d de %d" % [gasto, custo_total])
+	for _i in range(5):
+		j.executar({"tipo": "turno"})
+	var parada: Dictionary = j.unidade_por_id(id)
+	_ok(not parada.is_empty() and parada.tile == destino, "sem ordem nova a unidade fica parada no destino")
+
+
+# Primeira casa livre a pelo menos essa distância hexagonal da origem que é alcançável a pé:
+# o mapa pode ter bolsão de terra cercado de montanha e água, e a caminhada não atravessa isso.
+func _destino_longe(j, origem: Vector2i, distancia: int) -> Vector2i:
+	var vistos := {origem: true}
+	var fila := [origem]
+	while not fila.is_empty():
+		var atual: Vector2i = fila.pop_front()
+		for vizinha_bruta in j.mapa.vizinhos(atual):
+			var vizinha: Vector2i = vizinha_bruta
+			if vistos.has(vizinha) or not j.mapa.passavel(vizinha):
+				continue
+			vistos[vizinha] = true
+			fila.append(vizinha)
+	var melhor := Vector2i(-9999, -9999)
+	for casa_bruta in vistos.keys():
+		var casa: Vector2i = casa_bruta
+		var dx := casa.x - origem.x
+		var dy := casa.y - origem.y
+		if maxi(absi(dx), maxi(absi(dy), absi(dx + dy))) < distancia:
+			continue
+		if not j.unidade_no_tile(casa).is_empty() or not j.cidade_no_tile(casa).is_empty():
+			continue
+		if melhor.x < 0 or casa.y < melhor.y or (casa.y == melhor.y and casa.x < melhor.x):
+			melhor = casa
+	return melhor
+
+
+# Custo de movimento do que ainda falta andar. A rota devolvida pela simulação começa na casa
+# atual, que não se paga, por isso o primeiro passo fica de fora da soma.
+func _custo_restante(j, rota: Array) -> int:
+	var total := 0
+	var primeiro := true
+	for passo_bruto in rota:
+		var passo: Vector2i = passo_bruto
+		if primeiro:
+			primeiro = false
+			continue
+		total += int(j.mapa.custo_movimento(passo))
+	return total
+
+
 func _conferir_determinismo() -> void:
 	# Mesma semente, mesmos comandos, com a IA do rival no meio: a assinatura tem de bater.
 	var a = _novo(20261201)
@@ -385,3 +648,24 @@ func _conferir_determinismo() -> void:
 		b.avancar_turno()
 	_ok(a.assinatura() == b.assinatura(), "duas partidas iguais com IA continuam iguais")
 	_ok(a.estado_partida() == b.estado_partida(), "as duas partidas terminam na mesma fase")
+
+	# A rota agendada também é estado: as mesmas ordens nas duas partidas têm de dar a mesma
+	# assinatura no fim da caminhada, com a IA do rival andando no meio.
+	var ua := _unidade_do(a, 0, "guerreiro")
+	var ub := _unidade_do(b, 0, "guerreiro")
+	if ua.is_empty() or ub.is_empty():
+		return
+	var destino := _destino_longe(a, ua.tile, 5)
+	_ok(destino.x >= 0, "existe destino longo depois de trinta turnos, veio " + str(destino))
+	if destino.x < 0:
+		return
+	var ra: Dictionary = a.executar({"tipo": "mover", "unidade": int(ua.id), "destino": destino})
+	var rb: Dictionary = b.executar({"tipo": "mover", "unidade": int(ub.id), "destino": destino})
+	_ok(bool(ra.ok) and bool(rb.ok), "as duas partidas aceitam a mesma rota longa: \"%s\" e \"%s\"" % [
+		String(ra.get("motivo", "")), String(rb.get("motivo", ""))])
+	if not (bool(ra.ok) and bool(rb.ok)):
+		return
+	for i in range(10):
+		a.avancar_turno()
+		b.avancar_turno()
+	_ok(a.assinatura() == b.assinatura(), "duas partidas com a mesma rota agendada continuam iguais")

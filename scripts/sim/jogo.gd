@@ -23,10 +23,17 @@ const OURO_BASE := 2
 const CIENCIA_BASE := 2
 const CULTURA_BASE := 1
 const MOVIMENTOS_PADRAO := 2
+# Teto de custo da rota agendada. A ordem de movimento vale para qualquer destino do mapa, e não
+# só para o que cabe no movimento do turno, então a busca de rota não pode usar o movimento como
+# alcance. O número é folgado de propósito: quem limita o passo do turno é o movimento da unidade.
+const ALCANCE_DA_ROTA := 1 << 30
 const CUSTO_CRESCIMENTO_BASE := 10
 const CUSTO_CRESCIMENTO_PASSO := 6
 const CURA_POR_TURNO := 5
 const TURNO_LIMITE := 300
+# Limite do nome que o jogador dá à cidade. Vinte e quatro caracteres cabem na linha do painel
+# sem reticências: "Mênfis do Nilo Acima" tem 21 e passa, um parágrafo não passa.
+const LIMITE_NOME_DE_CIDADE := 24
 # A defesa do edifício saiu do código na fase 11: Muralha e Quartel declaram `defesa` no
 # dado, que é o campo que faltava no esquema. Ver docs/estudio/24-contrato-fase-11.md.
 #
@@ -63,6 +70,17 @@ var lideres := {}
 # Um líder por partida, sorteado da semente, e o diário da relação com ele.
 var lider_atual := ""
 var relacao := {}
+# Líder pedido pela tela de partida nova. Vazio quer dizer sorteio pela semente, que é
+# o comportamento antigo e o dos testes.
+var lider_pedido := ""
+
+# Tamanhos oferecidos na tela de partida nova, em casas. O normal é o mapa que o jogo
+# sempre usou; os outros dois existem para a partida durar menos ou mais.
+const TAMANHOS_DE_MAPA := {
+	"pequeno": Vector2i(24, 18),
+	"normal": Vector2i(34, 24),
+	"grande": Vector2i(44, 30),
+}
 var eventos := []
 var _proximo_id := 1
 
@@ -101,9 +119,15 @@ var fim_imediato_por_legado := true
 
 # ------------------------------------------------------------------ ciclo de vida
 
-func iniciar(semente_nova: int, largura := 34, altura := 24) -> bool:
+# `config` é o que a tela de partida nova manda: hoje só `{"lider": "<id>"}`. Chave
+# ausente ou líder desconhecido volta ao sorteio pela semente, então quem chama com
+# três argumentos, como todos os testes antigos, não vê diferença nenhuma.
+func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bool:
 	if not _carregar_catalogos():
 		return false
+	largura = maxi(12, largura)
+	altura = maxi(10, altura)
+	lider_pedido = String(config.get("lider", ""))
 	semente = semente_nova
 	turno = 1
 	jogadores.clear()
@@ -123,6 +147,9 @@ func iniciar(semente_nova: int, largura := 34, altura := 24) -> bool:
 		{"id": 1, "nome": "Rival", "cor": "vermelho", "ouro": 20, "ciencia": CIENCIA_BASE, "cultura": CULTURA_BASE, "cultura_total": CULTURA_BASE},
 	]
 	for j in jogadores:
+		# A pesquisa nasce sem escolha. Quem escolhe é o jogador, pela ordem "pesquisar", e o
+		# rival, pelo plano da IA no fim do turno. Sem escolha o turno não acumula ciência, e
+		# é isso que faz a escolha valer alguma coisa.
 		pesquisa[j.id] = {"atual": "", "acumulado": 0, "concluidas": []}
 
 	# O rival desta partida tem nome, título e perfil: a semente decide qual dos oito.
@@ -142,8 +169,8 @@ func iniciar(semente_nova: int, largura := 34, altura := 24) -> bool:
 		var vizinha: Array = _tile_livre_proximo(p)
 		var casa_guerreiro: Vector2i = vizinha[0] if not vizinha.is_empty() else p
 		_criar_unidade(i, "guerreiro", casa_guerreiro, 2)
-		_escolher_pesquisa(i, _melhor_pesquisa(i))
 	_avisar("inicio", "Você começa com um colono e um guerreiro.")
+	_avisar("tecnologia", "Escolha uma pesquisa no painel: nada é pesquisado sem a sua escolha.")
 	# A partida nasce com a névoa fechada fora do alcance das duas peças iniciais.
 	_recalcular_visao()
 	return true
@@ -180,6 +207,9 @@ func _criar_unidade(dono: int, tipo: String, p: Vector2i, movimentos: int) -> in
 		"vida": COMBATE.VIDA_MAX,
 		"forca": int(dados.get("forca", 0)),
 		"alcance": int(dados.get("alcance", 1)),
+		# Rota agendada: as casas que faltam andar, na ordem, sem a casa atual dentro. Vazio é
+		# unidade parada, que é como toda unidade nasce e como ela fica ao chegar.
+		"rota": [],
 	})
 	# Peça nova é origem de visão nova. A recusa de ataque por falta de vista depende
 	# disso: unidade criada de fora do turno (produção, cenário de prova, unidade inicial)
@@ -617,28 +647,95 @@ func producao_efetiva(cidade_id: int) -> int:
 
 
 func opcoes_producao(dono: int) -> Array:
-	# O que o dono pode enfileirar, com o bloqueio olhando os edifícios de todas as cidades dele.
+	# Retrato do dono inteiro, sem cidade: o bloqueio olha a tecnologia dele e o "já construído"
+	# de qualquer cidade dele. Regra que depende da casa, como a costa, fica de fora de
+	# propósito nesta lista de visão geral; quem manda nela é disponibilidade(), cidade a cidade.
 	var construidos := {}
 	for c in cidades:
 		if int(c.dono) != dono:
 			continue
 		for ed_id in c.get("edificios", []):
 			construidos[String(ed_id)] = true
-	return _opcoes_producao_com(construidos)
+	return _opcoes_producao_com(construidos, dono)
 
 
 func opcoes_da_cidade(cidade_id: int) -> Array:
-	# Mesma lista, mas o bloqueio olha só os edifícios desta cidade.
+	# A lista que o painel da cidade mostra. Cada linha é o resultado de disponibilidade(),
+	# então a tela não recalcula regra nenhuma: só escreve o motivo que vier.
 	var c := cidade_por_id(cidade_id)
 	if c.is_empty():
 		return []
+	var saida := []
+	for chave in catalogo_unidades.keys():
+		var u: Dictionary = catalogo_unidades[chave]
+		var d := disponibilidade(cidade_id, String(u.id))
+		saida.append({
+			"id": String(u.id), "nome": String(u.nome), "tipo": "unidade",
+			"custo": int(u.custo), "bloqueio": String(d.motivo),
+		})
+	for chave in catalogo_edificios.keys():
+		var e: Dictionary = catalogo_edificios[chave]
+		var d := disponibilidade(cidade_id, String(e.id))
+		saida.append({
+			"id": String(e.id), "nome": String(e.nome), "tipo": "edificio",
+			"custo": int(e.custo), "bloqueio": String(d.motivo),
+			# A IA escolhe o edifício pela felicidade e pela defesa, então as duas vêm na
+			# lista em vez de ela ter de conhecer o catálogo.
+			"felicidade": _rendimento_do_edificio(String(e.id), "felicidade"),
+			"defesa": int(e.get("defesa", 0)),
+		})
+	saida.sort_custom(func(a, b):
+		if int(a.custo) == int(b.custo):
+			return String(a.id) < String(b.id)
+		return int(a.custo) < int(b.custo)
+	)
+	return saida
+
+
+func disponibilidade(cidade_id: int, alvo: String) -> Dictionary:
+	# A regra única do que a cidade pode enfileirar agora, para edifício e para unidade. Quem
+	# decide se o pedido passa é esta função: opcoes_da_cidade() só escreve o resultado na tela
+	# e _comando_produzir() só recusa com o motivo dela, para não existirem duas versões da
+	# mesma regra. Motivo vazio quer dizer que pode.
+	var c := cidade_por_id(cidade_id)
+	if c.is_empty():
+		return {"pode": false, "motivo": "cidade inexistente"}
 	var construidos := {}
 	for ed_id in c.get("edificios", []):
 		construidos[String(ed_id)] = true
-	return _opcoes_producao_com(construidos)
+	var motivo := _bloqueio_do_catalogo(int(c.dono), alvo, construidos)
+	if motivo == "" and catalogo_unidades.has(alvo):
+		if bool(catalogo_unidades[alvo].get("precisa_costa", false)) and not _cidade_tem_costa(c):
+			motivo = "exige cidade costeira"
+	return {"pode": motivo == "", "motivo": motivo}
 
 
-func _opcoes_producao_com(construidos: Dictionary) -> Array:
+func _bloqueio_do_catalogo(dono: int, alvo: String, construidos: Dictionary) -> String:
+	# Parte da disponibilidade que não olha a casa: tecnologia do dono e o que já está erguido
+	# na cidade que pergunta. Vale para as duas listas, a da cidade e a do dono.
+	if catalogo_edificios.has(alvo):
+		if construidos.has(alvo):
+			return "já construído"
+		var exige := String(catalogo_edificios[alvo].get("requer_tecnologia", ""))
+		if exige != "" and not tecnologias_concluidas(dono).has(exige):
+			return "exige a tecnologia %s" % _nome_da_tecnologia(exige)
+		return ""
+	if catalogo_unidades.has(alvo):
+		return ""
+	return "alvo inexistente"
+
+
+func _cidade_tem_costa(c: Dictionary) -> bool:
+	# Cidade costeira: alguma casa vizinha do centro é água. É a mesma vizinhança de seis casas
+	# que o movimento usa, então vale água de verdade no mapa e não uma distância inventada.
+	for vizinha_bruta in mapa.vizinhos(c.tile):
+		var casa: Vector2i = vizinha_bruta
+		if String(mapa.tipo(casa)) == "água":
+			return true
+	return false
+
+
+func _opcoes_producao_com(construidos: Dictionary, dono: int) -> Array:
 	var saida := []
 	for chave in catalogo_unidades.keys():
 		var u: Dictionary = catalogo_unidades[chave]
@@ -648,12 +745,10 @@ func _opcoes_producao_com(construidos: Dictionary) -> Array:
 		})
 	for chave in catalogo_edificios.keys():
 		var e: Dictionary = catalogo_edificios[chave]
-		var bloqueio := ""
-		if construidos.has(String(e.id)):
-			bloqueio = "Ja construido"
 		saida.append({
 			"id": String(e.id), "nome": String(e.nome), "tipo": "edificio",
-			"custo": int(e.custo), "bloqueio": bloqueio,
+			"custo": int(e.custo),
+			"bloqueio": _bloqueio_do_catalogo(dono, String(e.id), construidos),
 			# A IA escolhe o edifício pela felicidade e pela defesa, então as duas vêm na
 			# lista em vez de ela ter de conhecer o catálogo.
 			"felicidade": _rendimento_do_edificio(String(e.id), "felicidade"),
@@ -720,9 +815,18 @@ func tecnologias_concluidas(dono: int) -> Array:
 
 
 func disponiveis(dono: int) -> Array:
-	var prontas: Array = tecnologias_concluidas(dono)
-	var saida := []
-	for tec_id in tecnologias.keys():
+	# Nome antigo da mesma consulta, mantido porque a IA e o painel já chamam assim.
+	return tecnologias_disponiveis(dono)
+
+
+# Tecnologias que o jogador pode escolher agora, na ordem do arquivo de tecnologias, que é a
+# ordem da árvore e a ordem em que o painel desenha os nós. Fica de fora o que ele já concluiu e
+# o que ainda tem pré-requisito pendente. É leitura pura: não muda a escolha nem o acumulado.
+func tecnologias_disponiveis(jogador: int = 0) -> Array[String]:
+	var prontas: Array = tecnologias_concluidas(jogador)
+	var saida: Array[String] = []
+	for chave in tecnologias.keys():
+		var tec_id := String(chave)
 		if prontas.has(tec_id):
 			continue
 		var ok := true
@@ -732,8 +836,18 @@ func disponiveis(dono: int) -> Array:
 				break
 		if ok:
 			saida.append(tec_id)
-	saida.sort()
 	return saida
+
+
+# Id da tecnologia que o jogador está pesquisando neste momento. Vazio quer dizer que ele ainda
+# não escolheu, ou que a última escolha terminou e ele ainda não escolheu a próxima.
+func pesquisa_atual(jogador: int = 0) -> String:
+	return String(pesquisa.get(jogador, {}).get("atual", ""))
+
+
+func _nome_da_tecnologia(tec_id: String) -> String:
+	# O nome é o que a recusa escreve na tela; sem ele, o id cru é melhor do que nada.
+	return String(tecnologias.get(tec_id, {}).get("nome", tec_id))
 
 
 func estado_pesquisa(dono: int) -> Dictionary:
@@ -742,13 +856,38 @@ func estado_pesquisa(dono: int) -> Dictionary:
 
 # ------------------------------------------------------------------ comandos
 
+# Ordens aceitas. Toda ordem de unidade vence a anterior, inclusive a rota agendada: quem recebeu
+# ordem nova não continua a caminhada velha.
+# - mover {"tipo": "mover", "unidade": id, "destino": Vector2i}: guarda a rota inteira na unidade
+#   e gasta o movimento deste turno andando o que couber. Nos turnos seguintes a unidade continua
+#   sozinha, sem ordem nova, até chegar ou ser interrompida. Não recusa por falta de movimento: a
+#   rota pode custar mais caro do que o turno paga. Recusa o que é impossível, com a mensagem de
+#   sempre: destino fora do mapa, casa não passável, casa ocupada, unidade de outro jogador,
+#   unidade inexistente, destino igual à origem, rota nenhuma no mapa e unidade sem movimento e
+#   sem rota. A rota que não cabe no turno fica agendada em vez de virar erro.
+# - parar {"tipo": "parar", "unidade": id}: cancela a rota e deixa a unidade parada na casa em que
+#   ela está; o movimento que sobrou continua com ela. É a ordem explícita de desistir do destino,
+#   e existe com nome próprio porque "cancelar" já é a ordem que desiste da fila da cidade.
+# - fundar {"tipo": "fundar", "unidade": id}: o colono sai do mapa, então a rota morre com ele.
+# - atacar {"tipo": "atacar", "unidade": id, "alvo": Vector2i}: o ataque também vence a rota; quem
+#   atacou não continua andando sozinho no mesmo turno.
+# - renomear {"tipo": "renomear", "cidade": id, "nome": "..."}: troca o nome da cidade do
+#   jogador, com acento, até 24 caracteres. Recusa cidade inexistente, cidade de outro jogador,
+#   nome vazio ou só de espaços e nome longo demais. O nome novo é o que o painel lê e o que o
+#   arquivo salvo guarda, porque a cidade é gravada inteira.
+# - pesquisar, produzir, cancelar (fila da cidade), comprar_tile, diplomacia e turno não são
+#   ordens de unidade e não mexem em rota de ninguém.
 func executar(comando: Dictionary) -> Dictionary:
 	var tipo := String(comando.get("tipo", ""))
 	match tipo:
 		"mover":
 			return _comando_mover(comando)
+		"parar":
+			return _comando_parar(comando)
 		"fundar":
 			return _comando_fundar(comando)
+		"renomear":
+			return _comando_renomear(comando)
 		"pesquisar":
 			return _comando_pesquisar(comando)
 		"produzir":
@@ -781,6 +920,24 @@ func caminho(origem: Vector2i, destino: Vector2i, alcance: int) -> Array:
 	return _caminho(origem, destino, alcance)
 
 
+# Rota que falta percorrer, começando pela casa atual: é o que a interface desenha como linha da
+# unidade até o destino. Devolve vazio para unidade inexistente, unidade parada e unidade que já
+# chegou. É leitura pura: não gasta movimento, não recalcula visão e não toca em nó de cena.
+func rota_da_unidade(id: int) -> Array[Vector2i]:
+	var saida: Array[Vector2i] = []
+	var u := unidade_por_id(id)
+	if u.is_empty():
+		return saida
+	var restante: Array = u.get("rota", [])
+	if restante.is_empty():
+		return saida
+	saida.append(u.tile)
+	for passo_bruto in restante:
+		var passo: Vector2i = passo_bruto
+		saida.append(passo)
+	return saida
+
+
 func _comando_mover(comando: Dictionary) -> Dictionary:
 	var u := unidade_por_id(int(comando.get("unidade", -1)))
 	if u.is_empty():
@@ -794,42 +951,126 @@ func _comando_mover(comando: Dictionary) -> Dictionary:
 		return _falha("destino igual à origem")
 	var ocupante: Dictionary = unidade_no_tile(destino)
 	if not ocupante.is_empty() and int(ocupante.id) != int(u.id):
-		return _falha("casa ocupada")
+		# `aguardar` é o pedido do rival em lote, não o clique do jogador: em vez de recusar, a
+		# unidade agenda o destino e espera a casa vagar no próximo turno. Sem isso duas peças
+		# do rival que querem passar uma pela outra viram ordem recusada na tela do jogador,
+		# que é sintoma de plano desalinhado, não de regra.
+		if not bool(comando.get("aguardar", false)):
+			return _falha("casa ocupada")
 	if not cidade_no_tile(destino).is_empty():
 		var c: Dictionary = cidade_no_tile(destino)
 		if int(c.get("dono", -1)) != int(u.dono):
 			return _falha("casa ocupada")
-	if int(u.movimentos) <= 0:
+	var rota_velha: Array = u.get("rota", [])
+	# A única recusa de movimento que sobra é a unidade parada sem movimento nenhum e sem rota:
+	# ela não anda agora e não tem caminhada para continuar. Unidade sem movimento mas com rota
+	# aceita ordem nova, porque a ordem nova substitui a antiga e vale a partir do próximo turno.
+	if int(u.movimentos) <= 0 and rota_velha.is_empty():
 		return _falha("unidade sem movimentos")
-	var caminho := _caminho(u.tile, destino, int(u.movimentos))
-	if caminho.is_empty():
+	# A rota é a inteira, sem teto de movimento: o que o turno não alcança fica agendado. A
+	# mensagem da recusa por falta de rota continua sendo a de hoje ("no alcance"), mas o alcance
+	# de agora é o mapa inteiro: o que sobra de impossível é destino ilhado, sem caminho nenhum.
+	var rota := _caminho(u.tile, destino, ALCANCE_DA_ROTA)
+	if rota.is_empty():
 		return _falha("sem caminho no alcance")
-	var gasto := 0
-	for passo in caminho:
-		gasto += mapa.custo_movimento(passo)
-	u.tile = caminho[caminho.size() - 1]
-	u.movimentos = int(u.movimentos) - gasto
+	u.rota = rota
+	var gasto := _andar_pela_rota(u)
 	_recalcular_visao()
 	return {"ok": true, "motivo": "", "eventos": [], "gasto": gasto}
 
 
+func _comando_parar(comando: Dictionary) -> Dictionary:
+	var u := unidade_por_id(int(comando.get("unidade", -1)))
+	if u.is_empty():
+		return _falha("unidade inexistente")
+	if int(u.dono) != int(comando.get("jogador", DONO_DA_VEZ)):
+		return _falha("unidade de outro jogador")
+	# Desistir da rota é ordem explícita e não custa movimento: a unidade fica na casa em que
+	# está e para de andar sozinha. Desistir de quem já está parado é aceito e não faz nada.
+	u.rota = []
+	return {"ok": true, "motivo": "", "eventos": []}
+
+
+# Anda o que o movimento do turno paga, passo a passo, e devolve o custo gasto. A rota guardada
+# não inclui a casa atual: cada passo é uma casa à frente, na ordem que a busca de rota decidiu.
+# São três motivos de parada, e eles não são a mesma coisa:
+# - o passo custa mais do que o movimento que sobrou: a unidade espera o próximo turno e a rota
+#   continua guardada, porque é assim que a ordem de destino longe vale em vários turnos;
+# - a casa do passo tem outra unidade: a unidade para e tenta de novo no próximo turno, com a
+#   rota intacta. É o que faz duas unidades que se cruzam esperarem em vez de se travarem para
+#   sempre;
+# - a casa saiu do mapa, virou intransponível ou tem cidade de outro dono, ou o passo custa mais
+#   que o movimento máximo da unidade: a rota é cancelada, porque esperar não resolve.
+func _andar_pela_rota(u: Dictionary) -> int:
+	var gasto := 0
+	var restante: Array = u.get("rota", [])
+	while not restante.is_empty() and int(u.movimentos) > 0:
+		var passo: Vector2i = restante[0]
+		if not mapa.existe(passo) or not mapa.passavel(passo):
+			restante.clear()
+			break
+		var custo: int = mapa.custo_movimento(passo)
+		if custo <= 0 or custo > int(u.movimentos_max):
+			restante.clear()
+			break
+		var cidade: Dictionary = cidade_no_tile(passo)
+		if not cidade.is_empty() and int(cidade.get("dono", -1)) != int(u.dono):
+			restante.clear()
+			break
+		var ocupante: Dictionary = unidade_no_tile(passo)
+		if not ocupante.is_empty() and int(ocupante.id) != int(u.id):
+			break
+		if custo > int(u.movimentos):
+			break
+		u.tile = passo
+		u.movimentos = int(u.movimentos) - custo
+		gasto += custo
+		restante.remove_at(0)
+	u.rota = restante
+	return gasto
+
+
+# Rota agendada continua sozinha: chamada no começo do turno, quando o movimento de todas as
+# unidades já voltou, e antes de o rival jogar, para o rival enxergar a peça na casa nova.
+func _continuar_rotas() -> void:
+	for u in unidades:
+		var restante: Array = u.get("rota", [])
+		if restante.is_empty():
+			continue
+		_andar_pela_rota(u)
+
+
 func _caminho(origem: Vector2i, destino: Vector2i, alcance: int) -> Array:
-	var fila := [origem]
+	# Caminho de custo mínimo de verdade: Dijkstra, não BFS. O BFS marcava a primeira rota que
+	# chegava na casa, e a primeira rota nem sempre é a mais barata: dois passos por campina
+	# custam menos que um passo por floresta. Com isso o mapa grande recusava movimento que a
+	# IA via como possível, e a unidade repetia a mesma ordem recusada todo turno. O custo da
+	# regra não muda, só passa a escolher a rota mais barata dentro do alcance.
+	var abertos := {origem: true}
 	var veio := {origem: origem}
 	var custo := {origem: 0}
-	while not fila.is_empty():
-		var atual: Vector2i = fila.pop_front()
+	while not abertos.is_empty():
+		# Desempate por casa (y e depois x) para a rota não depender da ordem do dicionário.
+		var atual := Vector2i(-1, -1)
+		var menor := 1 << 30
+		for p in abertos.keys():
+			var valor := int(custo[p])
+			if valor < menor or (valor == menor and (atual.x < 0 or p.y < atual.y or (p.y == atual.y and p.x < atual.x))):
+				menor = valor
+				atual = p
+		abertos.erase(atual)
 		if atual == destino:
 			break
 		for n in mapa.vizinhos(atual):
-			if not mapa.passavel(n) or veio.has(n):
+			if not mapa.passavel(n):
 				continue
 			var novo: int = int(custo[atual]) + mapa.custo_movimento(n)
 			if novo > alcance:
 				continue
-			veio[n] = atual
-			custo[n] = novo
-			fila.append(n)
+			if not custo.has(n) or novo < int(custo[n]):
+				custo[n] = novo
+				veio[n] = atual
+				abertos[n] = true
 	if not veio.has(destino):
 		return []
 	var caminho := []
@@ -889,12 +1130,35 @@ func _proximo_nome(dono: int) -> String:
 	return "Cidade %d" % (_proximo_id)
 
 
+func _comando_renomear(comando: Dictionary) -> Dictionary:
+	# O nome é do dono da cidade: o rival não batiza a sua capital. O limite de 24 caracteres é
+	# o do painel, para o nome caber na linha da lista da cidade sem virar reticências.
+	var dono := int(comando.get("jogador", DONO_DA_VEZ))
+	var c := cidade_por_id(int(comando.get("cidade", -1)))
+	if c.is_empty():
+		return _falha("cidade inexistente")
+	if int(c.dono) != dono:
+		return _falha("cidade de outro jogador")
+	var nome := String(comando.get("nome", "")).strip_edges()
+	if nome == "":
+		return _falha("nome vazio")
+	if nome.length() > LIMITE_NOME_DE_CIDADE:
+		return _falha("nome longo demais")
+	var antigo := String(c.nome)
+	c.nome = nome
+	_avisar("cidade", "A cidade %s passou a se chamar %s." % [antigo, nome])
+	return {"ok": true, "motivo": "", "eventos": ["cidade"]}
+
+
 func _comando_pesquisar(comando: Dictionary) -> Dictionary:
 	var dono := int(comando.get("jogador", 0))
 	var tec_id := String(comando.get("tecnologia", ""))
 	if not tecnologias.has(tec_id):
 		return _falha("tecnologia inexistente")
-	if not disponiveis(dono).has(tec_id):
+	if tecnologias_concluidas(dono).has(tec_id):
+		return _falha("tecnologia já pesquisada")
+	# A lista de disponíveis já olha os pré-requisitos: cair fora dela é pré-requisito pendente.
+	if not tecnologias_disponiveis(dono).has(tec_id):
 		return _falha("pré-requisito não cumprido")
 	_escolher_pesquisa(dono, tec_id)
 	return {"ok": true, "motivo": "", "eventos": []}
@@ -903,19 +1167,12 @@ func _comando_pesquisar(comando: Dictionary) -> Dictionary:
 func _escolher_pesquisa(dono: int, tec_id: String) -> void:
 	if not pesquisa.has(dono) or tec_id == "":
 		return
-	pesquisa[dono].atual = tec_id
-	pesquisa[dono].acumulado = 0
-
-
-func _melhor_pesquisa(dono: int) -> String:
-	var lista := disponiveis(dono)
-	if lista.is_empty():
-		return ""
-	var melhor := String(lista[0])
-	for tec_id in lista:
-		if custo_pesquisa(tec_id) < custo_pesquisa(melhor):
-			melhor = tec_id
-	return melhor
+	var p: Dictionary = pesquisa[dono]
+	# Repetir a escolha da mesma tecnologia não joga fora o que já foi acumulado nela: é o que
+	# impede o jogador de perder o turno por clicar de novo no nó que já está pesquisando.
+	if String(p.get("atual", "")) != tec_id:
+		p.acumulado = 0
+	p.atual = tec_id
 
 
 func _comando_produzir(comando: Dictionary) -> Dictionary:
@@ -928,9 +1185,10 @@ func _comando_produzir(comando: Dictionary) -> Dictionary:
 	var item := _item_do_catalogo(item_id)
 	if item.is_empty():
 		return _falha("item invalido")
-	for ed_id in c.get("edificios", []):
-		if String(ed_id) == item_id:
-			return _falha("item bloqueado")
+	# Quem decide se o item entra na fila é disponibilidade(), a mesma consulta que o painel usa
+	# para escrever o motivo: assim não existem duas versões da regra de desbloqueio.
+	if not bool(disponibilidade(int(c.id), item_id).pode):
+		return _falha("item bloqueado")
 	# Repetir o pedido do item que ja esta na fila nao zera o progresso.
 	if String(c.get("fila", "")) == item_id and not bool(c.get("travada", false)):
 		return {"ok": true, "motivo": "", "eventos": []}
@@ -1123,6 +1381,11 @@ func _comando_atacar(comando: Dictionary) -> Dictionary:
 	# O combate pode matar peça dos dois lados, então a visão é recalculada aqui: sem isso
 	# o disco de uma unidade morta continuaria revelando terreno até o fim do turno.
 	var saida: Dictionary = _resolver_ataque(u, alvo_tile, true)
+	# Ordem nova vence a rota agendada: quem atacou não continua a caminhada velha, e a unidade
+	# que tomou cidade não sai andando de dentro dela. A unidade pode ter morrido no ataque.
+	var sobrevivente := unidade_por_id(int(u.id))
+	if not sobrevivente.is_empty():
+		sobrevivente.rota = []
 	_recalcular_visao()
 	return saida
 
@@ -1414,9 +1677,7 @@ func visao_rival(dono: int) -> Dictionary:
 			})
 		prod[int(c.id)] = lista
 
-	var atual: String = ""
-	if pesquisa.has(dono):
-		atual = String(pesquisa[dono].atual)
+	var atual := pesquisa_atual(dono)
 
 	return {
 		"dono": dono, "turno": turno,
@@ -1436,8 +1697,13 @@ func visao_rival(dono: int) -> Dictionary:
 
 func jogar_rival() -> Array:
 	# A IA devolve comandos; este método é o único que os aplica, e descarta o que for recusado.
+	# Mover tem segunda passada: duas unidades do rival podem querer passar uma pela outra, e a
+	# que anda primeiro espera na casa da outra. Como o plano é um lote, a ordem entre os
+	# movimentos não é intenção da IA: o que falhou por casa ocupada é tentado de novo depois de
+	# o resto andar. O que continuar impossível é recusado e aparece na tela como antes.
 	var aplicados := []
 	var recusados := 0
+	var movimentos_pendentes: Array = []
 	var visao := visao_rival(DONO_RIVAL)
 	for cmd in IA_RIVAL.planejar(visao):
 		if typeof(cmd) != TYPE_DICTIONARY:
@@ -1447,6 +1713,16 @@ func jogar_rival() -> Array:
 		pedido["jogador"] = DONO_RIVAL
 		var res: Dictionary = executar(pedido)
 		if bool(res.get("ok", false)):
+			aplicados.append(pedido)
+		elif String(pedido.get("tipo", "")) == "mover":
+			movimentos_pendentes.append(pedido)
+		else:
+			recusados += 1
+	for pedido in movimentos_pendentes:
+		# A segunda passada é o que faz a peça esperar em vez de virar recusa: o destino fica
+		# agendado na rota e ela entra na casa assim que a peça da frente sair.
+		pedido["aguardar"] = true
+		if bool(executar(pedido).get("ok", false)):
 			aplicados.append(pedido)
 		else:
 			recusados += 1
@@ -1470,8 +1746,14 @@ func jogar_rival() -> Array:
 
 func avancar_turno() -> Dictionary:
 	var avisos := []
+	# Registro das cidades que bateram neste avanço, na ordem em que bateram: é a prova de que
+	# a defesa da cidade aconteceu e de quanto ela tirou. Quem só quer jogar não precisa dele.
+	var ataques: Array = []
 	for j in jogadores:
 		var dono := int(j.id)
+		# A cidade do dono bate no começo do turno dele, antes de ouro, comida e produção: quem
+		# está encostado na cidade inimiga apanha já na abertura, não no fim do turno.
+		_defender_cidades(dono, avisos, ataques)
 		var r := rendimento(dono)
 		# Manutenção entra antes de o ouro somar: o que não cabe vira dívida, o saldo nunca
 		# fica negativo e o painel mostra o motivo em vez de só pintar o número de vermelho.
@@ -1512,17 +1794,14 @@ func avancar_turno() -> Dictionary:
 			_produzir_cidade(c, avisos)
 
 		var p: Dictionary = pesquisa[dono]
-		if String(p.atual) == "":
-			var escolha := _melhor_pesquisa(dono)
-			if escolha != "":
-				_escolher_pesquisa(dono, escolha)
-				p = pesquisa[dono]
-		if String(p.atual) != "":
+		# Só acumula quem escolheu. Sem escolha o turno passa e a ciência não vira pesquisa:
+		# é essa diferença que faz a escolha da tecnologia valer alguma coisa.
+		if String(p.get("atual", "")) != "":
 			p.acumulado = int(p.acumulado) + int(r.ciencia)
 			var guarda := 0
 			while guarda < 32:
 				guarda += 1
-				var atual := String(p.atual)
+				var atual := String(p.get("atual", ""))
 				if atual == "" or not tecnologias.has(atual):
 					break
 				var custo := custo_pesquisa(atual)
@@ -1532,12 +1811,11 @@ func avancar_turno() -> Dictionary:
 				p.concluidas.append(atual)
 				_avisar("tecnologia", "%s concluiu a pesquisa de %s." % [j.nome, tecnologias[atual].nome])
 				avisos.append("tecnologia")
-				var proxima := _melhor_pesquisa(dono)
-				p.atual = proxima
-				if proxima == "":
-					break
-
-	_defender_cidades(avisos)
+				# A escolha acaba junto com a tecnologia. A próxima é do jogador, pela ordem
+				# "pesquisar"; o rival escolhe a dele no plano dele, no fim deste mesmo turno.
+				# O acumulado volta a zero porque a sobra era da tecnologia que terminou.
+				p.atual = ""
+				p.acumulado = 0
 
 	for u in unidades:
 		# Em dívida a tropa não cura; o movimento volta de qualquer jeito, senão o turno
@@ -1545,6 +1823,11 @@ func avancar_turno() -> Dictionary:
 		if divida_do_dono(int(u.dono)) == 0:
 			u.vida = mini(int(COMBATE.VIDA_MAX), int(u.vida) + CURA_POR_TURNO)
 		u.movimentos = int(u.movimentos_max)
+
+	# Rota agendada anda agora, com o movimento do turno já na mão e antes de o rival jogar: o
+	# rival decide olhando a peça na casa nova, e não na casa velha. Sem esta chamada a ordem de
+	# destino longe morria no primeiro turno e o jogador tinha de repetir o clique todo turno.
+	_continuar_rotas()
 
 	jogar_rival()
 
@@ -1564,27 +1847,55 @@ func avancar_turno() -> Dictionary:
 	# Visão de novo no fim do turno: peça que morreu, cidade que caiu e fronteira que cresceu
 	# mudaram o que o jogador enxerga.
 	_recalcular_visao()
-	return {"ok": true, "motivo": "", "eventos": avisos, "fase": String(fim.fase)}
+	return {"ok": true, "motivo": "", "eventos": avisos, "fase": String(fim.fase),
+		"ataques_de_cidade": ataques}
 
 
-func _defender_cidades(avisos: Array) -> void:
-	# Cidade não troca golpe corpo a corpo: ela bate sozinha, por turno, em quem está encostado nela.
+# Ataque da cidade do dono, no começo do turno dele. Fórmula do dano, que é a defesa que a
+# cidade já tem: COMBATE.defesa_de_cidade(população), que é 6 mais a população, mais a soma do
+# campo `defesa` dos edifícios erguidos nela (muralha 3, quartel 2). Com população 1 a cidade
+# bate 7; com população 1 e muralha, 10; com muralha e quartel, 12. Uma vez por turno, num alvo
+# só: o de menor vida entre as unidades inimigas encostadas nela, com empate desempatado pelo
+# menor id para a mesma semente dar sempre o mesmo alvo. Unidade zerada sai do mapa.
+func _defender_cidades(dono: int, avisos: Array, ataques: Array) -> void:
 	for c in cidades:
-		var dano := COMBATE.dano_de_cidade(int(c.populacao))
-		var alvos := []
+		if int(c.dono) != dono:
+			continue
+		var encostadas := {}
+		for casa_bruta in mapa.vizinhos(c.tile):
+			encostadas[casa_bruta] = true
+		var alvo := {}
 		for u in unidades:
-			if int(u.dono) == int(c.dono):
+			if int(u.dono) == dono or int(u.vida) <= 0:
 				continue
-			if _distancia_hex(u.tile, c.tile) != 1:
+			if not encostadas.has(u.tile):
 				continue
-			alvos.append(u)
-		for u in alvos:
-			u.vida = maxi(0, int(u.vida) - dano)
-			if int(u.vida) <= 0:
-				unidades.erase(u)
-				_avisar("combate", "%s derrubou um %s." % [String(c.nome), String(u.tipo)])
-				if not avisos.has("combate"):
-					avisos.append("combate")
+			if alvo.is_empty():
+				alvo = u
+				continue
+			var vida := int(u.vida)
+			var vida_do_alvo := int(alvo.vida)
+			if vida < vida_do_alvo or (vida == vida_do_alvo and int(u.id) < int(alvo.id)):
+				alvo = u
+		if alvo.is_empty():
+			continue
+		var dano := defesa_da_cidade(int(c.id))
+		alvo.vida = maxi(0, int(alvo.vida) - dano)
+		var derrubou := int(alvo.vida) <= 0
+		ataques.append({
+			"cidade": int(c.id), "nome": String(c.nome), "alvo": int(alvo.id),
+			"tipo_alvo": String(alvo.tipo), "dano": dano, "vida": int(alvo.vida),
+			"derrubou": derrubou,
+		})
+		if derrubou:
+			_avisar("combate", "%s derrubou um %s com %d de dano." % [
+				String(c.nome), String(alvo.tipo), dano])
+			unidades.erase(alvo)
+		else:
+			_avisar("combate", "%s acertou um %s: %d de dano, restam %d de vida." % [
+				String(c.nome), String(alvo.tipo), dano, int(alvo.vida)])
+		if not avisos.has("combate"):
+			avisos.append("combate")
 
 
 # Teto de unidades do dono: quantas ele pode manter. Zero significa sem teto, e o teto
@@ -1766,6 +2077,9 @@ func _carregar_unidades() -> bool:
 			"movimento": int(item.get("movimento", MOVIMENTOS_PADRAO)),
 			# Manutenção de ouro da unidade: zero para civil, um para militar e naval.
 			"manutencao": int(item.get("manutencao", 0)),
+			# Unidade naval só sai de cidade com água vizinha. O campo vem do dado e é a
+			# única coisa que separa trirreme de guerreiro na hora de enfileirar.
+			"precisa_costa": bool(item.get("precisa_costa", false)),
 		}
 		catalogo_unidades[u.id] = u
 	return not catalogo_unidades.is_empty()
@@ -1812,8 +2126,43 @@ func _escolher_lider() -> void:
 		lider_atual = ""
 		relacao = {}
 		return
+	# O jogador escolheu o rival na tela de partida nova: escolha válida vence o sorteio,
+	# e id que não existe cai no sorteio em vez de deixar a partida sem líder.
+	if lider_pedido != "" and ids.has(lider_pedido):
+		lider_atual = lider_pedido
+		return
 	var indice := absi(semente) % ids.size()
 	lider_atual = String(ids[indice])
+
+
+# Lista para a tela de partida nova: id, nome e título de cada líder, em ordem de id.
+func lideres_para_escolha() -> Array:
+	var lista := []
+	for id_bruto in lideres_para_escolha_ids():
+		var p: Dictionary = lideres[id_bruto]
+		lista.append({
+			"id": String(id_bruto),
+			"nome": String(p.get("nome", "")),
+			"titulo": String(p.get("titulo", "")),
+		})
+	return lista
+
+
+func lideres_para_escolha_ids() -> Array:
+	var ids := []
+	for id_bruto in lideres.keys():
+		ids.append(String(id_bruto))
+	ids.sort()
+	return ids
+
+
+# Nome do tamanho de mapa a partir de largura e altura, para a tela dizer o que está valendo.
+static func nome_do_tamanho(largura: int, altura: int) -> String:
+	for nome in TAMANHOS_DE_MAPA.keys():
+		var t: Vector2i = TAMANHOS_DE_MAPA[nome]
+		if t.x == largura and t.y == altura:
+			return String(nome)
+	return "%dx%d" % [largura, altura]
 
 
 func lider() -> Dictionary:
@@ -1846,6 +2195,10 @@ func _carregar_edificios() -> bool:
 			# Defesa e manutenção vieram do dado na fase 11: eram número escrito no código.
 			"defesa": int(item.get("defesa", 0)),
 			"manutencao": int(item.get("manutencao", 0)),
+			# Tecnologia que destrava o edifício, vazia para o que existe desde o começo. É
+			# este campo que manda, e não a lista `desbloqueia` da tecnologia: seis edifícios
+			# da era antiga aparecem nela e mesmo assim nascem liberados.
+			"requer_tecnologia": String(item.get("requer_tecnologia", "")),
 		}
 		catalogo_edificios[e.id] = e
 	return not catalogo_edificios.is_empty()
@@ -1956,6 +2309,11 @@ func assinatura() -> String:
 			int(u.id), int(u.dono), u.tipo, u.tile.x, u.tile.y,
 			int(u.movimentos), int(u.vida),
 		])
+		# Rota agendada é estado: duas partidas com a mesma semente e os mesmos comandos
+		# têm de estar na mesma casa do mesmo jeito, inclusive com a mesma caminhada à frente.
+		var rota: Array = u.get("rota", [])
+		if not rota.is_empty():
+			partes.append("r%d:%s" % [int(u.id), _rota_em_texto(rota)])
 	var cs := cidades.duplicate()
 	cs.sort_custom(func(a, b): return int(a.id) < int(b.id))
 	for c in cs:
@@ -2028,6 +2386,12 @@ func retrato_para_arquivo() -> Dictionary:
 	r["proximo_id"] = _proximo_id
 	for u in r["unidades"]:
 		u["tile"] = _tile_para_dict(u["tile"])
+		# Rota agendada em {"x", "y"}: JSON não guarda Vector2i, e sem esta conversão a
+		# caminhada que falta voltaria como número solto e a unidade carregada pararia.
+		var rota_do_arquivo := []
+		for passo_bruto in u.get("rota", []):
+			rota_do_arquivo.append(_tile_para_dict(passo_bruto))
+		u["rota"] = rota_do_arquivo
 	for c in r["cidades"]:
 		c["tile"] = _tile_para_dict(c["tile"])
 		var casas := []
@@ -2063,6 +2427,16 @@ func _casas_em_texto(lista) -> PackedStringArray:
 	return saida
 
 
+# Rota em texto na ordem em que a unidade vai andar: a assinatura precisa da ordem, então aqui
+# não serve a ordenação por casa que a assinatura do território usa.
+func _rota_em_texto(lista) -> String:
+	var partes := PackedStringArray()
+	for passo_bruto in lista:
+		var passo: Vector2i = passo_bruto
+		partes.append("%d,%d" % [passo.x, passo.y])
+	return ";".join(partes)
+
+
 func _dict_para_tile(d) -> Vector2i:
 	if d is Vector2i:
 		return d
@@ -2071,6 +2445,26 @@ func _dict_para_tile(d) -> Vector2i:
 	if d is Array and d.size() >= 2:
 		return Vector2i(int(d[0]), int(d[1]))
 	return Vector2i.ZERO
+
+
+# Rota que volta do arquivo, em Vector2i. O passo que não encosta no anterior ou que não é
+# passável encerra a rota ali: arquivo torto não pode teleportar unidade nem deixá-la andando
+# por dentro de montanha, e o resto da caminhada é o que ainda dá para aproveitar.
+func _rota_do_arquivo(lista, origem: Vector2i) -> Array:
+	var saida := []
+	if typeof(lista) != TYPE_ARRAY:
+		return saida
+	var anterior := origem
+	for bruto in lista:
+		var tipo := typeof(bruto)
+		if tipo != TYPE_DICTIONARY and tipo != TYPE_ARRAY and tipo != TYPE_VECTOR2I and tipo != TYPE_VECTOR2:
+			break
+		var passo := _dict_para_tile(bruto)
+		if not mapa.vizinhos(anterior).has(passo) or not mapa.passavel(passo):
+			break
+		saida.append(passo)
+		anterior = passo
+	return saida
 
 
 func _lista_de_strings(lista) -> Array:
@@ -2142,13 +2536,17 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	unidades = []
 	for u in novo.get("unidades", []):
 		var ud: Dictionary = u
+		var casa_da_unidade := _dict_para_tile(ud.get("tile", {}))
 		unidades.append({
 			"id": int(ud.get("id", 0)), "dono": int(ud.get("dono", 0)),
-			"tipo": String(ud.get("tipo", "")), "tile": _dict_para_tile(ud.get("tile", {})),
+			"tipo": String(ud.get("tipo", "")), "tile": casa_da_unidade,
 			"movimentos": int(ud.get("movimentos", 0)),
 			"movimentos_max": int(ud.get("movimentos_max", MOVIMENTOS_PADRAO)),
 			"vida": int(ud.get("vida", COMBATE.VIDA_MAX)),
 			"forca": int(ud.get("forca", 0)), "alcance": int(ud.get("alcance", 1)),
+			# Arquivo da versão 3 e anterior não guarda rota: a ausência é a verdade dele, e
+			# rota vazia é unidade parada, que é como a partida antiga continuava.
+			"rota": _rota_do_arquivo(ud.get("rota", []), casa_da_unidade),
 		})
 
 	cidades = []
