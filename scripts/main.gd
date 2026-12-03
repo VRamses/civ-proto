@@ -81,6 +81,10 @@ var _arrasto_armado := false
 var _arrastando := false
 var _arrasto_origem := Vector2.ZERO
 var _arrasto_ultimo := Vector2.ZERO
+# Gesto do botão do meio: pan puro. Não tem clique para preservar, então o mapa anda desde o
+# primeiro pixel, e nada de seleção, fundação, ordem ou linha da rota entra no meio do gesto.
+var _meio_armado := false
+var _meio_ultimo := Vector2.ZERO
 # Controlador da linha pontilhada do destino e a digital do que a última malha desenhou.
 var _linha_rota
 var _linha_chave := ""
@@ -1802,8 +1806,13 @@ func _input(event: InputEvent) -> void:
 	# O movimento do mouse do arrasto entra por aqui, e não pelo _unhandled_input: depois do
 	# aperto no mapa, um painel do HUD que apareça no caminho não pode roubar o meio do gesto.
 	# O aperto continua no _unhandled_input, que é onde o painel tem a vez primeiro.
-	if event is InputEventMouseMotion and _arrasto_armado:
-		_arrastar(event as InputEventMouseMotion)
+	if event is InputEventMouseMotion:
+		# O meio tem prioridade: se os dois botões estiverem apertados, o pan simples manda, e
+		# o arrasto de esquerda (que carrega clique e linha da rota) fica parado até soltar.
+		if _meio_armado:
+			_arrastar_com_o_meio(event as InputEventMouseMotion)
+		elif _arrasto_armado:
+			_arrastar(event as InputEventMouseMotion)
 
 
 func _apertar_botao_esquerdo(pos: Vector2) -> void:
@@ -1864,6 +1873,55 @@ func _cancelar_arrasto() -> void:
 	_arrasto_armado = false
 	_arrastando = false
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+
+
+# ----------------------------------------- arrasto com o botão do meio (rodada 19)
+
+func _apertar_o_meio(pos: Vector2) -> void:
+	# O botão do meio não arma clique: ele é pan e só pan. Selecionar, fundar, abrir cidade e
+	# dar ordem continuam no esquerdo e no direito, e o gesto do meio não toca em nenhum deles.
+	_meio_armado = true
+	_meio_ultimo = pos
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG)
+
+
+func _soltar_o_meio(pos: Vector2) -> void:
+	if not _meio_armado:
+		return
+	_meio_armado = false
+	_meio_ultimo = pos
+	# Com o esquerdo ainda arrastando, o cursor continua mão: quem devolve a seta é o gesto
+	# que termina por último.
+	if not _arrastando:
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+
+
+func _arrastar_com_o_meio(evento: InputEventMouseMotion) -> void:
+	if hud != null and (hud.menu_em_exibicao() or hud.partida_nova_em_exibicao()):
+		# Painel de tela cheia apareceu no meio do gesto: o mapa para de andar.
+		_soltar_o_meio(evento.position)
+		return
+	if not (evento.button_mask & MOUSE_BUTTON_MASK_MIDDLE):
+		# Mesmo motivo do arrasto de esquerda: um soltar que um painel consumiu não pode
+		# deixar o gesto armado para o quadro seguinte.
+		_soltar_o_meio(evento.position)
+		return
+	var pos := evento.position
+	# Sem limiar. O meio não disputa com clique nenhum, então o mapa acompanha o cursor desde
+	# o primeiro pixel, e a linha da rota não some porque a seleção não é mexida.
+	_pan_pelo_arrasto(_meio_ultimo, pos)
+	_meio_ultimo = pos
+
+
+func _cancelar_gestos_da_camera() -> void:
+	# Os dois arrastos morrem juntos quando o mapa é trocado debaixo do ponteiro (reiniciar,
+	# carregar partida): nenhum deles pode continuar armado para o mapa novo.
+	_cancelar_arrasto()
+	if not _meio_armado:
+		return
+	_meio_armado = false
+	if not _arrastando:
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 
 func _pan_pelo_arrasto(de: Vector2, para: Vector2) -> void:
@@ -2060,8 +2118,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				_apertar_botao_esquerdo(event.position)
 			elif event.button_index == MOUSE_BUTTON_RIGHT:
 				_click_move()
+			elif event.button_index == MOUSE_BUTTON_MIDDLE:
+				# O meio é pan puro, e é o único gesto que anda pelo mapa sem mexer na
+				# seleção nem armar clique nenhum.
+				_apertar_o_meio(event.position)
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			_soltar_botao_esquerdo(event.position)
+		elif event.button_index == MOUSE_BUTTON_MIDDLE:
+			_soltar_o_meio(event.position)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_N:
@@ -2409,7 +2473,7 @@ func _reiniciar_partida() -> void:
 func _destruir_pecas() -> void:
 	# Some com tudo que é desenho. Serve para reiniciar e para carregar: a partida
 	# carregada pode ter outro mapa, outras peças e outro turno.
-	_cancelar_arrasto()
+	_cancelar_gestos_da_camera()
 	_limpar_linha_rota()
 	for id in unidades_view.keys():
 		unidades_view[id].queue_free()
@@ -5594,6 +5658,36 @@ func _mouse_arrastado(de: Vector2, para: Vector2) -> void:
 	Input.parse_input_event(evento)
 
 
+func _mouse_meio_apertado(pos: Vector2) -> void:
+	# Aperto do botão do meio de verdade na fila de entrada, no mesmo molde do botão esquerdo.
+	var evento := InputEventMouseButton.new()
+	evento.button_index = MOUSE_BUTTON_MIDDLE
+	evento.pressed = true
+	evento.button_mask = MOUSE_BUTTON_MASK_MIDDLE
+	evento.position = pos
+	evento.global_position = pos
+	Input.parse_input_event(evento)
+
+
+func _mouse_meio_solto(pos: Vector2) -> void:
+	var evento := InputEventMouseButton.new()
+	evento.button_index = MOUSE_BUTTON_MIDDLE
+	evento.pressed = false
+	evento.position = pos
+	evento.global_position = pos
+	Input.parse_input_event(evento)
+
+
+func _mouse_meio_arrastado(de: Vector2, para: Vector2) -> void:
+	# O movimento carrega o botão do meio apertado, que é o que o arrasto do meio lê.
+	var evento := InputEventMouseMotion.new()
+	evento.position = para
+	evento.global_position = para
+	evento.relative = para - de
+	evento.button_mask = MOUSE_BUTTON_MASK_MIDDLE
+	Input.parse_input_event(evento)
+
+
 func _ponto_da_casa(casa: Vector2i) -> Vector3:
 	# Onde a linha deveria por o ponto desta casa: centro do hexágono, um pouco acima do tampo.
 	var mundo: Vector3 = grid.tile_to_world(casa.x, casa.y)
@@ -5777,6 +5871,37 @@ func _autotest_linha_e_arrasto() -> void:
 		_ok_print((rig.target - antes_curto).length() < 0.001,
 			"arrasto de 3 px nao move a camera")
 		_ok_print(selecionada == unidade_prova, "arrasto de 3 px ainda seleciona a unidade")
+
+	# Arrasto com o botão do meio: anda com o mapa desde o primeiro pixel e não arma clique
+	# nenhum, então a unidade selecionada e a linha da rota ficam como estavam. É o gesto
+	# pedido para andar pelo mapa sem desfazer a seleção.
+	if unidade_prova >= 0:
+		var chave_da_linha := _linha_chave
+		var antes_meio: Vector3 = rig.target
+		var hash_meio: int = jogo.assinatura().hash()
+		_mouse_meio_apertado(tela)
+		await get_tree().process_frame
+		_ok_print(not _arrasto_armado and not _arrastando,
+			"o aperto do meio nao arma o clique do esquerdo")
+		_mouse_meio_arrastado(tela, tela + Vector2(2.0, 0.0))
+		await get_tree().process_frame
+		var andou_dois: float = (rig.target - antes_meio).length()
+		_ok_print(andou_dois > 0.001, "arrasto de 2 px com o meio ja anda, sem limiar: %.4f" % andou_dois)
+		_mouse_meio_arrastado(tela + Vector2(2.0, 0.0), tela + Vector2(200.0, 0.0))
+		await get_tree().process_frame
+		_ok_print(rig.target.x < antes_meio.x, "o alvo da camera anda no sentido do arrasto do meio")
+		_ok_print(is_equal_approx(rig.pitch_deg, antes_tombo) and is_equal_approx(rig.yaw_deg, antes_giro) \
+			and is_equal_approx(rig.distance, antes_zoom),
+			"o arrasto do meio mantem inclinacao, giro e zoom")
+		_ok_print(Input.get_current_cursor_shape() == Input.CURSOR_DRAG,
+			"o cursor vira mao durante o arrasto do meio")
+		_mouse_meio_solto(tela + Vector2(200.0, 0.0))
+		await get_tree().process_frame
+		_ok_print(Input.get_current_cursor_shape() == Input.CURSOR_ARROW,
+			"o cursor volta ao normal ao soltar o botao do meio")
+		_ok_print(selecionada == unidade_prova, "o arrasto do meio nao mexe na unidade selecionada")
+		_ok_print(_linha_chave == chave_da_linha, "o arrasto do meio nao apaga a linha da rota")
+		_ok_print(jogo.assinatura().hash() == hash_meio, "o arrasto do meio nao muda a partida")
 
 	# Arrasto acima do limiar com o ponteiro em cima de uma cidade: nenhuma seleção entra e o
 	# painel da cidade não abre, porque o clique foi cancelado.

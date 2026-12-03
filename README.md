@@ -42,7 +42,7 @@ Assinar custaria um certificado de assinatura de código (a partir de algumas ce
 
 | Ação | Tecla |
 |---|---|
-| Mover a câmera | W A S D, setas ou arrastar o mapa com o botão esquerdo |
+| Mover a câmera | W A S D, setas, arrastar com o botão esquerdo ou arrastar com o botão do meio |
 | Aproximar e afastar | roda do mouse (aproxima no ponto do cursor) |
 | Selecionar unidade | clique esquerdo |
 | Mover unidade | clique direito no destino, que agenda a rota quando o destino está longe demais para um turno |
@@ -255,7 +255,7 @@ O texto está em `LICENSE`, os componentes de terceiros e suas licenças em `CRE
 3. Alvo de ciência de 30 para 14, ou o dobro de rendimento por turno: nas 20 partidas medidas o jogador fecha com 7 a 13 tecnologias, então a vitória por ciência está fora de alcance.
 4. Fim imediato por Legado quando os dois lados ficam sem cidade, em vez de esperar o turno 301, e compensação da segunda posição do rival, que perde 17 de 20.
 5. Conteúdo que não tem contrato nem código: as 6 maravilhas e os 12 recursos.
-6. Controles de câmera que faltam: arrastar para deslocar mantendo a inclinação fixa, e a borda da tela como atalho.
+6. Controles de câmera que faltam: a borda da tela como atalho. O arrasto com o esquerdo e com o botão do meio já anda sem inclinar nem girar.
 7. Teste de usabilidade com uma pessoa de fora, adiado pelo autor: é o que responde se o jogo é desafiador, pergunta que nenhuma bateria automática responde.
 
 A ordem, o esforço e o que fica de fora de cada etapa estão em [docs/estudio/14-fases-e-estimativa.md](docs/estudio/14-fases-e-estimativa.md).
