@@ -1,0 +1,14 @@
+# Civil: colono de chapeu de aba larga com enxada ao ombro. Base em z=0.
+# Custo: 142 triangulos, 0.77 de altura, 0.29 de largura.
+perna_e = box(0.07, 0.085, 0.21, z0=0) | move(0.05, 0, 0)
+perna_d = box(0.07, 0.085, 0.21, z0=0) | move(-0.05, 0, 0)
+quadril = box(0.18, 0.12, 0.16, z0=0.212)
+peito = box(0.22, 0.13, 0.20, z0=0.374)
+cabeca = box(0.10, 0.095, 0.10, z0=0.576)
+aba = cyl(0.105, 0.020, segs=5, z0=0.664)
+copa = cone(0.062, 0.0, 0.080, segs=6, z0=0.686)
+braco_e = box(0.036, 0.06, 0.16, z0=0.39) | move(-0.129, -0.01, 0)
+braco_d = box(0.036, 0.06, 0.16, z0=0.39) | move(0.129, -0.01, 0)
+cabo = cyl(0.008, 0.38, segs=5, z0=0.062) | move(0.135, -0.10, 0)
+lamina = box(0.02, 0.10, 0.04, z0=0.02) | move(0.135, -0.115, 0)
+civil = quadril | add(perna_e) | add(perna_d) | add(peito) | add(cabeca) | add(aba) | add(copa) | add(braco_e) | add(braco_d) | add(cabo) | add(lamina)

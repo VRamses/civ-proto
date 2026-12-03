@@ -13,8 +13,20 @@ const FronteiraScript := preload("res://scripts/fronteira3d.gd")
 const TutorialScript := preload("res://scripts/sim/tutorial.gd")
 const DiplomaciaScript := preload("res://scripts/sim/diplomacia.gd")
 const ConstrucaoScript := preload("res://scripts/construcao.gd")
+const ModelosScript := preload("res://scripts/modelos3d.gd")
 
 const CORES_DONO := [Color(0.18, 0.45, 0.22), Color(0.55, 0.18, 0.18)]
+
+# Unidade e cenário: a peça vem de assets/modelos, assenta no tampo do hexágono e cresce com a
+# mesma escala em qualquer zoom. A base sobe dois centímetros para não brigar com o bisel do hex.
+# Escala medida na captura de 02/12/2026: em 0.92 a unidade lia como caroço de 20 px no hexágono
+# de 120 px, então sobe para 1.28 (0,79 de altura vira 1,01, ainda abaixo da colina de nível 1).
+const ESCALA_DA_UNIDADE := 1.28
+const UNIDADE_BASE := 0.02
+const ARVORES_POR_FLORESTA := 2
+const PEDRAS_POR_COLINA := 1
+const PEDRAS_POR_MONTANHA := 2
+const RAIO_DO_CENARIO := 0.52
 
 # Dono do jogador humano, a mesma convenção que o resto da cena já usa. Só as peças
 # deste dono recebem comando; as do rival podem ser selecionadas apenas para leitura.
@@ -63,6 +75,8 @@ var cidades_view := {}
 var cidades_assinatura := {}
 var barras_vida := {}
 var construcao := ConstrucaoScript.new()
+var modelos := ModelosScript.new()
+var cenario_raiz: Node3D = null
 var vila_na_captura := false
 var selecionada := -1
 var seed_value := 20261129
@@ -159,6 +173,7 @@ func _ready() -> void:
 	_setup_fronteira()
 	_setup_hud()
 	_sincronizar_pecas()
+	_povoar_cenario()
 	_centralizar_no_inicio()
 
 	if not bench and not autotest and not so_textura and not so_construcao and shot_path == "":
@@ -374,23 +389,130 @@ func _cor_do_dono(dono: int) -> Color:
 
 func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
+	var cor := _cor_do_dono(int(u.dono))
+	var tipo := String(u.tipo)
+	var arquetipo: String = modelos.arquetipo_de(tipo)
+	# Civil leva um tom de palha na tinta: colono e trabalhador não podem se confundir com militar
+	# à distância, nem quando o dono é o mesmo.
+	if arquetipo == "civil":
+		cor = cor.lerp(Color(0.95, 0.88, 0.62), 0.45)
+	if arquetipo != "" and modelos.triangulos(arquetipo, cor) > 0:
+		mi.mesh = modelos.malha(arquetipo, cor)
+		mi.material_override = modelos.material_unico()
+		mi.scale = Vector3.ONE * ESCALA_DA_UNIDADE
+		add_child(mi)
+		mi.position = _unit_position(u.tile)
+		var barra := _criar_barra_vida()
+		barra.raiz.position = Vector3(0.0, modelos.altura(arquetipo) * ESCALA_DA_UNIDADE + 0.10, 0.0)
+		mi.add_child(barra.raiz)
+		barras_vida[int(u.id)] = barra
+		return mi
+	# Peça ausente: a cápsula antiga fica como rede de segurança. Unidade invisível seria pior que
+	# unidade sem silhueta, e o aviso da peça faltando já saiu no log.
 	var corpo := CapsuleMesh.new()
 	corpo.radius = 0.22
-	corpo.height = 0.68 if String(u.tipo) == "guerreiro" else 0.78
+	corpo.height = 0.68 if tipo == "guerreiro" else 0.78
 	mi.mesh = corpo
 	var mat := StandardMaterial3D.new()
-	var cor := _cor_do_dono(int(u.dono))
-	if String(u.tipo) == "colono":
-		cor = cor.lerp(Color(0.95, 0.88, 0.62), 0.55)
 	mat.albedo_color = cor
 	mat.roughness = 0.65
 	mi.material_override = mat
 	add_child(mi)
-	mi.position = _unit_position(u.tile)
-	var barra := _criar_barra_vida()
-	mi.add_child(barra.raiz)
-	barras_vida[int(u.id)] = barra
+	# A cápsula é centrada na origem, então sobe metade da altura para pousar no tampo.
+	mi.position = _unit_position(u.tile) + Vector3(0.0, corpo.height * 0.5, 0.0)
+	var barra_capsula := _criar_barra_vida()
+	mi.add_child(barra_capsula.raiz)
+	barras_vida[int(u.id)] = barra_capsula
 	return mi
+
+
+func _povoar_cenario() -> void:
+	# Árvore em floresta, pedra em colina e montanha. Construído uma vez só: o terreno não muda
+	# durante a partida. MultiMesh porque são centenas de peças iguais, com a mesma malha pintada
+	# e o mesmo material do resto do mapa.
+	if cenario_raiz != null:
+		cenario_raiz.queue_free()
+	cenario_raiz = Node3D.new()
+	cenario_raiz.name = "Cenario"
+	add_child(cenario_raiz)
+	var arvores: Array[Transform3D] = []
+	var pedras: Array[Transform3D] = []
+	for y in range(jogo.mapa.altura):
+		for x in range(jogo.mapa.largura):
+			var p := Vector2i(x, y)
+			var tipo: String = jogo.mapa.tipo(p)
+			var quantas := 0
+			var e_arvore := true
+			if tipo == "floresta":
+				quantas = ARVORES_POR_FLORESTA
+				e_arvore = true
+			elif tipo == "colina":
+				quantas = PEDRAS_POR_COLINA
+				e_arvore = false
+			elif tipo == "montanha":
+				quantas = PEDRAS_POR_MONTANHA
+				e_arvore = false
+			if quantas == 0 or not _cenario_livre(p):
+				continue
+			var base: Vector3 = grid.tile_to_world(x, y) + Vector3(0.0, grid.tile_top(p), 0.0)
+			for i in range(quantas):
+				var t := _transformacao_do_cenario(p, i, base)
+				if e_arvore:
+					arvores.append(t)
+				else:
+					pedras.append(t)
+	_montar_multimesh("Arvores", "arvore", arvores)
+	_montar_multimesh("Pedras", "rocha", pedras)
+
+
+func _cenario_livre(p: Vector2i) -> bool:
+	# Cidade e unidade ocupam o hexágono: nada de árvore nascendo dentro da praça.
+	for c in jogo.cidades:
+		if c.tile == p:
+			return false
+	for u in jogo.unidades:
+		if u.tile == p:
+			return false
+	return true
+
+
+func _transformacao_do_cenario(p: Vector2i, indice: int, base: Vector3) -> Transform3D:
+	# Posição e giro saem de um hash do tile: o mapa é sempre o mesmo, sem rand e sem surpresa
+	# entre uma execução e outra, e a captura de ontem compara com a de hoje.
+	var angulo := TAU * _sobra(p, indice * 4 + 1)
+	var raio := RAIO_DO_CENARIO * (0.25 + 0.75 * _sobra(p, indice * 4 + 2))
+	var deslocamento := Vector3(cos(angulo) * raio, 0.0, sin(angulo) * raio)
+	var giro := TAU * _sobra(p, indice * 4 + 3)
+	# Escala medida na captura: com a peça em tamanho natural a árvore lia como arbusto ao lado do
+	# hexágono de 2,0 de largura, então a variação sobe para 1,25 a 1,70 (0,56 a 0,76 de altura).
+	var escala := 1.25 + 0.45 * _sobra(p, indice * 4 + 4)
+	var base_girada := Basis(Vector3.UP, giro).scaled(Vector3.ONE * escala)
+	return Transform3D(base_girada, base + deslocamento)
+
+
+func _sobra(p: Vector2i, n: int) -> float:
+	var h := int(p.x) * 73856093 ^ int(p.y) * 19349663 ^ n * 83492791
+	h = absi(h) % 10007
+	return float(h) / 10006.0
+
+
+func _montar_multimesh(nome: String, arquetipo: String, transformacoes: Array[Transform3D]) -> void:
+	if transformacoes.is_empty():
+		return
+	var malha := modelos.malha(arquetipo, Color.WHITE)
+	if malha.get_surface_count() == 0:
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = malha
+	mm.instance_count = transformacoes.size()
+	for i in range(transformacoes.size()):
+		mm.set_instance_transform(i, transformacoes[i])
+	var no := MultiMeshInstance3D.new()
+	no.name = nome
+	no.multimesh = mm
+	no.material_override = modelos.material_unico()
+	cenario_raiz.add_child(no)
 
 
 func _criar_cidade_view(c: Dictionary) -> Node3D:
@@ -439,8 +561,11 @@ func _caixa(tamanho: Vector3, cor: Color) -> MeshInstance3D:
 
 
 func _unit_position(tile: Vector2i) -> Vector3:
+	# A peça autoral tem a base em y=0, então esta é a posição da sola no tampo do hexágono. A
+	# cápsula de reserva é centrada e sobe metade da altura por conta própria (ver a rede em
+	# _criar_unidade_view).
 	var world: Vector3 = grid.tile_to_world(tile.x, tile.y)
-	return world + Vector3(0.0, grid.tile_top(tile) + 0.42, 0.0)
+	return world + Vector3(0.0, grid.tile_top(tile) + UNIDADE_BASE, 0.0)
 
 
 func _centralizar_no_inicio() -> void:
@@ -2150,6 +2275,9 @@ func _autotest() -> void:
 	# Cidade desenhada: a peça da cena nasce do modelo, senta no tampo do hexágono, cabe no
 	# orçamento de triângulo e é refeita quando muda o que ela desenha.
 	await _autotest_cidade()
+	# Unidade e cenário desenhados: a peça autoral virou malha com o material único, assentou no
+	# tampo do hexágono, cabe no teto medido e o cenário só nasce onde o tipo de terreno deixa.
+	await _autotest_modelos()
 	# Fronteira desenhada no mapa: malha por aresta, reconstrução só quando muda e
 	# malha vazia quando não há território.
 	await _autotest_fronteira()
@@ -2245,6 +2373,93 @@ func _autotest_cidade() -> void:
 	_ok_print(extra.get_child(1).get_child_count() == construcao.predios(maior).size(),
 		"a vista de uma cidade maior segue a mesma regra de contagem")
 	extra.free()
+
+
+func _autotest_modelos() -> void:
+	# Peça autoral na cena: a unidade desenhada nasce da malha do conversor, com o material único
+	# do mapa, base assentada no tampo do hexágono e custo dentro do teto medido. O cenário só
+	# nasce onde o tipo de terreno deixa e sempre pousado no tampo do próprio tile.
+	var vistas := 0
+	for u in jogo.unidades:
+		var view: MeshInstance3D = unidades_view.get(int(u.id), null)
+		if view == null:
+			continue
+		vistas += 1
+		var tipo := String(u.tipo)
+		var arquetipo: String = modelos.arquetipo_de(tipo)
+		var tri := 0
+		if view.mesh != null and view.mesh.get_surface_count() > 0:
+			tri = view.mesh.get_faces().size() / 3
+		_ok_print(tri >= 6 and tri <= ModelosScript.TETO_POR_UNIDADE,
+			"unidade %s desenha entre 6 e %d triângulos (medido %d)" % [tipo, ModelosScript.TETO_POR_UNIDADE, tri])
+		_ok_print(arquetipo != "" and modelos.altura(arquetipo) > 0.2,
+			"unidade %s tem arquétipo com altura medível (%s, %.2f)" % [tipo, arquetipo, modelos.altura(arquetipo)])
+		_ok_print(view.material_override == modelos.material_unico(),
+			"unidade %s usa o material único do mapa" % tipo)
+		var tampo: float = grid.tile_top(u.tile) + UNIDADE_BASE
+		_ok_print(absf(view.position.y - tampo) < 0.02,
+			"unidade %s assenta no tampo do hexágono (%.3f contra %.3f)" % [tipo, view.position.y, tampo])
+		var barra = barras_vida.get(int(u.id), null)
+		if barra != null:
+			_ok_print(barra.raiz.position.y >= modelos.altura(arquetipo) * ESCALA_DA_UNIDADE,
+				"a barra de vida de %s fica acima do topo da peça" % tipo)
+	_ok_print(vistas >= 2, "a cena abre com as duas unidades do jogador desenhadas (contadas %d)" % vistas)
+
+	# Cobertura do catálogo: os vinte ids de data/sim/unidades.json em sete arquétipos, e cada
+	# peça dentro do teto do próprio papel.
+	var arquetipos := {}
+	var sem_peca := ""
+	for id in modelos.ARQUETIPO.keys():
+		var a: String = modelos.arquetipo_de(String(id))
+		arquetipos[a] = true
+		if modelos.triangulos_do_id(String(id)) <= 0:
+			sem_peca = String(id)
+	_ok_print(sem_peca == "", "todo id do catálogo tem peça com triângulo" + ("" if sem_peca == "" else " (falta %s)" % sem_peca))
+	_ok_print(arquetipos.size() == 7, "os vinte ids cabem em sete arquétipos (contados %d)" % arquetipos.size())
+	var estourou := ""
+	for a in arquetipos.keys():
+		if modelos.triangulos(String(a), Color.WHITE) > ModelosScript.TETO_POR_UNIDADE:
+			estourou = String(a)
+	_ok_print(estourou == "", "todo arquétipo de unidade cabe no teto de %d triângulos%s" % [ModelosScript.TETO_POR_UNIDADE, "" if estourou == "" else " (estourou %s)" % estourou])
+	for peca in ModelosScript.CENARIO:
+		var tri_peca: int = modelos.triangulos(String(peca), Color.WHITE)
+		_ok_print(tri_peca > 0 and tri_peca <= ModelosScript.TETO_CENARIO,
+			"peça de cenário %s cabe no teto de %d triângulos (medido %d)" % [String(peca), ModelosScript.TETO_CENARIO, tri_peca])
+
+	_ok_print(cenario_raiz != null and cenario_raiz.get_child_count() >= 1,
+		"o cenário foi montado com ao menos uma malha")
+	var instancias := 0
+	var fora_do_tipo := 0
+	var fora_da_altura := 0
+	var sem_material := 0
+	var tiles_do_cenario := {}
+	for no in cenario_raiz.get_children():
+		var mm_no := no as MultiMeshInstance3D
+		if mm_no == null or mm_no.multimesh == null:
+			continue
+		if mm_no.material_override != modelos.material_unico():
+			sem_material += 1
+		var permitidos := ["floresta"] if String(mm_no.name) == "Arvores" else ["colina", "montanha"]
+		var mm := mm_no.multimesh
+		instancias += mm.instance_count
+		for i in range(mm.instance_count):
+			var pos: Vector3 = mm.get_instance_transform(i).origin
+			var tile: Vector2i = grid.world_to_tile(pos)
+			tiles_do_cenario[tile] = true
+			if not permitidos.has(jogo.mapa.tipo(tile)):
+				fora_do_tipo += 1
+				continue
+			if absf(pos.y - grid.tile_top(tile)) > 0.02:
+				fora_da_altura += 1
+	_ok_print(instancias > 20, "o mapa abre com cenário espalhado (contadas %d peças)" % instancias)
+	_ok_print(fora_do_tipo == 0, "árvore só nasce em floresta e pedra só em colina ou montanha (fora %d)" % fora_do_tipo)
+	_ok_print(fora_da_altura == 0, "peça de cenário pousa no tampo do próprio tile (fora %d)" % fora_da_altura)
+	_ok_print(sem_material == 0, "toda malha de cenário usa o material único do mapa (fora %d)" % sem_material)
+	var ocupado := 0
+	for u in jogo.unidades:
+		if tiles_do_cenario.has(u.tile):
+			ocupado += 1
+	_ok_print(ocupado == 0, "cenário não nasce no tile de uma unidade (ocupados %d)" % ocupado)
 
 
 func _autotest_menu() -> void:

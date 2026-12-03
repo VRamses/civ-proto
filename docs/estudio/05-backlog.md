@@ -55,6 +55,16 @@ produção e ler a defesa da cidade do dado em vez do código, sob o contrato `d
 e o painel da cidade e a barra de ouro escrevem a conta em vez de só o número. O contrato com a medição
 está em `24-contrato-fase-11.md`.
 
+Em 02/12/2026 fechou também a fase 14, a silhueta autoral: a cápsula colorida das unidades virou peça
+escrita à mão em `ferramentas/forma/*.forma` e convertida para `.glb` em `assets/modelos/`, nove peças
+somando 1.122 triângulos, com `scripts/modelos3d.gd` pintando face por face (tampo mais claro, lateral
+média, fundo escuro, faixa na cor do dono acima de 58% da altura) sobre o mesmo material único da
+cidade. O mapa ganhou cenário em `MultiMesh` (duas árvores por floresta, uma pedra por colina, duas por
+montanha) e a cena abriu com 338 peças. A escala foi medida na captura: em 0,92 a unidade lia como
+caroço de 20 px no hexágono de 120 px e subiu para 1,28. Entraram a suíte `tools/teste_modelos.gd` (65
+provas) e trinta e duas provas de cena, e a bateria ficou em 2.516 provas nas dezoito suítes mais as 256
+do `--autotest`. O contrato está em `27-contrato-fase-14.md`.
+
 Não existe ainda: névoa de guerra, maravilhas e recursos, opções de tela além da alternância
 entre janela e tela cheia, e o teste de usabilidade com uma pessoa de fora, adiado pelo autor. O plano das
 fases restantes, com esforço medido em dias de agente, está em `14-fases-e-estimativa.md`, que substitui

@@ -1,0 +1,11 @@
+# Barco: casco de fundo estreito, mastro com vela quadrada e escudos na borda. Base em z=0.
+# Custo: 148 triangulos, 0.61 de altura, 0.30 de largura.
+secao0 = [(-0.05, -0.14), (0.05, -0.14), (0.09, 0.00), (0.05, 0.14), (0.00, 0.20), (-0.05, 0.14), (-0.09, 0.00)]
+secao1 = [(-0.09, -0.18), (0.09, -0.18), (0.135, 0.00), (0.09, 0.18), (0.00, 0.25), (-0.09, 0.18), (-0.135, 0.00)]
+casco = loft([(0.0, secao0), (0.13, secao1)])
+mastro = cyl(0.012, 0.48, segs=5, z0=0.132)
+verga = box(0.30, 0.02, 0.02, z0=0.52) | move(0, -0.035, 0)
+vela = extrude2d([(-0.12, 0.0), (0.12, 0.0), (0.12, 0.275), (-0.12, 0.275)], 0, 0.015) | rot(90, 0, 0) | move(0, -0.05, 0.24)
+escudo_be = box(0.02, 0.09, 0.10, z0=0.132) | move(0.126, -0.05, 0)
+escudo_bd = box(0.02, 0.09, 0.10, z0=0.132) | move(-0.126, -0.05, 0)
+barco = casco | add(mastro) | add(verga) | add(vela) | add(escudo_be) | add(escudo_bd)

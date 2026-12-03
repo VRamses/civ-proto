@@ -1,0 +1,14 @@
+# Guerreiro: infantaria pesada com capacete pontudo, escudo redondo e lanca. Base em z=0.
+# Custo: 152 triangulos, 0.79 de altura, 0.29 de largura.
+perna_e = box(0.07, 0.085, 0.21, z0=0) | move(0.05, 0, 0)
+perna_d = box(0.07, 0.085, 0.21, z0=0) | move(-0.05, 0, 0)
+quadril = box(0.20, 0.12, 0.16, z0=0.212)
+peito = box(0.22, 0.14, 0.20, z0=0.374)
+cabeca = box(0.10, 0.095, 0.10, z0=0.576)
+capacete = cone(0.078, 0.0, 0.115, segs=6, z0=0.678)
+escudo = cyl(0.105, 0.028, segs=8, axis=y) | move(0, -0.095, 0.37)
+braco_e = box(0.036, 0.06, 0.16, z0=0.39) | move(-0.129, -0.01, 0)
+braco_d = box(0.036, 0.06, 0.16, z0=0.39) | move(0.129, -0.01, 0)
+haste = cyl(0.009, 0.48, segs=6, z0=0.18) | move(0.10, -0.13, 0)
+ponta = cone(0.022, 0.0, 0.07, segs=6, z0=0.662) | move(0.10, -0.13, 0)
+guerreiro = quadril | add(perna_e) | add(perna_d) | add(peito) | add(cabeca) | add(capacete) | add(escudo) | add(braco_e) | add(braco_d) | add(haste) | add(ponta)

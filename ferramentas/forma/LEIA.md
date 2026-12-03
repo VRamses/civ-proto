@@ -1,0 +1,51 @@
+# Peças em forma
+
+Esta pasta guarda a fonte da arte 3D do jogo: texto `.forma`, um arquivo por peça. O `.glb`
+correspondente fica em `assets/modelos/` e é o que o Godot importa.
+
+## Por que o forma
+
+O estúdio não tem artista de modelagem, e a regra é que o máximo possível seja código próprio. O
+forma é um motor de modelagem por código: a peça é uma lista de primitivas e operações booleanas, o
+que dá três coisas que o caminho de asset comprado não dava.
+
+- A arte é texto versionado, revisável em diff e escrita por agente. Cada peça é autoral e não tem
+  licença de terceiro a carregar.
+- A malha sai fechada e manifold, com contagem de triângulo impressa na hora do build. O orçamento
+  de `docs/estudio/02-arte.md` vira medida, não estimativa.
+- O material é do jogo, não da peça. O `.glb` entrega só geometria; a cor vem de regra de vértice em
+  `scripts/modelos3d.gd` com o mesmo material da cidade. É o problema que o kit CC0 da Kenney não
+  resolvia sem shader de paleta.
+
+A ferramenta é MIT, versão `forma-3d` 0.4.1, roda em Node por `npx` e **não entra no executável**:
+o jogo lê o `.glb` já gerado. O texto da licença está em `LICENSE-forma.txt`, e o crédito em
+`CREDITOS.md`.
+
+## Como gerar
+
+Na raiz do repositório, uma peça por vez:
+
+```
+npx -y forma-3d eval --strict --out assets/modelos/guerreiro.glb --render build/guerreiro.png ferramentas/forma/guerreiro.forma
+```
+
+O `--render` é conferência, não arte final: sai um PNG de quatro vistas para julgar silhueta. A
+gramática inteira sai com `npx -y forma-3d spec`.
+
+Pré-requisito: Node 20 ou mais novo, com rede na primeira execução do `npx`. A máquina de
+desenvolvimento tem Node 24.21.0 e npm 11.17.0.
+
+O repositório **compila sem a ferramenta**: o `.glb` é commitado junto com a fonte, e o `.glb.import`
+que o Godot gera também. Quem só clona e abre no Godot não precisa de Node. Quem muda uma peça roda
+o comando acima e commita a fonte e o `.glb` no mesmo commit.
+
+## Regras da peça
+
+- Base em `z=0` e Z para cima. A conversão para Y para cima é da importação do glTF, e a vista baixa
+  a peça para a base em `y=0` de qualquer forma.
+- Unidade cabe em 0.30 de largura e 0.80 de altura, com a massa principal entre 0.22 e 0.26 de
+  largura: a leitura no mapa vem do contraste entre massa grossa e detalhe fino.
+- Teto cobrado pela suíte: 160 triângulos por unidade e 60 por peça de cenário (árvore e pedra, a pedra medida em 36). Passou, simplifica segmento
+  (`segs=6`) ou usa `| decimate(0.6)` antes de aceitar.
+- Comentário no topo do arquivo dizendo o que a peça é e o custo em triângulos.
+- Sem textura e sem `mat` com cor: o material é do jogo.

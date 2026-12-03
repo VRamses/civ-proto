@@ -1,0 +1,247 @@
+extends RefCounted
+# Vista das unidades e do cenario. A peca autoral em ferramentas/forma entrega so a geometria
+# (assets/modelos/<arquetipo>.glb, gerada por `npx forma-3d`); a cor, o material e o assentamento
+# no hexagono sao do jogo. Nada aqui decide regra: o modelo de simulacao diz qual unidade existe,
+# esta vista so sabe com que forma ela aparece.
+#
+# A cor nao vem de textura nem de tabela de arte: sai de uma regra legivel, medida na propria
+# malha. Tampo mais claro que lateral, fundo escuro, e a faixa de time no alto da peca para a
+# unidade se ler de quem e a quarenta pixels de distancia.
+
+const ConstrucaoScript := preload("res://scripts/construcao.gd")
+
+# Teto medido por peca, contado depois da conversao. Serve de portao: suite e provas de cena
+# falham se uma peca nova estourar. Medido em 02/12/2026 nas nove pecas: a unidade mais cara tem
+# 156 triangulos e a arvore 50, entao o teto fica logo acima do que existe hoje de proposito.
+const TETO_POR_UNIDADE := 160
+const TETO_CENARIO := 60
+
+# Envelope medido da peca: a unidade mais larga tem 0.30 e a mais funda (o montado, visto de
+# perfil) 0.62. O hexagono tem 0.87 de apotema, entao a peca nunca encosta na fronteira.
+const LARGURA_MAXIMA := 0.31
+const PROFUNDIDADE_MAXIMA := 0.63
+const ALTURA_MINIMA := 0.40
+const ALTURA_MAXIMA := 0.85
+
+# Faixa de time: a partir de que altura relativa a cor do dono entra, e com que peso. O dono
+# continua sendo lido do modelo, aqui so virou tinta.
+const FAIXA_DE_TIME := 0.58
+const PESO_DE_TIME := 0.9
+# A cor do dono em CORES_DONO ja e escura; multiplicar deixa a faixa na mesma familia de brilho
+# do corpo, e nao um brilho de brinquedo em cima de um soldado apagado.
+const ESCALA_DE_TIME := 0.50
+
+# Tinta base por arquetipo, em cor linear. Calibrada na luz da cena (sol 1.25 mais ambiente 0.42):
+# a cor de vertice e linear e a luz multiplica, entao 0.24 de tinta chega a tela perto de branco.
+# Medido em 02/12/2026: com 0.24 o soldado saia da mesma cor da parede da cidade. A faixa util e
+# 0.03 a 0.13: acima de 0.2 estoura, abaixo de 0.02 vira silhueta preta.
+const TINTA := {
+	"guerreiro": Color(0.105, 0.098, 0.086),
+	"lanceiro": Color(0.100, 0.100, 0.092),
+	"arqueiro": Color(0.086, 0.100, 0.076),
+	"civil": Color(0.120, 0.108, 0.080),
+	"montado": Color(0.110, 0.096, 0.078),
+	"cerco": Color(0.094, 0.080, 0.062),
+	"barco": Color(0.072, 0.064, 0.050),
+	"arvore": Color(0.030, 0.062, 0.026),
+	"rocha": Color(0.082, 0.079, 0.072),
+}
+
+# Fator da regra por direcao da face. A luz da cena e forte e a cor de vertice e linear: sem esta
+# separacao o tampo e a lateral chegam com o mesmo brilho e a peca vira um borrao.
+const FATOR_DE_TOPO := 1.45
+const FATOR_DE_LATERAL := 1.0
+const FATOR_DE_FUNDO := 0.42
+
+# Os vinte ids de data/sim/unidades.json em sete arquetipos. Mesma ideia da cidade: o catalogo
+# cresce, a forma nao precisa crescer junto.
+const ARQUETIPO := {
+	"guerreiro": "guerreiro",
+	"batedor": "guerreiro",
+	"fundibulario": "guerreiro",
+	"espadachim": "guerreiro",
+	"piqueiro": "guerreiro",
+	"hussardo": "guerreiro",
+	"lanceiro": "lanceiro",
+	"arqueiro": "arqueiro",
+	"besteiro": "arqueiro",
+	"mosqueteiro": "arqueiro",
+	"colono": "civil",
+	"trabalhador": "civil",
+	"cavaleiro": "montado",
+	"cavalaria_leve": "montado",
+	"catapulta": "cerco",
+	"bombarda": "cerco",
+	"artilharia": "cerco",
+	"trirreme": "barco",
+	"galera": "barco",
+	"caravela": "barco",
+}
+
+# Arquetipos que nao recebem faixa de time: cenario nao tem dono.
+const CENARIO := ["arvore", "rocha"]
+
+var _construcao = ConstrucaoScript.new()
+var _malhas := {}
+var _alturas := {}
+var _ausentes := {}
+
+
+func arquetipo_de(id_da_unidade: String) -> String:
+	if ARQUETIPO.has(id_da_unidade):
+		return String(ARQUETIPO[id_da_unidade])
+	return ""
+
+
+func material_unico() -> StandardMaterial3D:
+	return _construcao.material_unico()
+
+
+func tem_faixa_de_time(arquetipo: String) -> bool:
+	return not CENARIO.has(arquetipo)
+
+
+func malha(arquetipo: String, cor_do_dono: Color) -> ArrayMesh:
+	var chave := "%s|%s" % [arquetipo, cor_do_dono.to_html(false)]
+	if _malhas.has(chave):
+		return _malhas[chave]
+	var origem := _malha_do_glb(arquetipo)
+	if origem == null:
+		# Peca ausente nao derruba a cena: o mapa abre com a unidade invisivel e o registro fica
+		# no log, porque sumir calado e pior que faltar uma peca.
+		_malhas[chave] = ArrayMesh.new()
+		return _malhas[chave]
+	var pintada := _pintar(origem, arquetipo, cor_do_dono)
+	_malhas[chave] = pintada
+	return pintada
+
+
+func triangulos(arquetipo: String, cor_do_dono := Color.WHITE) -> int:
+	return malha(arquetipo, cor_do_dono).get_faces().size() / 3
+
+
+func triangulos_do_id(id_da_unidade: String, cor_do_dono := Color.WHITE) -> int:
+	return triangulos(arquetipo_de(id_da_unidade), cor_do_dono)
+
+
+func altura(arquetipo: String) -> float:
+	if _alturas.has(arquetipo):
+		return _alturas[arquetipo]
+	var m := malha(arquetipo, Color.WHITE)
+	var h := 0.0
+	if m.get_surface_count() > 0:
+		h = m.get_aabb().size.y
+	_alturas[arquetipo] = h
+	return h
+
+
+func montar(pai: Node3D, arquetipo: String, cor_do_dono: Color, escala := 1.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = malha(arquetipo, cor_do_dono)
+	mi.material_override = material_unico()
+	mi.scale = Vector3.ONE * escala
+	pai.add_child(mi)
+	return mi
+
+
+func _malha_do_glb(arquetipo: String) -> ArrayMesh:
+	var caminho := "res://assets/modelos/%s.glb" % arquetipo
+	if not ResourceLoader.exists(caminho):
+		if not _ausentes.has(arquetipo):
+			_ausentes[arquetipo] = true
+			print("aviso: peca ausente em ", caminho, ", a unidade fica sem desenho")
+		return null
+	var recurso = load(caminho)
+	if recurso == null:
+		return null
+	var raiz = (recurso as PackedScene).instantiate()
+	if raiz == null:
+		return null
+	var achada: ArrayMesh = null
+	var fila: Array[Node] = [raiz]
+	while not fila.is_empty() and achada == null:
+		var no: Node = fila.pop_back()
+		if no is MeshInstance3D:
+			var mi := no as MeshInstance3D
+			if mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).get_surface_count() > 0:
+				achada = mi.mesh as ArrayMesh
+		for filho in no.get_children():
+			fila.push_back(filho)
+	raiz.free()
+	return achada
+
+
+func _pintar(origem: ArrayMesh, arquetipo: String, cor_do_dono: Color) -> ArrayMesh:
+	var baixo := origem.get_aabb().position.y
+	var alto := origem.get_aabb().end.y
+	var vao := alto - baixo
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for superficie in range(origem.get_surface_count()):
+		var arrays := origem.surface_get_arrays(superficie)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices = arrays[Mesh.ARRAY_INDEX]
+		var normais = arrays[Mesh.ARRAY_NORMAL]
+		var ordem: PackedInt32Array
+		if indices == null:
+			ordem = PackedInt32Array()
+			ordem.resize(vertices.size())
+			for i in range(vertices.size()):
+				ordem[i] = i
+		else:
+			ordem = indices
+		var passo := 0
+		while passo + 2 < ordem.size():
+			var ia := int(ordem[passo])
+			var ib := int(ordem[passo + 1])
+			var ic := int(ordem[passo + 2])
+			var a := vertices[ia]
+			var b := vertices[ib]
+			var c := vertices[ic]
+			var normal := _normal_da_face(a, b, c, normais, ia, ib, ic)
+			var meio := (a.y + b.y + c.y) / 3.0
+			var relativo := 0.5
+			if vao > 0.0001:
+				relativo = clampf((meio - baixo) / vao, 0.0, 1.0)
+			var cor := _cor_da_face(arquetipo, normal, relativo, cor_do_dono)
+			# Normal da face nos tres cantos: a peca e low poly de proposito, e o faceted da
+			# estereotomia que le como volume no mapa. Normal suave apagaria o bevel.
+			# A base e baixada para y=0 na conversao: assim toda peca assenta no tampo do
+			# hexagono, mesmo que o autor tenha modelado a peca centrada na origem.
+			for v in [a, b, c]:
+				var ponto: Vector3 = v
+				st.set_color(cor)
+				st.set_normal(normal)
+				st.add_vertex(Vector3(ponto.x, ponto.y - baixo, ponto.z))
+			passo += 3
+	var pintada := st.commit()
+	if pintada == null:
+		return ArrayMesh.new()
+	return pintada
+
+
+func _normal_da_face(a: Vector3, b: Vector3, c: Vector3, normais, ia: int, ib: int, ic: int) -> Vector3:
+	# A malha do forma chega com normal por vertice. Somar as tres e mais fiel que o produto
+	# vetorial, que depende do sentido de giro escolhido pelo exportador.
+	if normais != null:
+		var soma: Vector3 = normais[ia] + normais[ib] + normais[ic]
+		if soma.length() > 0.0001:
+			return soma.normalized()
+	var produto := (b - a).cross(c - a)
+	if produto.length() < 0.0001:
+		return Vector3.UP
+	return produto.normalized()
+
+
+func _cor_da_face(arquetipo: String, normal: Vector3, relativo: float, cor_do_dono: Color) -> Color:
+	var tinta: Color = TINTA.get(arquetipo, Color(0.24, 0.22, 0.19))
+	var fator := FATOR_DE_LATERAL
+	if normal.y > 0.7:
+		fator = FATOR_DE_TOPO
+	elif normal.y < -0.5:
+		fator = FATOR_DE_FUNDO
+	var cor := Color(tinta.r * fator, tinta.g * fator, tinta.b * fator)
+	if tem_faixa_de_time(arquetipo) and relativo > FAIXA_DE_TIME:
+		var time := Color(cor_do_dono.r * ESCALA_DE_TIME, cor_do_dono.g * ESCALA_DE_TIME, cor_do_dono.b * ESCALA_DE_TIME)
+		cor = cor.lerp(time, PESO_DE_TIME)
+	return cor

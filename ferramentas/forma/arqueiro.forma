@@ -1,0 +1,14 @@
+# Arqueiro: arco recurvo em primeiro plano e capuz pontudo. Base em z=0.
+# Custo: 146 triangulos, 0.80 de altura, 0.29 de largura.
+perna_e = box(0.07, 0.085, 0.21, z0=0) | move(0.05, 0, 0)
+perna_d = box(0.07, 0.085, 0.21, z0=0) | move(-0.05, 0, 0)
+quadril = box(0.18, 0.12, 0.16, z0=0.212)
+peito = box(0.22, 0.13, 0.20, z0=0.374)
+cabeca = box(0.10, 0.095, 0.10, z0=0.576)
+capuz = cone(0.09, 0.0, 0.12, segs=6, z0=0.678)
+braco_e = box(0.036, 0.06, 0.16, z0=0.39) | move(-0.129, -0.01, 0)
+braco_d = box(0.036, 0.06, 0.16, z0=0.39) | move(0.129, -0.01, 0)
+arco = extrude2d([(0, 0), (0.085, 0.06), (0.119, 0.16), (0.085, 0.26), (0, 0.32), (0.031, 0.26), (0.065, 0.16), (0.031, 0.06)], 0, 0.02) | rot(90, 0, 0) | move(-0.14, -0.10, 0.24)
+corda = box(0.008, 0.008, 0.32, z0=0.24) | move(-0.14, -0.094, 0)
+aljava = box(0.06, 0.09, 0.18) | rot(-25, 0, 0) | move(0.03, 0.15, 0.45)
+arqueiro = quadril | add(perna_e) | add(perna_d) | add(peito) | add(cabeca) | add(capuz) | add(braco_e) | add(braco_d) | add(arco) | add(corda) | add(aljava)

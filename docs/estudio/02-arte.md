@@ -224,6 +224,52 @@ que amostre a paleta pelo UV da peça e aplique a luz do estúdio por cima. Enqu
 existe, o mapa desenha a malha em código, que é a ponte declarada da fase, e o kit fica como reserva
 medida e creditada. A ordem para trocar está na seção 4.3 do contrato da fase 13.
 
+### As unidades e o cenário, peças autorais (fase 14)
+
+Até a fase 13 a unidade no mapa era uma `CapsuleMesh` colorida: um guerreiro verde sumia dentro da
+floresta, e o terreno não tinha objeto nenhum além da textura do solo. A fase 14 troca as duas coisas
+por nove peças autorais, escritas à mão em texto `.forma` e convertidas em `.glb`, com a cor pintada
+pelo jogo e não pela peça.
+
+| Peça | Triângulos | Altura | Largura |
+|---|---|---|---|
+| guerreiro | 152 | 0.79 | 0.29 |
+| lanceiro | 152 | 0.80 | 0.29 |
+| arqueiro | 146 | 0.80 | 0.29 |
+| civil | 142 | 0.77 | 0.29 |
+| montado | 156 | 0.80 | 0.26 por 0.62 de perfil |
+| cerco | 140 | 0.47 | 0.30 |
+| barco | 148 | 0.61 | 0.30 |
+| árvore | 50 | 0.45 | 0.34 |
+| rocha | 36 | 0.20 | 0.27 |
+
+O teto que a suíte cobra é 160 por unidade e 60 por peça de cenário, logo acima do medido de
+propósito. A conta da cena típica: vinte unidades dão perto de 3.000 triângulos, trezentas árvores
+dão 15.000, e a soma fica perto de 18 mil, num mapa onde o relevo sozinho já custa mais que isso.
+
+**A cor é do jogo, a geometria é da peça.** O `.glb` chega sem cor de vértice, com o material embutido
+descartado na importação, e o módulo `scripts/modelos3d.gd` pinta face por face: tampo mais claro,
+lateral média, fundo escuro, e faixa na cor do dono acima de 58% da altura. O material é o mesmo
+`StandardMaterial3D` da cidade, então o mapa inteiro continua com um material só.
+
+**A calibração de tinta, medida.** A primeira paleta saiu lavada: com albedo 0,24 a peça renderizava
+no mesmo branco-creme da muralha, e o guerreiro lia como mancha clara. A causa é a mesma que a cidade
+já tinha documentado: cor de vértice é usada como albedo linear, sem conversão de sRGB, e a luz da
+cena é sol 1,25 com ambiente 0,42 vindo do céu. A faixa utilizável ficou entre 0,03 e 0,13, com a
+árvore em 0,030 de verde e o guerreiro em 0,105. Quem for ajustar cor aqui mede na captura, não no
+arquivo.
+
+**A escala da peça na cena também foi medida.** Em 0,92 a unidade ocupava uns 20 px no hexágono de
+120 px e lia como caroço; subiu para 1,28, o que dá 1,01 de altura, ainda abaixo da colina de nível
+1. O cenário varia de 1,25 a 1,70 por instância, por hash do tile, e não aleatório: a captura de ontem
+compara com a de hoje.
+
+**O que a fase não resolveu.** A água continua placa listrada e chapada, o relevo por tile deixa a
+silhueta da serra reta demais, a peça de cenário não tem colisão nem variação de bioma além de
+floresta, colina e montanha, e o custo de quadro com cidade cheia ainda não foi medido no `--bench`.
+O kit Kenney segue sem shader de paleta, então a cidade desenhada em código e as peças novas ainda não
+compartilham a mesma família de material na tela.
+
 ## Bíblia de arte v0.1
 
 ### Paleta de bioma
@@ -261,11 +307,16 @@ Uma família só, sem serifa, com dois pesos. Tamanho mínimo 14 px na interface
 
 | Tipo | Triângulos | Textura |
 |---|---|---|
-| Unidade | 300 a 900 | Atlas compartilhado de 1024 px |
-| Edifício de cidade | 200 a 600 | Mesmo atlas |
+| Unidade | 300 a 900, medido 142 a 156 na fase 14 | Atlas compartilhado de 1024 px, ou nenhuma: a cor vem de vértice |
+| Edifício de cidade | 200 a 600, medido 18 a 40 na fase 13 | Mesmo atlas |
 | Maravilha | 1.500 a 3.000 | Textura própria de 512 px |
-| Prop de terreno (árvore, rocha) | 50 a 200 | Atlas compartilhado |
+| Prop de terreno (árvore, rocha) | 50 a 200, medido 36 e 50 na fase 14 | Atlas compartilhado |
 | Hexágono de terreno | 12 a 40 | Nenhuma textura de imagem: o padrão é procedural no shader, sem arquivo |
+
+O orçamento escrito na primeira versão desta bíblia pressupunha malha de kit com atlas, e por isso
+pedia de 300 a 900 triângulos por unidade. A malha autoral da fase 14 ficou cinco vezes mais barata e
+não usa atlas nenhum: geometria grosseira com bevel, normal de face e cor de vértice. O número antigo
+fica como teto de kit, não como meta.
 
 Somando: 1 atlas de unidade, 1 atlas de prop, 6 texturas de maravilha e zero textura de terreno.
 
@@ -275,7 +326,9 @@ Sem artista contratado (decisão 001), a arte vem de três fontes, sempre nesta 
 
 1. **Kit CC0 de construção** (Kenney, KayKit, Quaternius, Poly Pizza): modelo pronto, silhueta ajustada ao nosso estilo. Um kit só, escolhido no Sprint 1, porque a proporção das casas define a escala de tudo.
 2. **Prop procedural:** árvore, rocha e campo gerados por script com semente. Dá variação sem custo e resolve o defeito clássico do kit, que é repetir o mesmo objeto no mapa inteiro.
-3. **Modelo próprio**, só onde o kit falha e a silhueta importa.
+3. **Modelo próprio**, só onde o kit falha e a silhueta importa. Na fase 14 isso deixou de ser exceção
+   e virou o caminho normal das unidades e do cenário: a peça é texto `.forma` no repositório, gerada
+   por ferramenta MIT, com o `.glb` commitado junto para quem clona não precisar da ferramenta.
 
 Três regras valem para qualquer asset, inclusive kit:
 

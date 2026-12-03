@@ -1,0 +1,14 @@
+# Lanceiro: lance longa em riste, capacete com aba larga, sem escudo. Base em z=0.
+# Custo: 152 triangulos, 0.80 de altura, 0.29 de largura.
+perna_e = box(0.07, 0.085, 0.21, z0=0) | move(0.05, 0, 0)
+perna_d = box(0.07, 0.085, 0.21, z0=0) | move(-0.05, 0, 0)
+quadril = box(0.20, 0.12, 0.16, z0=0.212)
+peito = box(0.22, 0.14, 0.20, z0=0.374)
+cabeca = box(0.10, 0.095, 0.10, z0=0.576)
+aba = cyl(0.095, 0.022, segs=6, z0=0.664)
+capacete = cone(0.072, 0.0, 0.114, segs=6, z0=0.686)
+braco_e = box(0.036, 0.06, 0.16, z0=0.39) | move(-0.129, -0.01, 0)
+braco_d = box(0.036, 0.06, 0.16, z0=0.39) | move(0.129, -0.01, 0)
+lance = cyl(0.011, 0.58, segs=6, z0=0.12) | move(0.02, -0.13, 0)
+ferro = cone(0.026, 0.0, 0.09, segs=6, z0=0.702) | move(0.02, -0.13, 0)
+lanceiro = quadril | add(perna_e) | add(perna_d) | add(peito) | add(cabeca) | add(aba) | add(capacete) | add(braco_e) | add(braco_d) | add(lance) | add(ferro)

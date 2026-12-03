@@ -27,6 +27,16 @@ A regra para os próximos assets:
 
 Banco de onde saiu a primeira leva: Kenney, KayKit, Quaternius e Poly Pizza, todos com pack CC0. O KayKit Medieval Builder Pack foi baixado e medido, e ficou de fora porque o edifício dele tem de 4.032 a 11.760 triângulos, até vinte vezes o teto de 600 do estúdio. O Quaternius não distribui o pacote de construção medieval em glTF, só em FBX, OBJ e Blend, e o Poly Pizza é acervo de modelo avulso, não kit de construção.
 
+## Ferramentas de desenvolvimento
+
+Ferramenta de build não entra no executável do jogo, mas entra nesta lista: a licença dela obriga o aviso de copyright, e o repositório guarda o texto da licença ao lado dos fontes.
+
+| Ferramenta | Versão | Licença | Uso |
+|---|---|---|---|
+| forma | `forma-3d` 0.4.1 | MIT, Copyright (c) 2026 wrong-nebula | Modelagem por código. As peças de unidade e de cenário são escritas em texto próprio, `ferramentas/forma/*.forma`, e o `npx forma-3d` gera o `.glb` de `assets/modelos/`. O jogo nunca chama a ferramenta: ele lê o `.glb` já gerado, e o executável não leva nem o Node nem o formato `.forma`. Fonte em https://github.com/wrong-nebula/forma, pacote em https://www.npmjs.com/package/forma-3d, licença copiada em `ferramentas/forma/LICENSE-forma.txt` |
+
+A regra é a mesma dos assets: ferramenta de build só entra com licença que permita uso comercial, com o texto da licença junto e linha nesta tabela. O forma é MIT, o que exige manter o aviso de copyright, feito por este parágrafo e pelo arquivo copiado.
+
 ## Fonte tipográfica
 
 O jogo usa **somente a fonte padrão do tema do Godot**, que vem embutida no próprio motor (a Open Sans na distribuição oficial do 4.7.2, licença Apache 2.0, já coberta pelo pacote do motor). Nenhum arquivo `.ttf` ou `.otf` de terceiro está no repositório, então não há linha de crédito separada a manter.
@@ -40,3 +50,4 @@ Se uma fonte própria entrar depois, a regra é a mesma dos assets: só com lice
 | 29/11/2026 | Godot 4.7.2 | MIT | Godot Engine contributors |
 | 02/12/2026 | Fonte padrão do tema do Godot, sem arquivo de fonte no repositório | Apache 2.0, dentro do pacote do motor | Godot Engine contributors |
 | 02/12/2026 | Kenney Castle Kit 2.0, 64 peças de construção, as texturas de paleta e o arquivo de licença original | CC0 1.0 | Kenney |
+| 02/12/2026 | forma 0.4.1, npm `forma-3d` | MIT | wrong-nebula |
