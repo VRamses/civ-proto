@@ -24,10 +24,9 @@ const CORES_DONO := [Color(0.18, 0.45, 0.22), Color(0.55, 0.18, 0.18)]
 # de 120 px, então sobe para 1.28 (0,79 de altura vira 1,01, ainda abaixo da colina de nível 1).
 const ESCALA_DA_UNIDADE := 1.28
 const UNIDADE_BASE := 0.02
-const ARVORES_POR_FLORESTA := 2
-const PEDRAS_POR_COLINA := 1
-const PEDRAS_POR_MONTANHA := 2
-const RAIO_DO_CENARIO := 0.52
+# Árvore, pedra, silhueta e raio do cenário moram em scripts/vegetacao3d.gd: a cena só monta o nó
+# e entrega as duas perguntas que o módulo não pode responder sozinho (já explorado, já ocupado).
+const Vegetacao3D := preload("res://scripts/vegetacao3d.gd")
 
 # Dono do jogador humano, a mesma convenção que o resto da cena já usa. Só as peças
 # deste dono recebem comando; as do rival podem ser selecionadas apenas para leitura.
@@ -104,6 +103,7 @@ var barras_vida := {}
 var construcao := ConstrucaoScript.new()
 var modelos := ModelosScript.new()
 var cenario_raiz: Node3D = null
+var vegetacao = null
 var vila_na_captura := false
 var selecionada := -1
 var seed_value := 20261129
@@ -576,42 +576,19 @@ func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 
 
 func _povoar_cenario() -> void:
-	# Árvore em floresta, pedra em colina e montanha. Construído uma vez só: o terreno não muda
-	# durante a partida. MultiMesh porque são centenas de peças iguais, com a mesma malha pintada
-	# e o mesmo material do resto do mapa.
+	# Árvore em floresta, pedra em colina e montanha. Quem espalha é o módulo de vegetação, que
+	# monta três silhuetas de árvore e escolhe o lugar por hash da casa, sem rand: o mapa é sempre
+	# o mesmo. Aqui fica só o dono do nó, porque o cenário é refeito quando muda o que já foi
+	# explorado, e o material vem do mesmo `modelos` do resto do mapa.
 	if cenario_raiz != null:
 		cenario_raiz.queue_free()
 	cenario_raiz = Node3D.new()
 	cenario_raiz.name = "Cenario"
 	add_child(cenario_raiz)
-	var arvores: Array[Transform3D] = []
-	var pedras: Array[Transform3D] = []
-	for y in range(jogo.mapa.altura):
-		for x in range(jogo.mapa.largura):
-			var p := Vector2i(x, y)
-			var tipo: String = jogo.mapa.tipo(p)
-			var quantas := 0
-			var e_arvore := true
-			if tipo == "floresta":
-				quantas = ARVORES_POR_FLORESTA
-				e_arvore = true
-			elif tipo == "colina":
-				quantas = PEDRAS_POR_COLINA
-				e_arvore = false
-			elif tipo == "montanha":
-				quantas = PEDRAS_POR_MONTANHA
-				e_arvore = false
-			if quantas == 0 or not _cenario_livre(p) or not _casa_mostravel(p):
-				continue
-			var base: Vector3 = grid.tile_to_world(x, y) + Vector3(0.0, grid.tile_top(p), 0.0)
-			for i in range(quantas):
-				var t := _transformacao_do_cenario(p, i, base)
-				if e_arvore:
-					arvores.append(t)
-				else:
-					pedras.append(t)
-	_montar_multimesh("Arvores", "arvore", arvores)
-	_montar_multimesh("Pedras", "rocha", pedras)
+	# Módulo novo a cada reconstrução: o antigo ficaria apontando para um nó já liberado.
+	vegetacao = Vegetacao3D.new()
+	vegetacao.construir(cenario_raiz, grid, modelos.material_unico(),
+		Callable(self, "_casa_mostravel"), Callable(self, "_cenario_livre"))
 
 
 func _cenario_livre(p: Vector2i) -> bool:
@@ -623,45 +600,6 @@ func _cenario_livre(p: Vector2i) -> bool:
 		if u.tile == p:
 			return false
 	return true
-
-
-func _transformacao_do_cenario(p: Vector2i, indice: int, base: Vector3) -> Transform3D:
-	# Posição e giro saem de um hash do tile: o mapa é sempre o mesmo, sem rand e sem surpresa
-	# entre uma execução e outra, e a captura de ontem compara com a de hoje.
-	var angulo := TAU * _sobra(p, indice * 4 + 1)
-	var raio := RAIO_DO_CENARIO * (0.25 + 0.75 * _sobra(p, indice * 4 + 2))
-	var deslocamento := Vector3(cos(angulo) * raio, 0.0, sin(angulo) * raio)
-	var giro := TAU * _sobra(p, indice * 4 + 3)
-	# Escala medida na captura: com a peça em tamanho natural a árvore lia como arbusto ao lado do
-	# hexágono de 2,0 de largura, então a variação sobe para 1,25 a 1,70 (0,56 a 0,76 de altura).
-	var escala := 1.25 + 0.45 * _sobra(p, indice * 4 + 4)
-	var base_girada := Basis(Vector3.UP, giro).scaled(Vector3.ONE * escala)
-	return Transform3D(base_girada, base + deslocamento)
-
-
-func _sobra(p: Vector2i, n: int) -> float:
-	var h := int(p.x) * 73856093 ^ int(p.y) * 19349663 ^ n * 83492791
-	h = absi(h) % 10007
-	return float(h) / 10006.0
-
-
-func _montar_multimesh(nome: String, arquetipo: String, transformacoes: Array[Transform3D]) -> void:
-	if transformacoes.is_empty():
-		return
-	var malha := modelos.malha(arquetipo, Color.WHITE)
-	if malha.get_surface_count() == 0:
-		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = malha
-	mm.instance_count = transformacoes.size()
-	for i in range(transformacoes.size()):
-		mm.set_instance_transform(i, transformacoes[i])
-	var no := MultiMeshInstance3D.new()
-	no.name = nome
-	no.multimesh = mm
-	no.material_override = modelos.material_unico()
-	cenario_raiz.add_child(no)
 
 
 func _criar_cidade_view(c: Dictionary) -> Node3D:
@@ -1518,7 +1456,9 @@ func _no_da_arvore(tec_id: String, tecno: Dictionary, concluidas: Array, atual: 
 			detalhe = "Falta " + nomes
 		else:
 			estado = "fora_de_alcance"
-			detalhe = "Fora do alcance desta era"
+			# Rótulo curto de propósito: no começo da partida 24 dos 30 nós estão fora da era,
+			# e a frase inteira repetida em cada um virava parede de texto no painel.
+			detalhe = "Outra era"
 	var libera := ""
 	var bruto_libera: Array = TecnologiasScript.destrava(tecno, tec_id)
 	if not bruto_libera.is_empty():
@@ -1986,7 +1926,31 @@ func _atualizar_linha_rota() -> void:
 		pendente = jogo.rota_da_unidade(selecionada)
 	var casas: Array[Vector2i] = []
 	var chave := "sem"
-	if pode_desenhar and pendente.size() >= 2:
+	# A rota agendada termina onde a unidade vai parar. O ponteiro manda na linha, menos quando
+	# aponta para esse mesmo destino: aí a linha da rota volta, porque é ela que mostra o pedaço
+	# que o turno paga e o pedaço que fica para os próximos. Antes, rota agendada emudecia a
+	# prévia do ponteiro para sempre, e o jogador não via para onde estava mandando a unidade.
+	var destino_da_rota := Vector2i(-999, -999)
+	if pendente.size() >= 2:
+		destino_da_rota = pendente[pendente.size() - 1]
+	var olhando_outra_casa: bool = pode_desenhar and grid.has_tile(hovered) \
+		and hovered != casa_da_unidade and hovered != destino_da_rota
+	if olhando_outra_casa:
+		chave = "previa|%d|%d,%d|%d,%d|%d|%d|%d" % [selecionada, casa_da_unidade.x,
+			casa_da_unidade.y, hovered.x, hovered.y, int(u.get("movimentos", 0)), jogo.turno,
+			pendente.size()]
+		# A rota vem da função pública do modelo, a mesma que a ordem de movimento usa
+		# (jogo.caminho, que embrulha o Dijkstra de _caminho). Aqui a linha é a prévia de uma
+		# ordem nova, então a conta é entre a casa da unidade e o ponteiro. A unidade vai junto
+		# porque o caminho depende do domínio dela: navio não entra em casa de terra.
+		var passos: Array = jogo.caminho(casa_da_unidade, hovered, ALCANCE_DA_LINHA, u)
+		casas.append(casa_da_unidade)
+		for passo_bruto in passos:
+			var passo: Vector2i = passo_bruto
+			if not jogo.explorado_por(DONO_HUMANO, passo):
+				break
+			casas.append(passo)
+	elif pode_desenhar and pendente.size() >= 2:
 		chave = "rota|%d|%d|%d|%d" % [selecionada, jogo.turno, pendente.hash(),
 			int(u.get("movimentos", 0))]
 		casas.append(pendente[0])
@@ -1996,19 +1960,6 @@ func _atualizar_linha_rota() -> void:
 			if not jogo.explorado_por(DONO_HUMANO, pendente[i]):
 				break
 			casas.append(pendente[i])
-	elif pode_desenhar and grid.has_tile(hovered) and hovered != casa_da_unidade:
-		chave = "previa|%d|%d,%d|%d,%d|%d|%d" % [selecionada, casa_da_unidade.x,
-			casa_da_unidade.y, hovered.x, hovered.y, int(u.get("movimentos", 0)), jogo.turno]
-		# A rota vem da função pública do modelo, a mesma que a ordem de movimento usa
-		# (jogo.caminho, que embrulha o Dijkstra de _caminho). Aqui a linha é a prévia de uma
-		# ordem nova, então a conta é entre a casa da unidade e o ponteiro.
-		var passos: Array = jogo.caminho(casa_da_unidade, hovered, ALCANCE_DA_LINHA)
-		casas.append(casa_da_unidade)
-		for passo_bruto in passos:
-			var passo: Vector2i = passo_bruto
-			if not jogo.explorado_por(DONO_HUMANO, passo):
-				break
-			casas.append(passo)
 	if chave == _linha_chave:
 		return
 	_linha_chave = chave
@@ -2028,7 +1979,7 @@ func _atualizar_linha_rota() -> void:
 	var gasto := 0
 	var divisao := -1
 	for i in range(1, casas.size()):
-		gasto += int(jogo.mapa.custo_movimento(casas[i]))
+		gasto += int(jogo.custo_do_passo(u, casas[i]))
 		if gasto > orcamento:
 			divisao = i
 			break
@@ -2297,12 +2248,14 @@ func _mover_selecionada(destino: Vector2i) -> void:
 		# parecia que o clique tinha errado a casa.
 		hud.avisar("A unidade selecionada não existe mais: escolha outra unidade.", Color(0.85, 0.45, 0.42))
 		return
-	# Quem decide se o movimento vale é a simulação: ela conhece casa ocupada, unidade
-	# sem movimentos e destino fora do alcance, e devolve o motivo exato da recusa.
+	# Quem decide se o movimento vale é a simulação: ela conhece casa ocupada, domínio da unidade
+	# (navio só em água) e destino fora do alcance, e devolve o motivo exato da recusa. Falta de
+	# movimento no turno não recusa mais: a rota fica guardada e a unidade anda nos próximos.
 	var origem: Vector2i = u.tile
 	# A rota é calculada antes da ordem pela mesma função pública que a simulação usa por dentro:
-	# é a rota inteira, a que pode custar mais do que o turno paga.
-	var rota_inteira: Array = jogo.caminho(origem, destino, ALCANCE_DA_LINHA)
+	# é a rota inteira, a que pode custar mais do que o turno paga. A unidade vai junto porque o
+	# caminho depende do domínio dela.
+	var rota_inteira: Array = jogo.caminho(origem, destino, ALCANCE_DA_LINHA, u)
 	var res: Dictionary = jogo.executar({"tipo": "mover", "unidade": selecionada, "destino": destino})
 	if not bool(res.ok):
 		hud.avisar("Movimento recusado: " + String(res.motivo), Color(0.85, 0.45, 0.42))
@@ -2333,6 +2286,7 @@ func _passos_deste_turno(origem: Vector2i, rota_inteira: Array,
 	# mais como pendente. Se a conta não fechar, refaz a rota só até a casa final, que é o que a
 	# peça precisa desenhar.
 	var saida: Array[Vector2i] = [origem]
+	var u: Dictionary = jogo.unidade_por_id(selecionada)
 	var restante: Array = jogo.rota_da_unidade(selecionada)
 	var faltam: int = maxi(restante.size() - 1, 0)
 	if not rota_inteira.is_empty() and faltam <= rota_inteira.size():
@@ -2342,7 +2296,7 @@ func _passos_deste_turno(origem: Vector2i, rota_inteira: Array,
 			return saida
 	saida.clear()
 	saida.append(origem)
-	var ate_ali: Array = jogo.caminho(origem, casa_final, ALCANCE_DA_LINHA)
+	var ate_ali: Array = jogo.caminho(origem, casa_final, ALCANCE_DA_LINHA, u)
 	for passo_bruto in ate_ali:
 		saida.append(Vector2i(passo_bruto))
 	if saida.size() == 1 and casa_final != origem:
@@ -3221,7 +3175,10 @@ func _autotest_modelos() -> void:
 			continue
 		if mm_no.material_override != modelos.material_unico():
 			sem_material += 1
-		var permitidos := ["floresta"] if String(mm_no.name) == "Arvores" else ["colina", "montanha"]
+		# O módulo de vegetação parte as árvores em três nós ("Arvores", "Arvores2" e "Arvores3"),
+		# um por silhueta: o prefixo é o que diz se a peça é árvore ou pedra.
+		var e_arvore := String(mm_no.name).begins_with("Arvores")
+		var permitidos := ["floresta"] if e_arvore else ["colina", "montanha"]
 		var mm := mm_no.multimesh
 		instancias += mm.instance_count
 		for i in range(mm.instance_count):
@@ -3242,6 +3199,39 @@ func _autotest_modelos() -> void:
 		if tiles_do_cenario.has(u.tile):
 			ocupado += 1
 	_ok_print(ocupado == 0, "cenário não nasce no tile de uma unidade (ocupados %d)" % ocupado)
+	# Floresta como massa: antes eram duas árvores por casa e a mata lia como arbusto espalhado.
+	# A conta sai do módulo, que é quem decide quantas cabem na casa e em que silhueta.
+	if vegetacao != null:
+		var por_casa := {}
+		var postos: Array = vegetacao.postos()
+		for posto in postos:
+			var casa_do_posto: Vector2i = posto["casa"]
+			if bool(posto["arvore"]):
+				por_casa[casa_do_posto] = int(por_casa.get(casa_do_posto, 0)) + 1
+		var minimo := 99
+		var maximo := 0
+		var cheias := 0
+		for casa_contada in por_casa.keys():
+			var quantas := int(por_casa[casa_contada])
+			minimo = mini(minimo, quantas)
+			maximo = maxi(maximo, quantas)
+			if quantas >= 6:
+				cheias += 1
+		# Quatro é o piso de propósito: a beirada da mata abre clareira e fica com uma árvore a
+		# menos, e o miolo vai até o teto. Antes eram duas por casa em toda floresta.
+		_ok_print(not por_casa.is_empty() and minimo >= 4,
+			"cada casa de floresta com mata tem ao menos 4 árvores (mínimo contado %d em %d casas)" % [
+				minimo, por_casa.size()])
+		_ok_print(maximo <= vegetacao.arvores_por_casa(),
+			"nenhuma casa de floresta passa do teto de árvores (máximo contado %d, teto %d)" % [
+				maximo, vegetacao.arvores_por_casa()])
+		_ok_print(cheias >= 3,
+			"a mata tem casa cheia, não só beirada (contadas %d casas com 6 ou mais árvores)" % cheias)
+		_ok_print(vegetacao.arvores() > 0 and vegetacao.pedras() > 0,
+			"a vegetação entrega árvore e pedra (%d árvores, %d pedras)" % [
+				vegetacao.arvores(), vegetacao.pedras()])
+		_ok_print(vegetacao.triangulos() > 0, "a vegetação conta os próprios triângulos (%d)" % vegetacao.triangulos())
+
 
 
 func _autotest_menu() -> void:
@@ -5935,7 +5925,7 @@ func _autotest_linha_e_arrasto() -> void:
 				# Rota agendada: quando a unidade tem caminho guardado, a linha desenha a rota de
 				# verdade (jogo.rota_da_unidade), e não a hipótese do ponteiro.
 				var guarda_rota: Array = mim.get("rota", [])
-				var rota_agendada: Array = jogo.caminho(casa_da_unidade, destino, ALCANCE_DA_LINHA)
+				var rota_agendada: Array = jogo.caminho(casa_da_unidade, destino, ALCANCE_DA_LINHA, mim)
 				mim["rota"] = rota_agendada
 				hovered = Vector2i(-999, -999)
 				_atualizar_linha_rota()
@@ -5949,6 +5939,28 @@ func _autotest_linha_e_arrasto() -> void:
 						"a ponta da linha da rota agendada e o destino guardado")
 				_ok_print(_linha_rota.divisao() >= 0 and _linha_rota.tracos_do_turno() > 0,
 					"a rota agendada separa o que o turno paga do que fica para depois")
+				# Ponteiro em outra casa com rota agendada: a prévia da ordem nova volta a
+				# aparecer. Antes desta rodada a rota agendada emudecia a prévia até a unidade
+				# chegar, e o jogador não via para onde estava mandando a peça.
+				var outra_casa := _outra_casa_alcancavel(casa_da_unidade, destino)
+				_ok_print(outra_casa.x != -999, "ha outra casa alcancavel para a prova da previa com rota")
+				if outra_casa.x != -999:
+					hovered = outra_casa
+					_atualizar_linha_rota()
+					var pontos_previa: Array = _linha_rota.pontos().duplicate()
+					_ok_print(_linha_rota.visivel() and pontos_previa.size() >= 2,
+						"com rota agendada a linha continua visivel com o ponteiro em outra casa")
+					if pontos_previa.size() >= 2:
+						var ponta_previa := _casa_do_ponto(Vector3(pontos_previa[pontos_previa.size() - 1]))
+						_ok_print(ponta_previa != destino,
+							"com rota agendada o ponteiro em outra casa desenha a previa, nao a rota")
+					# De volta ao destino da rota, a linha da rota volta a mandar, com a divisão
+					# entre o trecho do turno e o resto.
+					hovered = destino
+					_atualizar_linha_rota()
+					var pontos_volta: Array = _linha_rota.pontos().duplicate()
+					_ok_print(pontos_volta.size() == rota_agendada.size() + 1,
+						"no destino da rota a linha volta a ser a rota agendada")
 				mim["rota"] = guarda_rota
 				_atualizar_linha_rota()
 
@@ -6137,6 +6149,21 @@ func _autotest_textura() -> void:
 	_center_on(Vector2i(17, 12))
 	rig.clamp_target()
 	await get_tree().create_timer(0.3).timeout
+	# A prova mede o terreno, e a câmera de abertura tem árvore, peça e névoa por cima dele. Tudo
+	# isso aparece igual nas duas capturas, então a conta passaria a comparar árvore com árvore e a
+	# razão da variação fina cairia junto com a vegetação, sem o shader ter piorado. Por isso a
+	# captura esconde o que fica em cima: só o terreno e a luz continuam na cena.
+	var ocultos: Array[Node3D] = []
+	for filho in get_children():
+		if filho == grid or filho is Light3D or filho is Camera3D:
+			continue
+		var no3 := filho as Node3D
+		if no3 != null and no3.visible:
+			ocultos.append(no3)
+			no3.visible = false
+	_ok_print(ocultos.size() >= 3,
+		"a prova da textura esconde o que fica em cima do terreno (escondidos %d nós)" % ocultos.size())
+	await get_tree().process_frame
 	var com_textura := await _imagem_estavel("build/grao_com.png")
 	grid.ajustar_textura(0.0)
 	var sem_textura := await _imagem_estavel("build/grao_sem.png")
@@ -6149,6 +6176,11 @@ func _autotest_textura() -> void:
 		"o terreno com textura tem mais variação fina que o mesmo terreno chapado")
 	_ok_print(is_equal_approx(float(mat.get_shader_parameter("textura_forca")), HexGridScript.TEXTURA_FORCA),
 		"a prova devolve a textura que a partida usa")
+	for no in ocultos:
+		no.visible = true
+	_ok_print(ocultos.size() == 0 or ocultos[ocultos.size() - 1].visible,
+		"a prova da textura devolve o cenário à tela")
+	await get_tree().process_frame
 
 
 func _imagem_estavel(rotulo: String = "") -> Image:
