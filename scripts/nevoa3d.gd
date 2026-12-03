@@ -19,12 +19,29 @@ extends RefCounted
 # da tinta, então o mapa segue lendo como mapa mesmo com a névoa por cima.
 
 const R := 1.0
-# 3 % de sobra no raio da malha: sem ela o encontro entre dois hexágonos da névoa abre um
-# risco claro, da cor do terreno, e a camada parece furada.
-const SOBRA := 1.03
-# Fica acima do tampo e abaixo do marcador de seleção. O topo da casa já é o bisel, então o
-# 0.03 é a única folga entre a tinta e o terreno.
-const DESLOCAMENTO_Y := 0.03
+# Raio do tampo da tinta. Separado de R só para o nome dizer o que ele é: o tampo encosta no
+# raio da casa, sem sobra, e é a saia que abre para fora no fundo.
+const RAIO_DA_CASA := R
+# A sobra mora no FUNDO DA SAIA, e não no tampo. O tampo fecha no raio exato da casa: como ele
+# é coplanar com os tampos vizinhos e a mistura é multiplicação, qualquer sobra no tampo faz a
+# faixa de emenda receber a tinta duas vezes e virar uma linha escura em cada aresta, que é a
+# sujeira que se via no mapa coberto. Encostado e sem sobra, cada pixel da emenda é coberto
+# uma vez só, pela regra de preenchimento do rasterizador, então não abre risco nem escurece.
+# A sobra existe na saia porque ela precisa ficar na frente da parede do degrau de relevo:
+# coplanar com essa parede, a tinta brigaria com o terreno, e afastada ela cobre a parede sem
+# brigar. O que a saia avança para dentro do vizinho fica escondido pelo terreno opaco dele ou
+# pela tinta dele, que está por cima.
+const SOBRA := 1.005
+# A tinta fica ACIMA do tampo da casa, e não encostada nele: o tampo tem um miolo levantado
+# (BISEL_ALTURA em scripts/hex_grid.gd), então um plano dentro dessa folga corta o miolo e
+# sobra tinta só no anel do bisel, que é exatamente a borda escura que se via em cada casa.
+# 0.06 passa por cima do miolo da planície e do campo; o pico de colina e de montanha ainda
+# fura a tinta, e é o que continua imperfeito nesta camada.
+const DESLOCAMENTO_Y := 0.06
+# A saia desce do tampo até abaixo da parede da casa, para a face vertical também receber
+# tinta: sem ela o mapa coberto ficava com riscos claros em cada degrau de relevo. O que passa
+# do fundo da parede fica escondido pelo terreno da casa vizinha, que é opaco.
+const PROFUNDIDADE_DA_SAIA := 1.4
 
 # As duas tintas entram como fração de luz, direto, sem srgb_to_linear como em
 # scripts/hex_grid.gd e scripts/fronteira3d.gd: com BLEND_MODE_MUL o valor multiplica a luz
@@ -146,19 +163,40 @@ func material() -> StandardMaterial3D:
 
 
 func malha_do_hex() -> ArrayMesh:
-	# Hexágono cheio apoiado no plano XZ: leque de seis triângulos do centro para os cantos,
-	# com a mesma matemática de canto de scripts/hex_grid.gd (canto m em 60 * m - 30 graus,
-	# topo pontudo) e raio R * SOBRA, um pouco maior que o da casa.
+	# Prisma de seis lados, sem fundo: leque de seis triângulos do centro para os cantos, mais
+	# uma parede por lado descendo PROFUNDIDADE_DA_SAIA. A matemática de canto é a mesma de
+	# scripts/hex_grid.gd (canto m em 60 * m - 30 graus, topo pontudo).
+	#
+	# O tampo usa RAIO_DA_CASA, sem sobra, e a saia abre de RAIO_DA_CASA no alto até R * SOBRA no
+	# fundo: é essa diferença que deixa o tampo emendado sem sobreposição (sem a linha escura da
+	# tinta dupla) e ainda assim põe a saia na frente da parede do degrau, que é o que ela
+	# precisa cobrir. Só a saia tem vértice no raio com sobra, e o topo dela coincide com a
+	# aresta do tampo, então não sobra fresta entre os dois.
 	if _malha != null:
 		return _malha
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var raio := R * SOBRA
 	for m in range(6):
 		_vertice(st, Vector3.ZERO)
-		_vertice(st, _canto(m, raio))
-		_vertice(st, _canto(m + 1, raio))
-	# Junta os vértices repetidos do leque: sete vértices e seis triângulos numa malha só.
+		_vertice(st, _canto(m, RAIO_DA_CASA))
+		_vertice(st, _canto(m + 1, RAIO_DA_CASA))
+	var fundo := Vector3(0.0, -PROFUNDIDADE_DA_SAIA, 0.0)
+	for m in range(6):
+		# A saia começa no tampo do TERRENO, e não no plano da tinta: a faixa de 0.06 entre os
+		# dois é ar, e uma parede ali leva a tinta duas vezes no mesmo pixel (a do tampo e a da
+		# parede), o que vira uma linha preta em cada aresta. Começando no terreno, a saia cobre
+		# a parede do degrau de relevo, que é para o que ela existe, e não sobe acima do chão.
+		var a_topo := _canto(m, RAIO_DA_CASA) - Vector3(0.0, DESLOCAMENTO_Y, 0.0)
+		var b_topo := _canto(m + 1, RAIO_DA_CASA) - Vector3(0.0, DESLOCAMENTO_Y, 0.0)
+		var a_fundo := _canto(m, R * SOBRA) + fundo
+		var b_fundo := _canto(m + 1, R * SOBRA) + fundo
+		_vertice(st, a_topo)
+		_vertice(st, b_topo)
+		_vertice(st, b_fundo)
+		_vertice(st, a_topo)
+		_vertice(st, b_fundo)
+		_vertice(st, a_fundo)
+	# Junta os vértices repetidos do leque e do alto da saia: uma malha só, sem costura interna.
 	st.index()
 	_malha = st.commit()
 	return _malha

@@ -34,6 +34,13 @@ var modelo                            # sim/mapa.gd: a única fonte de tipo, ní
 var land_mesh: MeshInstance3D
 var line_mesh: MeshInstance3D
 
+# A linha da grade nasce desligada. O bisel de cada casa já separa uma da outra pela luz,
+# e a linha escura em cima de tudo virava sujeira no mapa, como o autor viu na captura de
+# 03/12/2026. Quem quiser a grade de leitura liga com a tecla G; a cor é clara e fraca para
+# servir de guia, não de contorno.
+var mostrar_linhas := false
+const COR_DA_LINHA := Color(0.93, 0.95, 0.90, 0.13)
+
 
 func generate(seed_value: int, w: int, h: int) -> void:
 	width = w
@@ -61,6 +68,7 @@ func _make_tile(col: int, row: int) -> Dictionary:
 	var tipo: String = modelo.tipo(p)
 	var t := {
 		"center": center,
+		"pos": p,
 		"type": tipo,
 		"water": tipo == "água",
 		"level": modelo.nivel(p),
@@ -142,11 +150,11 @@ const MANCHA_REGIONAL := 0.06
 # com 0.45 a mesma casa cai para 53%, que é a faixa de Civilization V e a que 02-arte.md pede no render.
 const EXPOSICAO := 0.45
 # Escurecimento das duas faces da parede lateral do hexágono, em fração da cor do topo.
-const BISEL_ALTURA := 0.10          # quanto o miolo do tampo sobe em relação à borda da casa
-const BISEL_RAIO := 0.70            # raio do miolo, em fração do raio do hexágono
+const BISEL_ALTURA := 0.03          # quanto o miolo do tampo sobe em relação à borda da casa
+const BISEL_RAIO := 0.88            # raio do miolo, em fração do raio do hexágono
 const ESCURECE_BISEL := 0.0         # a face do bisel entra com a cor do miolo: quem separa é a luz, não o tom
-const ESCURECE_LATERAL := 0.10
-const ESCURECE_LATERAL2 := 0.06
+const ESCURECE_LATERAL := 0.0
+const ESCURECE_LATERAL2 := 0.0
 
 
 func camada_do_tipo(tipo: String) -> float:
@@ -260,31 +268,43 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 		st.set_color(top)
 		st.add_vertex(b)
 
-	# Paredes laterais: do nível do mar até o topo do hexágono.
-	if h > 0.001:
-		for i in range(6):
-			var a1 := _corner(c, i) + Vector3(0.0, h, 0.0)
-			var b1 := _corner(c, i + 1) + Vector3(0.0, h, 0.0)
-			var a0 := Vector3(a1.x, 0.0, a1.z)
-			var b0 := Vector3(b1.x, 0.0, b1.z)
-			st.set_uv2(uv)
-			st.set_color(side)
-			st.add_vertex(a1)
-			st.set_uv2(uv)
-			st.set_color(side)
-			st.add_vertex(b1)
-			st.set_uv2(uv)
-			st.set_color(side)
-			st.add_vertex(b0)
-			st.set_uv2(uv)
-			st.set_color(side.darkened(ESCURECE_LATERAL2))
-			st.add_vertex(a1)
-			st.set_uv2(uv)
-			st.set_color(side.darkened(ESCURECE_LATERAL2))
-			st.add_vertex(b0)
-			st.set_uv2(uv)
-			st.set_color(side.darkened(ESCURECE_LATERAL2))
-			st.add_vertex(a0)
+	# Paredes laterais: só onde a casa vizinha é mais baixa. Antes toda casa desenhava as seis
+	# paredes desde o nível do mar, e mesmo num planalto plano as duas paredes de cada divisa
+	# ficavam coplanares no mesmo lugar: o empate de profundidade virava uma linha escura em toda
+	# aresta do mapa, que é a sujeira que o autor viu na captura de 03/12/2026. Agora a parede
+	# nasce na altura do vizinho, então divisa de mesmo nível não gera geometria nenhuma.
+	var p: Vector2i = tile.pos
+	for i in range(6):
+		var base := 0.0
+		var vizinho := p + Vector2i(DIRS[(6 - i) % 6])
+		if tiles.has(vizinho):
+			base = float(tiles[vizinho].height)
+			if base >= h - 0.001:
+				continue
+		if h - base <= 0.001:
+			continue
+		var a1 := _corner(c, i) + Vector3(0.0, h, 0.0)
+		var b1 := _corner(c, i + 1) + Vector3(0.0, h, 0.0)
+		var a0 := Vector3(a1.x, base, a1.z)
+		var b0 := Vector3(b1.x, base, b1.z)
+		st.set_uv2(uv)
+		st.set_color(side)
+		st.add_vertex(a1)
+		st.set_uv2(uv)
+		st.set_color(side)
+		st.add_vertex(b1)
+		st.set_uv2(uv)
+		st.set_color(side)
+		st.add_vertex(b0)
+		st.set_uv2(uv)
+		st.set_color(side.darkened(ESCURECE_LATERAL2))
+		st.add_vertex(a1)
+		st.set_uv2(uv)
+		st.set_color(side.darkened(ESCURECE_LATERAL2))
+		st.add_vertex(b0)
+		st.set_uv2(uv)
+		st.set_color(side.darkened(ESCURECE_LATERAL2))
+		st.add_vertex(a0)
 
 
 func _add_grid_lines() -> void:
@@ -292,10 +312,13 @@ func _add_grid_lines() -> void:
 		line_mesh = MeshInstance3D.new()
 		line_mesh.name = "Linhas"
 		add_child(line_mesh)
+	if not mostrar_linhas:
+		line_mesh.mesh = null
+		return
 	var im := ImmediateMesh.new()
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(0.05, 0.07, 0.05, 0.22)
+	mat.albedo_color = COR_DA_LINHA
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
@@ -310,6 +333,12 @@ func _add_grid_lines() -> void:
 			im.surface_add_vertex(Vector3(b.x, y, b.z))
 	im.surface_end()
 	line_mesh.mesh = im
+
+
+# Liga e desliga a grade de leitura sem reconstruir o relevo inteiro.
+func definir_linhas(ligadas: bool) -> void:
+	mostrar_linhas = ligadas
+	_add_grid_lines()
 
 
 func _corner(center: Vector3, i: int, raio: float = R) -> Vector3:

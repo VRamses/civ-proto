@@ -127,18 +127,29 @@ func _conferir_malha() -> void:
 	_ok(faces_chapadas == total, "toda face tem normal única, sem média entre tampo e parede")
 
 	# Bisel do tampo. Sem ele o tampo é horizontal, a normal é a mesma em toda a cena e a rampa de
-	# três bandas entrega o mesmo valor em quase toda a tela. A prova exige as seis faces inclinadas
-	# do anel de bisel em cada casa de terra, e nenhuma na água, que fica plana de propósito.
+	# três bandas entrega o mesmo valor em quase toda a tela. A conta é exata, e não um piso solto:
+	# cada casa de terra entrega doze faces de bisel (seis lados do anel, dois triângulos cada) e,
+	# quando o miolo tem pico (colina ou montanha), mais seis do leque. Água não tem bisel nem pico,
+	# então fica plana de propósito e não entra na conta.
+	#
+	# A janela da normal separa as três famílias de face do terreno: parede lateral é vertical
+	# (normal em y zero), tampo é horizontal (normal em y um) e bisel fica no meio. A janela antiga
+	# era 0,25 a 0,95 e passou a falhar em 03/12/2026 sem nada quebrar: com o bisel baixo que tirou
+	# a borda escura das casas, a face do anel ficou em 0,97, acima do teto da janela. O que a prova
+	# cobra é a existência do bisel, não o ângulo dele, e por isso o teto agora é 0,999.
 	var casas_de_terra := 0
+	var com_pico := 0
 	for tile in g.tiles.values():
 		if not tile.water:
 			casas_de_terra += 1
+			if str(tile.type) == "montanha" or str(tile.type) == "colina":
+				com_pico += 1
 	var inclinadas := 0
 	for f in range(total):
 		var ny := ns[f * 3].y
-		if ny > 0.25 and ny < 0.95:
+		if ny > 0.05 and ny < 0.999:
 			inclinadas += 1
-	_ok(inclinadas >= 6 * casas_de_terra,
+	_ok(inclinadas == 12 * casas_de_terra + 6 * com_pico,
 		"cada casa de terra tem as seis faces inclinadas do bisel")
 	_ok(HEX_GRID.BISEL_ALTURA > 0.0 and HEX_GRID.BISEL_RAIO > 0.5 and HEX_GRID.BISEL_RAIO < 1.0,
 		"o bisel sobe e o miolo é menor que a casa")
