@@ -1,8 +1,8 @@
 [
   {
     "id": "rainha_do_rio",
-    "nome": "A Rainha do Rio",
-    "titulo": "A Fiandeira de Rotas",
+    "nome": "Egito",
+    "titulo": "Hatshepsut, a Rainha do Nilo",
     "eixos": {
       "expansao": 5,
       "militar": 2,
@@ -13,14 +13,14 @@
       "industria": 4,
       "ecologia": 6
     },
-    "promessa": "Mantenha a paz e a rota do rio aberta comigo pelos próximos 14 turnos, e meu mercado seguirá de portas abertas para você.",
+    "promessa": "Mantenha o tratado de comércio comigo pelos próximos 14 turnos, e as caravanas do meu templo levarão incenso e ébano até o seu mercado.",
     "prazo_promessa": 14,
     "segredo": "Ela esconde que paga 20% a mais por recurso de luxo, então cada entrega sua rende um quinto extra de ouro."
   },
   {
     "id": "general_de_ferro",
-    "nome": "O General de Ferro",
-    "titulo": "O Senhor das Forjas",
+    "nome": "Roma",
+    "titulo": "Júlio César, o Conquistador",
     "eixos": {
       "expansao": 4,
       "militar": 9,
@@ -37,8 +37,8 @@
   },
   {
     "id": "guardia_do_bosque",
-    "nome": "A Guardiã do Bosque",
-    "titulo": "A Voz das Raízes",
+    "nome": "Maias",
+    "titulo": "Pakal, o Senhor de Palenque",
     "eixos": {
       "expansao": 2,
       "militar": 2,
@@ -49,14 +49,14 @@
       "industria": 1,
       "ecologia": 9
     },
-    "promessa": "Não funde cidade perto da minha fronteira pelos próximos 16 turnos, e deixo o bosque abençoar a sua colheita.",
+    "promessa": "Não funde cidade a menos de três casas do meu bosque pelos próximos 16 turnos, e as raízes de Palenque abençoarão a sua colheita.",
     "prazo_promessa": 16,
-    "segredo": "Ela esconde que cada floresta intocada em seu território rende cultura por turno, e por isso nunca derruba árvores."
+    "segredo": "Ele esconde que cada floresta intocada em seu território rende cultura por turno, e por isso nunca derruba árvores."
   },
   {
     "id": "senhora_das_estradas",
-    "nome": "A Senhora das Estradas",
-    "titulo": "A Bússola Errante",
+    "nome": "Estados Unidos",
+    "titulo": "Thomas Jefferson, o Explorador",
     "eixos": {
       "expansao": 9,
       "militar": 3,
@@ -67,14 +67,14 @@
       "industria": 5,
       "ecologia": 2
     },
-    "promessa": "Não funde cidade a menos de três casas da minha fronteira pelos próximos 12 turnos, e a estrada segue livre para as suas caravanas.",
+    "promessa": "Não funde cidade a menos de três casas da minha fronteira pelos próximos 12 turnos, e a trilha para o oeste segue livre para as suas caravanas.",
     "prazo_promessa": 12,
-    "segredo": "Ela esconde que a primeira cidade fundada perto de você ganha um colono de graça, o que dobra o alcance da expansão dela."
+    "segredo": "Ele esconde que a primeira cidade fundada perto de você ganha um colono de graça, o que dobra o alcance da expansão dele."
   },
   {
     "id": "mestre_dos_astros",
-    "nome": "O Mestre dos Astros",
-    "titulo": "O Cartógrafo dos Céus",
+    "nome": "Portugal",
+    "titulo": "Infante Dom Henrique, o Navegador",
     "eixos": {
       "expansao": 4,
       "militar": 3,
@@ -85,14 +85,14 @@
       "industria": 6,
       "ecologia": 3
     },
-    "promessa": "Não deixe unidade militar dentro da minha fronteira pelos próximos 12 turnos, e meus telescópios seguirão apontados para longe da sua terra.",
+    "promessa": "Não deixe unidade militar dentro da minha fronteira pelos próximos 12 turnos, e as minhas caravelas seguirão as estrelas longe da sua costa.",
     "prazo_promessa": 12,
     "segredo": "Ele esconde que espia a tecnologia que você pesquisa e adianta a pesquisa equivalente, encurtando em um terço o tempo do próximo avanço dele."
   },
   {
     "id": "arauto_do_templo",
-    "nome": "O Arauto do Templo",
-    "titulo": "A Voz do Santuário",
+    "nome": "Índia",
+    "titulo": "Ashoka, o Rei Justo",
     "eixos": {
       "expansao": 3,
       "militar": 2,
@@ -103,14 +103,14 @@
       "industria": 4,
       "ecologia": 5
     },
-    "promessa": "Não declare guerra a mim pelos próximos 15 turnos, e os sinos do meu templo tocarão em nome da sua casa.",
+    "promessa": "Não declare guerra a mim pelos próximos 15 turnos, e as colunas da minha lei serão erguidas em nome da sua casa.",
     "prazo_promessa": 15,
     "segredo": "Ele esconde que converte uma cidade sua para a fé dele quando a opinião cai abaixo de 30, e você perde a cidade sem batalha."
   },
   {
     "id": "forjador_do_vale",
-    "nome": "O Forjador do Vale",
-    "titulo": "O Artesão do Aço",
+    "nome": "Inglaterra",
+    "titulo": "Vitória, a Rainha do Império",
     "eixos": {
       "expansao": 4,
       "militar": 6,
@@ -121,14 +121,14 @@
       "industria": 9,
       "ecologia": 2
     },
-    "promessa": "Não deixe tropa dentro da minha fronteira pelos próximos 9 turnos, e as minhas forjas fornecerão aço para a sua obra.",
+    "promessa": "Não deixe tropa dentro da minha fronteira pelos próximos 9 turnos, e as minhas forjas fornecerão o aço da sua obra.",
     "prazo_promessa": 9,
-    "segredo": "Ele esconde que a primeira oficina dele custa metade do preço, o que dobra a produção dele nos primeiros turnos."
+    "segredo": "Ela esconde que a primeira oficina dela custa metade do preço, o que dobra a produção dela nos primeiros turnos."
   },
   {
     "id": "patrono_das_artes",
-    "nome": "O Patrono das Artes",
-    "titulo": "O Mecenas Eterno",
+    "nome": "Brasil",
+    "titulo": "Dom Pedro II, o Pacificador",
     "eixos": {
       "expansao": 3,
       "militar": 1,
@@ -139,7 +139,7 @@
       "industria": 4,
       "ecologia": 5
     },
-    "promessa": "Mantenha o tratado comigo pelos próximos 20 turnos, e as suas obras terão lugar de honra no meu salão.",
+    "promessa": "Mantenha o tratado comigo pelos próximos 20 turnos, e as suas obras terão lugar de honra nas minhas galerias.",
     "prazo_promessa": 20,
     "segredo": "Ele esconde que ganha o dobro de cultura nos turnos sem guerra, e por isso troca qualquer conquista por um tratado."
   }

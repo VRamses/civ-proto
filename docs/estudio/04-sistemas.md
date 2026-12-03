@@ -97,13 +97,17 @@ Quatro camadas, todas visíveis na tela de diplomacia:
 | Ação da IA | A faixa de opinião muda o que a IA aceita: tratado, tributo, denúncia, guerra, aliança |
 | Conflito entre IA | Dois líderes podem se odiar por perfil, e isso aparece no mapa diplomático |
 
-### Exemplo de três líderes
+### Exemplo de três rivais
 
-| Líder | Perfil dominante | Gatilho que agrada | Gatilho que irrita | Promessa típica | Segredo |
+O `id` interno de cada rival é herança da época dos arquétipos fictícios e não aparece na tela: vai
+para o save, então fica como está. A tela mostra o povo e o líder histórico que hoje ocupam o lugar
+do arquétipo, e a lista completa está em [34-povos-reais.md](34-povos-reais.md).
+
+| Povo, líder | Perfil dominante | Gatilho que agrada | Gatilho que irrita | Promessa típica | Segredo |
 |---|---|---|---|---|---|
-| A Rainha do Rio | Comércio 9, Cultura 7 | Rota comercial aberta com ela | Guerra contra parceiro comercial | Abrir rota em 10 turnos | Paga 20% a mais por recurso de luxo |
-| O General de Ferro | Militar 9, Indústria 6 | Exército grande e promoção de unidade | Exército pequeno e fronteira aberta | Não construir muralha na fronteira dele | Mobiliza em 3 turnos, não em 5 |
-| A Guardiã do Bosque | Ecologia 9, Fé 7 | Floresta preservada | Desmatar e poluir | Não desmatar 3 tiles em 12 turnos | Ganha cultura por floresta intocada |
+| Egito, Hatshepsut | Comércio 9, Cultura 7 | Rota comercial aberta com ela | Guerra contra parceiro comercial | Manter o tratado por 14 turnos | Paga 20% a mais por recurso de luxo |
+| Roma, Júlio César | Militar 9, Indústria 6 | Exército grande e promoção de unidade | Exército pequeno e fronteira aberta | Não declarar guerra por 10 turnos | Mobiliza em 3 turnos, não em 5 |
+| Maias, Pakal | Ecologia 9, Fé 7 | Floresta preservada | Desmatar e poluir | Não fundar cidade perto do bosque por 16 turnos | Ganha cultura por floresta intocada |
 
 ### Custo e risco
 
@@ -116,6 +120,11 @@ Feito em `scripts/sim/diplomacia.gd`, com a tela em `scripts/hud.gd` e as oito p
 com meia-vida de 20 turnos e teto de dano em -40, promessa com prazo verificada pela memória e segredo
 revelado na quebra. Toda variação de opinião sai com turno e frase, e a tela escreve o número e a faixa,
 nunca só a cor.
+
+Em 03/12/2026 os oito arquétipos fictícios deram lugar a oito povos reais com líderes históricos, com o
+Brasil entre eles. `nome` passou a ser o povo e `titulo` passou a ser o líder com epíteto, enquanto `id`,
+`eixos` e `prazo_promessa` ficaram intactos por serem save e balanceamento medido. A lista, a justificativa
+de cada escolha e o que ficou de fora estão em [34-povos-reais.md](34-povos-reais.md).
 
 Duas diferenças em relação ao que está escrito acima, registradas em `22-contrato-fase-7.md`: existe um
 rival por partida, sorteado pela semente entre as oito personalidades, então o conflito entre dois líderes
