@@ -34,22 +34,31 @@ const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
 # e uma segunda cópia aqui divergiria do que o jogo realmente gera.
 const SIM := preload("res://scripts/sim/jogo.gd")
 
-const FUNDO := Color(0.106, 0.122, 0.141, 0.94)
-const CARTAO := Color(0.141, 0.165, 0.192, 0.96)
-const CONTROLE := Color(0.180, 0.212, 0.251, 1.0)
-const BORDA := Color(1.0, 1.0, 1.0, 0.09)
-const TEXTO := Color(0.910, 0.902, 0.882)
-const SECUNDARIO := Color(0.725, 0.755, 0.795)
-const FRACO := Color(0.585, 0.617, 0.657)
-const AMBAR := Color(0.851, 0.643, 0.255)
-const VERDE := Color(0.498, 0.753, 0.416)
-const VERMELHO := Color(0.925, 0.420, 0.360)
+# Os tokens visuais moram em scripts/ui/tokens.gd: escala de cinza de 12 passos, escala
+# de espaço e de tipo, raios e elevação. Aqui ficam só os apelidos semânticos que as
+# telas escrevem, para não haver um segundo valor de cor no projeto.
+const T := preload("res://scripts/ui/tokens.gd")
+
+const FUNDO := T.FUNDO
+const CARTAO := T.CARTAO
+const CONTROLE := T.CONTROLE
+const BORDA := T.BORDA
+const TEXTO := T.TEXTO
+const SECUNDARIO := T.TEXTO_SECUNDARIO
+const FRACO := T.FRACO
+const AMBAR := T.AMBAR
+const VERDE := T.VERDE
+const VERMELHO := T.VERMELHO
 
 const LARGURA := 1600.0
 const ALTURA := 900.0
 
 # Teto da barra de vida: a vida máxima que o contrato de combate fixa em 100.
 const VIDA_CHEIA := 100
+
+# Coluna mínima da dica de teclas na barra do topo: fica depois do pior caso dos números
+# do turno (ouro com manutenção escrita) e antes do resumo do rival.
+const DICA_X := 780.0
 
 # Painel da cidade: sobreposição lateral direita, abaixo da barra superior e acima
 # do botão de turno, para não cobrir nenhum dos dois.
@@ -150,6 +159,8 @@ var _lbl_ouro: Label
 var _lbl_ciencia: Label
 var _lbl_cultura: Label
 var _lbl_cidades: Label
+# Os cinco números do topo na ordem em que aparecem, para a barra os posicionar em fluxo.
+var _recursos: Array[Label] = []
 var _lbl_pesq_rotulo: Label
 var _lbl_pesq_nome: Label
 var _lbl_pesq_valor: Label
@@ -169,6 +180,13 @@ var _btn_parar: Button
 var _lbl_unid_ajuda: Label
 var _btn_turno: Button
 var _pilha_avisos: VBoxContainer
+# Memória do aviso do topo: o mesmo texto repetido não vira cartão novo, ele reescreve o
+# cartão que já está lá com a contagem. Sem isso, apertar B quatro vezes sem cidade livre
+# enfileirava quatro cartões iguais e comia um terço da tela.
+var _aviso_repetido: String = ""
+var _aviso_repeticoes: int = 0
+var _aviso_cartao: PanelContainer = null
+var _aviso_rotulo: Label = null
 # Fundo da barra superior: guardado para as provas de encaixe medirem a dica contra ele.
 var _barra_topo: Panel
 var _lbl_dica: Label
@@ -335,25 +353,24 @@ func _barra_superior(raiz: Control) -> void:
 	raiz.add_child(barra)
 	_barra_topo = barra
 
-	_lbl_turno = _rotulo("Turno 1", 17, TEXTO)
-	_lbl_turno.position = Vector2(20.0, 16.0)
-	barra.add_child(_lbl_turno)
-
-	_lbl_ouro = _rotulo("Ouro 0", 15, AMBAR)
-	_lbl_ouro.position = Vector2(150.0, 18.0)
-	barra.add_child(_lbl_ouro)
-
-	_lbl_ciencia = _rotulo("Ciência 0", 15, Color(0.55, 0.78, 0.95))
-	_lbl_ciencia.position = Vector2(320.0, 18.0)
-	barra.add_child(_lbl_ciencia)
-
-	_lbl_cultura = _rotulo("Cultura 0", 15, Color(0.80, 0.60, 0.90))
-	_lbl_cultura.position = Vector2(500.0, 18.0)
-	barra.add_child(_lbl_cultura)
-
-	_lbl_cidades = _rotulo("Cidades 0", 15, SECUNDARIO)
-	_lbl_cidades.position = Vector2(670.0, 18.0)
-	barra.add_child(_lbl_cidades)
+	# Os cinco números do topo ficam em fluxo, não em x fixo. O rótulo do ouro cresce
+	# quando a manutenção entra na conta ("manutenção 4, sobra -3") e, com x fixo, ele
+	# passava por baixo da ciência e da cultura: o jogador via dois números sobrepostos.
+	# Agora cada rótulo começa onde o anterior terminou, medido na fonte do tema.
+	_lbl_turno = _rotulo("Turno 1", T.TEXTO_DESTAQUE, TEXTO)
+	_lbl_ouro = _rotulo("Ouro 0", T.TEXTO_CORPO, AMBAR)
+	_lbl_ciencia = _rotulo("Ciência 0", T.TEXTO_CORPO, T.AZUL)
+	_lbl_cultura = _rotulo("Cultura 0", T.TEXTO_CORPO, T.ROXO)
+	_lbl_cidades = _rotulo("Cidades 0", T.TEXTO_CORPO, SECUNDARIO)
+	_recursos = [_lbl_turno, _lbl_ouro, _lbl_ciencia, _lbl_cultura, _lbl_cidades]
+	for rotulo in _recursos:
+		barra.add_child(rotulo)
+	# O turno é o número que organiza a partida: fica maior e um pouco acima dos outros.
+	_lbl_turno.position.y = 16.0
+	_lbl_ouro.position.y = 18.0
+	_lbl_ciencia.position.y = 18.0
+	_lbl_cultura.position.y = 18.0
+	_lbl_cidades.position.y = 18.0
 
 	# Resumo do rival no canto direito da barra: quantas cidades e quantas unidades ele
 	# ainda tem em campo, sem repetir o que já está nos cartões do canto inferior.
@@ -365,23 +382,59 @@ func _barra_superior(raiz: Control) -> void:
 	_lbl_rival.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	barra.add_child(_lbl_rival)
 
-	# Duas linhas porque a barra não comporta tudo numa: a primeira ensina o mouse e as
-	# teclas de jogo, a segunda as teclas de pesquisa, painel, salvamento e recomeço. O
-	# Label impõe altura mínima de 19 px por linha de fonte 12, então 38 px de altura
-	# deixam 9 px de folga no fundo de 56 px da barra. A largura de 520 px termina em
-	# x=1280, antes do resumo do rival, que começa em x=1290, e cada linha tem de caber
-	# nela sem quebrar: quem confere isso é a prova geométrica da dica.
-	_lbl_dica = _rotulo("", 12, SECUNDARIO)
-	_lbl_dica.position = Vector2(760.0, 9.0)
+	# Duas linhas porque a barra não comporta tudo numa. A dica só anuncia o que não está
+	# escrito em botão nenhum: B, C e N saíram daqui porque Fundar, Fechar e Próximo turno
+	# já carregam a tecla no próprio rótulo, e repetir criava uma parede de atalhos que
+	# ninguém lia. O que fica é a tecla sem controle visível: mouse, casa, rota, grade,
+	# fechar, dica, pesquisa, renomear, salvar, carregar, menu e recomeçar.
+	# O Label impõe altura mínima de 19 px por linha de fonte 12, então 38 px de altura
+	# deixam 9 px de folga no fundo de 56 px. A largura sai do último número do topo até
+	# antes do resumo do rival, e cada linha tem de caber nela sem quebrar: quem confere
+	# isso é a prova geométrica da dica.
+	_lbl_dica = _rotulo("", T.TEXTO_LEGENDA, FRACO)
+	_lbl_dica.position = Vector2(DICA_X, 9.0)
 	_lbl_dica.size = Vector2(520.0, 38.0)
 	_lbl_dica.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	barra.add_child(_lbl_dica)
+	_reflow_da_barra()
+
+
+# Onde cada número e a dica começam, medido depois que o texto do turno foi escrito: o
+# texto muda de largura a cada turno e a barra não pode deixar um rótulo invadir o outro.
+func _reflow_da_barra() -> void:
+	if _barra_topo == null or _recursos.is_empty():
+		return
+	var x := float(T.ESPACO_5)
+	for rotulo in _recursos:
+		if rotulo == null:
+			continue
+		rotulo.position.x = x
+		x += _largura_do_texto(rotulo) + float(T.ESPACO_5)
+	if _lbl_dica == null:
+		return
+	var inicio: float = maxf(DICA_X, x + float(T.ESPACO_2))
+	var limite: float = LARGURA - float(T.ESPACO_4)
+	if _lbl_rival != null:
+		limite = _lbl_rival.position.x - float(T.ESPACO_2)
+	_lbl_dica.position.x = inicio
+	_lbl_dica.size.x = maxf(limite - inicio, 0.0)
+
+
+# Largura do texto na fonte do tema: a mesma conta que a prova geométrica da dica usa,
+# para a barra não medir com uma fonte e a prova com outra.
+func _largura_do_texto(rotulo: Label) -> float:
+	var fonte: Font = rotulo.get_theme_font("font")
+	var tamanho: int = rotulo.get_theme_font_size("font_size")
+	if fonte == null:
+		fonte = ThemeDB.fallback_font
+		tamanho = T.TEXTO_CORPO
+	return fonte.get_string_size(String(rotulo.text), HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho).x
 
 
 func _cartao_pesquisa(raiz: Control) -> void:
 	# A altura cresceu junto com as folgas: o Label impõe altura mínima pela fonte, então
 	# as três linhas precisam de mais espaço do que o texto ocupa para não encostarem.
-	var cartao := _painel(CARTAO, 16.0, 72.0, 360.0, 148.0, 10, BORDA)
+	var cartao := _painel(CARTAO, 16.0, 72.0, 360.0, 148.0, T.RAIO_CARTAO, BORDA)
 	raiz.add_child(cartao)
 
 	_lbl_pesq_rotulo = _rotulo("PESQUISA", 12, FRACO)
@@ -403,10 +456,10 @@ func _cartao_pesquisa(raiz: Control) -> void:
 	_lbl_pesq_valor.size = Vector2(328.0, 22.0)
 	cartao.add_child(_lbl_pesq_valor)
 
-	var trilho := _painel(CONTROLE, 16.0, 98.0, 328.0, 4.0, 2, Color(1.0, 1.0, 1.0, 0.0))
+	var trilho := _painel(CONTROLE, 16.0, 98.0, 328.0, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
 	cartao.add_child(trilho)
 
-	_barra_pesquisa = _painel(AMBAR, 16.0, 98.0, 0.0, 4.0, 2, Color(1.0, 1.0, 1.0, 0.0))
+	_barra_pesquisa = _painel(AMBAR, 16.0, 98.0, 0.0, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
 	cartao.add_child(_barra_pesquisa)
 
 	# O cartão também é porta de entrada da escolha: quem nunca apertou T descobre aqui.
@@ -443,7 +496,7 @@ func _area_avisos(raiz: Control) -> void:
 func _cartao_da_unidade(raiz: Control) -> void:
 	# O cartão subiu 30 px e cresceu na mesma medida: o botão de parar a rota precisava de
 	# uma linha só dele, e a linha de ajuda não podia ser empurrada para fora do cartão.
-	_cartao_unidade = _painel(CARTAO, 16.0, 734.0, 380.0, 150.0, 10, BORDA)
+	_cartao_unidade = _painel(CARTAO, 16.0, 734.0, 380.0, 150.0, T.RAIO_CARTAO, BORDA)
 	_cartao_unidade.visible = false
 	raiz.add_child(_cartao_unidade)
 
@@ -461,10 +514,10 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	_cartao_unidade.add_child(_lbl_unid_vida)
 
 	# Barra de vida: trilho fixo e preenchimento proporcional a VIDA_CHEIA.
-	_trilho_unidade = _painel(CONTROLE, 16.0, 40.0, 348.0, 4.0, 2, Color(1.0, 1.0, 1.0, 0.0))
+	_trilho_unidade = _painel(CONTROLE, 16.0, 40.0, 348.0, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
 	_cartao_unidade.add_child(_trilho_unidade)
 
-	_barra_unidade = _painel(VERDE, 16.0, 40.0, 0.0, 4.0, 2, Color(1.0, 1.0, 1.0, 0.0))
+	_barra_unidade = _painel(VERDE, 16.0, 40.0, 0.0, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
 	_cartao_unidade.add_child(_barra_unidade)
 
 	_lbl_unid_detalhe = _rotulo("", 13, SECUNDARIO)
@@ -498,7 +551,7 @@ func _cartao_da_unidade(raiz: Control) -> void:
 func _cartao_da_previa(raiz: Control) -> void:
 	# Fica ao lado do cartão da unidade, na mesma linha de base: prévia e unidade se leem
 	# juntas, sem empilhar dois cartões no mesmo canto nem cobrir o mapa.
-	_cartao_previa = _painel(CARTAO, 412.0, 734.0, 380.0, 150.0, 10, BORDA)
+	_cartao_previa = _painel(CARTAO, 412.0, 734.0, 380.0, 150.0, T.RAIO_CARTAO, BORDA)
 	_cartao_previa.visible = false
 	raiz.add_child(_cartao_previa)
 
@@ -543,17 +596,17 @@ func _botao_turno(raiz: Control) -> void:
 
 func _painel_do_fim(raiz: Control) -> void:
 	# Sobreposição única do jogo: escurece a tela e consome o clique para o mapa e os
-	# botões de trás não reagirem debaixo dela. A cortina é o FUNDO da barra com menos
-	# opacidade, para não entrar cor nova na paleta.
-	var cortina: Color = FUNDO
-	cortina.a = 0.72
-	_painel_fim = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, Color(1.0, 1.0, 1.0, 0.0))
+	# botões de trás não reagirem debaixo dela. A cortina é o FUNDO da barra com a
+	# opacidade de tela do token, para não entrar cor nova na paleta.
+	var cortina: Color = T.FUNDO
+	cortina.a = T.CORTINA_DA_TELA
+	_painel_fim = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, T.SEM_BORDA)
 	_painel_fim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_painel_fim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_fim.visible = false
 	raiz.add_child(_painel_fim)
 
-	var cartao := _painel(CARTAO, FIM_X, FIM_Y, FIM_LARGURA, FIM_ALTURA, 10, BORDA)
+	var cartao := _painel(CARTAO, FIM_X, FIM_Y, FIM_LARGURA, FIM_ALTURA, T.RAIO_CARTAO, BORDA)
 	cartao.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_fim.add_child(cartao)
 
@@ -580,7 +633,7 @@ func _painel_do_fim(raiz: Control) -> void:
 func _painel_do_progresso(raiz: Control) -> void:
 	# Um cartão só para as duas leituras do canto inferior esquerdo: o passo do tutorial
 	# enquanto ele corre e, depois dele, o caminho da vitória com os números da partida.
-	_painel_prog = _painel(CARTAO, PROG_X, PROG_Y, PROG_LARGURA, PROG_ALTURA, 10, BORDA)
+	_painel_prog = _painel(CARTAO, PROG_X, PROG_Y, PROG_LARGURA, PROG_ALTURA, T.RAIO_CARTAO, BORDA)
 	_painel_prog.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_painel_prog.visible = false
 	raiz.add_child(_painel_prog)
@@ -603,7 +656,7 @@ func _painel_do_progresso(raiz: Control) -> void:
 
 
 func _painel_da_cidade(raiz: Control) -> void:
-	_painel_cidade = _painel(CARTAO, CIDADE_X, CIDADE_Y, LARGURA_CIDADE, CIDADE_ALTURA, 10, BORDA)
+	_painel_cidade = _painel(CARTAO, CIDADE_X, CIDADE_Y, LARGURA_CIDADE, CIDADE_ALTURA, T.RAIO_CARTAO, BORDA)
 	# O painel consome o clique para o mapa não reagir atrás dele.
 	_painel_cidade.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_cidade.visible = false
@@ -640,7 +693,7 @@ func _painel_da_cidade(raiz: Control) -> void:
 	_lbl_cid_info.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_painel_cidade.add_child(_lbl_cid_info)
 
-	_painel_cidade.add_child(_painel(BORDA, CIDADE_MARGEM, 64.0, CIDADE_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+	_painel_cidade.add_child(_painel(BORDA, CIDADE_MARGEM, 64.0, CIDADE_INTERNA, 1.0, 0, T.SEM_BORDA))
 
 	_lbl_cid_fila_rotulo = _rotulo("EM PRODUÇÃO", 12, FRACO)
 	_lbl_cid_fila_rotulo.position = Vector2(CIDADE_MARGEM, 76.0)
@@ -659,10 +712,10 @@ func _painel_da_cidade(raiz: Control) -> void:
 	_lbl_cid_fila_turnos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_painel_cidade.add_child(_lbl_cid_fila_turnos)
 
-	_trilho_cidade = _painel(CONTROLE, CIDADE_MARGEM, 124.0, CIDADE_INTERNA, 4.0, 2, Color(1.0, 1.0, 1.0, 0.0))
+	_trilho_cidade = _painel(CONTROLE, CIDADE_MARGEM, 124.0, CIDADE_INTERNA, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
 	_painel_cidade.add_child(_trilho_cidade)
 
-	_barra_cidade = _painel(AMBAR, CIDADE_MARGEM, 124.0, 0.0, 4.0, 2, Color(1.0, 1.0, 1.0, 0.0))
+	_barra_cidade = _painel(AMBAR, CIDADE_MARGEM, 124.0, 0.0, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
 	_painel_cidade.add_child(_barra_cidade)
 
 	# A conta da produção fica sozinha na linha do acumulado: quando o aviso do acumulado
@@ -689,7 +742,7 @@ func _painel_da_cidade(raiz: Control) -> void:
 	_lbl_cid_vazio.visible = false
 	_painel_cidade.add_child(_lbl_cid_vazio)
 
-	_painel_cidade.add_child(_painel(BORDA, CIDADE_MARGEM, 160.0, CIDADE_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+	_painel_cidade.add_child(_painel(BORDA, CIDADE_MARGEM, 160.0, CIDADE_INTERNA, 1.0, 0, T.SEM_BORDA))
 
 	var rotulo_lista := _rotulo("PRODUÇÃO DISPONÍVEL", 12, FRACO)
 	rotulo_lista.position = Vector2(CIDADE_MARGEM, 172.0)
@@ -707,7 +760,7 @@ func _painel_da_cidade(raiz: Control) -> void:
 	_lista_cidade.add_theme_constant_override("separation", 0)
 	_rolo_cidade.add_child(_lista_cidade)
 
-	_painel_cidade.add_child(_painel(BORDA, CIDADE_MARGEM, 644.0, CIDADE_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+	_painel_cidade.add_child(_painel(BORDA, CIDADE_MARGEM, 644.0, CIDADE_INTERNA, 1.0, 0, T.SEM_BORDA))
 
 	# A dica de fechar saiu daqui: ela era cortada pelo botão Fechar e a mesma
 	# informação cabe no próprio botão e na barra de cima.
@@ -879,6 +932,8 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 	var p: Dictionary = jogo.estado_pesquisa(0)
 	var atual := String(p.get("atual", ""))
 	_atualizar_dica(jogo)
+	# Os números do turno já têm o texto novo: a barra se reposiciona agora, não na montagem.
+	_reflow_da_barra()
 	if atual == "":
 		# Sem pesquisa escolhida a decisão é do jogador: o cartão diz o estado vazio e
 		# oferece a tela de escolha em vez de prometer uma escolha automática.
@@ -941,11 +996,13 @@ func _atualizar_dica(jogo) -> void:
 		_lbl_dica.text = "Partida encerrada   ·   Nova partida no painel   ·   R recomeça"
 		_pintar_texto(_lbl_dica, AMBAR)
 		return
-	# Duas linhas fixas, quebradas aqui e não pelo autowrap: as teclas de jogo e o mouse
-	# na primeira, a pesquisa e o que salva ou fecha na segunda. As duas cabem nos 520 px
-	# reservados, e a tecla G entra na segunda porque a grade de leitura também é do jogador.
-	_lbl_dica.text = "Direito move · B funda · C abre a cidade · I casa · N turno · P para a rota · T pesquisa\nF2 renomeia · G grade · F1 dica · F5 salva · F9 carrega · F10 menu · R recomeça · Esc fecha"
-	_pintar_texto(_lbl_dica, SECUNDARIO)
+	# Duas linhas fixas, quebradas aqui e não pelo autowrap: na primeira o que o jogador
+	# faz no mapa, na segunda o que abre tela ou mexe na partida. A dica só anuncia a
+	# tecla que não está escrita em botão nenhum, então a parede de 14 atalhos virou 11:
+	# B, C e N saíram porque Fundar, Fechar e Próximo turno já mostram a tecla no rótulo.
+	# As duas linhas têm de caber na largura que a barra reserva para elas.
+	_lbl_dica.text = "Direito move · I casa · P para a rota · G grade · Esc fecha · F1 dica\nT pesquisa · F2 renomeia · F5 salva · F9 carrega · F10 menu · R recomeça"
+	_pintar_texto(_lbl_dica, FRACO)
 
 
 # Retângulos da barra superior em coordenadas do HUD: a prova de encaixe mede a dica
@@ -1027,28 +1084,47 @@ func _plural(quantidade: int, singular: String, plural: String) -> String:
 func avisar(texto: String, cor := TEXTO) -> void:
 	if _pilha_avisos == null:
 		return
-	var cartao := PanelContainer.new()
-	var estilo := StyleBoxFlat.new()
-	estilo.bg_color = CARTAO
-	estilo.border_color = BORDA
-	estilo.set_border_width_all(1)
-	estilo.set_corner_radius_all(8)
-	estilo.content_margin_left = 12.0
-	estilo.content_margin_right = 12.0
-	estilo.content_margin_top = 7.0
-	estilo.content_margin_bottom = 7.0
-	cartao.add_theme_stylebox_override("panel", estilo)
-	cartao.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Aviso igual ao que já está no topo da pilha atualiza o cartão de lá com a contagem,
+	# em vez de empilhar uma cópia. A repetição só existe enquanto o cartão é o último:
+	# aviso novo no meio encerra a série, porque aí o jogador já leu outra coisa.
+	var topo: Control = null
+	if _pilha_avisos.get_child_count() > 0:
+		topo = _pilha_avisos.get_child(_pilha_avisos.get_child_count() - 1) as Control
+	var mesmo_aviso: bool = texto == _aviso_repetido and _aviso_repeticoes > 0 \
+		and _aviso_cartao != null and is_instance_valid(_aviso_cartao) \
+		and _aviso_rotulo != null and is_instance_valid(_aviso_rotulo) and topo == _aviso_cartao
+	if mesmo_aviso:
+		_aviso_repeticoes += 1
+		texto = "%s (%dx)" % [_aviso_repetido, _aviso_repeticoes]
+		_aviso_rotulo.text = texto
+		_pintar_texto(_aviso_rotulo, cor)
+	else:
+		var cartao := PanelContainer.new()
+		var estilo := StyleBoxFlat.new()
+		estilo.bg_color = CARTAO
+		estilo.border_color = BORDA
+		estilo.set_border_width_all(1)
+		estilo.set_corner_radius_all(T.RAIO_CARTAO)
+		estilo.content_margin_left = T.ESPACO_3
+		estilo.content_margin_right = T.ESPACO_3
+		estilo.content_margin_top = T.ESPACO_2
+		estilo.content_margin_bottom = T.ESPACO_2
+		cartao.add_theme_stylebox_override("panel", estilo)
+		cartao.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	var l: Label = _rotulo(texto, 13, cor)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	cartao.add_child(l)
+		var l: Label = _rotulo(texto, T.TEXTO_NOTA, cor)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cartao.add_child(l)
 
-	_pilha_avisos.add_child(cartao)
-	while _pilha_avisos.get_child_count() > 4:
-		var velho := _pilha_avisos.get_child(0)
-		_pilha_avisos.remove_child(velho)
-		velho.queue_free()
+		_pilha_avisos.add_child(cartao)
+		while _pilha_avisos.get_child_count() > 4:
+			var velho := _pilha_avisos.get_child(0)
+			_pilha_avisos.remove_child(velho)
+			velho.queue_free()
+		_aviso_repetido = texto
+		_aviso_repeticoes = 1
+		_aviso_cartao = cartao
+		_aviso_rotulo = l
 	if _tec_aberto and _lbl_tec_aviso != null:
 		# A tela de tecnologia cobre a pilha: a mesma frase aparece dentro dela.
 		_lbl_tec_aviso.text = texto
@@ -1234,7 +1310,7 @@ func cidade_em_exibicao() -> int:
 
 
 func _painel_da_casa(raiz: Control) -> void:
-	_painel_casa = _painel(CARTAO, CASA_X, CASA_Y, LARGURA_CASA, CASA_ALTURA, 10, BORDA)
+	_painel_casa = _painel(CARTAO, CASA_X, CASA_Y, LARGURA_CASA, CASA_ALTURA, T.RAIO_CARTAO, BORDA)
 	_painel_casa.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_casa.visible = false
 	raiz.add_child(_painel_casa)
@@ -1257,7 +1333,7 @@ func _painel_da_casa(raiz: Control) -> void:
 	_lbl_casa_terreno.size = Vector2(CASA_INTERNA, 22.0)
 	_painel_casa.add_child(_lbl_casa_terreno)
 
-	_painel_casa.add_child(_painel(BORDA, CASA_MARGEM, 68.0, CASA_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+	_painel_casa.add_child(_painel(BORDA, CASA_MARGEM, 68.0, CASA_INTERNA, 1.0, 0, T.SEM_BORDA))
 
 	var rotulo_renda := _rotulo("RENDIMENTO DA CASA", 12, FRACO)
 	rotulo_renda.position = Vector2(CASA_MARGEM, 78.0)
@@ -1266,7 +1342,7 @@ func _painel_da_casa(raiz: Control) -> void:
 	# Cinco linhas fixas, na mesma ordem de TERRITORIO.CHAVES: a casa mostra zero onde
 	# não rende em vez de esconder a linha e deixar o jogador adivinhando o que falta.
 	var nomes := ["Comida", "Produção", "Ouro", "Ciência", "Cultura"]
-	var cores := [VERDE, AMBAR, AMBAR, Color(0.55, 0.78, 0.95), Color(0.80, 0.60, 0.90)]
+	var cores := [VERDE, AMBAR, AMBAR, T.AZUL, T.ROXO]
 	for i in range(5):
 		var nome := _rotulo(nomes[i], 14, cores[i])
 		nome.position = Vector2(CASA_MARGEM, 98.0 + CASA_LINHA * float(i))
@@ -1279,7 +1355,7 @@ func _painel_da_casa(raiz: Control) -> void:
 		_painel_casa.add_child(valor)
 		_lbl_casa_renda.append(valor)
 
-	_painel_casa.add_child(_painel(BORDA, CASA_MARGEM, 224.0, CASA_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+	_painel_casa.add_child(_painel(BORDA, CASA_MARGEM, 224.0, CASA_INTERNA, 1.0, 0, T.SEM_BORDA))
 
 	var rotulo_dono := _rotulo("DONO", 12, FRACO)
 	rotulo_dono.position = Vector2(CASA_MARGEM, 234.0)
@@ -1291,7 +1367,7 @@ func _painel_da_casa(raiz: Control) -> void:
 	_lbl_casa_dono.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_painel_casa.add_child(_lbl_casa_dono)
 
-	_painel_casa.add_child(_painel(BORDA, CASA_MARGEM, 300.0, CASA_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+	_painel_casa.add_child(_painel(BORDA, CASA_MARGEM, 300.0, CASA_INTERNA, 1.0, 0, T.SEM_BORDA))
 
 	_btn_comprar_casa = _botao("Comprar casa", true)
 	_btn_comprar_casa.position = Vector2(CASA_MARGEM, 312.0)
@@ -1406,15 +1482,16 @@ func _nome_do_terreno(tipo: String) -> String:
 # ------------------------------------------------------------------ tela de tecnologia
 
 func _tela_da_tecnologia(raiz: Control) -> void:
-	# Cortina escura sobre o mapa: com a tela aberta o clique não chega ao mundo 3D.
-	var cortina := FUNDO
-	cortina.a = 0.78
-	_painel_tec = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, Color(1.0, 1.0, 1.0, 0.0))
+	# Cortina escura sobre o mapa: com a tela aberta o clique não chega ao mundo 3D e o
+	# HUD do jogo não fica aparecendo pelas beiradas do cartão.
+	var cortina: Color = T.FUNDO
+	cortina.a = T.CORTINA_DA_TELA
+	_painel_tec = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, T.SEM_BORDA)
 	_painel_tec.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_tec.visible = false
 	raiz.add_child(_painel_tec)
 
-	_cartao_tec = _painel(CARTAO, TEC_X, TEC_Y, TEC_LARGURA, TEC_ALTURA, 10, BORDA)
+	_cartao_tec = _painel(CARTAO, TEC_X, TEC_Y, TEC_LARGURA, TEC_ALTURA, T.RAIO_CARTAO, BORDA)
 	_cartao_tec.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_tec.add_child(_cartao_tec)
 
@@ -1439,7 +1516,7 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	_cartao_tec.add_child(_lbl_tec_aviso)
 
 	_cartao_tec.add_child(_painel(BORDA, TEC_MARGEM, 86.0, TEC_LARGURA - 2.0 * TEC_MARGEM,
-		1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+		1.0, 0, T.SEM_BORDA))
 
 	_corpo_tec = Control.new()
 	_corpo_tec.position = Vector2.ZERO
@@ -1448,7 +1525,7 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	_cartao_tec.add_child(_corpo_tec)
 
 	_cartao_tec.add_child(_painel(BORDA, TEC_MARGEM, TEC_DIVISOR_Y,
-		TEC_LARGURA - 2.0 * TEC_MARGEM, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+		TEC_LARGURA - 2.0 * TEC_MARGEM, 1.0, 0, T.SEM_BORDA))
 
 	_btn_tec_fechar = _botao("Fechar  Esc  T", false)
 	_btn_tec_fechar.position = Vector2(TEC_MARGEM, TEC_RODAPE_Y)
@@ -1569,9 +1646,9 @@ func _desenhar_tecnologia(dados: Dictionary) -> void:
 		total += nos.size()
 
 		var cabecalho := _rotulo(_texto_da_era(String(era.get("nome", "")), feitas, nos.size()),
-			11, FRACO)
+			T.TEXTO_LEGENDA, FRACO)
 		cabecalho.position = Vector2(x, TEC_ERA_Y)
-		cabecalho.size = Vector2(TEC_COLUNA, 16.0)
+		cabecalho.size = Vector2(TEC_COLUNA, 18.0)
 		cabecalho.clip_text = true
 		cabecalho.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_corpo_tec.add_child(cabecalho)
@@ -1653,27 +1730,41 @@ func _no_da_tecnologia(no: Dictionary, x: float, y: float, escolhivel: bool) -> 
 		"fora_de_alcance":
 			cor_nome = FRACO
 			cor_detalhe = FRACO
-			botao.modulate = Color(1.0, 1.0, 1.0, 0.55)
+			botao.modulate = Color(1.0, 1.0, 1.0, T.RECUADO)
 
-	var rotulo_nome := _rotulo(String(no.get("nome", tec_id)), 15, cor_nome)
+	# O nó muda de roupa com o estado, não só de cor de texto: antes os 25 nós eram a
+	# mesma caixa e o jogador não sabia onde podia clicar sem ler cada linha. Agora quem
+	# aceita ordem tem caixa cheia com borda âmbar; quem só explica o motivo fica liso,
+	# com o separador de linha; e o concluído fica com borda verde.
+	var caixa := _estilo_do_no(estado, escolhivel)
+	botao.add_theme_stylebox_override("normal", caixa)
+	for nome_estilo in ["hover", "pressed"]:
+		var realce: StyleBoxFlat = caixa.duplicate()
+		realce.bg_color = caixa.bg_color.lightened(0.12) if (escolhivel or estado == "concluida") else T.CARTAO
+		botao.add_theme_stylebox_override(String(nome_estilo), realce)
+	var foco: StyleBoxFlat = caixa.duplicate()
+	foco.border_color = T.TEXTO
+	foco.set_border_width_all(2)
+	botao.add_theme_stylebox_override("focus", foco)
+
+	var rotulo_nome := _rotulo(String(no.get("nome", tec_id)), T.TEXTO_CORPO, cor_nome)
 	rotulo_nome.position = Vector2(12.0, 8.0)
 	rotulo_nome.size = Vector2(TEC_COLUNA - 24.0, 20.0)
 	rotulo_nome.clip_text = true
 	rotulo_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	botao.add_child(rotulo_nome)
 
-	var rotulo_custo := _rotulo("Custo %d" % int(no.get("custo", 0)), 12, AMBAR)
+	var rotulo_custo := _rotulo("Custo %d" % int(no.get("custo", 0)), T.TEXTO_LEGENDA, AMBAR)
 	rotulo_custo.position = Vector2(12.0, 31.0)
 	rotulo_custo.size = Vector2(TEC_COLUNA - 24.0, 18.0)
 	rotulo_custo.clip_text = true
 	rotulo_custo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	botao.add_child(rotulo_custo)
 
-	var rotulo_detalhe := _rotulo(detalhe, 12, cor_detalhe)
+	var rotulo_detalhe := _rotulo(detalhe, T.TEXTO_LEGENDA, cor_detalhe)
 	rotulo_detalhe.position = Vector2(12.0, 52.0)
 	rotulo_detalhe.size = Vector2(TEC_COLUNA - 24.0, 15.0)
 	rotulo_detalhe.clip_text = true
-	rotulo_detalhe.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	rotulo_detalhe.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	botao.add_child(rotulo_detalhe)
 
@@ -1681,7 +1772,7 @@ func _no_da_tecnologia(no: Dictionary, x: float, y: float, escolhivel: bool) -> 
 	# seria escolher no escuro, e o resto da tela não tem espaço para essa lista.
 	var libera := String(no.get("libera", ""))
 	if libera != "":
-		var rotulo_libera := _rotulo(libera, 12, FRACO)
+		var rotulo_libera := _rotulo(libera, T.TEXTO_LEGENDA, FRACO)
 		rotulo_libera.position = Vector2(12.0, 68.0)
 		rotulo_libera.size = Vector2(TEC_COLUNA - 24.0, 16.0)
 		rotulo_libera.clip_text = true
@@ -1723,14 +1814,14 @@ func tecnologia_escolhivel(tec_id: String) -> bool:
 # ------------------------------------------------------------------ diplomacia
 
 func _tela_da_diplomacia(raiz: Control) -> void:
-	var cortina := FUNDO
-	cortina.a = 0.82
-	_painel_dip = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, Color(1.0, 1.0, 1.0, 0.0))
+	var cortina: Color = T.FUNDO
+	cortina.a = T.CORTINA_DA_TELA
+	_painel_dip = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, T.SEM_BORDA)
 	_painel_dip.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_dip.visible = false
 	raiz.add_child(_painel_dip)
 
-	_cartao_dip = _painel(CARTAO, DIP_X, DIP_Y, DIP_LARGURA, DIP_ALTURA, 10, BORDA)
+	_cartao_dip = _painel(CARTAO, DIP_X, DIP_Y, DIP_LARGURA, DIP_ALTURA, T.RAIO_CARTAO, BORDA)
 	_cartao_dip.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_dip.add_child(_cartao_dip)
 
@@ -1751,7 +1842,7 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 	_cartao_dip.add_child(_lbl_dip_opiniao)
 
 	_cartao_dip.add_child(_painel(BORDA, DIP_MARGEM, 104.0, DIP_INTERNA, 1.0, 0,
-		Color(1.0, 1.0, 1.0, 0.0)))
+		T.SEM_BORDA))
 
 	var titulo_motivos := _rotulo("Por que ele pensa isso", 13, FRACO)
 	titulo_motivos.position = Vector2(DIP_MARGEM, 112.0)
@@ -1824,7 +1915,7 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 		_motivos_dip[acao] = motivo
 
 	_cartao_dip.add_child(_painel(BORDA, DIP_MARGEM, DIP_RODAPE_Y - 16.0, DIP_INTERNA, 1.0, 0,
-		Color(1.0, 1.0, 1.0, 0.0)))
+		T.SEM_BORDA))
 
 	_btn_dip_fechar = _botao("Fechar", false)
 	_btn_dip_fechar.position = Vector2(DIP_MARGEM, DIP_RODAPE_Y)
@@ -2091,12 +2182,17 @@ func texto_do_aviso_da_diplomacia() -> String:
 	return _lbl_dip_aviso.text if _lbl_dip_aviso != null else ""
 
 
+func repeticoes_do_ultimo_aviso() -> int:
+	# Lido pelo teste: quantas vezes o texto que está no topo da pilha já se repetiu.
+	return _aviso_repeticoes
+
+
 # ------------------------------------------------------------------ menu inicial
 
 func _painel_do_menu(raiz: Control) -> void:
 	# Cobre a tela inteira: a partida já foi montada atrás, mas nada dela recebe clique
 	# enquanto o menu estiver aberto (a cena barra a entrada).
-	_painel_menu = _painel(CARTAO, MENU_X, MENU_Y, MENU_LARGURA, MENU_ALTURA, 12, BORDA)
+	_painel_menu = _painel(CARTAO, MENU_X, MENU_Y, MENU_LARGURA, MENU_ALTURA, T.RAIO_TELA, BORDA)
 	_painel_menu.visible = false
 	raiz.add_child(_painel_menu)
 
@@ -2234,13 +2330,13 @@ func _tela_da_partida_nova() -> void:
 	_capa_pn.visible = false
 	add_child(_capa_pn)
 
-	var cortina: Color = FUNDO
-	cortina.a = 1.0
-	_painel_pn = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, Color(1.0, 1.0, 1.0, 0.0))
+	var cortina: Color = T.FUNDO
+	cortina.a = T.CORTINA_DO_MENU
+	_painel_pn = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, T.SEM_BORDA)
 	_painel_pn.mouse_filter = Control.MOUSE_FILTER_STOP
 	_capa_pn.add_child(_painel_pn)
 
-	var cartao := _painel(CARTAO, PN_X, PN_Y, PN_LARGURA, PN_ALTURA, 12, BORDA)
+	var cartao := _painel(CARTAO, PN_X, PN_Y, PN_LARGURA, PN_ALTURA, T.RAIO_TELA, BORDA)
 	cartao.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_pn.add_child(cartao)
 
@@ -2257,7 +2353,7 @@ func _tela_da_partida_nova() -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cartao.add_child(sub)
 
-	cartao.add_child(_painel(BORDA, PN_MARGEM, 84.0, PN_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+	cartao.add_child(_painel(BORDA, PN_MARGEM, 84.0, PN_INTERNA, 1.0, 0, T.SEM_BORDA))
 
 	# Tamanho do mapa: três opções exclusivas, com a medida de cada uma à vista.
 	var rot_tamanho := _rotulo("TAMANHO DO MAPA", 12, FRACO)
@@ -2320,7 +2416,7 @@ func _tela_da_partida_nova() -> void:
 		cartao.add_child(botao_l)
 		_botoes_pn_lider.append(botao_l)
 
-	cartao.add_child(_painel(BORDA, PN_MARGEM, 462.0, PN_INTERNA, 1.0, 0, Color(1.0, 1.0, 1.0, 0.0)))
+	cartao.add_child(_painel(BORDA, PN_MARGEM, 462.0, PN_INTERNA, 1.0, 0, T.SEM_BORDA))
 
 	# Resumo de uma linha, no formato do contrato: "Mapa grande, semente 1234, rival ...".
 	_lbl_pn_resumo = _rotulo("", 15, TEXTO)
@@ -2607,7 +2703,7 @@ func cortina_da_partida_nova() -> Panel:
 
 
 func resumo_da_partida_nova() -> String:
-	# Uma linha no formato do contrato: "Mapa grande, semente 1234, rival A Rainha do Rio".
+	# Uma linha no formato do contrato: "Mapa grande, semente 1234, rival Hatshepsut, a Rainha do Nilo".
 	var rival := "sorteado pela semente"
 	for lider in _lideres_pn:
 		if String(lider.get("id", "")) != "" and String(lider.get("id", "")) == _pn_lider:
@@ -2991,12 +3087,12 @@ func _linha_da_opcao(op: Dictionary, _tem_fila: bool, rival: bool) -> Button:
 		b.add_child(d)
 
 	if bloqueado:
-		b.modulate = Color(1.0, 1.0, 1.0, 0.45)
+		b.modulate = Color(1.0, 1.0, 1.0, T.APAGADO)
 		# Indisponível não entra na fila: o clique só explica o motivo na tela.
 		var motivo := _motivo_da_opcao(op)
 		b.pressed.connect(func(): _avisar_bloqueio(item_id, motivo))
 	elif rival:
-		b.modulate = Color(1.0, 1.0, 1.0, 0.55)
+		b.modulate = Color(1.0, 1.0, 1.0, T.RECUADO)
 	else:
 		b.pressed.connect(func(): pedido_produzir.emit(_cidade_id, item_id))
 	return b
@@ -3105,14 +3201,14 @@ func _botao(texto: String, primario: bool) -> Button:
 	b.text = texto
 	b.focus_mode = Control.FOCUS_ALL
 	b.add_theme_font_size_override("font_size", 15)
-	b.add_theme_color_override("font_color", Color(0.08, 0.09, 0.10) if primario else TEXTO)
-	b.add_theme_color_override("font_hover_color", Color(0.08, 0.09, 0.10) if primario else TEXTO)
+	b.add_theme_color_override("font_color", T.TINTA_SOBRE_COR if primario else TEXTO)
+	b.add_theme_color_override("font_hover_color", T.TINTA_SOBRE_COR if primario else TEXTO)
 	b.add_theme_color_override("font_disabled_color", FRACO)
 
 	var base := StyleBoxFlat.new()
-	base.set_corner_radius_all(6)
+	base.set_corner_radius_all(T.RAIO_CONTROLE)
 	base.bg_color = AMBAR if primario else CONTROLE
-	base.border_color = Color(1.0, 1.0, 1.0, 0.14)
+	base.border_color = T.BORDA_FORTE
 	base.set_border_width_all(1)
 	base.content_margin_left = 12.0
 	base.content_margin_right = 12.0
@@ -3124,7 +3220,7 @@ func _botao(texto: String, primario: bool) -> Button:
 	pressionado.bg_color = (AMBAR * 0.86) if primario else CONTROLE * 0.75
 
 	var desabilitado := base.duplicate()
-	desabilitado.bg_color = Color(0.16, 0.18, 0.20)
+	desabilitado.bg_color = T.CARTAO_ALTO
 	desabilitado.border_color = BORDA
 
 	# O foco de teclado tem que ser visível: contorno claro de 2 px, senão o jogador que
@@ -3141,6 +3237,29 @@ func _botao(texto: String, primario: bool) -> Button:
 	return b
 
 
+func _estilo_do_no(estado: String, escolhivel: bool) -> StyleBoxFlat:
+	# Três roupas para o nó de tecnologia: o escolhível é caixa cheia com borda âmbar, o
+	# concluído tem borda verde, e os demais ficam lisos com o separador de linha, porque
+	# só existem para explicar por que o clique não vira ordem de pesquisa.
+	var caixa := StyleBoxFlat.new()
+	caixa.set_corner_radius_all(T.RAIO_CONTROLE)
+	caixa.content_margin_left = T.ESPACO_3
+	caixa.content_margin_right = T.ESPACO_3
+	if escolhivel or estado == "confirmar" or estado == "em_pesquisa":
+		caixa.bg_color = T.CARTAO_ALTO
+		caixa.border_color = AMBAR
+		caixa.set_border_width_all(2)
+	elif estado == "concluida":
+		caixa.bg_color = CARTAO
+		caixa.border_color = VERDE
+		caixa.set_border_width_all(1)
+	else:
+		caixa.bg_color = T.SEM_FUNDO
+		caixa.border_color = BORDA
+		caixa.border_width_bottom = 1
+	return caixa
+
+
 func _botao_linha() -> Button:
 	# Linha de lista: sem fundo parado, realce no cursor e separador de 1 px na base,
 	# para a lista não virar uma pilha de botões cinza.
@@ -3152,12 +3271,12 @@ func _botao_linha() -> Button:
 	b.add_theme_color_override("font_disabled_color", FRACO)
 
 	var parado := StyleBoxFlat.new()
-	parado.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-	parado.border_color = Color(1.0, 1.0, 1.0, 0.06)
+	parado.bg_color = T.SEM_FUNDO
+	parado.border_color = BORDA
 	parado.border_width_bottom = 1
-	parado.set_corner_radius_all(6)
-	parado.content_margin_left = 12.0
-	parado.content_margin_right = 12.0
+	parado.set_corner_radius_all(T.RAIO_CONTROLE)
+	parado.content_margin_left = T.ESPACO_3
+	parado.content_margin_right = T.ESPACO_3
 
 	var sobre := parado.duplicate()
 	sobre.bg_color = CONTROLE
@@ -3166,7 +3285,7 @@ func _botao_linha() -> Button:
 	pressionado.bg_color = CONTROLE * 0.8
 
 	var desabilitado := parado.duplicate()
-	desabilitado.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	desabilitado.bg_color = T.SEM_FUNDO
 
 	b.add_theme_stylebox_override("normal", parado)
 	b.add_theme_stylebox_override("hover", sobre)

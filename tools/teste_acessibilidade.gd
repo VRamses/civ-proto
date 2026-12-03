@@ -54,6 +54,7 @@ func _rodar() -> void:
 	_conferir_teclas_da_barra()
 	_conferir_teclas_das_acoes_novas()
 	_conferir_barra_de_cultura()
+	_conferir_avisos_repetidos()
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas == 0:
 		print("ACESSIBILIDADE OK")
@@ -337,16 +338,15 @@ func _conferir_teclas_da_barra() -> void:
 	var hud_texto := _ler_fonte("res://scripts/hud.gd")
 	var main_texto := _ler_fonte("res://scripts/main.gd")
 	_ok(hud_texto.length() > 1000 and main_texto.length() > 1000, "as duas fontes foram lidas para a prova de teclas")
-	# O que a barra promete ao jogador tem que existir no tratamento de tecla da cena.
+	# A dica da barra anuncia só a tecla que não está escrita em botão nenhum. As três que
+	# moram num controle visível (Fundar, Próximo turno, Fechar a cidade) saíram da dica
+	# para ela não virar parede de atalho: a promessa passou a ser a do próprio botão.
 	var prometidas := {
 		"F1 dica": "KEY_F1",
 		"F10 menu": "KEY_F10",
 		"F5 salva": "KEY_F5",
 		"F9 carrega": "KEY_F9",
 		"R recomeça": "KEY_R",
-		"N turno": "KEY_N",
-		"B funda": "KEY_B",
-		"C abre a cidade": "KEY_C",
 		"I casa": "KEY_I",
 		"T pesquisa": "KEY_T",
 		"P para a rota": "KEY_P",
@@ -358,6 +358,22 @@ func _conferir_teclas_da_barra() -> void:
 		_ok(hud_texto.contains(String(promessa)), "a barra do topo anuncia %s" % String(promessa))
 		_ok(main_texto.contains(String(prometidas[promessa])), "%s corresponde a %s no main.gd" % [
 			String(promessa), String(prometidas[promessa])])
+	# Tecla que mora num botão tem de estar escrita no rótulo dele, senão o jogador que só
+	# usa o mouse não descobre que existe tecla.
+	var no_controle := {
+		"B funda": ["KEY_B", "_btn_fundar"],
+		"N turno": ["KEY_N", "_btn_turno"],
+		"C abre a cidade": ["KEY_C", "_btn_fechar_rodape"],
+	}
+	for promessa in no_controle.keys():
+		var dados: Array = no_controle[promessa]
+		var tecla := String(promessa).substr(0, 1)
+		_ok(main_texto.contains(String(dados[0])), "%s corresponde a %s no main.gd" % [
+			String(promessa), String(dados[0])])
+		var alvo = hud.get(String(dados[1]))
+		var rotulo := String(alvo.text) if alvo is Button else ""
+		_ok(rotulo.contains(tecla), "o controle %s escreve a tecla %s no rótulo: %s" % [
+			String(dados[1]), tecla, rotulo])
 	# Toda ação de mouse da HUD tem tecla: os sinais que o jogador aperta estão nesta lista.
 	var acoes_de_mouse := {
 		"pedido_turno": "N",
@@ -463,3 +479,62 @@ func _conferir_barra_de_cultura() -> void:
 	hud.atualizar(jogo, {})
 	var antigo: String = hud.texto_da_cultura()
 	_ok(antigo.contains("3/%d" % meta), "sem o placar acumulado a barra usa o saldo, mostrou %s" % antigo)
+
+
+# ------------------------------------------------------------------ avisos repetidos
+
+# Texto do cartao que esta no topo da pilha. A cena le o aviso do mesmo jeito, pelo
+# primeiro filho do cartao, entao a prova usa o caminho do jogador e nao um campo interno.
+func _texto_do_cartao(pilha: VBoxContainer) -> String:
+	if pilha == null or pilha.get_child_count() == 0:
+		return ""
+	var cartao := pilha.get_child(pilha.get_child_count() - 1)
+	if cartao.get_child_count() == 0:
+		return ""
+	var rotulo := cartao.get_child(0) as Label
+	return "" if rotulo == null else rotulo.text
+
+
+func _conferir_avisos_repetidos() -> void:
+	# O aviso do topo tem cartao proprio, e repetir o mesmo texto nao pode empilhar copia:
+	# era assim que apertar B sem casa livre enfileirava quatro cartoes iguais e comia um
+	# terco da altura da tela. A prova conta cartoes de verdade, nao olha a captura.
+	var pilha: VBoxContainer = hud._pilha_avisos
+	_ok(pilha != null, "o HUD tem a pilha de avisos para a prova de repeticao")
+	if pilha == null:
+		return
+	_limpar_avisos(pilha)
+	var frase := "Movimento recusado: unidade sem movimentos"
+	hud.avisar(frase, hud.VERMELHO)
+	_ok(pilha.get_child_count() == 1, "o primeiro aviso abre um cartao")
+	hud.avisar(frase, hud.VERMELHO)
+	_ok(pilha.get_child_count() == 1, "aviso repetido nao empilha dois cartoes iguais")
+	_ok(hud.repeticoes_do_ultimo_aviso() == 2,
+		"e a contagem do cartao vai para 2, veio %d" % hud.repeticoes_do_ultimo_aviso())
+	var repetido := _texto_do_cartao(pilha)
+	_ok(repetido.contains("(2x)"), "o cartao do topo mostra a contagem no proprio texto: %s" % repetido)
+	_ok(repetido.contains(frase), "sem perder o motivo que o jogador precisa ler: %s" % repetido)
+	hud.avisar(frase, hud.VERMELHO)
+	hud.avisar(frase, hud.VERMELHO)
+	_ok(pilha.get_child_count() == 1 and _texto_do_cartao(pilha).contains("(4x)"),
+		"quatro repeticoes continuam num cartao so, com 4x: %s" % _texto_do_cartao(pilha))
+	# Aviso de outro assunto encerra a serie: o mesmo texto depois dele volta a ser cartao
+	# novo, com contagem propria, porque ai o jogador ja leu outra coisa no meio.
+	hud.avisar("Turno encerrado", hud.TEXTO)
+	_ok(pilha.get_child_count() == 2, "aviso de outro assunto entra como cartao novo")
+	hud.avisar(frase, hud.VERMELHO)
+	_ok(pilha.get_child_count() == 3 and hud.repeticoes_do_ultimo_aviso() == 1,
+		"depois de outro assunto o mesmo texto recomeca a contagem, veio %d" % hud.repeticoes_do_ultimo_aviso())
+	# O teto de quatro cartoes continua valendo, agora contando avisos distintos.
+	for indice in range(6):
+		hud.avisar("Aviso de enxurrada %d" % indice, hud.TEXTO)
+	_ok(pilha.get_child_count() == 4,
+		"a pilha continua limitada a quatro cartoes, veio %d" % pilha.get_child_count())
+	_limpar_avisos(pilha)
+
+
+func _limpar_avisos(pilha: VBoxContainer) -> void:
+	while pilha.get_child_count() > 0:
+		var velho := pilha.get_child(0)
+		pilha.remove_child(velho)
+		velho.queue_free()
