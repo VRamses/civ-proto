@@ -7,7 +7,10 @@ que é do lead.
 A fase 5 subiu o formato para a **versão 2** (território por cidade) e a leitura passou a aceitar a
 versão 1, convertendo o que faltava em vez de recusar. A fase 15 subiu para a **versão 3**, que leva
 ao disco a memória da névoa de guerra na chave `explorado`; as versões 1 e 2 continuam aceitas, e o
-resto do desenho não mudou.
+resto do desenho não mudou. A rodada 20 subiu para a **versão 4**, que leva a **rota** de cada unidade,
+as casas que faltam andar da ordem de movimento agendada; as versões 1, 2 e 3 continuam aceitas e a
+unidade de arquivo antigo volta parada. Na mesma rodada o módulo ganhou duas funções de leitura de
+pasta, `listar` e `apagar`, para a tela de carregar (T13) funcionar sem abrir partida.
 
 Regra de ouro: **o módulo não guarda estado.** As funções públicas são estáticas, não abrem nada
 sozinhas e nunca deixam exceção subir. Falha vira `{"ok": false, "motivo": "..."}`, com motivo curto
@@ -19,7 +22,7 @@ O arquivo gravado é um objeto JSON com três chaves, indentado com tabulação 
 
 ```
 {
-	"versao": 3,
+	"versao": 4,
 	"gravado_em": "2026-12-01T20:49:53Z",
 	"estado": {
 		"semente": 20261201,
@@ -109,17 +112,29 @@ Todas as funções são estáticas, em `scripts/sim/salvar.gd`, com `class_name 
 
 | Função | Devolve | Comportamento |
 |---|---|---|
-| `versao() -> int` | 3 | versão do formato |
+| `versao() -> int` | 4 | versão do formato |
 | `montar(estado: Dictionary) -> Dictionary` | envelope | embrulha o estado com versão e data, sem mutar a entrada |
 | `gravar(caminho, envelope) -> Dictionary` | `{ok, motivo}` | grava JSON indentado, UTF-8 sem BOM, cria a pasta que falta |
 | `ler(caminho) -> Dictionary` | `{ok, motivo, estado, versao_origem}` | devolve o estado já migrado, a versão que estava no disco, ou o motivo da recusa |
 | `migrar(estado, de_versao) -> Dictionary` | estado novo | duplicata profunda com o que a versão antiga não tinha; não muta a entrada |
 | `conferir(estado) -> Dictionary` | `{ok, motivo}` | confere o mínimo para abrir partida |
+| `listar(pasta) -> Array` | lista de itens | lê a pasta sem abrir partida, do mais novo para o mais antigo |
+| `apagar(caminho) -> Dictionary` | `{ok, motivo}` | apaga um arquivo de salvamento, nunca uma pasta |
 
 `gravar` recusa caminho vazio, pasta bloqueada por arquivo, envelope que não vira JSON, arquivo que não
 abre e erro de escrita. `ler` recusa arquivo ausente, arquivo vazio, texto que não é JSON, JSON que não é
 objeto, envelope sem `versao`, envelope sem `estado`, versão acima da atual e `estado` que não é objeto.
 Nos casos de `ler`, `estado` volta como dicionário vazio para o chamador não precisar testar tipo.
+
+`listar` devolve um item por arquivo `.json` da pasta, com nove chaves: `caminho`, `nome` (o arquivo sem
+extensão), `gravado_em`, `versao`, `turno`, `civilizacao`, `tamanho`, `valido` e `motivo`. O item é
+classificado com a mesma leitura do carregamento, então a tela nunca oferece um arquivo que o jogo
+recusaria: arquivo corrompido, de versão futura ou com estado incompleto entra com `valido` falso e o
+`motivo` escrito. `civilizacao` é o **povo** da partida, resolvido pelo `lider` do estado no catálogo
+`data/sim/lideres.json` (por exemplo `rainha_do_rio` vira `Egito`); arquivo antigo ou sem líder cai no
+nome do jogador e arquivo ilegível devolve vazio. `listar` não cria pasta, não abre partida e devolve
+lista vazia para pasta ausente, pasta vazia e caminho em branco. `apagar` recusa caminho vazio, arquivo
+que não existe e pasta com nome de arquivo, e nunca deixa erro subir.
 
 ## 4. O que a suíte prova
 
@@ -133,23 +148,23 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . --script tools/teste_s
 Saída final esperada:
 
 ```
-provas: 209 | falhas: 0
+provas: 309 | falhas: 0
 TESTE DO SALVAR OK
 ```
 
-As 209 provas cobrem, em onze trechos:
+As 309 provas cobrem, em doze trechos:
 
-1. **Contrato do módulo.** `class_name` Salvar registrado, `versao()` devolve 3 e é int,
+1. **Contrato do módulo.** `class_name` Salvar registrado, `versao()` devolve 4 e é int,
    `VERSAO_MINIMA` vale 1, todas as funções são estáticas.
-2. **Envelope.** Três chaves exatas, versão 3, estado presente e igual ao recebido, `gravado_em`
+2. **Envelope.** Três chaves exatas, versão 4, estado presente e igual ao recebido, `gravado_em`
    em ISO 8601 UTC, `montar` não altera o dicionário recebido (hash igual antes e depois) e
    guarda cópia profunda.
 3. **Migração.** `migrar(estado, 1)` devolve duplicata, não muta a entrada, acrescenta `raio` 1 e
    `cultura_gasta` 0 só quando faltam, preserva turno, unidades e pesquisa, e não toca em `tiles`;
    `migrar(estado, 2)` devolve cópia igual em outro objeto e não inventa `explorado`; `migrar`
    com versão 0 e com versão 9 também devolve cópia, porque só a v1 tem campo a completar.
-4. **Versão desconhecida.** Envelope com `versao` 4 é gravado e recusado na leitura, com motivo
-   que cita o número encontrado e a faixa esperada, sem devolver estado.
+4. **Versão desconhecida.** Envelope com a versão atual mais cinco é gravado e recusado na leitura,
+   com motivo que cita o número encontrado e a faixa esperada, sem devolver estado.
 5. **Ida e volta.** Estado de exemplo com 3 unidades e 1 cidade: `gravar` devolve `ok=true`, o
    arquivo existe, não tem BOM, é JSON válido indentado com tabulação e guarda o envelope; `ler`
    devolve `ok=true`, exatamente as chaves esperadas e o estado igual ao original, com acentuação
@@ -175,6 +190,17 @@ As 209 provas cobrem, em onze trechos:
     visível têm os mesmos tamanhos de antes. Arquivo v2 simulado sem a chave carrega, a chave não
     é inventada e o explorado fica igual ao visível do momento; `conferir` recusa `explorado` que
     não é lista e casa sem dois números.
+12. **Lista e apagar (T13).** Numa pasta de prova com os envelopes v1 a v4, um de versão futura, um
+    corrompido, um com estado incompleto, um `.txt` que não é salvamento e uma subpasta com nome de
+    arquivo: `listar` traz os sete arquivos válidos na ordem do mais novo para o mais antigo, sem o
+    `.txt` e sem a subpasta; todo item tem as nove chaves do contrato; o v4 entra válido com versão,
+    turno, data e tamanho certos; o de versão futura e o corrompido entram inválidos com o motivo da
+    leitura; o incompleto entra inválido com o motivo da conferência, que é `falta turno`. A prova
+    grava dois arquivos com o mesmo estado, um com `lider` e outro sem: o item com líder mostra o
+    povo do catálogo (`rainha_do_rio` vira `Egito`) e o sem líder cai no nome do jogador. Pasta
+    vazia, pasta que não existe e caminho em branco devolvem lista vazia, e `listar` não cria pasta.
+    `apagar` some com o arquivo existente, a lista encolhe, apagar de novo responde `ok` falso com
+    motivo, apagar sem caminho e apagar pasta com nome de arquivo são recusados sem erro.
 
 A suíte escreve só dentro de `user://teste_salvar/` e apaga a própria pasta no começo e no fim. Também
 apaga a pasta antiga `res://build/teste_salvar/` para não sobrar lixo de execução anterior em `build/`, que
@@ -184,16 +210,20 @@ apaga a pasta antiga `res://build/teste_salvar/` para não sobrar lixo de execu�
 
 A integração com a cena é do lead e não está neste módulo. Desde a fase 5 a cena já salva em F5 e
 carrega em F9, com `retrato_para_arquivo` e `carregar_retrato` no `jogo.gd` reconstruindo `tiles`,
-`raio`, `cultura_gasta` e, desde a fase 15, o `explorado`; o que continua aberto é o seguinte.
+`raio`, `cultura_gasta` e, desde a fase 15, o `explorado`. A rodada 20 entregou a tela T13 em
+`scripts/ui/salvamentos.gd`: lista lida de `user://`, oito linhas visíveis com rolagem, linha
+escolhida com espinha âmbar, `Carregar` no botão primário, `Apagar` com confirmação em dois toques e
+`Fechar`, além do estado vazio que explica onde os arquivos ficam. O F9 deixou de carregar direto o
+`user://partida.json` e passou a abrir essa lista, com Enter carregando o arquivo escolhido. O que
+continua aberto é o seguinte.
 
-- **Botão e tela.** A tela T13 de salvar e carregar, com escolha de arquivo, confirmação de substituição
-  e aviso de sucesso ou falha, usando o `motivo` que o módulo devolve. Hoje o atalho grava e carrega sem
-  perguntar nada.
-- **Metadados de slot.** O envelope só tem data e estado inteiro. Menu de carregar precisa de nome do
-  slot, turno e talvez líder, que hoje só saem lendo o estado todo.
+- **Gravar escolhendo o arquivo.** O F5 grava sempre em `user://partida.json` e sobrescreve sem
+  perguntar, então a lista mostra um arquivo só, do último F5, mais o que o jogador tiver na pasta.
+  A tela já sabe carregar qualquer arquivo; falta a gravação com nome novo e a confirmação de
+  substituição.
+- **Nome de slot.** O nome que a lista mostra é o do arquivo, sem digitação nem renomeação.
 - **Autosave e continuar.** Gravar ao encerrar turno, carregar ao abrir o jogo e decidir o que acontece
   quando o arquivo está corrompido.
-- **Caminho de gravação do build.** A cena já grava em `user://`, mas o nome do arquivo é fixo e não há
-  escolha de perfil nem de partida.
-- **Robustez.** Não há checksum, teste de arquivo truncado no meio, disco cheio nem permissão negada. A
-  migração da versão 1 e da versão 2 já existe e é provada.
+- **Robustez.** Não há checksum, teste de arquivo truncado no meio, disco cheio nem permissão negada, e
+  a tela não tem refazer o apagar: o arquivo apagado não volta pela interface. A migração da versão 1 à
+  versão 4 já existe e é provada.

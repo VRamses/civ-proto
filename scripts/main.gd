@@ -8,6 +8,7 @@ const CameraRigScript := preload("res://scripts/camera_rig.gd")
 const JogoScript := preload("res://scripts/sim/jogo.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const SalvarScript := preload("res://scripts/sim/salvar.gd")
+const SalvamentosScript := preload("res://scripts/ui/salvamentos.gd")
 const TecnologiasScript := preload("res://scripts/sim/tecnologias.gd")
 const FronteiraScript := preload("res://scripts/fronteira3d.gd")
 const TutorialScript := preload("res://scripts/sim/tutorial.gd")
@@ -48,10 +49,11 @@ const COR_ALVO := Color(0.86, 0.26, 0.20, 0.38)
 # Partida salva em user:// porque o build é só leitura e o jogador não tem pasta de dados.
 const CAMINHO_SALVO := "user://partida.json"
 
-# Cores dos avisos da cena: âmbar para espera, vermelho para recusa. A tela de
-# tecnologia usa as mesmas para o espelho do aviso.
-const COR_ESPERA := Color(0.85, 0.70, 0.40)
-const COR_RECUSA := Color(0.85, 0.45, 0.42)
+# Cores dos avisos da cena: âmbar para espera, vermelho para recusa. As duas vêm do arquivo de
+# tokens: antes eram literais aqui e a cor saía diferente da que o resto da tela já usava.
+const T := preload("res://scripts/ui/tokens.gd")
+const COR_ESPERA := T.AMBAR
+const COR_RECUSA := T.VERMELHO
 
 # Arrasto do mapa: quantos pixels o ponteiro tem de andar com o botão esquerdo apertado para
 # o gesto deixar de ser clique. Seis é folgado para o tremor da mão e curto o bastante para
@@ -67,6 +69,12 @@ var grid
 var rig
 var sun: DirectionalLight3D
 var hud
+# Tela de salvamentos (T13): lista os arquivos da pasta do usuário e devolve o escolhido para
+# _carregar_da_lista. É uma CanvasLayer própria, acima da HUD, montada em _setup_hud.
+var salvamentos
+# De onde a lista foi aberta: o menu volta para o menu, o F9 volta para a partida. Sem isso o
+# fechar da lista devolveria o jogador ao menu mesmo quando ele nunca esteve lá.
+var _lista_veio_do_menu := false
 
 var hover_marker: MeshInstance3D
 var select_marker: MeshInstance3D
@@ -156,6 +164,9 @@ var menu_na_captura := false
 var fim_na_captura := false
 # So serve para a captura: abre a tela de partida nova antes do quadro.
 var partida_nova_na_captura := false
+# Só serve para a captura: abre a lista de salvamentos numa pasta de demonstração, com vários
+# arquivos de datas e turnos diferentes, porque a pasta do jogador pode estar vazia.
+var salvamentos_na_captura := false
 # Só serve para a captura: seleciona uma unidade e aponta a linha da rota para uma casa
 # explorada e alcançável, para a imagem registrar o pontilhado de duas cores.
 var linha_na_captura := false
@@ -208,6 +219,9 @@ func _ready() -> void:
 		elif arg == "--partida-nova":
 			# So serve para a captura: abre a tela de partida nova antes do quadro.
 			partida_nova_na_captura = true
+		elif arg == "--salvamentos":
+			# Só serve para a captura: abre a lista de salvamentos com uma pasta de demonstração.
+			salvamentos_na_captura = true
 		elif arg == "--linha":
 			# Só serve para a captura: deixa a linha da rota visível, com o destino escolhido.
 			linha_na_captura = true
@@ -849,7 +863,7 @@ func _atacar_selecionada(alvo: Vector2i) -> void:
 	if busy:
 		# Clique em inimigo no meio da animação voltava calado: o turno espera a cena parar.
 		if hud != null:
-			hud.avisar("O turno está em andamento: aguarde a animação terminar.", Color(0.85, 0.70, 0.40))
+			hud.avisar("O turno está em andamento: aguarde a animação terminar.", COR_ESPERA)
 		return
 	if partida_encerrada or selecionada < 0:
 		return
@@ -858,7 +872,7 @@ func _atacar_selecionada(alvo: Vector2i) -> void:
 		var motivo := String(previa.get("motivo", ""))
 		if motivo == "":
 			motivo = "a simulação não permitiu"
-		hud.avisar("Ataque recusado: " + motivo, Color(0.85, 0.45, 0.42))
+		hud.avisar("Ataque recusado: " + _motivo_em_portugues(motivo), COR_RECUSA)
 		return
 	var atacante := selecionada
 	var res: Dictionary = jogo.executar({"tipo": "atacar", "unidade": atacante, "alvo": alvo})
@@ -866,7 +880,7 @@ func _atacar_selecionada(alvo: Vector2i) -> void:
 		var motivo := String(res.get("motivo", ""))
 		if motivo == "":
 			motivo = "a simulação não explicou"
-		hud.avisar("Ataque recusado: " + motivo, Color(0.85, 0.45, 0.42))
+		hud.avisar("Ataque recusado: " + _motivo_em_portugues(motivo), COR_RECUSA)
 		return
 	busy = true
 	hud.esconder_previsao()
@@ -876,6 +890,28 @@ func _atacar_selecionada(alvo: Vector2i) -> void:
 	_publicar_avisos()
 	_sincronizar_pecas()
 	_verificar_fim()
+
+
+func _atacar_pelo_cartao() -> void:
+	# A tecla A faz o mesmo que o botão do cartão, com o mesmo alvo: quem escolheu foi a
+	# simulação, no veredito que o cartão desenha. Sem alvo único, o botão está apagado e o
+	# motivo escrito ao lado; a tecla não inventa alvo nem ataca no escuro.
+	if hud == null or partida_encerrada:
+		return
+	var alvo: Vector2i = hud.alvo_do_ataque()
+	if alvo.x < 0 or alvo.y < 0:
+		# Sem alvo único o cartão está apagado e já escreve o motivo: a tecla não avisa de
+		# novo nem escolhe alvo por conta própria.
+		return
+	_atacar_selecionada(alvo)
+
+
+func _motivo_em_portugues(motivo: String) -> String:
+	# A simulação grava o motivo em ASCII, sem acento. A tradução mora no HUD, que é o dono do
+	# texto lido pelo jogador; sem HUD a frase fica como veio, em vez de virar vazio.
+	if hud == null:
+		return motivo
+	return hud.traduzir_motivo(motivo)
 
 
 func _animar_golpe(atacante: int, alvo: Vector2i) -> void:
@@ -931,6 +967,13 @@ func _setup_hud() -> void:
 	hud = HudScript.new()
 	add_child(hud)
 	hud.montar()
+	# A lista de salvamentos é uma camada própria, acima da HUD: a cortina dela barra o clique
+	# no mapa enquanto está aberta, e a tela não conhece o HUD nem a partida.
+	salvamentos = SalvamentosScript.new()
+	add_child(salvamentos)
+	salvamentos.montar()
+	salvamentos.pedido_carregar.connect(_carregar_da_lista)
+	salvamentos.pedido_fechar.connect(_fechar_lista_de_salvamentos)
 	hud.pedido_turno.connect(_next_turn)
 	hud.pedido_fundar.connect(_found_city)
 	hud.pedido_produzir.connect(_produzir)
@@ -964,6 +1007,10 @@ func _setup_hud() -> void:
 		hud.pedido_renomear.connect(_renomear)
 	if hud.has_signal("pedido_parar"):
 		hud.pedido_parar.connect(_parar_unidade)
+	# O Atacar do cartão carrega o alvo que a simulação já aceitou e entra no mesmo caminho do
+	# clique no mapa: uma regra só, duas portas.
+	if hud.has_signal("pedido_atacar"):
+		hud.pedido_atacar.connect(_atacar_selecionada)
 	if hud.has_signal("pedido_comprar_tile"):
 		hud.pedido_comprar_tile.connect(_comprar_casa)
 	if hud.has_signal("pedido_diplomacia"):
@@ -1054,9 +1101,42 @@ func _voltar_da_partida_nova() -> void:
 
 
 func _menu_carregar() -> void:
+	# O botão do menu não carrega mais direto: abre a lista, para o jogador escolher o arquivo
+	# e ver data, turno e civilização antes de decidir. O carregamento acontece no Enter da
+	# linha escolhida, ou no botão Carregar.
 	if hud != null:
 		hud.esconder_menu()
-	_carregar_partida()
+	_abrir_lista_de_salvamentos(true)
+
+
+func _abrir_lista_de_salvamentos(do_menu: bool, pasta: String = "") -> void:
+	if salvamentos == null:
+		return
+	# A lista cobre a tela inteira: fecha os cartões de leitura antes, para o jogador não
+	# voltar para um painel esquecido atrás da cortina quando ela fechar.
+	if hud != null:
+		hud.esconder_cidade()
+		hud.esconder_casa()
+		hud.esconder_tecnologia()
+		hud.esconder_diplomacia()
+		hud.esconder_progresso()
+		hud.esconder_unidade()
+		hud.esconder_previsao()
+	_lista_veio_do_menu = do_menu
+	var alvo := CAMINHO_SALVO.get_base_dir() if pasta == "" else pasta
+	salvamentos.abrir(alvo)
+
+
+func _fechar_lista_de_salvamentos() -> void:
+	# A lista fechou sem carregar nada: o jogador volta para onde estava, o menu ou a partida.
+	if _lista_veio_do_menu:
+		_abrir_menu()
+
+
+func _carregar_da_lista(caminho: String) -> void:
+	# A escolha da lista cai no mesmo carregamento do F9 antigo, com o caminho que o jogador
+	# apontou. Se o arquivo abriu, o tutorial recomeça e a pesquisa em aberto volta a perguntar.
+	_carregar_partida(caminho)
 	tutorial = TutorialScript.inicial()
 	_atualizar_tutorial()
 	# O save pode ter voltado sem pesquisa escolhida, então a tela abre aqui também.
@@ -1085,10 +1165,10 @@ func _update_hud() -> void:
 		sel = jogo.unidade_por_id(selecionada)
 	hud.atualizar(jogo, sel)
 	_atualizar_tutorial()
-	if sel.is_empty():
-		hud.esconder_unidade()
-	else:
-		hud.mostrar_unidade(_cartao_da_unidade(sel))
+	# O cartão da unidade sai do hud.atualizar, numa chamada só: a cena não repete
+	# mostrar_unidade depois, senão a segunda chamada apagaria o veredito que a primeira
+	# calculou (era assim que o Parar e o motivo do Fundar ficavam dependendo de quem chegou
+	# por último).
 	_atualizar_painel_cidade()
 	_atualizar_painel_casa()
 	_atualizar_tela_tecnologia()
@@ -1157,20 +1237,6 @@ func _atualizar_tutorial() -> void:
 		})
 
 
-func _cartao_da_unidade(u: Dictionary) -> Dictionary:
-	# O HUD só desenha: todos os números vêm da simulação.
-	return {
-		"id": int(u.id),
-		"nome": "%s %d" % [String(u.tipo).capitalize(), int(u.id)],
-		"vida": int(u.vida),
-		"forca": int(u.forca),
-		"movimentos": int(u.movimentos),
-		"movimentos_max": int(u.movimentos_max),
-		"casa": u.tile,
-		"tem_rota": not jogo.rota_da_unidade(int(u.id)).is_empty(),
-	}
-
-
 func _publicar_avisos() -> void:
 	if hud == null:
 		return
@@ -1214,13 +1280,13 @@ func _alternar_cidade() -> void:
 		return
 	if id < 0:
 		# C sem cidade em foco respondia calado, e a dica da barra diz que C abre a cidade.
-		hud.avisar("Nenhuma cidade em foco: clique na cidade para abrir o painel.", Color(0.85, 0.70, 0.40))
+		hud.avisar("Nenhuma cidade em foco: clique na cidade para abrir o painel.", COR_ESPERA)
 		return
 	var detalhe: Dictionary = jogo.cidade_detalhe(id)
 	if detalhe.is_empty():
 		# Cidade em foco que não entrega detalhe deixava o C calado: o painel não abre
 		# e o jogador não sabe se a tecla falhou ou se a cidade sumiu.
-		hud.avisar("A cidade não abriu o painel: clique nela de novo.", Color(0.85, 0.45, 0.42))
+		hud.avisar("A cidade não abriu o painel: clique nela de novo.", COR_RECUSA)
 		return
 	hud.mostrar_cidade(detalhe)
 
@@ -1254,7 +1320,7 @@ func _alternar_casa() -> void:
 			hud.esconder_casa()
 		else:
 			hud.avisar("O painel da casa abre com o ponteiro sobre uma casa do mapa.",
-				Color(0.85, 0.70, 0.40))
+				COR_ESPERA)
 		return
 	if hud.casa_em_exibicao() == hovered:
 		hud.esconder_casa()
@@ -1263,7 +1329,7 @@ func _alternar_casa() -> void:
 		# Casa que o jogador nunca viu não entrega terreno, rendimento nem dono: o painel
 		# existe para ler o que já se descobriu, não para espiar o mapa coberto.
 		hud.esconder_casa()
-		hud.avisar("Essa casa ainda não foi explorada.", Color(0.85, 0.70, 0.40))
+		hud.avisar("Essa casa ainda não foi explorada.", COR_ESPERA)
 		return
 	hud.mostrar_casa(jogo.dados_da_casa(hovered, DONO_HUMANO))
 
@@ -1273,7 +1339,7 @@ func _comprar_casa(cidade_id: int, alvo: Vector2i) -> void:
 	var r: Dictionary = jogo.executar({"tipo": "comprar_tile", "cidade": cidade_id,
 		"alvo": alvo, "jogador": DONO_HUMANO})
 	if not bool(r.get("ok", false)):
-		hud.avisar("Compra recusada: " + String(r.get("motivo", "")), Color(0.85, 0.45, 0.42))
+		hud.avisar("Compra recusada: " + String(r.get("motivo", "")), COR_RECUSA)
 		hud.mostrar_casa(jogo.dados_da_casa(alvo, DONO_HUMANO))
 		return
 	_publicar_avisos()
@@ -1749,7 +1815,7 @@ func _produzir(cidade_id: int, item: String) -> void:
 		var motivo := String(res.get("motivo", ""))
 		if motivo == "":
 			motivo = "a simulação não disse o motivo"
-		hud.avisar("Produção recusada: " + motivo, Color(0.85, 0.45, 0.42))
+		hud.avisar("Produção recusada: " + motivo, COR_RECUSA)
 	_publicar_avisos()
 	_update_hud()
 
@@ -1762,9 +1828,9 @@ func _cancelar(cidade_id: int) -> void:
 		var motivo := String(res.get("motivo", ""))
 		if motivo == "":
 			motivo = "a simulação não disse o motivo"
-		hud.avisar("Cancelamento recusado: " + motivo, Color(0.85, 0.45, 0.42))
+		hud.avisar("Cancelamento recusado: " + motivo, COR_RECUSA)
 	else:
-		hud.avisar("Produção cancelada, o acumulado foi perdido.", Color(0.85, 0.70, 0.40))
+		hud.avisar("Produção cancelada, o acumulado foi perdido.", COR_ESPERA)
 	_publicar_avisos()
 	_update_hud()
 
@@ -1772,6 +1838,10 @@ func _cancelar(cidade_id: int) -> void:
 # ------------------------------------------------------------------ entrada
 
 func _process(delta: float) -> void:
+	if salvamentos != null and salvamentos.aberto():
+		# Lista de salvamentos aberta: o mapa fica parado. Sem esta saída, as setas que
+		# escolhem a linha também andariam a câmera atrás da cortina.
+		return
 	_update_hover()
 	_atualizar_linha_rota()
 	_atualizar_previa()
@@ -1784,13 +1854,19 @@ func _handle_camera(delta: float) -> void:
 		return
 	var speed: float = 0.018 * rig.distance * delta * 60.0
 	var move := Vector3.ZERO
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+	# O mapa anda pelas setas e pelo arrasto do meio, que são os dois gestos anunciados na dica
+	# da barra. As quatro letras do WASD saíram daqui nesta rodada: W, A, S e D são teclas de
+	# comando no jogo (atacar, cidade, diplomacia, tecnologia e as demais), e enquanto a câmera
+	# escutava as letras o mapa andava de lado junto com o comando. A letra A foi a que doeu,
+	# porque virou a tecla de Atacar; tirar só ela deixaria o grupo torto, com D andando e A
+	# atacando, então saíram as quatro. Quem quiser o gesto tem a seta e o arrasto.
+	if Input.is_key_pressed(KEY_UP):
 		move.z -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+	if Input.is_key_pressed(KEY_DOWN):
 		move.z += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+	if Input.is_key_pressed(KEY_LEFT):
 		move.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+	if Input.is_key_pressed(KEY_RIGHT):
 		move.x += 1.0
 	if move != Vector3.ZERO:
 		rig.target += move.normalized() * speed * 60.0 * delta
@@ -2072,6 +2148,13 @@ func _atualizar_linha_rota() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if salvamentos != null and salvamentos.aberto():
+		# A lista de salvamentos responde sozinha a setas, Enter e Esc. Enquanto ela está
+		# aberta o mapa não recebe nada; F9 e F10 apenas fecham, para não empilhar telas.
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_F9 or event.keycode == KEY_F10:
+				salvamentos.fechar()
+		return
 	if hud != null and hud.has_method("partida_nova_em_exibicao") and hud.partida_nova_em_exibicao():
 		# Tela de partida nova aberta: o mapa não recebe nada. Tab e Enter são do foco do
 		# próprio Godot; aqui só o Esc tem trabalho, que é voltar ao menu sem começar nada.
@@ -2173,6 +2256,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_P:
 				# P para a unidade selecionada: é a mesma ordem do botão do cartão.
 				_parar_selecionada()
+			KEY_A:
+				# A ataca o alvo que o cartão já aceitou, igual ao botão do primeiro slot. As
+				# quatro letras do WASD saíram do pan da câmera por isso: atacar não pode
+				# empurrar o mapa, e tirar só o A deixaria D andando e A atacando.
+				_atacar_pelo_cartao()
 			KEY_F2:
 				# F2 abre o campo de nome da cidade no painel, sem esconder o painel.
 				_abrir_renomeio()
@@ -2181,7 +2269,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F5:
 				_salvar_partida()
 			KEY_F9:
-				_carregar_partida()
+				# F9 abre a lista de salvamentos em vez de carregar direto: o jogador escolhe
+				# qual arquivo abrir, e o antigo carregamento imediato virou o Enter da lista.
+				_abrir_lista_de_salvamentos(false)
 			KEY_F10:
 				# F10 reabre o menu inicial a qualquer momento.
 				_abrir_menu()
@@ -2230,7 +2320,7 @@ func _click_select() -> void:
 			# clique errou quando ele acertou o alvo que o jogador queria.
 			hud.esconder_cidade()
 		elif hud != null:
-			hud.avisar("O clique ficou fora do mapa: clique numa casa do mapa.", Color(0.85, 0.70, 0.40))
+			hud.avisar("O clique ficou fora do mapa: clique numa casa do mapa.", COR_ESPERA)
 		return
 	# Casa ainda coberta não responde como peça: clicar no escuro não pode abrir painel de
 	# cidade do rival nem avisar que existe unidade dele ali. Para o jogador é chão vazio.
@@ -2263,7 +2353,7 @@ func _click_select() -> void:
 			# Unidade do rival não entra na seleção: o cartão e a prévia de ataque são
 			# do jogador e dariam a impressão de que ela é dele.
 			var nome_rival := String(jogo.jogador(1).get("nome", "Rival"))
-			hud.avisar("Unidade de %s. Selecione a sua para atacar." % nome_rival, Color(0.85, 0.70, 0.40))
+			hud.avisar("Unidade de %s. Selecione a sua para atacar." % nome_rival, COR_ESPERA)
 			return
 		_select(int(u.id))
 		return
@@ -2308,17 +2398,17 @@ func _click_move() -> void:
 	if busy:
 		# Clique direito no meio da animação do turno voltava calado: a ordem não entra
 		# e o jogador não sabe se o clique errou a casa.
-		hud.avisar("O turno está em andamento: aguarde a animação terminar.", Color(0.85, 0.70, 0.40))
+		hud.avisar("O turno está em andamento: aguarde a animação terminar.", COR_ESPERA)
 		return
 	if partida_encerrada:
 		return
 	if selecionada < 0:
 		# Tecla ou botão sem alvo respondia nada: o jogador apertava e a tela ficava muda.
-		hud.avisar("Selecione uma unidade antes de dar ordem de movimento.", Color(0.85, 0.70, 0.40))
+		hud.avisar("Selecione uma unidade antes de dar ordem de movimento.", COR_ESPERA)
 		return
 	if not grid.has_tile(hovered):
 		# Fora do mapa ou sobre o HUD não existe casa para receber a ordem.
-		hud.avisar("O alvo ficou fora do mapa: clique numa casa do mapa.", Color(0.85, 0.70, 0.40))
+		hud.avisar("O alvo ficou fora do mapa: clique numa casa do mapa.", COR_ESPERA)
 		return
 	if _tem_inimigo_em(hovered):
 		# Sobre inimigo o botão direito vira ataque; sem prévia válida, avisa o motivo
@@ -2330,7 +2420,7 @@ func _click_move() -> void:
 		var motivo := String(previa.get("motivo", ""))
 		if motivo == "":
 			motivo = "a simulação não explicou"
-		hud.avisar("Ataque indisponível: " + motivo, Color(0.85, 0.45, 0.42))
+		hud.avisar("Ataque indisponível: " + motivo, COR_RECUSA)
 		return
 	_mover_selecionada(hovered)
 
@@ -2340,7 +2430,7 @@ func _mover_selecionada(destino: Vector2i) -> void:
 	if u.is_empty():
 		# Unidade que morreu ou não existe mais: antes o botão direito voltava calado e
 		# parecia que o clique tinha errado a casa.
-		hud.avisar("A unidade selecionada não existe mais: escolha outra unidade.", Color(0.85, 0.45, 0.42))
+		hud.avisar("A unidade selecionada não existe mais: escolha outra unidade.", COR_RECUSA)
 		return
 	# Quem decide se o movimento vale é a simulação: ela conhece casa ocupada, domínio da unidade
 	# (navio só em água) e destino fora do alcance, e devolve o motivo exato da recusa. Falta de
@@ -2352,7 +2442,7 @@ func _mover_selecionada(destino: Vector2i) -> void:
 	var rota_inteira: Array = jogo.caminho(origem, destino, ALCANCE_DA_LINHA, u)
 	var res: Dictionary = jogo.executar({"tipo": "mover", "unidade": selecionada, "destino": destino})
 	if not bool(res.ok):
-		hud.avisar("Movimento recusado: " + String(res.motivo), Color(0.85, 0.45, 0.42))
+		hud.avisar("Movimento recusado: " + String(res.motivo), COR_RECUSA)
 		return
 	busy = true
 	# A simulação guarda a rota que falta e anda só o que o turno paga, então a peça não pode
@@ -2402,17 +2492,17 @@ func _found_city() -> void:
 	if partida_encerrada:
 		return
 	if selecionada < 0:
-		hud.avisar("Selecione um colono para fundar cidade.", Color(0.85, 0.70, 0.40))
+		hud.avisar("Selecione um colono para fundar cidade.", COR_ESPERA)
 		return
 	var u: Dictionary = jogo.unidade_por_id(selecionada)
 	if u.is_empty():
 		# A unidade selecionada morreu ou saiu do mapa desde a seleção: o B voltava calado
 		# e a tecla parecia quebrada em vez de apontar para um alvo que não existe mais.
-		hud.avisar("A unidade selecionada não existe mais: escolha outra unidade.", Color(0.85, 0.45, 0.42))
+		hud.avisar("A unidade selecionada não existe mais: escolha outra unidade.", COR_RECUSA)
 		return
 	var res: Dictionary = jogo.executar({"tipo": "fundar", "unidade": selecionada})
 	if not bool(res.ok):
-		hud.avisar("Não foi possível fundar: " + String(res.motivo), Color(0.85, 0.45, 0.42))
+		hud.avisar("Não foi possível fundar: " + String(res.motivo), COR_RECUSA)
 		return
 	_sincronizar_pecas()
 	_publicar_avisos()
@@ -2423,7 +2513,7 @@ func _next_turn() -> void:
 	if busy:
 		# N e o botão Próximo turno no meio da animação voltavam calados: o turno só pode
 		# começar com a cena parada, então a tecla explica a espera em vez de sumir.
-		hud.avisar("O turno está em andamento: aguarde a animação terminar.", Color(0.85, 0.70, 0.40))
+		hud.avisar("O turno está em andamento: aguarde a animação terminar.", COR_ESPERA)
 		return
 	if partida_encerrada:
 		return
@@ -2464,7 +2554,7 @@ func _pedir_recomeco() -> void:
 	_recomeco_armado_em = agora
 	if hud != null:
 		hud.avisar("R de novo em até 4 segundos recomeça a partida e perde o progresso.",
-			Color(0.85, 0.45, 0.42))
+			COR_RECUSA)
 
 
 func _reiniciar_partida() -> void:
@@ -2522,19 +2612,19 @@ func _salvar_partida() -> void:
 	var envelope: Dictionary = SalvarScript.montar(jogo.retrato_para_arquivo())
 	var res: Dictionary = SalvarScript.gravar(CAMINHO_SALVO, envelope)
 	if bool(res.get("ok", false)):
-		hud.avisar("Partida salva no turno %d. F9 carrega." % jogo.turno)
+		hud.avisar("Partida salva no turno %d. F9 abre a lista de salvamentos." % jogo.turno)
 		return
-	hud.avisar("Não deu para salvar: " + String(res.get("motivo", "")), Color(0.85, 0.45, 0.42))
+	hud.avisar("Não deu para salvar: " + String(res.get("motivo", "")), COR_RECUSA)
 
 
-func _carregar_partida() -> void:
-	var res: Dictionary = SalvarScript.ler(CAMINHO_SALVO)
+func _carregar_partida(caminho: String = CAMINHO_SALVO) -> void:
+	var res: Dictionary = SalvarScript.ler(caminho)
 	if not bool(res.get("ok", false)):
-		hud.avisar("Não deu para carregar: " + String(res.get("motivo", "")), Color(0.85, 0.45, 0.42))
+		hud.avisar("Não deu para carregar: " + String(res.get("motivo", "")), COR_RECUSA)
 		return
 	var estado: Dictionary = res.get("estado", {})
 	if not jogo.carregar_retrato(estado):
-		hud.avisar("O arquivo abriu, mas a partida não voltou.", Color(0.85, 0.45, 0.42))
+		hud.avisar("O arquivo abriu, mas a partida não voltou.", COR_RECUSA)
 		return
 	busy = false
 	partida_encerrada = false
@@ -2569,6 +2659,61 @@ func _carregar_partida() -> void:
 
 
 # ------------------------------------------------------------------ testes
+
+func _preparar_salvamentos_para_captura() -> void:
+	# A pasta do jogador pode estar vazia, e a captura precisa da lista com o que a tela faz:
+	# grava retratos reais da partida em andamento, com turnos e datas diferentes, numa pasta
+	# só da captura. Nome, turno e civilização saem do retrato, como num salvamento de verdade.
+	var pasta := "user://captura_salvamentos"
+	DirAccess.make_dir_recursive_absolute(pasta)
+	var turnos := [24, 21, 19, 15, 12, 9, 6, 4, 2]
+	var datas := [
+		"2026-12-04T18:00:00Z", "2026-12-03T21:10:00Z", "2026-12-03T12:40:00Z",
+		"2026-12-02T19:05:00Z", "2026-12-02T11:30:00Z", "2026-12-01T22:15:00Z",
+		"2026-12-01T09:45:00Z", "2026-11-30T20:20:00Z", "2026-11-30T10:00:00Z",
+	]
+	# Um povo diferente por arquivo: a captura precisa mostrar que a coluna diz de que nação é
+	# cada partida, e nove linhas do mesmo povo escondem isso.
+	var lideres := [
+		"rainha_do_rio", "general_de_ferro", "patrono_das_artes", "mestre_dos_astros",
+		"arauto_do_templo", "guardia_do_bosque", "senhora_das_estradas", "forjador_do_vale",
+		"general_de_ferro",
+	]
+	for i in range(turnos.size()):
+		var estado: Dictionary = jogo.retrato_para_arquivo()
+		estado["turno"] = int(turnos[i])
+		estado["lider"] = String(lideres[i])
+		var envelope := {
+			"versao": SalvarScript.versao(),
+			"gravado_em": String(datas[i]),
+			"estado": estado,
+		}
+		SalvarScript.gravar("%s/partida_%02d.json" % [pasta, int(turnos[i])], envelope)
+	_abrir_lista_de_salvamentos(false, pasta)
+
+
+# Apaga a pasta de demonstração da captura, arquivo por arquivo, e a própria pasta no fim. A
+# captura não deixa lixo na pasta do jogador.
+func _apagar_pasta_da_captura(caminho: String) -> void:
+	var pasta := DirAccess.open(caminho)
+	if pasta == null:
+		return
+	var nomes: Array = []
+	pasta.list_dir_begin()
+	var nome := pasta.get_next()
+	while nome != "":
+		if nome != "." and nome != "..":
+			nomes.append(nome)
+		nome = pasta.get_next()
+	pasta.list_dir_end()
+	for n in nomes:
+		var completo := caminho + "/" + String(n)
+		if DirAccess.dir_exists_absolute(completo):
+			_apagar_pasta_da_captura(completo)
+		else:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(completo))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(caminho))
+
 
 func _perparar_cidade_para_captura() -> void:
 	# Monta o estado da ficha T04 para a captura: funda a primeira cidade, põe a fila
@@ -2847,6 +2992,9 @@ func _frame_for_shot() -> void:
 	if partida_nova_na_captura:
 		# Mesma porta do menu: a tela abre com o sorteio da semente, como para o jogador.
 		_abrir_partida_nova()
+	if salvamentos_na_captura:
+		# Mesma porta do menu, com uma pasta de demonstração: a lista abre como o jogador vê.
+		_preparar_salvamentos_para_captura()
 	if fim_na_captura:
 		jogo.jogadores[0]["cultura_total"] = 900
 		_verificar_fim()
@@ -2863,6 +3011,9 @@ func _frame_for_shot() -> void:
 	var img := get_viewport().get_texture().get_image()
 	var err := img.save_png(shot_path)
 	print("captura: ", shot_path, " erro=", err)
+	if salvamentos_na_captura:
+		# A pasta de demonstração existiu só para o quadro: não fica na pasta do jogador.
+		_apagar_pasta_da_captura("user://captura_salvamentos")
 	get_tree().quit()
 
 
@@ -3905,19 +4056,32 @@ func _autotest_entrada() -> void:
 	await get_tree().process_frame
 	_ok_print(hud.cidade_em_exibicao() == -1, "Esc continua fechando o painel da cidade")
 
-	# 12. Fundar cidade apagado mostra o motivo em texto.
+	# 12. Unidade que nao e colono nao ganha Fundar apagado: o botao sai da linha, e o
+	# Atacar entra no lugar dele, apagado quando nao ha alvo, com o motivo escrito. A
+	# condicao de classe nao e erro do jogador, entao o texto e secundario, nao vermelho.
 	var nao_colono := -1
 	for uni in jogo.unidades:
 		if int(uni.dono) == 0 and String(uni.tipo) != "colono":
 			nao_colono = int(uni.id)
 			break
-	_ok_print(nao_colono >= 0, "ha unidade que nao e colono para a prova do Fundar")
+	_ok_print(nao_colono >= 0, "ha unidade que nao e colono para a prova do cartao")
 	if nao_colono >= 0:
 		var botao_fundar: Button = hud._btn_fundar
 		var ajuda: Label = hud._lbl_unid_ajuda
 		_select(nao_colono)
-		_ok_print(botao_fundar.disabled and ajuda != null and ajuda.text.contains("colono"),
-			"o botao Fundar apagado mostra o motivo em texto no cartao")
+		_ok_print(not botao_fundar.visible,
+			"o Fundar sai da linha em vez de virar botao apagado para quem nao e colono")
+		_ok_print(hud._btn_atacar.visible,
+			"o Atacar entra no primeiro slot da unidade com forca")
+		_ok_print(ajuda != null and ajuda.text != "",
+			"o cartao escreve o motivo quando o Atacar nasce apagado")
+		if ajuda != null:
+			_ok_print(ajuda.get_theme_color("font_color") == hud.SECUNDARIO,
+				"o motivo do Atacar e texto secundario, nao vermelho de recusa: %s" % ajuda.text)
+			_ok_print(not ajuda.text.contains("Só o colono"),
+				"o cartao nao acusa a condicao de classe do colono")
+			_ok_print(not ajuda.text.contains("nao ataca") or ajuda.text.contains("não"),
+				"o motivo cru da simulacao nao chega a tela: %s" % ajuda.text)
 
 	# 13. A prévia de combate escreve a palavra em português, não o rótulo antigo.
 	var rotulo_mata: Label = hud._lbl_prev_mata
@@ -4682,8 +4846,11 @@ func _autotest_dica_da_barra() -> void:
 	_ok_print(todas_cabem,
 		"cada linha da dica cabe nos %.0f px reservados, com folga" % dica.size.x)
 	var texto := String(hud._lbl_dica.text)
-	for atalho in ["T pesquisa", "P para a rota", "F2 renomeia", "G grade", "Esc fecha"]:
+	# P saiu da dica: o Parar tem botao com a tecla escrita no cartao.
+	for atalho in ["T pesquisa", "F2 renomeia", "G grade", "Esc fecha"]:
 		_ok_print(texto.contains(atalho), "a dica da barra anuncia %s" % atalho)
+	_ok_print(not texto.contains("P para a rota"),
+		"a dica nao repete a tecla P, que ja mora no botao Parar")
 
 
 func _autotest_grade_de_leitura() -> void:
@@ -5851,8 +6018,34 @@ func _autotest_combate() -> void:
 	if alvo.is_empty():
 		_ok_print(false, "o inimigo do teste nasceu")
 		return
-	alvo.vida = 12
+
+	# A tecla A faz o mesmo caminho do botão: o alvo vem do veredito do cartão, não do mouse.
+	# A prova também segura a câmera: A saiu do mapa WASD, então o mapa não pode andar de lado
+	# enquanto o ataque acontece. O inimigo fica com 80 de vida para o golpe da tecla não
+	# matá-lo, e o teste do golpe mortal continua logo abaixo, no mesmo inimigo.
+	alvo.vida = 80
 	mim.movimentos = 2
+	_sincronizar_pecas()
+	_select(guerreiro)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok_print(hud.alvo_do_ataque() == casa,
+		"o cartão entrega à tecla o inimigo ao lado: %s" % str(hud.alvo_do_ataque()))
+	var camera_antes: Vector3 = rig.target
+	await _apertar_tecla(KEY_A)
+	await get_tree().create_timer(0.5).timeout
+	_ok_print(int(jogo.unidade_por_id(rival).get("vida", 100)) < 80,
+		"a tecla A ataca o alvo do cartão e fere o inimigo")
+	_ok_print(rig.target.is_equal_approx(camera_antes),
+		"a tecla A não move a câmera: o alvo saiu de %.2f para %.2f em x" % [
+			camera_antes.x, rig.target.x])
+
+	alvo = jogo.unidade_por_id(rival)
+	if alvo.is_empty():
+		_ok_print(false, "o inimigo sobreviveu ao golpe da tecla para o teste do golpe mortal")
+		return
+	alvo.vida = 12
+	jogo.unidade_por_id(guerreiro).movimentos = 2
 	_sincronizar_pecas()
 	var antes: int = jogo.unidades.size()
 	await _atacar_selecionada(casa)

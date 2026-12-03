@@ -476,3 +476,36 @@ verdade (tela cheia) e três de enfeite, e o contrato do projeto já decidiu esp
 - **A largura comum dos cartões de aviso** não foi observada em tela; a leitura do código sugere
   que o `VBoxContainer` já iguala as larguras, mas sem rodar não afirmo.
 - **O número de 106 bibliotecas do devlibs** veio do briefing, não de consulta ao kit.
+## Adendo da rodada 20 (03/12/2026)
+
+Este documento foi escrito antes de a rodada 20 mexer no código, e a seção "O que não foi
+conferido" diz que nada foi rodado. Isto é o que mudou depois, e tudo aqui foi rodado.
+
+**Estado das 17 telas.** Saíram de 6 completas para 8: T13 (salvar e carregar) foi entregue nesta
+rodada em `scripts/ui/salvamentos.gd` e abriu a lista de verdade, com nome, data, turno,
+civilização, carregar e apagar em dois toques. T01 continua completa. Seguem pela metade: T03
+(painel de hexágono, ainda dentro do painel da cidade), T08 (notificações, sem histórico), T10
+(diplomacia, com um vão grande no meio do cartão) e T12 (casa do governador). Continuam faltando
+T05 (cidadãos), T09 (fundar como tela), T11 (relatório de turno), T14 (opções) e T16 (civilopedia).
+
+**O que entrou além do previsto.** O painel da unidade ganhou ação de verdade: `Atacar  A` no
+primeiro slot, `Fundar cidade  B` para o colono, `Parar  P` para quem tem rota, e estado vazio
+neutro no lugar de botão morto para quem não tem ordem. Os quatro fechares de topo de 84 x 32
+viraram um fechar de rodapé de 128 x 36 por tela, com a tecla escrita dentro do rótulo. A
+diplomacia perdeu o âmbar: `Declarar guerra` é a única ação de perigo do jogo. A dica da barra caiu
+de 15 para 13 itens. O pan da câmera perdeu WASD e ficou com as setas e o arrasto do meio.
+
+**O que este documento pediu e não entrou.** A pasta `user://saves/` (o jogo continua gravando em
+`user://partida.json`, e migrar quebraria `_tem_jogo_salvo`, o menu e a suíte de acessibilidade),
+o pedido de confirmação do F5 antes de sobrescrever, a contagem de `_rotulo(` caindo de 63 para
+zero, a civilopedia e as opções.
+
+**Provas da árvore de hoje:** `cmd /c rodar_testes.cmd` com 19 suítes e `suites com falha: 0`;
+suíte de acessibilidade em `provas: 402 | falhas: 0`; `--autotest` em `log provas_ok=548
+falhas=0`; `tools/validar.gd` em `RESULTADO: ok, 0 aviso(s)`; suíte de salvamento em
+`provas: 309 | falhas: 0`. As capturas desta rodada estão em `build/ux3-jogo.png`,
+`build/ux3-diplomacia.png`, `build/acao-atacar.png`, `build/cartao-atacar-apagado.png`,
+`build/cartao-estado-vazio.png` e `build/fechar-*.png`.
+
+O detalhe das ações, dos estados do botão e das regras que sobraram está em
+`docs/estudio/38-acoes-e-consistencia.md`.

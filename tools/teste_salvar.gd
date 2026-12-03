@@ -1,7 +1,9 @@
 extends SceneTree
 # Prova da gravação e da leitura: envelope, versão, migração da v1 para a v2, da v2 para a v3 e da
 # v3 para a v4, ida e volta, memória da névoa, rota agendada, recusas, conferência e o ciclo
-# completo de uma partida real com território.
+# completo de uma partida real com território. Cobre também a lista de salvamentos (T13): os
+# envelopes v1 a v4, o arquivo corrompido, o de versão futura, a pasta vazia, a que não existe e o
+# apagar de arquivo existente e de arquivo que já sumiu.
 # Roda sem tela: Godot --headless --path . --script tools/teste_salvar.gd --quit
 # Contrato: docs/estudio/10-salvar-carregar.md
 
@@ -41,6 +43,7 @@ func _initialize() -> void:
 	_conferir_rota_no_arquivo()
 	_conferir_motivo_da_parada_no_arquivo()
 	_conferir_recusa_de_rota()
+	_conferir_lista_e_apagar()
 	_limpar()
 	_ok(not DirAccess.dir_exists_absolute(PASTA), "a pasta temporaria em user:// foi apagada no fim")
 	_ok(not DirAccess.dir_exists_absolute(PASTA_NO_PROJETO), "o projeto nao guarda pasta temporaria da suite")
@@ -1137,3 +1140,178 @@ func _hex_distancia(a: Vector2i, b: Vector2i) -> int:
 	var dx := b.x - a.x
 	var dy := b.y - a.y
 	return maxi(absi(dx), maxi(absi(dy), absi(dx + dy)))
+
+
+# ------------------------------------------------------------------ lista de salvamentos (T13)
+
+func _conferir_lista_e_apagar() -> void:
+	# A tela de salvamentos lê a pasta sem abrir partida. A prova monta uma pasta com os quatro
+	# envelopes aceitos, um de versão futura, um corrompido, um com estado incompleto, um arquivo
+	# que não é salvamento e uma subpasta com nome de arquivo: tudo o que a tela pode encontrar.
+	var pasta: String = PASTA + "/lista"
+	DirAccess.make_dir_recursive_absolute(pasta)
+
+	var base_v1: Dictionary = _estado_v1()
+	base_v1["turno"] = 6
+	var gravou := true
+	gravou = _gravar_para_lista(pasta + "/partida.json", 4, "2026-12-04T18:00:00Z", _estado_com_turno(24)) and gravou
+	gravou = _gravar_para_lista(pasta + "/v3.json", 3, "2026-12-03T18:00:00Z", _estado_com_turno(18)) and gravou
+	gravou = _gravar_para_lista(pasta + "/v2.json", 2, "2026-12-02T18:00:00Z", _estado_com_turno(12)) and gravou
+	gravou = _gravar_para_lista(pasta + "/v1.json", 1, "2026-12-01T18:00:00Z", base_v1) and gravou
+	gravou = _gravar_para_lista(pasta + "/futuro.json", SALVAR.versao() + 5,
+		"2026-12-05T18:00:00Z", _estado_com_turno(30)) and gravou
+	# Estado com versão aceita e sem turno: a leitura passa, a conferência recusa, e a lista tem de
+	# mostrar o motivo em vez de prometer um carregamento que falharia.
+	gravou = _gravar_para_lista(pasta + "/incompleto.json", SALVAR.versao(),
+		"2026-11-30T18:00:00Z", {"unidades": [], "cidades": []}) and gravou
+	_escrever(pasta + "/quebrado.json", "{ isto nao e JSON")
+	_escrever(pasta + "/anotacao.txt", "isto nao e um salvamento")
+	DirAccess.make_dir_recursive_absolute(pasta + "/pasta.json")
+	_ok(gravou and FileAccess.file_exists(pasta + "/quebrado.json"),
+		"a pasta da prova foi montada com os arquivos de salvamento")
+
+	var itens: Array = SALVAR.listar(pasta)
+	_ok(itens.size() == 7, "a lista traz os sete arquivos de salvamento, veio %d" % itens.size())
+	_ok(typeof(itens) == TYPE_ARRAY, "listar devolve Array")
+	var nomes: Array = []
+	for item_bruto in itens:
+		var item: Dictionary = item_bruto
+		nomes.append(String(item.get("nome", "")))
+	var esperados := ["futuro", "partida", "v3", "v2", "v1", "incompleto", "quebrado"]
+	_ok(str(nomes) == str(esperados),
+		"a lista vem do mais novo para o mais antigo, sem o .txt e sem a subpasta: " + str(nomes))
+
+	var chaves := ["caminho", "nome", "gravado_em", "versao", "turno", "civilizacao", "tamanho", "valido", "motivo"]
+	var completos := true
+	for item_bruto in itens:
+		var item: Dictionary = item_bruto
+		for chave in chaves:
+			if not item.has(chave):
+				completos = false
+	_ok(completos, "todo item da lista tem as nove chaves do contrato")
+
+	var partida: Dictionary = _achado(itens, "partida")
+	_ok(bool(partida.get("valido", false)), "o envelope v4 de agora entra valido: " + String(partida.get("motivo", "")))
+	_ok(int(partida.get("versao", 0)) == 4, "o item do v4 diz a versao 4, veio %d" % int(partida.get("versao", 0)))
+	_ok(int(partida.get("turno", 0)) == 24, "o item do v4 diz o turno 24, veio %d" % int(partida.get("turno", 0)))
+	_ok(String(partida.get("civilizacao", "")) == "Jogador",
+		"o item diz a civilizacao do jogador que gravou, veio \"%s\"" % String(partida.get("civilizacao", "")))
+	_ok(String(partida.get("gravado_em", "")) == "2026-12-04T18:00:00Z",
+		"o item guarda a data do envelope como ela foi gravada, veio \"%s\"" % String(partida.get("gravado_em", "")))
+	_ok(String(partida.get("nome", "")) == "partida", "o nome do item e o arquivo sem a extensao")
+	_ok(String(partida.get("caminho", "")).ends_with("partida.json"), "o item traz o caminho completo do arquivo")
+	_ok(int(partida.get("tamanho", 0)) > 0, "o item traz o tamanho do arquivo em bytes")
+
+	var v3: Dictionary = _achado(itens, "v3")
+	var v2: Dictionary = _achado(itens, "v2")
+	var v1: Dictionary = _achado(itens, "v1")
+	_ok(bool(v3.get("valido", false)) and int(v3.get("versao", 0)) == 3 and int(v3.get("turno", 0)) == 18,
+		"o envelope v3 entra valido, com a versao 3 e o turno 18")
+	_ok(bool(v2.get("valido", false)) and int(v2.get("versao", 0)) == 2 and int(v2.get("turno", 0)) == 12,
+		"o envelope v2 entra valido, com a versao 2 e o turno 12")
+	_ok(bool(v1.get("valido", false)) and int(v1.get("versao", 0)) == 1 and int(v1.get("turno", 0)) == 6,
+		"o envelope v1 entra valido, com a versao 1 e o turno 6")
+
+	var futuro: Dictionary = _achado(itens, "futuro")
+	_ok(not bool(futuro.get("valido", false)), "o arquivo de versao futura entra invalido")
+	_ok(int(futuro.get("versao", 0)) == SALVAR.versao() + 5,
+		"o arquivo futuro ainda diz a versao que declarou, veio %d" % int(futuro.get("versao", 0)))
+	var motivo_futuro := String(futuro.get("motivo", ""))
+	_ok(motivo_futuro.contains("esperada entre"),
+		"o motivo do arquivo futuro diz a faixa aceita: " + motivo_futuro)
+
+	var quebrado: Dictionary = _achado(itens, "quebrado")
+	_ok(not bool(quebrado.get("valido", false)), "o arquivo corrompido entra invalido")
+	_ok(String(quebrado.get("motivo", "")) == "texto nao e JSON",
+		"o motivo do arquivo corrompido e o da leitura: " + String(quebrado.get("motivo", "")))
+	_ok(int(quebrado.get("versao", 0)) == 0 and int(quebrado.get("turno", 0)) == 0
+			and String(quebrado.get("gravado_em", "")) == "" and String(quebrado.get("civilizacao", "")) == "",
+		"o arquivo corrompido nao inventa versao, turno, data nem civilizacao")
+	_ok(int(quebrado.get("tamanho", 0)) > 0, "o arquivo corrompido ainda informa o tamanho")
+
+	var incompleto: Dictionary = _achado(itens, "incompleto")
+	_ok(not bool(incompleto.get("valido", false)), "o arquivo com estado incompleto entra invalido")
+	_ok(String(incompleto.get("motivo", "")) == "falta turno",
+		"o motivo do arquivo incompleto e o da conferencia: " + String(incompleto.get("motivo", "")))
+
+	# Pasta vazia, pasta que não existe e caminho em branco: lista vazia, nunca erro.
+	var vazia: String = PASTA + "/lista_vazia"
+	DirAccess.make_dir_recursive_absolute(vazia)
+	_ok(SALVAR.listar(vazia).is_empty(), "pasta vazia devolve lista vazia")
+	var ausente: String = PASTA + "/nunca_existiu"
+	_ok(SALVAR.listar(ausente).is_empty(), "pasta que nao existe devolve lista vazia")
+	_ok(not DirAccess.dir_exists_absolute(ausente), "listar nao cria a pasta que nao existe")
+	_ok(SALVAR.listar("").is_empty(), "caminho vazio devolve lista vazia")
+	_ok(SALVAR.listar("   ").is_empty(), "caminho so com espacos devolve lista vazia")
+
+	# Apagar: o arquivo existente some e a lista encolhe; o que já não existe responde sem erro.
+	var caminho_v3 := String(v3.get("caminho", ""))
+	var apagou: Dictionary = SALVAR.apagar(caminho_v3)
+	_ok(bool(apagou.get("ok", false)), "apagar o arquivo existente funciona: " + String(apagou.get("motivo", "")))
+	_ok(not FileAccess.file_exists(caminho_v3), "o arquivo apagado nao esta mais no disco")
+	var depois: Array = SALVAR.listar(pasta)
+	_ok(depois.size() == 6, "a lista encolhe para seis depois do apagar, veio %d" % depois.size())
+	_ok(_achado(depois, "v3").is_empty(), "o arquivo apagado nao aparece mais na lista")
+	var de_novo: Dictionary = SALVAR.apagar(caminho_v3)
+	_ok(not bool(de_novo.get("ok", false)), "apagar de novo o mesmo arquivo nao e erro, e aviso")
+	_ok(String(de_novo.get("motivo", "")).contains("nao existe"),
+		"o motivo do arquivo que ja sumiu diz que ele nao existe: " + String(de_novo.get("motivo", "")))
+	var sem_caminho: Dictionary = SALVAR.apagar("")
+	_ok(not bool(sem_caminho.get("ok", false)) and String(sem_caminho.get("motivo", "")) == "caminho vazio",
+		"apagar com caminho vazio devolve ok falso e motivo")
+	var pasta_com_nome_de_arquivo: String = pasta + "/pasta.json"
+	var em_pasta: Dictionary = SALVAR.apagar(pasta_com_nome_de_arquivo)
+	_ok(not bool(em_pasta.get("ok", false)), "apagar nao aceita pasta com nome de arquivo")
+	_ok(DirAccess.dir_exists_absolute(pasta_com_nome_de_arquivo), "a subpasta com nome de arquivo continua no disco")
+
+	# Povo da partida: o arquivo guarda o id do líder escolhido, e a lista mostra o nome do povo
+	# do catálogo em vez do nome interno "Jogador". O catálogo é lido aqui para a prova não chutar
+	# id nem nome, e o mesmo estado sem líder confere o caminho de arquivo antigo.
+	var catalogo: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/sim/lideres.json"))
+	var lider_da_prova := ""
+	var povo_esperado := ""
+	if typeof(catalogo) == TYPE_ARRAY and not (catalogo as Array).is_empty():
+		var primeiro: Dictionary = (catalogo as Array)[0]
+		lider_da_prova = String(primeiro.get("id", ""))
+		povo_esperado = String(primeiro.get("nome", ""))
+	var pasta_povos: String = PASTA + "/povos"
+	DirAccess.make_dir_recursive_absolute(pasta_povos)
+	var com_lider: Dictionary = _estado_com_turno(9)
+	com_lider["lider"] = lider_da_prova
+	var sem_lider: Dictionary = _estado_com_turno(8)
+	sem_lider.erase("lider")
+	var gravou_povos: bool = _gravar_para_lista(pasta_povos + "/com_lider.json", SALVAR.versao(),
+		"2026-12-04T19:00:00Z", com_lider)
+	gravou_povos = _gravar_para_lista(pasta_povos + "/sem_lider.json", SALVAR.versao(),
+		"2026-12-04T18:00:00Z", sem_lider) and gravou_povos
+	_ok(gravou_povos, "a pasta da prova do povo foi gravada")
+	var itens_povo: Array = SALVAR.listar(pasta_povos)
+	var do_povo: Dictionary = _achado(itens_povo, "com_lider")
+	_ok(not povo_esperado.is_empty() and String(do_povo.get("civilizacao", "")) == povo_esperado,
+		"a lista mostra o povo do lider gravado, esperado \"%s\", veio \"%s\"" % [
+			povo_esperado, String(do_povo.get("civilizacao", ""))])
+	var do_nome_interno: Dictionary = _achado(itens_povo, "sem_lider")
+	_ok(String(do_nome_interno.get("civilizacao", "")) == "Jogador",
+		"arquivo sem lider cai no nome do jogador, veio \"%s\"" % String(do_nome_interno.get("civilizacao", "")))
+
+
+# Grava um envelope de versão escolhida para a prova da lista e diz se deu certo.
+func _gravar_para_lista(caminho: String, versao: int, gravado_em: String, estado: Dictionary) -> bool:
+	var envelope: Dictionary = {"versao": versao, "gravado_em": gravado_em, "estado": estado.duplicate(true)}
+	return bool(SALVAR.gravar(caminho, envelope).get("ok", false))
+
+
+func _estado_com_turno(turno: int) -> Dictionary:
+	var estado: Dictionary = _estado_exemplo()
+	estado["turno"] = turno
+	return estado
+
+
+# Item da lista pelo nome do arquivo sem extensão; vazio quando não está lá.
+func _achado(itens: Array, nome: String) -> Dictionary:
+	for item_bruto in itens:
+		var item: Dictionary = item_bruto
+		if String(item.get("nome", "")) == nome:
+			return item
+	return {}
+

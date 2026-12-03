@@ -101,6 +101,64 @@ const APAGADO := 0.45
 const RECUADO := 0.55
 const TINTA_SOBRE_COR := Color(0.08, 0.09, 0.10)
 
+# ------------------------------------------------------------------ ação
+# Medidas do botão de ação, tiradas do kit Dev Libraries (biblioteca ReUI, MIT) e fixadas
+# aqui para o cartão da unidade e para o rodapé de toda tela. O kit é claro e usa oklch;
+# o que veio dele é a arquitetura e o número, não a cor, que continua sendo a desta paleta.
+#
+# Quatro degraus de altura no kit (24, 32, 36, 40). Aqui só entram os três que podem ser
+# clicados: o piso de alvo da suíte de acessibilidade é 32, então 24 não é botão, é peça de
+# tecla. Ação de cartão usa o degrau padrão, ação primária de tela usa o grande.
+const ALTURA_ACAO_PEQUENA := 32.0
+const ALTURA_ACAO_PADRAO := 36.0
+const ALTURA_ACAO_GRANDE := 40.0
+# Recheio horizontal e distância entre rótulo e tecla.
+const PADDING_ACAO := 10.0
+const PADDING_ACAO_PEQUENA := 8.0
+const ESPACO_ACAO_TECLA := 6.0
+const RAIO_ACAO := RAIO_CONTROLE
+const LARGURA_MINIMA_ACAO := 64.0
+# O kit pede 14 px de rótulo; esta escala não tem 14, e o degrau mais próximo sem furar o
+# piso legível é o 13. A diferença de 1 px não muda a leitura e evita um sétimo passo.
+const TEXTO_ACAO := TEXTO_2
+
+# Peça de tecla: o "B" de Fundar, o "P" de Parar, o "N" de turno. Deixa de ser dois espaços
+# dentro do rótulo e vira peça desenhada, com fundo e borda próprios.
+const ALTURA_TECLA := 20.0
+const LARGURA_TECLA := 20.0
+const RAIO_TECLA := RAIO_BARRA
+const TEXTO_TECLA := TEXTO_1
+const FUNDO_TECLA := CINZA_6
+const BORDA_TECLA := CINZA_7
+const TINTA_TECLA := TEXTO_SECUNDARIO
+# Peça de tecla sobre botão primário: o fundo escuro do cartão some no âmbar, então a peça
+# passa a usar a tinta do próprio rótulo, a 12% de fundo e 70% no texto.
+const FUNDO_TECLA_SOBRE_PRIMARIA := 0.12
+const TINTA_TECLA_SOBRE_PRIMARIA := 0.70
+
+# Estados. O desabilitado do kit é opacidade 50% e nenhum evento de ponteiro, nunca só a
+# cor do texto. O foco é o único estado que muda a borda: anel de 3 px a 50% na cor de anel.
+const APAGADO_DO_CONTROLE := 0.5
+const ANEL_DE_FOCO := 3.0
+const TINTA_DO_ANEL := 0.5
+
+# Perigo: fundo na cor de perigo a 10% e texto na cor de perigo, que sobe a 20% no cursor.
+# Botão vermelho cheio não entra: o ataque não é o botão mais importante da tela, é o mais
+# caro, e caro se lê pelo texto, não por uma mancha de cor no canto.
+const FUNDO_DE_PERIGO := 0.10
+const FUNDO_DE_PERIGO_SOBRE := 0.20
+
+# Grupo de ações: bordas fundidas com separador de 1 px, e o passo que não cabe no estado
+# fica desabilitado no lugar em vez de sumir, para o grupo não dançar a cada seleção.
+const SEPARADOR_DE_GRUPO := 1.0
+const TETO_DE_ACOES_POR_LINHA := 3
+const LINHAS_DE_ACOES := 2
+
+# Recheio de cartão por densidade, como no kit: compacto 16 e padrão 24.
+const MARGEM_COMPACTA := ESPACO_4
+const MARGEM_DIALOGO := ESPACO_5
+const RAIO_DIALOGO := RAIO_TELA
+
 # ------------------------------------------------------------------ nomes semânticos
 # O que as telas escrevem. Cada apelido aponta para um passo da escala, então mudar o
 # tom do jogo inteiro é mudar o passo uma vez aqui.

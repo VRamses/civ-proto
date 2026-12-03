@@ -9,12 +9,18 @@ extends RefCounted
 # v4: a unidade guarda "rota", as casas que faltam andar da ordem de movimento agendada. Arquivo
 # v1, v2 e v3 continua aceito: sem a chave a unidade volta parada, que é o que a partida antiga
 # sabia fazer, e a caminhada que o jogador não agendou não é inventada.
+# A lista de salvamentos ("listar") lê a pasta sem abrir partida e classifica cada arquivo com a
+# mesma leitura do carregamento, para a tela não oferecer o que o jogo recusaria; "apagar" some
+# com um arquivo e responde ok e motivo.
 # Formato do envelope e limites: docs/estudio/10-salvar-carregar.md
 # Carregado por preload: const SALVAR := preload("res://scripts/sim/salvar.gd")
 
 const VERSAO := 4
 # Versão mais antiga que a leitura ainda aceita. Abaixo disto não existe de onde migrar.
 const VERSAO_MINIMA := 1
+# Catálogo de líderes, lido só para a lista de salvamentos mostrar o povo de cada partida.
+const ARQUIVO_LIDERES := "res://data/sim/lideres.json"
+static var _catalogo_de_povos: Dictionary = {}
 
 
 # Versão do formato. Sobe quando um campo do estado muda de significado.
@@ -213,6 +219,169 @@ static func conferir(estado: Dictionary) -> Dictionary:
 				return _motivo("casa %d do explorado nao tem dois numeros" % (indice + 1))
 
 	return {"ok": true, "motivo": ""}
+
+
+# ------------------------------------------------------------------ lista de salvamentos
+
+# Extensão que a tela mostra. O resto do que mora na pasta não é salvamento.
+const EXTENSAO := ".json"
+
+# Lê a pasta e devolve um item por arquivo de salvamento, do mais novo para o mais antigo.
+# Nunca sobe erro: arquivo corrompido vira item com valido = false e motivo, arquivo de versão
+# acima da atual também, e pasta que não existe devolve lista vazia. Cada item já traz o que a
+# tela mostra, sem abrir o arquivo de novo: caminho, nome, gravado_em, versao, turno,
+# civilizacao, tamanho, valido e motivo.
+static func listar(pasta: String) -> Array:
+	var itens: Array = []
+	var limpa: String = pasta.strip_edges()
+	if limpa.is_empty() or not DirAccess.dir_exists_absolute(limpa):
+		return itens
+	var dir: DirAccess = DirAccess.open(limpa)
+	if dir == null:
+		return itens
+	var nomes: Array = []
+	dir.list_dir_begin()
+	var nome: String = dir.get_next()
+	while not nome.is_empty():
+		if not dir.current_is_dir() and nome.to_lower().ends_with(EXTENSAO):
+			nomes.append(nome)
+		nome = dir.get_next()
+	dir.list_dir_end()
+	for arquivo in nomes:
+		itens.append(_item_da_lista(limpa.path_join(String(arquivo)), String(arquivo)))
+	# A ordem importa para o jogador: o último gravado fica em cima, que é o que ele quer abrir.
+	itens.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _mais_novo(a, b))
+	return itens
+
+
+# Apaga um arquivo de salvamento. Arquivo que já não existe não é defeito do programa: a tela
+# recarrega a lista e o motivo diz que não havia nada para apagar.
+static func apagar(caminho: String) -> Dictionary:
+	if caminho.strip_edges().is_empty():
+		return _motivo("caminho vazio")
+	if not FileAccess.file_exists(caminho):
+		return _motivo("arquivo nao existe: " + caminho)
+	var erro: int = DirAccess.remove_absolute(caminho)
+	if erro != OK:
+		return _motivo("nao consegui apagar: %d" % erro)
+	return {"ok": true, "motivo": ""}
+
+
+# Classifica um arquivo para a lista. O texto é lido uma vez para o cabeçalho, e a validação
+# passa pelo "ler" de propósito: o motivo que a tela mostra é o mesmo que o carregamento daria.
+static func _item_da_lista(caminho: String, arquivo: String) -> Dictionary:
+	var item: Dictionary = {
+		"caminho": caminho,
+		"nome": arquivo.get_basename(),
+		"gravado_em": "",
+		"versao": 0,
+		"turno": 0,
+		"civilizacao": "",
+		"tamanho": 0,
+		"valido": false,
+		"motivo": "",
+	}
+	var aberto: FileAccess = FileAccess.open(caminho, FileAccess.READ)
+	if aberto == null:
+		item["motivo"] = "nao consegui abrir o arquivo"
+		return item
+	item["tamanho"] = aberto.get_length()
+	var bruto: String = aberto.get_as_text()
+	aberto.close()
+
+	var envelope: Dictionary = _envelope_bruto(bruto)
+	if not envelope.is_empty():
+		item["gravado_em"] = String(envelope.get("gravado_em", ""))
+		if _numero(envelope.get("versao", null)):
+			item["versao"] = int(envelope.get("versao", 0))
+		var estado_bruto: Variant = envelope.get("estado", null)
+		if typeof(estado_bruto) == TYPE_DICTIONARY:
+			var estado: Dictionary = estado_bruto
+			if _inteiro(estado.get("turno", null)):
+				item["turno"] = int(estado.get("turno", 0))
+			item["civilizacao"] = _civilizacao(estado)
+
+	var lido: Dictionary = ler(caminho)
+	if not bool(lido.get("ok", false)):
+		item["motivo"] = String(lido.get("motivo", "arquivo invalido"))
+		return item
+	var estado_lido: Dictionary = lido.get("estado", {})
+	var conferido: Dictionary = conferir(estado_lido)
+	if not bool(conferido.get("ok", false)):
+		item["motivo"] = String(conferido.get("motivo", "estado incompleto"))
+		return item
+	item["valido"] = true
+	return item
+
+
+# Cabeçalho do envelope sem validar nada: serve para a lista mostrar data, versão e turno de
+# arquivo que a validação talvez recuse. Texto que não é objeto JSON devolve dicionário vazio.
+static func _envelope_bruto(texto: String) -> Dictionary:
+	if texto.strip_edges().is_empty():
+		return {}
+	var json: JSON = JSON.new()
+	if json.parse(texto) != OK:
+		return {}
+	if typeof(json.data) != TYPE_DICTIONARY:
+		return {}
+	var dados: Dictionary = json.data
+	return dados
+
+
+# Civilização de quem gravou. O arquivo guarda o id do líder escolhido, e o nome do povo vem do
+# catálogo `data/sim/lideres.json`: sem isso a lista mostraria "Jogador" em toda linha, que é o
+# nome interno do humano e não diz de que nação é a partida. O rival fica de fora: não é quem foi
+# salvo. Arquivo antigo ou sem líder cai no nome do jogador.
+static func _civilizacao(estado: Dictionary) -> String:
+	var povo: String = String(_povos().get(String(estado.get("lider", "")), ""))
+	if not povo.is_empty():
+		return povo
+	var jogadores: Variant = estado.get("jogadores", null)
+	if typeof(jogadores) != TYPE_ARRAY:
+		return ""
+	var lista: Array = jogadores
+	if lista.is_empty() or typeof(lista[0]) != TYPE_DICTIONARY:
+		return ""
+	var jogador: Dictionary = lista[0]
+	return String(jogador.get("nome", ""))
+
+
+# Nome do povo por id de líder. Lido uma vez por execução: a lista abre com vários arquivos e o
+# catálogo é o mesmo para todos.
+static func _povos() -> Dictionary:
+	if not _catalogo_de_povos.is_empty():
+		return _catalogo_de_povos
+	var aberto: FileAccess = FileAccess.open(ARQUIVO_LIDERES, FileAccess.READ)
+	if aberto == null:
+		return {}
+	var dados: Variant = JSON.parse_string(aberto.get_as_text())
+	aberto.close()
+	if typeof(dados) != TYPE_ARRAY:
+		return {}
+	for bruto in dados:
+		if typeof(bruto) != TYPE_DICTIONARY:
+			continue
+		var lider: Dictionary = bruto
+		var id: String = String(lider.get("id", ""))
+		if id.is_empty():
+			continue
+		_catalogo_de_povos[id] = String(lider.get("nome", ""))
+	return _catalogo_de_povos
+
+
+# Data ISO 8601 em UTC ordena como texto, então a comparação direta basta. Data ausente (arquivo
+# corrompido) vai para o fim, e empate desempata pelo caminho para a lista não trocar de ordem
+# entre duas leituras do mesmo disco.
+static func _mais_novo(a: Dictionary, b: Dictionary) -> bool:
+	var da: String = String(a.get("gravado_em", ""))
+	var db: String = String(b.get("gravado_em", ""))
+	if da != db:
+		if da.is_empty():
+			return false
+		if db.is_empty():
+			return true
+		return da > db
+	return String(a.get("caminho", "")) < String(b.get("caminho", ""))
 
 
 # "versao_origem" acompanha toda leitura, inclusive a recusada, para o chamador saber

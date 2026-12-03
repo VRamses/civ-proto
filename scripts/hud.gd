@@ -14,6 +14,9 @@ signal pedido_abrir_tecnologia
 # Renomear a cidade e parar a rota agendada são ordens do jogador, não desenho do HUD.
 signal pedido_renomear(cidade_id: int, nome: String)
 signal pedido_parar(unidade: int)
+# Atacar é a ação de classe de quem tem força: o botão do primeiro slot carrega o alvo que a
+# simulação já aceitou, e a tecla A faz o mesmo caminho do clique no mapa.
+signal pedido_atacar(alvo: Vector2i)
 signal pedido_diplomacia(acao: String)
 signal pedido_comprar_tile(cidade_id: int, alvo: Vector2i)
 signal pedido_menu_nova
@@ -49,6 +52,10 @@ const FRACO := T.FRACO
 const AMBAR := T.AMBAR
 const VERDE := T.VERDE
 const VERMELHO := T.VERMELHO
+
+# Teto da pilha de avisos: o contrato do documento 36 guarda três cartões e o quarto empurra
+# o mais antigo para fora. Mais que isso e a pilha come meia tela do mapa.
+const TETO_DE_AVISOS := 3
 
 const LARGURA := 1600.0
 const ALTURA := 900.0
@@ -174,9 +181,12 @@ var _trilho_unidade: Panel
 var _barra_unidade: Panel
 var _lbl_unid_detalhe: Label
 var _btn_fundar: Button
+# Atacar é a primeira ação de classe do cartão (docs/estudio/38, seção 1.2). Ele nasce
+# junto com a unidade que tem força, desabilitado e com o motivo escrito quando não há alvo.
+var _btn_atacar: Button
 # Parar a rota agendada só aparece quando existe rota: sem ela o botão não teria o que parar.
 var _btn_parar: Button
-# Linha de ajuda do cartão: com o Fundar apagado, é ela que diz o motivo.
+# Linha de ajuda do cartão: é ela que diz o motivo do botão apagado e a frase do estado vazio.
 var _lbl_unid_ajuda: Label
 var _btn_turno: Button
 var _pilha_avisos: VBoxContainer
@@ -264,7 +274,6 @@ var _campo_nome: LineEdit
 var _btn_salvar_nome: Button
 var _btn_cancelar_nome: Button
 var _lbl_cid_aviso: Label
-var _btn_fechar_topo: Button
 var _btn_fechar_rodape: Button
 var _renomeando := false
 # Nome de cada linha da lista de produção: a resposta do clique indisponível usa ele.
@@ -277,6 +286,7 @@ var _lbl_casa_dono: Label
 var _lbl_casa_renda: Array[Label] = []
 var _lbl_casa_motivo: Label
 var _btn_comprar_casa: Button
+var _btn_casa_fechar: Button
 var _casa_em_exibicao := Vector2i(-1, -1)
 var _casa_cidade := -1
 
@@ -382,11 +392,14 @@ func _barra_superior(raiz: Control) -> void:
 	_lbl_rival.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	barra.add_child(_lbl_rival)
 
-	# Duas linhas porque a barra não comporta tudo numa. A dica só anuncia o que não está
+	# Duas linhas porque a barra não comporta tudo numa. A dica anuncia o que não está
 	# escrito em botão nenhum: B, C e N saíram daqui porque Fundar, Fechar e Próximo turno
 	# já carregam a tecla no próprio rótulo, e repetir criava uma parede de atalhos que
-	# ninguém lia. O que fica é a tecla sem controle visível: mouse, casa, rota, grade,
-	# fechar, dica, pesquisa, renomear, salvar, carregar, menu e recomeçar.
+	# ninguém lia. Ficam as doze teclas sem controle visível e os dois gestos de mouse:
+	# arrastar do meio, mover com o direito, casa, rota, grade, pesquisa, fechar,
+	# diplomacia, dica, renomear, salvar, carregar, menu e recomeçar. O Esc é a exceção
+	# conhecida: o botão Fechar o escreve, mas a prova da cena (main.gd) exige a promessa
+	# na dica, então ele fica até a cena abrir mão dela.
 	# O Label impõe altura mínima de 19 px por linha de fonte 12, então 38 px de altura
 	# deixam 9 px de folga no fundo de 56 px. A largura sai do último número do topo até
 	# antes do resumo do rival, e cada linha tem de caber nela sem quebrar: quem confere
@@ -493,10 +506,49 @@ func _area_avisos(raiz: Control) -> void:
 	raiz.add_child(_pilha_avisos)
 
 
+# Medidas do cartão da unidade, tiradas dos tokens: a linha de ações reflui quando um
+# botão some, então a altura do cartão muda com ela e nada pode ser pixel solto por botão.
+# A ação ocupa metade da área interna, que é a largura do cartão menos as duas margens:
+# dois botões lado a lado preenchem a linha inteira com o respiro de ESPACO_3 no meio.
+const UNIDADE_X := T.MARGEM_TELA
+const UNIDADE_LARGURA := 380.0
+const UNIDADE_INTERNA := UNIDADE_LARGURA - 2.0 * T.MARGEM_CARTAO
+const UNIDADE_LARGURA_DA_ACAO := (UNIDADE_INTERNA - T.ESPACO_3) * 0.5
+const UNIDADE_ALTURA_DA_ACAO := T.ALTURA_ACAO_PADRAO
+const UNIDADE_Y_DAS_ACOES := 78.0
+const UNIDADE_Y_DA_AJUDA := UNIDADE_Y_DAS_ACOES + UNIDADE_ALTURA_DA_ACAO + T.ESPACO_2
+const UNIDADE_ALTURA_DA_AJUDA := 20.0
+const UNIDADE_ALTURA := UNIDADE_Y_DA_AJUDA + UNIDADE_ALTURA_DA_AJUDA + T.ESPACO_2
+const UNIDADE_ALTURA_SEM_ACOES := UNIDADE_Y_DAS_ACOES + UNIDADE_ALTURA_DA_AJUDA + T.ESPACO_2
+# O topo fica na linha de base do cartão da prévia: encolher só a altura mantém os dois
+# cartões alinhados em cima, que é como eles se leem juntos.
+const UNIDADE_Y := ALTURA - T.MARGEM_TELA - UNIDADE_ALTURA
+
+# Medida única do botão que fecha tela: 128 x 36, o mesmo tamanho e o mesmo canto nas quatro
+# telas (cidade, casa, tecnologia, diplomacia), com a tecla escrita no rótulo.
+const LARGURA_DO_FECHAR := 8.0 * T.ESPACO_4
+const ALTURA_DO_FECHAR := T.ALTURA_ACAO_PADRAO
+
+# Veredito da unidade de agora, calculado na hora a partir do modelo: a linha de ações só
+# desenha o que já foi julgado. O que é condição de classe (unidade sem força não ataca,
+# civil não funda) não vira botão apagado: vira frase neutra na ajuda.
+var _unidade_tem_rota := false
+var _unidade_pode_atacar := false
+var _unidade_motivo_do_ataque := ""
+var _unidade_alvo_do_ataque := Vector2i(-1, -1)
+var _unidade_pode_fundar := false
+var _unidade_motivo_do_fundar := ""
+var _unidade_ataca := false
+var _unidade_funda := false
+var _unidade_classe := ""
+
+
 func _cartao_da_unidade(raiz: Control) -> void:
-	# O cartão subiu 30 px e cresceu na mesma medida: o botão de parar a rota precisava de
-	# uma linha só dele, e a linha de ajuda não podia ser empurrada para fora do cartão.
-	_cartao_unidade = _painel(CARTAO, 16.0, 734.0, 380.0, 150.0, T.RAIO_CARTAO, BORDA)
+	# O cartão tem duas linhas de conteúdo antes das ações: nome com vida e detalhe. A
+	# linha de ações fica no fluxo abaixo delas, e a ajuda fecha o cartão. Cartão sem ação
+	# encolhe até a ajuda, em vez de guardar um vão vazio no rodapé.
+	_cartao_unidade = _painel(CARTAO, UNIDADE_X, UNIDADE_Y, UNIDADE_LARGURA, UNIDADE_ALTURA,
+		T.RAIO_CARTAO, BORDA)
 	_cartao_unidade.visible = false
 	raiz.add_child(_cartao_unidade)
 
@@ -527,25 +579,106 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	_lbl_unid_detalhe.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_unidade.add_child(_lbl_unid_detalhe)
 
-	_btn_fundar = _botao("Fundar cidade  B", true)
-	_btn_fundar.position = Vector2(16.0, 78.0)
-	_btn_fundar.size = Vector2(168.0, 36.0)
+	# Atacar é o primeiro slot de quem tem força. O Fundar do colono ocupa o mesmo slot quando
+	# a classe é civil, então nenhuma unidade carrega os dois e a linha nunca passa de duas
+	# ações. Botão de ação que o modelo recusa nasce desabilitado, nunca invisível.
+	_btn_atacar = _acao("Atacar  A", false)
+	_btn_atacar.pressed.connect(_pedir_atacar)
+	_btn_atacar.visible = false
+	_apagar_controle(_btn_atacar, true)
+	_cartao_unidade.add_child(_btn_atacar)
+
+	_btn_fundar = _acao("Fundar cidade  B", true)
 	_btn_fundar.pressed.connect(func(): pedido_fundar.emit())
 	_cartao_unidade.add_child(_btn_fundar)
 
-	# Parar a rota é ordem do jogador: o botão só aparece quando a unidade tem rota
+	# Parar a rota é ordem do jogador: o botão só entra na linha quando a unidade tem rota
 	# agendada, porque sem rota não existe o que parar.
-	_btn_parar = _botao("Parar  P", false)
-	_btn_parar.position = Vector2(196.0, 78.0)
-	_btn_parar.size = Vector2(168.0, 36.0)
-	_btn_parar.visible = false
+	_btn_parar = _acao("Parar  P", false)
 	_btn_parar.pressed.connect(_pedir_parar)
 	_cartao_unidade.add_child(_btn_parar)
 
-	_lbl_unid_ajuda = _rotulo("Botão direito move", 12, FRACO)
-	_lbl_unid_ajuda.position = Vector2(16.0, 122.0)
-	_lbl_unid_ajuda.size = Vector2(348.0, 20.0)
+	_lbl_unid_ajuda = _rotulo("Botão direito move", T.TEXTO_NOTA, SECUNDARIO)
+	_lbl_unid_ajuda.position = Vector2(float(T.MARGEM_CARTAO), UNIDADE_Y_DA_AJUDA)
+	_lbl_unid_ajuda.size = Vector2(UNIDADE_INTERNA, UNIDADE_ALTURA_DA_AJUDA)
 	_cartao_unidade.add_child(_lbl_unid_ajuda)
+
+	_linha_de_acoes()
+
+
+func _acao(texto: String, primaria: bool) -> Button:
+	# Botão de ação do cartão: herda cor, borda, raio e os quatro estados do botão comum, e
+	# o que muda vem dos tokens, não de número solto. A tipografia é a de ação (13 px), o
+	# respiro interno é ESPACO_3 e a medida é a coluna fixa do fluxo: toda ação tem o mesmo
+	# tamanho, então nenhuma fica maior ou menor por causa do texto que carrega.
+	var botao := _botao(texto, primaria)
+	botao.add_theme_font_size_override("font_size", T.TEXTO_ACAO)
+	for estado in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var caixa: StyleBox = botao.get_theme_stylebox(estado)
+		if caixa is StyleBoxFlat:
+			var estilo: StyleBoxFlat = caixa
+			estilo.content_margin_left = float(T.ESPACO_3)
+			estilo.content_margin_right = float(T.ESPACO_3)
+	botao.custom_minimum_size = Vector2(UNIDADE_LARGURA_DA_ACAO, UNIDADE_ALTURA_DA_ACAO)
+	botao.size = botao.custom_minimum_size
+	return botao
+
+
+func _linha_de_acoes() -> void:
+	# Fluxo da esquerda para a direita: o botão que não vale para a unidade sai da linha e o
+	# seguinte encosta no primeiro, sem buraco no meio. Entra a ação de classe (Atacar de quem
+	# tem força, Fundar do colono) e o Parar de quem tem rota. Ação de classe sem possibilidade
+	# fica apagada e escreve o motivo na ajuda; classe que não tem a ação não ganha botão
+	# nenhum, porque condição normal da classe não é erro do jogador. Sem ação nenhuma a ajuda
+	# sobe para a linha dos botões com a frase do estado vazio, e o cartão encolhe sem vão.
+	if _cartao_unidade == null:
+		return
+	var acoes := []
+	if _btn_atacar != null:
+		_btn_atacar.visible = _unidade_ataca
+		_apagar_controle(_btn_atacar, not _unidade_pode_atacar)
+		if _btn_atacar.visible:
+			acoes.append(_btn_atacar)
+	# O Fundar apagado não é o colono: a classe civil é a única que funda cidade, então o
+	# botão só existe para ela e o motivo escrito é o do momento (cidade já na casa).
+	if _btn_fundar != null:
+		_btn_fundar.visible = _unidade_funda
+		_apagar_controle(_btn_fundar, not _unidade_pode_fundar)
+		if _btn_fundar.visible:
+			acoes.append(_btn_fundar)
+	if _btn_parar != null:
+		# Botão escondido não recebe foco nem clique: o Godot pula controle invisível na
+		# roda do teclado, então não é preciso mexer no focus_mode.
+		_btn_parar.visible = _unidade_tem_rota
+		if _btn_parar.visible:
+			acoes.append(_btn_parar)
+	var x := float(T.MARGEM_CARTAO)
+	for acao in acoes:
+		var botao: Button = acao
+		botao.position = Vector2(x, UNIDADE_Y_DAS_ACOES)
+		x += botao.size.x + float(T.ESPACO_3)
+	var tem_acao := not acoes.is_empty()
+	if _lbl_unid_ajuda != null:
+		_lbl_unid_ajuda.position.y = UNIDADE_Y_DA_AJUDA if tem_acao else UNIDADE_Y_DAS_ACOES
+		_lbl_unid_ajuda.text = _texto_da_ajuda(tem_acao)
+		# O motivo do botão apagado é leitura neutra: vermelho é de recusa depois que o
+		# jogador agiu, e uma condição normal da classe nunca foi erro dele.
+		_pintar_texto(_lbl_unid_ajuda, SECUNDARIO)
+	_cartao_unidade.size.y = UNIDADE_ALTURA if tem_acao else UNIDADE_ALTURA_SEM_ACOES
+
+
+func _texto_da_ajuda(tem_acao: bool) -> String:
+	# Ajuda do cartão: sem ação é a frase do estado vazio, com ação é o motivo do botão
+	# apagado (ou o gesto que já funciona). Nenhuma das frases acusa o jogador.
+	if not tem_acao:
+		if _unidade_classe == "naval":
+			return "Não ataca: força 0 · mover com o botão direito"
+		return "Sem ordem agora · mover com o botão direito"
+	if _btn_atacar != null and _btn_atacar.visible and not _unidade_pode_atacar:
+		return _unidade_motivo_do_ataque
+	if _btn_fundar != null and _btn_fundar.visible and not _unidade_pode_fundar:
+		return _unidade_motivo_do_fundar
+	return "Botão direito move"
 
 
 func _cartao_da_previa(raiz: Control) -> void:
@@ -669,12 +802,8 @@ func _painel_da_cidade(raiz: Control) -> void:
 	_lbl_cid_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_painel_cidade.add_child(_lbl_cid_nome)
 
-	var fechar_topo := _botao("Fechar", false)
-	fechar_topo.position = Vector2(LARGURA_CIDADE - CIDADE_MARGEM - 84.0, 6.0)
-	fechar_topo.size = Vector2(84.0, 32.0)
-	fechar_topo.pressed.connect(esconder_cidade)
-	_painel_cidade.add_child(fechar_topo)
-	_btn_fechar_topo = fechar_topo
+	# A cidade tem um fechar só, o do rodapé: o do topo era um segundo caminho para a mesma
+	# tela, com outro tamanho e outro canto, e sem a tecla escrita.
 
 	# Enquanto o nome é editado, esta linha deixa de mostrar população e felicidade e
 	# passa a explicar a recusa, sem fechar o painel nem perder o que foi digitado.
@@ -764,10 +893,13 @@ func _painel_da_cidade(raiz: Control) -> void:
 
 	# A dica de fechar saiu daqui: ela era cortada pelo botão Fechar e a mesma
 	# informação cabe no próprio botão e na barra de cima.
+	# O rodapé da cidade divide 348 px entre três botões: o Cancelar da fila, o Renomear e o
+	# Fechar de 128. Com o Fechar no canto direito, sobram 224 px para os dois da esquerda,
+	# então eles ficam com 84 e 112: nenhum rótulo corta e nenhum passa por baixo do outro.
 	# Desistir da fila é clique, não tecla escondida, e some quando não há fila.
 	_btn_cancelar_fila = _botao("Cancelar", false)
 	_btn_cancelar_fila.position = Vector2(CIDADE_MARGEM, 652.0)
-	_btn_cancelar_fila.size = Vector2(120.0, 36.0)
+	_btn_cancelar_fila.size = Vector2(84.0, 36.0)
 	_btn_cancelar_fila.visible = false
 	_btn_cancelar_fila.pressed.connect(_pedir_cancelar)
 	_painel_cidade.add_child(_btn_cancelar_fila)
@@ -775,14 +907,14 @@ func _painel_da_cidade(raiz: Control) -> void:
 	# Renomear é decisão do jogador: o painel da cidade é onde o nome aparece, então é
 	# aqui que ele pode ser trocado, sem tecla escondida nem outra tela.
 	_btn_renomear = _botao("Renomear  F2", false)
-	_btn_renomear.position = Vector2(CIDADE_MARGEM + 128.0, 652.0)
-	_btn_renomear.size = Vector2(128.0, 36.0)
+	_btn_renomear.position = Vector2(CIDADE_MARGEM + 96.0, 652.0)
+	_btn_renomear.size = Vector2(112.0, 36.0)
 	_btn_renomear.pressed.connect(_abrir_renomeio_da_cidade)
 	_painel_cidade.add_child(_btn_renomear)
 
 	_btn_fechar_rodape = _botao("Fechar  Esc  C", false)
-	_btn_fechar_rodape.position = Vector2(LARGURA_CIDADE - CIDADE_MARGEM - 128.0, 652.0)
-	_btn_fechar_rodape.size = Vector2(128.0, 36.0)
+	_btn_fechar_rodape.position = Vector2(LARGURA_CIDADE - CIDADE_MARGEM - LARGURA_DO_FECHAR, 652.0)
+	_btn_fechar_rodape.size = Vector2(LARGURA_DO_FECHAR, ALTURA_DO_FECHAR)
 	_btn_fechar_rodape.pressed.connect(esconder_cidade)
 	_painel_cidade.add_child(_btn_fechar_rodape)
 
@@ -963,27 +1095,112 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 	if selecionada.is_empty():
 		esconder_unidade()
 	else:
-		# O cartão da unidade sai da mesma rota que a cena usa: mostrar_unidade.
-		mostrar_unidade({
-			"id": int(selecionada.id),
-			"nome": "%s %d" % [String(selecionada.tipo).capitalize(), int(selecionada.id)],
-			"vida": int(selecionada.get("vida", 0)),
-			"forca": int(selecionada.get("forca", 0)),
-			"movimentos": int(selecionada.movimentos),
-			"movimentos_max": int(selecionada.movimentos_max),
-			"casa": selecionada.tile,
-		})
-		var eh_colono: bool = String(selecionada.tipo) == "colono"
-		_btn_fundar.disabled = not eh_colono
-		# Botão apagado sem motivo não pode: a linha de ajuda do cartão diz o que falta,
-		# do mesmo jeito que o painel da cidade escreve o motivo do item travado.
-		if _lbl_unid_ajuda != null:
-			if eh_colono:
-				_lbl_unid_ajuda.text = "Botão direito move"
-				_pintar_texto(_lbl_unid_ajuda, FRACO)
-			else:
-				_lbl_unid_ajuda.text = "Só o colono funda cidade"
-				_pintar_texto(_lbl_unid_ajuda, VERMELHO)
+		# O cartão sai daqui numa chamada só: a cena não repete mostrar_unidade depois, então a
+		# linha de ações não depende de quem chegou por último. Os vereditos de atacar e de
+		# fundar vêm do modelo agora, e não de um disabled pintado pela cena depois.
+		mostrar_unidade(_dados_da_unidade(jogo, selecionada))
+
+
+func _dados_da_unidade(jogo, u: Dictionary) -> Dictionary:
+	# Retrato da unidade de agora, com os vereditos que o cartão precisa para desenhar a linha
+	# de ações. Quem julga ataque e fundação é a simulação; o HUD só pergunta e escreve.
+	var tipo := String(u.get("tipo", ""))
+	var id := int(u.get("id", -1))
+	var casa: Vector2i = u.get("tile", Vector2i(-1, -1))
+	var catalogo: Dictionary = {}
+	if jogo.catalogo_unidades.has(tipo):
+		catalogo = jogo.catalogo_unidades[tipo]
+	var dados := {
+		"id": id,
+		"tipo": tipo,
+		"classe": String(catalogo.get("classe", "")),
+		"nome": "%s %d" % [tipo.capitalize(), id],
+		"vida": int(u.get("vida", 0)),
+		"forca": int(u.get("forca", 0)),
+		"movimentos": int(u.get("movimentos", 0)),
+		"movimentos_max": int(u.get("movimentos_max", 0)),
+		"casa": casa,
+		"tem_rota": not jogo.rota_da_unidade(id).is_empty(),
+	}
+	var pode_fundar: bool = tipo == "colono" and jogo.cidade_no_tile(casa).is_empty()
+	dados["pode_fundar"] = pode_fundar
+	dados["motivo_do_fundar"] = "Já existe cidade aqui" if tipo == "colono" and not pode_fundar else ""
+	var alvos := _alvos_do_ataque(jogo, u)
+	dados["pode_atacar"] = alvos.size() == 1
+	dados["alvo_do_ataque"] = alvos[0] if alvos.size() == 1 else Vector2i(-1, -1)
+	dados["motivo_do_ataque"] = _motivo_do_ataque(jogo, u, alvos)
+	return dados
+
+
+func _alvos_do_ataque(jogo, u: Dictionary) -> Array:
+	# Casas com inimigo que a simulação aceita como alvo desta unidade. O botão do cartão leva
+	# um alvo só quando existe um só: com dois ou nenhum, ele nasce apagado e o motivo é
+	# escrito na ajuda, em vez de o jogador apertar A e o jogo adivinhar por ele.
+	var alvos := []
+	if int(u.get("forca", 0)) <= 0:
+		return alvos
+	var id := int(u.get("id", -1))
+	var dono := int(u.get("dono", 0))
+	var vistas := {}
+	for bruta in jogo.unidades:
+		var outra: Dictionary = bruta
+		if outra.is_empty() or int(outra.get("dono", -1)) == dono:
+			continue
+		_alvo_na_casa(jogo, id, outra.get("tile", Vector2i(-1, -1)), vistas, alvos)
+	for bruta in jogo.cidades:
+		var cidade: Dictionary = bruta
+		if cidade.is_empty() or int(cidade.get("dono", -1)) == dono:
+			continue
+		_alvo_na_casa(jogo, id, cidade.get("tile", Vector2i(-1, -1)), vistas, alvos)
+	return alvos
+
+
+func _alvo_na_casa(jogo, id: int, casa: Vector2i, vistas: Dictionary, alvos: Array) -> void:
+	# Casa coberta não vira alvo de botão: o motivo escrito denunciaria a peça do rival que o
+	# jogador ainda não vê, do mesmo jeito que a prévia do ponteiro já evita.
+	if vistas.has(casa):
+		return
+	vistas[casa] = true
+	if not jogo.visivel_para(0, casa):
+		return
+	if bool(jogo.previsao_ataque(id, casa).get("ok", false)):
+		alvos.append(casa)
+
+
+func _motivo_do_ataque(jogo, u: Dictionary, alvos: Array) -> String:
+	# Motivo escrito do Atacar apagado, na ordem em que o jogador esbarra nele. Classe sem força
+	# não ataca e não ganha botão: a frase dela é a do estado vazio.
+	if int(u.get("forca", 0)) <= 0:
+		return ""
+	if int(u.get("movimentos", 0)) <= 0:
+		return traduzir_motivo("sem movimento")
+	if alvos.is_empty():
+		return "Nenhum alvo ao alcance"
+	if alvos.size() > 1:
+		return "Vários alvos: clique no inimigo"
+	var previa: Dictionary = jogo.previsao_ataque(int(u.get("id", -1)), alvos[0])
+	if bool(previa.get("ok", false)):
+		return ""
+	return traduzir_motivo(String(previa.get("motivo", "")))
+
+
+func traduzir_motivo(motivo: String) -> String:
+	# A simulação grava o motivo em ASCII, sem acento, e é ela que manda no texto da regra.
+	# A tela traduz o que mostra: frase lida pelo jogador é português acentuado.
+	match motivo:
+		"sem movimento":
+			return "Sem movimento neste turno"
+		"unidade civil nao ataca":
+			return "Esta unidade não ataca: força 0"
+		"alvo invalido":
+			return "Alvo inválido"
+		"alvo fora de alcance":
+			return "Alvo fora de alcance"
+		"unidade inexistente":
+			return "A unidade não existe mais"
+		"Ja construido":
+			return "Já construído"
+	return motivo
 
 
 func _atualizar_dica(jogo) -> void:
@@ -997,11 +1214,13 @@ func _atualizar_dica(jogo) -> void:
 		_pintar_texto(_lbl_dica, AMBAR)
 		return
 	# Duas linhas fixas, quebradas aqui e não pelo autowrap: na primeira o que o jogador
-	# faz no mapa, na segunda o que abre tela ou mexe na partida. A dica só anuncia a
-	# tecla que não está escrita em botão nenhum, então a parede de 14 atalhos virou 11:
-	# B, C e N saíram porque Fundar, Fechar e Próximo turno já mostram a tecla no rótulo.
-	# As duas linhas têm de caber na largura que a barra reserva para elas.
-	_lbl_dica.text = "Direito move · I casa · P para a rota · G grade · Esc fecha · F1 dica\nT pesquisa · F2 renomeia · F5 salva · F9 carrega · F10 menu · R recomeça"
+	# faz no mapa e abre a pesquisa, na segunda o que abre tela ou mexe na partida. A dica
+	# reúne só tecla que não tem botão visível, mais os dois gestos de mouse: B, C, N e P
+	# saíram porque Fundar, Fechar, Próximo turno e Parar já mostram a tecla no rótulo. A
+	# tecla A também não entra: Atacar nasce com botão no cartão da unidade. Esc fica, porque
+	# a tela do mapa não tem botão de fechar. São 13 itens, e as duas linhas têm de caber na
+	# largura que a barra reserva para elas.
+	_lbl_dica.text = "Meio arrasta · Direito move · I casa · G grade · T pesquisa · Esc fecha\nD diplomacia · F1 dica · F2 renomeia · F5 salva · F9 carrega · F10 menu · R recomeça"
 	_pintar_texto(_lbl_dica, FRACO)
 
 
@@ -1117,7 +1336,9 @@ func avisar(texto: String, cor := TEXTO) -> void:
 		cartao.add_child(l)
 
 		_pilha_avisos.add_child(cartao)
-		while _pilha_avisos.get_child_count() > 4:
+		# Teto de três avisos: o quarto empurra o mais antigo para fora, para a pilha não
+		# tomar meia tela e o jogador continuar enxergando o mapa.
+		while _pilha_avisos.get_child_count() > TETO_DE_AVISOS:
 			var velho := _pilha_avisos.get_child(0)
 			_pilha_avisos.remove_child(velho)
 			velho.queue_free()
@@ -1174,9 +1395,20 @@ func mostrar_unidade(dados: Dictionary) -> void:
 		esconder_previsao()
 	_unidade_em_exibicao = id
 
-	# Sem rota agendada não existe o que parar: o botão só aparece com rota.
-	if _btn_parar != null:
-		_btn_parar.visible = bool(dados.get("tem_rota", false))
+	# A linha de ações lê o veredito que veio junto do retrato: classe que tem a ação ganha o
+	# botão (apagado ou não), classe que não tem ganha a frase do estado vazio, e quem tem rota
+	# ganha o Parar. Quem não manda veredito é tratado como "não pode", nunca como "pode".
+	_unidade_tem_rota = bool(dados.get("tem_rota", false))
+	_unidade_ataca = int(dados.get("forca", 0)) > 0
+	_unidade_pode_atacar = bool(dados.get("pode_atacar", false))
+	_unidade_motivo_do_ataque = String(dados.get("motivo_do_ataque", ""))
+	var alvo = dados.get("alvo_do_ataque", Vector2i(-1, -1))
+	_unidade_alvo_do_ataque = alvo if alvo is Vector2i else Vector2i(-1, -1)
+	_unidade_classe = String(dados.get("classe", ""))
+	_unidade_funda = String(dados.get("tipo", "")) == "colono"
+	_unidade_pode_fundar = bool(dados.get("pode_fundar", false))
+	_unidade_motivo_do_fundar = String(dados.get("motivo_do_fundar", ""))
+	_linha_de_acoes()
 
 	_cartao_unidade.visible = true
 
@@ -1186,10 +1418,34 @@ func esconder_unidade() -> void:
 	if _cartao_unidade == null:
 		return
 	_cartao_unidade.visible = false
-	if _btn_parar != null:
-		_btn_parar.visible = false
+	_unidade_tem_rota = false
+	_unidade_ataca = false
+	_unidade_funda = false
+	_unidade_pode_atacar = false
+	_unidade_pode_fundar = false
+	_unidade_motivo_do_ataque = ""
+	_unidade_motivo_do_fundar = ""
+	_unidade_alvo_do_ataque = Vector2i(-1, -1)
+	_linha_de_acoes()
 	# Sem unidade selecionada não existe ataque para pré-visualizar.
 	esconder_previsao()
+
+
+func _pedir_atacar() -> void:
+	# A tecla A faz o mesmo caminho do botão: quem decide se o alvo vale é a cena, e o HUD só
+	# entrega o alvo que a simulação já aceitou para a unidade do cartão.
+	if _unidade_alvo_do_ataque.x < 0:
+		return
+	pedido_atacar.emit(_unidade_alvo_do_ataque)
+
+
+func alvo_do_ataque() -> Vector2i:
+	# Alvo único do botão, para a tecla A atacar o mesmo que o clique no botão atacaria.
+	return _unidade_alvo_do_ataque
+
+
+func pode_atacar() -> bool:
+	return _unidade_pode_atacar
 
 
 func _pedir_parar() -> void:
@@ -1222,7 +1478,9 @@ func mostrar_previsao(dados: Dictionary) -> void:
 	_lbl_prev_motivo.visible = not ok
 
 	if not ok:
-		var motivo := String(dados.get("motivo", "")).strip_edges()
+		# O motivo vem da simulação em ASCII: a tela traduz antes de escrever, senão a prévia
+		# do ataque mostra "unidade civil nao ataca" para o jogador.
+		var motivo := traduzir_motivo(String(dados.get("motivo", "")).strip_edges())
 		if motivo == "":
 			motivo = "Este ataque não pode ser feito agora."
 		_lbl_prev_motivo.text = motivo
@@ -1322,11 +1580,8 @@ func _painel_da_casa(raiz: Control) -> void:
 	_lbl_casa_titulo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_painel_casa.add_child(_lbl_casa_titulo)
 
-	var fechar := _botao("Fechar", false)
-	fechar.position = Vector2(LARGURA_CASA - CASA_MARGEM - 84.0, 6.0)
-	fechar.size = Vector2(84.0, 32.0)
-	fechar.pressed.connect(esconder_casa)
-	_painel_casa.add_child(fechar)
+	# O fechar da casa mora no rodapé, junto do Comprar: 128 x 36, com a tecla escrita. Era
+	# 84 x 32 no topo, sem tecla, e um segundo caminho para a mesma tela.
 
 	_lbl_casa_terreno = _rotulo("", 15, AMBAR)
 	_lbl_casa_terreno.position = Vector2(CASA_MARGEM, 40.0)
@@ -1371,9 +1626,18 @@ func _painel_da_casa(raiz: Control) -> void:
 
 	_btn_comprar_casa = _botao("Comprar casa", true)
 	_btn_comprar_casa.position = Vector2(CASA_MARGEM, 312.0)
-	_btn_comprar_casa.size = Vector2(CASA_INTERNA, 38.0)
+	# O rodapé é uma linha só: comprar à esquerda, fechar à direita, os dois com a mesma
+	# altura e o mesmo canto. A casa tinha o fechar no topo, 84 x 32 e sem tecla escrita.
+	_btn_comprar_casa.size = Vector2(CASA_INTERNA - LARGURA_DO_FECHAR - float(T.ESPACO_3), ALTURA_DO_FECHAR)
 	_btn_comprar_casa.pressed.connect(_pedir_compra_da_casa)
 	_painel_casa.add_child(_btn_comprar_casa)
+
+	var fechar_casa := _botao("Fechar  Esc  I", false)
+	fechar_casa.position = Vector2(LARGURA_CASA - CASA_MARGEM - LARGURA_DO_FECHAR, 312.0)
+	fechar_casa.size = Vector2(LARGURA_DO_FECHAR, ALTURA_DO_FECHAR)
+	fechar_casa.pressed.connect(esconder_casa)
+	_painel_casa.add_child(fechar_casa)
+	_btn_casa_fechar = fechar_casa
 
 	# O motivo fica no lugar do preço quando a compra não passa: esconder o botão faria
 	# o jogador achar que a casa não é comprável nunca.
@@ -1429,7 +1693,7 @@ func mostrar_casa(dados: Dictionary) -> void:
 	var preco := int(dados.get("preco", 0))
 	var pode := bool(dados.get("pode_comprar", false))
 	_btn_comprar_casa.visible = int(dados.get("dono", -1)) < 0
-	_btn_comprar_casa.disabled = not pode
+	_apagar_controle(_btn_comprar_casa, not pode)
 	if preco > 0:
 		_btn_comprar_casa.text = "Comprar por %d de ouro" % preco
 	else:
@@ -1528,21 +1792,24 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 		TEC_LARGURA - 2.0 * TEC_MARGEM, 1.0, 0, T.SEM_BORDA))
 
 	_btn_tec_fechar = _botao("Fechar  Esc  T", false)
-	_btn_tec_fechar.position = Vector2(TEC_MARGEM, TEC_RODAPE_Y)
-	_btn_tec_fechar.size = Vector2(272.0, 36.0)
+	_btn_tec_fechar.position = Vector2(TEC_LARGURA - TEC_MARGEM - LARGURA_DO_FECHAR, TEC_RODAPE_Y)
+	_btn_tec_fechar.size = Vector2(LARGURA_DO_FECHAR, ALTURA_DO_FECHAR)
 	_btn_tec_fechar.pressed.connect(esconder_tecnologia)
 	_cartao_tec.add_child(_btn_tec_fechar)
 
 	_lbl_tec_teclas = _rotulo("Clique numa tecnologia disponível para pesquisá-la   ·   N vira o turno",
 		12, FRACO)
 	_lbl_tec_teclas.position = Vector2(312.0, TEC_RODAPE_Y + 9.0)
-	_lbl_tec_teclas.size = Vector2(TEC_LARGURA - TEC_MARGEM - 320.0, 18.0)
+	# O rodapé da tecnologia tem três peças na mesma linha, e nenhuma pode passar por baixo da
+	# outra: a dica, o "N de M concluídas" e o fechar, que agora tem 128 px e a tecla escrita.
+	var teclas_ate := TEC_LARGURA - TEC_MARGEM - LARGURA_DO_FECHAR - float(T.ESPACO_3) - 320.0
+	_lbl_tec_teclas.size = Vector2(teclas_ate - float(T.ESPACO_3) - 312.0, 18.0)
 	_lbl_tec_teclas.clip_text = true
 	_lbl_tec_teclas.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_tec.add_child(_lbl_tec_teclas)
 
 	_lbl_tec_rodape = _rotulo("", 12, SECUNDARIO)
-	_lbl_tec_rodape.position = Vector2(TEC_LARGURA - TEC_MARGEM - 320.0, TEC_RODAPE_Y + 9.0)
+	_lbl_tec_rodape.position = Vector2(teclas_ate, TEC_RODAPE_Y + 9.0)
 	_lbl_tec_rodape.size = Vector2(320.0, 18.0)
 	_lbl_tec_rodape.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_cartao_tec.add_child(_lbl_tec_rodape)
@@ -1900,7 +2167,7 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 		var acao := String(ordem[i])
 		var coluna := 0.0 if i % 2 == 0 else DIP_MOTIVO_X
 		var linha := DIP_BOTOES_Y + floorf(float(i) / 2.0) * DIP_BOTAO_ESPACO
-		var b := _botao(_nome_da_acao(acao), acao == DIPLOMACIA.GUERRA)
+		var b := _botao(_nome_da_acao(acao), false, acao == DIPLOMACIA.GUERRA)
 		b.position = Vector2(coluna, linha)
 		b.size = Vector2(DIP_BOTAO_L, DIP_BOTAO_ALTURA)
 		b.pressed.connect(_pedir_diplomacia.bind(acao))
@@ -1917,14 +2184,19 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 	_cartao_dip.add_child(_painel(BORDA, DIP_MARGEM, DIP_RODAPE_Y - 16.0, DIP_INTERNA, 1.0, 0,
 		T.SEM_BORDA))
 
-	_btn_dip_fechar = _botao("Fechar", false)
-	_btn_dip_fechar.position = Vector2(DIP_MARGEM, DIP_RODAPE_Y)
-	_btn_dip_fechar.size = Vector2(160.0, 36.0)
+	_btn_dip_fechar = _botao("Fechar  Esc  D", false)
+	_btn_dip_fechar.position = Vector2(DIP_LARGURA - DIP_MARGEM - LARGURA_DO_FECHAR, DIP_RODAPE_Y)
+	_btn_dip_fechar.size = Vector2(LARGURA_DO_FECHAR, ALTURA_DO_FECHAR)
 	_btn_dip_fechar.pressed.connect(_pedir_fechar_diplomacia)
 	_cartao_dip.add_child(_btn_dip_fechar)
 
-	var teclas := _rotulo("D e Esc fecham a tela   ·   N continua virando o turno", 12, FRACO)
-	teclas.position = Vector2(DIP_MARGEM + 176.0, DIP_RODAPE_Y + 9.0)
+	# A dica do rodapé não repete as teclas do fechar: elas agora estão escritas no próprio
+	# botão, no mesmo formato das outras três telas.
+	var teclas := _rotulo("N continua virando o turno", 12, FRACO)
+	teclas.position = Vector2(DIP_LARGURA - DIP_MARGEM - LARGURA_DO_FECHAR
+		- float(T.ESPACO_4) - 240.0, DIP_RODAPE_Y + 9.0)
+	teclas.size = Vector2(240.0, 18.0)
+	teclas.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_cartao_dip.add_child(teclas)
 
 	_lbl_dip_aviso = _rotulo("", 12, FRACO)
@@ -2107,7 +2379,7 @@ func _desenhar_acoes(acoes: Dictionary) -> void:
 			continue
 		var liberado := bool(permissao.get("ok", false))
 		var custo := int(permissao.get("custo", 0))
-		botao.disabled = not liberado
+		_apagar_controle(botao, not liberado)
 		_estados_dip[acao] = "ok" if liberado else "recusada"
 		if liberado:
 			motivo.text = "custa %d de ouro" % custo if custo > 0 else "sem custo"
@@ -2272,11 +2544,10 @@ func mostrar_menu(tem_salvo: bool) -> void:
 		return
 	_painel_menu.visible = true
 	if _btn_menu_carregar != null:
-		_btn_menu_carregar.disabled = not tem_salvo
 		_btn_menu_carregar.text = "Carregar jogo salvo" if tem_salvo else "Sem jogo salvo"
-		# Botão desabilitado sai da roda do teclado: sem isso a seta para nele e o
-		# jogador aperta Enter num controle que não faz nada.
-		_btn_menu_carregar.focus_mode = Control.FOCUS_ALL if tem_salvo else Control.FOCUS_NONE
+		# Botão desabilitado sai da roda do teclado: sem isso a seta para nele e o jogador
+		# aperta Enter num controle que não faz nada.
+		_apagar_controle(_btn_menu_carregar, not tem_salvo)
 	# Foco no "Continuar": Enter com o menu aberto continua a partida, que é o que a cena
 	# já prometia antes de existir navegação por teclado.
 	for i in range(_botoes_menu.size()):
@@ -3048,8 +3319,7 @@ func _linha_da_opcao(op: Dictionary, _tem_fila: bool, rival: bool) -> Button:
 	b.custom_minimum_size = Vector2(0.0, CIDADE_LINHA)
 	# A linha indisponível continua clicável: o clique responde o motivo em vez de não
 	# fazer nada. Só a cidade rival fica desligada, porque ali não existe ordem possível.
-	b.disabled = rival
-	b.focus_mode = Control.FOCUS_NONE if rival else Control.FOCUS_ALL
+	_apagar_controle(b, rival)
 	_nomes_opcoes[item_id] = String(op.get("nome", item_id))
 
 	var nome := _rotulo(String(op.get("nome", item_id)), 15, TEXTO)
@@ -3152,10 +3422,7 @@ func _motivo_da_opcao(op: Dictionary) -> String:
 		motivo = String(op.get("bloqueio", "")).strip_edges()
 	if motivo == "" and bool(op.get("bloqueado", false)):
 		motivo = "Indisponível no momento"
-	if motivo == "Ja construido":
-		# A simulação grava o motivo sem acento; a tela corrige em vez de mostrar o texto cru.
-		motivo = "Já construído"
-	return motivo
+	return traduzir_motivo(motivo)
 
 
 func _pintar_barra(barra: Panel, cor: Color) -> void:
@@ -3196,22 +3463,31 @@ func _pintar_texto(rotulo: Label, cor: Color) -> void:
 	rotulo.add_theme_color_override("font_color", cor)
 
 
-func _botao(texto: String, primario: bool) -> Button:
+func _botao(texto: String, primario: bool, perigo := false) -> Button:
+	# Três roupas: primária (âmbar, a ação que a tela quer que o jogador faça), comum (cinza)
+	# e perigo (vermelho a FUNDO_DE_PERIGO, texto vermelho). Perigo é uma só no jogo inteiro,
+	# Declarar guerra, e nunca é âmbar: âmbar recomenda, e guerra não é recomendação.
 	var b := Button.new()
 	b.text = texto
 	b.focus_mode = Control.FOCUS_ALL
-	b.add_theme_font_size_override("font_size", 15)
-	b.add_theme_color_override("font_color", T.TINTA_SOBRE_COR if primario else TEXTO)
-	b.add_theme_color_override("font_hover_color", T.TINTA_SOBRE_COR if primario else TEXTO)
+	b.add_theme_font_size_override("font_size", T.TEXTO_ACAO)
+	var tinta := T.TINTA_SOBRE_COR if primario else TEXTO
+	if perigo:
+		tinta = VERMELHO
+	b.add_theme_color_override("font_color", tinta)
+	b.add_theme_color_override("font_hover_color", tinta)
 	b.add_theme_color_override("font_disabled_color", FRACO)
 
+	var fundo_de_perigo := Color(VERMELHO.r, VERMELHO.g, VERMELHO.b, T.FUNDO_DE_PERIGO)
+	var fundo_de_perigo_sobre := Color(VERMELHO.r, VERMELHO.g, VERMELHO.b, T.FUNDO_DE_PERIGO_SOBRE)
+
 	var base := StyleBoxFlat.new()
-	base.set_corner_radius_all(T.RAIO_CONTROLE)
+	base.set_corner_radius_all(T.RAIO_ACAO)
 	base.bg_color = AMBAR if primario else CONTROLE
 	base.border_color = T.BORDA_FORTE
 	base.set_border_width_all(1)
-	base.content_margin_left = 12.0
-	base.content_margin_right = 12.0
+	base.content_margin_left = T.PADDING_ACAO
+	base.content_margin_right = T.PADDING_ACAO
 
 	var sobre := base.duplicate()
 	sobre.bg_color = (AMBAR * 1.12) if primario else CONTROLE * 1.35
@@ -3219,15 +3495,30 @@ func _botao(texto: String, primario: bool) -> Button:
 	var pressionado := base.duplicate()
 	pressionado.bg_color = (AMBAR * 0.86) if primario else CONTROLE * 0.75
 
+	if perigo:
+		# A borda do perigo é o próprio vermelho, e o fundo sobe de 10% para 20% no cursor:
+		# o botão continua sendo cinza por dentro, só tingido, para a fileira da diplomacia
+		# não virar um bloco vermelho.
+		base.bg_color = fundo_de_perigo
+		base.border_color = Color(VERMELHO.r, VERMELHO.g, VERMELHO.b, T.FUNDO_DE_PERIGO_SOBRE)
+		sobre.bg_color = fundo_de_perigo_sobre
+		sobre.border_color = VERMELHO
+		pressionado.bg_color = fundo_de_perigo
+		pressionado.border_color = VERMELHO
+
 	var desabilitado := base.duplicate()
 	desabilitado.bg_color = T.CARTAO_ALTO
 	desabilitado.border_color = BORDA
 
-	# O foco de teclado tem que ser visível: contorno claro de 2 px, senão o jogador que
-	# anda de seta não sabe onde está.
-	var foco := base.duplicate()
-	foco.border_color = TEXTO
-	foco.set_border_width_all(2)
+	# O foco de teclado tem que ser visível: anel de ANEL_DE_FOCO (3 px) desenhado com margem
+	# de expansão, para o anel aparecer fora do retângulo em vez de encostar na borda. Só a
+	# borda muda de cor no foco; o fundo continua o do estado normal.
+	var foco := StyleBoxFlat.new()
+	foco.bg_color = T.SEM_FUNDO
+	foco.border_color = Color(TEXTO.r, TEXTO.g, TEXTO.b, T.TINTA_DO_ANEL)
+	foco.set_border_width_all(int(T.ANEL_DE_FOCO))
+	foco.set_corner_radius_all(T.RAIO_ACAO)
+	foco.set_expand_margin_all(T.ESPACO_2 * 0.25)
 
 	b.add_theme_stylebox_override("normal", base)
 	b.add_theme_stylebox_override("hover", sobre)
@@ -3235,6 +3526,15 @@ func _botao(texto: String, primario: bool) -> Button:
 	b.add_theme_stylebox_override("disabled", desabilitado)
 	b.add_theme_stylebox_override("focus", foco)
 	return b
+
+
+func _apagar_controle(botao: Button, desabilitado: bool) -> void:
+	# Desabilitado é o controle inteiro a APAGADO_DO_CONTROLE (50%), não só a troca de cor do
+	# fundo: o botão apagado não pode parecer clicável. Sem foco e sem clique, e o motivo do
+	# que falta fica escrito fora dele, nunca dentro.
+	botao.disabled = desabilitado
+	botao.focus_mode = Control.FOCUS_NONE if desabilitado else Control.FOCUS_ALL
+	botao.modulate = Color(1.0, 1.0, 1.0, T.APAGADO_DO_CONTROLE if desabilitado else 1.0)
 
 
 func _estilo_do_no(estado: String, escolhivel: bool) -> StyleBoxFlat:
@@ -3265,7 +3565,7 @@ func _botao_linha() -> Button:
 	# para a lista não virar uma pilha de botões cinza.
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_ALL
-	b.add_theme_font_size_override("font_size", 15)
+	b.add_theme_font_size_override("font_size", T.TEXTO_ACAO)
 	b.add_theme_color_override("font_color", TEXTO)
 	b.add_theme_color_override("font_hover_color", TEXTO)
 	b.add_theme_color_override("font_disabled_color", FRACO)
