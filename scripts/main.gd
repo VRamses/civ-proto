@@ -195,9 +195,13 @@ var partida_nova_na_captura := false
 # Só serve para a captura: abre a lista de salvamentos numa pasta de demonstração, com vários
 # arquivos de datas e turnos diferentes, porque a pasta do jogador pode estar vazia.
 var salvamentos_na_captura := false
-# Só serve para a captura: seleciona uma unidade e aponta a linha da rota para uma casa
-# explorada e alcançável, para a imagem registrar o pontilhado de duas cores.
+# Só serve para a captura: seleciona uma unidade e clica com o botão direito num destino
+# explorado, para a imagem registrar a linha da rota agendada sem prévia de ponteiro.
 var linha_na_captura := false
+# Só serve para a captura: repete o mesmo aviso três vezes para a imagem registrar o contador.
+var aviso_contado_na_captura := false
+# Só serve para a captura: empilha dois avisos e remove o primeiro pelo clique direito.
+var aviso_removido_na_captura := false
 # Só serve para a captura: desliga a textura do terreno, para o par antes e depois do documento.
 var textura_desligada_na_captura := false
 # Só serve para a captura: não aplica o tema tipográfico, para o par antes e depois do
@@ -262,6 +266,12 @@ func _ready() -> void:
 		elif arg == "--linha":
 			# Só serve para a captura: deixa a linha da rota visível, com o destino escolhido.
 			linha_na_captura = true
+		elif arg == "--aviso-contado":
+			# Só serve para a captura: repete o mesmo aviso três vezes para mostrar o contador.
+			aviso_contado_na_captura = true
+		elif arg == "--aviso-removido":
+			# Só serve para a captura: remove o primeiro de dois avisos pelo clique direito.
+			aviso_removido_na_captura = true
 		elif arg == "--so-construcao":
 			# Roda só as provas de cena da cidade e sai: serve para quem mexe em construcao.gd.
 			so_construcao = true
@@ -2324,55 +2334,28 @@ func _limpar_linha_rota() -> void:
 
 func _atualizar_linha_rota() -> void:
 	# A linha do destino é refeita só quando a digital muda: outra unidade selecionada, outra
-	# casa sob o ponteiro, outra rota agendada, outro movimento no turno ou outro turno. Uma
-	# busca de rota por mudança de casa é o que o contrato aceita; uma por quadro, não.
+	# rota agendada, outro movimento no turno ou outro turno. Uma busca de rota por mudança de
+	# estado é o que o contrato aceita; uma por quadro, não.
 	if _linha_rota == null or jogo == null or grid == null:
 		return
 	var u: Dictionary = {} if selecionada < 0 else jogo.unidade_por_id(selecionada)
-	var casa_da_unidade := Vector2i(-999, -999)
-	if not u.is_empty():
-		casa_da_unidade = Vector2i(u.tile)
 	var pode_desenhar := not u.is_empty() and int(u.get("dono", -1)) == DONO_HUMANO \
 		and not _arrastando
-	# Rota agendada da própria unidade: quando ela existe, manda na linha, porque é o caminho
-	# que a unidade vai andar de verdade, e não a hipótese do ponteiro. É leitura pura do modelo,
-	# a mesma que a interface usa para saber quanto falta.
+	# Rota agendada da própria unidade: é o único desenho que esta linha mostra. O ponteiro
+	# não cria prévia: ele só escolhe a casa do clique direito, que é quem agenda a rota. É
+	# leitura pura do modelo, a mesma que a interface usa para saber quanto falta.
 	var pendente: Array[Vector2i] = []
 	if pode_desenhar:
 		pendente = jogo.rota_da_unidade(selecionada)
 	var casas: Array[Vector2i] = []
 	var chave := "sem"
-	# A rota agendada termina onde a unidade vai parar. O ponteiro manda na linha, menos quando
-	# aponta para esse mesmo destino: aí a linha da rota volta, porque é ela que mostra o pedaço
-	# que o turno paga e o pedaço que fica para os próximos. Antes, rota agendada emudecia a
-	# prévia do ponteiro para sempre, e o jogador não via para onde estava mandando a unidade.
-	var destino_da_rota := Vector2i(-999, -999)
-	if pendente.size() >= 2:
-		destino_da_rota = pendente[pendente.size() - 1]
-	var olhando_outra_casa: bool = pode_desenhar and grid.has_tile(hovered) \
-		and hovered != casa_da_unidade and hovered != destino_da_rota
-	if olhando_outra_casa:
-		chave = "previa|%d|%d,%d|%d,%d|%d|%d|%d" % [selecionada, casa_da_unidade.x,
-			casa_da_unidade.y, hovered.x, hovered.y, int(u.get("movimentos", 0)), jogo.turno,
-			pendente.size()]
-		# A rota vem da função pública do modelo, a mesma que a ordem de movimento usa
-		# (jogo.caminho, que embrulha o Dijkstra de _caminho). Aqui a linha é a prévia de uma
-		# ordem nova, então a conta é entre a casa da unidade e o ponteiro. A unidade vai junto
-		# porque o caminho depende do domínio dela: navio não entra em casa de terra.
-		var passos: Array = jogo.caminho(casa_da_unidade, hovered, ALCANCE_DA_LINHA, u)
-		casas.append(casa_da_unidade)
-		for passo_bruto in passos:
-			var passo: Vector2i = passo_bruto
-			if not jogo.explorado_por(DONO_HUMANO, passo):
-				break
-			casas.append(passo)
-	elif pode_desenhar and pendente.size() >= 2:
+	if pode_desenhar and pendente.size() >= 2:
 		chave = "rota|%d|%d|%d|%d" % [selecionada, jogo.turno, pendente.hash(),
 			int(u.get("movimentos", 0))]
 		casas.append(pendente[0])
 		for i in range(1, pendente.size()):
-			# A linha só cobre o que o jogador já viu: no primeiro ponto cego ela para, em vez de
-			# entregar o desenho do mapa inteiro que a prévia de movimento ainda entrega.
+			# A linha só cobre o que o jogador já viu: no primeiro ponto cego ela para, em vez
+			# de entregar o desenho do mapa inteiro que a rota guardada ainda tem.
 			if not jogo.explorado_por(DONO_HUMANO, pendente[i]):
 				break
 			casas.append(pendente[i])
@@ -3161,8 +3144,8 @@ func _perparar_casa_para_captura() -> void:
 
 
 func _perparar_linha_para_captura() -> void:
-	# Captura da linha da rota: unidade do jogador selecionada, câmera nela e ponteiro parado
-	# numa casa explorada e alcançável, longe o bastante para a linha ter os dois trechos.
+	# Captura da linha da rota: unidade do jogador selecionada, câmera nela e clique direito
+	# num destino explorado que custa mais do que o turno paga, para a rota ficar agendada.
 	_cancelar_arrasto()
 	var unidade := -1
 	for u in jogo.unidades:
@@ -3176,12 +3159,13 @@ func _perparar_linha_para_captura() -> void:
 	if mim.is_empty():
 		return
 	_center_on(mim.tile)
-	# Seleção de verdade e ponteiro travado: sem isso o _update_hover desfaria a casa escolhida
+	# Seleção de verdade e ponteiro travado: sem isso o _update_hover desfaria a casa clicada
 	# antes do quadro, e a captura sairia sem linha.
 	_select(unidade)
 	hover_travado = true
 	var melhor := Vector2i(-999, -999)
 	var melhor_custo := 0
+	var movimentos := int(mim.get("movimentos", 0))
 	for casa_bruta in jogo.tiles_explorados(DONO_HUMANO):
 		var casa: Vector2i = casa_bruta
 		if casa == Vector2i(mim.tile) or not jogo.mapa.passavel(casa):
@@ -3196,16 +3180,21 @@ func _perparar_linha_para_captura() -> void:
 		var custo := 0
 		for passo in passos:
 			custo += int(jogo.mapa.custo_movimento(passo))
+		if custo <= movimentos:
+			continue
 		if custo > melhor_custo:
 			melhor_custo = custo
 			melhor = casa
 	if melhor.x < 0:
 		return
 	hovered = melhor
-	_atualizar_linha_rota()
+	# O mesmo caminho do botão direito: a simulação agenda a rota e a linha nasce dela, não
+	# do ponteiro. Assim o quadro fotografa o estado que o jogador vê depois do clique.
+	_click_move()
 	# A captura também é registro: sem os números, a imagem não prova qual trecho é qual.
-	print("linha na captura: unidade=%d destino=%d,%d custo=%d movimentos=%d" % [
-		unidade, melhor.x, melhor.y, melhor_custo, int(mim.get("movimentos", 0))])
+	print("linha na captura: unidade=%d destino=%d,%d custo=%d movimentos=%d rota=%d" % [
+		unidade, melhor.x, melhor.y, melhor_custo, movimentos,
+		jogo.rota_da_unidade(unidade).size()])
 
 
 func _perparar_combate_para_captura() -> void:
@@ -3249,6 +3238,28 @@ func _frame_for_shot() -> void:
 	# A captura nao quer dica de ponteiro pendurada no meio da imagem: o texto do Libera ja
 	# aparece na linha do proprio no, entao o HUD desliga a dica enquanto fotografia.
 	hud.captura = true
+	if aviso_contado_na_captura:
+		# Mesmo aviso três vezes: o cartão do topo passa a escrever o contador.
+		for i in 3:
+			hud.avisar("Produção concluída: Monumento")
+	if aviso_removido_na_captura:
+		# Dois cartões distintos e o clique direito no primeiro: o segundo continua na pilha.
+		hud.avisar("Aviso antigo: a estrada foi interditada")
+		hud.avisar("O aviso antigo saiu com o clique direito")
+		var primeiro: PanelContainer = null
+		for filho in hud._pilha_avisos.get_children():
+			for neto in filho.find_children("*", "Label", true, false):
+				if (neto as Label).text == "Aviso antigo: a estrada foi interditada":
+					primeiro = filho as PanelContainer
+					break
+			if primeiro != null:
+				break
+		if primeiro != null:
+			var clique_direito := InputEventMouseButton.new()
+			clique_direito.button_index = MOUSE_BUTTON_RIGHT
+			clique_direito.pressed = true
+			primeiro.gui_input.emit(clique_direito)
+		print("avisos na captura: %d" % hud._pilha_avisos.get_child_count())
 	if cidade_na_captura:
 		_perparar_cidade_para_captura()
 	if vila_na_captura:
@@ -4391,15 +4402,97 @@ func _autotest_entrada() -> void:
 		"a previa de combate escreve mata em vez de MATA")
 	hud.esconder_previsao()
 
-	# 14. O motivo sem acento que vem da simulação aparece acentuado no painel.
-	hud.mostrar_cidade({"id": 1, "nome": "Cidade da prova", "dono": 0, "pop": 1,
-		"tile": Vector2i(0, 0), "producao": 1, "fila": "", "progresso": 0,
-		"custo": 0, "turnos_restantes": 0,
-		"opcoes": [{"id": "monumento", "nome": "Monumento", "tipo": "edificio",
-			"custo": 10, "bloqueio": "Ja construido"}]})
+	# 14. A lista de produção: linha de baixo com tipo, custo e turnos; opção bloqueada
+	# some da lista clicável e sobra só o resumo no fim, agrupado e em ordem decrescente.
 	var lista_cidade: VBoxContainer = hud._lista_cidade
-	_ok_print(_texto_da_lista_cidade(lista_cidade).contains("Já construído"),
-		"o painel da cidade escreve Ja construido com acento")
+	var cidade_prova := {"id": 1, "nome": "Cidade da prova", "dono": 0, "pop": 1,
+		"tile": Vector2i(0, 0), "producao": 2, "fila": "", "progresso": 0,
+		"custo": 0, "turnos_restantes": 0}
+	cidade_prova["opcoes"] = [
+		{"id": "lanceiro", "nome": "Lanceiro", "tipo": "unidade", "custo": 15},
+		{"id": "banco", "nome": "Banco", "tipo": "edificio", "custo": 20,
+			"bloqueio": "exige a tecnologia Escrita"},
+		{"id": "monumento", "nome": "Monumento", "tipo": "edificio", "custo": 10,
+			"bloqueio": "Ja construido"},
+	]
+	hud.mostrar_cidade(cidade_prova)
+	var texto_lista := _texto_da_lista_cidade(lista_cidade)
+	_ok_print(texto_lista.contains("Unidade · 15 produção · 8 turnos"),
+		"a linha visível escreve tipo, custo e turnos: %s" % texto_lista)
+	var linhas_visiveis := 0
+	for filho in lista_cidade.get_children():
+		if filho is Button:
+			linhas_visiveis += 1
+	_ok_print(linhas_visiveis == 1 and _linha_da_cidade_com(1, "banco") == null
+		and _linha_da_cidade_com(1, "monumento") == null,
+		"a lista desenha 1 das 3 opções e não cria botão para as 2 bloqueadas")
+	_ok_print(texto_lista.contains("2 ocultos: 1 falta tecnologia, 1 já construído"),
+		"o resumo dos ocultos agrupa e ordena os motivos: %s" % texto_lista)
+	_ok_print(_filho_da_linha_com_papel(_linha_da_cidade_com(1, "lanceiro"),
+		"comprar") == null,
+		"sem preco_ouro a linha não inventa botão de compra")
+
+	# Fila no mesmo item: a linha de baixo passa a mostrar o que falta, não o custo cheio.
+	cidade_prova["fila"] = {"id": "lanceiro", "nome": "Lanceiro"}
+	cidade_prova["progresso"] = 8
+	hud.mostrar_cidade(cidade_prova)
+	_ok_print(_texto_da_lista_cidade(lista_cidade).contains("faltam 7 de 15 · 4 turnos"),
+		"o item na fila mostra o restante e os turnos que faltam")
+	cidade_prova["fila"] = ""
+	cidade_prova["progresso"] = 0
+
+	# Sem nenhuma opção visível, a lista ainda diz o que fazer e mantém o resumo.
+	cidade_prova["opcoes"] = [
+		{"id": "banco", "nome": "Banco", "tipo": "edificio", "custo": 20,
+			"bloqueio": "exige a tecnologia Escrita"},
+	]
+	hud.mostrar_cidade(cidade_prova)
+	var texto_vazio := _texto_da_lista_cidade(lista_cidade)
+	_ok_print(texto_vazio.contains("Nada disponível para produzir agora.")
+		and texto_vazio.contains("1 oculto: 1 falta tecnologia"),
+		"sem opção visível a lista escreve o vazio e ainda conta o oculto: %s" % texto_vazio)
+
+	# Produção zero não promete turnos: escreve sem produção no lugar da conta.
+	cidade_prova["producao"] = 0
+	cidade_prova["opcoes"] = [{"id": "lanceiro", "nome": "Lanceiro", "tipo": "unidade",
+		"custo": 10}]
+	hud.mostrar_cidade(cidade_prova)
+	_ok_print(_texto_da_lista_cidade(lista_cidade).contains(
+		"Unidade · 10 produção · sem produção"),
+		"produção zero escreve sem produção em vez de dividir por zero")
+	cidade_prova["producao"] = 2
+
+	# preco_ouro opcional: cria o botão pequeno e o sinal leva cidade e item.
+	cidade_prova["opcoes"] = [{"id": "lanceiro", "nome": "Lanceiro", "tipo": "unidade",
+		"custo": 15, "preco_ouro": 7}]
+	hud.mostrar_cidade(cidade_prova)
+	var linha_compra := _linha_da_cidade_com(1, "lanceiro")
+	var botao_compra := _filho_da_linha_com_papel(linha_compra, "comprar") as Button
+	var compras: Array = []
+	var ao_comprar := func(cidade_id: int, item_id: String) -> void:
+		compras.append([cidade_id, item_id])
+	hud.pedido_comprar_producao.connect(ao_comprar)
+	if botao_compra != null:
+		botao_compra.pressed.emit()
+	hud.pedido_comprar_producao.disconnect(ao_comprar)
+	_ok_print(botao_compra != null and botao_compra.text == "Comprar 7"
+		and compras == [[1, "lanceiro"]],
+		"preco_ouro 7 cria Comprar 7 e o clique emite cidade e item")
+
+	# Cidade rival: mesma ocultação, nenhuma compra e linha desligada.
+	cidade_prova["dono"] = 1
+	cidade_prova["opcoes"] = [
+		{"id": "lanceiro", "nome": "Lanceiro", "tipo": "unidade", "custo": 15,
+			"preco_ouro": 7},
+		{"id": "monumento", "nome": "Monumento", "tipo": "edificio", "custo": 10,
+			"bloqueio": "Ja construido"},
+	]
+	hud.mostrar_cidade(cidade_prova)
+	var linha_rival := _linha_da_cidade_com(1, "lanceiro")
+	_ok_print(linha_rival != null and linha_rival.disabled
+		and _filho_da_linha_com_papel(linha_rival, "comprar") == null
+		and _texto_da_lista_cidade(lista_cidade).contains("1 oculto: 1 já construído"),
+		"cidade rival esconde o construído e não oferece compra")
 	hud.esconder_cidade()
 
 	# 15. Fechar o painel clicando fora já é resposta na tela: não pode virar aviso de
@@ -4773,9 +4866,9 @@ func _autotest_escolha_da_pesquisa() -> void:
 
 
 func _autotest_construcoes_da_cidade() -> void:
-	# Construcao e unidade bloqueadas continuam na lista, com o motivo escrito na propria
-	# linha: o clique nao enfileira nada e explica. O Banco so libera com a tecnologia e o
-	# Trirreme so em cidade costeira.
+	# Construcao e unidade bloqueadas somem da lista clicavel e viram uma linha fraca de
+	# resumo no fim: o jogador nao clica no que a simulacao ja recusou. O Banco so libera
+	# com a tecnologia e o Trirreme so em cidade costeira.
 	if hud == null:
 		_ok_print(false, "ha HUD para as provas da lista de construcoes")
 		return
@@ -4825,23 +4918,25 @@ func _autotest_construcoes_da_cidade() -> void:
 		_ok_print(String(jogo.disponibilidade(id, bloqueado).get("motivo", "")) == motivo_esperado,
 			"a simulacao recusa o edificio sem a tecnologia: %s" % motivo_esperado)
 		var texto_lista := _texto_da_lista_cidade(hud._lista_cidade)
-		_ok_print(texto_lista.contains(nome_do_bloqueado)
-			and texto_lista.contains(motivo_esperado),
-			"a lista mostra o edificio bloqueado com o motivo da tecnologia na linha")
+		_ok_print(not texto_lista.contains(nome_do_bloqueado)
+			and texto_lista.contains("falta tecnologia"),
+			"a lista esconde o edificio bloqueado e resume o motivo no fim")
 		var caminho_bloqueado := await _clicar_na_linha_da_cidade(id, bloqueado)
 		var fila_depois: String = String(hud._ler_fila(jogo.cidade_por_id(id)).get("id", ""))
-		_ok_print(caminho_bloqueado != "" and fila_depois == "",
-			"clicar na linha bloqueada nao enfileira nada")
-		_ok_print(_ultimo_aviso(pilha).contains("indisponível"),
-			"e o clique na linha bloqueada explica o motivo na tela")
+		_ok_print(caminho_bloqueado == "" and fila_depois == "",
+			"a linha bloqueada nem existe para o clique enfileirar alguma coisa")
+		_ok_print(_linha_da_cidade_com(id, bloqueado) == null
+			and _ultimo_aviso(pilha).find("indisponível") < 0,
+			"e nao ha botao bloqueado para explicar motivo na tela")
 
 		# 2. Com a tecnologia concluida o mesmo edificio passa a entrar na fila.
 		concluidas.append(tech_do_bloqueado)
 		hud.mostrar_cidade(jogo.cidade_detalhe(id))
 		_ok_print(bool(jogo.disponibilidade(id, bloqueado).get("pode", false)),
 			"com a tecnologia concluida o edificio fica disponivel")
-		_ok_print(not _texto_da_lista_cidade(hud._lista_cidade).contains(motivo_esperado),
-			"e a linha deixa de escrever o motivo da tecnologia")
+		_ok_print(_linha_da_cidade_com(id, bloqueado) != null
+			and _texto_da_lista_cidade(hud._lista_cidade).contains(nome_do_bloqueado),
+			"e a linha do edificio volta a existir com o nome visivel")
 		var caminho_livre := await _clicar_na_linha_da_cidade(id, bloqueado)
 		var fila_liberada: String = String(hud._ler_fila(jogo.cidade_por_id(id)).get("id", ""))
 		_ok_print(caminho_livre != "" and fila_liberada == bloqueado,
@@ -4863,16 +4958,19 @@ func _autotest_construcoes_da_cidade() -> void:
 		_ok_print(String(jogo.disponibilidade(id, "trirreme").get("motivo", ""))
 			== "exige cidade costeira",
 			"cidade sem costa nao oferece o Trirreme")
-		_ok_print(_texto_da_lista_cidade(hud._lista_cidade).contains("exige cidade costeira"),
-			"a linha do Trirreme escreve o motivo da costa")
+		var texto_sem_costa := _texto_da_lista_cidade(hud._lista_cidade)
+		_ok_print(texto_sem_costa.contains("exige cidade costeira")
+			and not texto_sem_costa.contains("Trirreme"),
+			"o resumo escreve o motivo da costa sem oferecer o Trirreme como linha")
 		var recusa: Dictionary = jogo.executar({"tipo": "produzir", "jogador": DONO_HUMANO,
 			"cidade": id, "item": "trirreme"})
 		_ok_print(not bool(recusa.get("ok", false)),
 			"a ordem de produzir navio em cidade sem costa e recusada pela simulacao")
 		var caminho_navio_bloqueado := await _clicar_na_linha_da_cidade(id, "trirreme")
-		_ok_print(caminho_navio_bloqueado != ""
+		_ok_print(caminho_navio_bloqueado == ""
+			and _linha_da_cidade_com(id, "trirreme") == null
 			and String(hud._ler_fila(jogo.cidade_por_id(id)).get("id", "")) == "",
-			"e o clique na linha do navio bloqueado nao enfileira nada")
+			"e nao existe linha do navio bloqueado para o clique enfileirar")
 		cidade.tile = tile_costa
 		hud.mostrar_cidade(jogo.cidade_detalhe(id))
 		_ok_print(bool(jogo.disponibilidade(id, "trirreme").get("pode", false)),
@@ -5301,21 +5399,25 @@ func _tile_de_terra(origem: Vector2i, quer_costa: bool) -> Vector2i:
 	return Vector2i(-999, -999)
 
 
-func _linha_da_cidade_com(cidade_id: int, item_id: String) -> Button:
-	# A lista desenha as opcoes na ordem que a simulacao devolve: a posicao do item nessa
-	# ordem e a posicao da linha na lista.
+func _linha_da_cidade_com(_cidade_id: int, item_id: String) -> Button:
+	# A lista esconde as opções bloqueadas, então a posição na simulação não é mais a
+	# posição na tela: a linha visível carrega o id do item como metadado.
 	if hud == null:
 		return null
-	var detalhe: Dictionary = jogo.cidade_detalhe(cidade_id)
-	var bruta = detalhe.get("opcoes", [])
-	var opcoes: Array = bruta if bruta is Array else []
-	for i in range(opcoes.size()):
-		var op: Dictionary = opcoes[i]
-		if String(op.get("id", "")) != item_id:
-			continue
-		if i >= hud._lista_cidade.get_child_count():
-			return null
-		return hud._lista_cidade.get_child(i) as Button
+	for filho in hud._lista_cidade.get_children():
+		var linha := filho as Button
+		if linha != null and String(linha.get_meta("item_id", "")) == item_id:
+			return linha
+	return null
+
+
+func _filho_da_linha_com_papel(linha: Button, papel: String) -> Control:
+	if linha == null:
+		return null
+	for filho in linha.get_children():
+		var controle := filho as Control
+		if controle != null and String(controle.get_meta("papel", "")) == papel:
+			return controle
 	return null
 
 
@@ -5529,15 +5631,14 @@ func _tecla_do_teste(codigo: Key) -> void:
 
 func _texto_da_lista_cidade(lista: VBoxContainer) -> String:
 	# Junta o texto que a lista de produção está desenhando, para a prova ler a tela.
+	# A varredura é recursiva porque o resumo de ocultos mora dentro de uma margem.
 	var texto := ""
 	if lista == null:
 		return texto
-	for filho in lista.get_children():
-		var linha: Node = filho
-		for neto in linha.get_children():
-			var rotulo := neto as Label
-			if rotulo != null:
-				texto += rotulo.text + " "
+	for rotulo_bruto in lista.find_children("*", "Label", true, false):
+		var rotulo := rotulo_bruto as Label
+		if rotulo != null:
+			texto += rotulo.text + " "
 	return texto
 
 
@@ -6700,25 +6801,49 @@ func _autotest_linha_e_arrasto() -> void:
 	rig.set_distance(24.0)
 	_center_on(casa_unidade if unidade_prova >= 0 else Vector2i(0, 0))
 
-	# Linha da unidade até o destino: existe, tem pelo menos dois pontos e nasce na unidade.
+	# Linha da unidade: só a rota agendada desenha. O ponteiro numa casa vizinha, sem rota,
+	# deixa a linha vazia; ela nasce quando o clique direito agenda o caminho.
 	if unidade_prova >= 0:
 		var mim: Dictionary = jogo.unidade_por_id(unidade_prova)
 		var casa_da_unidade := Vector2i(mim.tile)
-		var movimentos := int(mim.get("movimentos", 0))
+		var guarda_rota: Array = (mim.get("rota", []) as Array).duplicate()
 		_center_on(casa_da_unidade)
 		_select(unidade_prova)
-		var destino := _casa_alcancavel_da_linha(casa_da_unidade, movimentos)
-		_ok_print(destino.x != -999, "ha casa explorada e alcancavel para a prova da linha")
+		mim["rota"] = []
+		_atualizar_linha_rota()
+		var vizinha := Vector2i(-999, -999)
+		for casa_bruta in jogo.mapa.vizinhos(casa_da_unidade):
+			var casa: Vector2i = casa_bruta
+			if jogo.mapa.passavel(casa) and jogo.explorado_por(DONO_HUMANO, casa):
+				vizinha = casa
+				break
+		_ok_print(vizinha.x != -999, "ha casa vizinha explorada para a prova da linha vazia")
+		if vizinha.x != -999:
+			hovered = vizinha
+			_atualizar_linha_rota()
+			_ok_print(not _linha_rota.visivel() and _linha_chave == "sem",
+				"com o ponteiro na casa vizinha e sem rota agendada a linha fica vazia")
+		var destino := _casa_de_passo_caro(casa_da_unidade, 1)
+		_ok_print(destino.x != -999, "ha destino de rota longa para a prova da linha")
 		if destino.x != -999:
+			# Rota agendada de verdade: o caminho que a simulação guarda, começando na
+			# unidade. O ponteiro fica no destino, mas é a rota que manda no desenho.
+			var rota_agendada: Array = jogo.caminho(casa_da_unidade, destino,
+				ALCANCE_DA_LINHA, mim)
+			mim["rota"] = rota_agendada
 			hovered = destino
 			_atualizar_linha_rota()
 			var pontos: Array = _linha_rota.pontos().duplicate()
-			_ok_print(_linha_rota.visivel(), "a linha da rota aparece com unidade e destino no mapa")
-			_ok_print(pontos.size() >= 2, "a linha tem pelo menos dois pontos: %d" % pontos.size())
+			_ok_print(_linha_rota.visivel(), "a linha aparece quando a unidade tem rota agendada")
+			_ok_print(pontos.size() == rota_agendada.size() + 1,
+				"a linha desenha a rota agendada inteira: %d pontos para %d passos" % [
+					pontos.size(), rota_agendada.size()])
 			if pontos.size() >= 2:
 				var primeira: Vector3 = pontos[0]
 				_ok_print(primeira.distance_to(_ponto_da_casa(casa_da_unidade)) < 0.001,
 					"o primeiro ponto da linha e o centro da casa da unidade")
+				_ok_print(_casa_do_ponto(Vector3(pontos[pontos.size() - 1])) == destino,
+					"a ponta da linha e o destino guardado na rota")
 				var altura_ok := true
 				var altura_detalhe := ""
 				for ponto_bruto in pontos:
@@ -6730,118 +6855,81 @@ func _autotest_linha_e_arrasto() -> void:
 						altura_detalhe = " casa %d,%d altura %.3f" % [casa.x, casa.y, altura]
 						break
 				_ok_print(altura_ok, "cada ponto fica acima do tampo da casa e abaixo de 0,30" + altura_detalhe)
-				# Duas cores: o trecho do turno em âmbar claro e o resto apagado.
 				_ok_print(_linha_rota.divisao() >= 0, "a linha separa o trecho do turno do resto da rota")
 				_ok_print(_linha_rota.tracos_do_turno() > 0, "o trecho do turno tem traco claro")
 				_ok_print(_linha_rota.tracos_futuros() > 0, "o resto da rota tem traco apagado")
-				# Destino parado não reconstrói a malha: a linha não é refeita a cada quadro.
+				# A linha não é refeita a cada quadro enquanto a rota e o turno não mudam.
 				var reconstrucoes: int = _linha_rota.reconstrucoes()
 				for quadro in range(10):
 					await get_tree().process_frame
 				_ok_print(_linha_rota.reconstrucoes() == reconstrucoes,
-					"destino parado nao reconstroi a malha da linha em 10 quadros")
-				# Outro destino muda a malha e a ponta da linha.
-				var outro := _outra_casa_alcancavel(casa_da_unidade, destino)
-				if outro.x != -999:
-					var ponta_antes: Vector3 = pontos[pontos.size() - 1]
-					hovered = outro
-					_atualizar_linha_rota()
-					var pontos_outro: Array = _linha_rota.pontos().duplicate()
-					var ponta_depois: Vector3 = pontos_outro[pontos_outro.size() - 1]
-					_ok_print(_linha_rota.reconstrucoes() > reconstrucoes,
-						"mudar o destino reconstroi a malha da linha")
-					_ok_print(ponta_depois.distance_to(ponta_antes) > 0.5,
-						"mudar o destino muda a ponta da linha")
-				# Casa desconhecida como destino: a linha para no escuro, sem ponto cego.
-				var escura := _casa_desconhecida_alcancavel(casa_da_unidade)
-				_ok_print(escura.x != -999, "ha casa desconhecida alcancavel para a prova da nevoa")
-				if escura.x != -999:
-					hovered = escura
-					_atualizar_linha_rota()
-					var pontos_escuro: Array = _linha_rota.pontos().duplicate()
-					var todas_exploradas := true
-					for ponto_bruto in pontos_escuro:
-						var ponto: Vector3 = ponto_bruto
-						if not jogo.explorado_por(DONO_HUMANO, _casa_do_ponto(ponto)):
-							todas_exploradas = false
-					_ok_print(todas_exploradas and pontos_escuro.size() >= 1,
-						"com destino no escuro a linha so cobre casa explorada: %d pontos" % pontos_escuro.size())
-					if pontos_escuro.size() >= 1:
-						var ultima := _casa_do_ponto(Vector3(pontos_escuro[pontos_escuro.size() - 1]))
-						_ok_print(ultima != escura,
-							"com destino no escuro nenhum ponto chega a casa desconhecida")
-				# A linha some: sem unidade, com destino na própria casa e com ponteiro fora do mapa.
-				hovered = destino
-				_atualizar_linha_rota()
-				_ok_print(_linha_rota.visivel(), "a linha esta visivel antes das provas de sumico")
-				selecionada = -1
-				_atualizar_marcador()
-				_atualizar_linha_rota()
-				_ok_print(not _linha_rota.visivel(), "sem unidade selecionada a linha some")
-				_select(unidade_prova)
-				hovered = casa_da_unidade
-				_atualizar_linha_rota()
-				_ok_print(not _linha_rota.visivel(), "com o destino na casa da propria unidade a linha some")
-				hovered = Vector2i(-999, -999)
-				_atualizar_linha_rota()
-				_ok_print(not _linha_rota.visivel(), "com o ponteiro fora do mapa a linha some")
-				# Arrastar apaga a linha na hora, e soltar traz de volta.
-				hovered = destino
-				_atualizar_linha_rota()
-				_ok_print(_linha_rota.visivel(), "a linha volta antes da prova do arrasto que a apaga")
-				_mouse_apertado(tela)
-				await get_tree().process_frame
-				_mouse_arrastado(tela, tela + Vector2(40.0, 0.0))
-				await get_tree().process_frame
-				_ok_print(not _linha_rota.visivel(), "comecar o arrasto apaga a linha da rota")
-				_mouse_solto(tela + Vector2(40.0, 0.0))
-				# Dois quadros: o sinal process_frame chega antes do _process, e é o _process do
-				# quadro seguinte que refaz a linha com o arrasto já encerrado.
-				await get_tree().process_frame
-				await get_tree().process_frame
-				_ok_print(_linha_rota.visivel(), "ao soltar o arrasto a linha volta")
-
-				# Rota agendada: quando a unidade tem caminho guardado, a linha desenha a rota de
-				# verdade (jogo.rota_da_unidade), e não a hipótese do ponteiro.
-				var guarda_rota: Array = mim.get("rota", [])
-				var rota_agendada: Array = jogo.caminho(casa_da_unidade, destino, ALCANCE_DA_LINHA, mim)
-				mim["rota"] = rota_agendada
-				hovered = Vector2i(-999, -999)
-				_atualizar_linha_rota()
-				var pontos_agenda: Array = _linha_rota.pontos().duplicate()
-				_ok_print(pontos_agenda.size() == rota_agendada.size() + 1,
-					"a linha desenha a rota agendada inteira: %d pontos para %d passos" % [
-						pontos_agenda.size(), rota_agendada.size()])
-				if pontos_agenda.size() >= 2:
-					var ponta_agenda: Vector3 = pontos_agenda[pontos_agenda.size() - 1]
-					_ok_print(_casa_do_ponto(ponta_agenda) == destino,
-						"a ponta da linha da rota agendada e o destino guardado")
-				_ok_print(_linha_rota.divisao() >= 0 and _linha_rota.tracos_do_turno() > 0,
-					"a rota agendada separa o que o turno paga do que fica para depois")
-				# Ponteiro em outra casa com rota agendada: a prévia da ordem nova volta a
-				# aparecer. Antes desta rodada a rota agendada emudecia a prévia até a unidade
-				# chegar, e o jogador não via para onde estava mandando a peça.
+					"rota parada nao reconstroi a malha da linha em 10 quadros")
+				# Ponteiro em outra casa não troca a ponta: não existe mais prévia de ponteiro.
 				var outra_casa := _outra_casa_alcancavel(casa_da_unidade, destino)
-				_ok_print(outra_casa.x != -999, "ha outra casa alcancavel para a prova da previa com rota")
+				_ok_print(outra_casa.x != -999,
+					"ha outra casa alcancavel para a prova do ponteiro sem previa")
 				if outra_casa.x != -999:
+					var ponta_antes: Vector3 = pontos[pontos.size() - 1]
 					hovered = outra_casa
 					_atualizar_linha_rota()
-					var pontos_previa: Array = _linha_rota.pontos().duplicate()
-					_ok_print(_linha_rota.visivel() and pontos_previa.size() >= 2,
-						"com rota agendada a linha continua visivel com o ponteiro em outra casa")
-					if pontos_previa.size() >= 2:
-						var ponta_previa := _casa_do_ponto(Vector3(pontos_previa[pontos_previa.size() - 1]))
-						_ok_print(ponta_previa != destino,
-							"com rota agendada o ponteiro em outra casa desenha a previa, nao a rota")
-					# De volta ao destino da rota, a linha da rota volta a mandar, com a divisão
-					# entre o trecho do turno e o resto.
-					hovered = destino
-					_atualizar_linha_rota()
-					var pontos_volta: Array = _linha_rota.pontos().duplicate()
-					_ok_print(pontos_volta.size() == rota_agendada.size() + 1,
-						"no destino da rota a linha volta a ser a rota agendada")
-				mim["rota"] = guarda_rota
+					var pontos_outro: Array = _linha_rota.pontos().duplicate()
+					_ok_print(_linha_rota.visivel() and pontos_outro.size() == pontos.size(),
+						"mover o ponteiro nao troca a linha da rota agendada")
+					_ok_print(_casa_do_ponto(Vector3(pontos_outro[pontos_outro.size() - 1]))
+						== _casa_do_ponto(ponta_antes),
+						"e a ponta continua no destino da rota, nao na casa do ponteiro")
+			# Rota que passa pelo escuro: a linha para na última casa explorada.
+			var escura := _casa_desconhecida_alcancavel(casa_da_unidade)
+			_ok_print(escura.x != -999, "ha casa desconhecida alcancavel para a prova da nevoa")
+			if escura.x != -999:
+				mim["rota"] = jogo.caminho(casa_da_unidade, escura, ALCANCE_DA_LINHA, mim)
+				hovered = escura
 				_atualizar_linha_rota()
+				var pontos_escuro: Array = _linha_rota.pontos().duplicate()
+				var todas_exploradas := true
+				for ponto_bruto in pontos_escuro:
+					var ponto: Vector3 = ponto_bruto
+					if not jogo.explorado_por(DONO_HUMANO, _casa_do_ponto(ponto)):
+						todas_exploradas = false
+				_ok_print(todas_exploradas and pontos_escuro.size() >= 1,
+					"com rota no escuro a linha so cobre casa explorada: %d pontos" % pontos_escuro.size())
+				if pontos_escuro.size() >= 1:
+					var ultima := _casa_do_ponto(Vector3(pontos_escuro[pontos_escuro.size() - 1]))
+					_ok_print(ultima != escura,
+						"com rota no escuro nenhum ponto chega a casa desconhecida")
+			# De volta à rota conhecida: visível; sem unidade some; sem rota some mesmo com
+			# o ponteiro no destino.
+			mim["rota"] = rota_agendada
+			hovered = destino
+			_atualizar_linha_rota()
+			_ok_print(_linha_rota.visivel(), "a linha esta visivel antes das provas de sumico")
+			selecionada = -1
+			_atualizar_marcador()
+			_atualizar_linha_rota()
+			_ok_print(not _linha_rota.visivel(), "sem unidade selecionada a linha some")
+			_select(unidade_prova)
+			_atualizar_linha_rota()
+			_ok_print(_linha_rota.visivel(), "ao selecionar de novo a linha da rota volta")
+			# Arrastar apaga a linha na hora, e soltar traz de volta.
+			_mouse_apertado(tela)
+			await get_tree().process_frame
+			_mouse_arrastado(tela, tela + Vector2(40.0, 0.0))
+			await get_tree().process_frame
+			_ok_print(not _linha_rota.visivel(), "comecar o arrasto apaga a linha da rota")
+			_mouse_solto(tela + Vector2(40.0, 0.0))
+			# Dois quadros: o sinal process_frame chega antes do _process, e é o _process do
+			# quadro seguinte que refaz a linha com o arrasto já encerrado.
+			await get_tree().process_frame
+			await get_tree().process_frame
+			_ok_print(_linha_rota.visivel(), "ao soltar o arrasto a linha volta")
+			# Sem rota, o ponteiro no destino não inventa linha nenhuma.
+			mim["rota"] = []
+			hovered = destino
+			_atualizar_linha_rota()
+			_ok_print(not _linha_rota.visivel(),
+				"sem rota agendada o ponteiro no destino nao desenha previa")
+			mim["rota"] = guarda_rota
+			_atualizar_linha_rota()
 
 	# Ordem de movimento com rota de vários turnos: a unidade não anda neste turno, e a peça não
 	# pode ir para a casa clicada. É o defeito que a animação antiga tinha quando a rota passava
@@ -6850,21 +6938,24 @@ func _autotest_linha_e_arrasto() -> void:
 		var u_mov: Dictionary = jogo.unidade_por_id(unidade_prova)
 		var casa_parta := Vector2i(u_mov.tile)
 		var mov_antes := int(u_mov.get("movimentos", 0))
-		var rota_antes: Array = u_mov.get("rota", [])
+		var rota_antes: Array = (u_mov.get("rota", []) as Array).duplicate()
 		u_mov["movimentos"] = 1
 		var destino_caro := _casa_de_passo_caro(casa_parta, 1)
 		_ok_print(destino_caro.x != -999, "ha destino de primeiro passo caro para a prova da animacao")
 		if destino_caro.x != -999:
 			_select(unidade_prova)
 			hovered = destino_caro
-			_mover_selecionada(destino_caro)
+			_click_move()
 			while busy:
 				await get_tree().process_frame
+			await get_tree().process_frame
 			var u_parou: Dictionary = jogo.unidade_por_id(unidade_prova)
 			_ok_print(Vector2i(u_parou.tile) == casa_parta,
 				"a unidade nao anda quando o primeiro passo custa mais que o turno")
 			_ok_print(not jogo.rota_da_unidade(unidade_prova).is_empty(),
-				"e a rota fica agendada para os proximos turnos")
+				"e o clique direito deixa a rota agendada para os proximos turnos")
+			_ok_print(_linha_rota.visivel(),
+				"e a linha da rota aparece depois do clique direito, sem previa de ponteiro")
 			var no_unidade = unidades_view.get(unidade_prova)
 			if no_unidade != null:
 				_ok_print(no_unidade.position.distance_to(_unit_position(casa_parta)) < 0.05,

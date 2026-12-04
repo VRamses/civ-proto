@@ -8,6 +8,8 @@ const TemaScript := preload("res://scripts/ui/tema.gd")
 signal pedido_turno
 signal pedido_fundar
 signal pedido_produzir(cidade_id: int, item: String)
+# Compra direta de um item da lista: só existe quando a simulação manda preco_ouro no item.
+signal pedido_comprar_producao(cidade_id: int, item_id: String)
 signal pedido_nova_partida
 signal pedido_cancelar(cidade_id: int)
 signal pedido_pesquisar(tecnologia: String)
@@ -1502,7 +1504,10 @@ func avisar(texto: String, cor := TEXTO) -> void:
 		estilo.content_margin_top = T.ESPACO_2
 		estilo.content_margin_bottom = T.ESPACO_2
 		cartao.add_theme_stylebox_override("panel", estilo)
-		cartao.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# A pilha inteira continua atravessável: só o retângulo de cada cartão recebe o
+		# clique direito que o remove, e o resto do mapa segue clicável por baixo dela.
+		cartao.mouse_filter = Control.MOUSE_FILTER_STOP
+		cartao.gui_input.connect(_ao_clicar_aviso.bind(cartao))
 
 		var l: Label = _rotulo(texto, T.TEXTO_NOTA, cor)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1528,6 +1533,32 @@ func avisar(texto: String, cor := TEXTO) -> void:
 		# que recebeu o clique, e não atrás dela.
 		_lbl_dip_aviso.text = texto
 		_pintar_texto(_lbl_dip_aviso, cor)
+
+
+func _ao_clicar_aviso(evento: InputEvent, cartao: PanelContainer) -> void:
+	# O botão direito remove o cartão na hora. O esquerdo não faz nada, para o aviso não
+	# virar um botão sem rótulo no meio do mapa.
+	var clique := evento as InputEventMouseButton
+	if clique == null or clique.button_index != MOUSE_BUTTON_RIGHT or not clique.pressed:
+		return
+	cartao.accept_event()
+	_remover_aviso(cartao)
+
+
+func _remover_aviso(cartao: PanelContainer) -> void:
+	if cartao == null or not is_instance_valid(cartao) or _pilha_avisos == null:
+		return
+	if cartao.get_parent() != _pilha_avisos:
+		return
+	if cartao == _aviso_cartao:
+		# O cartão do topo era a memória da repetição: sem ele, a próxima frase igual
+		# precisa nascer como cartão novo, e não reescrever um nó que saiu da árvore.
+		_aviso_repetido = ""
+		_aviso_repeticoes = 0
+		_aviso_cartao = null
+		_aviso_rotulo = null
+	_pilha_avisos.remove_child(cartao)
+	cartao.queue_free()
 
 
 # ------------------------------------------------------------------ unidade e prévia
@@ -3723,75 +3754,147 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 		filho.queue_free()
 	_nomes_opcoes.clear()
 
-	var tem_fila := String(_ler_fila(detalhe).get("id", "")) != ""
+	var fila := _ler_fila(detalhe)
+	var fila_id := String(fila.get("id", ""))
+	var progresso := int(detalhe.get("progresso", 0))
+	var producao := int(detalhe.get("producao", 0))
 	var bruta = detalhe.get("opcoes", [])
-	if not (bruta is Array):
-		return
-	var opcoes: Array = bruta
-	if opcoes.is_empty():
-		_lista_cidade.add_child(_rotulo("Nenhuma opção de produção disponível.", 13, FRACO))
-		return
+	var opcoes: Array = bruta if bruta is Array else []
+	var visiveis := 0
+	var ocultos := {}
 	for item in opcoes:
 		if not (item is Dictionary):
 			continue
 		var op: Dictionary = item
-		_lista_cidade.add_child(_linha_da_opcao(op, tem_fila, rival))
+		# Opção travada não vira linha: o jogador não pode clicar no que a simulação já
+		# recusou. Ela entra só no resumo do fim da lista, sem nome e sem clique.
+		if _opcao_bloqueada(op):
+			var grupo := _grupo_do_bloqueio(op)
+			ocultos[grupo] = int(ocultos.get(grupo, 0)) + 1
+			continue
+		_lista_cidade.add_child(_linha_da_opcao(op, fila_id, progresso, producao, rival))
+		visiveis += 1
+	if visiveis == 0:
+		_lista_cidade.add_child(_nota_da_lista("Nada disponível para produzir agora.", 13, FRACO))
+	if not ocultos.is_empty():
+		_lista_cidade.add_child(_nota_da_lista(_resumo_dos_ocultos(ocultos), 12, FRACO))
 
 
-func _linha_da_opcao(op: Dictionary, _tem_fila: bool, rival: bool) -> Button:
-	# Toda linha tem a mesma altura, bloqueada ou não, para a lista não mudar de
-	# tamanho quando um item fica indisponível.
+func _grupo_do_bloqueio(op: Dictionary) -> String:
+	# O resumo agrupa por família de motivo, não pelo texto inteiro: dois itens que exigem
+	# tecnologias diferentes continuam sendo a mesma frase curta para o jogador.
+	var motivo := _motivo_da_opcao(op)
+	var minusculo := motivo.to_lower()
+	if minusculo.contains("tecnologia"):
+		return "falta tecnologia"
+	if minusculo.contains("constru"):
+		return "já construído"
+	if minusculo.contains("casa livre") or minusculo.contains("alojamento") \
+			or minusculo.contains("moradia"):
+		return "sem casa livre"
+	return minusculo
+
+
+func _comparar_ocultos(a: Dictionary, b: Dictionary) -> bool:
+	if int(a.quantidade) != int(b.quantidade):
+		return int(a.quantidade) > int(b.quantidade)
+	return String(a.grupo) < String(b.grupo)
+
+
+func _resumo_dos_ocultos(ocultos: Dictionary) -> String:
+	var linhas: Array = []
+	var total := 0
+	for grupo in ocultos.keys():
+		var quantidade := int(ocultos[grupo])
+		total += quantidade
+		linhas.append({"grupo": String(grupo), "quantidade": quantidade})
+	linhas.sort_custom(_comparar_ocultos)
+	var partes := PackedStringArray()
+	for linha in linhas:
+		partes.append("%d %s" % [int(linha.quantidade), String(linha.grupo)])
+	return "%d %s: %s" % [total, _plural(total, "oculto", "ocultos"),
+		", ".join(partes)]
+
+
+func _nota_da_lista(texto: String, tamanho: int, cor: Color) -> MarginContainer:
+	# O VBox não tem margem interna; a caixa dá o mesmo respiro de 12 px das linhas e
+	# deixa o texto do resumo alinhado com o nome dos itens.
+	var caixa := MarginContainer.new()
+	caixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caixa.add_theme_constant_override("margin_left", 12)
+	caixa.add_theme_constant_override("margin_right", 12)
+	caixa.add_theme_constant_override("margin_top", 8)
+	caixa.add_theme_constant_override("margin_bottom", 4)
+	var rotulo := _rotulo(texto, tamanho, cor)
+	rotulo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rotulo.custom_minimum_size = Vector2(0.0, 18.0)
+	caixa.add_child(rotulo)
+	return caixa
+
+
+func _linha_da_opcao(op: Dictionary, fila_id: String, progresso: int,
+		producao: int, rival: bool) -> Button:
+	# Toda linha visível tem a mesma altura. A linha de baixo é a conta que o jogador
+	# precisa para decidir: tipo, custo e turnos, ou o que falta do item já enfileirado.
 	var item_id := String(op.get("id", ""))
-	var bloqueado := _opcao_bloqueada(op)
+	var custo := int(op.get("custo", 0))
 	var b := _botao_linha()
 	b.custom_minimum_size = Vector2(0.0, CIDADE_LINHA)
-	# A linha indisponível continua clicável: o clique responde o motivo em vez de não
-	# fazer nada. Só a cidade rival fica desligada, porque ali não existe ordem possível.
+	b.set_meta("item_id", item_id)
+	# Cidade rival é leitura: a linha fica desligada e não emite ordem nenhuma.
 	_apagar_controle(b, rival)
 	_nomes_opcoes[item_id] = String(op.get("nome", item_id))
 
-	# A tinta do indisponível é FRACO, escrita aqui, e não o controle inteiro em 45% de
-	# opacidade: modulate apagava nome, preço e motivo juntos e o nome caía para 2,2:1.
-	var sem_tinta := rival or bloqueado
-	var nome := _rotulo(String(op.get("nome", item_id)), 15, FRACO if sem_tinta else TEXTO)
+	var nome := _rotulo(String(op.get("nome", item_id)), 15, FRACO if rival else TEXTO)
 	nome.position = Vector2(12.0, 7.0)
-	nome.size = Vector2(200.0, 20.0)
+	nome.size = Vector2(CIDADE_INTERNA - 24.0, 20.0)
 	nome.clip_text = true
 	nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.add_child(nome)
 
-	var custo := _rotulo("Custo %d" % int(op.get("custo", 0)), 13, FRACO if sem_tinta else AMBAR)
-	custo.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	custo.offset_left = -140.0
-	custo.offset_right = -12.0
-	custo.offset_top = 9.0
-	custo.offset_bottom = 27.0
-	custo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	b.add_child(custo)
-
+	var na_fila := fila_id != "" and fila_id == item_id
+	var tipo := "Unidade" if String(op.get("tipo", "")) == "unidade" else "Edifício"
 	var detalhe := ""
-	var cor_detalhe := SECUNDARIO
-	if bloqueado:
-		detalhe = _motivo_da_opcao(op)
-		cor_detalhe = VERMELHO
+	if na_fila:
+		var restante := maxi(custo - progresso, 0)
+		if producao > 0:
+			var turnos := int(ceil(float(restante) / float(producao)))
+			detalhe = "faltam %d de %d · %s" % [restante, custo, _texto_turnos(turnos)]
+		else:
+			detalhe = "faltam %d de %d · sem produção" % [restante, custo]
+	elif producao > 0:
+		var turnos := int(ceil(float(custo) / float(producao)))
+		detalhe = "%s · %d produção · %s" % [tipo, custo, _texto_turnos(turnos)]
 	else:
-		# O aviso de perder o acumulado fica no rodapé, uma vez só, em vez de repetir
-		# a mesma frase em toda linha da lista.
-		detalhe = "Unidade" if String(op.get("tipo", "")) == "unidade" else "Edifício"
-		cor_detalhe = FRACO
-	if detalhe != "":
-		var d := _rotulo(detalhe, 12, cor_detalhe)
-		d.position = Vector2(12.0, 29.0)
-		d.size = Vector2(CIDADE_INTERNA - 24.0, 18.0)
-		d.clip_text = true
-		d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		b.add_child(d)
+		detalhe = "%s · %d produção · sem produção" % [tipo, custo]
 
-	if bloqueado:
-		# Indisponível não entra na fila: o clique só explica o motivo na tela.
-		var motivo := _motivo_da_opcao(op)
-		b.pressed.connect(func(): _avisar_bloqueio(item_id, motivo))
-	elif not rival:
+	var preco := int(op.get("preco_ouro", 0))
+	var tem_compra := not rival and preco > 0
+	var d := _rotulo(detalhe, 12, AMBAR if na_fila else FRACO)
+	d.position = Vector2(12.0, 29.0)
+	d.size = Vector2(CIDADE_INTERNA - 24.0 - (112.0 if tem_compra else 0.0), 18.0)
+	d.clip_text = true
+	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	d.set_meta("papel", "detalhe")
+	b.add_child(d)
+
+	if tem_compra:
+		# Preço em ouro é opcional: sem o campo a simulação não oferece compra e nenhum
+		# botão nasce. O botão pequeno não rouba o clique da linha.
+		var id_da_cidade := _cidade_id
+		var comprar := _botao("Comprar %d" % preco, false)
+		comprar.add_theme_font_size_override("font_size", 12)
+		comprar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		comprar.offset_left = -104.0
+		comprar.offset_right = -8.0
+		comprar.offset_top = -30.0
+		comprar.offset_bottom = -5.0
+		comprar.set_meta("papel", "comprar")
+		comprar.pressed.connect(func() -> void:
+			pedido_comprar_producao.emit(id_da_cidade, item_id))
+		b.add_child(comprar)
+
+	if not rival:
 		b.pressed.connect(func(): pedido_produzir.emit(_cidade_id, item_id))
 	return b
 

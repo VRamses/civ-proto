@@ -747,6 +747,8 @@ func _conferir_avisos_repetidos() -> void:
 	_ok(repetido.contains("(2x)"), "o cartao do topo mostra a contagem no proprio texto: %s" % repetido)
 	_ok(repetido.contains(frase), "sem perder o motivo que o jogador precisa ler: %s" % repetido)
 	hud.avisar(frase, hud.VERMELHO)
+	_ok(pilha.get_child_count() == 1 and _texto_do_cartao(pilha).contains("(3x)"),
+		"tres repeticoes mostram 3x no mesmo cartao: %s" % _texto_do_cartao(pilha))
 	hud.avisar(frase, hud.VERMELHO)
 	_ok(pilha.get_child_count() == 1 and _texto_do_cartao(pilha).contains("(4x)"),
 		"quatro repeticoes continuam num cartao so, com 4x: %s" % _texto_do_cartao(pilha))
@@ -763,6 +765,31 @@ func _conferir_avisos_repetidos() -> void:
 		hud.avisar("Aviso de enxurrada %d" % indice, hud.TEXTO)
 	_ok(pilha.get_child_count() == 3,
 		"a pilha fica limitada a tres cartoes, veio %d" % pilha.get_child_count())
+	_limpar_avisos(pilha)
+
+	# O cartao recebe o clique direito e sai na hora; a pilha continua atravessavel para o
+	# mapa, so o retangulo do cartao para o evento.
+	hud.avisar(frase, hud.VERMELHO)
+	hud.avisar(frase, hud.VERMELHO)
+	_ok(pilha.get_child_count() == 1, "a prova do clique direito parte de um cartao com 2x")
+	var cartao := pilha.get_child(0) as PanelContainer
+	_ok(cartao != null and cartao.mouse_filter == Control.MOUSE_FILTER_STOP
+		and pilha.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"o cartao para o clique e a pilha deixa o mapa clicar por baixo")
+	var antes_do_clique := pilha.get_child_count()
+	var clique_direito := InputEventMouseButton.new()
+	clique_direito.button_index = MOUSE_BUTTON_RIGHT
+	clique_direito.pressed = true
+	cartao.gui_input.emit(clique_direito)
+	_ok(pilha.get_child_count() == antes_do_clique - 1,
+		"clique direito no cartao tira um cartao da pilha: %d para %d" % [
+			antes_do_clique, pilha.get_child_count()])
+	_ok(cartao.get_parent() == null, "o cartao removido sai da pilha no mesmo quadro")
+	# Removido o cartao que guardava a serie, a mesma frase volta como cartao novo, sem 2x.
+	hud.avisar(frase, hud.VERMELHO)
+	_ok(pilha.get_child_count() == 1 and hud.repeticoes_do_ultimo_aviso() == 1
+		and not _texto_do_cartao(pilha).contains("(2x)"),
+		"depois de remover o topo a mesma frase recomeca em 1x: %s" % _texto_do_cartao(pilha))
 	_limpar_avisos(pilha)
 
 
