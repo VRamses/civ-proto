@@ -13,11 +13,27 @@ extends SceneTree
 # base, para provar que o fator de escala nao fica errado depois da troca. Sai com codigo 1 se
 # estourar.
 #
+# Desde a rodada do fator de interface as colunas do fim medem o que o fator fez com o 2D: o
+# quadro logico antes e depois, o fator que o rig mandou e o que o motor aplicou, a altura
+# logica que sobra contra a altura que o cartao mais alto do HUD precisa, e a relacao
+# hexe/barra. Tres condicoes derrubam a medicao: o motor nao aplicar o fator que o rig mandou, o
+# cartao mais alto nao caber, e a relacao sair de 1,68 em mais de 5%. A ultima e a que denuncia
+# o teto do fator quando ele segura a interface: em 3166x1323 o mundo cresce 1,140 e o cartao de
+# tecnologia so deixa a interface crescer 1,071, entao a relacao fica em 1,787 e a linha falha
+# de proposito, com o numero medido na mensagem.
+#
+# Com --ponteiro ele tambem move o cursor do sistema por cinco pontos fisicos da janela e imprime
+# a casa que o proprio jogo escolhe, para comparar antes e depois do fator.
+#
 # Com --calibrar, antes da tabela, varre o fov em 3166x1323 e imprime a contagem de hexes de
 # cada valor: e assim que se acha a regra do enquadramento em camera_rig.gd por medicao.
 # Com --so-calibrar ele para depois da varredura.
 
 const RESOLUCOES := [
+	# Abaixo do piso de janela de scripts/ui/escala.gd de propósito: é a linha que mostra o que o
+	# piso evita (o texto de 12 unidades cai para 4,8 px físicos). A ferramenta desfaz o piso antes
+	# de pedir o tamanho, senão o pedido sairia 1280x720.
+	Vector2i(640, 360),
 	Vector2i(1280, 720),
 	Vector2i(1600, 900),
 	Vector2i(1920, 1080),
@@ -32,6 +48,28 @@ const EXTRAS := [
 const BASE := Vector2i(1600, 900)
 const PASTA := "res://build/"
 const TOLERANCIA := 8.0
+# Relacao entre o passo do hexe e a altura da barra na base 1600x900 (94,3 / 56,0 = 1,68). E a
+# relacao que o fator de interface tem que manter em qualquer resolucao: se a interface cresce
+# menos que o mundo, o texto e os cartoes encolhem aos olhos do dono.
+const ALVO_HEX_POR_BARRA := 1.68
+const TOLERANCIA_HEX_POR_BARRA := 0.05
+# Paineis do HUD que precisam caber inteiros no quadro logico: cartoes com ancora fixa, que
+# crescem para baixo. Os que sao cortina de tela cheia (_painel_fim e _painel_pn, com
+# PRESET_FULL_RECT) ficam de fora porque por desenho ocupam o quadro todo, e os dois ancorados no
+# rodape (_cartao_unidade e _cartao_previa) tambem, porque a borda deles anda com a tela. O da
+# diplomacia cresce por medida (numero de civilizacoes), entao ele e aberto antes de ser lido.
+const CARTOES := [
+	"_cartao_tec",
+	"_cartao_dip",
+	"_painel_cidade",
+	"_painel_casa",
+	"_painel_menu",
+	"_painel_prog",
+]
+# O menor texto do HUD, em unidades lógicas: TEXTO_1 de scripts/ui/tokens.gd:44, o mesmo número
+# que tools/teste_acessibilidade.gd:21 confere. A coluna texto_px multiplica este valor pela escala
+# medida do 2D, que é o px físico por unidade lógica.
+const TEXTO_MINIMO_LOGICO := 12.0
 
 var cena: Node
 var rig
@@ -42,6 +80,8 @@ var falhas := 0
 var hexes_da_base := 0
 var linha_da_base := {}
 var largura_botao_base := 0
+# Piso de janela lido do jogo (scripts/ui/escala.gd), antes de a ferramenta desfazê-lo.
+var piso_da_janela := Vector2i.ZERO
 
 
 func _initialize() -> void:
@@ -71,7 +111,7 @@ func _rodar() -> void:
 			quit(0)
 			return
 
-	print("pedida;janela;aspecto;logico;escala;barra_logica;barra_px;barra_pct;barra_largura_logica;barra_largura_pct;hex_px;hex_px_por_altura;hexes;desvio_hexes;fov;fator;vaivem;vaivem_vizinhos;vaivem_longe;vaivem_px;escala_img;barra_img_px;captura;imagem")
+	print("pedida;janela;aspecto;logico;escala;barra_logica;barra_px;barra_pct;barra_largura_logica;barra_largura_pct;hex_px;hex_px_por_altura;hexes;desvio_hexes;fov;fator;vaivem;vaivem_vizinhos;vaivem_longe;vaivem_px;escala_img;barra_img_px;captura;imagem;fator_interface;largura_antes;altura_antes;largura_logica;altura_logica;escala_do_motor;escala_da_interface;altura_necessaria;altura_disponivel;folga;cartao_mais_alto;hex_por_barra;texto_px")
 	# Metro do fator de escala medido na imagem: largura do botão de turno na base 1600x900,
 	# onde o fator é 1. Fica antes da tabela para todas as linhas poderem usar a mesma régua.
 	DisplayServer.window_set_size(BASE)
@@ -101,6 +141,8 @@ func _rodar() -> void:
 			falhas += 1
 
 	await _conferir_tela_cheia(linhas)
+	if OS.get_cmdline_args().has("--ponteiro"):
+		await _conferir_ponteiro()
 
 	print("hexes na base 1600x900: %d" % hexes_da_base)
 	print("falhas: %d" % falhas)
@@ -129,11 +171,30 @@ func _calibrar() -> void:
 
 
 func _medir(pedida: Vector2i, sufixo: String, redimensionar: bool) -> Dictionary:
+	# O piso de janela de escala.gd é regra para o jogador, e a ferramenta mede tamanho pequeno de
+	# propósito: lê o piso do próprio jogo (para a conta do texto mínimo, sem repetir o número) e o
+	# desfaz antes de pedir o tamanho. Sem isso o pedido de 640x360 sairia 1280x720 e a medida
+	# mentiria.
+	if piso_da_janela == Vector2i.ZERO:
+		piso_da_janela = get_root().min_size
+		print("escala: piso de janela lido do jogo: %dx%d (texto minimo %.1f px fisicos nele)" % [
+			piso_da_janela.x, piso_da_janela.y,
+			TEXTO_MINIMO_LOGICO * minf(float(piso_da_janela.x) / float(BASE.x),
+				float(piso_da_janela.y) / float(BASE.y))])
+	get_root().min_size = Vector2i(64, 64)
 	if redimensionar:
 		DisplayServer.window_set_size(pedida)
 	# A troca de tamanho chega ao viewport no quadro seguinte, e a camera reajusta o fov no
 	# _process do rig: a captura sai depois de alguns quadros, para nao pegar o meio da troca.
 	for i in range(12):
+		await process_frame
+	# Nenhuma cortina de painel pode estar aberta na hora da medida: a captura sairia escura e a
+	# barra e o botao de turno ficariam escondidos atras dela.
+	if hud != null and hud.has_method("esconder_tecnologia"):
+		hud.call("esconder_tecnologia")
+	if hud != null and hud.has_method("esconder_diplomacia"):
+		hud.call("esconder_diplomacia")
+	for i in range(2):
 		await process_frame
 
 	var janela := DisplayServer.window_get_size()
@@ -203,6 +264,58 @@ func _medir(pedida: Vector2i, sufixo: String, redimensionar: bool) -> Dictionary
 		if imagem.get_size() != esperado:
 			print("escala: captura de %s saiu %s, esperado %s" % [caminho, imagem.get_size(), esperado])
 			falhas += 1
+
+	# Fator de interface: o numero que o rig mandou, o quanto o 2D realmente cresceu (medido no
+	# quadro logico, sem perguntar a Escala) e o que o cartao mais alto deixa aplicar.
+	var fator_interface := _fator_da_interface()
+	# A escala que o motor usaria sem fator nenhum e a regra do stretch "canvas_items": a menor
+	# entre largura/1600 e altura/900. Dividindo a escala total do quadro por ela sai o quanto o
+	# content_scale_factor cresceu o 2D: e medida, nao conta repetida da mesma fonte.
+	var escala_do_motor := minf(float(janela.x) / float(BASE.x), float(janela.y) / float(BASE.y))
+	var altura_antes := float(janela.y) / maxf(escala_do_motor, 0.0001)
+	var cartoes: Dictionary = await _medir_cartoes()
+	dados["fator_interface"] = fator_interface
+	dados["largura_antes"] = float(janela.x) / maxf(escala_do_motor, 0.0001)
+	dados["altura_antes"] = altura_antes
+	dados["largura_logica"] = logico.x
+	dados["altura_logica"] = logico.y
+	dados["escala_do_motor"] = escala_do_motor
+	dados["escala_da_interface"] = escala / maxf(escala_do_motor, 0.0001)
+	dados["altura_necessaria"] = cartoes["altura"]
+	dados["altura_disponivel"] = logico.y
+	dados["folga"] = logico.y - float(cartoes["altura"])
+	dados["cartao_mais_alto"] = cartoes["nome"]
+	dados["hex_por_barra"] = float(dados["hex_px"]) / maxf(float(dados["barra_px"]), 0.0001)
+	# Texto mínimo em px físicos: 12 unidades lógicas vezes a escala medida do 2D (px por unidade).
+	# É a coluna que mostra o que o piso de janela protege, e quanto.
+	dados["texto_px"] = TEXTO_MINIMO_LOGICO * escala
+
+	# 1) O motor aplicou o fator que o rig mandou? A conta sai do quadro logico medido.
+	if absf(float(dados["escala_da_interface"]) - fator_interface) > 0.004:
+		print("escala: em %dx%d o rig mandou fator %.4f e o quadro logico mostra %.4f: o content_scale_factor nao chegou" % [
+			pedida.x, pedida.y, fator_interface, dados["escala_da_interface"]])
+		falhas += 1
+	# 2) O fator passou do que o cartao mais alto do HUD comporta? O teto e a altura logica sem
+	# fator dividida pela que o cartao precisa: 900/840 em 16:9 e em 3166x1323, 955/840 em
+	# 2410x1439.
+	var capacidade := altura_antes / maxf(float(cartoes["altura"]), 1.0)
+	if fator_interface > capacidade + 0.004:
+		print("escala: em %dx%d o fator da interface e %.4f, mas o cartao %s termina em %.1f e so deixa %.4f (%.1f/%.1f)" % [
+			pedida.x, pedida.y, fator_interface, cartoes["nome"], cartoes["altura"],
+			capacidade, altura_antes, cartoes["altura"]])
+		falhas += 1
+	# 3) Algum cartao estourou a borda de baixo do quadro logico?
+	if float(dados["folga"]) < -0.5:
+		print("escala: em %dx%d o cartao %s termina em %.1f e a altura logica e %.1f: estoura %.1f" % [
+			pedida.x, pedida.y, cartoes["nome"], cartoes["altura"], logico.y, -float(dados["folga"])])
+		falhas += 1
+	# 4) A relacao hexe/barra voltou para a da base? Se o teto do fator segura a interface, ela
+	# sobe, e a mensagem diz exatamente quanto cada lado cresceu.
+	if absf(float(dados["hex_por_barra"]) - ALVO_HEX_POR_BARRA) > ALVO_HEX_POR_BARRA * TOLERANCIA_HEX_POR_BARRA:
+		print("escala: em %dx%d o hexe mede %.3f barras (alvo %.2f, tolerancia %.0f%%): o mundo cresceu %.4f e a interface %.4f" % [
+			pedida.x, pedida.y, dados["hex_por_barra"], ALVO_HEX_POR_BARRA,
+			100.0 * TOLERANCIA_HEX_POR_BARRA, float(dados["fator"]), fator_interface])
+		falhas += 1
 	return dados
 
 
@@ -214,7 +327,7 @@ func _imprimir_linha(linha: Dictionary) -> void:
 	# hex_px_por_altura: passo do hexe dividido pela altura da janela, corrigido pelo fov. Se o
 	# enquadramento so depende do aspecto, esta coluna fica constante em todas as resolucoes.
 	var por_altura := float(linha["hex_px"]) * tan(deg_to_rad(float(linha["fov"])) * 0.5) / maxf(float(janela.y), 1.0)
-	print("%dx%d;%dx%d;%.3f;%.0fx%.0f;%.4f;%.1f;%.1f;%.2f;%.1f;%.2f;%.1f;%.5f;%d;%.1f;%.2f;%.3f;%s;%d;%d;%.2f;%.3f;%.1f;%s;%dx%d" % [
+	print("%dx%d;%dx%d;%.3f;%.0fx%.0f;%.4f;%.1f;%.1f;%.2f;%.1f;%.2f;%.1f;%.5f;%d;%.1f;%.2f;%.3f;%s;%d;%d;%.2f;%.3f;%.1f;%s;%dx%d;%.4f;%.1f;%.1f;%.1f;%.1f;%.4f;%.4f;%.1f;%.1f;%.1f;%s;%.3f;%.2f" % [
 		linha["pedida"].x, linha["pedida"].y,
 		janela.x, janela.y,
 		linha["aspecto"],
@@ -228,7 +341,134 @@ func _imprimir_linha(linha: Dictionary) -> void:
 		linha["vaivem"], linha["vaivem_vizinhos"], linha["vaivem_longe"], linha["vaivem_px"],
 		linha["escala_img"], linha["barra_img"],
 		linha["captura"], imagem.x, imagem.y,
+		linha["fator_interface"],
+		linha["largura_antes"], linha["altura_antes"],
+		linha["largura_logica"], linha["altura_logica"],
+		linha["escala_do_motor"], linha["escala_da_interface"],
+		linha["altura_necessaria"], linha["altura_disponivel"], linha["folga"],
+		linha["cartao_mais_alto"], linha["hex_por_barra"], linha["texto_px"],
 	])
+
+
+# O fator que a Escala diz estar aplicando ao 2D. Antes da rodada do fator de interface ela nao
+# tinha esse metodo, e a coluna lia 1,0, que era a verdade daquele binario.
+func _fator_da_interface() -> float:
+	var escala := get_root().get_node_or_null("Escala")
+	if escala != null and escala.has_method("fator"):
+		return float(escala.call("fator"))
+	return 1.0
+
+
+# Altura logica que o HUD precisa: a maior borda de baixo entre os cartoes que crescem para baixo
+# a partir de uma ancora fixa, com os paineis abertos, porque um cartao fechado nao tem tamanho
+# de verdade. Os dois ancorados no rodape (_cartao_unidade e _cartao_previa) ficam de fora: a
+# borda deles anda com a tela, entao nunca sao eles que limitam o fator.
+func _medir_cartoes() -> Dictionary:
+	if hud == null:
+		return {"altura": 0.0, "nome": "nenhum"}
+	var alvo: Vector3 = rig.target
+	var distancia: float = rig.distance
+	# Abre pelos metodos do HUD, com os dados que o proprio main monta, e fecha no fim com
+	# esconder_*: alternar depende do estado e ja deixou cortina aberta na captura seguinte.
+	if cena.has_method("_dados_da_tecnologia") and hud.has_method("mostrar_tecnologia"):
+		hud.call("mostrar_tecnologia", cena.call("_dados_da_tecnologia"))
+	if cena.has_method("_dados_da_diplomacia") and hud.has_method("mostrar_diplomacia"):
+		hud.call("mostrar_diplomacia", cena.call("_dados_da_diplomacia"))
+	for i in range(4):
+		await process_frame
+	var altura := 0.0
+	var nome := "nenhum"
+	var bordas := PackedStringArray()
+	for chave in CARTOES:
+		if chave == "_cartao_unidade" or chave == "_cartao_previa":
+			continue
+		var painel = hud.get(chave)
+		if painel == null or not (painel is Control):
+			continue
+		var controle := painel as Control
+		var tamanho := controle.size
+		if tamanho.y < 100.0 or tamanho.x < 100.0:
+			continue
+		var fundo := controle.get_global_rect().end.y
+		bordas.append("%s=%.1f" % [chave, fundo])
+		if fundo > altura:
+			altura = fundo
+			nome = chave
+	print("cartoes: " + ", ".join(bordas))
+	if hud.has_method("esconder_tecnologia"):
+		hud.call("esconder_tecnologia")
+	if hud.has_method("esconder_diplomacia"):
+		hud.call("esconder_diplomacia")
+	rig.target = alvo
+	rig.distance = distancia
+	return {"altura": altura, "nome": nome}
+
+
+# Ponteiro: move o cursor do sistema para cinco pontos fisicos da janela e le a casa que o
+# proprio jogo escolhe em main.gd:_update_hover. A lista tem de ser identica antes e depois do
+# fator de interface: o raio sai do ponto logico e o quadro logico mudou de tamanho, entao se as
+# duas contas nao se cancelarem a casa muda. No fim prova que um botao 2D responde no ponto em
+# que ele e desenhado.
+func _conferir_ponteiro() -> void:
+	DisplayServer.window_set_size(Vector2i(3166, 1323))
+	# O cursor do sistema para na borda da tela: com a janela no canto de cima, qualquer ponto
+	# dela pode ser alcancado (a tela do dono mede 3440x1440).
+	DisplayServer.window_set_position(Vector2i(0, 0))
+	for i in range(14):
+		await process_frame
+	var janela := DisplayServer.window_get_size()
+	var logico := get_root().get_visible_rect().size
+	print("ponteiro: janela %dx%d em %s, logico %.1fx%.1f, fator da interface %.4f" % [
+		janela.x, janela.y, str(DisplayServer.window_get_position()),
+		logico.x, logico.y, _fator_da_interface()])
+	var fracoes := [
+		Vector2(0.12, 0.20),
+		Vector2(0.30, 0.35),
+		Vector2(0.50, 0.50),
+		Vector2(0.70, 0.72),
+		Vector2(0.86, 0.28),
+	]
+	for fracao in fracoes:
+		var fisico: Vector2 = Vector2(janela) * fracao
+		Input.warp_mouse(fisico)
+		for i in range(4):
+			await process_frame
+		var lido := get_root().get_mouse_position()
+		var casa := _casa_do_ponteiro()
+		print("ponteiro: fisico=(%.0f,%.0f) lido=(%.2f,%.2f) casa=(%d,%d)" % [
+			fisico.x, fisico.y, lido.x, lido.y, casa.x, casa.y])
+	var botao := hud.get("_btn_turno") as Control
+	if botao != null:
+		var centro: Vector2 = botao.get_global_rect().get_center()
+		var alvo: Vector2 = get_root().get_final_transform() * centro
+		Input.warp_mouse(alvo)
+		# warp_mouse move o cursor do sistema, mas o HUD so acende com um evento de movimento:
+		# o evento entra em coordenada fisica, como o que vem do sistema operacional.
+		var movimento := InputEventMouseMotion.new()
+		movimento.position = alvo
+		movimento.global_position = alvo
+		Input.parse_input_event(movimento)
+		for i in range(4):
+			await process_frame
+		var lido := get_root().get_mouse_position()
+		var sob := get_root().gui_get_hovered_control()
+		var nome := "nenhum"
+		if sob != null:
+			nome = String(sob.name)
+		print("ponteiro: botao de turno em (%.1f,%.1f) logicos = (%.0f,%.0f) fisicos, cursor lido em (%.1f,%.1f), hovered=%s, sob=%s" % [
+			centro.x, centro.y, alvo.x, alvo.y, lido.x, lido.y,
+			str(botao.is_hovered()), nome])
+
+
+# A casa que o jogo escolhe para o cursor: chama o _update_hover do main e le o hovered dele. Se
+# a cena nao tiver o marcador (tela de titulo), faz o mesmo raio na grade, sem o realce.
+func _casa_do_ponteiro() -> Vector2i:
+	if cena.has_method("_update_hover") and cena.get("hover_marker") != null:
+		cena.call("_update_hover")
+		return cena.get("hovered")
+	var mouse := get_root().get_mouse_position()
+	var raio: Array = rig.ray_from_screen(mouse)
+	return grid.tile_at_ray(raio[0], raio[1])
 
 
 # Passo do hexe: distancia entre o centro de duas casas vizinhas projetadas na tela. Pega a casa

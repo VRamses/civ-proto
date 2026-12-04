@@ -12,17 +12,121 @@ extends Node
 # quadrado: a suíte de acessibilidade acusou um painel de altura cheia com 1600x1600, fora de
 # qualquer moldura 16:9. Por isso, e só em headless, a janela é fixada no tamanho base: as provas
 # passam a medir o mesmo quadro de 1600x900 que o autor vê na tela dele.
+#
+# O mundo 3D, porém, é desenhado na resolução real da tela: em 3166x1323 o rig fecha o fov para
+# 33,6 graus e o hexe cresce 14% em relação à base. O 2D continuaria no tamanho da base, e o
+# texto e os cartões encolheriam 14% em tamanho aparente, que foi a queixa que abriu este
+# trabalho ("em tela cheia a interface fica pela metade"). Por isso o mesmo número que o rig usa
+# para fechar o fov volta para cá, em aplicar_fator(), e vira content_scale_factor: a interface
+# cresce junto com o mundo e a relação hexe/barra fica na da base, 1,68, em qualquer resolução,
+# até o limite do que o HUD comporta (o teto explicado em aplicar_fator).
 
 const LARGURA_BASE := 1600
 const ALTURA_BASE := 900
+# O cartão de tecnologia é o painel mais alto do HUD: começa em TEC_Y = 60 e mede TEC_ALTURA =
+# 780, então termina em 840 (scripts/hud.gd). Com a janela mais larga que 16:9 o quadro lógico
+# encolhe em altura (789 em 3166x1323) e o fator da interface não pode passar de 900/840 =
+# 1,0714, senão o botão de fechar do cartão sai pela borda de baixo. O número sai da coluna
+# altura_necessaria de tools/medir_escala.gd, medida com o cartão aberto em todas as resoluções.
+const ALTURA_NECESSARIA := 840.0
+# Piso, só segurança: janela muito estreita pediria fator abaixo disto.
+const FATOR_MINIMO := 0.5
+# O fator mexe no quadro lógico, que mexe na razão de aspecto, que mexe no fov e no fator de
+# novo. A realimentação é segura porque o fator escala as duas dimensões (o aspecto não muda, e
+# o fov não muda junto), mas o arredondamento do motor deixa uma oscilação de 0,0001: a zona
+# morta corta essa oscilação e o arredondamento em 1,0 devolve o 16:9 exato, sem nenhum pixel de
+# diferença na base 1600x900.
+const ZONA_MORTA := 0.001
+# Piso de janela, em código porque o projeto não tem chave para isso: a lista de ProjectSettings
+# do 4.7.2 traz viewport_width/height, window_width_override/height_override, resizable, mode e
+# afins, e não existe display/window/size/min_width nem min_height (conferida com
+# ProjectSettings.get_property_list()). Sem piso o jogo aceita 640x360 e o menor texto do HUD, 12
+# unidades lógicas (scripts/ui/tokens.gd:44, o mesmo piso que tools/teste_acessibilidade.gd:21
+# confere), sai com 4,8 px físicos: 12 x 0,4, a escala do motor em 640x360. 1280x720 é o menor 16:9
+# que cabe numa tela de 1366x768 com 86x48 px de folga e que devolve 9,6 px físicos ao mesmo texto
+# (12 x 0,8). Abaixo dele nada compensa: em 16:9 o fator de enquadramento é 1,0 em qualquer
+# tamanho, porque ele corrige a razão entre mundo e interface e não o tamanho absoluto.
+const LARGURA_MINIMA := 1280
+const ALTURA_MINIMA := 720
+
+var _fator := 1.0
 
 
 func _ready() -> void:
-	if DisplayServer.get_name() != "headless":
-		return
+	if DisplayServer.get_name() == "headless":
+		var janela := get_window()
+		if janela != null and (janela.size.x != LARGURA_BASE or janela.size.y != ALTURA_BASE):
+			janela.size = Vector2i(LARGURA_BASE, ALTURA_BASE)
+	_aplicar_piso()
+	_aplicar_no_motor()
+
+
+# O piso vale para o jogador. Quem pede tamanho na linha de comando é ferramenta: --res=LxA é a
+# captura de tela de main.gd:276 e precisa sair no tamanho pedido, senão a foto de 640x360 sairia
+# 1280x720 e a medição mentiria. tools/medir_escala.gd também desfaz o piso por conta própria
+# antes de medir, e lê o valor daqui para não repetir o número.
+func _aplicar_piso() -> void:
 	var janela := get_window()
 	if janela == null:
 		return
-	if janela.size.x == LARGURA_BASE and janela.size.y == ALTURA_BASE:
+	for arg in OS.get_cmdline_args():
+		if arg.begins_with("--res="):
+			return
+	if janela.min_size == Vector2i(LARGURA_MINIMA, ALTURA_MINIMA):
 		return
-	janela.size = Vector2i(LARGURA_BASE, ALTURA_BASE)
+	janela.min_size = Vector2i(LARGURA_MINIMA, ALTURA_MINIMA)
+
+
+# O fator do 2D em uso: 1,0 em 16:9, 1,0714 em 3166x1323 (o teto), 1,0341 em 2410x1439.
+func fator() -> float:
+	return _fator
+
+
+# Recebe o fator do mundo medido pelo rig (camera_rig.gd:fator_de_enquadramento) e aplica o que
+# o HUD comporta. Idempotente: é chamada a cada quadro e só escreve quando o valor muda.
+func aplicar_fator(fator_do_mundo: float) -> void:
+	var janela := get_window()
+	if janela == null or not is_finite(fator_do_mundo) or fator_do_mundo <= 0.0:
+		return
+	var do_motor := _escala_do_motor(janela.size)
+	if do_motor <= 0.0:
+		return
+	# O fator do rig é o quanto o mundo cresceu para caber a mesma área de chão, e é a parte
+	# principal. Falta a diferença entre o 2D e o 3D: o 2D do motor cresce com a menor das duas
+	# dimensões, o 3D é desenhado na resolução real e, com fov vertical, cresce com a altura. Em
+	# 16:9 e em tela larga as duas contas dão no mesmo; em 2410x1439 (mais estreita que 16:9) o
+	# 2D cresce 1,506 e o 3D 1,599, e sem esse termo a interface encolheria 6% em relação ao
+	# mundo (relação 1,787 em vez de 1,684, medido antes desta linha existir).
+	var alvo := fator_do_mundo * (_escala_do_mundo(janela.size) / do_motor)
+	# Teto: a altura lógica que sobra dividida pela que o cartão mais alto precisa. Não é um
+	# número fixo porque a altura lógica sem fator muda com o aspecto: 900 em 16:9 e em
+	# 3166x1323 (teto 1,0714), 955 em 2410x1439 (teto 1,137).
+	var teto := (float(janela.size.y) / do_motor) / ALTURA_NECESSARIA
+	alvo = clampf(alvo, FATOR_MINIMO, teto)
+	if absf(alvo - 1.0) < ZONA_MORTA:
+		alvo = 1.0
+	if absf(alvo - _fator) < ZONA_MORTA:
+		return
+	_fator = snappedf(alvo, 0.0001)
+	_aplicar_no_motor()
+
+
+# Escala que o motor dá ao 2D numa janela destas, em "canvas_items" com aspecto "expand": a
+# menor entre largura/1600 e altura/900. É a conta que o próprio Godot faz, não uma regra nova.
+func _escala_do_motor(tamanho: Vector2i) -> float:
+	return minf(float(tamanho.x) / float(LARGURA_BASE), float(tamanho.y) / float(ALTURA_BASE))
+
+
+# Escala em que o 3D é desenhado: a resolução real da janela. Como o fov é vertical, o que
+# importa é a altura.
+func _escala_do_mundo(tamanho: Vector2i) -> float:
+	return float(tamanho.y) / float(ALTURA_BASE)
+
+
+func _aplicar_no_motor() -> void:
+	var janela := get_window()
+	if janela == null:
+		return
+	if is_equal_approx(janela.content_scale_factor, _fator):
+		return
+	janela.content_scale_factor = _fator

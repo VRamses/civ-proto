@@ -35,6 +35,7 @@ var bounds_max := Vector3(30.0, 0.0, 20.0)
 
 var _yaw_target := 0.0
 var _fov_atual := FOV_BASE
+var _escala: Node
 
 
 func _ready() -> void:
@@ -44,6 +45,8 @@ func _ready() -> void:
 	cam.near = 0.1
 	cam.far = 500.0
 	add_child(cam)
+	# A Escala é autoload, então já existe quando o rig entra na cena.
+	_escala = get_node_or_null("/root/Escala")
 	_atualizar_enquadramento()
 	_apply()
 	global_position = target
@@ -59,16 +62,32 @@ func _process(delta: float) -> void:
 
 # O viewport devolve o tamanho lógico (o mesmo 1600x900 que o HUD usa), então a razão entre
 # lados é a mesma do quadro físico e serve para o enquadramento. O fov só é reescrito quando
-# muda de verdade: a janela muda de tamanho em poucos quadros, não a cada um.
+# muda de verdade: a janela muda de tamanho em poucos quadros, não a cada um. O fator da
+# interface é avisado daqui, na mesma passada, porque é a mesma conta do fov.
 func _atualizar_enquadramento() -> void:
 	var tamanho := get_viewport().get_visible_rect().size
 	if tamanho.x < 1.0 or tamanho.y < 1.0:
 		return
 	var novo := fov_para_aspecto(tamanho.x / tamanho.y)
-	if is_equal_approx(novo, _fov_atual):
+	if not is_equal_approx(novo, _fov_atual):
+		_fov_atual = novo
+		cam.fov = _fov_atual
+	_aplicar_fator_de_interface()
+
+
+# O fator de enquadramento é a medida de quanto o mundo cresceu em relação à base, e é a mesma
+# conta que a interface precisa para não encolher junto: em 3166x1323 o fov cai para 33,6 e o
+# mundo cresce 1,14, então a interface cresce 1,14 também e a relação hexe/barra volta a 1,68.
+# Quem aplica é a Escala, dona da parte da janela: aqui só se avisa, para a conta do fov morar
+# num arquivo só.
+func _aplicar_fator_de_interface() -> void:
+	if cam == null:
 		return
-	_fov_atual = novo
-	cam.fov = _fov_atual
+	if _escala == null or not _escala.has_method("aplicar_fator"):
+		_escala = get_node_or_null("/root/Escala")
+		if _escala == null or not _escala.has_method("aplicar_fator"):
+			return
+	_escala.aplicar_fator(fator_de_enquadramento())
 
 
 # tan(fov/2) proporcional a (base/aspecto)^expoente mantém a área de chão visível, que é o que a
