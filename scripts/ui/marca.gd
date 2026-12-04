@@ -36,7 +36,7 @@ const T := preload("res://scripts/ui/tokens.gd")
 # O nome da forma da casa. Não pertence a emblema.FORMAS e o teste confere isso.
 const FORMA := "hexagono_duplo_eixo"
 # Os três tamanhos de projeto, em pixels. O nó aceita qualquer lado; estes são os medidos.
-const TAMANHOS := [64, 128, 256]
+const TAMANHOS := [64, 96]
 # Fração do lado gasta no traço. 5,5% dá 3,52 px em 64 e 14,08 px em 256.
 const TRACO := 0.055
 # Raio do hexágono de dentro, em fração do raio de fora.

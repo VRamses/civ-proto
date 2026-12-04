@@ -24,6 +24,7 @@ extends SceneTree
 #      transição, quando o jogador escolhe "Nova partida".
 
 const TITULO := preload("res://scripts/ui/titulo.gd")
+const T := preload("res://scripts/ui/tokens.gd")
 const MARCA := preload("res://scripts/ui/marca.gd")
 const EMBLEMA := preload("res://scripts/ui/emblema.gd")
 const MAIN := preload("res://scripts/main.gd")
@@ -84,7 +85,7 @@ func _rodar() -> void:
 
 
 func _conferir_marca() -> void:
-	_ok(MARCA.TAMANHOS == [64, 128, 256], "a marca declara os tres tamanhos 64, 128 e 256")
+	_ok(MARCA.TAMANHOS == [64, 96], "a marca declara os dois tamanhos em uso: 64 e 96")
 	_ok(MARCA.FORMA == "hexagono_duplo_eixo", "a forma da marca tem nome proprio")
 	var anterior := 0.0
 	for t in MARCA.TAMANHOS:
@@ -187,8 +188,12 @@ func _conferir_fundo_em_codigo() -> void:
 	_ok(TITULO.CELULAS_DA_VINHETA == Vector2i(48, 27), "a vinheta e desenhada em 48 por 27 celulas")
 
 	_ok(is_equal_approx(TITULO.alfa_do_gradiente(0.0), 0.92), "o gradiente comeca em 0,92 no topo")
-	_ok(is_equal_approx(TITULO.alfa_do_gradiente(TITULO.PARADA_DO_MEIO), 0.30),
-			"o gradiente chega a 0,30 na parada do meio")
+	_ok(is_equal_approx(TITULO.alfa_do_gradiente(TITULO.PARADA_DO_MEIO), 0.74),
+			"o gradiente chega a 0,74 na parada do meio")
+	# A parada do meio não pode ser fraca: com 0,30 as linhas de sobreposição do mapa
+	# atravessavam a coluna do menu e apareciam por baixo do texto.
+	_ok(TITULO.alfa_do_gradiente(TITULO.PARADA_DO_MEIO) >= 0.7,
+			"a parada do meio cobre o mapa o bastante para o menu ficar limpo")
 	_ok(is_equal_approx(TITULO.alfa_do_gradiente(1.0), 0.96), "o gradiente fecha em 0,96 no pe")
 	_ok(is_equal_approx(TITULO.PARADA_DO_MEIO, 0.56), "a parada do meio fica a 56% da altura")
 	var desce := true
@@ -249,57 +254,72 @@ func _conferir_tela() -> void:
 		_ok(botao.size.y >= 40.0, "o item %s mede %.1f px de altura, acima de 40" % [botao.text, botao.size.y])
 		_ok(botao.focus_mode == Control.FOCUS_ALL, "o item %s aceita foco de teclado" % botao.text)
 
-	# O "Continuar" desabilitado com o motivo escrito ao lado, e sem endereço de arquivo na tela.
+	# O "Continuar" desabilitado. Em 04/12/2026 o motivo escrito ao lado do botao saiu da tela:
+	# sem save o item apenas fica apagado, e quem explica o que falta e o tooltip.
 	var continuar: Button = tela.botao_por_texto("Continuar")
 	_ok(continuar != null and continuar.disabled, "sem save, o Continuar nasce desabilitado")
 	_ok(tela.motivo_do_continuar() == "sem partida salva",
-			"o motivo escrito diz o que falta, sem nome de arquivo")
+			"o motivo do Continuar diz o que falta, sem nome de arquivo")
 	_ok(not tela.motivo_do_continuar().contains("user://")
 			and not tela.motivo_do_continuar().contains("/"),
 			"o motivo do Continuar nao mostra caminho de arquivo")
 	_ok(tela.caminho_do_salvo == CAMINHO_DO_SAVE,
-			"o caminho do save continua na folha, em campo proprio, fora do rotulo")
+			"o caminho do save continua na folha, em campo proprio, fora da tela")
 	_ok(continuar.tooltip_text == tela.motivo_do_continuar(),
 			"o tooltip do Continuar repete o motivo, sem caminho")
-	var motivo := tela.find_child("MotivoDoContinuar", true, false) as Label
-	_ok(motivo != null and motivo.visible, "o motivo do Continuar e um rotulo visivel, nao so tooltip")
-	_ok(motivo != null and motivo.text == tela.motivo_do_continuar(),
-			"o rotulo do motivo mostra o texto sem caminho")
-	var caixa_do_botao: Rect2 = continuar.get_global_rect()
-	var caixa_do_motivo: Rect2 = motivo.get_global_rect()
-	_ok(caixa_do_motivo.position.x >= caixa_do_botao.end.x,
-			"o motivo fica a direita do Continuar: motivo em %.1f, botao acaba em %.1f"
-			% [caixa_do_motivo.position.x, caixa_do_botao.end.x])
-	_ok(absf(caixa_do_motivo.get_center().y - caixa_do_botao.get_center().y)
-			<= caixa_do_botao.size.y * 0.5, "o motivo fica na mesma linha do botao")
+	_ok(tela.find_child("MotivoDoContinuar", true, false) == null,
+			"o motivo nao vira rotulo na tela: quem nao tem save ve o item apagado")
 	_ok(tela.botao_do_menu_com_foco() == "Nova partida",
 			"com o Continuar desabilitado o foco cai no Nova partida, e nao num item morto")
 
-	# Com save, o Continuar habilita e o motivo some: a prova de que o rotulo nao e decoracao.
+	# Com save, o Continuar habilita e o motivo fica vazio: a prova de que a palavra nao e
+	# decoracao. Nada aparece na tela em nenhum dos dois estados.
 	tela.mostrar(true, CAMINHO_DO_SAVE)
 	_ok(not continuar.disabled and tela.motivo_do_continuar() == "",
 			"com save o Continuar habilita e o motivo fica vazio")
-	_ok(not motivo.visible, "com save o rotulo do motivo some")
+	_ok(continuar.tooltip_text == "", "com save o tooltip do Continuar fica vazio")
 	_ok(tela.botao_do_menu_com_foco() == "Continuar", "com save o foco cai no Continuar")
 	tela.mostrar_sem_salvamento(CAMINHO_DO_SAVE)
 
-	# Nada de palavra no alto: a faixa dos 90 px de cima so tem marca e regua.
+	# Os cinco elementos que o dono do projeto mandou tirar em 04/12/2026 nao existem nesta
+	# tela, em nenhum estado. A prova e por ausencia de no, nao por opacidade.
+	var removidos: Array = ["Regua", "MarcaGrande", "MotivoDoContinuar", "Rodape", "Dica"]
+	var ainda_na_tela: Array = []
+	for nome_do_no in removidos:
+		if tela.find_child(String(nome_do_no), true, false) != null:
+			ainda_na_tela.append(String(nome_do_no))
+	_ok(ainda_na_tela.is_empty(), "a tela nao tem regua, marca grande, motivo, rodape nem dica: %s"
+			% ", ".join(ainda_na_tela))
+	var textos_de_versao := _textos_visiveis(tela)
+	var com_versao: Array = []
+	for par in textos_de_versao:
+		var texto_na_tela := String(par[0])
+		if texto_na_tela.contains("build") or texto_na_tela.begins_with("v1.") \
+				or texto_na_tela.contains("Setas escolhem") or texto_na_tela.contains("sem partida salva"):
+			com_versao.append(texto_na_tela)
+	_ok(com_versao.is_empty(), "nenhum texto de versao, atalho ou motivo sobrou na tela: %s"
+			% ", ".join(com_versao))
+
+	# A tela tem seis textos e so seis: o nome do jogo e os cinco itens do menu. Nenhuma palavra
+	# solta, nenhum rotulo de decoracao.
 	var visiveis := _textos_visiveis(tela)
-	_ok(visiveis.size() >= 8, "a tela tem %d rotulos visiveis para conferir" % visiveis.size())
-	var no_alto: Array = []
+	_ok(visiveis.size() == 6, "a tela tem seis textos visiveis: o nome e os cinco itens (tem %d)"
+			% visiveis.size())
 	var fora_do_titulo: Array = []
 	var permitidos: Array = esperados.duplicate()
-	permitidos.append(tela.texto_do_rodape())
-	permitidos.append("Setas escolhem   ·   Enter confirma   ·   Esc volta")
-	permitidos.append(tela.motivo_do_continuar())
+	permitidos.append(TITULO.NOME_DO_JOGO)
+	var mais_alto := ""
+	var y_mais_alto := TELA.y * 2.0
 	for par in visiveis:
 		var texto := String(par[0])
 		var caixa: Rect2 = par[1]
-		if caixa.position.y < FAIXA_DO_ALTO:
-			no_alto.append(texto)
+		if caixa.position.y < y_mais_alto:
+			y_mais_alto = caixa.position.y
+			mais_alto = texto
 		if not permitidos.has(texto):
 			fora_do_titulo.append(texto)
-	_ok(no_alto.is_empty(), "nenhuma palavra na faixa de cima da tela: %s" % ", ".join(no_alto))
+	_ok(mais_alto == TITULO.NOME_DO_JOGO,
+			"o texto mais alto da tela e o nome do jogo, em %.1f px (e %s)" % [y_mais_alto, mais_alto])
 	_ok(fora_do_titulo.is_empty(), "todo rotulo visivel pertence ao titulo: %s" % ", ".join(fora_do_titulo))
 	# Nenhum rotulo do título mostra endereço de arquivo: caminho interno é assunto do código.
 	var com_caminho: Array = []
@@ -325,36 +345,57 @@ func _conferir_tela() -> void:
 	_ok(externos.is_empty(), "a tela de titulo nao tem TextureRect de tela: %s" % ", ".join(externos))
 	_ok(de_arquivo.is_empty(), "nenhuma textura da tela vem de arquivo do projeto: %s" % ", ".join(de_arquivo))
 
-	var regua := tela.find_child("Regua", true, false) as Control
-	_ok(regua != null and regua.visible, "a regua existe e esta visivel")
-	var caixa_da_regua: Rect2 = regua.get_global_rect()
-	_ok(is_equal_approx(regua.size.x, 576.0) and is_equal_approx(regua.size.y, 128.0),
-			"a regua mede 576 por 128 px")
-	_ok(is_equal_approx(caixa_da_regua.get_center().x, TELA.x * 0.5),
-			"a regua fica centrada na horizontal")
-	_ok(caixa_da_regua.get_center().y < FAIXA_DO_ALTO * 2.0,
-			"a regua e a marca ocupam a faixa de cima (centro em %.1f px)" % caixa_da_regua.get_center().y)
-	var marca_grande := tela.find_child("MarcaGrande", true, false) as Control
-	_ok(marca_grande != null and is_equal_approx(marca_grande.size.x, 256.0),
-			"a marca d'agua do fundo usa o tamanho de 256 px")
-	var cor_da_marca_agua: Color = marca_grande.get("cor")
-	_ok(cor_da_marca_agua.a < 0.2, "a marca d'agua fica discreta, abaixo de 0,2 de alfa")
+	# A marca do alto e o nome do jogo, os dois centrados na horizontal, acima do menu.
+	var marca := tela.find_child("Marca", true, false) as Control
+	_ok(marca != null and marca.visible, "a marca do alto existe e esta visivel")
+	_ok(marca != null and is_equal_approx(marca.size.x, TITULO.MARCA_DO_TOPO)
+			and is_equal_approx(marca.size.y, TITULO.MARCA_DO_TOPO),
+			"a marca do alto mede %.0f por %.0f px" % [TITULO.MARCA_DO_TOPO, TITULO.MARCA_DO_TOPO])
+	var caixa_da_marca: Rect2 = marca.get_global_rect()
+	_ok(is_equal_approx(caixa_da_marca.get_center().x, TELA.x * 0.5),
+			"a marca fica centrada na horizontal, em %.1f px" % caixa_da_marca.get_center().x)
+	_ok(caixa_da_marca.get_center().y < TELA.y * 0.25,
+			"a marca fica no alto da tela (centro em %.1f px)" % caixa_da_marca.get_center().y)
+	var nome := tela.find_child("NomeDoJogo", true, false) as Label
+	_ok(nome != null and nome.visible and String(nome.text) == TITULO.NOME_DO_JOGO,
+			"o nome do jogo aparece escrito na tela")
+	_ok(nome != null and is_equal_approx(nome.get_global_rect().get_center().x, TELA.x * 0.5),
+			"o nome do jogo fica centrado na horizontal")
+	_ok(nome != null and nome.get_global_rect().position.y > caixa_da_marca.end.y,
+			"o nome fica abaixo da marca, e nao por cima dela")
+	var caixa_do_nome: Rect2 = nome.get_global_rect()
+	var primeiro_botao: Button = lista[0] as Button
+	_ok(primeiro_botao.get_global_rect().position.y > caixa_do_nome.end.y,
+			"o menu comeca abaixo do nome, com folga")
+	_ok(nome.get_theme_font_size("font_size") > T.TEXTO_MARCA,
+			"o nome usa %.0f px, acima do maior tamanho de token (%d)"
+			% [float(nome.get_theme_font_size("font_size")), T.TEXTO_MARCA])
 	var marca_dos_creditos := tela.find_child("MarcaDosCreditos", true, false) as Control
 	_ok(marca_dos_creditos != null and is_equal_approx(marca_dos_creditos.size.x, 64.0),
 			"a marca dos creditos usa o tamanho de 64 px")
-
-	# O rodapé de versão e data de build, vindo do ProjectSettings.
-	var versao := String(ProjectSettings.get_setting("application/config/version", "0"))
-	var build := String(ProjectSettings.get_setting("application/config/build", ""))
-	if build == "":
-		build = Time.get_date_string_from_system()
-	_ok(tela.texto_do_rodape() == "v%s  ·  build %s" % [versao, build],
-			"o rodape monta a versao e o build do ProjectSettings")
-	_ok(tela.texto_do_rodape().contains("1.0.0") and tela.texto_do_rodape().contains("2026.12.02"),
-			"o rodape mostra 1.0.0 e a data 2026.12.02")
-	var rodape := tela.find_child("Rodape", true, false) as Label
-	_ok(rodape != null and rodape.visible and rodape.get_global_rect().position.y > TELA.y * 0.9,
-			"o rodape fica no pe da tela, abaixo de 810 px")
+	# A coluna do menu e centrada e todos os cinco itens tem a mesma largura e o mesmo eixo.
+	var eixos: Array = []
+	var esquerdas: Array = []
+	for b in lista:
+		var caixa_do_item: Rect2 = (b as Button).get_global_rect()
+		eixos.append(caixa_do_item.get_center().x)
+		esquerdas.append(caixa_do_item.position.x)
+	var eixo_do_menu: float = eixos[0]
+	var desalinhados: Array = []
+	for i in eixos.size():
+		if absf(float(eixos[i]) - TELA.x * 0.5) > 1.0:
+			desalinhados.append("%s em %.1f" % [(lista[i] as Button).text, float(eixos[i])])
+	_ok(desalinhados.is_empty(), "os cinco itens ficam centrados na tela, eixo em %.1f px: %s"
+			% [TELA.x * 0.5, ", ".join(desalinhados)])
+	_ok(is_equal_approx(eixo_do_menu, TELA.x * 0.5),
+			"o primeiro item ja nasce no eixo da tela, sem margem a esquerda")
+	_ok(float(esquerdas[0]) > TELA.x * 0.25,
+			"o menu nao encosta na margem esquerda: comeca em %.1f px" % float(esquerdas[0]))
+	var larguras: Array = []
+	for b in lista:
+		larguras.append((b as Button).size.x)
+	_ok(is_equal_approx(float(larguras[0]), float(tela.layout_para(TELA)["coluna"])),
+			"os cinco itens tem a largura da coluna, %.1f px" % float(larguras[0]))
 
 	# Créditos: o texto da tela e o CREDITOS.md do repositório contam a mesma história.
 	tela.mostrar_creditos()
@@ -407,30 +448,36 @@ func _conferir_tela() -> void:
 
 	# As medidas do layout de 1600x900 que o documento cita, conferidas na função que as calcula.
 	var l: Dictionary = tela.layout_para(TELA)
-	_ok(_perto(float(l["margem"]), 88.0) and _perto(float(l["coluna"]), 416.0),
-			"o layout de 1600x900 usa margem de 88 px e coluna de 416 px")
+	_ok(_perto(float(l["coluna"]), 384.0), "o layout de 1600x900 usa coluna de 384 px")
 	_ok(_perto(float(l["altura_botao"]), 46.8) and _perto(float(l["passo"]), 59.4),
 			"cada item mede 46,8 px de altura e o passo entre eles e 59,4 px")
 	var botoes_do_layout: Array = l["botoes"]
 	var primeiro: Rect2 = botoes_do_layout[0]
 	var quinto: Rect2 = botoes_do_layout[4]
-	_ok(_perto(primeiro.position.y, 423.0) and _perto(quinto.position.y, 660.6),
-			"o menu comeca em y 423 e o quinto item em y 660,6")
-	_ok(_perto(primeiro.size.x, 416.0) and _perto(primeiro.size.y, 46.8),
-			"o item do menu ocupa a coluna inteira de 416 px")
-	var motivo_do_layout: Rect2 = l["motivo"]
-	_ok(_perto(motivo_do_layout.position.x, 536.0) and _perto(motivo_do_layout.position.y, 482.4)
-			and _perto(motivo_do_layout.size.x, 480.0) and _perto(motivo_do_layout.size.y, 46.8),
-			"o motivo do Continuar fica em 536, 482,4, com 480 por 46,8 px")
-	var regua_do_layout: Rect2 = l["regua"]
-	_ok(_perto(regua_do_layout.position.x, 512.0) and _perto(regua_do_layout.position.y, 93.5)
-			and _perto(regua_do_layout.size.x, 576.0) and _perto(regua_do_layout.size.y, 128.0),
-			"a regua fica em 512, 93,5, com 576 por 128 px")
-	_ok(_perto(float(l["rodape"].position.y), 844.2) and _perto(float(l["dica"].position.x), 800.0),
-			"o rodape e a dica ficam em y 844,2, um de cada lado do centro")
-	var marca_do_layout: Rect2 = l["marca_grande"]
-	_ok(_perto(marca_do_layout.get_center().x, 1184.0) and _perto(marca_do_layout.get_center().y, 495.0),
-			"a marca d'agua de 256 px fica centrada em 1184, 495")
+	_ok(_perto(primeiro.position.x, 608.0) and _perto(primeiro.position.y, 396.0),
+			"o menu comeca em 608, 396: centrado, e nao encostado na margem")
+	_ok(_perto(quinto.position.y, 633.6),
+			"o quinto item comeca em y 633,6 (medido %.1f)" % quinto.position.y)
+	_ok(_perto(primeiro.position.x + primeiro.size.x * 0.5, TELA.x * 0.5),
+			"a coluna do menu fica no eixo da tela")
+	_ok(_perto(primeiro.size.x, 384.0) and _perto(primeiro.size.y, 46.8),
+			"o item do menu ocupa a coluna inteira de 384 px")
+	var marca_do_layout: Rect2 = l["marca"]
+	_ok(_perto(marca_do_layout.position.x, 752.0) and _perto(marca_do_layout.position.y, 90.0)
+			and _perto(marca_do_layout.size.x, 96.0) and _perto(marca_do_layout.size.y, 96.0),
+			"a marca fica em 752, 90, com 96 por 96 px")
+	var nome_do_layout: Rect2 = l["nome"]
+	_ok(_perto(nome_do_layout.position.y, marca_do_layout.end.y + float(T.ESPACO_4)),
+			"o nome comeca 16 px abaixo da marca, e nao colado nela")
+	_ok(_perto(nome_do_layout.get_center().x, TELA.x * 0.5),
+			"a caixa do nome fica centrada na tela")
+	# O pé da tela ficou vazio: as cinco chaves que sustentavam a versão, a dica e o motivo
+	# saíram do layout junto com os nós.
+	for chave in ["rodape", "dica", "motivo", "regua", "marca_grande", "margem"]:
+		_ok(not l.has(String(chave)), "o layout nao tem mais a chave %s" % String(chave))
+	var fundo_do_menu: float = quinto.position.y + quinto.size.y
+	_ok(fundo_do_menu < TELA.y * 0.8,
+			"o menu termina em %.1f px, deixando o pe da tela livre" % fundo_do_menu)
 	var painel_do_layout: Dictionary = tela._layout_do_painel(TELA)
 	var painel: Rect2 = painel_do_layout["painel"]
 	_ok(_perto(painel.position.x, 320.0) and _perto(painel.position.y, 120.0)
@@ -517,9 +564,9 @@ func _conferir_pausa() -> void:
 			"a pausa tem dois itens: Continuar e Sair do jogo")
 	_ok(not textos.has("Creditos") and not textos.has("Opcoes"),
 			"a pausa nao tem creditos nem opcoes, ela nao e a tela de titulo")
-	_ok(pausa.find_child("Regua", true, false) == null
-			and pausa.find_child("MarcaGrande", true, false) == null,
-			"a pausa nao tem a regua nem a marca grande do titulo")
+	_ok(pausa.find_child("Marca", true, false) == null
+			and pausa.find_child("NomeDoJogo", true, false) == null,
+			"a pausa nao tem a marca nem o nome do jogo do titulo")
 	var cartao := pausa.find_child("CartaoDaPausa", true, false) as Control
 	_ok(cartao != null and cartao.visible, "a pausa desenha um cartao proprio")
 	var caixa: Rect2 = cartao.get_global_rect()

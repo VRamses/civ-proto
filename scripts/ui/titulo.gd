@@ -3,8 +3,8 @@ extends Control
 #
 # A tela de título abre sem partida nenhuma atrás: quem monta o mundo de abertura é o
 # scripts/main.gd, com semente fixa, e a partida só nasce quando o jogador escolhe "Nova
-# partida" ou "Continuar". Este nó desenha a cortina de gradiente, a vinheta, a marca, a régua
-# e a coluna de cinco itens, e não conhece a simulação: ele só emite pedido.
+# partida" ou "Continuar". Este nó desenha a cortina de gradiente, a vinheta, a marca, o nome
+# do jogo e a coluna de cinco itens, e não conhece a simulação: ele só emite pedido.
 #
 # O gradiente e a vinheta são desenhados em código, no _draw deste Control, sem textura e sem
 # arquivo de imagem: são 72 faixas horizontais para o gradiente e 48 x 27 células para a
@@ -58,17 +58,21 @@ const CELULAS_DA_VINHETA := Vector2i(48, 27)
 const EXPOENTE_DA_VINHETA := 2.2
 const ALFA_DA_VINHETA := 0.86
 const COR_DO_FUNDO := Color(0.043, 0.055, 0.071)
-# O gradiente tem três paradas: escuro no alto, quase limpo na altura do horizonte e escuro de
-# novo no pé, para a coluna de menu ficar legível sobre o mundo 3D.
+# O gradiente tem três paradas: escuro no alto, mais claro na altura do horizonte e escuro de
+# novo no pé. A parada do meio não pode ser fraca: com 0,30 de alfa o mapa de trás atravessava a
+# coluna do menu e as linhas de sobreposição do mapa apareciam por baixo do texto.
 const PARADA_DO_MEIO := 0.56
 const ALFA_DO_TOPO := 0.92
-const ALFA_DO_MEIO := 0.30
+const ALFA_DO_MEIO := 0.74
 const ALFA_DO_PE := 0.96
-# Os três tamanhos de projeto da marca, em pixels: o do alto da tela, o marca d'água e o dos
-# créditos. São os mesmos de marca.TAMANHOS.
-const MARCA_DO_ALTO := 128.0
-const MARCA_GRANDE := 256.0
+# Tamanhos de projeto da marca, em pixels: o do alto da tela e o dos créditos. São os mesmos de
+# marca.TAMANHOS.
+const MARCA_DO_TOPO := 96.0
 const MARCA_PEQUENA := 64.0
+# O nome do jogo é o único texto da tela que não sai dos tokens: a escala de token para em 26 px
+# (TEXTO_MARCA), e um nome de jogo nesse tamanho lê como rótulo de seção, não como nome.
+const TAMANHO_DO_NOME := 54
+const NOME_DO_JOGO := "Civ Proto"
 
 # Texto dos créditos: a mesma lista de CREDITOS.md, escrita aqui dentro para a tela não
 # depender de ler arquivo em tempo de execução. Se o CREDITOS.md mudar, este texto muda no
@@ -104,18 +108,15 @@ const TEXTO_DAS_OPCOES := "Tela cheia alterna entre janela e tela cheia, e é a 
 var modo := MODO_TITULO
 var tem_salvo := false
 var caminho_do_salvo := CAMINHO_PADRAO
-var cor_da_marca := T.AMBAR
+var cor_da_marca := T.TEXTO
 
 var _motivo := ""
 var _tela := Vector2.ZERO
 var _conteudo: Control
-var _regua: Control
-var _marca_grande: Control
+var _marca: Control
 var _marca_pequena: Control
+var _nome: Label
 var _botoes: Array = []
-var _motivo_label: Label
-var _rodape: Label
-var _dica: Label
 var _creditos: Dictionary = {}
 var _opcoes: Dictionary = {}
 var _pausa: Dictionary = {}
@@ -145,40 +146,29 @@ func montar() -> void:
 
 
 func _montar_titulo() -> void:
-	_marca_grande = MARCA.new()
-	_marca_grande.name = "MarcaGrande"
-	_marca_grande.modo = "marca"
-	_marca_grande.cor = Color(cor_da_marca.r, cor_da_marca.g, cor_da_marca.b, 0.12)
-	_marca_grande.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_conteudo.add_child(_marca_grande)
+	# A tela tem três coisas e nada mais: a marca, o nome do jogo e a coluna de itens. O que
+	# saiu daqui saiu por decisão do dono do projeto, em 04/12/2026: a régua atravessada no
+	# alto, o marca d'água gigante ao lado do menu, o rodapé com a versão, a linha de atalhos
+	# ("Setas escolhem · Enter confirma · Esc volta") e o motivo escrito ao lado do Continuar.
+	# Nada disso informava estado que o próprio item já não dissesse.
+	_marca = MARCA.new()
+	_marca.name = "Marca"
+	_marca.modo = "marca"
+	_marca.cor = Color(cor_da_marca.r, cor_da_marca.g, cor_da_marca.b, 0.92)
+	_marca.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_conteudo.add_child(_marca)
 
-	_regua = MARCA.new()
-	_regua.name = "Regua"
-	_regua.modo = "regua"
-	_regua.cor = Color(cor_da_marca.r, cor_da_marca.g, cor_da_marca.b, 0.95)
-	_regua.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_conteudo.add_child(_regua)
+	_nome = _rotulo(NOME_DO_JOGO, TAMANHO_DO_NOME, T.TEXTO)
+	_nome.name = "NomeDoJogo"
+	_nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_nome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_conteudo.add_child(_nome)
 
 	for item in ITENS_DO_MENU:
 		var botao := _criar_botao(String(item), String(item))
 		botao.name = String(item)
 		_conteudo.add_child(botao)
 		_botoes.append(botao)
-
-	_motivo_label = _rotulo("", T.TEXTO_1, T.FRACO)
-	_motivo_label.name = "MotivoDoContinuar"
-	_motivo_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_motivo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_conteudo.add_child(_motivo_label)
-
-	_rodape = _rotulo(texto_da_versao(), T.TEXTO_1, T.FRACO)
-	_rodape.name = "Rodape"
-	_conteudo.add_child(_rodape)
-
-	_dica = _rotulo("Setas escolhem   ·   Enter confirma   ·   Esc volta", T.TEXTO_1, T.FRACO)
-	_dica.name = "Dica"
-	_dica.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_conteudo.add_child(_dica)
 
 	_montar_creditos()
 	_montar_opcoes()
@@ -336,11 +326,12 @@ func _rotulo(texto: String, tamanho: int, cor: Color) -> Label:
 
 
 func _criar_botao(texto: String, item: String) -> Button:
-	# Botão de menu: fundo de controle, borda fina, rótulo à esquerda e altura de ação grande.
-	# O foco é o anel de 3 px da paleta, desenhado fora da borda para não encostar no rótulo.
+	# Botão de menu: fundo de controle, borda fina, rótulo centrado e altura de ação grande. O
+	# foco é o anel de 3 px da paleta, desenhado fora da borda para não encostar no rótulo; é o
+	# único indicador de foco desde 04/12/2026, quando o sublinhado âmbar saiu da tela.
 	var b := Button.new()
 	b.text = texto
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.focus_mode = Control.FOCUS_ALL
 	b.add_theme_font_size_override("font_size", T.TEXTO_DESTAQUE)
 	b.add_theme_color_override("font_color", T.TEXTO)
@@ -352,7 +343,9 @@ func _criar_botao(texto: String, item: String) -> Button:
 	var parado := _estilo(T.CONTROLE, T.BORDA)
 	var sobre := _estilo(T.CONTROLE_ALTO, T.BORDA_DE_FOCO)
 	var pressionado := _estilo(T.CONTROLE, T.AMBAR)
-	var apagado := _estilo(T.CARTAO_ALTO, T.SEM_BORDA, 0)
+	# O item desabilitado fica mais escuro que os habilitados e sem borda: ele precisa ler como
+	# ausência, não como o item em destaque da coluna.
+	var apagado := _estilo(T.CARTAO, T.SEM_BORDA, 0)
 	var foco := StyleBoxFlat.new()
 	foco.bg_color = T.SEM_FUNDO
 	foco.border_color = Color(T.TEXTO.r, T.TEXTO.g, T.TEXTO.b, T.TINTA_DO_ANEL)
@@ -372,9 +365,10 @@ func _criar_botao(texto: String, item: String) -> Button:
 # ------------------------------------------------------------------ estado público
 
 
-# Abre a tela de título com o estado do save. O motivo do "Continuar" desabilitado sai escrito
-# ao lado do botão, sem caminho: "user://partida.json" é endereço interno de arquivo e não texto
-# de jogo. O caminho continua no campo caminho_do_salvo, que é quem carrega o save de verdade.
+# Abre a tela de título com o estado do save. O "Continuar" desabilitado não ganha texto ao
+# lado: o item fica apagado e o tooltip diz o que falta, sem caminho. "user://partida.json" é
+# endereço interno de arquivo e não texto de jogo; o caminho continua no campo caminho_do_salvo,
+# que é quem carrega o save de verdade.
 func mostrar(tem_salvo_: bool, caminho := CAMINHO_PADRAO) -> void:
 	tem_salvo = tem_salvo_
 	caminho_do_salvo = caminho
@@ -383,9 +377,6 @@ func mostrar(tem_salvo_: bool, caminho := CAMINHO_PADRAO) -> void:
 	if botao != null:
 		botao.disabled = not tem_salvo
 		botao.tooltip_text = "" if tem_salvo else _motivo
-	if _motivo_label != null:
-		_motivo_label.text = _motivo
-		_motivo_label.visible = not tem_salvo
 	_religar_foco()
 	focar_primeiro()
 
@@ -417,20 +408,6 @@ func abrir() -> void:
 func fechar() -> void:
 	fechar_paineis()
 	visible = false
-
-
-func texto_do_rodape() -> String:
-	return "" if _rodape == null else _rodape.text
-
-
-func texto_da_versao() -> String:
-	# Mesmo texto do HUD: a versão vem do ProjectSettings, que o export preenche, e a data de
-	# build cai para a data do sistema quando o campo está vazio.
-	var versao := String(ProjectSettings.get_setting("application/config/version", "0"))
-	var build := String(ProjectSettings.get_setting("application/config/build", ""))
-	if build == "":
-		build = Time.get_date_string_from_system()
-	return "v%s  ·  build %s" % [versao, build]
 
 
 func botoes_do_menu() -> int:
@@ -672,26 +649,17 @@ func _reposicionar() -> void:
 		_layout_da_pausa(layout)
 		queue_redraw()
 		return
-	var regua: Rect2 = layout["regua"]
-	_regua.position = regua.position
-	_regua.size = regua.size
-	var marca_grande: Rect2 = layout["marca_grande"]
-	_marca_grande.position = marca_grande.position
-	_marca_grande.size = marca_grande.size
+	var marca: Rect2 = layout["marca"]
+	_marca.position = marca.position
+	_marca.size = marca.size
+	var nome: Rect2 = layout["nome"]
+	_nome.position = nome.position
+	_nome.size = nome.size
 	var botoes: Array = layout["botoes"]
 	for i in _botoes.size():
 		var caixa: Rect2 = botoes[i]
 		(_botoes[i] as Button).position = caixa.position
 		(_botoes[i] as Button).size = caixa.size
-	var motivo: Rect2 = layout["motivo"]
-	_motivo_label.position = motivo.position
-	_motivo_label.size = motivo.size
-	var rodape: Rect2 = layout["rodape"]
-	_rodape.position = rodape.position
-	_rodape.size = rodape.size
-	var dica: Rect2 = layout["dica"]
-	_dica.position = dica.position
-	_dica.size = dica.size
 	_posicionar_paineis(tela)
 	queue_redraw()
 
@@ -747,34 +715,36 @@ func _posicionar_paineis(tela: Vector2) -> void:
 
 # Medidas da tela em função do tamanho lógico do viewport. Nada aqui usa 1600 fixo: a largura e
 # a altura vêm do get_viewport_rect(), então a tela cresce junto com a janela, como o HUD.
+#
+# A composição é uma coluna centrada, e só. Marca e nome no alto, os cinco itens abaixo do meio
+# do caminho, e nada no pé da tela: o pé era onde ficavam a versão e a linha de atalhos, que
+# saíram em 04/12/2026. Os cinco itens ficam centrados na horizontal porque a coluna encostada
+# na margem esquerda lia como barra lateral de aplicativo, não como tela de abertura de jogo.
 func layout_para(tela: Vector2) -> Dictionary:
 	var w := maxf(tela.x, 320.0)
 	var h := maxf(tela.y, 240.0)
-	var margem := w * 0.055
-	var coluna := clampf(w * 0.26, 300.0, 480.0)
+	var coluna := clampf(w * 0.24, 320.0, 420.0)
 	var altura_botao := clampf(h * 0.052, 40.0, 60.0)
 	var passo := altura_botao + h * 0.014
-	var topo := h * 0.47
+	var topo := h * 0.44
+	var esquerda := (w - coluna) * 0.5
 	var botoes: Array = []
 	for i in ITENS_DO_MENU.size():
-		botoes.append(Rect2(margem, topo + passo * float(i), coluna, altura_botao))
-	var regua_largura := w * 0.36
-	var regua_y := h * 0.175
+		botoes.append(Rect2(esquerda, topo + passo * float(i), coluna, altura_botao))
+	var lado_da_marca := minf(MARCA_DO_TOPO, w * 0.12)
+	var topo_da_marca := h * 0.10
+	var nome := Rect2(w * 0.5 - w * 0.25, topo_da_marca + lado_da_marca + T.ESPACO_4,
+			w * 0.5, float(TAMANHO_DO_NOME) * 1.2)
 	return {
 		"tela": Vector2(w, h),
-		"margem": margem,
 		"coluna": coluna,
 		"altura_botao": altura_botao,
 		"passo": passo,
 		"topo": topo,
 		"botoes": botoes,
-		"motivo": Rect2(margem + coluna + w * 0.02, topo + passo, w * 0.30, altura_botao),
-		"regua": Rect2(w * 0.5 - regua_largura * 0.5, regua_y - MARCA_DO_ALTO * 0.5,
-				regua_largura, MARCA_DO_ALTO),
-		"marca_grande": Rect2(w * 0.74 - MARCA_GRANDE * 0.5, h * 0.55 - MARCA_GRANDE * 0.5,
-				MARCA_GRANDE, MARCA_GRANDE),
-		"rodape": Rect2(margem, h - h * 0.062, w * 0.5 - margem, 18.0),
-		"dica": Rect2(w * 0.5, h - h * 0.062, w * 0.5 - margem, 18.0),
+		"marca": Rect2(w * 0.5 - lado_da_marca * 0.5, topo_da_marca, lado_da_marca,
+				lado_da_marca),
+		"nome": nome,
 	}
 
 
