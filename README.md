@@ -80,7 +80,7 @@ Toda ação que tem botão tem tecla: o menu abre em `F10`, anda de seta, confir
 - Pesquisa com as 30 tecnologias do contrato: pré-requisito, custo por era e conclusão. A pesquisa é escolha do jogador, não automática: sem escolha, a ciência do turno não vai para nada e o cartão do canto pede a decisão na tecla `T`; o rival escolhe sozinho no fim do turno dele.
 - Tela de tecnologia na tecla `T`: as 30 tecnologias em cinco eras, com custo, pré-requisito que falta, o que cada uma destrava, confirmação antes de zerar o acumulado e o botão que devolve a escolha para a simulação.
 - HUD com turno, ouro, ciência por turno, cultura, cidades, cartão de pesquisa com progresso, avisos de evento, cartão da unidade com o botão de fundar, painel da cidade com a fila de produção na tecla `C` e tela de tecnologia na tecla `T`.
-- Produção com motivo escrito em vez de item escondido: a lista mostra o que falta, o edifício que depende de tecnologia aparece bloqueado com o nome dela, e navio só sai em cidade com costa. O que é de era antiga não espera pesquisa: monumento, celeiro, biblioteca, muralha, granja, mina, olaria e escola de escribas estão liberados no turno 0. A cidade também aceita nome novo pela tecla `F2`, com 24 caracteres, e o nome aparece na barra do topo e no painel.
+- Produção sem item morto na lista: o que a cidade não pode construir sai da lista e o rodapé diz quantos ficaram de fora e por quê (sem tecnologia, sem costa, sem moradia, já construído), em vez de uma parede de linhas apagadas. O que é de era antiga não espera pesquisa: monumento, celeiro, biblioteca, muralha, granja, mina, olaria e escola de escribas estão liberados no turno 0. A cidade também aceita nome novo pela tecla `F2`, com 24 caracteres, e o nome aparece na barra do topo e no painel.
 - Combate: `scripts/sim/combate.gd` com a matemática pura do dano de ataque, da retaliação, da defesa, da vida e do tiro de cidade, tudo sem estado e sem arquivo.
 - Barra de vida em 3D sobre cada unidade, desenhada com `SurfaceTool` e virada para a câmera, com a cor mudando por faixa de vida e o mesmo tamanho na tela em qualquer zoom.
 - Prévia de ataque ao passar o mouse sobre um inimigo: dano no alvo, dano no atacante e se mata, com disco vermelho marcando o alvo; o clique confirma o ataque e a animação de golpe responde.
@@ -164,17 +164,17 @@ validar.cmd
 ```
 
 O primeiro comando pega erro de script. Os seguintes rodam as baterias sem abrir janela: combate
-(63 provas), simulação (699), diplomacia (643), salvar e carregar (267), vitória e Legado (202),
+(63 provas), simulação (699), diplomacia (699), salvar e carregar (309), vitória e Legado (202),
 cidade e produção (279), tutorial (113), decisão do rival (114), partida inteira (177),
-território (76), fronteira (58), árvore de tecnologia (93), acessibilidade (265), conteúdo
-integrado (45), economia (78), textura (104), vista de cidade (97), peças de modelo (65) e visão
-e névoa (150), somando 3588 provas nas dezenove suítes; o validador da proposta de conteúdo soma
-mais 25 e fecha 3613 provas de script. A partida inteira inclui o rival fundando cidade e
-produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem recusada, e duas partidas
-com a mesma semente terminando com a mesma assinatura. Salvar e carregar prova ida e volta do
-retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o
+território (76), fronteira (58), árvore de tecnologia (93), acessibilidade (415), conteúdo
+integrado (45), economia (78), textura (104), vista de cidade (97), peças de modelo (65), tela de
+título e pausa (250) e visão e névoa (150), somando 4086 provas nas vinte suítes; o validador da
+proposta de conteúdo soma mais 25 e fecha 4111 provas de script. A partida inteira inclui o rival
+fundando cidade e produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem recusada, e
+duas partidas com a mesma semente terminando com a mesma assinatura. Salvar e carregar prova ida e
+volta do retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o
 cancelamento da fila, a recusa em cidade do rival, o motivo de cidade travada, o rendimento dos
-edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 540 provas de cena,
+edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 554 provas de cena,
 incluindo as onze provas de textura do terreno, as cinco da vegetação (mínimo de quatro árvores por
 casa de mata, teto de árvores por casa, casa cheia, árvore e pedra entregues e a contagem de
 triângulos da vegetação), as trinta e duas das peças 3D (a unidade assenta

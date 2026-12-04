@@ -287,10 +287,11 @@ com `avancar_transicao(1/60)` e mede: `jogo == null` no sétimo quadro, `jogo !=
 ## O menu de pausa
 
 A pausa é uma segunda instância da mesma folha, com `modo = "pausa"` (`titulo.gd:261-290`), na
-camada 7 (`main.gd:432-446`). Ela não é a tela de título: não tem a marca do alto, não tem o nome do
-jogo, não tem créditos nem opções, e os itens são só **Continuar** e **Sair do jogo**, num cartão de
-480 por 225,6 px centrado em 560, 337. A suíte confere a ausência por nó: `Marca` e `NomeDoJogo` são
-nulos na pausa.
+camada 7 (`main.gd:432-446`). Ela não é a tela de título: não tem a marca do alto, não tem créditos
+nem opções, e os itens são só **Continuar** e **Sair do jogo**, num cartão de 480 por 225,6 px
+centrado em 560, 337. A folha não cria mais nenhum nó de nome escrito, em nenhum dos modos, desde
+04/12/2026: a prova confere a ausência da marca na pausa (`pausa.find_child("Marca", ...) == null`) e
+procura `NomeDoJogo`, que também não existe ali, porque não existe em lugar nenhum do arquivo.
 
 | tecla | com a pausa fechada | com a pausa aberta |
 |---|---|---|

@@ -244,8 +244,10 @@ func _ready() -> void:
 			# Só serve para a captura: abre a tela de tecnologia antes do quadro.
 			tecnologia_na_captura = true
 		elif arg == "--lista":
-			# Só serve para a captura: rola a lista de produção até os itens travados.
+			# Só serve para a captura: abre o painel da cidade e rola a lista de produção até os
+			# itens que sobraram. O painel vem junto porque lista sem painel fotografa o mapa.
 			lista_na_captura = true
+			cidade_na_captura = true
 		elif arg == "--diplomacia":
 			# Só serve para a captura: abre a tela de diplomacia antes do quadro.
 			diplomacia_na_captura = true
@@ -3178,8 +3180,17 @@ func _perparar_linha_para_captura() -> void:
 		if passos.size() < 3 or passos.size() > 6:
 			continue
 		var custo := 0
-		for passo in passos:
+		var caminho_limpo := true
+		for passo_bruto in passos:
+			var passo: Vector2i = passo_bruto
 			custo += int(jogo.mapa.custo_movimento(passo))
+			# A linha para na primeira casa não explorada, de propósito. Se o caminho até o
+			# destino atravessa o escuro, o quadro fotografa um toco de um traço só: a captura
+			# escolhe destino cujo caminho inteiro está à vista.
+			if not jogo.explorado_por(DONO_HUMANO, passo):
+				caminho_limpo = false
+		if not caminho_limpo:
+			continue
 		if custo <= movimentos:
 			continue
 		if custo > melhor_custo:
@@ -3195,6 +3206,14 @@ func _perparar_linha_para_captura() -> void:
 	print("linha na captura: unidade=%d destino=%d,%d custo=%d movimentos=%d rota=%d" % [
 		unidade, melhor.x, melhor.y, melhor_custo, movimentos,
 		jogo.rota_da_unidade(unidade).size()])
+	var desenhados: Array[Vector3] = _linha_rota.pontos()
+	var extensao := 0.0
+	for i in range(1, desenhados.size()):
+		extensao += Vector2(desenhados[i].x - desenhados[i - 1].x,
+			desenhados[i].z - desenhados[i - 1].z).length()
+	print("traco na captura: pontos=%d tracos=%d+%d divisao=%d extensao=%.2f" % [
+		desenhados.size(), _linha_rota.tracos_do_turno(), _linha_rota.tracos_futuros(),
+		_linha_rota.divisao(), extensao])
 
 
 func _perparar_combate_para_captura() -> void:
@@ -3301,9 +3320,50 @@ func _frame_for_shot() -> void:
 	if cidade_na_captura and lista_na_captura and hud._rolo_cidade != null:
 		# A ordem da lista é por custo, então os itens travados ficam no fim: a captura rola
 		# até eles depois do quadro assentado, senão o ScrollContainer ainda não sabe o teto.
-		hud._rolo_cidade.scroll_vertical = 100000
+		var rolo: ScrollContainer = hud._rolo_cidade
+		rolo.scroll_vertical = 100000
 		await get_tree().process_frame
+		# Um espaçador do tamanho exato da sobra, posto antes do resumo, faz o fim da lista
+		# coincidir com o começo de uma linha. Sem ele a primeira linha visível sai cortada ao
+		# meio e a imagem parece defeito de layout em vez de rolagem.
+		var altura := float(hud.CIDADE_LINHA)
+		var conteudo: float = hud._lista_cidade.get_combined_minimum_size().y
+		var sobra := fmod(maxf(0.0, conteudo - rolo.size.y), altura)
+		if sobra > 0.5:
+			var espacador := Control.new()
+			espacador.custom_minimum_size = Vector2(0.0, altura - sobra)
+			espacador.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hud._lista_cidade.add_child(espacador)
+			hud._lista_cidade.move_child(espacador, hud._lista_cidade.get_child_count() - 2)
+			await get_tree().process_frame
+			rolo.scroll_vertical = 100000
+			await get_tree().process_frame
 	await RenderingServer.frame_post_draw
+	if _linha_rota != null:
+		# O que a imagem realmente tem: lido depois de assentar o quadro, e não no clique, quando
+		# a malha da rota ainda não tinha sido reconstruída.
+		var desenhados: Array[Vector3] = _linha_rota.pontos()
+		var extensao := 0.0
+		for i in range(1, desenhados.size()):
+			extensao += Vector2(desenhados[i].x - desenhados[i - 1].x,
+				desenhados[i].z - desenhados[i - 1].z).length()
+		print("traco no quadro: visivel=%s pontos=%d tracos=%d+%d divisao=%d extensao=%.2f" % [
+			str(_linha_rota.visivel()), desenhados.size(), _linha_rota.tracos_do_turno(),
+			_linha_rota.tracos_futuros(), _linha_rota.divisao(), extensao])
+		if selecionada >= 0:
+			var da_vez: Dictionary = jogo.unidade_por_id(selecionada)
+			if not da_vez.is_empty():
+				# Movimento que sobrou na unidade no instante do quadro: é ele que decide quantos
+				# traços saem no tom do turno e quantos saem no tom dos próximos turnos.
+				print("traco e movimento: unidade=%d movimentos=%d passos=%d" % [
+					selecionada, int(da_vez.get("movimentos", 0)), desenhados.size() - 1])
+		if desenhados.size() >= 2 and rig != null and rig.cam != null:
+			# Onde os pontos caem na imagem: é o que decide se o traço comprido do modelo cabe
+			# no quadro, e compara o desenho com a casa que ele deveria ligar.
+			var tela_ini: Vector2 = rig.cam.unproject_position(desenhados[0])
+			var tela_fim: Vector2 = rig.cam.unproject_position(desenhados[desenhados.size() - 1])
+			print("traco na tela: inicio=%.0f,%.0f fim=%.0f,%.0f" % [
+				tela_ini.x, tela_ini.y, tela_fim.x, tela_fim.y])
 	var img := get_viewport().get_texture().get_image()
 	var err := img.save_png(shot_path)
 	print("captura: ", shot_path, " erro=", err)
@@ -4426,7 +4486,7 @@ func _autotest_entrada() -> void:
 	_ok_print(linhas_visiveis == 1 and _linha_da_cidade_com(1, "banco") == null
 		and _linha_da_cidade_com(1, "monumento") == null,
 		"a lista desenha 1 das 3 opções e não cria botão para as 2 bloqueadas")
-	_ok_print(texto_lista.contains("2 ocultos: 1 falta tecnologia, 1 já construído"),
+	_ok_print(texto_lista.contains("2 ocultos: 1 já construído, 1 sem tecnologia"),
 		"o resumo dos ocultos agrupa e ordena os motivos: %s" % texto_lista)
 	_ok_print(_filho_da_linha_com_papel(_linha_da_cidade_com(1, "lanceiro"),
 		"comprar") == null,
@@ -4449,8 +4509,24 @@ func _autotest_entrada() -> void:
 	hud.mostrar_cidade(cidade_prova)
 	var texto_vazio := _texto_da_lista_cidade(lista_cidade)
 	_ok_print(texto_vazio.contains("Nada disponível para produzir agora.")
-		and texto_vazio.contains("1 oculto: 1 falta tecnologia"),
+		and texto_vazio.contains("1 oculto: 1 sem tecnologia"),
 		"sem opção visível a lista escreve o vazio e ainda conta o oculto: %s" % texto_vazio)
+
+	# Plural do resumo: dois construídos e um sem tecnologia, contados e ordenados, com o
+	# rótulo concordando com o número. Antes a frase saía "3 já construído".
+	cidade_prova["opcoes"] = [
+		{"id": "monumento", "nome": "Monumento", "tipo": "edificio", "custo": 10,
+			"bloqueio": "já construído"},
+		{"id": "celeiro", "nome": "Celeiro", "tipo": "edificio", "custo": 12,
+			"bloqueio": "já construído"},
+		{"id": "banco", "nome": "Banco", "tipo": "edificio", "custo": 20,
+			"bloqueio": "exige a tecnologia Escrita"},
+	]
+	hud.mostrar_cidade(cidade_prova)
+	var texto_plural := _texto_da_lista_cidade(lista_cidade)
+	_ok_print(texto_plural.contains("3 ocultos: 2 já construídos, 1 sem tecnologia"),
+		"o resumo concorda o rótulo com o número e ordena do maior para o menor: %s"
+		% texto_plural)
 
 	# Produção zero não promete turnos: escreve sem produção no lugar da conta.
 	cidade_prova["producao"] = 0
@@ -4919,7 +4995,7 @@ func _autotest_construcoes_da_cidade() -> void:
 			"a simulacao recusa o edificio sem a tecnologia: %s" % motivo_esperado)
 		var texto_lista := _texto_da_lista_cidade(hud._lista_cidade)
 		_ok_print(not texto_lista.contains(nome_do_bloqueado)
-			and texto_lista.contains("falta tecnologia"),
+			and texto_lista.contains("sem tecnologia"),
 			"a lista esconde o edificio bloqueado e resume o motivo no fim")
 		var caminho_bloqueado := await _clicar_na_linha_da_cidade(id, bloqueado)
 		var fila_depois: String = String(hud._ler_fila(jogo.cidade_por_id(id)).get("id", ""))
@@ -4959,9 +5035,10 @@ func _autotest_construcoes_da_cidade() -> void:
 			== "exige cidade costeira",
 			"cidade sem costa nao oferece o Trirreme")
 		var texto_sem_costa := _texto_da_lista_cidade(hud._lista_cidade)
-		_ok_print(texto_sem_costa.contains("exige cidade costeira")
+		_ok_print(texto_sem_costa.contains("sem costa")
 			and not texto_sem_costa.contains("Trirreme"),
-			"o resumo escreve o motivo da costa sem oferecer o Trirreme como linha")
+			"o resumo escreve o motivo da costa sem oferecer o Trirreme como linha: %s"
+			% texto_sem_costa)
 		var recusa: Dictionary = jogo.executar({"tipo": "produzir", "jogador": DONO_HUMANO,
 			"cidade": id, "item": "trirreme"})
 		_ok_print(not bool(recusa.get("ok", false)),
@@ -7244,8 +7321,13 @@ class LinhaRota extends RefCounted:
 	const LARGURA_DO_TRACO := 0.085
 	# Âmbar claro é o que o movimento deste turno alcança. O resto sai mais apagado e mais
 	# transparente, para o jogador ver onde a unidade para hoje sem perder o destino de vista.
-	const COR_DO_TURNO := Color(0.98, 0.82, 0.42)
-	const COR_DOS_PROXIMOS := Color(0.70, 0.58, 0.32, 0.40)
+	# Cor de vértice no Godot é linear: 0,99/0,62/0,14 sai na tela como âmbar claro. Valor
+	# pensado em sRGB aqui sairia lavado, quase branco.
+	const COR_DO_TURNO := Color(0.99, 0.62, 0.14)
+	const COR_DOS_PROXIMOS := Color(0.55, 0.34, 0.07, 0.85)
+	# Contorno escuro em volta de cada traço: sem ele o pontilhado some sobre areia.
+	const COR_DO_CONTORNO := Color(0.02, 0.015, 0.01, 0.78)
+	const CONTORNO_MAIS_LARGO := 2.0
 
 	var _no: MeshInstance3D = null
 	var _material: StandardMaterial3D = null
@@ -7334,24 +7416,34 @@ class LinhaRota extends RefCounted:
 		# A sobra do trecho é dividida nas duas pontas: o traço nasce e morre longe da casa, e
 		# o centro de cada casa continua limpo para o marcador.
 		var inicio := maxf((comprimento - total) * 0.5, 0.0)
-		st.set_color(cor)
+		# Primeiro o contorno escuro, mais largo e no mesmo plano: âmbar claro sobre areia tem
+		# quase a mesma luminância, e sem o contorno em volta a rota some no deserto. Depois o
+		# traço colorido por cima, mais estreito.
+		var trechos: Array[Vector4] = []
 		for k in range(quantos):
 			var ini := inicio + float(k) * passo
 			if comprimento - ini <= 0.001:
 				break
-			var fim := ini + minf(COMPRIMENTO_DO_TRACO, comprimento - ini)
-			var p0 := a + dir * ini
-			var p1 := a + dir * fim
-			st.add_vertex(p0 - lado)
-			st.add_vertex(p0 + lado)
-			st.add_vertex(p1 + lado)
-			st.add_vertex(p0 - lado)
-			st.add_vertex(p1 + lado)
-			st.add_vertex(p1 - lado)
-			if futuro:
-				_tracos_futuros += 1
-			else:
-				_tracos_do_turno += 1
+			trechos.append(Vector4(ini, ini + minf(COMPRIMENTO_DO_TRACO, comprimento - ini), 0.0, 0.0))
+		for t in trechos:
+			_riscar(st, a + dir * t.x, a + dir * t.y, COR_DO_CONTORNO, lado * CONTORNO_MAIS_LARGO)
+		for t in trechos:
+			_riscar(st, a + dir * t.x, a + dir * t.y, cor, lado)
+		if futuro:
+			_tracos_futuros += trechos.size()
+		else:
+			_tracos_do_turno += trechos.size()
+
+	func _riscar(st: SurfaceTool, p0: Vector3, p1: Vector3, cor: Color, largura: Vector3) -> void:
+		# Uma faixa de dois triângulos entre dois pontos, no plano da casa. O contorno usa a
+		# mesma receita com largura maior e é desenhado antes, então sobra em volta do traço.
+		st.set_color(cor)
+		st.add_vertex(p0 - largura)
+		st.add_vertex(p0 + largura)
+		st.add_vertex(p1 + largura)
+		st.add_vertex(p0 - largura)
+		st.add_vertex(p1 + largura)
+		st.add_vertex(p1 - largura)
 
 	func pontos() -> Array[Vector3]:
 		# Pontos da última malha, na ordem da rota: primeiro a casa da unidade, depois casa a casa.

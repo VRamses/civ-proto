@@ -137,13 +137,15 @@ mesmo balaio antes do `sort_custom` (`scripts/sim/jogo.gd:235-251`): com o catá
 `_linha_da_opcao` (`scripts/hud.gd:788-836`):
 
 - altura fixa de 56 px (`scripts/hud.gd:37`, `scripts/hud.gd:794`), para a lista não pular quando um item
-  fica bloqueado;
+  entra ou sai;
 - nome do item (`scripts/hud.gd:798-802`) e `Custo %d` alinhado à direita (`scripts/hud.gd:804-811`);
-- segunda linha com o tipo, `Unidade` ou `Edifício` (`scripts/hud.gd:821`), ou com o motivo do bloqueio
-  (`scripts/hud.gd:816`), lido de `motivo` no detalhe e, como apelido, de `bloqueio`
-  (`scripts/hud.gd:881-886`), que a simulação preenche com `Ja construido` para edifício repetido
-  (`scripts/sim/jogo.gd:246-247`);
-- linha bloqueada fica a 45% de opacidade e não emite nada (`scripts/hud.gd:830-831`, `scripts/hud.gd:830-835`).
+- segunda linha com o tipo, `Unidade` ou `Edifício` (`scripts/hud.gd:821`). A linha bloqueada não é mais
+  desenhada: em 04/12/2026 o dono do projeto mandou esconder o que a cidade não pode construir, porque a
+  lista real tinha 45 itens e metade saía apagada. O rodapé do painel passa a resumir o que ficou de fora,
+  agrupado por motivo (`scripts/hud.gd:3751-3800`, `_resumo_dos_ocultos`), no formato
+  `19 ocultos: 16 sem tecnologia, 3 sem costa`. `_opcao_bloqueada` (`scripts/hud.gd:3944`) e
+  `_grupo_do_bloqueio` (`scripts/hud.gd:3783`) são quem decidem; a opção de produção que já foi construída
+  entra no grupo `construido`, e o navio sem costa no grupo `costa`.
 
 Clique em linha habilitada emite `pedido_produzir(_cidade_id, item_id)` (`scripts/hud.gd:835`, sinal
 declarado em `scripts/hud.gd:8`). A cena recebe em `scripts/main.gd:566` e chama `_produzir`

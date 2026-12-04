@@ -3748,6 +3748,17 @@ func _pedir_cancelar() -> void:
 	pedido_cancelar.emit(_cidade_id)
 
 
+# Famílias do resumo de ocultos da lista de produção: chave interna, singular e plural. O
+# número vem na frente, então o rótulo precisa concordar com ele ("3 sem costa", "1 já
+# construído"). Um rótulo sem plural é invariável e repete o singular.
+const GRUPOS_DE_BLOQUEIO := {
+	"tecnologia": ["sem tecnologia", "sem tecnologia"],
+	"construido": ["já construído", "já construídos"],
+	"costa": ["sem costa", "sem costa"],
+	"casa": ["sem casa livre", "sem casa livre"],
+}
+
+
 func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 	for filho in _lista_cidade.get_children():
 		_lista_cidade.remove_child(filho)
@@ -3782,16 +3793,20 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 
 func _grupo_do_bloqueio(op: Dictionary) -> String:
 	# O resumo agrupa por família de motivo, não pelo texto inteiro: dois itens que exigem
-	# tecnologias diferentes continuam sendo a mesma frase curta para o jogador.
+	# tecnologias diferentes continuam sendo a mesma frase curta para o jogador. A chave é a
+	# família; o texto que vai para a tela sai de GRUPOS_DE_BLOQUEIO, com singular e plural.
 	var motivo := _motivo_da_opcao(op)
 	var minusculo := motivo.to_lower()
 	if minusculo.contains("tecnologia"):
-		return "falta tecnologia"
+		return "tecnologia"
 	if minusculo.contains("constru"):
-		return "já construído"
+		return "construido"
+	if minusculo.contains("costeir") or minusculo.contains("costa") \
+			or minusculo.contains("naval") or minusculo.contains("mar"):
+		return "costa"
 	if minusculo.contains("casa livre") or minusculo.contains("alojamento") \
 			or minusculo.contains("moradia"):
-		return "sem casa livre"
+		return "casa"
 	return minusculo
 
 
@@ -3811,7 +3826,14 @@ func _resumo_dos_ocultos(ocultos: Dictionary) -> String:
 	linhas.sort_custom(_comparar_ocultos)
 	var partes := PackedStringArray()
 	for linha in linhas:
-		partes.append("%d %s" % [int(linha.quantidade), String(linha.grupo)])
+		var quantidade := int(linha.quantidade)
+		var rotulos: Array = GRUPOS_DE_BLOQUEIO.get(String(linha.grupo), [])
+		# Família sem rótulo próprio escreve o motivo cru, que já vem da simulação no plural
+		# certo porque é frase inteira ("exige cidade costeira" só cai aqui se não for costa).
+		var texto := String(linha.grupo)
+		if rotulos.size() == 2:
+			texto = String(_plural(quantidade, String(rotulos[0]), String(rotulos[1])))
+		partes.append("%d %s" % [quantidade, texto])
 	return "%d %s: %s" % [total, _plural(total, "oculto", "ocultos"),
 		", ".join(partes)]
 
