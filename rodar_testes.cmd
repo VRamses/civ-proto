@@ -5,16 +5,28 @@ if not exist "%GODOT%" (
   echo Godot 4.7.2 nao encontrado.
   exit /b 1
 )
-set "TOTAL=0"
 set "FALHAS=0"
+set "LOG=%TEMP%\civproto-suites"
+if not exist "%LOG%" mkdir "%LOG%"
 for %%F in (acessibilidade cidade combate construcao conteudo diplomacia economia fronteira ia modelos partida salvar sim tecnologias territorio textura titulo tutorial visao vitoria) do (
   echo --- teste_%%F
-  "%GODOT%" --headless --path "%~dp0." --script res://tools/teste_%%F.gd --quit
-  if errorlevel 1 (
-    echo SUITE %%F FALHOU
+  "%GODOT%" --headless --path "%~dp0." --script res://tools/teste_%%F.gd --quit > "%LOG%\teste_%%F.txt" 2>&1
+  set "ESTADO=0"
+  if errorlevel 1 set "ESTADO=1"
+  type "%LOG%\teste_%%F.txt"
+  if "!ESTADO!"=="0" (
+    findstr /C:"provas:" "%LOG%\teste_%%F.txt" >nul
+    if errorlevel 1 set "ESTADO=2"
+  )
+  if "!ESTADO!"=="1" (
+    echo SUITE %%F FALHOU: o processo saiu com erro
+    set /a FALHAS+=1
+  )
+  if "!ESTADO!"=="2" (
+    echo SUITE %%F NAO RODOU: nenhuma prova impressa, o script nao compilou
     set /a FALHAS+=1
   )
 )
 echo.
-echo suites com falha: %FALHAS%
-exit /b %FALHAS%
+echo suites com falha: !FALHAS!
+exit /b !FALHAS!
