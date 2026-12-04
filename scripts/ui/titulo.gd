@@ -1,5 +1,5 @@
 extends Control
-# Tela de título e menu de pausa do Civ Proto.
+# Tela de título do Civ Proto.
 #
 # A tela de título abre sem partida nenhuma atrás: quem monta o mundo de abertura é o
 # scripts/main.gd, com semente fixa, e a partida só nasce quando o jogador escolhe "Nova
@@ -10,9 +10,6 @@ extends Control
 # arquivo de imagem: são 72 faixas horizontais para o gradiente e 48 x 27 células para a
 # vinheta, com alfa calculado por função pura (alfa_do_gradiente e alfa_da_vinheta), o que
 # deixa o teste medir a curva sem depender de pixel.
-#
-# O mesmo script serve o menu de pausa, que é outra tela, com outro conteúdo e outro
-# empilhamento (o main cria uma instância com modo = MODO_PAUSA numa CanvasLayer acima do HUD).
 #
 # Uso:
 #   var tela := TITULO.new()
@@ -29,19 +26,15 @@ signal pedido_nova
 signal pedido_continuar
 signal pedido_sair
 signal pedido_tela_cheia
-signal pedido_voltar_ao_jogo
 
 const MARCA := preload("res://scripts/ui/marca.gd")
 const T := preload("res://scripts/ui/tokens.gd")
 
 const MODO_TITULO := "titulo"
-const MODO_PAUSA := "pausa"
 
 # Os cinco itens da tela de título, na ordem em que aparecem. "Continuar" é o único que pode
 # ficar desabilitado, e o motivo fica escrito ao lado dele.
 const ITENS_DO_MENU := ["Nova partida", "Continuar", "Opções", "Créditos", "Sair"]
-# O menu de pausa é curto de propósito: ele não é a tela de título, é a saída rápida do jogo.
-const ITENS_DA_PAUSA := ["Continuar", "Sair do jogo"]
 
 # Caminho padrão do save, usado só quando a tela é montada fora do main.gd (teste e captura).
 # O main passa o CAMINHO_SALVO dele em mostrar().
@@ -114,7 +107,6 @@ var _marca_pequena: Control
 var _botoes: Array = []
 var _creditos: Dictionary = {}
 var _opcoes: Dictionary = {}
-var _pausa: Dictionary = {}
 var _cortina: ColorRect
 var _pintar_fundo := true
 var _transicao: Dictionary = {}
@@ -125,17 +117,14 @@ var _transicao: Dictionary = {}
 func montar() -> void:
 	if _conteudo != null:
 		return
-	name = "Titulo" if modo == MODO_TITULO else "Pausa"
+	name = "Titulo"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_conteudo = Control.new()
 	_conteudo.name = "Conteudo"
 	_conteudo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_conteudo)
-	if modo == MODO_PAUSA:
-		_montar_pausa()
-	else:
-		_montar_titulo()
+	_montar_titulo()
 	_reposicionar()
 	set_process(true)
 
@@ -256,33 +245,6 @@ func _montar_opcoes() -> void:
 		"voltar": voltar,
 	}
 	painel.visible = false
-
-
-func _montar_pausa() -> void:
-	var cartao := Panel.new()
-	cartao.name = "CartaoDaPausa"
-	cartao.add_theme_stylebox_override("panel", _estilo_cartao())
-	_conteudo.add_child(cartao)
-
-	var titulo := _rotulo("Pausa", T.TEXTO_6, T.TEXTO)
-	cartao.add_child(titulo)
-
-	for item in ITENS_DA_PAUSA:
-		var botao := _criar_botao(String(item), String(item))
-		botao.name = String(item)
-		cartao.add_child(botao)
-		_botoes.append(botao)
-
-	var dica := _rotulo("Esc volta ao jogo", T.TEXTO_2, T.FRACO)
-	cartao.add_child(dica)
-
-	_pausa["cartao"] = cartao
-	_pausa["titulo"] = titulo
-	_pausa["dica"] = dica
-	# A pausa nasce fechada: quem abre é o abrir(), e sem isto ela piscaria no quadro em que
-	# o main cria a instância.
-	visible = false
-	_religar_foco()
 
 
 # ------------------------------------------------------------------ peças
@@ -427,6 +389,7 @@ func mostrar_creditos() -> void:
 	if not _creditos.is_empty():
 		_creditos["painel"].visible = true
 		(_creditos["voltar"] as Button).grab_focus()
+		_mostrar_a_coluna(false)
 
 
 func mostrar_opcoes() -> void:
@@ -434,6 +397,20 @@ func mostrar_opcoes() -> void:
 	if not _opcoes.is_empty():
 		_opcoes["painel"].visible = true
 		(_opcoes["alternar"] as Button).grab_focus()
+		_mostrar_a_coluna(false)
+
+
+# Painel aberto esconde a coluna de itens e a marca: quem manda no quadro é o diálogo. Sem isto
+# os cinco itens do menu continuavam aparecendo por dentro do cartão das opções, e o dono leu
+# como texto vazando na tela (04/12/2026). Voltar ou Esc devolve a coluna.
+func _mostrar_a_coluna(visivel: bool) -> void:
+	if modo != MODO_TITULO:
+		return
+	if _marca != null:
+		_marca.visible = visivel
+	for b in _botoes:
+		if b is CanvasItem:
+			(b as CanvasItem).visible = visivel
 
 
 func fechar_paineis() -> void:
@@ -441,6 +418,7 @@ func fechar_paineis() -> void:
 		_creditos["painel"].visible = false
 	if not _opcoes.is_empty():
 		_opcoes["painel"].visible = false
+	_mostrar_a_coluna(true)
 
 
 func creditos_em_exibicao() -> bool:
@@ -502,10 +480,7 @@ func _ao_pressionar(item: String) -> void:
 		"Nova partida":
 			pedido_nova.emit()
 		"Continuar":
-			if modo == MODO_PAUSA:
-				pedido_voltar_ao_jogo.emit()
-			else:
-				pedido_continuar.emit()
+			pedido_continuar.emit()
 		"Opções":
 			mostrar_opcoes()
 		"Créditos":
@@ -515,7 +490,7 @@ func _ao_pressionar(item: String) -> void:
 		"Voltar":
 			fechar_paineis()
 			focar_primeiro()
-		"Sair", "Sair do jogo":
+		"Sair":
 			pedido_sair.emit()
 
 
@@ -532,8 +507,6 @@ func _unhandled_input(evento: InputEvent) -> void:
 	if creditos_em_exibicao() or opcoes_em_exibicao():
 		fechar_paineis()
 		focar_primeiro()
-	elif modo == MODO_PAUSA:
-		pedido_voltar_ao_jogo.emit()
 	else:
 		# No título Esc não tem o que fechar: quem fecha o jogo é o item "Sair".
 		return
@@ -635,10 +608,6 @@ func _reposicionar() -> void:
 		_cortina.position = Vector2.ZERO
 		_cortina.size = tela
 	var layout := layout_para(tela)
-	if modo == MODO_PAUSA:
-		_layout_da_pausa(layout)
-		queue_redraw()
-		return
 	var marca: Rect2 = layout["marca"]
 	if _marca != null:
 		_marca.position = marca.position
@@ -652,47 +621,29 @@ func _reposicionar() -> void:
 	queue_redraw()
 
 
-func _layout_da_pausa(layout: Dictionary) -> void:
-	var cartao: Panel = _pausa["cartao"]
-	var tela: Vector2 = layout["tela"]
-	var altura_botao: float = layout["altura_botao"]
-	var largura := clampf(tela.x * 0.34, 320.0, 480.0)
-	var pad := T.MARGEM_DIALOGO
-	var altura := pad + 34.0 + T.ESPACO_3 + altura_botao * 2.0 + T.ESPACO_2 + T.ESPACO_3 + 18.0 + pad
-	cartao.position = ((tela - Vector2(largura, altura)) * 0.5).round()
-	cartao.size = Vector2(largura, altura)
-	var x := pad
-	var w := largura - pad * 2.0
-	var y := pad
-	(_pausa["titulo"] as Label).position = Vector2(x, y)
-	(_pausa["titulo"] as Label).size = Vector2(w, 34.0)
-	y += 34.0 + T.ESPACO_3
-	for b in _botoes:
-		(b as Button).position = Vector2(x, y)
-		(b as Button).size = Vector2(w, altura_botao)
-		y += altura_botao + T.ESPACO_2
-	(_pausa["dica"] as Label).position = Vector2(x, y + T.ESPACO_1)
-	(_pausa["dica"] as Label).size = Vector2(w, 18.0)
-
-
 func _posicionar_paineis(tela: Vector2) -> void:
 	var partes := _layout_do_painel(tela)
+	# _layout_do_painel devolve retângulo em coordenada de TELA, e todo filho do cartão (título,
+	# corpo, marca, rolagem, botões) é posicionado DENTRO dele. Por isso cada posição é a da tela
+	# menos a origem do painel: sem essa subtração o conteúdo andava a margem duas vezes e o
+	# parágrafo das opções vazava pela direita do cartão, que é o defeito de 04/12/2026.
+	var origem: Vector2 = partes["painel"].position
 	for chave in [_creditos, _opcoes]:
 		if chave.is_empty():
 			continue
 		(chave["painel"] as Panel).position = partes["painel"].position
 		(chave["painel"] as Panel).size = partes["painel"].size
-		(chave["titulo"] as Label).position = partes["titulo"].position
+		(chave["titulo"] as Label).position = partes["titulo"].position - origem
 		(chave["titulo"] as Label).size = partes["titulo"].size
-		(chave["voltar"] as Button).position = partes["voltar"].position
+		(chave["voltar"] as Button).position = partes["voltar"].position - origem
 		(chave["voltar"] as Button).size = partes["voltar"].size
 	if not _creditos.is_empty():
-		(_creditos["marca"] as Control).position = partes["marca"].position
+		(_creditos["marca"] as Control).position = partes["marca"].position - origem
 		(_creditos["marca"] as Control).size = partes["marca"].size
-		(_creditos["rolagem"] as ScrollContainer).position = partes["corpo"].position
+		(_creditos["rolagem"] as ScrollContainer).position = partes["corpo"].position - origem
 		(_creditos["rolagem"] as ScrollContainer).size = partes["corpo"].size
 	if not _opcoes.is_empty():
-		var corpo: Rect2 = partes["corpo"]
+		var corpo := Rect2(partes["corpo"].position - origem, partes["corpo"].size)
 		(_opcoes["corpo"] as Label).position = corpo.position
 		(_opcoes["corpo"] as Label).size = Vector2(corpo.size.x, minf(corpo.size.y - 100.0, 140.0))
 		(_opcoes["situacao"] as Label).position = corpo.position + Vector2(0.0, 150.0)
@@ -757,11 +708,6 @@ func _draw() -> void:
 		return
 	var tela := size
 	if tela.x < 1.0 or tela.y < 1.0:
-		return
-	if modo == MODO_PAUSA:
-		draw_rect(Rect2(Vector2.ZERO, tela), Color(COR_DO_FUNDO.r, COR_DO_FUNDO.g,
-				COR_DO_FUNDO.b, 0.72), true)
-		_desenhar_vinheta(tela, 0.55)
 		return
 	_desenhar_gradiente(tela)
 	_desenhar_vinheta(tela, ALFA_DA_VINHETA)

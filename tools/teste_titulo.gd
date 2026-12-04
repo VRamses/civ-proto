@@ -1,10 +1,10 @@
 extends SceneTree
-# Prova da tela de título (tarefa 46) e do menu de pausa, com medidas de verdade: geometria da
-# marca nos dois tamanhos em uso, forma distinta das oito do emblema, gradiente e vinheta
-# calculados, os cinco itens do menu centrados na tela, "Continuar" desabilitado sem save e sem
-# motivo escrito, ausência por nó da régua, do nome do jogo, do rodapé e da dica, transição de
-# 240 ms medida em quadros, e a cena real abrindo sem partida, com Esc abrindo a pausa e F10
-# continuando a abrir o menu da HUD.
+# Prova da tela de título (tarefa 46) e do menu de dentro da partida, com medidas de verdade:
+# geometria da marca nos dois tamanhos em uso, forma distinta das oito do emblema, gradiente e
+# vinheta calculados, os cinco itens do menu centrados na tela, "Continuar" desabilitado sem save
+# e sem motivo escrito, ausência por nó da régua, do nome do jogo, do rodapé e da dica, transição
+# de 240 ms medida em quadros, e a cena real abrindo sem partida, com Esc abrindo o menu da HUD
+# e F10 abrindo o mesmo menu.
 #
 # Uso:
 #   Godot --headless --path . --script res://tools/teste_titulo.gd --quit
@@ -57,11 +57,10 @@ const ASSINATURAS_DOS_EMBLEMAS := {
 var provas := 0
 var falhas := 0
 
-# Contadores das callbacks da transição e do pedido de volta ao jogo. Ficam na instância porque
-# lambda em GDScript captura por valor: contador dentro de lambda não voltaria para cá.
+# Contadores das callbacks da transição. Ficam na instância porque lambda em GDScript captura
+# por valor: contador dentro de lambda não voltaria para cá.
 var _meio_feito := 0
 var _fim_feito := 0
-var _voltas_ao_jogo := 0
 
 
 func _initialize() -> void:
@@ -75,7 +74,6 @@ func _rodar() -> void:
 	_conferir_fundo_em_codigo()
 	_conferir_tela()
 	_conferir_transicao()
-	_conferir_pausa()
 	_conferir_mundo_de_abertura()
 	_conferir_cena()
 	print("provas: %d | falhas: %d" % [provas, falhas])
@@ -551,54 +549,6 @@ func _conferir_transicao() -> void:
 	camada.free()
 
 
-func _conferir_pausa() -> void:
-	_voltas_ao_jogo = 0
-	var camada := CanvasLayer.new()
-	camada.name = "PausaDaProva"
-	camada.layer = 7
-	get_root().add_child(camada)
-	var pausa = TITULO.new()
-	pausa.modo = TITULO.MODO_PAUSA
-	camada.add_child(pausa)
-	pausa.montar()
-	_ok(not pausa.em_exibicao(), "a pausa nasce fechada, sem piscar no primeiro quadro")
-	pausa.pedido_voltar_ao_jogo.connect(_ao_voltar_ao_jogo)
-	pausa.abrir()
-	_ok(pausa.em_exibicao(), "a pausa abre")
-	var textos: Array = []
-	for b in pausa.lista_do_menu():
-		textos.append(String((b as Button).text))
-	var esperados: Array = []
-	for item in TITULO.ITENS_DA_PAUSA:
-		esperados.append(String(item))
-	_ok(pausa.botoes_do_menu() == 2 and textos == esperados,
-			"a pausa tem dois itens: Continuar e Sair do jogo")
-	_ok(not textos.has("Creditos") and not textos.has("Opcoes"),
-			"a pausa nao tem creditos nem opcoes, ela nao e a tela de titulo")
-	_ok(pausa.find_child("Marca", true, false) == null
-			and pausa.find_child("NomeDoJogo", true, false) == null,
-			"a pausa nao tem a marca nem um nome do jogo escrito")
-	var cartao := pausa.find_child("CartaoDaPausa", true, false) as Control
-	_ok(cartao != null and cartao.visible, "a pausa desenha um cartao proprio")
-	var caixa: Rect2 = cartao.get_global_rect()
-	_ok(absf(caixa.get_center().x - TELA.x * 0.5) < 2.0
-			and absf(caixa.get_center().y - TELA.y * 0.5) < 2.0,
-			"o cartao da pausa fica centrado na tela, em %.0f por %.0f"
-			% [caixa.get_center().x, caixa.get_center().y])
-	_ok(_perto(caixa.size.x, 480.0) and _perto(caixa.size.y, 225.6),
-			"o cartao da pausa mede 480 por 225,6 px")
-	_ok(_perto(caixa.position.x, 560.0) and _perto(caixa.position.y, 337.0),
-			"o cartao da pausa comeca em 560, 337")
-	_ok(not _tem_texto(pausa, "Turno"), "a pausa nao e a barra de turno")
-	pausa._unhandled_input(_tecla(KEY_ESCAPE))
-	_ok(_voltas_ao_jogo == 1, "Esc na pausa pede volta ao jogo")
-	pausa.fechar()
-	_ok(not pausa.em_exibicao(), "fechar devolve o jogo")
-	_ok(_voltas_ao_jogo == 1, "fechar nao pede volta ao jogo de novo")
-
-	camada.free()
-
-
 # ------------------------------------------------------------------ mundo de abertura
 
 
@@ -743,47 +693,34 @@ func _conferir_cena() -> void:
 	_esconder_paineis(cena)
 
 	# Esc com peça selecionada solta a peça, como sempre fez, e não abre menu nenhum.
-	_ok(cena.pausa == null or not cena.pausa.em_exibicao(),
-			"antes da prova de Esc nao existe pausa aberta")
+	_ok(not cena.hud.menu_em_exibicao(), "antes da prova de Esc nao existe menu aberto")
 	cena._select(int(cena.jogo.unidades[0].id))
 	_ok(cena.selecionada >= 0, "a prova deixa uma unidade de verdade selecionada")
 	cena._unhandled_input(_tecla(KEY_ESCAPE))
 	_ok(cena.selecionada < 0, "Esc com unidade selecionada solta a peca, como antes")
-	_ok(cena.pausa == null or not cena.pausa.em_exibicao(),
-			"Esc com unidade selecionada nao abre a pausa")
+	_ok(not cena.hud.menu_em_exibicao(), "Esc com unidade selecionada nao abre o menu")
 
-	# Esc abre a pausa, que é tela própria e não o título.
+	# Esc sem nada aberto abre o menu da HUD, que é a única pausa do jogo: continuar, salvar,
+	# carregar, opções, menu principal e sair. A tela de pausa separada não existe mais.
 	cena._unhandled_input(_tecla(KEY_ESCAPE))
-	_ok(cena.pausa != null and cena.pausa.em_exibicao(), "Esc na partida abre o menu de pausa")
-	_ok(cena.tela_de_titulo == null, "a pausa nao e a tela de titulo")
-	var textos_da_pausa: Array = []
-	for b in cena.pausa.lista_do_menu():
-		textos_da_pausa.append(String((b as Button).text))
-	_ok(textos_da_pausa.size() == 2 and textos_da_pausa.has("Continuar")
-			and textos_da_pausa.has("Sair do jogo"), "a pausa da cena real tem Continuar e Sair do jogo")
-	_ok(cena.pausa.find_child("Creditos", true, false) == null,
-			"a pausa da cena real nao tem o painel de creditos")
-	_ok(_camadas(cena).has(7) and _camadas(cena).has(1),
-			"a pausa vive na camada 7, sobre a HUD da camada 1")
+	_ok(cena.hud.menu_em_exibicao(), "Esc na partida abre o menu da HUD")
+	_ok(cena.tela_de_titulo == null, "e o menu nao e a tela de titulo")
+	var textos_do_menu: Array = []
+	for b in cena.hud.lista_do_menu():
+		textos_do_menu.append(String((b as Button).text))
+	_ok(textos_do_menu == ["Continuar", "Salvar", "Carregar jogo salvo", "Opções",
+			"Menu principal", "Sair"], "o menu da partida tem os seis itens, veio %s" % str(textos_do_menu))
+	_ok(_camadas(cena).has(1), "o menu vive na camada 1, junto da HUD")
+	_ok(cena.hud.hud_escondido_pelo_menu(), "o HUD some atras do menu")
 
 	cena._unhandled_input(_tecla(KEY_ESCAPE))
-	_ok(not cena.pausa.em_exibicao(), "Esc de novo fecha a pausa e volta ao jogo")
-	_ok(not bool(cena._no_titulo) and cena.jogo != null, "a partida continua atras da pausa")
+	_ok(not cena.hud.menu_em_exibicao(), "Esc de novo fecha o menu e volta ao jogo")
+	_ok(not bool(cena._no_titulo) and cena.jogo != null, "a partida continua atras do menu")
 
-	# F10 continua abrindo o menu da HUD, como a dica promete.
+	# F10 abre o mesmo menu da HUD, como a dica promete.
 	cena._unhandled_input(_tecla(KEY_F10))
-	_ok(cena.hud.menu_em_exibicao(), "F10 continua abrindo o menu da HUD")
-	_ok(cena.hud.lista_do_menu().size() == 5, "o menu da HUD continua com cinco botoes")
-	_ok(cena.tela_de_titulo == null and not cena.pausa.em_exibicao(),
-			"F10 nao abre o titulo nem a pausa")
-	_esconder_paineis(cena)
-
-	# F10 com a pausa aberta fecha a pausa e abre o menu da HUD, sem empilhar telas.
-	cena._unhandled_input(_tecla(KEY_ESCAPE))
-	_ok(cena.pausa.em_exibicao(), "a pausa reabre para a prova do F10")
-	cena._unhandled_input(_tecla(KEY_F10))
-	_ok(not cena.pausa.em_exibicao() and cena.hud.menu_em_exibicao(),
-			"F10 com a pausa aberta fecha a pausa e abre o menu da HUD")
+	_ok(cena.hud.menu_em_exibicao(), "F10 abre o menu da HUD")
+	_ok(cena.tela_de_titulo == null, "F10 nao abre o titulo")
 	_esconder_paineis(cena)
 
 	get_root().remove_child(cena)
@@ -814,10 +751,6 @@ func _ao_meio() -> void:
 
 func _ao_fim() -> void:
 	_fim_feito += 1
-
-
-func _ao_voltar_ao_jogo() -> void:
-	_voltas_ao_jogo += 1
 
 
 func _tecla(codigo: int) -> InputEventKey:

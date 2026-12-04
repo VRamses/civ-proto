@@ -16,7 +16,12 @@ for %%F in (acessibilidade cidade combate construcao conteudo diplomacia economi
   type "%LOG%\teste_%%F.txt"
   if "!ESTADO!"=="0" (
     findstr /C:"provas:" "%LOG%\teste_%%F.txt" >nul
-    if errorlevel 1 set "ESTADO=2"
+    if errorlevel 1 (
+      set "ESTADO=2"
+    ) else (
+      findstr /C:"| falhas: 0" "%LOG%\teste_%%F.txt" >nul
+      if errorlevel 1 set "ESTADO=3"
+    )
   )
   if "!ESTADO!"=="1" (
     echo SUITE %%F FALHOU: o processo saiu com erro
@@ -24,6 +29,10 @@ for %%F in (acessibilidade cidade combate construcao conteudo diplomacia economi
   )
   if "!ESTADO!"=="2" (
     echo SUITE %%F NAO RODOU: nenhuma prova impressa, o script nao compilou
+    set /a FALHAS+=1
+  )
+  if "!ESTADO!"=="3" (
+    echo SUITE %%F FALHOU: a suite imprimiu prova com falha
     set /a FALHAS+=1
   )
 )

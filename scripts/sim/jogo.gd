@@ -12,6 +12,7 @@ const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
 const VISAO := preload("res://scripts/sim/visao.gd")
 const ARQUIVO_TECNOLOGIAS := "res://data/sim/tecnologias.json"
 const ARQUIVO_UNIDADES := "res://data/sim/unidades.json"
+const ARQUIVO_UNIDADES_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const ARQUIVO_EDIFICIOS := "res://data/sim/edificios.json"
 const ARQUIVO_LIDERES := "res://data/sim/lideres.json"
 
@@ -75,11 +76,17 @@ var tecnologias := {}
 var catalogo_unidades := {}
 var catalogo_edificios := {}
 var lideres := {}
+# Unidade exclusiva por povo, no formato {povo: {id_da_base: id_da_exclusiva}}. É o que
+# faz a lista de produção trocar a base pela exclusiva em vez de oferecer as duas.
+var exclusivas_por_povo := {}
 # Um líder por partida, sorteado da semente, e o diário da relação com ele.
 var lider_atual := ""
+# Povo do jogador 0. Antes desta fase o jogador não tinha povo: o único líder da partida
+# era o do rival. Agora os dois lados têm um, e é por ele que a unidade exclusiva entra.
+var povo_jogador := ""
 var relacao := {}
-# Líder pedido pela tela de partida nova. Vazio quer dizer sorteio pela semente, que é
-# o comportamento antigo e o dos testes.
+# Líder pedido pela tela de partida nova: hoje é o povo COM QUEM O JOGADOR JOGA. Vazio
+# quer dizer sorteio pela semente, que é o comportamento antigo e o dos testes.
 var lider_pedido := ""
 
 # Tamanhos oferecidos na tela de partida nova, em casas. O normal é o mapa que o jogo
@@ -160,13 +167,16 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 		# é isso que faz a escolha valer alguma coisa.
 		pesquisa[j.id] = {"atual": "", "acumulado": 0, "concluidas": []}
 
-	# O rival desta partida tem nome, título e perfil: a semente decide qual dos oito.
+	# Os dois lados têm povo: o jogador o que ele escolheu na tela de partida nova, o outro o
+	# que a semente sortear, e os dois nunca são o mesmo. É o povo que decide a unidade
+	# exclusiva de cada lado e o nome escrito na barra do topo.
 	_escolher_lider()
+	_nomear_os_povos()
 	relacao = DIPLOMACIA.nova_relacao(lider_atual, turno) if lider_atual != "" else {}
 	if not lider_atual == "":
 		var perfil := lider()
-		_avisar("diplomacia", "O rival é %s, %s." % [
-			String(perfil.get("nome", "um líder")), String(perfil.get("titulo", "sem título"))])
+		_avisar("diplomacia", "O outro povo é %s: %s." % [
+			nome_do_povo(lider_atual), String(perfil.get("titulo", "sem líder"))])
 
 	var inicios := _inicios()
 	for i in range(inicios.size()):
@@ -677,8 +687,11 @@ func opcoes_da_cidade(cidade_id: int) -> Array:
 	if c.is_empty():
 		return []
 	var saida := []
+	var povo := povo_do_dono(int(c.dono))
 	for chave in catalogo_unidades.keys():
 		var u: Dictionary = catalogo_unidades[chave]
+		if not unidade_na_lista(povo, String(u.id)):
+			continue
 		var d := disponibilidade(cidade_id, String(u.id))
 		saida.append({
 			"id": String(u.id), "nome": String(u.nome), "tipo": "unidade",
@@ -722,8 +735,8 @@ func disponibilidade(cidade_id: int, alvo: String) -> Dictionary:
 
 
 func _bloqueio_do_catalogo(dono: int, alvo: String, construidos: Dictionary) -> String:
-	# Parte da disponibilidade que não olha a casa: tecnologia do dono e o que já está erguido
-	# na cidade que pergunta. Vale para as duas listas, a da cidade e a do dono.
+	# Parte da disponibilidade que não olha a casa: tecnologia do dono, o que já está erguido
+	# na cidade que pergunta e o povo do dono. Vale para as duas listas, a da cidade e a do dono.
 	if catalogo_edificios.has(alvo):
 		if construidos.has(alvo):
 			return "já construído"
@@ -732,8 +745,36 @@ func _bloqueio_do_catalogo(dono: int, alvo: String, construidos: Dictionary) -> 
 			return "exige a tecnologia %s" % _nome_da_tecnologia(exige)
 		return ""
 	if catalogo_unidades.has(alvo):
-		return ""
+		return _bloqueio_da_unidade(povo_do_dono(dono), catalogo_unidades[alvo])
 	return "alvo inexistente"
+
+
+# A unidade que o povo do dono não pode enfileirar. Vazio quer dizer que pode.
+func _bloqueio_da_unidade(povo: String, u: Dictionary) -> String:
+	var exclusiva := String(u.get("exclusiva_de", ""))
+	if exclusiva != "" and (povo == "" or exclusiva != povo):
+		return "unidade exclusiva de %s" % nome_do_povo(exclusiva)
+	var tabela: Dictionary = exclusivas_por_povo.get(povo, {})
+	if tabela.has(String(u.id)):
+		var troca: Dictionary = catalogo_unidades[String(tabela[String(u.id)])]
+		return "substituída por %s" % String(troca.get("nome", ""))
+	return ""
+
+
+# Se a unidade aparece na lista de produção de quem tem este povo. A base que o povo
+# substitui sai da lista, como no Rise of Nations: quem tem a exclusiva não vê a base, e
+# a exclusiva dos outros povos não aparece para ninguém além do dono dela.
+func unidade_na_lista(povo: String, id_da_unidade: String) -> bool:
+	if not catalogo_unidades.has(id_da_unidade):
+		return false
+	var u: Dictionary = catalogo_unidades[id_da_unidade]
+	var exclusiva := String(u.get("exclusiva_de", ""))
+	if exclusiva != "":
+		return povo != "" and exclusiva == povo
+	if povo == "":
+		return true
+	var tabela: Dictionary = exclusivas_por_povo.get(povo, {})
+	return not tabela.has(id_da_unidade)
 
 
 func _cidade_tem_costa(c: Dictionary) -> bool:
@@ -748,8 +789,11 @@ func _cidade_tem_costa(c: Dictionary) -> bool:
 
 func _opcoes_producao_com(construidos: Dictionary, dono: int) -> Array:
 	var saida := []
+	var povo := povo_do_dono(dono)
 	for chave in catalogo_unidades.keys():
 		var u: Dictionary = catalogo_unidades[chave]
+		if not unidade_na_lista(povo, String(u.id)):
+			continue
 		saida.append({
 			"id": String(u.id), "nome": String(u.nome), "tipo": "unidade",
 			"custo": int(u.custo), "bloqueio": "",
@@ -792,6 +836,8 @@ func cidade_detalhe(cidade_id: int) -> Dictionary:
 	var felicidade := _partes_da_felicidade(cidade_id)
 	return {
 		"id": int(c.id), "nome": String(c.nome), "dono": int(c.dono),
+		# Nome do povo dono, para a ficha da cidade dizer de quem ela é em vez de "Rival".
+		"dono_nome": nome_do_dono(int(c.dono)),
 		"pop": int(c.populacao), "tile": c.tile, "producao": producao,
 		"producao_base": producao_base,
 		"fila": fila, "progresso": progresso, "custo": custo,
@@ -2304,9 +2350,10 @@ func _carregar_tecnologias() -> bool:
 func _carregar_catalogos() -> bool:
 	var ok_tecnologias := _carregar_tecnologias()
 	var ok_unidades := _carregar_unidades()
+	var ok_exclusivas := _carregar_exclusivas()
 	var ok_edificios := _carregar_edificios()
 	var ok_lideres := _carregar_lideres()
-	return ok_tecnologias and ok_unidades and ok_edificios and ok_lideres
+	return ok_tecnologias and ok_unidades and ok_exclusivas and ok_edificios and ok_lideres
 
 
 func _carregar_unidades() -> bool:
@@ -2321,23 +2368,56 @@ func _carregar_unidades() -> bool:
 		push_error("json inválido em " + ARQUIVO_UNIDADES)
 		return false
 	for item in lista:
-		var u := {
-			"id": String(item.id),
-			"nome": String(item.nome),
-			"era": String(item.get("era", "")),
-			"classe": String(item.get("classe", "")),
-			"custo": int(item.get("custo", 0)),
-			"forca": int(item.get("forca", 0)),
-			"alcance": int(item.get("alcance", 1)),
-			"movimento": int(item.get("movimento", MOVIMENTOS_PADRAO)),
-			# Manutenção de ouro da unidade: zero para civil, um para militar e naval.
-			"manutencao": int(item.get("manutencao", 0)),
-			# Unidade naval só sai de cidade com água vizinha. O campo vem do dado e é a
-			# única coisa que separa trirreme de guerreiro na hora de enfileirar.
-			"precisa_costa": bool(item.get("precisa_costa", false)),
-		}
+		var u := _unidade_do_item(item)
 		catalogo_unidades[u.id] = u
 	return not catalogo_unidades.is_empty()
+
+
+# A unidade exclusiva entra no MESMO catálogo da base: assim o item da fila, a ficha da
+# unidade, o combate e o arquivo salvo não precisam saber que ela é exclusiva. O que muda é
+# só a lista de produção, que troca a base pela exclusiva do povo do dono.
+func _carregar_exclusivas() -> bool:
+	if not exclusivas_por_povo.is_empty():
+		return true
+	if catalogo_unidades.is_empty() and not _carregar_unidades():
+		return false
+	var bruto := FileAccess.get_file_as_string(ARQUIVO_UNIDADES_EXCLUSIVAS)
+	if bruto == "":
+		push_error("não consegui ler " + ARQUIVO_UNIDADES_EXCLUSIVAS)
+		return false
+	var lista = JSON.parse_string(bruto)
+	if lista == null or not (lista is Array):
+		push_error("json inválido em " + ARQUIVO_UNIDADES_EXCLUSIVAS)
+		return false
+	for item in lista:
+		var u := _unidade_do_item(item)
+		var povo := String(item.get("povo", ""))
+		var base := String(item.get("substitui", ""))
+		u["exclusiva_de"] = povo
+		u["substitui"] = base
+		catalogo_unidades[u.id] = u
+		if not exclusivas_por_povo.has(povo):
+			exclusivas_por_povo[povo] = {}
+		exclusivas_por_povo[povo][base] = String(u.id)
+	return not exclusivas_por_povo.is_empty()
+
+
+func _unidade_do_item(item) -> Dictionary:
+	return {
+		"id": String(item.id),
+		"nome": String(item.nome),
+		"era": String(item.get("era", "")),
+		"classe": String(item.get("classe", "")),
+		"custo": int(item.get("custo", 0)),
+		"forca": int(item.get("forca", 0)),
+		"alcance": int(item.get("alcance", 1)),
+		"movimento": int(item.get("movimento", MOVIMENTOS_PADRAO)),
+		# Manutenção de ouro da unidade: zero para civil, um para militar e naval.
+		"manutencao": int(item.get("manutencao", 0)),
+		# Unidade naval só sai de cidade com água vizinha. O campo vem do dado e é a
+		# única coisa que separa trirreme de guerreiro na hora de enfileirar.
+		"precisa_costa": bool(item.get("precisa_costa", false)),
+	}
 
 
 func _carregar_lideres() -> bool:
@@ -2370,24 +2450,53 @@ func _carregar_lideres() -> bool:
 	return not lideres.is_empty()
 
 
-# O líder da partida sai da semente, em ordem de id: a mesma semente da sempre o mesmo
-# rival, que e o que deixa balance e teste reproduzirem a partida.
+# Os dois povos da partida saem da semente, em ordem de id: a mesma semente dá sempre o
+# mesmo par, que é o que deixa balance e teste reproduzirem a partida. O povo pedido pela
+# tela de partida nova é o DO JOGADOR; o outro lado é sorteado e nunca repete o do jogador.
 func _escolher_lider() -> void:
-	var ids := []
-	for id_bruto in lideres.keys():
-		ids.append(String(id_bruto))
-	ids.sort()
+	var ids := lideres_para_escolha_ids()
 	if ids.is_empty():
 		lider_atual = ""
+		povo_jogador = ""
 		relacao = {}
 		return
-	# O jogador escolheu o rival na tela de partida nova: escolha válida vence o sorteio,
-	# e id que não existe cai no sorteio em vez de deixar a partida sem líder.
-	if lider_pedido != "" and ids.has(lider_pedido):
-		lider_atual = lider_pedido
-		return
 	var indice := absi(semente) % ids.size()
-	lider_atual = String(ids[indice])
+	var sorteado := String(ids[indice])
+	if lider_pedido != "" and ids.has(lider_pedido):
+		povo_jogador = lider_pedido
+		# Dois lados com o mesmo povo não teriam exclusiva nenhuma para comparar, então o
+		# outro lado passa para o povo seguinte quando o sorteio cai no povo do jogador.
+		lider_atual = sorteado if sorteado != povo_jogador else String(ids[(indice + 1) % ids.size()])
+		return
+	# Sem escolha do jogador, o sorteio da semente continua dando o outro lado, exatamente
+	# como antes desta fase, e o jogador fica com o povo seguinte da mesma ordem.
+	povo_jogador = String(ids[(indice + 1) % ids.size()])
+	lider_atual = sorteado
+
+
+# Nome do povo ("Egito"), que é o campo `nome` do líder no dado. Vazio quando não há líder.
+func nome_do_povo(id_do_povo: String) -> String:
+	if id_do_povo == "":
+		return ""
+	var p: Dictionary = lideres.get(id_do_povo, {})
+	return String(p.get("nome", id_do_povo))
+
+
+# Povo que governa um dono: o jogador 0 tem o povo que ele escolheu, o outro lado tem o
+# que a semente sorteou. É por aqui que a unidade exclusiva de cada lado entra na lista.
+func povo_do_dono(dono: int) -> String:
+	if int(dono) == DONO_DA_VEZ:
+		return povo_jogador
+	return lider_atual
+
+
+func _nomear_os_povos() -> void:
+	# O nome do dono no estado é o do povo: na barra do topo, no painel de diplomacia e na
+	# ficha da cidade não existe mais "Jogador" nem "Rival", existe o povo que está jogando.
+	if jogadores.size() < 2:
+		return
+	jogadores[0]["nome"] = nome_do_povo(povo_jogador)
+	jogadores[1]["nome"] = nome_do_povo(lider_atual)
 
 
 # Lista para a tela de partida nova: id, nome e título de cada líder, em ordem de id.
@@ -2422,6 +2531,14 @@ static func nome_do_tamanho(largura: int, altura: int) -> String:
 
 func lider() -> Dictionary:
 	return lideres.get(lider_atual, {})
+
+
+# Nome do dono como ele aparece na tela: hoje é o nome do povo ("Egito", "Roma").
+func nome_do_dono(dono: int) -> String:
+	var j: Dictionary = jogador(int(dono))
+	return String(j.get("nome", ""))
+
+
 func _carregar_edificios() -> bool:
 	if not catalogo_edificios.is_empty():
 		return true

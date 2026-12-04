@@ -1108,17 +1108,23 @@ func _conferir_lider_pedido() -> void:
 		var nome_esperado := String(item.get("nome", ""))
 		var j = JOGO.new()
 		var ok: bool = j.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"lider": id})
-		_ok(ok, "iniciar com o líder %s devolve true" % id)
-		_ok(String(j.lider_atual) == id,
-			"o líder pedido %s é o da partida, veio \"%s\"" % [id, String(j.lider_atual)])
-		_ok(String(j.lider().get("nome", "")) == nome_esperado,
-			"o nome do líder %s é \"%s\", veio \"%s\"" % [id, nome_esperado, String(j.lider().get("nome", ""))])
+		_ok(ok, "iniciar com o povo %s devolve true" % id)
+		# O pedido é o povo do jogador. O outro lado é sorteado pela semente e nunca é o
+		# mesmo povo, senão a partida nasceria com dois iguais.
+		_ok(String(j.povo_jogador) == id,
+			"o povo pedido %s é o do jogador, veio \"%s\"" % [id, String(j.povo_jogador)])
+		_ok(String(j.lider_atual) != id,
+			"o outro povo não repete o povo do jogador %s, veio \"%s\"" % [id, String(j.lider_atual)])
+		_ok(j.nome_do_povo(id) == nome_esperado,
+			"o nome do povo %s é \"%s\", veio \"%s\"" % [id, nome_esperado, j.nome_do_povo(id)])
+		_ok(String(j.jogador(0).get("nome", "")) == nome_esperado,
+			"o jogador 0 se chama \"%s\", veio \"%s\"" % [nome_esperado, String(j.jogador(0).get("nome", ""))])
 		# A escolha precisa chegar na diplomacia, não só no campo: o evento de início anuncia
-		# o nome e a relação nasce com o líder escolhido.
-		_ok(_tem_evento(j, "diplomacia", nome_esperado),
-			"o evento de início anuncia o líder escolhido %s" % nome_esperado)
-		_ok(String(j.relacao.get("lider", "")) == id,
-			"a relação da partida nasce com o líder %s, veio \"%s\"" % [id, String(j.relacao.get("lider", ""))])
+		# o outro povo, que é com quem o jogador negocia.
+		_ok(_tem_evento(j, "diplomacia", j.nome_do_povo(j.lider_atual)),
+			"o evento de início anuncia o outro povo (%s)" % j.nome_do_povo(j.lider_atual))
+		_ok(String(j.relacao.get("lider", "")) == String(j.lider_atual),
+			"a relação da partida nasce com o outro povo, veio \"%s\"" % String(j.relacao.get("lider", "")))
 
 
 # Requisito 4: id inválido e config vazia caem no sorteio pela semente, com o mesmo resultado
@@ -1132,6 +1138,13 @@ func _conferir_lider_sorteado() -> void:
 	_ok(String(base.lider_atual) == esperado,
 		"a chamada de três argumentos sorteia pela semente, veio \"%s\" e esperava \"%s\"" % [
 			String(base.lider_atual), esperado])
+	# Sem pedido, o povo do jogador é o vizinho do sorteado na lista: ninguém joga contra si.
+	var vizinho := String(ids[(absi(SEMENTE_PARTIDA_NOVA) + 1) % ids.size()])
+	_ok(String(base.povo_jogador) == vizinho,
+		"sem pedido o povo do jogador é o vizinho do sorteado, veio \"%s\" e esperava \"%s\"" % [
+			String(base.povo_jogador), vizinho])
+	_ok(String(base.povo_jogador) != String(base.lider_atual),
+		"o povo do jogador e o outro povo nunca são o mesmo")
 
 	var invalido = JOGO.new()
 	var ok_invalido: bool = invalido.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"lider": "nao_existe"})
@@ -1174,10 +1187,10 @@ func _conferir_lider_sorteado() -> void:
 		"recomeçar no mesmo objeto produz a mesma partida de um objeto novo")
 	var outro := String(ids[ids.size() - 1])
 	_ok(reuso.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"lider": outro}),
-		"trocar de líder no mesmo objeto devolve true")
-	_ok(String(reuso.lider_atual) == outro,
+		"trocar de povo no mesmo objeto devolve true")
+	_ok(String(reuso.povo_jogador) == outro,
 		"a configuração mais nova vence a anterior, veio \"%s\" e esperava \"%s\"" % [
-			String(reuso.lider_atual), outro])
+			String(reuso.povo_jogador), outro])
 
 
 # Requisito 5: nome do tamanho para a tela, com o par fora dos três tamanhos em número.

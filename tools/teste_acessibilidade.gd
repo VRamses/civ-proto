@@ -294,10 +294,10 @@ func _botoes_do_menu() -> Array:
 
 func _conferir_foco_do_menu() -> void:
 	_ok(hud.menu_em_exibicao(), "o menu está em exibição para a prova de foco")
-	_ok(hud.botoes_do_menu() == 5, "o menu tem 5 botões, achou %d" % hud.botoes_do_menu())
+	_ok(hud.botoes_do_menu() == 6, "o menu tem 6 botões, achou %d" % hud.botoes_do_menu())
 	# Ação principal do menu tem alvo maior que o mínimo do resto da tela.
 	var do_menu := _botoes_do_menu()
-	_ok(do_menu.size() == 5, "a varredura achou os 5 botões do menu, achou %d" % do_menu.size())
+	_ok(do_menu.size() == 6, "a varredura achou os 6 botões do menu, achou %d" % do_menu.size())
 	for item in do_menu:
 		var botao: Button = item
 		_ok(botao.size.y >= 40.0, "o botão %s do menu tem %.0f px de altura" % [String(botao.text), botao.size.y])
@@ -308,11 +308,16 @@ func _conferir_foco_do_menu() -> void:
 	_ok(dono != null and dono is Button, "há um botão com foco para a prova das setas")
 	if dono is Button:
 		var proximo: Control = (dono as Button).find_next_valid_focus()
-		_ok(proximo != null and String(proximo.get("text")) == "Tela cheia",
-			"com carregar desabilitado a seta para baixo vai de Continuar para Tela cheia, foi para %s" % ("" if proximo == null else String(proximo.get("text"))))
+		_ok(proximo != null and String(proximo.get("text")) == "Salvar",
+			"a seta para baixo vai de Continuar para Salvar, foi para %s" % ("" if proximo == null else String(proximo.get("text"))))
+		# Com o carregar apagado a roda pula por cima dele e segue para Opções.
+		if proximo != null:
+			var depois: Control = proximo.find_next_valid_focus()
+			_ok(depois != null and String(depois.get("text")) == "Opções",
+				"com carregar desabilitado o foco vai de Salvar para Opções, foi para %s" % ("" if depois == null else String(depois.get("text"))))
 		var anterior: Control = (dono as Button).find_prev_valid_focus()
-		_ok(anterior != null and String(anterior.get("text")) == "Nova partida",
-			"seta para cima vai de Continuar para Nova partida, foi para %s" % ("" if anterior == null else String(anterior.get("text"))))
+		_ok(anterior != null and String(anterior.get("text")) == "Sair",
+			"seta para cima vai de Continuar para Sair, foi para %s" % ("" if anterior == null else String(anterior.get("text"))))
 	# O foco tem que ser visível: o estilo de foco não pode ser igual ao normal.
 	var b: Button = dono if dono is Button else null
 	if b != null:
@@ -334,17 +339,34 @@ func _conferir_foco_do_menu() -> void:
 	var dono2 := hud.get_viewport().gui_get_focus_owner()
 	if dono2 is Button:
 		var proximo2: Control = (dono2 as Button).find_next_valid_focus()
-		_ok(proximo2 != null and String(proximo2.get("text")) == "Carregar jogo salvo",
-			"com arquivo salvo a seta para baixo vai de Continuar para Carregar, foi para %s" % ("" if proximo2 == null else String(proximo2.get("text"))))
+		_ok(proximo2 != null and String(proximo2.get("text")) == "Salvar",
+			"com arquivo salvo a seta para baixo vai de Continuar para Salvar, foi para %s" % ("" if proximo2 == null else String(proximo2.get("text"))))
+		if proximo2 != null:
+			var proximo3: Control = proximo2.find_next_valid_focus()
+			_ok(proximo3 != null and String(proximo3.get("text")) == "Carregar jogo salvo",
+				"e de Salvar para Carregar jogo salvo, foi para %s" % ("" if proximo3 == null else String(proximo3.get("text"))))
 	var versao: String = hud.texto_da_versao()
 	_ok(versao.begins_with("v1.0.0"), "a versão do build começa em v1.0.0: %s" % versao)
 	_ok(versao.contains("build"), "a versão do build traz o build: %s" % versao)
-	# A abertura não escreve a versão nem o nome do jogo: ela escreve os cinco itens, e mais
+	# A abertura não escreve a versão nem o nome do jogo: ela escreve os seis itens, e mais
 	# nada. Esta prova é o cadeado da decisão de 04/12/2026, que tirou da tela o nome, a frase
 	# de venda, o rodapé de atalhos e o número de versão.
 	var escritos: Array[String] = hud.textos_do_menu()
-	_ok(escritos == ["Nova partida", "Continuar", "Carregar jogo salvo", "Tela cheia", "Sair"],
-		"o menu escreve só os cinco itens, escreveu %s" % str(escritos))
+	_ok(escritos == ["Continuar", "Salvar", "Carregar jogo salvo", "Opções", "Menu principal", "Sair"],
+		"o menu escreve só os seis itens, escreveu %s" % str(escritos))
+	# O cartão de opções é uma tela do próprio menu: com ele aberto a coluna some, e o que
+	# fica escrito é só o cartão. Fechar devolve a coluna com o foco em Salvar.
+	hud.abrir_opcoes_do_menu()
+	_ok(hud.opcoes_do_menu_abertas(), "o cartão de opções do menu abre")
+	var do_cartao: Array[String] = hud.textos_do_menu()
+	_ok(do_cartao == ["Opções", "O que dá para mudar sem sair da partida.", "Alternar tela cheia", "Agora: janela", "Voltar"],
+		"com o cartão aberto o menu escreve só o cartão, escreveu %s" % str(do_cartao))
+	_ok(hud.botao_do_menu_com_foco() == "Alternar tela cheia",
+		"o foco do cartão cai em Alternar tela cheia, caiu em %s" % hud.botao_do_menu_com_foco())
+	hud.fechar_opcoes_do_menu()
+	_ok(not hud.opcoes_do_menu_abertas(), "fechar o cartão desliga o cartão")
+	_ok(hud.botao_do_menu_com_foco() == "Salvar",
+		"e o foco volta para a coluna, em Salvar (foi para %s)" % hud.botao_do_menu_com_foco())
 	hud.esconder_menu()
 	_ok(not hud.menu_em_exibicao(), "esconder o menu fecha o painel")
 	_ok(not hud.hud_escondido_pelo_menu(), "o HUD volta quando o menu fecha")

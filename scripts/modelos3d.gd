@@ -76,6 +76,17 @@ const ARQUETIPO := {
 	"trirreme": "barco",
 	"galera": "barco",
 	"caravela": "barco",
+	# As oito unidades exclusivas de data/sim/unidades-exclusivas.json entram no mesmo
+	# arquetipo da base que elas substituem, com o desvio que a peça pede: carro e elefante
+	# são montados, o resto segue a forma da base.
+	"carro_de_guerra": "montado",
+	"legiao": "guerreiro",
+	"arqueiro_de_pluma": "arqueiro",
+	"fuzileiro": "arqueiro",
+	"nau": "barco",
+	"elefante_de_guerra": "montado",
+	"arqueiro_longo": "arqueiro",
+	"guarda_imperial": "guerreiro",
 }
 
 # Arquetipos que nao recebem faixa de time: cenario nao tem dono.

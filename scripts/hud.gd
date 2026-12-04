@@ -28,6 +28,10 @@ signal pedido_menu_continuar
 signal pedido_menu_carregar
 signal pedido_menu_tela
 signal pedido_menu_sair
+# As duas ordens que o menu da partida ganhou em 04/12/2026: gravar a partida sem passar por
+# atalho de teclado e voltar para a abertura do jogo, com a partida descartada.
+signal pedido_menu_salvar
+signal pedido_menu_principal
 # Tela de partida nova (T17): o Começar manda a configuração escolhida de uma vez e o
 # Voltar só pede o menu de volta. Nenhuma regra de mapa mora aqui.
 signal pedido_partida_nova(semente: int, largura: int, altura: int, lider: String)
@@ -316,7 +320,14 @@ var _prog_escondido := false
 # Menu da partida.
 var _painel_menu: Panel
 var _btn_menu_carregar: Button
+var _btn_menu_salvar: Button
 var _botoes_menu: Array[Button] = []
+# Opções do menu da partida: um cartão sobre a mesma cortina, com o que dá para mudar sem
+# sair da partida. Nasce escondido e é o item "Opções" que abre.
+var _cartao_opcoes_menu: Panel
+var _btn_opcoes_tela: Button
+var _btn_opcoes_voltar: Button
+var _lbl_opcoes_estado: Label
 # A camada que segura o HUD inteiro (barra, avisos, cartões, botão de turno). Ela some quando o
 # menu abre, para a cortina não deixar o HUD escrito por baixo.
 var _raiz_do_hud: Control
@@ -512,7 +523,9 @@ func _barra_superior(raiz: Control) -> void:
 
 	# Resumo do rival no canto direito da barra: quantas cidades e quantas unidades ele
 	# ainda tem em campo, sem repetir o que já está nos cartões do canto inferior.
-	_lbl_rival = _rotulo("Rival", 13, SECUNDARIO)
+	# Resumo do outro povo no canto direito da barra: quantas cidades e quantas unidades ele
+	# tem em campo. O nome sai do estado (jogador 1), nunca de um rótulo fixo.
+	_lbl_rival = _rotulo("", 13, SECUNDARIO)
 	_lbl_rival.position = Vector2(1290.0, 20.0)
 	_lbl_rival.size = Vector2(294.0, 20.0)
 	# Ancorado na borda direita da barra: 1290 é a posição na base 1600x900 (1600 - 294 - 16),
@@ -1462,12 +1475,12 @@ func largura_das_linhas_da_dica() -> PackedFloat32Array:
 
 
 func _texto_do_rival(jogo) -> String:
-	# Leitura do rival: quem ele é e quanto ainda tem em campo. O HUD só conta o que
-	# a simulação já informa, sem julgar se ele está perto da derrota.
+	# Leitura do outro lado: qual povo ele é e quanto ainda tem em campo. O HUD só conta o
+	# que a simulação já informa, sem julgar se ele está perto da derrota.
 	var j: Dictionary = jogo.jogador(1)
-	var nome := "Rival"
+	var nome := "Outro povo"
 	if not j.is_empty():
-		nome = String(j.get("nome", "Rival"))
+		nome = String(j.get("nome", "Outro povo"))
 	var cidades := _contar_do_dono(jogo.cidades, 1)
 	var unidades := _contar_do_dono(jogo.unidades, 1)
 	return "%s   ·   %d %s   ·   %d %s" % [
@@ -1763,10 +1776,12 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 		_texto_da_faixa(String(detalhe.get("faixa_felicidade", "")), float(detalhe.get("multiplicador_producao", 1.0))),
 	]
 	if rival:
-		info += "   ·   Rival, só leitura"
+		# O nome do povo dono no lugar de "Rival": a cidade é do Egito, não de um rótulo.
+		var povo := String(detalhe.get("dono_nome", ""))
+		info += "   ·   %s, só leitura" % (povo if povo != "" else "outro povo")
 	_lbl_cid_info.text = info
-	# Cidade do rival é leitura: o botão de renomear some em vez de abrir um campo que a
-	# simulação recusaria.
+	# Cidade de outro povo é leitura: o botão de renomear some em vez de abrir um campo
+	# que a simulação recusaria.
 	if _btn_renomear != null:
 		_btn_renomear.visible = not rival
 
@@ -2614,7 +2629,7 @@ func diplomacia_em_exibicao() -> bool:
 
 
 func _desenhar_diplomacia(dados: Dictionary) -> void:
-	_lbl_dip_nome.text = String(dados.get("nome", "Rival"))
+	_lbl_dip_nome.text = String(dados.get("nome", "Outro povo"))
 	_lbl_dip_lider.text = String(dados.get("titulo", ""))
 
 	var opiniao := clampi(int(dados.get("opiniao", 50)), 0, 100)
@@ -2959,10 +2974,11 @@ func _painel_do_menu(raiz: Control) -> void:
 
 	var y := MENU_ITEM.y
 	var itens := [
-		["Nova partida", func() -> void: pedido_menu_nova.emit()],
 		["Continuar", func() -> void: pedido_menu_continuar.emit()],
+		["Salvar", func() -> void: pedido_menu_salvar.emit()],
 		["Carregar jogo salvo", func() -> void: pedido_menu_carregar.emit()],
-		["Tela cheia", func() -> void: pedido_menu_tela.emit()],
+		["Opções", func() -> void: abrir_opcoes_do_menu()],
+		["Menu principal", func() -> void: pedido_menu_principal.emit()],
 		["Sair", func() -> void: pedido_menu_sair.emit()],
 	]
 	_botoes_menu.clear()
@@ -2975,6 +2991,8 @@ func _painel_do_menu(raiz: Control) -> void:
 		_botoes_menu.append(botao)
 		if String(item[0]) == "Carregar jogo salvo":
 			_btn_menu_carregar = botao
+		if String(item[0]) == "Salvar":
+			_btn_menu_salvar = botao
 		y += MENU_PASSO
 	# Teclado antes do mouse: seta para cima e para baixo andam pela lista, Enter aciona.
 	# Sem vizinho explícito o Godot adivinha pela geometria e o salto entre botões fica errado.
@@ -2990,6 +3008,92 @@ func _painel_do_menu(raiz: Control) -> void:
 	# A coluna termina aqui: sem rodapé de atalhos e sem número de versão na tela, pela mesma
 	# decisão que tirou os dois da tela de título. O número continua em texto_da_versao(), que é
 	# o que o relato de defeito precisa saber, sem virar enfeite na abertura do jogo.
+
+	_cartao_de_opcoes_do_menu()
+
+
+func _cartao_de_opcoes_do_menu() -> void:
+	# Um cartão sobre a mesma cortina, com o que dá para mudar sem sair da partida. É o
+	# "Opções" do menu, e o único interruptor que existe hoje é a tela cheia, que já era o
+	# item homônimo da coluna: virou opção em vez de item solto.
+	var cartao := _painel(CARTAO, 0.0, 0.0, 720.0, 288.0, T.RAIO_TELA, BORDA)
+	_ancorar_ao_centro(cartao)
+	cartao.name = "OpcoesDoMenu"
+	cartao.mouse_filter = Control.MOUSE_FILTER_STOP
+	cartao.visible = false
+	_painel_menu.add_child(cartao)
+	_cartao_opcoes_menu = cartao
+
+	var titulo := _rotulo("Opções", T.TEXTO_TITULO, TEXTO)
+	titulo.position = Vector2(T.MARGEM_DIALOGO, T.MARGEM_DIALOGO)
+	cartao.add_child(titulo)
+
+	var linha := _rotulo("O que dá para mudar sem sair da partida.", 15, SECUNDARIO)
+	linha.position = Vector2(T.MARGEM_DIALOGO, T.MARGEM_DIALOGO + 44.0)
+	cartao.add_child(linha)
+
+	_btn_opcoes_tela = _botao_de_menu("Alternar tela cheia")
+	_btn_opcoes_tela.position = Vector2(T.MARGEM_DIALOGO, 120.0)
+	_btn_opcoes_tela.size = Vector2(280.0, T.ALTURA_ACAO_GRANDE)
+	_btn_opcoes_tela.pressed.connect(func() -> void: pedido_menu_tela.emit())
+	cartao.add_child(_btn_opcoes_tela)
+
+	# O estado atual fica escrito: "Tela cheia" sem dizer em que modo a janela está deixa o
+	# jogador sem saber se o clique liga ou desliga. O título já escreve assim.
+	_lbl_opcoes_estado = _rotulo("", 15, SECUNDARIO)
+	_lbl_opcoes_estado.position = Vector2(T.MARGEM_DIALOGO, 168.0)
+	cartao.add_child(_lbl_opcoes_estado)
+
+	_btn_opcoes_voltar = _botao_de_menu("Voltar")
+	_btn_opcoes_voltar.position = Vector2(720.0 - T.MARGEM_DIALOGO - 160.0, 216.0)
+	_btn_opcoes_voltar.size = Vector2(160.0, T.ALTURA_ACAO_GRANDE)
+	_btn_opcoes_voltar.pressed.connect(fechar_opcoes_do_menu)
+	cartao.add_child(_btn_opcoes_voltar)
+
+	_btn_opcoes_tela.focus_neighbor_bottom = _btn_opcoes_tela.get_path_to(_btn_opcoes_voltar)
+	_btn_opcoes_tela.focus_next = _btn_opcoes_tela.get_path_to(_btn_opcoes_voltar)
+	_btn_opcoes_voltar.focus_neighbor_top = _btn_opcoes_voltar.get_path_to(_btn_opcoes_tela)
+	_btn_opcoes_voltar.focus_previous = _btn_opcoes_voltar.get_path_to(_btn_opcoes_tela)
+
+
+func abrir_opcoes_do_menu() -> void:
+	if _cartao_opcoes_menu == null:
+		return
+	_cartao_opcoes_menu.visible = true
+	_atualizar_estado_das_opcoes()
+	# A coluna some enquanto o cartão está aberto: dois grupos de botões na mesma tela
+	# deixam o Tab ambíguo e o jogador sem saber onde está.
+	for botao in _botoes_menu:
+		botao.visible = false
+	if _btn_opcoes_tela != null:
+		_btn_opcoes_tela.grab_focus()
+
+
+# Texto do estado da janela dentro do cartão de opções. Lê o mesmo sinal que o botão alterna,
+# e por isso continua certo depois de alternar e abrir o cartão de novo.
+func _atualizar_estado_das_opcoes() -> void:
+	if _lbl_opcoes_estado == null:
+		return
+	var cheia := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	_lbl_opcoes_estado.text = "Agora: tela cheia" if cheia else "Agora: janela"
+
+
+func fechar_opcoes_do_menu() -> void:
+	if _cartao_opcoes_menu == null:
+		return
+	_cartao_opcoes_menu.visible = false
+	for botao in _botoes_menu:
+		botao.visible = true
+	if _btn_menu_salvar != null:
+		_btn_menu_salvar.grab_focus()
+
+
+func opcoes_do_menu_abertas() -> bool:
+	return _cartao_opcoes_menu != null and _cartao_opcoes_menu.visible
+
+
+func cartao_de_opcoes_do_menu() -> Panel:
+	return _cartao_opcoes_menu
 
 
 func _botao_de_menu(texto: String) -> Button:
@@ -3061,6 +3165,11 @@ func versao_em_exibicao() -> String:
 func mostrar_menu(tem_salvo: bool) -> void:
 	if _painel_menu == null:
 		return
+	# O menu abre sempre na coluna, nunca no cartão de opções da vez anterior.
+	if _cartao_opcoes_menu != null:
+		_cartao_opcoes_menu.visible = false
+	for botao in _botoes_menu:
+		botao.visible = true
 	_painel_menu.visible = true
 	# O HUD inteiro some atrás do menu: a abertura não mostra barra de turno, aviso, cartão de
 	# unidade nem botão de turno por baixo.
@@ -3088,6 +3197,10 @@ func mostrar_menu(tem_salvo: bool) -> void:
 func esconder_menu() -> void:
 	if _painel_menu != null:
 		_painel_menu.visible = false
+	if _cartao_opcoes_menu != null:
+		_cartao_opcoes_menu.visible = false
+	for botao in _botoes_menu:
+		botao.visible = true
 	if _raiz_do_hud != null:
 		_raiz_do_hud.visible = true
 	var dono := get_viewport().gui_get_focus_owner()
@@ -3107,8 +3220,9 @@ func botoes_do_menu() -> int:
 
 
 # Os textos que o menu escreve na tela, em ordem de leitura. A prova usa isto para garantir que
-# a abertura não escreve nada além dos cinco itens: sem nome do jogo, sem frase, sem rodapé de
+# a abertura não escreve nada além dos itens: sem nome do jogo, sem frase, sem rodapé de
 # atalhos e sem número de versão. É o desenho que o dono do projeto fechou em 04/12/2026.
+# Ramo escondido não entra: o cartão de opções mora aqui dentro e nasce fechado.
 func textos_do_menu() -> Array[String]:
 	var textos: Array[String] = []
 	if _painel_menu == null:
@@ -3116,6 +3230,8 @@ func textos_do_menu() -> Array[String]:
 	var fila: Array[Node] = [_painel_menu]
 	while not fila.is_empty():
 		var no: Node = fila.pop_front()
+		if no != _painel_menu and no is CanvasItem and not (no as CanvasItem).visible:
+			continue
 		var texto := ""
 		if no is Label:
 			texto = (no as Label).text
@@ -3176,7 +3292,7 @@ func _tela_da_partida_nova() -> void:
 	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cartao.add_child(titulo)
 
-	var sub := _rotulo("Mapa, semente e rival: o que for escolhido aqui vale para a partida toda.",
+	var sub := _rotulo("Mapa, semente e o povo com quem você joga nesta partida.",
 		13, SECUNDARIO)
 	sub.position = Vector2(PN_MARGEM, 54.0)
 	sub.size = Vector2(PN_INTERNA, 20.0)
@@ -3201,7 +3317,7 @@ func _tela_da_partida_nova() -> void:
 		x += 266.0
 
 	# Semente: campo numérico com sorteio ao lado. O número é o mesmo que a simulação usa
-	# para gerar terreno, inícios e o rival sorteado.
+	# para gerar terreno, inícios e o povo do outro lado.
 	var rot_semente := _rotulo("SEMENTE", 12, FRACO)
 	rot_semente.position = Vector2(PN_MARGEM, 168.0)
 	cartao.add_child(rot_semente)
@@ -3219,17 +3335,18 @@ func _tela_da_partida_nova() -> void:
 	_btn_pn_sorteio.pressed.connect(_sortear_semente)
 	cartao.add_child(_btn_pn_sorteio)
 
-	var dica := _rotulo("A semente decide o terreno e o rival sorteado.", 12, FRACO)
+	var dica := _rotulo("A semente decide o terreno e o povo do outro lado.", 12, FRACO)
 	dica.position = Vector2(428.0, 196.0)
 	dica.size = Vector2(420.0, 20.0)
 	dica.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cartao.add_child(dica)
 
-	# Rival: o sorteio pela semente em primeiro lugar e os oito líderes em duas colunas.
-	# As linhas nascem vazias e são preenchidas na abertura, porque a lista vem da simulação.
-	var rot_rival := _rotulo("RIVAL", 12, FRACO)
-	rot_rival.position = Vector2(PN_MARGEM, 240.0)
-	cartao.add_child(rot_rival)
+	# Sua civilização: o sorteio pela semente em primeiro lugar e os oito povos em duas
+	# colunas. As linhas nascem vazias e são preenchidas na abertura, porque a lista vem da
+	# simulação.
+	var rot_povo := _rotulo("SUA CIVILIZAÇÃO", 12, FRACO)
+	rot_povo.position = Vector2(PN_MARGEM, 240.0)
+	cartao.add_child(rot_povo)
 
 	for i in PN_LIDERES:
 		var coluna := 0.0 if i < 5 else PN_COLUNA + 16.0
@@ -3248,13 +3365,13 @@ func _tela_da_partida_nova() -> void:
 
 	cartao.add_child(_painel(BORDA, PN_MARGEM, 462.0, PN_INTERNA, 1.0, 0, T.SEM_BORDA))
 
-	# Resumo de uma linha, no formato do contrato: "Mapa grande, semente 1234, rival ...".
+	# Resumo de uma linha, no formato do contrato: "Mapa grande, semente 1234, você com Egito".
 	_lbl_pn_resumo = _rotulo("", 15, TEXTO)
 	_lbl_pn_resumo.position = Vector2(PN_MARGEM, 474.0)
 	_lbl_pn_resumo.size = Vector2(PN_INTERNA, 24.0)
 	cartao.add_child(_lbl_pn_resumo)
 
-	_btn_pn_comecar = _botao("Começar", true)
+	_btn_pn_comecar = _botao("Começar", false)
 	_btn_pn_comecar.position = Vector2(PN_MARGEM, 512.0)
 	_btn_pn_comecar.size = Vector2(240.0, 44.0)
 	_btn_pn_comecar.pressed.connect(_comecar_partida)
@@ -3333,8 +3450,8 @@ func _montar_ordem_pn() -> void:
 
 
 func mostrar_partida_nova(lideres: Array, semente: int) -> void:
-	# A tela abre sempre no padrão do contrato: mapa normal, rival sorteado pela semente e
-	# uma semente já sorteada. Reabrir não guarda a escolha da vez anterior.
+	# A tela abre sempre no padrão do contrato: mapa normal, civilização do jogador sorteada
+	# pela semente e uma semente já sorteada. Reabrir não guarda a escolha da vez anterior.
 	if _painel_pn == null:
 		return
 	_pn_tamanho = "normal"
@@ -3359,9 +3476,9 @@ func esconder_partida_nova() -> void:
 
 
 func _preencher_lideres(lideres: Array) -> void:
-	# A primeira linha é o sorteio pela semente (id vazio); depois vêm os líderes na ordem
-	# que a simulação entrega. Linha sobrando fica escondida em vez de mostrar texto velho.
-	_lideres_pn = [{"id": "", "nome": "Sorteado pela semente", "titulo": ""}]
+	# A primeira linha é o sorteio pela semente (id vazio); depois vêm os povos na ordem que a
+	# simulação entrega. Linha sobrando fica escondida em vez de mostrar texto velho.
+	_lideres_pn = [{"id": "", "nome": "Civilização sorteada pela semente", "titulo": ""}]
 	for bruta in lideres:
 		if bruta is Dictionary and String(bruta.get("id", "")) != "":
 			_lideres_pn.append(bruta)
@@ -3439,8 +3556,15 @@ func _pintar_radio(botao: Button, marcado: bool) -> void:
 	botao.add_theme_stylebox_override("hover", sobre)
 	botao.add_theme_stylebox_override("pressed", pressionado)
 	botao.add_theme_stylebox_override("focus", foco)
-	botao.add_theme_color_override("font_color", AMBAR if marcado else TEXTO)
-	botao.add_theme_color_override("font_hover_color", AMBAR if marcado else TEXTO)
+	# O foco tem cor própria no tema padrão, e ela apagava o âmbar do item escolhido: o
+	# tamanho do mapa selecionado aparecia branco com anel branco enquanto o povo escolhido
+	# continuava âmbar. As duas listas passam a mostrar a escolha do mesmo jeito, com ou sem
+	# foco, e o anel é a única coisa que o foco muda.
+	var cor := AMBAR if marcado else TEXTO
+	botao.add_theme_color_override("font_color", cor)
+	botao.add_theme_color_override("font_hover_color", cor)
+	botao.add_theme_color_override("font_focus_color", cor)
+	botao.add_theme_color_override("font_pressed_color", cor)
 
 
 func _rotulo_do_tamanho(nome: String) -> String:
@@ -3533,13 +3657,15 @@ func cortina_da_partida_nova() -> Panel:
 
 
 func resumo_da_partida_nova() -> String:
-	# Uma linha no formato do contrato: "Mapa grande, semente 1234, rival Hatshepsut, a Rainha do Nilo".
-	var rival := "sorteado pela semente"
+	# Uma linha no formato do contrato: "Mapa grande, semente 1234, você com Egito". O outro
+	# lado não aparece aqui de propósito: quem ele é sai da semente, e a tela inteira é sobre
+	# a escolha do jogador.
+	var escolhido := "um povo sorteado pela semente"
 	for lider in _lideres_pn:
 		if String(lider.get("id", "")) != "" and String(lider.get("id", "")) == _pn_lider:
-			rival = String(lider.get("nome", _pn_lider))
+			escolhido = String(lider.get("nome", _pn_lider))
 			break
-	return "Mapa %s, semente %d, rival %s" % [_pn_tamanho, _pn_semente, rival]
+	return "Mapa %s, semente %d, você com %s" % [_pn_tamanho, _pn_semente, escolhido]
 
 
 # Leituras da tela de partida nova: as provas de cena conferem o que o jogador vê sem
@@ -3651,13 +3777,13 @@ func mostrar_meta(dados: Dictionary) -> void:
 	var cie: Dictionary = progresso.get("ciencia", {})
 	var cul: Dictionary = progresso.get("cultura", {})
 	var linhas := [
-		"Dominação   faltam %d do rival" % int(dom.get("falta", 0)),
+		"Dominação   faltam %d do outro povo" % int(dom.get("falta", 0)),
 		"Ciência   %d de %d" % [int(cie.get("tem", 0)), int(cie.get("tem", 0)) + int(cie.get("falta", 0))],
 		"Cultura   %d de %d" % [int(cul.get("tem", 0)), int(cul.get("tem", 0)) + int(cul.get("falta", 0))],
 	]
 	_lbl_prog_texto.text = "\n".join(linhas)
 	_pintar_texto(_lbl_prog_texto, TEXTO)
-	_lbl_prog_rodape.text = "Legado   você %d   ·   rival %d   ·   F1 esconde" % [
+	_lbl_prog_rodape.text = "Legado   você %d   ·   outro povo %d   ·   F1 esconde" % [
 		int(dados.get("legado", 0)), int(dados.get("legado_rival", 0))]
 	_pintar_texto(_lbl_prog_rodape, SECUNDARIO)
 	_ajustar_cartao_progresso()
@@ -3709,7 +3835,7 @@ func mostrar_fim(fase: String, motivo: String, detalhe: Dictionary = {}) -> void
 	var legado: Dictionary = detalhe.get("legado", {})
 	if not legado.is_empty():
 		linhas.append("")
-		linhas.append("Legado   você %d   ·   rival %d" % [
+		linhas.append("Legado   você %d   ·   outro povo %d" % [
 			int(legado.get(0, 0)), int(legado.get(1, 0))])
 	var progresso: Dictionary = detalhe.get("progresso", {})
 	if not progresso.is_empty():

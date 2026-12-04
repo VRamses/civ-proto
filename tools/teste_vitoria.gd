@@ -521,8 +521,18 @@ func _conferir_integracao() -> void:
 	no_limite_atras.jogadores[1]["ouro"] = 9000
 	var limite_contra: Dictionary = no_limite_atras.estado_partida()
 	_ok(String(limite_contra.get("fase", "")) == "derrota", "no limite, menos Legado perde")
-	_ok(int(limite_contra.get("vencedor", -1)) == 1, "e o vencedor é o rival")
-	_ok(String(limite_contra.get("motivo", "")).begins_with("Rival "), "e o motivo começa com o nome do vencedor")
+	_ok(int(limite_contra.get("vencedor", -1)) == 1, "e o vencedor é o outro povo")
+	# O motivo nomeia o vencedor pelo nome do povo, como a barra e a cidade já fazem. A prova
+	# compara com o nome que a própria partida publica, e não com uma palavra fixa: era assim
+	# que o "Rival" escrito à mão sobrevivia aqui depois de sair de todas as telas.
+	var nome_do_vencedor: String = no_limite_atras.nome_do_dono(1)
+	var motivo_do_limite := String(limite_contra.get("motivo", ""))
+	_ok(nome_do_vencedor != "" and motivo_do_limite.begins_with(nome_do_vencedor + " "),
+		"e o motivo começa com o nome do vencedor (%s), veio %s" % [nome_do_vencedor, motivo_do_limite])
+	_ok(nome_do_vencedor == no_limite_atras.nome_do_povo(no_limite_atras.povo_do_dono(1)),
+		"e esse nome é o do povo que ocupa o lugar do outro lado")
+	_ok(not motivo_do_limite.to_lower().contains("rival"),
+		"o motivo não chama o outro lado de rival: %s" % motivo_do_limite)
 
 	# Estado para o módulo: formato que ele lê, sem objeto de cidade no meio.
 	var para_vitoria: Dictionary = dominador.estado_para_vitoria()

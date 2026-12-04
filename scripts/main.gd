@@ -160,7 +160,6 @@ const DERIVA_PERIODO := Vector2(74.0, 101.4)
 const DISTANCIA_DA_ABERTURA := 30.0
 
 var tela_de_titulo
-var pausa
 # Verdadeiro do _ready até o meio da transição: enquanto ele vale, o _process não mexe no mapa
 # porque não existe mapa, só o mundo de abertura.
 var _no_titulo := false
@@ -185,9 +184,16 @@ var nevoa_na_captura := false
 var casa_na_captura := false
 # So serve para a captura: abre o menu inicial antes do quadro.
 var menu_na_captura := false
+# Só serve para a captura: com o menu aberto, abre o cartão de opções dele, para o quadro
+# provar que dá para mudar as opções sem sair da partida.
+var menu_opcoes_na_captura := false
 # Só serve para a captura: abre a tela de título sem partida atrás, com o motivo do
 # "Continuar" desabilitado escrito, e fotografa. É a mesma tela que o jogador vê na abertura.
 var titulo_na_captura := false
+# Só serve para a captura: além do título, abre o painel de opções, para o quadro provar o
+# encaixe do texto dentro do cartão sem depender de alguém clicar.
+var opcoes_na_captura := false
+var creditos_na_captura := false
 # So serve para a captura: fecha a partida por cultura antes do quadro.
 var fim_na_captura := false
 # So serve para a captura: abre a tela de partida nova antes do quadro.
@@ -259,6 +265,10 @@ func _ready() -> void:
 		elif arg == "--menu":
 			# So serve para a captura: abre o menu inicial antes do quadro.
 			menu_na_captura = true
+		elif arg == "--menu-opcoes":
+			# So serve para a captura: o menu da partida com o cartao de opcoes aberto.
+			menu_na_captura = true
+			menu_opcoes_na_captura = true
 		elif arg == "--partida-nova":
 			# So serve para a captura: abre a tela de partida nova antes do quadro.
 			partida_nova_na_captura = true
@@ -301,6 +311,14 @@ func _ready() -> void:
 		elif arg == "--titulo":
 			# Só serve para a captura: abre a tela de título sem partida atrás e fotografa.
 			titulo_na_captura = true
+		elif arg == "--opcoes":
+			# Só serve para a captura: o título com o painel de opções aberto.
+			titulo_na_captura = true
+			opcoes_na_captura = true
+		elif arg == "--creditos":
+			# Só serve para a captura: o título com o painel de créditos aberto.
+			titulo_na_captura = true
+			creditos_na_captura = true
 
 	if resolucao_pedida != Vector2i.ZERO:
 		DisplayServer.window_set_size(resolucao_pedida)
@@ -408,6 +426,10 @@ func _montar_tela_de_titulo() -> void:
 		tela_de_titulo.mostrar_sem_salvamento(CAMINHO_SALVO)
 	else:
 		tela_de_titulo.mostrar(_tem_jogo_salvo(), CAMINHO_SALVO)
+	if opcoes_na_captura:
+		tela_de_titulo.mostrar_opcoes()
+	if creditos_na_captura:
+		tela_de_titulo.mostrar_creditos()
 	tela_de_titulo.pedido_nova.connect(_pedido_nova_partida)
 	tela_de_titulo.pedido_continuar.connect(_pedido_continuar_partida)
 	tela_de_titulo.pedido_sair.connect(_menu_sair)
@@ -459,31 +481,6 @@ func _titulo_tela_cheia() -> void:
 	if tela_de_titulo != null:
 		tela_de_titulo.atualizar_tela_cheia(
 			DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
-
-
-func _abrir_pausa() -> void:
-	# Menu de pausa: tela própria, na camada 7, com Esc abrindo e fechando. Não é a tela de
-	# título: ela não tem marca grande nem créditos, e o "Continuar" dela volta ao jogo.
-	if pausa == null:
-		pausa = TituloScript.new()
-		pausa.modo = TituloScript.MODO_PAUSA
-		var camada := CanvasLayer.new()
-		camada.name = "PausaUI"
-		camada.layer = 7
-		add_child(camada)
-		camada.add_child(pausa)
-		pausa.montar()
-		pausa.pedido_voltar_ao_jogo.connect(_fechar_pausa)
-		pausa.pedido_sair.connect(_menu_sair)
-		# Tipografia: o cartão de pausa é montado sob demanda e não existe no primeiro quadro,
-		# então ele recebe a família aqui, depois de montar() (scripts/ui/tema.gd:103-141).
-		_aplicar_tema()
-	pausa.abrir()
-
-
-func _fechar_pausa() -> void:
-	if pausa != null:
-		pausa.fechar()
 
 
 func _deriva_da_abertura(delta: float) -> void:
@@ -1247,6 +1244,11 @@ func _setup_hud() -> void:
 		hud.pedido_menu_tela.connect(_menu_tela_cheia)
 	if hud.has_signal("pedido_menu_sair"):
 		hud.pedido_menu_sair.connect(_menu_sair)
+	# As duas ordens novas do menu: gravar sem sair da partida e voltar para a abertura.
+	if hud.has_signal("pedido_menu_salvar"):
+		hud.pedido_menu_salvar.connect(_menu_salvar)
+	if hud.has_signal("pedido_menu_principal"):
+		hud.pedido_menu_principal.connect(_menu_principal)
 	# Tela de partida nova: o Começar traz a configuração escolhida e o Voltar só pede o menu.
 	if hud.has_signal("pedido_partida_nova"):
 		hud.pedido_partida_nova.connect(_comecar_partida_nova)
@@ -1415,6 +1417,66 @@ func _menu_tela_cheia() -> void:
 func _menu_sair() -> void:
 	# Fecha pelo caminho normal do jogo: quem chamar quit espera o quadro terminar.
 	get_tree().quit()
+
+
+func _menu_salvar() -> void:
+	# Salvar pelo menu: a cortina fecha primeiro, senão o aviso do resultado nasce atrás dela
+	# e o jogador não sabe se gravou. O trabalho é o mesmo do F5.
+	if hud != null:
+		hud.esconder_menu()
+	if partida_encerrada:
+		if hud != null:
+			hud.avisar("Partida encerrada não é gravada: R recomeça antes.", COR_RECUSA)
+		return
+	_salvar_partida()
+
+
+func _menu_principal() -> void:
+	# Voltar ao menu principal: a partida inteira desce e a abertura volta a subir. Nada é
+	# gravado por aqui de propósito, para o jogador não achar que a partida foi salva sozinha.
+	if hud != null:
+		hud.esconder_menu()
+	_desmontar_partida()
+	_montar_tela_de_titulo()
+
+
+func _desmontar_partida() -> void:
+	# Sair da partida é apagar o que a partida montou: sem isto o mundo de abertura nasceria
+	# ao lado do mapa antigo, com HUD, peças e câmera duplicados. O ambiente e o sol ficam,
+	# porque são da cena e não da partida.
+	if jogo == null and grid == null:
+		return
+	_destruir_pecas()
+	for no in get_children():
+		if no == sun or no is WorldEnvironment:
+			continue
+		remove_child(no)
+		no.queue_free()
+	grid = null
+	rig = null
+	hud = null
+	salvamentos = null
+	fronteira = null
+	nevoa = null
+	_linha_rota = null
+	cenario_raiz = null
+	vegetacao = null
+	jogo = null
+	construcao = ConstrucaoScript.new()
+	selecionada = -1
+	busy = false
+	partida_encerrada = false
+	eventos_vistos = 0
+	tutorial = {}
+	_fim_estado = {}
+	_escala_barras = 0.0
+	_previa_chave = ""
+	_linha_chave = ""
+	_fronteira_digital = ""
+	_nevoa_digital = ""
+	_cenario_digital = ""
+	_recomeco_armado_em = 0.0
+	_lista_veio_do_menu = false
 
 
 func _update_hud() -> void:
@@ -2102,9 +2164,6 @@ func _process(delta: float) -> void:
 		# Tela de título: não existe partida para atualizar, só a câmera derivando devagar.
 		_deriva_da_abertura(delta)
 		return
-	if pausa != null and pausa.em_exibicao():
-		# Pausa aberta: o mapa para de verdade, sem hover, sem linha e sem câmera.
-		return
 	if salvamentos != null and salvamentos.aberto():
 		# Lista de salvamentos aberta: o mapa fica parado. Sem esta saída, as setas que
 		# escolhem a linha também andariam a câmera atrás da cortina.
@@ -2392,17 +2451,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Tela de título: a cena não tem partida, então nada de tecla de jogo chega aqui. Quem
 		# responde é a própria tela, pelo _unhandled_input dela.
 		return
-	if pausa != null and pausa.em_exibicao():
-		# Pausa aberta: Esc volta ao jogo e F10 continua abrindo o menu da HUD, como a dica
-		# promete. Nenhuma outra tecla chega ao mapa enquanto a pausa está na frente.
-		if event is InputEventKey and event.pressed and not event.echo:
-			match event.keycode:
-				KEY_ESCAPE:
-					_fechar_pausa()
-				KEY_F10:
-					_fechar_pausa()
-					_abrir_menu()
-		return
 	if salvamentos != null and salvamentos.aberto():
 		# A lista de salvamentos responde sozinha a setas, Enter e Esc. Enquanto ela está
 		# aberta o mapa não recebe nada; F9 e F10 apenas fecham, para não empilhar telas.
@@ -2417,8 +2465,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_voltar_da_partida_nova()
 		return
 	if hud != null and hud.menu_em_exibicao():
-		# Menu aberto: o mapa nao recebe nada. Enter continua, Esc fecha, F10 reabre.
+		# Menu aberto: o mapa nao recebe nada. Enter continua, Esc fecha, F10 reabre. O
+		# cartão de opções responde antes: Esc devolve a coluna em vez de sair da partida.
 		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_ESCAPE and hud.opcoes_do_menu_abertas():
+				hud.fechar_opcoes_do_menu()
+				return
 			match event.keycode:
 				KEY_ENTER, KEY_KP_ENTER:
 					_menu_continuar()
@@ -2545,7 +2597,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				# o painel da cidade e o da casa. Com o renomeio aberto, Esc cancela só o
 				# campo e o painel continua aberto. Com peça selecionada, Esc solta a peça,
 				# como sempre fez: abrir menu aqui trocaria um hábito antigo por uma porta
-				# de saída que a dica já anuncia. Sem seleção e sem painel, abre a pausa.
+				# de saída que a dica já anuncia. Sem seleção e sem painel, abre o menu.
 				if hud != null and hud.renomeando():
 					hud.fechar_renomeio()
 				elif hud != null and hud.diplomacia_em_exibicao():
@@ -2561,7 +2613,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					# _select(-1) já limpa o marcador e o cartão da unidade.
 					_select(-1)
 				else:
-					_abrir_pausa()
+					_abrir_menu()
 
 
 func _zoom(direction: float, screen_pos: Vector2) -> void:
@@ -2851,9 +2903,9 @@ func _reiniciar_partida() -> void:
 	_centralizar_no_inicio()
 	tutorial = TutorialScript.inicial()
 	_atualizar_tutorial()
-	# Partida nova nasce sem pesquisa escolhida: a tela abre para o jogador escolher em vez
-	# de deixar o turno passar acumulando zero.
-	_talvez_abrir_pesquisa()
+	# Partida nova começa no mapa, de propósito: a tela de tecnologia não é a primeira coisa
+	# que aparece. Ela abre no T do jogador ou no primeiro turno seguinte, que é quando a
+	# pesquisa em aberto passa a custar.
 
 
 func _destruir_pecas() -> void:
@@ -2912,7 +2964,7 @@ func _carregar_partida(caminho: String = CAMINHO_SALVO) -> void:
 	# A partida carregada pode ter outro mapa e outro rival: o R e o painel de fim passam a
 	# recomeçar o que veio do arquivo, não a configuração da partida anterior.
 	tamanho_mapa = Vector2i(largura_salva, altura_salva)
-	lider_escolhido = String(jogo.lider_atual)
+	lider_escolhido = String(jogo.povo_jogador)
 	grid.generate(semente_salva, largura_salva, altura_salva)
 	var bounds: Array = grid.map_bounds()
 	rig.bounds_min = bounds[0]
@@ -3300,6 +3352,9 @@ func _frame_for_shot() -> void:
 		_perparar_linha_para_captura()
 	if menu_na_captura:
 		_abrir_menu()
+		if menu_opcoes_na_captura:
+			# Mesma porta do item "Opções" do menu: o cartão abre por cima da coluna.
+			hud.abrir_opcoes_do_menu()
 	if partida_nova_na_captura:
 		# Mesma porta do menu: a tela abre com o sorteio da semente, como para o jogador.
 		_abrir_partida_nova()
@@ -4020,8 +4075,8 @@ func _autotest_partida_nova() -> void:
 	_ok_print(linha_do_lider.text.contains(String(alvo.get("titulo", ""))),
 		"e o título dele (%s)" % String(alvo.get("titulo", "")))
 	_ok_print(hud.resumo_da_partida_nova().ends_with(String(alvo.get("nome", ""))),
-		"o resumo passa a nomear o rival escolhido: %s" % hud.resumo_da_partida_nova())
-	_ok_print(hud.resumo_cabe_na_linha(), "e o resumo com o nome do rival ainda cabe numa linha")
+		"o resumo passa a nomear o povo escolhido: %s" % hud.resumo_da_partida_nova())
+	_ok_print(hud.resumo_cabe_na_linha(), "e o resumo com o nome do povo ainda cabe numa linha")
 
 	await _clicar(hud.botao_do_comecar())
 	_ok_print(not hud.partida_nova_em_exibicao(), "Começar fecha a T17")
@@ -4029,8 +4084,8 @@ func _autotest_partida_nova() -> void:
 		"o mapa nasce no tamanho escolhido, 24x18, veio %dx%d" % [jogo.mapa.largura, jogo.mapa.altura])
 	_ok_print(jogo.semente == int(semente_depois),
 		"e com a semente do campo (%d), veio %d" % [int(semente_depois), jogo.semente])
-	_ok_print(String(jogo.lider_atual) == id_alvo,
-		"e o rival é o líder escolhido na tela (%s), veio %s" % [id_alvo, jogo.lider_atual])
+	_ok_print(String(jogo.povo_jogador) == id_alvo,
+		"e o povo escolhido na tela é o do jogador (%s), veio %s" % [id_alvo, jogo.povo_jogador])
 	_ok_print(int(jogo.turno) == 1, "a partida começa no turno 1")
 
 	# 5. Voltar não começa nada: a partida anterior continua no mesmo turno e na mesma semente.
@@ -4052,17 +4107,17 @@ func _autotest_partida_nova() -> void:
 	_ok_print(hud.resumo_da_partida_nova().begins_with("Mapa grande"),
 		"o resumo acompanha o mapa grande: %s" % hud.resumo_da_partida_nova())
 	_ok_print(hud.resumo_cabe_na_linha(), "e o resumo do mapa grande também cabe numa linha")
-	# O rival escolhido aqui fica guardado para a prova do R, que recomeça sem passar pela tela.
+	# O povo escolhido aqui fica guardado para a prova do R, que recomeça sem passar pela tela.
 	var lider_do_r := String(lideres[0].get("id", ""))
 	await _clicar(hud.botao_de_lider(1))
 	_ok_print(hud.lider_da_partida_nova() == lider_do_r,
-		"o rival escolhido no mapa grande fica na tela (%s)" % lider_do_r)
+		"o povo escolhido no mapa grande fica na tela (%s)" % lider_do_r)
 	await _clicar(hud.botao_do_comecar())
 	_ok_print(int(jogo.mapa.largura) == 44,
 		"o mapa grande tem 44 de largura, veio %d" % jogo.mapa.largura)
 	_ok_print(int(jogo.mapa.altura) == 30, "e 30 de altura, veio %d" % jogo.mapa.altura)
-	_ok_print(String(jogo.lider_atual) == lider_do_r,
-		"e o rival é o escolhido agora (%s), veio %s" % [lider_do_r, jogo.lider_atual])
+	_ok_print(String(jogo.povo_jogador) == lider_do_r,
+		"e o povo do jogador é o escolhido agora (%s), veio %s" % [lider_do_r, jogo.povo_jogador])
 
 	# Teclado: Tab anda pela tela, Enter age no controle com foco e Esc volta ao menu.
 	_abrir_menu()
@@ -4108,8 +4163,8 @@ func _autotest_partida_nova() -> void:
 	_ok_print(jogo.turno == 1 and int(jogo.mapa.largura) == 24 and int(jogo.mapa.altura) == 18,
 		"e a partida nova começa do turno 1 no mapa escolhido (%dx%d, turno %d)"
 			% [jogo.mapa.largura, jogo.mapa.altura, jogo.turno])
-	_ok_print(String(jogo.lider_atual) == lider_da_nova,
-		"e com o rival escolhido na T17 no lugar do rival da partida encerrada (%s)" % lider_da_nova)
+	_ok_print(String(jogo.povo_jogador) == lider_da_nova,
+		"e com o povo escolhido na T17 no lugar do povo da partida encerrada (%s)" % lider_da_nova)
 
 
 func _clicar(botao: Control) -> void:
