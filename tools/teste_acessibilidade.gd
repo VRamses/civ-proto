@@ -328,16 +328,26 @@ func _conferir_foco_do_menu() -> void:
 	# Com arquivo salvo o carregar habilita e entra na roda das setas.
 	hud.mostrar_menu(true)
 	_ok(hud.menu_pode_carregar(), "com arquivo salvo o botão de carregar habilita")
+	# O HUD inteiro some atrás da abertura: se ficasse, a barra de turno e os avisos
+	# apareceriam por baixo da cortina. E volta quando o menu fecha.
+	_ok(hud.hud_escondido_pelo_menu(), "o HUD some enquanto o menu está aberto")
 	var dono2 := hud.get_viewport().gui_get_focus_owner()
 	if dono2 is Button:
 		var proximo2: Control = (dono2 as Button).find_next_valid_focus()
 		_ok(proximo2 != null and String(proximo2.get("text")) == "Carregar jogo salvo",
 			"com arquivo salvo a seta para baixo vai de Continuar para Carregar, foi para %s" % ("" if proximo2 == null else String(proximo2.get("text"))))
-	var versao: String = hud.versao_em_exibicao()
-	_ok(versao.begins_with("v1.0.0"), "a versão na tela começa em v1.0.0: %s" % versao)
-	_ok(versao.contains("build"), "a versão na tela traz o build: %s" % versao)
+	var versao: String = hud.texto_da_versao()
+	_ok(versao.begins_with("v1.0.0"), "a versão do build começa em v1.0.0: %s" % versao)
+	_ok(versao.contains("build"), "a versão do build traz o build: %s" % versao)
+	# A abertura não escreve a versão nem o nome do jogo: ela escreve os cinco itens, e mais
+	# nada. Esta prova é o cadeado da decisão de 04/12/2026, que tirou da tela o nome, a frase
+	# de venda, o rodapé de atalhos e o número de versão.
+	var escritos: Array[String] = hud.textos_do_menu()
+	_ok(escritos == ["Nova partida", "Continuar", "Carregar jogo salvo", "Tela cheia", "Sair"],
+		"o menu escreve só os cinco itens, escreveu %s" % str(escritos))
 	hud.esconder_menu()
 	_ok(not hud.menu_em_exibicao(), "esconder o menu fecha o painel")
+	_ok(not hud.hud_escondido_pelo_menu(), "o HUD volta quando o menu fecha")
 	_ok(hud.botao_do_menu_com_foco() == "", "com o menu fechado não fica botão com foco")
 
 

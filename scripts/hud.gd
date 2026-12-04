@@ -45,6 +45,9 @@ const SIM := preload("res://scripts/sim/jogo.gd")
 # de espaço e de tipo, raios e elevação. Aqui ficam só os apelidos semânticos que as
 # telas escrevem, para não haver um segundo valor de cor no projeto.
 const T := preload("res://scripts/ui/tokens.gd")
+# A marca do jogo, a mesma da tela de título: a abertura do jogo mostra o símbolo, nunca o
+# nome escrito.
+const MARCA_SCRIPT := preload("res://scripts/ui/marca.gd")
 
 const FUNDO := T.FUNDO
 const CARTAO := T.CARTAO
@@ -167,11 +170,15 @@ const PROG_X := 16.0
 const PROG_Y := 468.0
 const PROG_ALTURA := 104.0
 
-# Menu inicial: sobreposição que cobre a tela antes da partida começar.
-const MENU_LARGURA := 460.0
-const MENU_ALTURA := 400.0
-const MENU_X := (LARGURA - MENU_LARGURA) * 0.5
-const MENU_Y := (ALTURA - MENU_ALTURA) * 0.5
+# Menu da partida (Esc e F10): a mesma abertura da tela de título, nas mesmas medidas de
+# scripts/ui/titulo.gd (layout_para): item de 384 x 46,8 nascendo em y 307,8, passo de 59,4, e a
+# marca de 96 px em 752, 90. Não é um cartão: é a cortina escura com a marca no alto e a coluna
+# de itens, igual à abertura do jogo. Se a medida mudar lá, muda aqui no mesmo commit.
+const MENU_ITEM := Vector2(608.0, 307.8)
+const MENU_TAMANHO_DO_ITEM := Vector2(384.0, 46.8)
+const MENU_PASSO := 59.4
+const MENU_MARCA := Rect2(752.0, 90.0, 96.0, 96.0)
+const MENU_CORTINA := Color(0.043, 0.055, 0.071, 0.94)
 
 # Tela de partida nova (T17): cartão centrado que cobre a tela inteira, porque é a
 # configuração de uma partida que ainda não existe. Medidas fechadas para o texto nunca
@@ -306,11 +313,13 @@ var _lbl_prog_rodape: Label
 var _prog_modo := ""
 var _prog_escondido := false
 
-# Menu inicial.
+# Menu da partida.
 var _painel_menu: Panel
 var _btn_menu_carregar: Button
 var _botoes_menu: Array[Button] = []
-var _lbl_versao: Label
+# A camada que segura o HUD inteiro (barra, avisos, cartões, botão de turno). Ela some quando o
+# menu abre, para a cortina não deixar o HUD escrito por baixo.
+var _raiz_do_hud: Control
 
 # Legenda de teclas da barra: nasce escondida e o F1 alterna. O rótulo continua criado e
 # medido mesmo escondido, porque é dele que saem as provas geométricas da dica.
@@ -450,13 +459,21 @@ func montar() -> void:
 	_painel_da_casa(raiz)
 	_painel_do_progresso(raiz)
 	_painel_do_fim(raiz)
-	_painel_do_menu(raiz)
 	# A tela de tecnologia é a última da árvore: fica por cima de tudo e a abertura
 	# dela fecha o painel da cidade, para nunca haver duas sobreposições abertas.
 	_tela_da_tecnologia(raiz)
 	# A diplomacia entra depois, e por isso cobre até a tela de tecnologia: quem abre
 	# uma fecha a outra, mas a ordem de desenho tem que bater com essa promessa.
 	_tela_da_diplomacia(raiz)
+	# O menu sai numa camada própria, acima de tudo: aberto, ele apaga o HUD inteiro em vez de
+	# deixar a barra do turno, os avisos e o cartão da unidade aparecendo atrás da cortina.
+	var camada_do_menu := Control.new()
+	camada_do_menu.name = "CamadaDoMenu"
+	camada_do_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	camada_do_menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(camada_do_menu)
+	_raiz_do_hud = raiz
+	_painel_do_menu(camada_do_menu)
 	# A partida nova é montada por último e em CanvasLayer próprio: ela é a primeira coisa
 	# que o jogador vê antes de existir partida, e nada do HUD pode aparecer atrás dela.
 	_tela_da_partida_nova()
@@ -2918,42 +2935,47 @@ func repeticoes_do_ultimo_aviso() -> int:
 func _painel_do_menu(raiz: Control) -> void:
 	# Cobre a tela inteira: a partida já foi montada atrás, mas nada dela recebe clique
 	# enquanto o menu estiver aberto (a cena barra a entrada).
-	_painel_menu = _painel(CARTAO, MENU_X, MENU_Y, MENU_LARGURA, MENU_ALTURA, T.RAIO_TELA, BORDA)
-	_ancorar_ao_centro(_painel_menu)
+	_painel_menu = Panel.new()
+	_painel_menu.name = "Menu"
+	_painel_menu.mouse_filter = Control.MOUSE_FILTER_STOP
+	var cortina := StyleBoxFlat.new()
+	cortina.bg_color = MENU_CORTINA
+	_painel_menu.add_theme_stylebox_override("panel", cortina)
+	_painel_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_painel_menu.visible = false
 	raiz.add_child(_painel_menu)
 
-	var titulo := _rotulo("CIV PROTO", 26, TEXTO)
-	titulo.position = Vector2(32.0, 24.0)
-	titulo.size = Vector2(MENU_LARGURA - 64.0, 34.0)
-	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_painel_menu.add_child(titulo)
+	# A marca do jogo no alto, sozinha: é o mesmo símbolo da tela de título e do ícone do
+	# executável. O nome escrito saiu em 04/12/2026, junto com a frase de venda, o rodapé de
+	# atalhos e a versão: a abertura não escreve nada além dos itens.
+	var marca := MARCA_SCRIPT.new()
+	marca.name = "Marca"
+	marca.modo = "marca"
+	marca.cor = Color(TEXTO.r, TEXTO.g, TEXTO.b, 0.92)
+	marca.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marca.position = MENU_MARCA.position
+	marca.size = MENU_MARCA.size
+	_painel_menu.add_child(marca)
 
-	var sub := _rotulo("funde cidades, segura o rival, chega ao fim", 13, FRACO)
-	sub.position = Vector2(32.0, 62.0)
-	sub.size = Vector2(MENU_LARGURA - 64.0, 20.0)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_painel_menu.add_child(sub)
-
-	var y := 104.0
+	var y := MENU_ITEM.y
 	var itens := [
-		["Nova partida", true, func() -> void: pedido_menu_nova.emit()],
-		["Continuar", false, func() -> void: pedido_menu_continuar.emit()],
-		["Carregar jogo salvo", false, func() -> void: pedido_menu_carregar.emit()],
-		["Tela cheia", false, func() -> void: pedido_menu_tela.emit()],
-		["Sair", false, func() -> void: pedido_menu_sair.emit()],
+		["Nova partida", func() -> void: pedido_menu_nova.emit()],
+		["Continuar", func() -> void: pedido_menu_continuar.emit()],
+		["Carregar jogo salvo", func() -> void: pedido_menu_carregar.emit()],
+		["Tela cheia", func() -> void: pedido_menu_tela.emit()],
+		["Sair", func() -> void: pedido_menu_sair.emit()],
 	]
 	_botoes_menu.clear()
 	for item in itens:
-		var botao := _botao(String(item[0]), bool(item[1]))
-		botao.position = Vector2(48.0, y)
-		botao.size = Vector2(MENU_LARGURA - 96.0, 44.0)
-		botao.pressed.connect(item[2])
+		var botao := _botao_de_menu(String(item[0]))
+		botao.position = Vector2(MENU_ITEM.x, y)
+		botao.size = MENU_TAMANHO_DO_ITEM
+		botao.pressed.connect(item[1])
 		_painel_menu.add_child(botao)
 		_botoes_menu.append(botao)
 		if String(item[0]) == "Carregar jogo salvo":
 			_btn_menu_carregar = botao
-		y += 52.0
+		y += MENU_PASSO
 	# Teclado antes do mouse: seta para cima e para baixo andam pela lista, Enter aciona.
 	# Sem vizinho explícito o Godot adivinha pela geometria e o salto entre botões fica errado.
 	for i in range(_botoes_menu.size()):
@@ -2965,19 +2987,61 @@ func _painel_do_menu(raiz: Control) -> void:
 		atual.focus_next = atual.get_path_to(abaixo)
 		atual.focus_previous = atual.get_path_to(acima)
 
-	var rodape := _rotulo("Setas escolhem   ·   Enter confirma   ·   Esc fecha o menu", 12, SECUNDARIO)
-	rodape.position = Vector2(32.0, MENU_ALTURA - 44.0)
-	rodape.size = Vector2(MENU_LARGURA - 64.0, 18.0)
-	rodape.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_painel_menu.add_child(rodape)
+	# A coluna termina aqui: sem rodapé de atalhos e sem número de versão na tela, pela mesma
+	# decisão que tirou os dois da tela de título. O número continua em texto_da_versao(), que é
+	# o que o relato de defeito precisa saber, sem virar enfeite na abertura do jogo.
 
-	# Número de versão e de build na tela, como a fase 9 pede: sem isso, relato de defeito
-	# não diz em qual binário aconteceu.
-	_lbl_versao = _rotulo(texto_da_versao(), 12, FRACO)
-	_lbl_versao.position = Vector2(32.0, MENU_ALTURA - 24.0)
-	_lbl_versao.size = Vector2(MENU_LARGURA - 64.0, 16.0)
-	_lbl_versao.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_painel_menu.add_child(_lbl_versao)
+
+func _botao_de_menu(texto: String) -> Button:
+	# Cópia do botão de menu de scripts/ui/titulo.gd (_criar_botao): mesmo fundo de controle,
+	# mesma borda fina, mesmo anel de foco de 3 px por fora e mesma fonte. As duas aberturas são
+	# a mesma tela, então o botão não pode trocar de roupa de uma para a outra.
+	var b := Button.new()
+	b.text = texto
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_font_size_override("font_size", T.TEXTO_DESTAQUE)
+	b.add_theme_color_override("font_color", TEXTO)
+	b.add_theme_color_override("font_hover_color", TEXTO)
+	b.add_theme_color_override("font_pressed_color", TEXTO)
+	b.add_theme_color_override("font_focus_color", TEXTO)
+	b.add_theme_color_override("font_disabled_color", FRACO)
+
+	var parado := StyleBoxFlat.new()
+	parado.bg_color = T.CONTROLE
+	parado.border_color = T.BORDA
+	parado.set_border_width_all(1)
+	parado.set_corner_radius_all(T.RAIO_ACAO)
+	parado.content_margin_left = T.PADDING_ACAO + T.ESPACO_2
+	parado.content_margin_right = T.PADDING_ACAO
+	parado.content_margin_top = T.ESPACO_2
+	parado.content_margin_bottom = T.ESPACO_2
+
+	var sobre := parado.duplicate() as StyleBoxFlat
+	sobre.bg_color = T.CONTROLE_ALTO
+	sobre.border_color = T.BORDA_DE_FOCO
+
+	var pressionado := parado.duplicate() as StyleBoxFlat
+	pressionado.border_color = T.AMBAR
+
+	var apagado := parado.duplicate() as StyleBoxFlat
+	apagado.bg_color = T.CARTAO
+	apagado.border_color = T.SEM_BORDA
+	apagado.set_border_width_all(0)
+
+	var foco := StyleBoxFlat.new()
+	foco.bg_color = T.SEM_FUNDO
+	foco.border_color = Color(TEXTO.r, TEXTO.g, TEXTO.b, T.TINTA_DO_ANEL)
+	foco.set_border_width_all(int(T.ANEL_DE_FOCO))
+	foco.set_corner_radius_all(T.RAIO_ACAO)
+	foco.set_expand_margin_all(T.ESPACO_1)
+
+	b.add_theme_stylebox_override("normal", parado)
+	b.add_theme_stylebox_override("hover", sobre)
+	b.add_theme_stylebox_override("pressed", pressionado)
+	b.add_theme_stylebox_override("disabled", apagado)
+	b.add_theme_stylebox_override("focus", foco)
+	return b
 
 
 # Lê a versão do projeto e a data de compilação do próprio executável: o número sai do
@@ -2991,15 +3055,22 @@ func texto_da_versao() -> String:
 
 
 func versao_em_exibicao() -> String:
-	return "" if _lbl_versao == null else _lbl_versao.text
+	return texto_da_versao()
 
 
 func mostrar_menu(tem_salvo: bool) -> void:
 	if _painel_menu == null:
 		return
 	_painel_menu.visible = true
+	# O HUD inteiro some atrás do menu: a abertura não mostra barra de turno, aviso, cartão de
+	# unidade nem botão de turno por baixo.
+	if _raiz_do_hud != null:
+		_raiz_do_hud.visible = false
 	if _btn_menu_carregar != null:
-		_btn_menu_carregar.text = "Carregar jogo salvo" if tem_salvo else "Sem jogo salvo"
+		# O item não troca de texto quando falta save: "Sem jogo salvo" era a explicação
+		# virando rótulo de botão. Agora o item fica apagado, com o motivo no tooltip, como na
+		# tela de título.
+		_btn_menu_carregar.tooltip_text = "" if tem_salvo else "sem partida salva"
 		# Botão desabilitado sai da roda do teclado: sem isso a seta para nele e o jogador
 		# aperta Enter num controle que não faz nada.
 		_apagar_controle(_btn_menu_carregar, not tem_salvo)
@@ -3017,6 +3088,8 @@ func mostrar_menu(tem_salvo: bool) -> void:
 func esconder_menu() -> void:
 	if _painel_menu != null:
 		_painel_menu.visible = false
+	if _raiz_do_hud != null:
+		_raiz_do_hud.visible = true
 	var dono := get_viewport().gui_get_focus_owner()
 	if dono != null:
 		dono.release_focus()
@@ -3033,12 +3106,41 @@ func botoes_do_menu() -> int:
 	return _botoes_menu.size()
 
 
+# Os textos que o menu escreve na tela, em ordem de leitura. A prova usa isto para garantir que
+# a abertura não escreve nada além dos cinco itens: sem nome do jogo, sem frase, sem rodapé de
+# atalhos e sem número de versão. É o desenho que o dono do projeto fechou em 04/12/2026.
+func textos_do_menu() -> Array[String]:
+	var textos: Array[String] = []
+	if _painel_menu == null:
+		return textos
+	var fila: Array[Node] = [_painel_menu]
+	while not fila.is_empty():
+		var no: Node = fila.pop_front()
+		var texto := ""
+		if no is Label:
+			texto = (no as Label).text
+		elif no is Button:
+			texto = (no as Button).text
+		texto = texto.strip_edges()
+		if texto != "":
+			textos.append(texto)
+		for filho in no.get_children():
+			fila.append(filho)
+	return textos
+
+
 func lista_do_menu() -> Array:
 	return _botoes_menu
 
 
 func menu_em_exibicao() -> bool:
 	return _painel_menu != null and _painel_menu.visible
+
+
+# Verdadeiro quando a camada do HUD está apagada porque o menu está por cima. A prova de
+# acessibilidade usa isto para garantir que o HUD volta ao fechar.
+func hud_escondido_pelo_menu() -> bool:
+	return _raiz_do_hud != null and not _raiz_do_hud.visible
 
 
 func menu_pode_carregar() -> bool:
