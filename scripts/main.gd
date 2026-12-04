@@ -16,6 +16,7 @@ const DiplomaciaScript := preload("res://scripts/sim/diplomacia.gd")
 const ConstrucaoScript := preload("res://scripts/construcao.gd")
 const ModelosScript := preload("res://scripts/modelos3d.gd")
 const NevoaScript := preload("res://scripts/nevoa3d.gd")
+const TituloScript := preload("res://scripts/ui/titulo.gd")
 
 const CORES_DONO := [Color(0.18, 0.45, 0.22), Color(0.55, 0.18, 0.18)]
 
@@ -144,6 +145,29 @@ var _tec_confirmacao := ""
 # escolhida. Nas provas e nas capturas ela atrapalharia o quadro, então fica desligada.
 var _abertura_automatica := false
 
+# ------------------------------------------------------------------ tela de título (T46)
+# A tela de título abre sem partida nenhuma atrás. O que a câmera mostra é o mundo de abertura,
+# gerado com semente fixa, sem jogo, sem HUD e sem névoa; a partida nasce no meio da transição,
+# quando a cortina está opaca. Semente fixa: a mesma imagem em toda abertura, e a captura de
+# capturas/titulo.png é repetível.
+const SEMENTE_DA_ABERTURA := 20261203
+# Deriva da câmera na abertura: duas senoides de períodos primos entre si, para o movimento não
+# repetir visivelmente. A amplitude é em unidades do mundo: 3,6 e 2,4, o que dá 0,306 unidade
+# por segundo no pico (2*PI*3,6/74), cerca de 13 px por segundo a 30 unidades de distância.
+const DERIVA_AMPLITUDE := Vector2(3.6, 2.4)
+const DERIVA_PERIODO := Vector2(74.0, 101.4)
+const DISTANCIA_DA_ABERTURA := 30.0
+
+var tela_de_titulo
+var pausa
+# Verdadeiro do _ready até o meio da transição: enquanto ele vale, o _process não mexe no mapa
+# porque não existe mapa, só o mundo de abertura.
+var _no_titulo := false
+var _mundo_de_abertura := false
+var _deriva_ativa := false
+var _deriva_t := 0.0
+var _centro_da_deriva := Vector3.ZERO
+
 var shot_path := ""
 var cidade_na_captura := false
 # Só serve para a captura: abre a tela de tecnologia antes do quadro.
@@ -160,6 +184,9 @@ var nevoa_na_captura := false
 var casa_na_captura := false
 # So serve para a captura: abre o menu inicial antes do quadro.
 var menu_na_captura := false
+# Só serve para a captura: abre a tela de título sem partida atrás, com o motivo do
+# "Continuar" desabilitado escrito, e fotografa. É a mesma tela que o jogador vê na abertura.
+var titulo_na_captura := false
 # So serve para a captura: fecha a partida por cultura antes do quadro.
 var fim_na_captura := false
 # So serve para a captura: abre a tela de partida nova antes do quadro.
@@ -252,29 +279,31 @@ func _ready() -> void:
 		elif arg == "--medir-escala":
 			# Só serve para a ferramenta de medição: sem menu inicial, para o quadro sair limpo.
 			medindo_escala = true
+		elif arg == "--titulo":
+			# Só serve para a captura: abre a tela de título sem partida atrás e fotografa.
+			titulo_na_captura = true
 
 	if resolucao_pedida != Vector2i.ZERO:
 		DisplayServer.window_set_size(resolucao_pedida)
 
-	jogo = JogoScript.new()
-	if not jogo.iniciar(seed_value, 34, 24):
-		push_error("não consegui iniciar a simulação")
+	_setup_environment()
+	# O jogo normal abre na tela de título, sem partida. As provas, a medição de escala e as
+	# capturas antigas continuam abrindo a partida direto; o --menu também, porque ele
+	# fotografa o menu da HUD sobre a partida, que agora é outro caminho.
+	var abre_no_titulo := titulo_na_captura or (not bench and not autotest and not so_textura
+			and not so_construcao and not medindo_escala and not menu_na_captura
+			and shot_path == "")
+	if abre_no_titulo:
+		_montar_tela_de_titulo()
+		if titulo_na_captura and shot_path != "":
+			# A água do terreno anima com o TIME do shader, que anda com o relógio do motor. Com
+			# o relógio parado, a foto sai no mesmo instante do shader em toda rodada, junto com
+			# a deriva congelada em t = 0; fora da captura o relógio corre normal.
+			Engine.time_scale = 0.0
+			_frame_do_titulo()
 		return
 
-	_setup_environment()
-	_setup_grid()
-	_setup_markers()
-	_setup_linha_rota()
-	_setup_fronteira()
-	_setup_nevoa()
-	_setup_hud()
-	_sincronizar_pecas()
-	_centralizar_no_inicio()
-
-	if not bench and not autotest and not so_textura and not so_construcao and not medindo_escala and shot_path == "":
-		# O jogo abre no menu; a partida já está montada atrás dele.
-		_abertura_automatica = true
-		_abrir_menu()
+	_montar_partida()
 
 	if bench:
 		_bench()
@@ -286,6 +315,165 @@ func _ready() -> void:
 		_autotest()
 	elif shot_path != "":
 		_frame_for_shot()
+
+
+func _montar_partida(automatica := false) -> void:
+	# Monta a partida de verdade: simulação, grade, peças, névoa e HUD. É o que o antigo _ready
+	# fazia sempre; agora só roda aqui, depois do título, no meio da transição.
+	if _mundo_de_abertura:
+		_limpar_mundo_de_abertura()
+	jogo = JogoScript.new()
+	if not jogo.iniciar(seed_value, 34, 24):
+		push_error("não consegui iniciar a simulação")
+		return
+	_setup_grid()
+	_setup_markers()
+	_setup_linha_rota()
+	_setup_fronteira()
+	_setup_nevoa()
+	_setup_hud()
+	_sincronizar_pecas()
+	_centralizar_no_inicio()
+	_abertura_automatica = automatica
+
+
+func _montar_mundo_de_abertura() -> void:
+	# Mundo de abertura: só terreno com a semente fixa, sem jogo, sem peça e sem névoa. É o que
+	# a tela de título tem atrás da vinheta, e o que a câmera deriva devagar.
+	_mundo_de_abertura = true
+	_setup_grid(true)
+	_centro_da_deriva = rig.target
+	_deriva_t = 0.0
+	_deriva_ativa = true
+
+
+func _limpar_mundo_de_abertura() -> void:
+	# O mundo de abertura não compartilha nada com a partida: grade e câmera saem antes de as
+	# novas entrarem, senão o nó "Grade" da partida nasce como "Grade2" e as provas de cena
+	# procuram o nome errado.
+	if grid != null and is_instance_valid(grid):
+		remove_child(grid)
+		grid.queue_free()
+	if rig != null and is_instance_valid(rig):
+		remove_child(rig)
+		rig.queue_free()
+	grid = null
+	rig = null
+	_mundo_de_abertura = false
+	_deriva_ativa = false
+
+
+func _montar_tela_de_titulo() -> void:
+	_no_titulo = true
+	_montar_mundo_de_abertura()
+	tela_de_titulo = TituloScript.new()
+	tela_de_titulo.modo = TituloScript.MODO_TITULO
+	var camada := CanvasLayer.new()
+	camada.name = "TituloUI"
+	camada.layer = 6
+	add_child(camada)
+	camada.add_child(tela_de_titulo)
+	tela_de_titulo.montar()
+	if titulo_na_captura:
+		# A captura não depende de haver save nesta máquina: ela mostra o motivo escrito.
+		tela_de_titulo.mostrar_sem_salvamento(CAMINHO_SALVO)
+	else:
+		tela_de_titulo.mostrar(_tem_jogo_salvo(), CAMINHO_SALVO)
+	tela_de_titulo.pedido_nova.connect(_pedido_nova_partida)
+	tela_de_titulo.pedido_continuar.connect(_pedido_continuar_partida)
+	tela_de_titulo.pedido_sair.connect(_menu_sair)
+	tela_de_titulo.pedido_tela_cheia.connect(_titulo_tela_cheia)
+
+
+func _pedido_nova_partida() -> void:
+	_transicao_para_a_partida(func() -> void: _abrir_partida_nova())
+
+
+func _pedido_continuar_partida() -> void:
+	_transicao_para_a_partida(func() -> void: _carregar_da_lista(CAMINHO_SALVO))
+
+
+func _transicao_para_a_partida(ao_montar: Callable) -> void:
+	# 240 ms de cortina: alfa sobe até 1 na metade e volta a 0 no fim. A partida é montada no
+	# meio, com a tela toda coberta, e é isso que faz o corte de cena não aparecer.
+	if tela_de_titulo == null or not tela_de_titulo.em_exibicao():
+		ao_montar.call()
+		return
+	tela_de_titulo.iniciar_transicao(
+		func() -> void:
+			_no_titulo = false
+			_deriva_ativa = false
+			_montar_partida(true)
+			ao_montar.call(),
+		func() -> void: _fechar_tela_de_titulo())
+
+
+func _fechar_tela_de_titulo() -> void:
+	_no_titulo = false
+	_deriva_ativa = false
+	if tela_de_titulo == null:
+		return
+	tela_de_titulo.fechar()
+	var camada: Node = tela_de_titulo.get_parent()
+	tela_de_titulo = null
+	if camada != null:
+		camada.queue_free()
+
+
+func _titulo_tela_cheia() -> void:
+	# Opções da tela de título reaproveitam a mesma porta da HUD, para existir uma só definição
+	# de tela cheia no jogo.
+	_menu_tela_cheia()
+	if tela_de_titulo != null:
+		tela_de_titulo.atualizar_tela_cheia(
+			DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+func _abrir_pausa() -> void:
+	# Menu de pausa: tela própria, na camada 7, com Esc abrindo e fechando. Não é a tela de
+	# título: ela não tem marca grande nem créditos, e o "Continuar" dela volta ao jogo.
+	if pausa == null:
+		pausa = TituloScript.new()
+		pausa.modo = TituloScript.MODO_PAUSA
+		var camada := CanvasLayer.new()
+		camada.name = "PausaUI"
+		camada.layer = 7
+		add_child(camada)
+		camada.add_child(pausa)
+		pausa.montar()
+		pausa.pedido_voltar_ao_jogo.connect(_fechar_pausa)
+		pausa.pedido_sair.connect(_menu_sair)
+	pausa.abrir()
+
+
+func _fechar_pausa() -> void:
+	if pausa != null:
+		pausa.fechar()
+
+
+func _deriva_da_abertura(delta: float) -> void:
+	if not _deriva_ativa or rig == null:
+		return
+	if titulo_na_captura:
+		# Modo captura: a deriva fica parada em t = 0, no centro do mundo de abertura. A foto
+		# tem que sair idêntica em toda rodada, e o seno do tempo fazia o enquadramento
+		# depender do instante do clique: duas capturas seguidas diferiam em 10,9% dos pixels.
+		# Fora da captura a deriva corre normal.
+		return
+	_deriva_t += delta
+	var deslocamento := deriva_em(_deriva_t)
+	rig.target = _centro_da_deriva + Vector3(deslocamento.x, 0.0, deslocamento.y)
+
+
+# Posição da câmera de abertura no instante t, em unidades do mundo. Pura de propósito: a
+# prova mede a curva chamando esta função, sem depender de quadro nem de tempo real. As duas
+# componentes são senos, então a deriva começa exatamente no centro, sem salto no primeiro
+# quadro, e cada eixo tem o seu período (74 s e 101,4 s) para o desenho não repetir.
+static func deriva_em(t: float) -> Vector2:
+	return Vector2(
+		sin(t * TAU / DERIVA_PERIODO.x) * DERIVA_AMPLITUDE.x,
+		sin(t * TAU / DERIVA_PERIODO.y) * DERIVA_AMPLITUDE.y)
+
 
 
 func _resolucao_do_texto(texto: String) -> Vector2i:
@@ -322,6 +510,11 @@ func _bench() -> void:
 
 
 func _setup_environment() -> void:
+	# Idempotente: a tela de título chama este método antes de montar o mundo de abertura, e a
+	# partida chama de novo no meio da transição. Um segundo sol e um segundo WorldEnvironment
+	# escureceriam a cena sem ninguém entender por quê.
+	if sun != null:
+		return
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color(0.30, 0.44, 0.62)
 	sky_mat.sky_horizon_color = Color(0.72, 0.76, 0.78)
@@ -354,11 +547,13 @@ func _setup_environment() -> void:
 	add_child(sun)
 
 
-func _setup_grid() -> void:
+func _setup_grid(para_abertura := false) -> void:
+	# A semente e a distância mudam entre o mundo de abertura e a partida. Na abertura a câmera
+	# fica mais longe (30 em vez de 24) para o quadro mostrar paisagem, não uma casa de perto.
 	grid = HexGridScript.new()
 	grid.name = "Grade"
 	add_child(grid)
-	grid.generate(seed_value, 34, 24)
+	grid.generate(SEMENTE_DA_ABERTURA if para_abertura else seed_value, 34, 24)
 
 	rig = CameraRigScript.new()
 	rig.name = "CameraRig"
@@ -369,7 +564,7 @@ func _setup_grid() -> void:
 	var center: Vector3 = (bounds[0] + bounds[1]) * 0.5
 	rig.target = center
 	rig.global_position = center
-	rig.set_distance(24.0)
+	rig.set_distance(DISTANCIA_DA_ABERTURA if para_abertura else 24.0)
 
 
 func _setup_fronteira() -> void:
@@ -1864,6 +2059,13 @@ func _cancelar(cidade_id: int) -> void:
 # ------------------------------------------------------------------ entrada
 
 func _process(delta: float) -> void:
+	if _no_titulo:
+		# Tela de título: não existe partida para atualizar, só a câmera derivando devagar.
+		_deriva_da_abertura(delta)
+		return
+	if pausa != null and pausa.em_exibicao():
+		# Pausa aberta: o mapa para de verdade, sem hover, sem linha e sem câmera.
+		return
 	if salvamentos != null and salvamentos.aberto():
 		# Lista de salvamentos aberta: o mapa fica parado. Sem esta saída, as setas que
 		# escolhem a linha também andariam a câmera atrás da cortina.
@@ -2174,6 +2376,21 @@ func _atualizar_linha_rota() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _no_titulo:
+		# Tela de título: a cena não tem partida, então nada de tecla de jogo chega aqui. Quem
+		# responde é a própria tela, pelo _unhandled_input dela.
+		return
+	if pausa != null and pausa.em_exibicao():
+		# Pausa aberta: Esc volta ao jogo e F10 continua abrindo o menu da HUD, como a dica
+		# promete. Nenhuma outra tecla chega ao mapa enquanto a pausa está na frente.
+		if event is InputEventKey and event.pressed and not event.echo:
+			match event.keycode:
+				KEY_ESCAPE:
+					_fechar_pausa()
+				KEY_F10:
+					_fechar_pausa()
+					_abrir_menu()
+		return
 	if salvamentos != null and salvamentos.aberto():
 		# A lista de salvamentos responde sozinha a setas, Enter e Esc. Enquanto ela está
 		# aberta o mapa não recebe nada; F9 e F10 apenas fecham, para não empilhar telas.
@@ -2308,8 +2525,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					hud.avisar("Dica do tutorial visivel" if visivel else "Dica do tutorial escondida", COR_ESPERA)
 			KEY_ESCAPE:
 				# Esc fecha a tela de diplomacia primeiro, depois a de tecnologia, depois
-				# o painel da cidade, o da casa e, por último, limpa a seleção. Com o
-				# renomeio aberto, Esc cancela só o campo e o painel continua aberto.
+				# o painel da cidade e o da casa. Com o renomeio aberto, Esc cancela só o
+				# campo e o painel continua aberto. Com peça selecionada, Esc solta a peça,
+				# como sempre fez: abrir menu aqui trocaria um hábito antigo por uma porta
+				# de saída que a dica já anuncia. Sem seleção e sem painel, abre a pausa.
 				if hud != null and hud.renomeando():
 					hud.fechar_renomeio()
 				elif hud != null and hud.diplomacia_em_exibicao():
@@ -2320,8 +2539,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					hud.esconder_cidade()
 				elif hud != null and hud.casa_em_exibicao().x >= 0:
 					hud.esconder_casa()
-				else:
+				elif selecionada >= 0:
+					# Mesma condição que o resto da cena usa para saber se há peça na mão;
+					# _select(-1) já limpa o marcador e o cartão da unidade.
 					_select(-1)
+				else:
+					_abrir_pausa()
 
 
 func _zoom(direction: float, screen_pos: Vector2) -> void:
@@ -3040,6 +3263,21 @@ func _frame_for_shot() -> void:
 	if salvamentos_na_captura:
 		# A pasta de demonstração existiu só para o quadro: não fica na pasta do jogador.
 		_apagar_pasta_da_captura("user://captura_salvamentos")
+	get_tree().quit()
+
+
+func _frame_do_titulo() -> void:
+	# Captura da tela de título: sem HUD e sem partida para preparar, só a espera do quadro
+	# assentar (a fonte e o desenho do _draw) e a fotografia. O tamanho sai do viewport, não de
+	# uma constante: em 1600x900 a imagem é 1600x900, e numa janela maior ela cresce junto.
+	# O relógio do motor está parado no modo captura (TIME do shader em zero), então esta espera
+	# ignora o time_scale de propósito: são 1,2 s de relógio de parede para a fonte e o desenho
+	# assentarem, não 1,2 s de jogo.
+	await get_tree().create_timer(1.2, true, false, true).timeout
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	var err := img.save_png(shot_path)
+	print("captura: ", shot_path, " erro=", err, " tamanho=", img.get_width(), "x", img.get_height())
 	get_tree().quit()
 
 
