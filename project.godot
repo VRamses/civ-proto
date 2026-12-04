@@ -12,12 +12,33 @@ config/build="2026.12.02"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 
+[autoload]
+
+; Em headless não há janela: o servidor de vídeo de mentira é quadrado e, com o aspecto "expand",
+; o quadro lógico viraria 1600x1600. Este nó fixa a janela no tamanho base para as provas e as
+; ferramentas medirem o mesmo 1600x900 do jogador. Em janela de verdade não faz nada.
+Escala="*res://scripts/ui/escala.gd"
+
 [display]
 
+; A interface é desenhada em unidades de 1600x900 e o motor multiplica tudo pelo menor fator
+; entre largura e altura da janela. Assim todo Control cresce junto com a tela, e em 1600x900
+; o fator é 1, então nenhuma coordenada do HUD muda. O modo "canvas_items" desenha o 2D na
+; resolução real da janela, em vez de ampliar um quadro de 1600x900 como bitmap.
+; O aspecto "expand" não põe tarja preta: a tela mais larga que 16:9 ganha largura lógica e a
+; mais alta ganha altura lógica. A câmera 3D compensa a sobra de largura em camera_rig.gd.
 window/size/viewport_width=1600
 window/size/viewport_height=900
 window/size/window_width_override=1600
 window/size/window_height_override=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[gui]
+
+; Fonte gerada no tamanho real da janela em vez de ser ampliada como imagem: é o que mantém o
+; texto afiado quando o fator de escala é quebrado (1,4705 em 3166x1323).
+fonts/dynamic_fonts/use_oversampling=true
 
 [rendering]
 

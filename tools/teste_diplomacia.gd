@@ -9,7 +9,12 @@ const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
 const JOGO := preload("res://scripts/sim/jogo.gd")
 const ARQUIVO_LIDERES := "res://data/sim/lideres.json"
 
-const CAMPOS_DO_LIDER := ["id", "nome", "titulo", "eixos", "promessa", "prazo_promessa", "segredo"]
+# Cor, emblema, adorno e silhueta sao desenho, mas moram no dado pelo mesmo motivo que
+# o eixo: a tela le daqui em vez de inventar, e o lider sem identidade visual fica sem
+# como aparecer no cartao.
+const CAMPOS_DO_LIDER := ["id", "nome", "titulo", "cor", "papel_cor", "emblema", "adorno",
+	"silhueta", "eixos", "promessa", "prazo_promessa", "segredo"]
+const PAPEIS_DA_COR := ["texto", "marca"]
 const CINCO_FAIXAS := ["hostil", "cauteloso", "neutro", "cordial", "aliado"]
 
 var provas := 0
@@ -159,8 +164,12 @@ func _conferir_dados() -> void:
 
 	var vistos := {}
 	var dominantes := {}
+	var cores := {}
+	var emblemas := {}
 	var regex := RegEx.new()
 	regex.compile("^[a-z][a-z0-9_]*$")
+	var regex_cor := RegEx.new()
+	regex_cor.compile("^#[0-9A-F]{6}$")
 	for bruto in lideres_do_arquivo:
 		if typeof(bruto) != TYPE_DICTIONARY:
 			_erro("cada lider deveria ser um objeto", typeof(bruto))
@@ -187,6 +196,21 @@ func _conferir_dados() -> void:
 		_entre(segredo.length(), 10, 160, "segredo do lider " + id)
 		_ok(not _tem_em_dash(nome + titulo + promessa + segredo), "texto sem travessao: " + id)
 		_entre(int(perfil.get("prazo_promessa", 0)), 5, 30, "prazo da promessa: " + id)
+
+		var cor := String(perfil.get("cor", ""))
+		_ok(regex_cor.search(cor) != null, "cor em #RRGGBB: " + id)
+		_ok(not cores.has(cor), "cor repetida entre lideres: " + id)
+		cores[cor] = id
+		var papel := String(perfil.get("papel_cor", ""))
+		_ok(PAPEIS_DA_COR.has(papel), "papel da cor em texto ou marca: " + id)
+		var emblema := String(perfil.get("emblema", ""))
+		_ok(regex.search(emblema) != null, "emblema em snake_case: " + id)
+		_ok(not emblemas.has(emblema), "emblema repetido entre lideres: " + id)
+		emblemas[emblema] = id
+		var adorno := String(perfil.get("adorno", ""))
+		_ok(adorno.length() >= 3, "adorno de cabeca escrito: " + id)
+		var silhueta := String(perfil.get("silhueta", ""))
+		_ok(silhueta.length() >= 3, "silhueta escrita: " + id)
 
 		var eixos: Dictionary = perfil.get("eixos", {})
 		_igual(DIPLOMACIA.EIXOS.size(), eixos.size(), "oito eixos no lider " + id)

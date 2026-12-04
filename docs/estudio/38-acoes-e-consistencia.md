@@ -141,14 +141,17 @@ não consegue ler como tecla.
 | Normal | `CONTROLE`, ou `AMBAR` no primário | `BORDA_FORTE`, 1 px | `TEXTO`, ou `TINTA_SOBRE_COR` no primário | nada |
 | Hover | `CONTROLE * 1.35`, ou `AMBAR * 1.12` | igual | igual | só o fundo clareia |
 | Pressionado | `CONTROLE * 0.75`, ou `AMBAR * 0.86` | igual | igual | só o fundo escurece |
-| Desabilitado | `CARTAO_ALTO` | `BORDA` | `FRACO` | o controle inteiro a `APAGADO_DO_CONTROLE` (0.5) e `disabled = true`, então não recebe clique nem foco |
+| Desabilitado | `CARTAO_ALTO` | sem borda | `FRACO` | `disabled = true` e `FOCUS_NONE`; a opacidade do controle fica em 1, porque apagar o controle inteiro levava a tinta a 2,41:1 |
 | Foco | igual ao normal | `TEXTO` a `TINTA_DO_ANEL` (0.7), `ANEL_DE_FOCO` (3 px), com margem de expansão de 2 para o anel aparecer fora do retângulo | igual | é o único estado que muda a borda |
-| Perigo | `VERMELHO` a `FUNDO_DE_PERIGO` (0.10), `FUNDO_DE_PERIGO_SOBRE` (0.20) no hover | `VERMELHO` a 0.35 | `VERMELHO` | nunca botão vermelho cheio; é o vermelho de texto com fundo de aviso |
+| Perigo | `VERMELHO` a `FUNDO_DE_PERIGO` (0.10), `FUNDO_DE_PERIGO_SOBRE` (0.20) no hover | `VERMELHO` a 0.35 mede 1,42:1 e o fundo a 0.10 mede 1,23:1, os dois abaixo do piso de 3:1 para elemento gráfico; enquanto isso não mudar, o perigo precisa de barra cheia ou de valor mais alto | `VERMELHO` | nunca botão vermelho cheio; é o vermelho de texto com fundo de aviso |
 
 O que muda em relação ao `_botao` de hoje (`scripts/hud.gd:3278`): fonte 15 passa a 13 pelo token,
 o foco passa de borda de 2 px colada no retângulo para anel de 3 px com expansão, e o desabilitado
-deixa de ser só troca de cor: o controle inteiro vai a 50%, como o kit manda, e o texto do motivo
-fica fora do botão, nunca dentro.
+deixa de ser só troca de cor sem deixar de ser legível: o controle inteiro **não** vai a 50%. Aquela
+regra veio de um kit e foi medida em 03/12/2026: 50% de opacidade levava a tinta a 2,41:1, abaixo do
+mínimo de 4,5:1, justamente no botão cujo motivo precisa ser lido. O que sinaliza o estado é a falta de
+borda, de cursor e de foco, com o rótulo em `FRACO` sobre `CARTAO_ALTO`, que mede 4,87:1 no pixel
+composto. O texto do motivo fica fora do botão, nunca dentro.
 
 ### 2.3 Grupo fundido
 

@@ -84,6 +84,15 @@ const VERMELHO := Color(0.925, 0.420, 0.360)
 const AZUL := Color(0.550, 0.780, 0.950)
 const ROXO := Color(0.800, 0.600, 0.900)
 
+
+# Tinta do emblema de delta quando o motivo é negativo. O vermelho da paleta foi medido
+# para passar sobre o cartão (4,71:1), mas o emblema tem fundo do próprio vermelho a 10% e
+# isso derruba a tinta para 4,12:1, abaixo do mínimo de leitura. Puxado 20% para a tinta
+# clara, o mesmo vermelho mede 4,89:1 sobre o fundo do emblema e continua lido como
+# vermelho. O verde não precisa de variante: verde sobre verde a 10% mede 5,51:1.
+static func vermelho_do_emblema() -> Color:
+	return VERMELHO.lerp(CINZA_12, 0.2)
+
 # ------------------------------------------------------------------ elevação
 # Quanto mais alto o cartão, mais escura a cortina atrás dele e mais forte a borda. A
 # sombra é curta de propósito: o mapa já tem muito detalhe, sombra longa vira sujeira.
@@ -136,8 +145,11 @@ const TINTA_TECLA := TEXTO_SECUNDARIO
 const FUNDO_TECLA_SOBRE_PRIMARIA := 0.12
 const TINTA_TECLA_SOBRE_PRIMARIA := 0.70
 
-# Estados. O desabilitado do kit é opacidade 50% e nenhum evento de ponteiro, nunca só a
-# cor do texto. O foco é o único estado que muda a borda: anel de 3 px a 50% na cor de anel.
+# Estados. O desabilitado do kit é opacidade 50% e nenhum evento de ponteiro. O HUD não usa
+# essa opacidade: modulate apaga o rótulo junto com o fundo e derrubava a tinta do controle
+# apagado para 2,41:1 sobre o cartão, metade do mínimo de leitura. O apagado do HUD é a tinta
+# FRACO (4,97:1 sobre CARTAO_ALTO) num fundo chapado sem borda, em _apagar_controle. A
+# constante fica aqui porque é medida do kit, não do HUD.
 const APAGADO_DO_CONTROLE := 0.5
 const ANEL_DE_FOCO := 3.0
 const TINTA_DO_ANEL := 0.5

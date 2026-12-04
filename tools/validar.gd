@@ -7,6 +7,18 @@ extends SceneTree
 const ESQUEMA := "res://data/schema/v2.json"
 const ERAS := ["antiga", "classica", "medieval", "renascentista", "industrial"]
 
+# Identidade dos lideres (cor, papel, emblema, adorno). As listas fechadas vem dos proprios
+# desenhadores, para nao existir uma segunda copia do vocabulario aqui.
+const EMBLEMA := preload("res://scripts/ui/emblema.gd")
+const RETRATO := preload("res://scripts/ui/retrato.gd")
+const PAPEIS_DE_COR := ["texto", "marca"]
+const FUNDO_DO_CARTAO := Color(0.141, 0.165, 0.192)
+const FUNDO_DO_MEDALHAO := Color(0.086, 0.102, 0.122)
+const CONTRASTE_TEXTO := 4.5
+const CONTRASTE_GRAFICO := 3.0
+const MATIZ_MINIMO := 20.0
+var identidade_injetada := false
+
 var erros: Array = []
 var avisos: Array = []
 var regras: Dictionary = {}
@@ -20,9 +32,11 @@ func _initialize() -> void:
 		quit(1)
 		return
 	regras = bruto.get("entidades", {})
+	_injetar_identidade()
 	_carregar()
 	for nome in listas.keys():
 		_conferir_campos(nome)
+	_conferir_identidade()
 	_conferir_defesa()
 	_conferir_referencias()
 	_conferir_grafo()
@@ -65,6 +79,26 @@ func _carregar() -> void:
 			else:
 				mapa[ident] = true
 		ids[nome] = mapa
+
+
+# Enquanto data/schema/v2.json nao declarar os quatro campos de identidade, o validador injeta
+# as regras na memoria. Sem isso o esquema trata cor, papel_cor, emblema, adorno e silhueta como
+# campo desconhecido: o dado novo entra no jogo sem conferencia nenhuma e ainda polui o relatorio.
+func _injetar_identidade() -> void:
+	if not regras.has("lider"):
+		return
+	var regra: Dictionary = regras["lider"]
+	var campos: Dictionary = regra.get("campos", {})
+	if campos.has("cor") and campos.has("emblema"):
+		return
+	campos["cor"] = {"obrigatorio": true, "tipo": "texto", "padrao": "^#[0-9A-F]{6}$"}
+	campos["papel_cor"] = {"obrigatorio": true, "tipo": "texto", "enum": PAPEIS_DE_COR}
+	campos["emblema"] = {"obrigatorio": true, "tipo": "texto", "enum": EMBLEMA.FORMAS}
+	campos["adorno"] = {"obrigatorio": true, "tipo": "texto", "enum": RETRATO.ADORNOS}
+	campos["silhueta"] = {"obrigatorio": true, "tipo": "texto", "enum": RETRATO.SILHUETAS.keys()}
+	regra["campos"] = campos
+	regras["lider"] = regra
+	identidade_injetada = true
 
 func _conferir_campos(nome: String) -> void:
 	var campos: Dictionary = regras[nome].get("campos", {})
@@ -248,6 +282,92 @@ func _conferir_defesa() -> void:
 	if int(defesa_de.get("muralha", 0)) + int(defesa_de.get("quartel", 0)) != 5:
 		erros.append("edificio: muralha mais quartel precisam somar 5 de defesa")
 
+
+# Identidade dos lideres: as quatro contas de que a tela depende e que nenhum esquema de campo
+# sozinho pega. Contraste e medido contra #242A31, o cartao do jogo, e contra o disco escuro do
+# medalhao do retrato, que e um fundo pior que o cartao. Cor nunca e o unico portador: emblema,
+# adorno e silhueta precisam ser unicos, e dois povos de matiz vizinho precisam de luminosidade
+# separada.
+func _conferir_identidade() -> void:
+	if not listas.has("lider"):
+		return
+	var cores := {}
+	var emblemas := {}
+	var adornos := {}
+	var silhuetas := {}
+	var matizes: Array = []
+	var luzes: Array = []
+	for item in listas["lider"]:
+		var ident := str(item.get("id", "?"))
+		var emblema := str(item.get("emblema", ""))
+		var adorno := str(item.get("adorno", ""))
+		if emblema != "":
+			if emblemas.has(emblema):
+				erros.append("lider: emblema \"%s\" repetido em %s e %s" % [emblema, str(emblemas[emblema]), ident])
+			emblemas[emblema] = ident
+		if adorno != "":
+			if adornos.has(adorno):
+				erros.append("lider: adorno \"%s\" repetido em %s e %s" % [adorno, str(adornos[adorno]), ident])
+			adornos[adorno] = ident
+		var silhueta := str(item.get("silhueta", ""))
+		if silhueta != "":
+			if silhuetas.has(silhueta):
+				erros.append("lider: silhueta \"%s\" repetida em %s e %s" % [silhueta, str(silhuetas[silhueta]), ident])
+			silhuetas[silhueta] = ident
+		var cor := str(item.get("cor", ""))
+		if cor == "":
+			continue
+		if cores.has(cor):
+			erros.append("lider: cor %s repetida em %s e %s" % [cor, str(cores[cor]), ident])
+			continue
+		cores[cor] = ident
+		var papel := str(item.get("papel_cor", ""))
+		var tinta := Color.from_string(cor, Color.MAGENTA)
+		var limite := CONTRASTE_TEXTO if papel == "texto" else CONTRASTE_GRAFICO
+		var razao := _contraste(tinta, FUNDO_DO_CARTAO)
+		if razao < limite:
+			erros.append("lider %s: cor %s com %.2f:1 no papel %s, minimo %.1f:1" % [ident, cor, razao, papel, limite])
+		if papel == "marca" and razao >= CONTRASTE_TEXTO:
+			erros.append("lider %s: cor %s passa em %.2f:1 e por isso o papel precisa ser texto, nao marca" % [ident, cor, razao])
+		var razao_medalhao := _contraste(tinta, _fundo_do_medalhao(tinta))
+		if razao_medalhao < CONTRASTE_GRAFICO:
+			erros.append("lider %s: cor %s com %.2f:1 no disco do medalhao, minimo %.1f:1" % [ident, cor, razao_medalhao, CONTRASTE_GRAFICO])
+		matizes.append(_matiz(tinta))
+		luzes.append(_luz(tinta))
+	for i in matizes.size():
+		for j in range(i + 1, matizes.size()):
+			var distancia: float = absf(float(matizes[i]) - float(matizes[j]))
+			distancia = minf(distancia, 360.0 - distancia)
+			var salto: float = absf(float(luzes[i]) - float(luzes[j]))
+			if distancia < MATIZ_MINIMO and salto < 12.0:
+				erros.append("lider: dois povos a %.1f graus de matiz e %.1f de luz, sem diferenca suficiente" % [distancia, salto])
+
+func _canal(valor: float) -> float:
+	if valor <= 0.03928:
+		return valor / 12.92
+	return pow((valor + 0.055) / 1.055, 2.4)
+
+func _luminancia(tinta: Color) -> float:
+	return 0.2126 * _canal(tinta.r) + 0.7152 * _canal(tinta.g) + 0.0722 * _canal(tinta.b)
+
+func _contraste(a: Color, b: Color) -> float:
+	var la := _luminancia(a)
+	var lb := _luminancia(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+func _fundo_do_medalhao(tinta: Color) -> Color:
+	return FUNDO_DO_MEDALHAO.lerp(tinta.darkened(0.34), 0.08)
+
+func _matiz(tinta: Color) -> float:
+	return fposmod(tinta.h * 360.0, 360.0)
+
+# L* do CIELAB, para comparar luminosidade percebida e nao so a razao de contraste.
+func _luz(tinta: Color) -> float:
+	var y := _luminancia(tinta)
+	if y > 0.008856:
+		return 116.0 * pow(y, 1.0 / 3.0) - 16.0
+	return 903.3 * y
+
 func _conferir_era(nome: String) -> void:
 	var era_de := {}
 	for item in listas[nome]:
@@ -270,6 +390,9 @@ func _relatorio() -> void:
 			print("%s: %d itens" % [nome, listas[nome].size()])
 		else:
 			print("%s: sem arquivo (aviso)" % nome)
+	if identidade_injetada:
+		print("nota: o esquema ainda nao declara cor, papel_cor, emblema, adorno e silhueta do lider;")
+		print("      as cinco regras e as contas de contraste foram conferidas aqui na memoria.")
 	for a in avisos:
 		print("AVISO ", str(a))
 	for e in erros:

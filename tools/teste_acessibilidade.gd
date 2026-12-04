@@ -261,16 +261,23 @@ func _conferir_alvos() -> void:
 
 func _conferir_limites() -> void:
 	_preparar()
+	# A tela de referencia e a tela logica do momento, nao 1600x900 fixo: com stretch
+	# em canvas_items e aspecto expand, a janela quadrada do headless entrega
+	# 1600x1600, e um painel ancorado na tela inteira mede 1600x1600 sem sair de
+	# lugar nenhum. O que precisa valer sempre e o piso do desenho.
+	var tela := root.get_visible_rect().size
+	_ok(tela.x >= TELA.x - 0.5 and tela.y >= TELA.y - 0.5,
+		"tela logica nao fica menor que o desenho 1600x900: %s" % str(tela))
 	var fora := 0
 	for p in paineis:
 		var painel: Panel = p
 		var r := Rect2(painel.position, painel.size)
 		if r.size == Vector2.ZERO:
 			continue
-		if r.position.x < 0.0 or r.position.y < 0.0 or r.end.x > TELA.x + 0.5 or r.end.y > TELA.y + 0.5:
+		if r.position.x < -0.5 or r.position.y < -0.5 or r.end.x > tela.x + 0.5 or r.end.y > tela.y + 0.5:
 			fora += 1
-			_ok(false, "painel %s sai da tela: %s" % [String(painel.name), str(r)])
-	_ok(fora == 0, "todo painel cabe em 1600x900, %d ficaram fora" % fora)
+			_ok(false, "painel %s sai da tela %s: %s" % [String(painel.name), str(tela), str(r)])
+	_ok(fora == 0, "todo painel cabe na tela logica %s, %d ficaram fora" % [str(tela), fora])
 
 
 # ------------------------------------------------------------------ teclado
@@ -784,13 +791,21 @@ func _conferir_estados_do_botao() -> void:
 		_ok(foco.corner_radius_top_left == int(hud.T.RAIO_ACAO),
 			"o anel tem o mesmo canto do botão, %d px" % foco.corner_radius_top_left)
 
-	# Apagado é o mesmo controle em 50%: o jogador continua lendo o rótulo e a tecla. Foco do
-	# teclado não para em botão apagado, senão o Tab some dentro do cartão.
+	# Apagado não pode apagar o rótulo: 50% de opacidade no controle inteiro levava a tinta a
+	# 2,41:1, abaixo do mínimo, justamente no botão cujo motivo precisa ser lido. O sinal de
+	# que o controle não responde é a falta de borda, de cursor e de foco, não o texto sumir.
 	hud._apagar_controle(botao, true)
 	_ok(botao.disabled, "o apagado desabilita o controle")
 	_ok(botao.focus_mode == Control.FOCUS_NONE, "o apagado sai da ordem de foco do teclado")
-	_ok(is_equal_approx(botao.modulate.a, hud.T.APAGADO_DO_CONTROLE),
-		"o apagado fica em %.2f de opacidade sobre o controle inteiro" % botao.modulate.a)
+	_ok(is_equal_approx(botao.modulate.a, 1.0),
+		"o apagado não apaga o controle inteiro, a opacidade fica em %.2f" % botao.modulate.a)
+	var tinta_apagada := botao.get_theme_color("font_disabled_color")
+	var r_apagada := _contraste(_sobre(tinta_apagada, hud.T.CARTAO), hud.T.CARTAO)
+	_ok(r_apagada >= CONTRASTE_TEXTO,
+		"o rótulo apagado continua em %.2f de contraste, o mínimo é %.1f" % [r_apagada, CONTRASTE_TEXTO])
+	var estilo_apagado := botao.get_theme_stylebox("disabled") as StyleBoxFlat
+	_ok(estilo_apagado != null and int(estilo_apagado.border_width_top) == 0,
+		"o apagado perde a borda, que é o sinal de clique, e mantém o rótulo")
 	hud._apagar_controle(botao, false)
 	_ok(not botao.disabled and botao.focus_mode == Control.FOCUS_ALL,
 		"o mesmo controle volta ao normal com o mesmo chamado")

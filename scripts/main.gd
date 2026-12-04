@@ -172,6 +172,12 @@ var salvamentos_na_captura := false
 var linha_na_captura := false
 # Só serve para a captura: desliga a textura do terreno, para o par antes e depois do documento.
 var textura_desligada_na_captura := false
+# Só serve para a captura: a janela abre nesta resolução, no formato "1920x1080". O arranjo da
+# interface não depende dela, quem escala é o stretch do projeto.
+var resolucao_pedida := Vector2i.ZERO
+# Ligada pela ferramenta de medição (tools/medir_escala.gd): monta a partida e fica parada nela,
+# em vez de abrir o menu inicial.
+var medindo_escala := false
 
 # Quantas provas do --autotest falharam: qualquer uma derruba o código de saída.
 var autotest_falhas := 0
@@ -240,6 +246,15 @@ func _ready() -> void:
 			# Só serve para a captura: anda com o batedor e funda cidade para a névoa ter
 			# os três estados na mesma imagem.
 			nevoa_na_captura = true
+		elif arg.begins_with("--res="):
+			# Só serve para a captura: abre a janela nesta resolução, no formato 1920x1080.
+			resolucao_pedida = _resolucao_do_texto(arg.substr(6))
+		elif arg == "--medir-escala":
+			# Só serve para a ferramenta de medição: sem menu inicial, para o quadro sair limpo.
+			medindo_escala = true
+
+	if resolucao_pedida != Vector2i.ZERO:
+		DisplayServer.window_set_size(resolucao_pedida)
 
 	jogo = JogoScript.new()
 	if not jogo.iniciar(seed_value, 34, 24):
@@ -256,7 +271,7 @@ func _ready() -> void:
 	_sincronizar_pecas()
 	_centralizar_no_inicio()
 
-	if not bench and not autotest and not so_textura and not so_construcao and shot_path == "":
+	if not bench and not autotest and not so_textura and not so_construcao and not medindo_escala and shot_path == "":
 		# O jogo abre no menu; a partida já está montada atrás dele.
 		_abertura_automatica = true
 		_abrir_menu()
@@ -271,6 +286,17 @@ func _ready() -> void:
 		_autotest()
 	elif shot_path != "":
 		_frame_for_shot()
+
+
+func _resolucao_do_texto(texto: String) -> Vector2i:
+	# "1920x1080" vira Vector2i(1920, 1080). Formato inválido devolve zero e a janela fica como
+	# está: o --res é acessório da captura, não pode derrubar a cena.
+	var partes := texto.to_lower().split("x", false)
+	if partes.size() != 2:
+		return Vector2i.ZERO
+	if not partes[0].is_valid_int() or not partes[1].is_valid_int():
+		return Vector2i.ZERO
+	return Vector2i(int(partes[0]), int(partes[1]))
 
 
 func _bench() -> void:

@@ -140,26 +140,44 @@ const TEC_NOS_Y := 108.0
 const TEC_DIVISOR_Y := 700.0
 const TEC_RODAPE_Y := 722.0
 
-# Tela de diplomacia: um cartão só, com opinião, motivos, promessa, tratado e as seis
-# ações. Medidas fechadas para o texto nunca empurrar botão para fora do cartão.
+# Tela de diplomacia: um dossiê em duas colunas. À esquerda quem ele é e por que pensa o
+# que pensa; à direita o que o jogador pode fazer. Medidas fechadas para o texto nunca
+# empurrar botão para fora do cartão.
 const DIP_LARGURA := 1200.0
-const DIP_ALTURA := 700.0
+# Altura de construção, com o cartão ainda invisível: o desenho troca por medida real do
+# conteúdo (ver _posicionar_rodape_dip). 718 é o teto medido do pior caso, oito motivos e a
+# proposta mais comprida, e ainda cabe na tela: 60 + 718 = 778.
+const DIP_ALTURA := 718.0
 const DIP_X := (LARGURA - DIP_LARGURA) * 0.5
 const DIP_Y := 60.0
 const DIP_MARGEM := 24.0
 const DIP_INTERNA := DIP_LARGURA - 2.0 * DIP_MARGEM
-const DIP_COLUNA := (DIP_INTERNA - 24.0) * 0.5
-const DIP_BOTAO_L := 250.0
-const DIP_MOTIVO_X := DIP_COLUNA + 24.0
-const DIP_MOTIVO_L := DIP_COLUNA - DIP_BOTAO_L - 12.0
-const DIP_MOTIVOS_Y := 134.0
-const DIP_MOTIVO_LINHA := 20.0
-const DIP_PROMESSA_Y := 306.0
-const DIP_TRATADO_Y := 376.0
-const DIP_BOTOES_Y := 444.0
-const DIP_BOTAO_ALTURA := 40.0
-const DIP_BOTAO_ESPACO := 50.0
-const DIP_RODAPE_Y := 608.0
+# Coluna da esquerda fechada em 620: o resto da largura interna é a placa de ações.
+const DIP_COLUNA := 620.0
+const DIP_ACOES_X := 664.0
+const DIP_ACOES_LARGURA := 512.0
+const DIP_ACOES_Y := 88.0
+const DIP_ACOES_ALTURA := 382.0
+# Recheio interno da placa, para o botão não encostar na borda dela.
+const DIP_PLACA := 12.0
+const DIP_ALTURA_DA_ACAO := 34.0
+const DIP_LINHA_DA_ACAO := 52.0
+# Respiro entre o grupo que coopera e o grupo que hostiliza.
+const DIP_GRUPO := 24.0
+# Cada motivo ocupa uma linha de 24 px: faixa do turno, frase e emblema do delta.
+const DIP_MOTIVOS_Y := 214.0
+const DIP_MOTIVO_LINHA := 24.0
+const DIP_FAIXA_DO_TURNO := 26.0
+const DIP_TEXTO_DO_MOTIVO := 520.0
+const DIP_BADGE_L := 54.0
+const DIP_BADGE_A := 18.0
+# Rodapé medido, não fixado: o separador fica 24 px depois do fim do conteúdo, o botão
+# Fechar 16 px abaixo dele, a dica 18 e o aviso 36, e a margem de baixo fecha em 24 px
+# depois da última linha do rodapé. DIP_RODAPE_CONSTRUCAO é só onde o rodapé nasce, antes
+# do primeiro desenho, para o cartão nunca existir sem rodapé válido.
+const DIP_RODAPE_GAP := 24.0
+const DIP_RODAPE_MARGEM := 24.0
+const DIP_RODAPE_CONSTRUCAO := 80.0
 
 var _lbl_turno: Label
 var _lbl_ouro: Label
@@ -312,16 +330,33 @@ var _tec_eras_desenhadas := 0
 var _painel_dip: Panel
 var _cartao_dip: Panel
 var _corpo_dip_motivos: Control
+var _linhas_dos_motivos := 1
 var _lbl_dip_titulo: Label
+var _lbl_dip_nome: Label
 var _lbl_dip_lider: Label
-var _lbl_dip_opiniao: Label
+# O número da opinião, o "/100" ao lado dele e a palavra da faixa à direita são três
+# rótulos porque são três tamanhos e três cores. A frase inteira que a cena lê sai de
+# texto_da_opiniao(), montada dos mesmos dois valores que a tela desenhou.
+var _lbl_dip_nota: Label
+var _lbl_dip_nota_de: Label
+var _lbl_dip_faixa: Label
+var _opiniao_dip := 50
+var _faixa_dip := ""
+var _trilho_dip: Panel
+var _barra_dip: Panel
+var _lbl_dip_pede: Label
 var _lbl_dip_promessa: Label
+var _lbl_dip_promessa_rotulo: Label
 var _lbl_dip_promessa_texto: Label
+var _lbl_dip_tratado_rotulo: Label
 var _lbl_dip_tratado: Label
 var _lbl_dip_segredo: Label
 var _lbl_dip_aviso: Label
+var _separador_dip: Panel
+var _dica_dip: Label
 var _btn_dip_fechar: Button
 var _botoes_dip := {}
+var _custos_dip := {}
 var _motivos_dip := {}
 var _estados_dip := {}
 var _motivos_dip_texto: Array[String] = []
@@ -1997,7 +2032,6 @@ func _no_da_tecnologia(no: Dictionary, x: float, y: float, escolhivel: bool) -> 
 		"fora_de_alcance":
 			cor_nome = FRACO
 			cor_detalhe = FRACO
-			botao.modulate = Color(1.0, 1.0, 1.0, T.RECUADO)
 
 	# O nó muda de roupa com o estado, não só de cor de texto: antes os 25 nós eram a
 	# mesma caixa e o jogador não sabia onde podia clicar sem ler cada linha. Agora quem
@@ -2021,7 +2055,8 @@ func _no_da_tecnologia(no: Dictionary, x: float, y: float, escolhivel: bool) -> 
 	rotulo_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	botao.add_child(rotulo_nome)
 
-	var rotulo_custo := _rotulo("Custo %d" % int(no.get("custo", 0)), T.TEXTO_LEGENDA, AMBAR)
+	var rotulo_custo := _rotulo("Custo %d" % int(no.get("custo", 0)), T.TEXTO_LEGENDA,
+		FRACO if estado in ["bloqueada", "fora_de_alcance"] else AMBAR)
 	rotulo_custo.position = Vector2(12.0, 31.0)
 	rotulo_custo.size = Vector2(TEC_COLUNA - 24.0, 18.0)
 	rotulo_custo.clip_text = true
@@ -2090,121 +2125,220 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 
 	_cartao_dip = _painel(CARTAO, DIP_X, DIP_Y, DIP_LARGURA, DIP_ALTURA, T.RAIO_CARTAO, BORDA)
 	_cartao_dip.mouse_filter = Control.MOUSE_FILTER_STOP
+	# O foco abre no cartão, não numa ação: o anel de 3 px em "Propor tratado" lia como
+	# botão já escolhido. O Tab desce do cartão para a primeira ação na ordem da tela.
+	_cartao_dip.focus_mode = Control.FOCUS_ALL
 	_painel_dip.add_child(_cartao_dip)
 
-	_lbl_dip_titulo = _rotulo("Diplomacia", 22, TEXTO)
-	_lbl_dip_titulo.position = Vector2(DIP_MARGEM, 14.0)
+	# ------------------------------------------------------------------- quem ele é
+	_lbl_dip_titulo = _rotulo("DIPLOMACIA", T.TEXTO_1, FRACO)
+	_lbl_dip_titulo.position = Vector2(DIP_MARGEM, 22.0)
+	_lbl_dip_titulo.size = Vector2(DIP_COLUNA, 16.0)
 	_cartao_dip.add_child(_lbl_dip_titulo)
 
-	_lbl_dip_lider = _rotulo("", 14, SECUNDARIO)
-	_lbl_dip_lider.position = Vector2(DIP_MARGEM, 46.0)
-	_lbl_dip_lider.size = Vector2(DIP_INTERNA, 20.0)
+	# O nome da civilização é o assunto do dossiê; o título do líder vem abaixo, menor,
+	# porque é a mesma pessoa e não uma segunda linha de título.
+	_lbl_dip_nome = _rotulo("", T.TEXTO_5, TEXTO)
+	_lbl_dip_nome.position = Vector2(DIP_MARGEM, 40.0)
+	_lbl_dip_nome.size = Vector2(DIP_COLUNA, 32.0)
+	_lbl_dip_nome.clip_text = true
+	_lbl_dip_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_cartao_dip.add_child(_lbl_dip_nome)
+
+	_lbl_dip_lider = _rotulo("", T.TEXTO_2, SECUNDARIO)
+	_lbl_dip_lider.position = Vector2(DIP_MARGEM, 70.0)
+	_lbl_dip_lider.size = Vector2(DIP_COLUNA, 20.0)
 	_lbl_dip_lider.clip_text = true
 	_lbl_dip_lider.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_dip.add_child(_lbl_dip_lider)
 
-	_lbl_dip_opiniao = _rotulo("", 18, TEXTO)
-	_lbl_dip_opiniao.position = Vector2(DIP_MARGEM, 72.0)
-	_lbl_dip_opiniao.size = Vector2(DIP_INTERNA, 26.0)
-	_cartao_dip.add_child(_lbl_dip_opiniao)
+	var rotulo_opiniao := _rotulo("OPINIÃO DELE SOBRE VOCÊ", T.TEXTO_1, FRACO)
+	rotulo_opiniao.position = Vector2(DIP_MARGEM, 100.0)
+	rotulo_opiniao.size = Vector2(DIP_COLUNA, 16.0)
+	_cartao_dip.add_child(rotulo_opiniao)
 
-	_cartao_dip.add_child(_painel(BORDA, DIP_MARGEM, 104.0, DIP_INTERNA, 1.0, 0,
-		T.SEM_BORDA))
+	# Número grande, "/100" pequeno e a palavra da faixa à direita: o número é o dado, a
+	# palavra é a leitura, e as duas ficam na mesma linha porque uma explica a outra.
+	_lbl_dip_nota = _rotulo("", T.TEXTO_6, TEXTO)
+	_lbl_dip_nota.position = Vector2(DIP_MARGEM, 110.0)
+	_lbl_dip_nota.size = Vector2(96.0, 36.0)
+	_cartao_dip.add_child(_lbl_dip_nota)
 
-	var titulo_motivos := _rotulo("Por que ele pensa isso", 13, FRACO)
-	titulo_motivos.position = Vector2(DIP_MARGEM, 112.0)
+	_lbl_dip_nota_de = _rotulo("/100", T.TEXTO_2, FRACO)
+	_lbl_dip_nota_de.position = Vector2(DIP_MARGEM + 96.0, 124.0)
+	_lbl_dip_nota_de.size = Vector2(60.0, 18.0)
+	_cartao_dip.add_child(_lbl_dip_nota_de)
+
+	_lbl_dip_faixa = _rotulo("", T.TEXTO_2, SECUNDARIO)
+	_lbl_dip_faixa.position = Vector2(DIP_MARGEM, 124.0)
+	_lbl_dip_faixa.size = Vector2(DIP_COLUNA, 18.0)
+	_lbl_dip_faixa.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_cartao_dip.add_child(_lbl_dip_faixa)
+
+	_trilho_dip = _painel(T.BORDA_FORTE, DIP_MARGEM, 158.0, DIP_COLUNA, 6.0, T.RAIO_BARRA,
+		T.SEM_BORDA)
+	_cartao_dip.add_child(_trilho_dip)
+	_barra_dip = _painel(SECUNDARIO, DIP_MARGEM, 158.0, 0.0, 6.0, T.RAIO_BARRA, T.SEM_BORDA)
+	_cartao_dip.add_child(_barra_dip)
+	# Três marcas fixas na escala: sem elas a barra é um borrão colorido e o jogador não
+	# sabe se 62 está perto do meio ou do fim.
+	for marca in [0.25, 0.5, 0.75]:
+		_cartao_dip.add_child(_painel(FRACO, DIP_MARGEM + DIP_COLUNA * float(marca), 158.0,
+			1.0, 6.0, 0, T.SEM_BORDA))
+
+	_cartao_dip.add_child(_painel(BORDA, DIP_MARGEM, 180.0, DIP_COLUNA, 1.0, 0, T.SEM_BORDA))
+
+	var titulo_motivos := _rotulo("POR QUE ELE PENSA ISSO", T.TEXTO_1, FRACO)
+	titulo_motivos.position = Vector2(DIP_MARGEM, 194.0)
+	titulo_motivos.size = Vector2(DIP_COLUNA, 16.0)
 	_cartao_dip.add_child(titulo_motivos)
 
 	# Os motivos ficam num Control próprio: redesenhar a tela troca a lista inteira
 	# sem tocar no resto do cartão.
 	_corpo_dip_motivos = Control.new()
 	_corpo_dip_motivos.position = Vector2(DIP_MARGEM, DIP_MOTIVOS_Y)
-	_corpo_dip_motivos.size = Vector2(DIP_INTERNA, 8.0 * DIP_MOTIVO_LINHA)
+	_corpo_dip_motivos.size = Vector2(DIP_COLUNA, 8.0 * DIP_MOTIVO_LINHA)
 	_corpo_dip_motivos.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cartao_dip.add_child(_corpo_dip_motivos)
 
-	var titulo_promessa := _rotulo("Promessa", 13, FRACO)
-	titulo_promessa.position = Vector2(DIP_MARGEM, DIP_PROMESSA_Y)
-	_cartao_dip.add_child(titulo_promessa)
+	# Promessa e tratado não têm y fixo: quem diz onde eles começam é o fim da lista de
+	# motivos, que muda de tamanho a cada abertura. Fixar aqui era o que deixava 120 px de
+	# vazio morto quando ele tinha dois motivos e amontoava tudo quando tinha oito.
+	_lbl_dip_pede = _rotulo("O QUE ELE PEDE", T.TEXTO_1, FRACO)
+	_lbl_dip_pede.size = Vector2(DIP_COLUNA, 16.0)
+	_cartao_dip.add_child(_lbl_dip_pede)
 
-	_lbl_dip_promessa = _rotulo("", 14, TEXTO)
-	_lbl_dip_promessa.position = Vector2(DIP_MARGEM, DIP_PROMESSA_Y + 20.0)
-	_lbl_dip_promessa.size = Vector2(DIP_INTERNA, 20.0)
-	_lbl_dip_promessa.clip_text = true
-	_lbl_dip_promessa.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_lbl_dip_promessa = _rotulo("", T.TEXTO_2, TEXTO)
+	_lbl_dip_promessa.size = Vector2(DIP_COLUNA, 20.0)
+	_lbl_dip_promessa.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cartao_dip.add_child(_lbl_dip_promessa)
 
-	_lbl_dip_promessa_texto = _rotulo("", 12, SECUNDARIO)
-	_lbl_dip_promessa_texto.position = Vector2(DIP_MARGEM, DIP_PROMESSA_Y + 42.0)
-	_lbl_dip_promessa_texto.size = Vector2(DIP_INTERNA, 18.0)
+	# O estado da promessa é assunto próprio, com rótulo: colado embaixo da frase do pedido
+	# ele lia como continuação dela, e o jogador não sabia onde acabava o pedido.
+	_lbl_dip_promessa_rotulo = _rotulo("PROMESSA", T.TEXTO_1, FRACO)
+	_lbl_dip_promessa_rotulo.size = Vector2(DIP_COLUNA, 16.0)
+	_cartao_dip.add_child(_lbl_dip_promessa_rotulo)
+
+	_lbl_dip_promessa_texto = _rotulo("", T.TEXTO_2, SECUNDARIO)
+	_lbl_dip_promessa_texto.size = Vector2(DIP_COLUNA, 20.0)
 	_lbl_dip_promessa_texto.clip_text = true
 	_lbl_dip_promessa_texto.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_dip.add_child(_lbl_dip_promessa_texto)
 
-	var titulo_tratado := _rotulo("Tratado, guerra e segredo", 13, FRACO)
-	titulo_tratado.position = Vector2(DIP_MARGEM, DIP_TRATADO_Y)
-	_cartao_dip.add_child(titulo_tratado)
+	_lbl_dip_tratado_rotulo = _rotulo("TRATADO", T.TEXTO_1, FRACO)
+	_lbl_dip_tratado_rotulo.size = Vector2(DIP_COLUNA, 16.0)
+	_cartao_dip.add_child(_lbl_dip_tratado_rotulo)
 
-	_lbl_dip_tratado = _rotulo("", 14, TEXTO)
-	_lbl_dip_tratado.position = Vector2(DIP_MARGEM, DIP_TRATADO_Y + 20.0)
-	_lbl_dip_tratado.size = Vector2(DIP_INTERNA, 20.0)
+	_lbl_dip_tratado = _rotulo("", T.TEXTO_2, TEXTO)
+	_lbl_dip_tratado.size = Vector2(DIP_COLUNA, 20.0)
 	_lbl_dip_tratado.clip_text = true
 	_lbl_dip_tratado.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_dip.add_child(_lbl_dip_tratado)
 
-	_lbl_dip_segredo = _rotulo("", 12, FRACO)
-	_lbl_dip_segredo.position = Vector2(DIP_MARGEM, DIP_TRATADO_Y + 42.0)
-	_lbl_dip_segredo.size = Vector2(DIP_INTERNA, 18.0)
+	_lbl_dip_segredo = _rotulo("", T.TEXTO_1, FRACO)
+	_lbl_dip_segredo.size = Vector2(DIP_COLUNA, 18.0)
 	_lbl_dip_segredo.clip_text = true
 	_lbl_dip_segredo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_dip.add_child(_lbl_dip_segredo)
 
-	# Seis ações em duas colunas de três: o botão à esquerda, o porquê à direita. Quem
-	# não pode ser feito fica desabilitado e diz o motivo por extenso, nunca só cinza.
-	var ordem := [DIPLOMACIA.TRATADO, DIPLOMACIA.TRIBUTO, DIPLOMACIA.PROMETER,
-		DIPLOMACIA.RECUSAR, DIPLOMACIA.DENUNCIA, DIPLOMACIA.GUERRA]
+	# Placa de ações: o que o jogador pode fazer, separado do retrato para não misturar
+	# leitura com comando. Cooperar em cima, hostilizar embaixo, com um respiro no meio.
+	var placa := _painel(T.CARTAO_ALTO, DIP_ACOES_X, DIP_ACOES_Y, DIP_ACOES_LARGURA,
+		DIP_ACOES_ALTURA, T.RAIO_CARTAO, T.SEM_BORDA)
+	_cartao_dip.add_child(placa)
+
+	var rotulo_acoes := _rotulo("O QUE VOCÊ PODE FAZER", T.TEXTO_1, FRACO)
+	rotulo_acoes.position = Vector2(DIP_PLACA, 12.0)
+	rotulo_acoes.size = Vector2(DIP_ACOES_LARGURA - 2.0 * DIP_PLACA, 16.0)
+	placa.add_child(rotulo_acoes)
+
+	var largura_da_acao := DIP_ACOES_LARGURA - 2.0 * DIP_PLACA
+	var ordem := _ordem_das_acoes()
 	for i in ordem.size():
 		var acao := String(ordem[i])
-		var coluna := 0.0 if i % 2 == 0 else DIP_MOTIVO_X
-		var linha := DIP_BOTOES_Y + floorf(float(i) / 2.0) * DIP_BOTAO_ESPACO
+		# Cada ação é uma linha de 52 px: botão de 34, o porquê em 16 e o separador no pé.
+		# O botão fica sozinho dentro da linha para o motivo poder ser lido sem hover.
+		var linha := Control.new()
+		linha.position = Vector2(DIP_PLACA, _y_da_acao(i))
+		linha.size = Vector2(largura_da_acao, DIP_LINHA_DA_ACAO)
+		linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		placa.add_child(linha)
+
 		var b := _botao(_nome_da_acao(acao), false, acao == DIPLOMACIA.GUERRA)
-		b.position = Vector2(coluna, linha)
-		b.size = Vector2(DIP_BOTAO_L, DIP_BOTAO_ALTURA)
+		b.size = Vector2(largura_da_acao, DIP_ALTURA_DA_ACAO)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_recheio_do_botao(b, DIP_PLACA)
 		b.pressed.connect(_pedir_diplomacia.bind(acao))
-		_cartao_dip.add_child(b)
+		linha.add_child(b)
 		_botoes_dip[acao] = b
 
-		var motivo := _rotulo("", 12, FRACO)
-		motivo.position = Vector2(coluna + DIP_BOTAO_L + 12.0, linha + 4.0)
-		motivo.size = Vector2(DIP_MOTIVO_L, DIP_BOTAO_ALTURA - 8.0)
-		motivo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_cartao_dip.add_child(motivo)
+		# O custo divide a faixa do botão com o nome da ação: o preço fica no mesmo olhar,
+		# sem uma linha a mais por ação. A tinta é SECUNDARIO e não FRACO porque FRACO sobre
+		# o fundo do botão ligado mede 4,46:1, abaixo do mínimo de leitura; o rótulo só
+		# recebe texto quando a ação está liberada, então essa é a única combinação que existe.
+		var custo := _rotulo("", T.TEXTO_1, SECUNDARIO)
+		custo.size = Vector2(largura_da_acao - DIP_PLACA, DIP_ALTURA_DA_ACAO)
+		custo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		custo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		linha.add_child(custo)
+		_custos_dip[acao] = custo
+
+		# O motivo do sim e do não fica embaixo do botão, na mesma coluna: é ele que
+		# substitui o botão apagado sem explicação.
+		var motivo := _rotulo("", T.TEXTO_1, FRACO)
+		motivo.position = Vector2(DIP_PLACA, DIP_ALTURA_DA_ACAO + 1.0)
+		motivo.size = Vector2(largura_da_acao - DIP_PLACA, 16.0)
+		motivo.clip_text = true
+		motivo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		linha.add_child(motivo)
 		_motivos_dip[acao] = motivo
 
-	_cartao_dip.add_child(_painel(BORDA, DIP_MARGEM, DIP_RODAPE_Y - 16.0, DIP_INTERNA, 1.0, 0,
-		T.SEM_BORDA))
+		linha.add_child(_painel(BORDA, 0.0, DIP_LINHA_DA_ACAO - 1.0, largura_da_acao, 1.0, 0,
+			T.SEM_BORDA))
+
+	# O rodapé inteiro é reposicionado no desenho por _posicionar_rodape_dip: aqui ele só
+	# nasce com a posição do pior caso para o cartão ter um rodapé válido antes do primeiro
+	# desenho.
+	_separador_dip = _painel(BORDA, DIP_MARGEM, DIP_ALTURA - DIP_RODAPE_CONSTRUCAO, DIP_INTERNA,
+		1.0, 0, T.SEM_BORDA)
+	_cartao_dip.add_child(_separador_dip)
 
 	_btn_dip_fechar = _botao("Fechar  Esc  D", false)
-	_btn_dip_fechar.position = Vector2(DIP_LARGURA - DIP_MARGEM - LARGURA_DO_FECHAR, DIP_RODAPE_Y)
+	_btn_dip_fechar.position = Vector2(DIP_LARGURA - DIP_MARGEM - LARGURA_DO_FECHAR,
+		DIP_ALTURA - DIP_RODAPE_CONSTRUCAO + 16.0)
 	_btn_dip_fechar.size = Vector2(LARGURA_DO_FECHAR, ALTURA_DO_FECHAR)
 	_btn_dip_fechar.pressed.connect(_pedir_fechar_diplomacia)
 	_cartao_dip.add_child(_btn_dip_fechar)
 
-	# A dica do rodapé não repete as teclas do fechar: elas agora estão escritas no próprio
-	# botão, no mesmo formato das outras três telas.
-	var teclas := _rotulo("N continua virando o turno", 12, FRACO)
-	teclas.position = Vector2(DIP_LARGURA - DIP_MARGEM - LARGURA_DO_FECHAR
-		- float(T.ESPACO_4) - 240.0, DIP_RODAPE_Y + 9.0)
-	teclas.size = Vector2(240.0, 18.0)
-	teclas.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_cartao_dip.add_child(teclas)
+	# A dica do rodapé não repete as teclas do fechar: elas estão escritas no próprio botão,
+	# no mesmo formato das outras três telas.
+	_dica_dip = _rotulo("Esc também fecha", T.TEXTO_1, FRACO)
+	_dica_dip.position = Vector2(DIP_MARGEM, DIP_ALTURA - DIP_RODAPE_CONSTRUCAO + 18.0)
+	_dica_dip.size = Vector2(400.0, 16.0)
+	_cartao_dip.add_child(_dica_dip)
 
-	_lbl_dip_aviso = _rotulo("", 12, FRACO)
-	_lbl_dip_aviso.position = Vector2(DIP_MARGEM, DIP_RODAPE_Y + 40.0)
-	_lbl_dip_aviso.size = Vector2(DIP_INTERNA, 18.0)
+	_lbl_dip_aviso = _rotulo("", T.TEXTO_2, FRACO)
+	_lbl_dip_aviso.position = Vector2(DIP_MARGEM, DIP_ALTURA - DIP_RODAPE_CONSTRUCAO + 36.0)
+	_lbl_dip_aviso.size = Vector2(1000.0, 20.0)
 	_lbl_dip_aviso.clip_text = true
 	_lbl_dip_aviso.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_dip.add_child(_lbl_dip_aviso)
+
+
+func _ordem_das_acoes() -> Array:
+	# As quatro que cooperam vêm antes das duas que hostilizam: quem abre o cartão lê a
+	# saída antes da ruptura. Dentro do grupo, a ordem vai do gesto mais aberto ao mais
+	# fechado, e declarar guerra fecha a lista em todos os sentidos.
+	return [DIPLOMACIA.TRATADO, DIPLOMACIA.PROMETER, DIPLOMACIA.TRIBUTO,
+		DIPLOMACIA.RECUSAR, DIPLOMACIA.DENUNCIA, DIPLOMACIA.GUERRA]
+
+
+func _y_da_acao(indice: int) -> float:
+	# Quatro linhas de cooperação, DIP_GRUPO de respiro, duas de hostilidade.
+	if indice < 4:
+		return 34.0 + float(indice) * DIP_LINHA_DA_ACAO
+	return (34.0 + 4.0 * DIP_LINHA_DA_ACAO + DIP_GRUPO
+		+ float(indice - 4) * DIP_LINHA_DA_ACAO)
 
 
 func _nome_da_acao(acao: String) -> String:
@@ -2279,19 +2413,31 @@ func diplomacia_em_exibicao() -> bool:
 
 
 func _desenhar_diplomacia(dados: Dictionary) -> void:
-	var nome := String(dados.get("nome", "Rival"))
-	var titulo := String(dados.get("titulo", ""))
-	_lbl_dip_titulo.text = "Diplomacia"
-	_lbl_dip_lider.text = nome if titulo == "" else "%s, %s" % [nome, titulo]
+	_lbl_dip_nome.text = String(dados.get("nome", "Rival"))
+	_lbl_dip_lider.text = String(dados.get("titulo", ""))
 
-	var opiniao := int(dados.get("opiniao", 50))
+	var opiniao := clampi(int(dados.get("opiniao", 50)), 0, 100)
 	var faixa := String(dados.get("faixa", DIPLOMACIA.NEUTRO))
-	_lbl_dip_opiniao.text = "Opinião: %d de 100 (%s)" % [opiniao, faixa]
-	_pintar_texto(_lbl_dip_opiniao, _cor_da_faixa(faixa))
+	_opiniao_dip = opiniao
+	_faixa_dip = faixa
+	_lbl_dip_nota.text = str(opiniao)
+	# O "/100" encosta no número pelo tamanho real do texto: com "8" ou "100" o par fica
+	# junto, sem um buraco fixo no meio.
+	var fonte := _lbl_dip_nota.get_theme_font("font")
+	var tamanho := _lbl_dip_nota.get_theme_font_size("font_size")
+	var largura_do_numero := fonte.get_string_size(str(opiniao), HORIZONTAL_ALIGNMENT_LEFT,
+		-1, tamanho).x
+	_lbl_dip_nota_de.position.x = DIP_MARGEM + largura_do_numero + 3.0
+	_lbl_dip_faixa.text = faixa
+	_pintar_texto(_lbl_dip_faixa, _cor_da_faixa(faixa))
+	_barra_dip.size.x = roundf(DIP_COLUNA * float(opiniao) / 100.0)
+	_pintar_barra(_barra_dip, _cor_da_faixa(faixa))
 
 	_desenhar_motivos(dados.get("motivos", []))
 	_desenhar_promessa(dados)
 	_desenhar_tratado(dados)
+	# Só depois de todos os textos escritos é que a coluna sabe onde cada bloco começa.
+	_posicionar_blocos_dip()
 	_desenhar_acoes(dados.get("acoes", {}))
 
 
@@ -2300,51 +2446,105 @@ func _desenhar_motivos(brutos: Array) -> void:
 	for filho in _corpo_dip_motivos.get_children():
 		_corpo_dip_motivos.remove_child(filho)
 		filho.queue_free()
+	_linhas_dos_motivos = maxi(1, brutos.size())
+	_corpo_dip_motivos.size.y = float(_linhas_dos_motivos) * DIP_MOTIVO_LINHA
 	if brutos.is_empty():
 		var vazio := _rotulo("Nada ainda: ele não tem motivo para gostar ou desgostar de você.",
-			13, SECUNDARIO)
-		vazio.position = Vector2(0.0, 0.0)
+			T.TEXTO_2, SECUNDARIO)
+		vazio.position = Vector2.ZERO
+		vazio.size = Vector2(DIP_COLUNA, DIP_MOTIVO_LINHA)
+		vazio.clip_text = true
+		vazio.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_corpo_dip_motivos.add_child(vazio)
 		return
 	var indice := 0
 	for bruto in brutos:
 		var motivo: Dictionary = bruto
+		var turno := int(motivo.get("turno", 0))
 		var delta := int(motivo.get("delta", 0))
+		var frase := String(motivo.get("texto", ""))
 		var sinal := ("+%d" % delta) if delta > 0 else str(delta)
-		var texto := "Turno %d · %s (%s)" % [int(motivo.get("turno", 0)),
-			String(motivo.get("texto", "")), sinal]
-		var linha := _rotulo(texto, 13, VERDE if delta > 0 else VERMELHO)
-		linha.position = Vector2(0.0, float(indice) * DIP_MOTIVO_LINHA)
-		linha.size = Vector2(DIP_INTERNA, DIP_MOTIVO_LINHA)
+		var y := float(indice) * DIP_MOTIVO_LINHA
+
+		# A faixa do turno dá data ao motivo: a frase começa colada nela em vez de repetir
+		# o número no meio do texto.
+		var quando := _rotulo("T%d" % turno, T.TEXTO_1, FRACO)
+		quando.position = Vector2(0.0, y + 3.0)
+		quando.size = Vector2(DIP_FAIXA_DO_TURNO, 18.0)
+		quando.clip_text = true
+		quando.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_corpo_dip_motivos.add_child(quando)
+
+		# A frase NUNCA muda de cor pelo sinal: quem carrega o sinal é o emblema à direita.
+		# Antes a linha inteira ficava verde ou vermelha e o motivo virava decoração.
+		var linha := _rotulo("", T.TEXTO_2, SECUNDARIO)
 		linha.clip_text = true
 		linha.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_corpo_dip_motivos.add_child(linha)
+		linha.text = _encolher_texto(frase, linha.get_theme_font("font"),
+			linha.get_theme_font_size("font_size"), DIP_TEXTO_DO_MOTIVO)
+		linha.position = Vector2(DIP_FAIXA_DO_TURNO + 4.0, y + 3.0)
+		linha.size = Vector2(DIP_TEXTO_DO_MOTIVO, 18.0)
 		if not captura:
-			linha.tooltip_text = texto
-		_motivos_dip_texto.append(texto)
+			linha.tooltip_text = frase
+
+		var cor := VERDE if delta > 0 else VERMELHO
+		var emblema := _painel(Color(cor.r, cor.g, cor.b, 0.10),
+			DIP_COLUNA - DIP_BADGE_L, y + 3.0, DIP_BADGE_L, DIP_BADGE_A, 4, T.SEM_BORDA)
+		_corpo_dip_motivos.add_child(emblema)
+		# O sinal mora no emblema: fundo na cor a 10% e o sinal escrito na mesma cor. No
+		# negativo a cor pura sobre o próprio fundo mede 4,12:1, então a tinta do emblema
+		# tem variante própria, medida em 4,89:1 (ver tokens.gd).
+		var tinta := VERDE if delta > 0 else T.vermelho_do_emblema()
+		var valor := _rotulo(sinal, T.TEXTO_1, tinta)
+		valor.size = Vector2(DIP_BADGE_L, DIP_BADGE_A)
+		valor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		valor.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		emblema.add_child(valor)
+
+		# A leitura de teste continua sendo a frase inteira, com turno, como antes.
+		_motivos_dip_texto.append("Turno %d · %s (%s)" % [turno, frase, sinal])
 		indice += 1
 
 
+func _encolher_texto(texto: String, fonte: Font, tamanho: int, largura: float) -> String:
+	# O Label do Godot cresce até a largura do texto mesmo com clip_text ligado, e um motivo
+	# comprido passava por cima do emblema do delta em vez de cortar. Aqui a frase é cortada
+	# na medida do espaço, com reticências de verdade: o texto inteiro continua no ponteiro.
+	if fonte == null or fonte.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			tamanho).x <= largura:
+		return texto
+	var corte := texto
+	while corte.length() > 1 and fonte.get_string_size(corte + "…",
+			HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho).x > largura:
+		corte = corte.substr(0, corte.length() - 1)
+	return corte.rstrip(" ,.;:") + "…"
+
+
 func _desenhar_promessa(dados: Dictionary) -> void:
+	var proposta := String(dados.get("promessa_proposta", "")).strip_edges()
+	_lbl_dip_promessa.text = "" if proposta == "" else "Ele pede: " + proposta
+	_pintar_texto(_lbl_dip_promessa, TEXTO)
+
 	var promessa: Dictionary = dados.get("promessa", {})
 	var estado := String(promessa.get("estado", ""))
-	var proposta := String(dados.get("promessa_proposta", ""))
+	var texto := ""
+	var cor := SECUNDARIO
 	match estado:
 		"correndo":
-			var faltam := int(promessa.get("faltam", 0))
-			_lbl_dip_promessa.text = "Promessa em curso: faltam %d turnos, até o turno %d." % [
-				faltam, int(promessa.get("fim", 0))]
-			_pintar_texto(_lbl_dip_promessa, AMBAR)
+			texto = "Promessa em curso: faltam %d turnos, até o turno %d." % [
+				int(promessa.get("faltam", 0)), int(promessa.get("fim", 0))]
+			cor = AMBAR
 		"cumprida":
-			_lbl_dip_promessa.text = "Promessa cumprida: ele guardou a palavra dada."
-			_pintar_texto(_lbl_dip_promessa, VERDE)
+			texto = "Promessa cumprida: ele guardou a palavra dada."
+			cor = VERDE
 		"quebrada":
-			_lbl_dip_promessa.text = "Promessa quebrada no turno %d." % int(promessa.get("quebrada_em", 0))
-			_pintar_texto(_lbl_dip_promessa, VERMELHO)
+			texto = "Promessa quebrada no turno %d." % int(promessa.get("quebrada_em", 0))
+			cor = VERMELHO
 		_:
-			_lbl_dip_promessa.text = "Nenhuma promessa em curso."
-			_pintar_texto(_lbl_dip_promessa, TEXTO)
-	_lbl_dip_promessa_texto.text = "Ele pede: " + proposta if proposta != "" else ""
+			texto = "Nenhuma promessa em curso."
+	_lbl_dip_promessa_texto.text = texto
+	_pintar_texto(_lbl_dip_promessa_texto, cor)
 
 
 func _desenhar_tratado(dados: Dictionary) -> void:
@@ -2368,44 +2568,114 @@ func _desenhar_tratado(dados: Dictionary) -> void:
 	_lbl_dip_segredo.text = "   ".join(partes)
 
 
+func _posicionar_blocos_dip() -> void:
+	# O fim da lista de motivos é o topo do resto da coluna. A conta usa o número real de
+	# linhas (mínimo uma, a frase do estado vazio) e a altura real do texto da promessa:
+	# constante aqui era o que abria 120 px de vazio morto com dois motivos e amontoava o
+	# tratado em cima do texto com oito.
+	var y := DIP_MOTIVOS_Y + float(maxi(1, _linhas_dos_motivos)) * DIP_MOTIVO_LINHA + 16.0
+	_lbl_dip_pede.position = Vector2(DIP_MARGEM, y)
+
+	y += 16.0
+	_lbl_dip_promessa.position = Vector2(DIP_MARGEM, y)
+	_lbl_dip_promessa.size = Vector2(DIP_COLUNA, _altura_do_texto_da_promessa())
+
+	# Ritmo de 16 px entre os três blocos: pedido, estado da promessa e tratado. A conta sai
+	# da altura que o rótulo aceitou, não da que foi pedida: o Label cresce até a altura da
+	# fonte, e medir pela altura pedida comia 3 px do respiro.
+	y += _lbl_dip_promessa.size.y + 16.0
+	_lbl_dip_promessa_rotulo.position = Vector2(DIP_MARGEM, y)
+
+	y += 16.0
+	_lbl_dip_promessa_texto.position = Vector2(DIP_MARGEM, y)
+
+	y += _lbl_dip_promessa_texto.size.y + 16.0
+	_lbl_dip_tratado_rotulo.position = Vector2(DIP_MARGEM, y)
+
+	y += 16.0
+	_lbl_dip_tratado.position = Vector2(DIP_MARGEM, y)
+
+	y += _lbl_dip_tratado.size.y
+	_lbl_dip_segredo.position = Vector2(DIP_MARGEM, y)
+
+	_posicionar_rodape_dip()
+
+
+func _posicionar_rodape_dip() -> void:
+	# O cartão mede o conteúdo, não o contrário: com três motivos a coluna da esquerda
+	# acaba muito antes dos 700 px de antes e sobrava vazio entre o texto e o rodapé. A
+	# altura sai da coluna mais alta (o texto ou a placa de ações) e o rodapé sobe junto.
+	var fim := maxf(_lbl_dip_segredo.position.y + _lbl_dip_segredo.size.y,
+		DIP_ACOES_Y + DIP_ACOES_ALTURA)
+	var rodape := fim + DIP_RODAPE_GAP
+	_separador_dip.position = Vector2(DIP_MARGEM, rodape)
+	_btn_dip_fechar.position = Vector2(DIP_LARGURA - DIP_MARGEM - LARGURA_DO_FECHAR,
+		rodape + 16.0)
+	_dica_dip.position = Vector2(DIP_MARGEM, rodape + 18.0)
+	_lbl_dip_aviso.position = Vector2(DIP_MARGEM, rodape + 36.0)
+	# A margem de baixo fecha em 24 px depois da última linha do rodapé, medida de verdade:
+	# a altura de um rótulo não é a que se pede no construtor, é a que a fonte pede.
+	var baixo := maxf(_lbl_dip_aviso.position.y + _lbl_dip_aviso.size.y,
+		_btn_dip_fechar.position.y + _btn_dip_fechar.size.y)
+	var altura := baixo + DIP_RODAPE_MARGEM
+	_cartao_dip.size = Vector2(DIP_LARGURA, altura)
+	# Cartão alto é cartão centrado: preso no topo, o dossiê de três motivos deixava 250 px
+	# de tela vazia embaixo e parecia ter sido cortado. O topo nunca sobe acima de DIP_Y.
+	_cartao_dip.position.y = maxf(DIP_Y, (ALTURA - altura) * 0.5)
+
+func _altura_do_texto_da_promessa() -> float:
+	# A proposta é a única frase da coluna que quebra em vez de cortar: o tratado começa
+	# depois do texto inteiro, não depois de uma altura fixa.
+	var fonte := _lbl_dip_promessa.get_theme_font("font")
+	var tamanho := _lbl_dip_promessa.get_theme_font_size("font_size")
+	var medida := fonte.get_multiline_string_size(String(_lbl_dip_promessa.text),
+		HORIZONTAL_ALIGNMENT_LEFT, DIP_COLUNA, tamanho)
+	return maxf(20.0, ceilf(medida.y))
+
+
 func _desenhar_acoes(acoes: Dictionary) -> void:
-	var primeiro: Button = null
-	for acao in [DIPLOMACIA.TRATADO, DIPLOMACIA.TRIBUTO, DIPLOMACIA.PROMETER,
-			DIPLOMACIA.RECUSAR, DIPLOMACIA.DENUNCIA, DIPLOMACIA.GUERRA]:
-		var permissao: Dictionary = acoes.get(acao, {"ok": false, "motivo": "Sem resposta."})
+	for acao in _ordem_das_acoes():
+		var permissao: Dictionary = acoes.get(acao, {"ok": false, "motivo": "Sem resposta.",
+			"custo": 0})
 		var botao: Button = _botoes_dip.get(acao)
 		var motivo: Label = _motivos_dip.get(acao)
-		if botao == null or motivo == null:
+		var custo: Label = _custos_dip.get(acao)
+		if botao == null or motivo == null or custo == null:
 			continue
 		var liberado := bool(permissao.get("ok", false))
-		var custo := int(permissao.get("custo", 0))
+		var preco := int(permissao.get("custo", 0))
 		_apagar_controle(botao, not liberado)
 		_estados_dip[acao] = "ok" if liberado else "recusada"
-		if liberado:
-			motivo.text = "custa %d de ouro" % custo if custo > 0 else "sem custo"
-			_pintar_texto(motivo, SECUNDARIO)
+		# O preço fica na faixa do botão e o porquê embaixo dele: são duas informações
+		# diferentes e antes as duas caíam na mesma linha torta.
+		if not liberado:
+			custo.text = ""
 		else:
-			motivo.text = String(permissao.get("motivo", ""))
-			_pintar_texto(motivo, FRACO)
+			custo.text = "custa %d de ouro" % preco if preco > 0 else "sem custo"
+		motivo.text = String(permissao.get("motivo", ""))
+		_pintar_texto(motivo, FRACO)
 		if not captura:
-			# A frase inteira também cabe no ponteiro: a linha da direita corta em 12 px.
+			# A frase inteira também cabe no ponteiro: a linha corta em 12 px de fonte.
 			botao.tooltip_text = motivo.text
-		if liberado and primeiro == null:
-			primeiro = botao
-	# Foco começa na primeira ação possível: quem joga de teclado não precisa caçar.
-	if primeiro != null and _dip_aberto:
-		primeiro.grab_focus()
-	elif _btn_dip_fechar != null and _dip_aberto:
-		_btn_dip_fechar.grab_focus()
+			motivo.tooltip_text = motivo.text
+	# O foco abre no próprio cartão: nenhuma ação nasce com o anel de 3 px, que na captura
+	# lia como botão selecionado. O Tab entrega o foco à primeira ação na ordem da tela e
+	# o Esc e o clique continuam valendo sem foco em botão nenhum.
+	if _dip_aberto and _cartao_dip != null:
+		_cartao_dip.grab_focus()
 
 
 # Leituras da tela para o teste: o que está desenhado, sem recalcular nada.
 func texto_da_opiniao() -> String:
-	return _lbl_dip_opiniao.text if _lbl_dip_opiniao != null else ""
+	# A tela desenha o número, o "/100" e a palavra da faixa em três pedaços; a leitura
+	# devolve a frase inteira, que é o contrato da cena e do teste.
+	return "Opinião: %d de 100 (%s)" % [_opiniao_dip, _faixa_dip]
 
 
 func texto_do_lider() -> String:
-	return _lbl_dip_lider.text if _lbl_dip_lider != null else ""
+	if _lbl_dip_nome == null or _lbl_dip_lider == null:
+		return ""
+	return _lbl_dip_nome.text + ", " + _lbl_dip_lider.text
 
 
 func texto_da_promessa() -> String:
@@ -3322,14 +3592,17 @@ func _linha_da_opcao(op: Dictionary, _tem_fila: bool, rival: bool) -> Button:
 	_apagar_controle(b, rival)
 	_nomes_opcoes[item_id] = String(op.get("nome", item_id))
 
-	var nome := _rotulo(String(op.get("nome", item_id)), 15, TEXTO)
+	# A tinta do indisponível é FRACO, escrita aqui, e não o controle inteiro em 45% de
+	# opacidade: modulate apagava nome, preço e motivo juntos e o nome caía para 2,2:1.
+	var sem_tinta := rival or bloqueado
+	var nome := _rotulo(String(op.get("nome", item_id)), 15, FRACO if sem_tinta else TEXTO)
 	nome.position = Vector2(12.0, 7.0)
 	nome.size = Vector2(200.0, 20.0)
 	nome.clip_text = true
 	nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.add_child(nome)
 
-	var custo := _rotulo("Custo %d" % int(op.get("custo", 0)), 13, AMBAR)
+	var custo := _rotulo("Custo %d" % int(op.get("custo", 0)), 13, FRACO if sem_tinta else AMBAR)
 	custo.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	custo.offset_left = -140.0
 	custo.offset_right = -12.0
@@ -3357,13 +3630,10 @@ func _linha_da_opcao(op: Dictionary, _tem_fila: bool, rival: bool) -> Button:
 		b.add_child(d)
 
 	if bloqueado:
-		b.modulate = Color(1.0, 1.0, 1.0, T.APAGADO)
 		# Indisponível não entra na fila: o clique só explica o motivo na tela.
 		var motivo := _motivo_da_opcao(op)
 		b.pressed.connect(func(): _avisar_bloqueio(item_id, motivo))
-	elif rival:
-		b.modulate = Color(1.0, 1.0, 1.0, T.RECUADO)
-	else:
+	elif not rival:
 		b.pressed.connect(func(): pedido_produzir.emit(_cidade_id, item_id))
 	return b
 
@@ -3508,7 +3778,8 @@ func _botao(texto: String, primario: bool, perigo := false) -> Button:
 
 	var desabilitado := base.duplicate()
 	desabilitado.bg_color = T.CARTAO_ALTO
-	desabilitado.border_color = BORDA
+	desabilitado.border_color = T.SEM_BORDA
+	desabilitado.set_border_width_all(0)
 
 	# O foco de teclado tem que ser visível: anel de ANEL_DE_FOCO (3 px) desenhado com margem
 	# de expansão, para o anel aparecer fora do retângulo em vez de encostar na borda. Só a
@@ -3529,12 +3800,52 @@ func _botao(texto: String, primario: bool, perigo := false) -> Button:
 
 
 func _apagar_controle(botao: Button, desabilitado: bool) -> void:
-	# Desabilitado é o controle inteiro a APAGADO_DO_CONTROLE (50%), não só a troca de cor do
-	# fundo: o botão apagado não pode parecer clicável. Sem foco e sem clique, e o motivo do
-	# que falta fica escrito fora dele, nunca dentro.
+	# Desabilitado nunca é o controle inteiro em 50% de opacidade: modulate apaga o rótulo
+	# junto com o fundo e levava a tinta a 2,41:1 sobre o cartão, metade do mínimo de
+	# leitura. A tinta do apagado não é a tinta do ligado com menos opacidade, é uma tinta
+	# própria, FRACO, que passa em 4,97:1 sobre CARTAO_ALTO. Quem diz "aqui não clica" é o
+	# fundo chapado sem borda (borda é sinal de alvo), a falta de foco e a falta de clique:
+	# o rótulo continua legível, e o motivo do que falta fica escrito fora do botão.
 	botao.disabled = desabilitado
 	botao.focus_mode = Control.FOCUS_NONE if desabilitado else Control.FOCUS_ALL
-	botao.modulate = Color(1.0, 1.0, 1.0, T.APAGADO_DO_CONTROLE if desabilitado else 1.0)
+	botao.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	if desabilitado:
+		botao.add_theme_stylebox_override("disabled", _caixa_apagada(botao))
+
+
+func _caixa_apagada(botao: Button) -> StyleBoxFlat:
+	# A caixa do apagado nasce da caixa normal do próprio controle: mesmo raio e mesmos
+	# recheios, para o rótulo não pular de lugar quando ele desabilita. Só o que o olho lê
+	# como "aqui tem alvo" muda: o fundo vira chapado e a borda some.
+	var caixa := StyleBoxFlat.new()
+	caixa.bg_color = T.CARTAO_ALTO
+	caixa.border_color = T.SEM_BORDA
+	caixa.set_corner_radius_all(T.RAIO_ACAO)
+	caixa.content_margin_left = T.PADDING_ACAO
+	caixa.content_margin_right = T.PADDING_ACAO
+	var normal := botao.get_theme_stylebox("normal")
+	if normal is StyleBoxFlat:
+		var base: StyleBoxFlat = normal
+		caixa.corner_radius_top_left = base.corner_radius_top_left
+		caixa.corner_radius_top_right = base.corner_radius_top_right
+		caixa.corner_radius_bottom_left = base.corner_radius_bottom_left
+		caixa.corner_radius_bottom_right = base.corner_radius_bottom_right
+		caixa.content_margin_left = base.content_margin_left
+		caixa.content_margin_right = base.content_margin_right
+		caixa.content_margin_top = base.content_margin_top
+		caixa.content_margin_bottom = base.content_margin_bottom
+	return caixa
+
+
+func _recheio_do_botao(botao: Button, recheio: float) -> void:
+	# O texto da ação encosta a 12 px da borda e o preço ocupa o resto da faixa: o recheio
+	# entra em todas as roupas do botão para o rótulo não pular quando o cursor entra.
+	for estado in ["normal", "hover", "pressed", "disabled"]:
+		var estilo := botao.get_theme_stylebox(estado)
+		if estilo is StyleBoxFlat:
+			var caixa: StyleBoxFlat = estilo
+			caixa.content_margin_left = recheio
+			caixa.content_margin_right = recheio
 
 
 func _estilo_do_no(estado: String, escolhivel: bool) -> StyleBoxFlat:

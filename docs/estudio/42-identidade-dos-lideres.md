@@ -1,0 +1,450 @@
+# Identidade dos líderes: cor, emblema e retrato desenhados em código
+
+Os oito rivais já tinham dono, povo e perfil (documento 34). Faltava o que o jogador vê: uma
+cor por povo, um emblema por povo e um retrato para a tela de diplomacia. A regra do projeto é
+que arte não entra como arquivo: nada de sprite, nada de textura, nada de fonte de ícone. Tudo
+aqui é geometria desenhada pelas primitivas do `CanvasItem` (`draw_polygon`, `draw_polyline`,
+`draw_arc`, `draw_circle`, `draw_line`, `draw_rect`), com parâmetro de raio, de traço e de cor.
+
+Este documento registra as decisões, as contas e o que não foi feito.
+
+## 1. O contrato
+
+- **Sem imagem.** Os três arquivos novos são GDScript puro. Não existe `.png`, `.svg` nem
+  atlas na entrega, e o emblema amplia e reduz sem borrar porque é vetor de verdade.
+- **Cor como dado, não como código.** A cor mora no líder, em `data/sim/lideres.json`, e a
+  tela só desenha. Trocar a paleta é editar dado, não script.
+- **Nenhuma cor escolhida por gosto.** Cada cor tem o papel declarado e o contraste medido
+  contra `#242A31`, o cartão do jogo. A conta é a da WCAG 2.x que o projeto já usa em
+  `tools/teste_acessibilidade.gd`: lineariza canal, soma `0.2126 r + 0.7152 g + 0.0722 b` e
+  compara `(claro + 0.05) / (escuro + 0.05)`.
+- **Cor nunca é o único portador.** Emblema, adorno, silhueta e nome do povo são únicos por
+  líder, e as provas automáticas recusam repetição de emblema, de adorno ou de silhueta
+  justamente para que a cor não seja a única diferença entre duas civilizações.
+- **Forma também é dado.** Além da cor, cada líder aponta para uma silhueta de busto, então a
+  variação entre povos não depende do desenho estar certo num dia e errado no outro.
+
+## 2. Os cinco campos novos do líder
+
+Todos obrigatórios, todos conferidos por `tools/validar.gd`.
+
+| Campo | Tipo | Vocabulário | Quem lê |
+|---|---|---|---|
+| `cor` | texto, `^#[0-9A-F]{6}$` | hexadecimal maiúsculo | retrato, emblema, futura HUD |
+| `papel_cor` | texto | `texto`, `marca` | validador e vitrine (define o limite de contraste) |
+| `emblema` | texto | as 8 formas de `scripts/ui/emblema.gd` | emblema, medalhão do retrato |
+| `adorno` | texto | os 8 adornos de `scripts/ui/retrato.gd` | retrato |
+| `silhueta` | texto | as 8 silhuetas de `scripts/ui/retrato.gd` | retrato |
+
+Os campos ficam nas linhas 6 a 10 de cada objeto (Egito 6 a 10, Roma 29 a 33, Maias 52 a 56,
+Estados Unidos 75 a 79, Portugal 98 a 102, Índia 121 a 125, Inglaterra 144 a 148, Brasil 167 a
+171 de `data/sim/lideres.json`). O `id`, o `nome` (o povo), o `titulo` (o líder) e o resto do
+perfil não mudaram.
+
+O quinto campo é o que responde à objeção "os oito líderes são a mesma pessoa com chapéu
+diferente": adorno muda o que está **em cima** da cabeça; silhueta muda a **cabeça e o busto**,
+que é o que se reconhece a 96 px e o que continua reconhecível sem cor nenhuma.
+
+### Por que o papel é dado e não dedução
+
+O papel existe porque a mesma cor pode ser usada de dois jeitos: tinta de texto, que precisa de
+4,5:1, ou marca gráfica (emblema, barra, ponto de mapa), que precisa de 3:1. Uma cor de 3,9:1
+serve como marca e não serve como texto, e sem o campo a tela não teria como saber o que o
+autor da paleta prometeu. Com o campo, o validador cobra o limite certo e ainda recusa a
+mentira na outra direção: cor acima de 4,5:1 declarada como "marca" vira erro, porque o papel
+declarado estaria subestimando o que a cor aguenta.
+
+## 3. A paleta, com a conta na mesa
+
+Fundo medido: `#242A31`, luminância `0.022527`. Para o papel `texto` a cor precisa de
+luminância maior ou igual a `0.274`; para o papel `marca`, maior ou igual a `0.166`. As oito
+cores passam com folga no papel declarado:
+
+| `id` | Povo | Cor | Matiz | Papel | Contraste no cartão | Contraste no medalhão | L* |
+|---|---|---|---|---|---|---|---|
+| `rainha_do_rio` | Egito | `#45C4C0` | 178,1 | texto | 6,83:1 | 7,63:1 | 72,6 |
+| `general_de_ferro` | Roma | `#CF5F5A` | 2,6 | marca | 3,75:1 | 4,33:1 | 54,2 |
+| `guardia_do_bosque` | Maias | `#4CB97C` | 146,4 | texto | 5,88:1 | 6,62:1 | 67,8 |
+| `senhora_das_estradas` | Estados Unidos | `#6E9FE4` | 215,1 | texto | 5,33:1 | 6,02:1 | 64,7 |
+| `mestre_dos_astros` | Portugal | `#A68CE6` | 257,3 | texto | 5,18:1 | 5,86:1 | 63,8 |
+| `arauto_do_templo` | Índia | `#DE8F49` | 28,2 | texto | 5,60:1 | 6,34:1 | 66,3 |
+| `forjador_do_vale` | Inglaterra | `#B96BA6` | 314,6 | marca | 3,94:1 | 4,52:1 | 55,7 |
+| `patrono_das_artes` | Brasil | `#D8C468` | 49,3 | texto | 8,28:1 | 9,14:1 | 79,1 |
+
+A coluna "medalhão" é o pior fundo do retrato: o disco escuro `#16191F` misturado com 8 por
+cento da própria cor escurecida, que é onde o emblema é desenhado. Ele é mais escuro que o
+cartão, então medir nele é o teste difícil, e todas as oito passam de 3:1 nele também.
+
+### Por que cada cor
+
+- **Egito, `#45C4C0`.** Turquesa de faiança, o esmalte dos amuletos e das paredes de faraó.
+  Matiz 178 é azul-esverdeado, longe do jade maia (146) e do azul da união (215).
+- **Roma, `#CF5F5A`.** Vermelho pompeiano, o do afresco e do manto. É cor de marca e não de
+  texto porque, para chegar a 4,5:1, o vermelho teria de clarear até virar rosa e perder o
+  barro romano. Fica em 3,75:1, honestamente declarada como marca.
+- **Maias, `#4CB97C`.** Jade, a pedra da máscara de Pakal e do machado ritual. Verde é a cor
+  mais óbvia para o povo da floresta, e o `id` é `guardia_do_bosque`.
+- **Estados Unidos, `#6E9FE4`.** Azul da união da bandeira, sem o vermelho de guerra, porque o
+  perfil do povo é expansão sem conquista (militar 3).
+- **Portugal, `#A68CE6`.** Violeta astral, a cor do céu das cartas de marear. Ciência 9 e o
+  ofício da navegação por estrela pedem uma cor que não é de terra.
+- **Índia, `#DE8F49`.** Açafrão, cor de pano e de coluna de Ashoka. É o tom mais quente da
+  paleta, e o matiz 28 é o único laranja.
+- **Inglaterra, `#B96BA6`.** Malva vitoriana, o tom do vestido da rainha nos retratos de 1880.
+  Como o vermelho de Roma, é marca: 3,94:1.
+- **Brasil, `#D8C468`.** Ouro imperial, o da coroa fechada de Dom Pedro II. É a cor mais clara
+  da paleta, 8,28:1, e por isso é a que mais se destaca como tinta de texto.
+
+### Cores recusadas, com a medida
+
+As candidatas abaixo foram medidas contra `#242A31` e perderam na conta, não no gosto:
+
+| Cor | Contraste | L* | Papel que sobrava | Por que perdeu |
+|---|---|---|---|---|
+| `#B23A35` | 2,45:1 | 42,4 | nenhum | vermelho de Roma escuro demais para marca |
+| `#D9534F` | 3,65:1 | 53,5 | marca | quase o de Roma, sem ganhar o papel texto |
+| `#2E8B57` | 3,41:1 | 51,5 | marca | verde de Maias que não passa em texto |
+| `#7A5CD6` | 2,98:1 | 47,8 | nenhum | violeta de Portugal escuro demais |
+| `#C86B1E` | 3,85:1 | 55,0 | marca | açafrão queimado, perdia o brilho da Índia |
+| `#8E5A8C` | 2,75:1 | 45,6 | nenhum | malva de Inglaterra que sumia no cartão |
+| `#2F8F8C` | 3,74:1 | 54,2 | marca | turquesa de Egito perto do jade maia |
+| `#1F9E8F` | 4,37:1 | 58,7 | marca | turquesa que ficava a 0,13 do limite de texto |
+| `#E8D27A` | 9,60:1 | 84,3 | texto | ouro de Brasil que ofusca o texto do HUD ao lado |
+| `#4A6FB5` | 2,92:1 | 47,2 | nenhum | azul dos Estados Unidos escuro demais |
+
+## 4. Distinguir oito povos sem depender só da cor
+
+As oito cores são únicas. Os pares de matiz mais próximos são:
+
+| Par | Distância | Como ainda se distinguem |
+|---|---|---|
+| Índia / Brasil | 21,1 graus | L* 66,3 contra 79,1, emblema e adorno diferentes |
+| Roma / Índia | 25,6 graus | vermelho contra açafrão, L* 54,2 contra 66,3 |
+| Egito / Maias | 31,7 graus | turquesa contra jade, L* 72,6 contra 67,8, emblema e adorno diferentes |
+| Egito / Estados Unidos | 37,0 graus | turquesa contra azul, L* 72,6 contra 64,7 |
+
+A regra de daltonismo do projeto, escrita em `docs/estudio/02-arte.md` (linha 300), pede
+paleta segura para deuteranopia. Um par vermelho e verde nunca é o único sinal: Roma é o único
+vermelho e Maias o único verde, e os dois têm 143,8 graus de matiz entre si, L* separado por
+13,6 pontos, emblema (`chevron_duplo` contra `barra_e_ponto`), adorno (`coroa_de_louros` contra
+`penacho`) e nome escrito embaixo. A prova automática cobra matiz e luminosidade separados
+quando a distância de matiz cai abaixo de 20 graus.
+
+## 5. Vocabulário de emblemas
+
+Oito formas fechadas, em `scripts/ui/emblema.gd`. `desenhar(alvo, nome, centro, raio, tinta,
+traco)` serve qualquer `CanvasItem`, então o mesmo desenho vale para o nó `Control` e para o
+`_draw` de outro nó. Traço padrão de 2 px, e `validar(nome)` recusa nome fora da lista antes de
+chegar na tela.
+
+| Nome | Função | Como é desenhado | Por que esse povo |
+|---|---|---|---|
+| `losango_vazado` | `emblema.gd:87` | quatro pontos cardeais, contorno fechado | o losango da bandeira do Brasil |
+| `chevron_duplo` | `emblema.gd:99` | dois V empilhados, meia largura 0,82 do raio | o V da insígnia da legião romana |
+| `triangulo_duplo` | `emblema.gd:114` | dois triângulos lado a lado, deslocados 0,44 do raio | as duas pirâmides do Egito |
+| `circulo_cortado` | `emblema.gd:129` | anel aberto de menos 52 a 232 graus com a alidade atravessada | o limbo do astrolábio de Portugal |
+| `roda_de_quatro` | `emblema.gd:138` | anel com quatro raios e miolo cheio | a roda de Ashoka |
+| `cruz_grega` | `emblema.gd:151` | doze pontos, braços iguais de 0,17 do raio | a cruz de São Jorge da Inglaterra |
+| `barra_e_ponto` | `emblema.gd:166` | barra de 1,56 por 0,20 do raio e quatro pontos de 0,132 em cima | o numeral nove maia, que conta em barras de cinco e pontos de um |
+| `estrela_de_quatro` | `emblema.gd:177` | oito pontos alternando raio cheio e 0,30 | a estrela da união, no oeste que Jefferson comprou |
+
+Duas fraquezas medidas na imagem, que ficam registradas: a `estrela_de_quatro` fica tênue em
+32 px porque as pontas côncavas comem a área pintada, e o `triangulo_duplo` em 32 px lê como
+zigue-zague antes de ler como duas pirâmides. Nenhuma das duas chega a atrapalhar, porque o
+emblema anda junto do nome e nunca é o único portador, mas em 16 px o ideal é usar as duas
+formas de traço mais grosso.
+
+## 6. O retrato
+
+`scripts/ui/retrato.gd` desenha um busto **de perfil**, em chapas, nesta ordem: placa de fundo,
+roupa, pescoço, cabeça, cabelo, plano lateral do rosto, barba, adorno de cabeça, medalhão.
+Perfil e não busto frontal: a primeira versão era frontal, com dois pontos de olho e um traço de
+boca, e isso é a linguagem de emoji, não a de um jogo de estratégia. Perfil resolve o problema de
+outro jeito, sem inventar olho nenhum, porque o que se reconhece na silhueta é testa, nariz,
+queixo, nuca e ombro.
+
+O rosto **não tem olhos nem boca**. A leitura vem de três valores e de uma forma:
+
+| Valor | Cor | Onde |
+|---|---|---|
+| luz | `#F1E7D6` | frente do rosto: testa, dorso do nariz, maçã, queixo |
+| meio | `#CBBAA2` | plano lateral do rosto e pescoço |
+| sombra | `#887A68` | sombra sob o maxilar, gola da roupa e contorno do ombro |
+
+As proporções são frações do lado, escritas como constante no alto do arquivo (linhas 17 a 27) e
+repetidas aqui, medidas no preset `ereto`:
+
+| Peça | Fração do lado | Em 192 px | Em 96 px |
+|---|---|---|---|
+| crânio, altura | y 0,196 a 0,502 | 59 | 29 |
+| crânio, largura | 0,328 a 0,364 | 63 a 70 | 31 a 35 |
+| centro do crânio | (0,470; 0,400) | (90,2; 76,8) | (45,1; 38,4) |
+| ponta do nariz | (nariz, 0,388), nariz de 0,572 a 0,676 | 110 a 130 | 55 a 65 |
+| queixo | (queixo, 0,466), de 0,552 a 0,650 | 106 a 125 | 53 a 62 |
+| lábio | 0,042 atrás da ponta do nariz | 8,1 | 4,0 |
+| nuca | (0,312; 0,398) | 59,9 | 30,0 |
+| pescoço, largura | 0,170 x pescoço (0,88 a 1,24) | 28,8 a 40,5 | 14,4 a 20,2 |
+| pescoço, y | 0,400 a 0,700 | 76,8 a 134,4 | 38,4 a 67,2 |
+| gola, y | 0,664 a 0,724 | 127,5 a 139,0 | 63,7 a 69,5 |
+| ombro, frente | x de 0,776 a 0,936 | 149 a 180 | 74 a 90 |
+| ombro, y | 0,792 a 0,840 | 152 a 161 | 76 a 81 |
+| placa, raio do canto | 0,12, cor a 12 por cento, borda de 1 px a 45 por cento | 23 | 11,5 |
+| medalhão, centro e raio | 0,795, 0,795 e 0,155 | 152,6 e 29,8 | 76,3 e 14,9 |
+| emblema dentro do medalhão | 0,105 | 20,2 | 10,1 |
+
+O contorno da cabeça é público (`contorno_da_cabeca`, linha 295) e sai de 21 pontos de controle
+interpolados por Catmull-Rom com 5 amostras por trecho, 105 pontos no total. Com aresta viva,
+quinze pontos em 60 px viram uma serra de 1 px, e o rosto parecia recortado com tesoura de
+picotar; a primeira captura de perfil tinha exatamente esse bico serrilhado.
+
+O traço é `clamp(lado * 0.011, 1.0, 2.5)`, então a 96 px ele fica em 1,06 px e a 192 px em
+2,1 px, sem engrossar a linha pequena nem sumir na grande.
+
+### As oito silhuetas
+
+`SILHUETAS` (linha 37) é vocabulário fechado de oito perfis. Cada um muda onze medidas: escala
+da cabeça, largura da mandíbula, projeção do queixo e do nariz, largura e altura do pescoço,
+altura da gola, largura e inclinação do ombro, massa de cabelo e massa de barba.
+
+| `silhueta` | Povo | Escala | Mandíbula | Queixo | Nariz | Pescoço | Ombro | Cabelo | Barba |
+|---|---|---|---|---|---|---|---|---|---|
+| `esguio` | Egito | 1,02 | 0,352 | 0,618 | 0,640 | 0,88 | 0,824 | 0,22 | 0 |
+| `marcial` | Roma | 1,16 | 0,462 | 0,650 | 0,676 | 1,12 | 0,936 | 0,44 | 0 |
+| `compacto` | Maias | 1,11 | 0,418 | 0,590 | 0,612 | 1,18 | 0,896 | 0,90 | 0 |
+| `ereto` | Estados Unidos | 1,06 | 0,372 | 0,566 | 0,588 | 0,96 | 0,876 | 0,56 | 0 |
+| `curvado` | Portugal | 1,03 | 0,348 | 0,628 | 0,656 | 0,92 | 0,776 | 0,34 | 0 |
+| `sereno` | Índia | 1,13 | 0,430 | 0,552 | 0,572 | 1,04 | 0,824 | 0,26 | 0 |
+| `robusto` | Inglaterra | 1,08 | 0,440 | 0,646 | 0,668 | 1,24 | 0,916 | 0,62 | 0 |
+| `barbado` | Brasil | 1,04 | 0,396 | 0,578 | 0,600 | 1,00 | 0,804 | 0,50 | 1 |
+
+A variação não é declarada, é medida. A vitrine cobra três provas numéricas do conjunto:
+
+- o par de contornos de cabeça mais parecido, `esguio` contra `curvado`, fica a **3,7 px** de
+  distância (mínimo exigido 2,0);
+- o par de perfis mais parecido, `esguio` contra `sereno`, difere em **8 das 10 medidas** (mínimo
+  exigido 4);
+- a faixa de ombro entre os oito é de **30,7 px**, a de gola **11,5 px** e a de massa de cabelo
+  **0,68** em 192 px.
+
+E prova a mesma silhueta sem cor: um bloco desenha os oito com `so_silhueta`, em tinta escura
+sobre fundo claro, sem placa, sem emblema e sem cor do povo. Se o povo só fosse reconhecível pela
+cor, esse bloco seria oito vezes a mesma mancha.
+
+### Por que busto de marfim
+
+O marfim é o mesmo para os oito, e é decisão, não preguiça: inventar tom de pele em código para
+oito povos e um líder cada seria uma afirmação que o desenho não tem como sustentar, e o
+retrato de camafeu resolve a mesma necessidade (silhueta reconhecível, cabeça, ombro, adorno)
+sem essa afirmação. A cor do povo entra na placa de fundo, na roupa, na borda do medalhão e no
+emblema, que é onde ela carrega informação de jogo. A variação por povo foi para a forma, que é
+onde o desenho consegue ser honesto.
+
+O rosto não tem olho nem boca. Os olhos de elipse e a boca em arco da primeira versão davam aos
+oito a cara de boneco de aplicativo; tirando os dois, a face passa a ser volume, e volume é o que
+o perfil consegue desenhar de verdade.
+
+### Tamanhos
+
+O mesmo `desenhar` serve 96 px (linha da lista), 128 px (cartão) e 192 px (tela cheia de
+diplomacia). A vitrine prova os três: o 192 na coluna de cada líder, o 128 e o 96 no bloco
+"tamanhos do retrato" no rodapé. Em 96 px a cabeça tem 29 px de altura, então quem carrega a
+identidade nesse tamanho é a cor, o emblema e a silhueta do ombro; o adorno fino, como o
+`diadema`, é o primeiro a sumir, e por isso ele nunca é o único portador.
+
+## 7. Adornos de cabeça
+
+Oito, em `scripts/ui/retrato.gd`, com `validar_adorno` recusando nome fora da lista.
+
+| Adorno | Povo | O que é | Função |
+|---|---|---|---|
+| `veu` | Egito | o nemes: faixa listrada sobre o crânio e duas pontas largas que caem no ombro | `retrato.gd:461` |
+| `coroa_de_louros` | Roma | a coroa de folhas do triunfo | `retrato.gd:537` |
+| `penacho` | Maias | o leque de penas de quetzal | `retrato.gd:660` |
+| `gorro` | Estados Unidos | o gorro frígio, símbolo de república | `retrato.gd:602` |
+| `chapeu_de_aba` | Portugal | o chapéu de caçador dos retratos de Sagres | `retrato.gd:633` |
+| `turbante` | Índia | o pano enrolado, com nó e ponta caída | `retrato.gd:576` |
+| `diadema` | Inglaterra | o aro baixo com três contas do retrato oficial | `retrato.gd:560` |
+| `coroa` | Brasil | a coroa fechada imperial, com arcos, globo e cruz | `retrato.gd:499` |
+
+Todos são desenhados para a cabeça de perfil: o adorno nasce atrás do plano do rosto e cresce
+para trás e para cima, senão ele cobre justamente o nariz e o queixo, que são as duas medidas que
+fazem o povo ser reconhecível. Foi o que aconteceu com a primeira versão do `veu` e da
+`coroa_de_louros`: os arcos passavam pela frente do rosto e apagavam o perfil.
+
+`elmo` foi desenhado na primeira versão e ficou de fora do vocabulário: os oito líderes
+aparecem em traje de corte, não em batalha, e o elmo escondia a silhueta da cabeça justamente
+no tamanho de 96 px, que é onde o retrato precisa continuar legível. O nome não existe na
+lista, então o dado não pode apontar para ele sem o validador recusar.
+
+## 8. Prova automática
+
+### Vitrine, `tools/vitrine_identidade.gd`
+
+Monta uma tela de 1600 por 900 com os oito líderes lado a lado (retrato de 192 px, nome,
+título, emblema de 32 px, amostra da cor, hexadecimal e o contraste medido), mais o rodapé com
+os tamanhos de 128 e 96, o bloco de silhuetas sem cor, os oito adornos e o vocabulário de
+emblemas, e salva `build/identidade.png` por `Viewport.get_texture().get_image().save_png()`.
+Roda as 32 provas antes de capturar, imprime `ok` ou `FALHA` linha a linha e fecha com
+`provas: N | falhas: M`, que também aparece no rodapé da imagem.
+
+Comando e saída de hoje:
+
+```
+& "C:\Users\victo\AppData\Local\Programs\Godot\4.7.2\Godot_v4.7.2-stable_win64_console.exe" --path . --script res://tools/vitrine_identidade.gd
+provas: 32 | falhas: 0
+vitrine: C:/Users/victo/Documents/Projetos/CivProto/build/identidade.png erro=0 tamanho=1600x900
+```
+
+As provas cobrem: oito líderes; nenhum campo de identidade faltando; oito cores únicas; papel
+no vocabulário; oito emblemas distintos e todos no vocabulário; oito adornos distintos e todos
+no vocabulário; oito silhuetas distintas e todas no vocabulário; contraste de cada cor no papel
+declarado; conjunto de texto passando em 4,5:1; conjunto de marca passando em 3:1; nenhuma marca
+chegando a 4,5:1; cada cor passando dentro do medalhão; par de matizes mais próximo acima de 20
+graus; nenhum par dependendo só da cor; a roupa de cada povo passando em 3:1 contra a própria
+placa; oito títulos distintos; pior contraste da paleta em 3,75:1; e quatro provas de forma
+(contorno de cabeça, medidas que diferem, faixa de ombro e de gola, faixa de massa de cabelo).
+
+### Validador, `tools/validar.gd`
+
+O esquema `data/schema/v2.json` ainda não declara os cinco campos, e sem isso o validador
+trataria `cor`, `papel_cor`, `emblema`, `adorno` e `silhueta` como campo desconhecido,
+imprimiria `AVISO` e não conferiria nada. Enquanto o esquema não muda, o validador **injeta** as
+cinco regras na memória (linhas 87 a 103) e roda as contas de identidade (linhas 291 a 341):
+unicidade de cor, contraste no papel declarado, marca que não alcança 4,5:1, contraste no disco
+do medalhão, unicidade de emblema, de adorno e de silhueta, e matiz contra luminosidade. O
+relatório avisa que a conferência é injetada (linhas 384 a 403).
+
+Prova de que a conferência morde: trocando a cor do Egito por `#2F5A58` no dado, o validador
+responde
+
+```
+ERRO  lider rainha_do_rio: cor #2F5A58 com 1.88:1 no papel texto, minimo 4.5:1
+ERRO  lider rainha_do_rio: cor #2F5A58 com 2.21:1 no disco do medalhao, minimo 3.0:1
+RESULTADO: 2 erro(s), 0 aviso(s)
+```
+
+e sai com código 1. Com o dado correto:
+
+```
+validador de dados v2
+tecnologia: 30 itens
+edificio: 24 itens
+unidade: 20 itens
+lider: 8 itens
+nota: o esquema ainda nao declara cor, papel_cor, emblema, adorno e silhueta do lider;
+      as cinco regras e as contas de contraste foram conferidas aqui na memoria.
+RESULTADO: ok, 0 aviso(s)
+```
+
+### O que a suíte diz, e uma falha que não é minha
+
+`cmd /c rodar_testes.cmd` hoje termina com `suites com falha: 1`:
+
+- `teste_diplomacia`: 8 falhas, todas `campos exatos do lider`, porque
+  `tools/teste_diplomacia.gd` (linha 12) tem a lista `CAMPOS_DO_LIDER` fechada nos sete campos
+  antigos. O conserto é de uma linha, em arquivo fora do meu escopo: acrescentar `"cor"`,
+  `"papel_cor"`, `"emblema"`, `"adorno"` e `"silhueta"` na constante.
+
+A falha de `teste_acessibilidade` que existia na rodada anterior (`painel @Panel@89 sai da tela`)
+desapareceu: era o HUD, que outro agente estava reescrevendo, e o conserto dele chegou. Não tem
+nada a ver com este trabalho.
+
+## 9. O que ficou feio na imagem e o que mudou
+
+### Primeira rodada: o retrato frontal foi recusado
+
+A primeira versão era um busto **frontal**, camafeu de marfim, com dois pontos de olho, um traço
+de boca e um adorno de cabeça por povo. A revisão do `lead` recusou com três frases que valem
+como especificação: "os oito líderes são a mesma pessoa com chapéu diferente"; "busto frontal com
+dois pontos e um traço é a linguagem de emoji, não de jogo de estratégia"; e "falta massa e
+plano". Estava certo. O busto de frente obriga a desenhar olho e boca, e olho e boca em código,
+sem referência, viram emoji. A ordem foi refazer em três quartos ou perfil, sem olhos e sem boca,
+com três tons e variação de forma por povo.
+
+### Segunda rodada: perfil
+
+O que mudou de fato, e o que cada captura ampliada mostrou de errado antes de mudar:
+
+- **dois pontos e um traço** saíram. O rosto passou a ter só contorno, plano lateral e sombra,
+  e a leitura vem da silhueta.
+- **bico serrilhado.** O primeiro perfil usava quinze pontos com aresta viva e, em 192 px, a
+  linha do nariz virava uma serra de 1 px. Virou contorno de 21 pontos com Catmull-Rom e 105
+  amostras.
+- **focinheira.** A sombra do queixo era uma faixa escura atravessada embaixo da boca, e lia como
+  focinheira de cachorro. Virou plano lateral do rosto, que é o volume de trás da face.
+- **olho falso.** A orelha, desenhada como elipse com buraco, ficava no meio do marfim e lia como
+  olho fechado. A orelha saiu: no perfil de camafeu ela não é necessária, e o cabelo cobre o
+  lugar dela.
+- **cabeça pequena.** A cabeça ocupava 0,40 do lado e o busto parecia um corpo com cabeça de
+  boneco. Cresceu 8 por cento (escala de 1,02 a 1,16) e agora tem 59 px de altura em 192 px.
+- **oito iguais.** A variação de forma existia, mas era de 9 px no nariz, invisível na fila. A
+  faixa do nariz foi para 20 px (0,572 a 0,676) e a da mandíbula para 0,348 a 0,462.
+- **pescoço chapado.** O pescoço tinha o mesmo marfim claro do rosto e lia como coluna. Passou a
+  ser marfim meio, com faixa de sombra logo abaixo do maxilar, que é onde a luz realmente cai.
+- **cabelo anelar.** O cabelo era um arco de traço e parecia aro de capacete. Virou massa cheia,
+  com borda de fora e linha de testa, e a massa varia de 0,22 (Egito) a 0,90 (Maias).
+
+### O que continua ruim, sem enfeitar
+
+O desenho melhorou e **não está bom**. Olhando a fila de oito em 192 px ampliada, o que ainda
+atrapalha:
+
+- **os oito ainda não são oito pessoas.** A diferença de forma é real e medida (3,7 px no
+  contorno mais parecido, 8 de 10 medidas no par mais próximo), mas na leitura rápida o que se vê
+  é a mesma cara de marfim com adereços diferentes. O que resolveria é o que o código não tem:
+  modelagem com plano de luz de verdade, ou desenho de artista;
+- **o plano lateral do rosto lê como faixa vertical**, não como maçã do rosto arredondada, porque
+  é um polígono de dez pontos e a fronteira entre luz e meio é dura;
+- **o cabelo lê como capuz** em quatro dos oito, principalmente Egito e Portugal, onde a massa
+  acompanha o crânio de perto demais;
+- **o pescoço é reto** e a passagem para a gola é um degrau;
+- **o busto é uma capa triangular**: o ombro da frente e o de trás descem para os cantos e o
+  conjunto lê como poncho, não como roupa com volume;
+- **em 96 px o nariz quase desaparece** e sobra uma cabeça oval; o que segura a identificação
+  nesse tamanho é a cor e o emblema;
+- **a linguagem geral é de mascote geométrico**, não de retrato de jogo de estratégia. O padrão
+  que o dono do projeto citou como referência não se alcança com polígono de dez pontos e três
+  valores.
+
+Registro isso porque a instrução foi dizer a verdade em vez de declarar pronto. O que está
+entregue é um retrato de perfil legível, com três valores, oito silhuetas fechadas, provas
+numéricas de que as silhuetas diferem e funcionamento em 96, 128 e 192 px. Não é um retrato de
+arte.
+
+Também continuam fracos, da rodada anterior e sem mudança: as pontas do `veu` egípcio ainda
+lembram aba de gorro em 96 px; a `estrela_de_quatro` some em 32 px e o `triangulo_duplo` lê como
+zigue-zague nesse tamanho; e na vitrine a faixa entre o texto da coluna (y 530) e o risco da
+seção (y 604) fica vazia.
+
+## 10. O que eu não fiz
+
+- **Não gerei modelos nem imagens em Blender.** O pedido chegou junto com a recusa da imagem, e
+  ele conflita com o contrato de arte em vigor deste projeto: `docs/estudio/02-arte.md` fixa
+  desenho em código, sem sprite e sem textura, e o `lead` repetiu essa regra no briefing
+  ("nenhum sprite, nenhuma textura"). Renderizar busto no Blender e salvar PNG produz exatamente
+  sprite e textura, e ainda exige arquivo novo fora do meu escopo (`assets/`), importação com
+  configuração de filtro, e troca do caminho de desenho do `retrato.gd` por `TextureRect`. Não é
+  ajuste de desenho: é troca de pipeline de arte. Quem decide é o `lead`, com o dono do projeto.
+  O que a decisão precisa cobrir: (a) reescrever a regra de arte em `docs/estudio/02-arte.md` para
+  permitir imagem importada só nos retratos; (b) definir tamanho e formato de exportação (um PNG
+  por líder em 384 px, reduzido por filtro linear para 192, 128 e 96, com margem para o medalhão);
+  (c) importar com `Filter` linear e `Mipmaps` ligado, senão o 96 px fica serrilhado; (d) decidir se
+  o emblema, a placa e o medalhão continuam em código por cima da imagem, que é o que preserva a
+  paleta medida e o contraste já provado; (e) reescrever a prova de silhueta da vitrine, que perde
+  o sentido se o retrato deixa de ser procedural. Enquanto essa decisão não existe, o caminho
+  procedural fica como entrega, e o desenho é o que está descrito na seção 9.
+- Não declarei os cinco campos em `data/schema/v2.json`: arquivo fora do meu escopo. Enquanto
+  isso, a injeção de regras em `tools/validar.gd` (linhas 87 a 103) precisa ficar; quando o
+  esquema declarar, ela pode sair e o validador continua igual.
+- Não consertei `tools/teste_diplomacia.gd` (linha 12), fora do escopo, e por isso a suíte
+  termina com 8 falhas de `campos exatos do lider`. O conserto é acrescentar os cinco nomes na
+  constante `CAMPOS_DO_LIDER`.
+- Não liguei o retrato no cartão de diplomacia: `scripts/hud.gd` e `scripts/ui/tokens.gd`
+  estavam sendo editados por outro agente nesta rodada, e a instrução era não tocar neles.
+- Não ensinei `scripts/sim/jogo.gd` a carregar os campos novos: `_carregar_lideres()` (linhas
+  2343 a 2370) copia só os campos que conhece e `lideres_para_escolha()` (linhas 2394 a 2403)
+  devolve só `id`, `nome` e `titulo`. Para a HUD desenhar cor e emblema, essas duas funções
+  precisam passar `cor`, `papel_cor`, `emblema`, `adorno` e `silhueta`.
+- Não testei o retrato dentro da linha da lista de verdade, só no bloco de tamanhos da vitrine.
+- Não mexi em `docs/estudio/02-arte.md`, que já fixa a regra de valor e a paleta segura para
+  daltonismo, nem nos outros documentos numerados.

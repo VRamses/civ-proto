@@ -1,0 +1,375 @@
+extends SceneTree
+
+# Mede, resolucao por resolucao, o que o stretch do projeto e a camera entregam de verdade:
+# altura da barra superior e o quanto ela e da tela, passo do hexe em pixels da janela, quantos
+# centros de casa caem dentro da tela e o vaivem do clique (tela -> raio -> casa -> tela).
+# Salva uma captura por resolucao em build/escala-<largura>x<altura>.png.
+#
+# Roda na janela de verdade: --headless nao desenha nem captura.
+#   Godot_v4.7.2-stable_win64_console.exe --path . --script tools/medir_escala.gd --medir-escala
+#
+# A coluna de referencia e 1600x900, a base do projeto: a contagem de hexes das outras
+# resolucoes tem que ficar dentro de 8% dela. No fim ele alterna para tela cheia e volta para a
+# base, para provar que o fator de escala nao fica errado depois da troca. Sai com codigo 1 se
+# estourar.
+#
+# Com --calibrar, antes da tabela, varre o fov em 3166x1323 e imprime a contagem de hexes de
+# cada valor: e assim que se acha a regra do enquadramento em camera_rig.gd por medicao.
+# Com --so-calibrar ele para depois da varredura.
+
+const RESOLUCOES := [
+	Vector2i(1280, 720),
+	Vector2i(1600, 900),
+	Vector2i(1920, 1080),
+	Vector2i(2560, 1440),
+	Vector2i(3166, 1323),
+	Vector2i(3840, 2160),
+]
+# Resolucoes do relato do dono, medidas a parte para a conversa com ele.
+const EXTRAS := [
+	Vector2i(2410, 1439),
+]
+const BASE := Vector2i(1600, 900)
+const PASTA := "res://build/"
+const TOLERANCIA := 8.0
+
+var cena: Node
+var rig
+var hud
+var grid
+var calibrando := false
+var falhas := 0
+var hexes_da_base := 0
+var linha_da_base := {}
+var largura_botao_base := 0
+
+
+func _initialize() -> void:
+	# A cena precisa do primeiro quadro para ter viewport, camera e HUD de verdade.
+	_rodar.call_deferred()
+
+
+func _rodar() -> void:
+	calibrando = OS.get_cmdline_args().has("--calibrar")
+	await process_frame
+	var packed: PackedScene = load("res://main.tscn")
+	cena = packed.instantiate()
+	get_root().add_child(cena)
+	await process_frame
+	rig = cena.get("rig")
+	hud = cena.get("hud")
+	grid = cena.get("grid")
+	if rig == null or grid == null:
+		print("escala: a cena nao entregou camera nem grade")
+		quit(1)
+		return
+
+	print("escala: base 1600x900, tolerancia %.0f%% na contagem de hexes" % TOLERANCIA)
+	if calibrando:
+		await _calibrar()
+		if OS.get_cmdline_args().has("--so-calibrar"):
+			quit(0)
+			return
+
+	print("pedida;janela;aspecto;logico;escala;barra_logica;barra_px;barra_pct;hex_px;hex_px_por_altura;hexes;desvio_hexes;fov;fator;vaivem;vaivem_vizinhos;vaivem_longe;vaivem_px;escala_img;barra_img_px;captura;imagem")
+	# Metro do fator de escala medido na imagem: largura do botão de turno na base 1600x900,
+	# onde o fator é 1. Fica antes da tabela para todas as linhas poderem usar a mesma régua.
+	DisplayServer.window_set_size(BASE)
+	for i in range(8):
+		await process_frame
+	await RenderingServer.frame_post_draw
+	largura_botao_base = _largura_do_botao_de_turno(get_root().get_texture().get_image())
+	print("escala: botao de turno mede %d px na base 1600x900" % largura_botao_base)
+
+	var linhas := []
+	for resolucao in RESOLUCOES:
+		var linha := await _medir(resolucao, "", true)
+		if resolucao == BASE:
+			hexes_da_base = int(linha["hexes"])
+			linha_da_base = linha
+		linhas.append(linha)
+	for resolucao in EXTRAS:
+		linhas.append(await _medir(resolucao, "-janela-do-dono", true))
+
+	for linha in linhas:
+		var desvio := 0.0
+		if hexes_da_base > 0:
+			desvio = 100.0 * (float(linha["hexes"]) - float(hexes_da_base)) / float(hexes_da_base)
+		linha["desvio"] = desvio
+		_imprimir_linha(linha)
+		if absf(desvio) > TOLERANCIA:
+			falhas += 1
+
+	await _conferir_tela_cheia(linhas)
+
+	print("hexes na base 1600x900: %d" % hexes_da_base)
+	print("falhas: %d" % falhas)
+	if falhas == 0:
+		print("RESULTADO: ok")
+	else:
+		print("RESULTADO: falha")
+	quit(0 if falhas == 0 else 1)
+
+
+# Varre o fov com a camera parada (sem o _process do rig reescrever o fov) e imprime a contagem
+# de hexes de cada valor. Serve para escolher a regra do enquadramento em camera_rig.gd.
+func _calibrar() -> void:
+	DisplayServer.window_set_size(Vector2i(3166, 1323))
+	for i in range(12):
+		await process_frame
+	rig.set_process(false)
+	var logico := get_root().get_visible_rect().size
+	print("calibragem em %dx%d, logico %.0fx%.0f, base 275 hexes" % [DisplayServer.window_get_size().x, DisplayServer.window_get_size().y, logico.x, logico.y])
+	for grau in [33.0, 33.2, 33.4, 33.6, 33.8, 34.0, 34.5, 35.0, 36.0, 37.0, 38.0]:
+		rig.cam.fov = grau
+		await process_frame
+		await process_frame
+		print("calibragem: fov %.1f hexes %d" % [grau, _contar_hexes(logico)])
+	rig.set_process(true)
+
+
+func _medir(pedida: Vector2i, sufixo: String, redimensionar: bool) -> Dictionary:
+	if redimensionar:
+		DisplayServer.window_set_size(pedida)
+	# A troca de tamanho chega ao viewport no quadro seguinte, e a camera reajusta o fov no
+	# _process do rig: a captura sai depois de alguns quadros, para nao pegar o meio da troca.
+	for i in range(12):
+		await process_frame
+
+	var janela := DisplayServer.window_get_size()
+	var logico := get_root().get_visible_rect().size
+	var escala := float(janela.y) / maxf(logico.y, 1.0)
+	var fov := float(rig.cam.fov)
+	var dados := {
+		"pedida": pedida,
+		"janela": janela,
+		"aspecto": float(janela.x) / maxf(float(janela.y), 1.0),
+		"logico": logico,
+		"escala": escala,
+		"barra_logica": 0.0,
+		"barra_px": 0.0,
+		"hex_px": 0.0,
+		"hexes": 0,
+		"vaivem": "",
+		"vaivem_vizinhos": 0,
+		"vaivem_longe": 0,
+		"vaivem_px": 0.0,
+		"fov": fov,
+		"fator": float(rig.fator_de_enquadramento()),
+		"captura": "",
+		"imagem": Vector2i.ZERO,
+		"escala_img": 0.0,
+		"barra_img": 0.0,
+	}
+	if hud != null and hud.has_method("retangulo_da_barra"):
+		var barra: Rect2 = hud.retangulo_da_barra()
+		dados["barra_logica"] = barra.size.y
+		dados["barra_px"] = barra.size.y * escala
+	dados["hex_px"] = _passo_dos_hexes() * escala
+	dados["hexes"] = _contar_hexes(logico)
+	var vaivem := _vaivem_do_clique(logico)
+	dados["vaivem"] = "%d/%d" % [vaivem["acertos"], vaivem["total"]]
+	dados["vaivem_vizinhos"] = vaivem["vizinhos"]
+	dados["vaivem_longe"] = vaivem["longe"]
+	dados["vaivem_px"] = vaivem["pior"]
+	if int(vaivem["longe"]) > 0:
+		print("escala: %d cliques de %dx%d caíram em casa que não é nem vizinha: o ponteiro e o quadro discordam" % [vaivem["longe"], pedida.x, pedida.y])
+		falhas += 1
+
+	var caminho := "%sescala-%dx%d%s.png" % [PASTA, pedida.x, pedida.y, sufixo]
+	var imagem := await _capturar(caminho)
+	dados["captura"] = caminho
+	if imagem != null:
+		dados["imagem"] = imagem.get_size()
+		var largura_botao := _largura_do_botao_de_turno(imagem)
+		if largura_botao > 0 and largura_botao_base > 0:
+			var escala_img := float(largura_botao) / float(largura_botao_base)
+			dados["escala_img"] = escala_img
+			dados["barra_img"] = float(dados["barra_logica"]) * escala_img
+			if absf(escala_img - escala) > 0.02:
+				print("escala: em %dx%d a imagem diz fator %.3f e o motor diz %.4f" % [pedida.x, pedida.y, escala_img, escala])
+				falhas += 1
+		var esperado := Vector2i(janela)
+		if imagem.get_size() != esperado:
+			print("escala: captura de %s saiu %s, esperado %s" % [caminho, imagem.get_size(), esperado])
+			falhas += 1
+	return dados
+
+
+func _imprimir_linha(linha: Dictionary) -> void:
+	var janela: Vector2i = linha["janela"]
+	var logico: Vector2 = linha["logico"]
+	var barra_px: float = linha["barra_px"]
+	var imagem: Vector2i = linha["imagem"]
+	# hex_px_por_altura: passo do hexe dividido pela altura da janela, corrigido pelo fov. Se o
+	# enquadramento so depende do aspecto, esta coluna fica constante em todas as resolucoes.
+	var por_altura := float(linha["hex_px"]) * tan(deg_to_rad(float(linha["fov"])) * 0.5) / maxf(float(janela.y), 1.0)
+	print("%dx%d;%dx%d;%.3f;%.0fx%.0f;%.4f;%.1f;%.1f;%.2f;%.1f;%.5f;%d;%.1f;%.2f;%.3f;%s;%d;%d;%.2f;%.3f;%.1f;%s;%dx%d" % [
+		linha["pedida"].x, linha["pedida"].y,
+		janela.x, janela.y,
+		linha["aspecto"],
+		logico.x, logico.y,
+		linha["escala"],
+		linha["barra_logica"], barra_px,
+		100.0 * barra_px / maxf(float(janela.y), 1.0),
+		linha["hex_px"], por_altura, linha["hexes"], linha["desvio"],
+		linha["fov"], linha["fator"],
+		linha["vaivem"], linha["vaivem_vizinhos"], linha["vaivem_longe"], linha["vaivem_px"],
+		linha["escala_img"], linha["barra_img"],
+		linha["captura"], imagem.x, imagem.y,
+	])
+
+
+# Passo do hexe: distancia entre o centro de duas casas vizinhas projetadas na tela. Pega a casa
+# mais perto do centro da tela e um vizinho dela que caiba na tela, para o numero nao depender de
+# casa sorteada nem de casa cortada na borda.
+func _passo_dos_hexes() -> float:
+	var cam: Camera3D = rig.cam
+	var logico := get_root().get_visible_rect().size
+	var centro := logico * 0.5
+	var quadro := Rect2(Vector2.ZERO, logico)
+	var melhor := Vector2i(-999, -999)
+	var melhor_d := INF
+	for chave in grid.tiles.keys():
+		var casa: Vector2i = chave
+		var tela := cam.unproject_position(grid.tile_to_world(casa.x, casa.y))
+		var d := tela.distance_squared_to(centro)
+		if d < melhor_d:
+			melhor_d = d
+			melhor = casa
+	if melhor.x == -999:
+		return 0.0
+	var origem := cam.unproject_position(grid.tile_to_world(melhor.x, melhor.y))
+	for vizinho in grid.neighbors(melhor):
+		var tela: Vector2 = cam.unproject_position(grid.tile_to_world(vizinho.x, vizinho.y))
+		if quadro.has_point(tela):
+			return origem.distance_to(tela)
+	return 0.0
+
+
+# Quantos centros de casa caem dentro da tela. A barra superior cobre a faixa de cima, mas a
+# conta vale igual para todas as resolucoes, entao a comparacao entre elas continua justa.
+func _contar_hexes(logico: Vector2) -> int:
+	var quadro := Rect2(Vector2.ZERO, logico)
+	var cam: Camera3D = rig.cam
+	var total := 0
+	for chave in grid.tiles.keys():
+		var casa: Vector2i = chave
+		if quadro.has_point(cam.unproject_position(grid.tile_to_world(casa.x, casa.y))):
+			total += 1
+	return total
+
+
+# Vaivem do clique: o jogo converte o ponteiro (espaco logico do viewport) em raio com
+# project_ray_origin e escolhe a casa com tile_at_ray. Aqui cada casa sorteada e projetada na
+# tela, o raio sai desse ponto e a casa devolvida e comparada com a que foi projetada: acerto
+# exato, vizinha (o tampo mais alto de uma casa na frente tapa o centro da de tras, o que e
+# certo e nao erro de escala) ou longe (aí sim o ponteiro e o quadro discordam). Se o stretch
+# desalinhar o espaco do ponteiro do espaco do quadro, o erro aparece como "longe".
+func _vaivem_do_clique(logico: Vector2) -> Dictionary:
+	var cam: Camera3D = rig.cam
+	var quadro := Rect2(Vector2.ZERO, logico).grow(-logico.x * 0.1)
+	var acertos := 0
+	var vizinhos := 0
+	var longe := 0
+	var total := 0
+	var pior := 0.0
+	for chave in grid.tiles.keys():
+		if total >= 40:
+			break
+		var casa: Vector2i = chave
+		var tela := cam.unproject_position(grid.tile_to_world(casa.x, casa.y))
+		if not quadro.has_point(tela):
+			continue
+		total += 1
+		var raio: Array = rig.ray_from_screen(tela)
+		if raio.size() != 2:
+			continue
+		var achada: Vector2i = grid.tile_at_ray(raio[0], raio[1])
+		if achada == casa:
+			acertos += 1
+		elif achada.x == -999:
+			longe += 1
+		elif grid.neighbors(casa).has(achada):
+			vizinhos += 1
+			pior = maxf(pior, tela.distance_to(cam.unproject_position(grid.tile_to_world(achada.x, achada.y))))
+		else:
+			longe += 1
+			pior = maxf(pior, tela.distance_to(cam.unproject_position(grid.tile_to_world(achada.x, achada.y))))
+	return {"acertos": acertos, "total": total, "vizinhos": vizinhos, "longe": longe, "pior": pior}
+
+
+# Fator de escala medido na imagem, por fora do motor: largura do botão de turno em pixels da
+# janela dividida pela largura dele na base 1600x900 (onde o fator é 1). O botão de turno é o
+# único âmbar forte (0,851, 0,643, 0,255) no canto de baixo à direita, então os limiares não
+# pegam areia nem terra. A largura tem cerca de 370 px lógico e é medida com erro de 1 px, muito
+# melhor que a altura do mesmo botão (41 px lógico, e as bordas arredondadas comem 2 px):
+# é a conferência de que o fator que o motor aplica é o mesmo que a geometria do HUD prevê.
+func _largura_do_botao_de_turno(imagem: Image) -> int:
+	var largura := imagem.get_width()
+	var altura := imagem.get_height()
+	var passo := maxi(1, largura / 500)
+	var melhor := 0
+	for y in range(int(altura * 0.76), altura, 2):
+		var x_min := largura
+		var x_max := -1
+		for x in range(int(largura * 0.6), largura, passo):
+			var cor := imagem.get_pixel(x, y)
+			if cor.r > 0.5 and cor.g - cor.b > 0.3 and cor.r - cor.b > 0.45:
+				x_min = mini(x_min, x)
+				x_max = maxi(x_max, x)
+		if x_max >= 0:
+			melhor = maxi(melhor, x_max - x_min + passo)
+	return melhor
+
+
+func _capturar(caminho: String) -> Image:
+	await RenderingServer.frame_post_draw
+	var imagem := get_root().get_texture().get_image()
+	var erro := imagem.save_png(caminho)
+	print("captura: %s %dx%d erro=%d" % [caminho, imagem.get_width(), imagem.get_height(), erro])
+	if erro != OK:
+		falhas += 1
+		return null
+	return imagem
+
+
+# Tela cheia de verdade: mede, salva a captura, volta para a base 1600x900 e mede de novo. O que
+# se prova aqui e que a troca de modo nao deixa fator de escala errado: barra, passo do hexe e
+# contagem tem que voltar exatamente aos numeros da base.
+func _conferir_tela_cheia(linhas: Array) -> void:
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	for i in range(20):
+		await process_frame
+	var cheia := await _medir(DisplayServer.window_get_size(), "-tela-cheia", false)
+	var desvio := 100.0 * (float(cheia["hexes"]) - float(hexes_da_base)) / maxf(float(hexes_da_base), 1.0)
+	print("tela cheia: janela %dx%d logico %.0fx%.0f escala %.4f (na imagem %.3f) barra %.1f px (%.2f%% da tela) hex_px %.1f hexes %d (desvio %.1f%%) fov %.2f" % [
+		cheia["janela"].x, cheia["janela"].y,
+		cheia["logico"].x, cheia["logico"].y,
+		cheia["escala"], cheia["escala_img"],
+		cheia["barra_px"], 100.0 * float(cheia["barra_px"]) / maxf(float(cheia["janela"].y), 1.0),
+		cheia["hex_px"], cheia["hexes"], desvio, cheia["fov"],
+	])
+	if absf(desvio) > TOLERANCIA:
+		falhas += 1
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_size(BASE)
+	for i in range(20):
+		await process_frame
+	var volta := await _medir(BASE, "-volta", false)
+	print("volta para a base: janela %dx%d escala %.4f (na imagem %.3f) barra %.1f px (na base %.1f) hex_px %.1f (na base %.1f) hexes %d (na base %d) fov %.2f (na base %.2f)" % [
+		volta["janela"].x, volta["janela"].y, volta["escala"], volta["escala_img"],
+		volta["barra_px"], linha_da_base["barra_px"],
+		volta["hex_px"], linha_da_base["hex_px"],
+		volta["hexes"], hexes_da_base,
+		volta["fov"], linha_da_base["fov"],
+	])
+	if absf(float(volta["barra_px"]) - float(linha_da_base["barra_px"])) > 0.5:
+		print("volta para a base: a barra nao voltou ao mesmo tamanho")
+		falhas += 1
+	if absf(float(volta["hex_px"]) - float(linha_da_base["hex_px"])) > 1.0:
+		print("volta para a base: o passo do hexe nao voltou ao mesmo tamanho")
+		falhas += 1
+	if int(volta["hexes"]) != hexes_da_base:
+		print("volta para a base: a contagem de hexes nao voltou")
+		falhas += 1
