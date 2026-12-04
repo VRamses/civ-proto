@@ -69,10 +69,6 @@ const ALFA_DO_PE := 0.96
 # marca.TAMANHOS.
 const MARCA_DO_TOPO := 96.0
 const MARCA_PEQUENA := 64.0
-# O nome do jogo é o único texto da tela que não sai dos tokens: a escala de token para em 26 px
-# (TEXTO_MARCA), e um nome de jogo nesse tamanho lê como rótulo de seção, não como nome.
-const TAMANHO_DO_NOME := 54
-const NOME_DO_JOGO := "Civ Proto"
 
 # Texto dos créditos: a mesma lista de CREDITOS.md, escrita aqui dentro para a tela não
 # depender de ler arquivo em tempo de execução. Se o CREDITOS.md mudar, este texto muda no
@@ -115,7 +111,6 @@ var _tela := Vector2.ZERO
 var _conteudo: Control
 var _marca: Control
 var _marca_pequena: Control
-var _nome: Label
 var _botoes: Array = []
 var _creditos: Dictionary = {}
 var _opcoes: Dictionary = {}
@@ -146,23 +141,18 @@ func montar() -> void:
 
 
 func _montar_titulo() -> void:
-	# A tela tem três coisas e nada mais: a marca, o nome do jogo e a coluna de itens. O que
-	# saiu daqui saiu por decisão do dono do projeto, em 04/12/2026: a régua atravessada no
-	# alto, o marca d'água gigante ao lado do menu, o rodapé com a versão, a linha de atalhos
-	# ("Setas escolhem · Enter confirma · Esc volta") e o motivo escrito ao lado do Continuar.
-	# Nada disso informava estado que o próprio item já não dissesse.
+	# A tela tem duas coisas e nada mais: a marca no alto e a coluna de itens. O que saiu daqui
+	# saiu por decisão do dono do projeto, em 04/12/2026: a régua atravessada no alto, o marca
+	# d'água gigante atrás do menu, o rodapé com a versão, a linha de atalhos ("Setas escolhem ·
+	# Enter confirma · Esc volta"), o motivo escrito ao lado do Continuar e o nome do jogo escrito
+	# embaixo da marca. A abertura sem palavra escrita é a decisão que fecha o desenho: o símbolo
+	# do jogo fica, e ele é o mesmo que vai ser o ícone do executável.
 	_marca = MARCA.new()
 	_marca.name = "Marca"
 	_marca.modo = "marca"
 	_marca.cor = Color(cor_da_marca.r, cor_da_marca.g, cor_da_marca.b, 0.92)
 	_marca.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_conteudo.add_child(_marca)
-
-	_nome = _rotulo(NOME_DO_JOGO, TAMANHO_DO_NOME, T.TEXTO)
-	_nome.name = "NomeDoJogo"
-	_nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_nome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_conteudo.add_child(_nome)
 
 	for item in ITENS_DO_MENU:
 		var botao := _criar_botao(String(item), String(item))
@@ -650,11 +640,9 @@ func _reposicionar() -> void:
 		queue_redraw()
 		return
 	var marca: Rect2 = layout["marca"]
-	_marca.position = marca.position
-	_marca.size = marca.size
-	var nome: Rect2 = layout["nome"]
-	_nome.position = nome.position
-	_nome.size = nome.size
+	if _marca != null:
+		_marca.position = marca.position
+		_marca.size = marca.size
 	var botoes: Array = layout["botoes"]
 	for i in _botoes.size():
 		var caixa: Rect2 = botoes[i]
@@ -716,35 +704,35 @@ func _posicionar_paineis(tela: Vector2) -> void:
 # Medidas da tela em função do tamanho lógico do viewport. Nada aqui usa 1600 fixo: a largura e
 # a altura vêm do get_viewport_rect(), então a tela cresce junto com a janela, como o HUD.
 #
-# A composição é uma coluna centrada, e só. Marca e nome no alto, os cinco itens abaixo do meio
-# do caminho, e nada no pé da tela: o pé era onde ficavam a versão e a linha de atalhos, que
-# saíram em 04/12/2026. Os cinco itens ficam centrados na horizontal porque a coluna encostada
-# na margem esquerda lia como barra lateral de aplicativo, não como tela de abertura de jogo.
+# A composição é a marca no alto e a coluna de itens no centro, e nada mais. O símbolo do jogo
+# fica centrado no eixo da tela, na faixa de 10% da altura, e nenhuma palavra o acompanha: o nome
+# escrito saiu em 04/12/2026. O pé da tela também ficou vazio, porque a versão e a linha de atalhos
+# saíram na mesma rodada. Os itens ficam centrados nos dois eixos porque a coluna encostada na
+# margem esquerda lia como barra lateral de aplicativo, não como abertura de jogo.
 func layout_para(tela: Vector2) -> Dictionary:
 	var w := maxf(tela.x, 320.0)
 	var h := maxf(tela.y, 240.0)
 	var coluna := clampf(w * 0.24, 320.0, 420.0)
 	var altura_botao := clampf(h * 0.052, 40.0, 60.0)
 	var passo := altura_botao + h * 0.014
-	var topo := h * 0.44
+	# O bloco é centrado de verdade: a altura do conjunto é a dos cinco itens menos um passo, e o
+	# primeiro item começa na metade da sobra. A marca fica acima, na faixa de 10% da altura, sem
+	# disputar espaço com o menu.
+	var altura_do_bloco := passo * float(ITENS_DO_MENU.size() - 1) + altura_botao
+	var topo := (h - altura_do_bloco) * 0.5
 	var esquerda := (w - coluna) * 0.5
 	var botoes: Array = []
 	for i in ITENS_DO_MENU.size():
 		botoes.append(Rect2(esquerda, topo + passo * float(i), coluna, altura_botao))
-	var lado_da_marca := minf(MARCA_DO_TOPO, w * 0.12)
-	var topo_da_marca := h * 0.10
-	var nome := Rect2(w * 0.5 - w * 0.25, topo_da_marca + lado_da_marca + T.ESPACO_4,
-			w * 0.5, float(TAMANHO_DO_NOME) * 1.2)
+	var lado := minf(MARCA_DO_TOPO, w * 0.12)
 	return {
 		"tela": Vector2(w, h),
 		"coluna": coluna,
 		"altura_botao": altura_botao,
 		"passo": passo,
 		"topo": topo,
+		"marca": Rect2(w * 0.5 - lado * 0.5, h * 0.10, lado, lado),
 		"botoes": botoes,
-		"marca": Rect2(w * 0.5 - lado_da_marca * 0.5, topo_da_marca, lado_da_marca,
-				lado_da_marca),
-		"nome": nome,
 	}
 
 
