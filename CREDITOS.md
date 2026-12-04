@@ -39,15 +39,25 @@ A regra é a mesma dos assets: ferramenta de build só entra com licença que pe
 
 ## Fonte tipográfica
 
-O jogo usa **somente a fonte padrão do tema do Godot**, que vem embutida no próprio motor (a Open Sans na distribuição oficial do 4.7.2, licença Apache 2.0, já coberta pelo pacote do motor). Nenhum arquivo `.ttf` ou `.otf` de terceiro está no repositório, então não há linha de crédito separada a manter.
+O repositório guarda duas fontes próprias desde 02/12/2026, quando o commit `b68e4f0` trouxe os arquivos. As duas são **SIL Open Font License 1.1**, com o texto da licença copiado ao lado do arquivo, e esta seção corrige o que estava escrito antes: até 02/12/2026 não havia `.ttf` nenhum no repositório.
 
-Se uma fonte própria entrar depois, a regra é a mesma dos assets: só com licença que permita uso comercial em jogo (OFL ou SIL), com arquivo de licença junto e linha nesta tabela.
+| Fonte | Versão | Autor | Origem | Licença | Uso no jogo |
+|---|---|---|---|---|---|
+| Inter, variável, `assets/ui/fontes/Inter-Variable.ttf`, 876.576 bytes | 4.001, nome interno `Version 4.001;git-66647c0bb` | The Inter Project Authors, Copyright 2016 | https://github.com/google/fonts/tree/main/ofl/inter, com a licença em `assets/ui/fontes/LICENCA-Inter.txt` | SIL OFL 1.1 | Fonte de interface escolhida para rótulo, botão e texto curto: sans-serif de eixo variável, peso 100 a 900 |
+| Source Serif 4, variável, `assets/ui/fontes/SourceSerif4-Variable.ttf`, 1.209.508 bytes | 4.004, nome interno `Version 4.004;hotconv 1.0.116;makeotfexe 2.5.65601` | Adobe (Source Serif), Copyright 2014 a 2021 Adobe Systems Incorporated, com o nome reservado `Source` | https://github.com/google/fonts/tree/main/ofl/sourceserif4, com a licença em `assets/ui/fontes/LICENCA-SourceSerif4.txt` | SIL OFL 1.1 | Fonte de título e de texto longo: a serifa que separa o cabeçalho do corpo da interface |
+
+O estado de 03/12/2026 é este: os dois arquivos estão versionados, e a interface ainda desenha com a **fonte padrão do tema do motor**, porque nenhum script carrega os dois `.ttf` e o `project.godot` não define tema próprio. Os dois também não têm arquivo `.import` versionado, diferente dos 76 `.import` de modelo e textura que o repositório guarda: quem for aplicar as fontes precisa abrir o projeto no editor uma vez e versionar os dois `.import` junto. A linha fica aqui desde já porque o arquivo está no repositório e a OFL 1.1 pede o aviso de copyright junto de cada cópia.
+
+A OFL 1.1 permite embutir e redistribuir a fonte junto de um software, inclusive proprietário, desde que o aviso de copyright e o texto da licença acompanhem a cópia, o que é feito pelos dois `LICENCA-*.txt` da pasta `assets/ui/fontes/`. Nenhuma das duas foi modificada, então o nome reservado `Source` continua valendo.
+
+A regra para a próxima fonte é a mesma dos assets: só com licença que permita uso comercial em jogo (OFL ou SIL), com arquivo de licença junto e linha nesta tabela.
 
 ## Registro de mudança
 
 | Data | Item | Licença | Autor |
 |---|---|---|---|
 | 29/11/2026 | Godot 4.7.2 | MIT | Godot Engine contributors |
-| 02/12/2026 | Fonte padrão do tema do Godot, sem arquivo de fonte no repositório | Apache 2.0, dentro do pacote do motor | Godot Engine contributors |
+| 02/12/2026 | Fonte padrão do tema do Godot, sem arquivo de fonte no repositório (linha substituída em 03/12/2026) | Apache 2.0, dentro do pacote do motor | Godot Engine contributors |
+| 03/12/2026 | Inter 4.001 e Source Serif 4 4.004, os dois `.ttf` variáveis e os arquivos de licença original | SIL OFL 1.1 | The Inter Project Authors e Adobe (Source Serif) |
 | 02/12/2026 | Kenney Castle Kit 2.0, 64 peças de construção, as texturas de paleta e o arquivo de licença original | CC0 1.0 | Kenney |
 | 02/12/2026 | forma 0.4.1, npm `forma-3d` | MIT | wrong-nebula |
