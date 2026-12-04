@@ -361,8 +361,10 @@ func _conferir_tela() -> void:
 	_ok(tela.creditos_em_exibicao(), "Creditos abre em painel proprio")
 	var creditos := tela.texto_dos_creditos()
 	for trecho in ["Inter 4.001", "Source Serif 4 4.004", "SIL OFL 1.1", "03/12/2026",
-			"github.com/google/fonts/tree/main/ofl/inter", "Kenney Castle Kit", "Godot Engine 4.7.2"]:
+			"github.com/google/fonts/tree/main/ofl/inter", "Blender 5.3.0", "Godot Engine 4.7.2"]:
 		_ok(creditos.contains(trecho), "os creditos na tela citam %s" % trecho)
+	_ok(not creditos.contains("Kenney"),
+			"os creditos nao citam mais o kit recusado")
 	# A tela de créditos credita autor, versão, licença e link de origem, sem endereço de arquivo.
 	_ok(not creditos.contains("assets/") and not creditos.contains(".ttf"),
 			"os creditos na tela nao mostram caminho de arquivo de fonte")

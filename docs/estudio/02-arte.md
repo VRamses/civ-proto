@@ -216,13 +216,22 @@ parede só leu como massa creme com 0,30. Telhado e praça foram pelo mesmo cami
 curto é `build/vista_quadro.gd`, que desenha três cidades isoladas, sem terreno nem HUD, num Godot
 sem janela de jogo.
 
-**O kit está comprado e não está desenhado.** O Kenney Castle Kit 2.0 é CC0, está em
-`assets/kits/kenney-castelo/` e tem receitas de composição medidas, mas nenhuma peça dele aparece no
-mapa ainda. O motivo é a regra desta bíblia: nenhum modelo entra com o material dele. As peças vêm
-com uma paleta de 512 por 512 em `Textures/colormap.png`, e usar essa paleta exige um shader próprio
-que amostre a paleta pelo UV da peça e aplique a luz do estúdio por cima. Enquanto esse shader não
-existe, o mapa desenha a malha em código, que é a ponte declarada da fase, e o kit fica como reserva
-medida e creditada. A ordem para trocar está na seção 4.3 do contrato da fase 13.
+**O kit foi recusado e a construção passou a ser autoral.** Em 04/12/2026 o dono do projeto recusou o
+Kenney Castle Kit 2.0, que estava importado e medido em `assets/kits/kenney-castelo/`: o pedido foi
+que as construções fossem novas e feitas no estúdio. O kit saiu do repositório na mesma data, junto do
+crédito dele em `CREDITOS.md`. O caminho que substitui o kit é o mesmo das unidades: fonte versionada
+e `.glb` gerado. A fonte é `ferramentas/blender/construcoes.py`, rodada no Blender 5.3.0 sem
+interface, e ela escreve um arquivo por arquétipo em `assets/modelos/construcao/`. A regra de material
+continua valendo sem shader novo: o Blender exporta só geometria, sem textura e sem material, e quem
+pinta é `scripts/construcao.gd`, por regra de vértice, com a cor do dono no telhado.
+
+O primeiro jogo de peças mediu, em triângulos: casa 92, oficina 122, mercado 126, torre 270, estudo
+326 e muro 588. A casa ainda está abaixo dos 200 que esta bíblia permite, e a próxima passada de
+modelagem engorda a peça mais frequente da tela antes de qualquer outra.
+
+**O que a fase não resolveu.** A água continua placa listrada e chapada, o relevo por tile deixa a
+silhueta da serra reta demais, a peça de cenário não tem colisão nem variação de bioma além de
+floresta, colina e montanha, e o custo de quadro com cidade cheia ainda não foi medido no `--bench`.
 
 ### As unidades e o cenário, peças autorais (fase 14)
 
@@ -267,8 +276,9 @@ compara com a de hoje.
 **O que a fase não resolveu.** A água continua placa listrada e chapada, o relevo por tile deixa a
 silhueta da serra reta demais, a peça de cenário não tem colisão nem variação de bioma além de
 floresta, colina e montanha, e o custo de quadro com cidade cheia ainda não foi medido no `--bench`.
-O kit Kenney segue sem shader de paleta, então a cidade desenhada em código e as peças novas ainda não
-compartilham a mesma família de material na tela.
+O custo de quadro com cidade cheia ainda não foi medido no `--bench`, e as peças de unidade e cenário
+seguem sendo as únicas com forma autoral fora da cidade: as construções entraram no mesmo caminho em
+04/12/2026, pela seção acima.
 
 ## Bíblia de arte v0.1
 
@@ -308,7 +318,7 @@ Uma família só, sem serifa, com dois pesos. Tamanho mínimo 14 px na interface
 | Tipo | Triângulos | Textura |
 |---|---|---|
 | Unidade | 300 a 900, medido 142 a 156 na fase 14 | Atlas compartilhado de 1024 px, ou nenhuma: a cor vem de vértice |
-| Edifício de cidade | 200 a 600, medido 18 a 40 na fase 13 | Mesmo atlas |
+| Edifício de cidade | 200 a 600, medido 92 a 588 em 04/12/2026 | Nenhuma: a cor vem de vértice, aplicada por `scripts/construcao.gd` |
 | Maravilha | 1.500 a 3.000 | Textura própria de 512 px |
 | Prop de terreno (árvore, rocha) | 50 a 200, medido 36 e 50 na fase 14 | Atlas compartilhado |
 | Hexágono de terreno | 12 a 40 | Nenhuma textura de imagem: o padrão é procedural no shader, sem arquivo |
@@ -324,17 +334,15 @@ Somando: 1 atlas de unidade, 1 atlas de prop, 6 texturas de maravilha e zero tex
 
 Sem artista contratado (decisão 001), a arte vem de três fontes, sempre nesta ordem:
 
-1. **Kit CC0 de construção** (Kenney, KayKit, Quaternius, Poly Pizza): modelo pronto, silhueta ajustada ao nosso estilo. Um kit só, escolhido no Sprint 1, porque a proporção das casas define a escala de tudo.
-2. **Prop procedural:** árvore, rocha e campo gerados por script com semente. Dá variação sem custo e resolve o defeito clássico do kit, que é repetir o mesmo objeto no mapa inteiro.
-3. **Modelo próprio**, só onde o kit falha e a silhueta importa. Na fase 14 isso deixou de ser exceção
-   e virou o caminho normal das unidades e do cenário: a peça é texto `.forma` no repositório, gerada
-   por ferramenta MIT, com o `.glb` commitado junto para quem clona não precisar da ferramenta.
+1. **Modelo próprio, e a partir de 04/12/2026 só ele.** O dono do projeto recusou o kit CC0 de construção, então a cidade entrou no mesmo caminho das unidades: peça autoral modelada no estúdio, fonte versionada e `.glb` commitado junto. As unidades e o cenário saem de texto `.forma` gerado por ferramenta MIT; as construções saem de `ferramentas/blender/construcoes.py`, rodado no Blender sem interface. Nenhum arquivo de modelo de terceiro entra no jogo.
+2. **Prop procedural:** árvore, rocha e campo gerados por script com semente. Dá variação sem custo e resolve o defeito clássico de kit, que é repetir o mesmo objeto no mapa inteiro.
+3. **Kit comprado ou CC0:** rota descartada em 04/12/2026, mantida aqui como registro. Foi pesquisada (Kenney, KayKit, Quaternius, Poly Pizza), medida e recusada pelo dono: o pedido é que a construção seja nova e feita aqui.
 
-Três regras valem para qualquer asset, inclusive kit:
+Três regras valem para qualquer asset:
 
-- Nada de CC-BY nem de "grátis para uso pessoal". Só CC0 ou comprado com uso comercial.
+- Nada de CC-BY nem de "grátis para uso pessoal". Só CC0 ou comprado com uso comercial, enquanto a decisão do dono for de não usar terceiro.
 - Todo asset entra em `CREDITOS.md` no mesmo commit, senão a opção de abrir o código no futuro morre sem aviso.
-- O teto de triângulo vale para kit também: kit é feito para outro jogo e costuma vir com o dobro do nosso orçamento, então passa por decimação na importação.
+- O teto de triângulo vale para o que for gerado aqui também: peça autoral não é desculpa para estourar orçamento.
 
 ## Consistência entre telas
 

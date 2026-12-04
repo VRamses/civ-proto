@@ -81,10 +81,11 @@ O jogo é proprietário, mas usa componentes de terceiros que mantêm a licença
 Godot Engine 4.7.2, licença MIT, usado como biblioteca.
 
 [b]Assets[/b]
-Kenney Castle Kit 2.0, 64 peças de construção, de Kenney (kenney.nl), licença CC0 1.0. Reserva de arte do mapa: a cidade ainda é desenhada em código.
+Nenhum modelo de terceiro entra no jogo. As construções da cidade são modeladas no estúdio e exportadas como geometria própria, e as unidades e o cenário saem do modelador por código descrito abaixo.
 
 [b]Ferramentas de desenvolvimento[/b]
 forma 0.4.1 (pacote forma-3d), licença MIT, Copyright (c) 2026 wrong-nebula. Modelagem por código das peças de unidade e de cenário.
+Blender 5.3.0, licença GPL-3.0-or-later, Blender Foundation. Modelagem das construções da cidade, rodando sem interface. O jogo não distribui nem chama o Blender: ele lê só a geometria exportada.
 
 [b]Fonte tipográfica[/b]
 Inter 4.001, The Inter Project Authors, copyright 2016, SIL OFL 1.1. Origem: github.com/google/fonts/tree/main/ofl/inter
@@ -93,9 +94,9 @@ As duas estão no repositório, com o texto da licença ao lado, e ainda não s�
 
 [b]Registro de mudança[/b]
 29/11/2026   Godot 4.7.2
-02/12/2026   Kenney Castle Kit 2.0
 02/12/2026   forma 0.4.1
 03/12/2026   Inter 4.001 e Source Serif 4 4.004
+04/12/2026   Blender 5.3.0, construções da cidade
 """
 
 const TEXTO_DAS_OPCOES := "Tela cheia alterna entre janela e tela cheia, e é a única opção desta tela. Ficaram de fora, por enquanto: som e música, idioma, remapeamento de teclas, escala de texto e qualidade gráfica. Cada uma delas mexe em sistema que esta entrega não toca, e opção que não faz nada é pior do que opção que não existe."
