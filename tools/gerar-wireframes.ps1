@@ -1,6 +1,7 @@
 ﻿$ErrorActionPreference = 'Stop'
 $largura = 74
-$destino = 'C:\Users\victo\Documents\Projetos\CivProto\docs\estudio\03-ux-wireframes.md'
+$raiz = Split-Path -Parent $PSScriptRoot
+$destino = Join-Path $raiz 'docs\estudio\03-ux-wireframes.md'
 
 $telas = @(
   @{
@@ -191,6 +192,8 @@ Add-Linha '- T09 a T14, de comércio, religião, espionagem e fim de jogo, porqu
 Add-Linha '- T16 opções, que só existe quando houver opção de verdade para colocar dentro.'
 Add-Linha ''
 
-[System.IO.File]::WriteAllText($destino, $sb.ToString(), (New-Object System.Text.UTF8Encoding($false)))
+# Replace antes de gravar: AppendLine usa o fim de linha do Windows e o documento tem que
+# ficar em LF, que e o que o .gitattributes declara para o repositorio inteiro.
+[System.IO.File]::WriteAllText($destino, $sb.ToString().Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
 "gravado: $destino"
 "telas: $($telas.Count)"

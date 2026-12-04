@@ -6,11 +6,20 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\rodar_balance.ps1
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\rodar_balance.ps1 -Sementes "20261201,20261208"
 param(
-    [string]$Godot = "C:\Users\victo\AppData\Local\Programs\Godot\4.7.2\Godot_v4.7.2-stable_win64_console.exe",
+    [string]$Godot = "",
     [string]$Sementes = ""
 )
 
 $ErrorActionPreference = "Stop"
+# Sem caminho de maquina no arquivo: resolve pelo %LOCALAPPDATA%, e aceita -Godot para
+# apontar outra instalacao.
+if ([string]::IsNullOrWhiteSpace($Godot)) {
+    $Godot = Join-Path $env:LOCALAPPDATA "Programs\Godot\4.7.2\Godot_v4.7.2-stable_win64_console.exe"
+}
+if (-not (Test-Path $Godot)) {
+    Write-Host ("Godot nao encontrado em {0}. Passe -Godot com o caminho certo." -f $Godot)
+    exit 1
+}
 $raiz = Split-Path -Parent $PSScriptRoot
 Set-Location $raiz
 

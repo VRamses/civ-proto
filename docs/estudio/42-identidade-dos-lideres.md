@@ -287,10 +287,11 @@ emblemas, e salva `build/identidade.png` por `Viewport.get_texture().get_image()
 Roda as 32 provas antes de capturar, imprime `ok` ou `FALHA` linha a linha e fecha com
 `provas: N | falhas: M`, que também aparece no rodapé da imagem.
 
-Comando e saída de hoje:
+Comando e saída de hoje (`$godot` é o executável do Godot 4.7.2, o mesmo que o `rodar_testes.cmd`
+resolve sozinho):
 
 ```
-& "C:\Users\victo\AppData\Local\Programs\Godot\4.7.2\Godot_v4.7.2-stable_win64_console.exe" --path . --script res://tools/vitrine_identidade.gd
+& $godot --path . --script res://tools/vitrine_identidade.gd
 provas: 32 | falhas: 0
 vitrine: C:/Users/victo/Documents/Projetos/CivProto/build/identidade.png erro=0 tamanho=1600x900
 ```

@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
-$raiz  = 'C:\Users\victo\Documents\Projetos\CivProto'
+$raiz  = Split-Path -Parent $PSScriptRoot
 $pasta = Join-Path $raiz 'docs\estudio\telas'
 New-Item -ItemType Directory -Force -Path $pasta | Out-Null
 
