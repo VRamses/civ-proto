@@ -57,8 +57,67 @@ const VERMELHO := T.VERMELHO
 # o mais antigo para fora. Mais que isso e a pilha come meia tela do mapa.
 const TETO_DE_AVISOS := 3
 
+# Base do projeto. Não é a tela do jogador: com stretch em canvas_items e aspecto expand a
+# largura lógica cresce junto com a janela (2153 em 3166x1323) e a altura cresce em janela mais
+# alta que 16:9 (1200 em 1280x960). Quem desenha lê largura_da_tela e altura_da_tela; estes dois
+# números ficam como a medida de referência dos consts abaixo, e em 1600x900 os dois coincidem.
 const LARGURA := 1600.0
 const ALTURA := 900.0
+
+# A tela lógica do viewport, medida agora: é o que a barra, as cortinas e os painéis de borda
+# têm de acompanhar. Com a queda para a base quando não há viewport (HUD montado fora da árvore,
+# como as provas que só desenham e medem) toda conta daqui para baixo dá o mesmo resultado de
+# antes em 1600x900.
+func largura_da_tela() -> float:
+	var tela := _tela_logica()
+	return tela.x if tela.x > 0.0 else LARGURA
+
+
+func altura_da_tela() -> float:
+	var tela := _tela_logica()
+	return tela.y if tela.y > 0.0 else ALTURA
+
+
+func _tela_logica() -> Vector2:
+	var vp := get_viewport()
+	if vp == null:
+		return Vector2.ZERO
+	return vp.get_visible_rect().size
+
+
+# Ancorar em vez de fixar x: o controle passa a seguir a borda da tela quando o jogador
+# redimensiona a janela, e na base 1600x900 cai no mesmo pixel em que o número fixo caía.
+func _ancorar_a_direita(c: Control, margem: float) -> void:
+	var largura := c.size.x
+	c.anchor_left = 1.0
+	c.anchor_right = 1.0
+	c.offset_left = -largura - margem
+	c.offset_right = -margem
+
+
+func _ancorar_a_esquerda_e_embaixo(c: Control, margem: float) -> void:
+	var altura := c.size.y
+	c.anchor_top = 1.0
+	c.anchor_bottom = 1.0
+	c.offset_top = -altura - margem
+	c.offset_bottom = -margem
+
+
+func _ancorar_ao_centro_horizontal(c: Control) -> void:
+	var largura := c.size.x
+	c.anchor_left = 0.5
+	c.anchor_right = 0.5
+	c.offset_left = -largura * 0.5
+	c.offset_right = largura * 0.5
+
+
+func _ancorar_ao_centro(c: Control) -> void:
+	var altura := c.size.y
+	_ancorar_ao_centro_horizontal(c)
+	c.anchor_top = 0.5
+	c.anchor_bottom = 0.5
+	c.offset_top = -altura * 0.5
+	c.offset_bottom = altura * 0.5
 
 # Teto da barra de vida: a vida máxima que o contrato de combate fixa em 100.
 const VIDA_CHEIA := 100
@@ -95,10 +154,14 @@ const FIM_Y := (ALTURA - FIM_ALTURA) * 0.5
 
 # Cartão do canto inferior esquerdo: tutorial enquanto ele corre, resumo da vitória
 # depois. Fica abaixo do painel da casa, que termina em 456, e acima do rodapé.
+# 104 é a altura do tutorial, medida na fonte do tema: título 16 com 10 de folga em cima e 4
+# abaixo, duas linhas de 13 px (36), respiro 4, rodapé 16 e 10 de folga embaixo dão 96, e sobram
+# 8. A lista da vitória tem três linhas fixas (54) e não cabe aqui, então ela cresce por medida
+# em _ajustar_cartao_progresso() em vez de encostar no rodapé.
 const PROG_LARGURA := 360.0
 const PROG_X := 16.0
 const PROG_Y := 468.0
-const PROG_ALTURA := 132.0
+const PROG_ALTURA := 104.0
 
 # Menu inicial: sobreposição que cobre a tela antes da partida começar.
 const MENU_LARGURA := 460.0
@@ -394,7 +457,12 @@ func montar() -> void:
 # ------------------------------------------------------------------ montagem
 
 func _barra_superior(raiz: Control) -> void:
-	var barra := _painel(FUNDO, 0.0, 0.0, LARGURA, 56.0, 0, BORDA)
+	var barra := _painel(FUNDO, 0.0, 0.0, largura_da_tela(), 56.0, 0, BORDA)
+	# A barra cobre a largura inteira, e não os 1600 da base: em 3166x1323 a largura lógica é
+	# 2153, e a barra de 1600 deixava 553 unidades de mapa sem barra em cima, com o resumo do
+	# rival parado no meio da tela em vez de no canto.
+	barra.anchor_right = 1.0
+	barra.offset_right = 0.0
 	raiz.add_child(barra)
 	_barra_topo = barra
 
@@ -422,6 +490,9 @@ func _barra_superior(raiz: Control) -> void:
 	_lbl_rival = _rotulo("Rival", 13, SECUNDARIO)
 	_lbl_rival.position = Vector2(1290.0, 20.0)
 	_lbl_rival.size = Vector2(294.0, 20.0)
+	# Ancorado na borda direita da barra: 1290 é a posição na base 1600x900 (1600 - 294 - 16),
+	# e daqui para frente ele anda com a tela.
+	_ancorar_a_direita(_lbl_rival, T.MARGEM_TELA)
 	_lbl_rival.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_lbl_rival.clip_text = true
 	_lbl_rival.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -461,7 +532,7 @@ func _reflow_da_barra() -> void:
 	if _lbl_dica == null:
 		return
 	var inicio: float = maxf(DICA_X, x + float(T.ESPACO_2))
-	var limite: float = LARGURA - float(T.ESPACO_4)
+	var limite: float = largura_da_tela() - float(T.ESPACO_4)
 	if _lbl_rival != null:
 		limite = _lbl_rival.position.x - float(T.ESPACO_2)
 	_lbl_dica.position.x = inicio
@@ -535,6 +606,8 @@ func _area_avisos(raiz: Control) -> void:
 	_pilha_avisos = VBoxContainer.new()
 	_pilha_avisos.position = Vector2(1040.0, 72.0)
 	_pilha_avisos.size = Vector2(544.0, 300.0)
+	# Aviso nasce no canto superior direito da tela, não da base: 1040 é 1600 - 544 - 16.
+	_ancorar_a_direita(_pilha_avisos, T.MARGEM_TELA)
 	_pilha_avisos.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_pilha_avisos.add_theme_constant_override("separation", 6)
 	_pilha_avisos.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -584,6 +657,9 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	# encolhe até a ajuda, em vez de guardar um vão vazio no rodapé.
 	_cartao_unidade = _painel(CARTAO, UNIDADE_X, UNIDADE_Y, UNIDADE_LARGURA, UNIDADE_ALTURA,
 		T.RAIO_CARTAO, BORDA)
+	# Preso no rodapé esquerdo: em tela mais alta que 16:9 (1280x960 dá 1200 de altura lógica)
+	# o cartão desce junto com o canto em vez de ficar boiando 300 unidades acima dele.
+	_ancorar_a_esquerda_e_embaixo(_cartao_unidade, T.MARGEM_TELA)
 	_cartao_unidade.visible = false
 	raiz.add_child(_cartao_unidade)
 
@@ -720,6 +796,9 @@ func _cartao_da_previa(raiz: Control) -> void:
 	# Fica ao lado do cartão da unidade, na mesma linha de base: prévia e unidade se leem
 	# juntas, sem empilhar dois cartões no mesmo canto nem cobrir o mapa.
 	_cartao_previa = _painel(CARTAO, 412.0, 734.0, 380.0, 150.0, T.RAIO_CARTAO, BORDA)
+	# Mesmo rodapé do cartão da unidade: 734 é 900 - 16 - 150 na base, e a âncora mantém a
+	# linha de base dos dois cartões juntos em qualquer altura.
+	_ancorar_a_esquerda_e_embaixo(_cartao_previa, T.MARGEM_TELA)
 	_cartao_previa.visible = false
 	raiz.add_child(_cartao_previa)
 
@@ -768,13 +847,15 @@ func _painel_do_fim(raiz: Control) -> void:
 	# opacidade de tela do token, para não entrar cor nova na paleta.
 	var cortina: Color = T.FUNDO
 	cortina.a = T.CORTINA_DA_TELA
-	_painel_fim = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, T.SEM_BORDA)
+	_painel_fim = _painel(cortina, 0.0, 0.0, largura_da_tela(), altura_da_tela(), 0, T.SEM_BORDA)
 	_painel_fim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_painel_fim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_fim.visible = false
 	raiz.add_child(_painel_fim)
 
 	var cartao := _painel(CARTAO, FIM_X, FIM_Y, FIM_LARGURA, FIM_ALTURA, T.RAIO_CARTAO, BORDA)
+	# Cartão centrado na cortina, que agora é a tela inteira: o centro acompanha a janela.
+	_ancorar_ao_centro(cartao)
 	cartao.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_fim.add_child(cartao)
 
@@ -813,7 +894,7 @@ func _painel_do_progresso(raiz: Control) -> void:
 
 	_lbl_prog_texto = _rotulo("", 13, TEXTO)
 	_lbl_prog_texto.position = Vector2(16.0, 30.0)
-	_lbl_prog_texto.size = Vector2(PROG_LARGURA - 32.0, 62.0)
+	_lbl_prog_texto.size = Vector2(PROG_LARGURA - 32.0, PROG_ALTURA - 60.0)
 	_lbl_prog_texto.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_painel_prog.add_child(_lbl_prog_texto)
 
@@ -823,8 +904,28 @@ func _painel_do_progresso(raiz: Control) -> void:
 	_painel_prog.add_child(_lbl_prog_rodape)
 
 
+# O cartão mede o texto que está dentro dele. O tutorial cabe em 104 (duas linhas), a lista da
+# vitória não (três linhas, 54 px), e antes de medir era o rodapé que subia por cima do texto.
+# A folga entre texto e rodapé é ESPACO_1, e o cartão cresce para baixo a partir de PROG_Y.
+func _ajustar_cartao_progresso() -> void:
+	if _painel_prog == null or _lbl_prog_texto == null or _lbl_prog_rodape == null:
+		return
+	var fonte := _lbl_prog_texto.get_theme_font("font")
+	if fonte == null:
+		return
+	var tamanho := _lbl_prog_texto.get_theme_font_size("font_size")
+	var medida: float = ceilf(fonte.get_multiline_string_size(String(_lbl_prog_texto.text),
+		HORIZONTAL_ALIGNMENT_LEFT, PROG_LARGURA - 32.0, tamanho).y)
+	var altura: float = maxf(PROG_ALTURA, 30.0 + medida + float(T.ESPACO_1) + 26.0)
+	_painel_prog.size = Vector2(PROG_LARGURA, altura)
+	_lbl_prog_texto.size = Vector2(PROG_LARGURA - 32.0, altura - 60.0)
+	_lbl_prog_rodape.position.y = altura - 26.0
+
+
 func _painel_da_cidade(raiz: Control) -> void:
 	_painel_cidade = _painel(CARTAO, CIDADE_X, CIDADE_Y, LARGURA_CIDADE, CIDADE_ALTURA, T.RAIO_CARTAO, BORDA)
+	# Sobreposição da direita: ancorada na borda, ela encosta no canto em qualquer largura.
+	_ancorar_a_direita(_painel_cidade, T.MARGEM_TELA)
 	# O painel consome o clique para o mapa não reagir atrás dele.
 	_painel_cidade.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_cidade.visible = false
@@ -1785,12 +1886,15 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	# HUD do jogo não fica aparecendo pelas beiradas do cartão.
 	var cortina: Color = T.FUNDO
 	cortina.a = T.CORTINA_DA_TELA
-	_painel_tec = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, T.SEM_BORDA)
+	_painel_tec = _painel(cortina, 0.0, 0.0, largura_da_tela(), altura_da_tela(), 0, T.SEM_BORDA)
+	_painel_tec.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_painel_tec.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_tec.visible = false
 	raiz.add_child(_painel_tec)
 
 	_cartao_tec = _painel(CARTAO, TEC_X, TEC_Y, TEC_LARGURA, TEC_ALTURA, T.RAIO_CARTAO, BORDA)
+	# Centrado na largura da tela: o cartão é o mesmo (1440), o que muda é onde ele encosta.
+	_ancorar_ao_centro_horizontal(_cartao_tec)
 	_cartao_tec.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_tec.add_child(_cartao_tec)
 
@@ -2118,12 +2222,14 @@ func tecnologia_escolhivel(tec_id: String) -> bool:
 func _tela_da_diplomacia(raiz: Control) -> void:
 	var cortina: Color = T.FUNDO
 	cortina.a = T.CORTINA_DA_TELA
-	_painel_dip = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, T.SEM_BORDA)
+	_painel_dip = _painel(cortina, 0.0, 0.0, largura_da_tela(), altura_da_tela(), 0, T.SEM_BORDA)
+	_painel_dip.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_painel_dip.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_dip.visible = false
 	raiz.add_child(_painel_dip)
 
 	_cartao_dip = _painel(CARTAO, DIP_X, DIP_Y, DIP_LARGURA, DIP_ALTURA, T.RAIO_CARTAO, BORDA)
+	_ancorar_ao_centro_horizontal(_cartao_dip)
 	_cartao_dip.mouse_filter = Control.MOUSE_FILTER_STOP
 	# O foco abre no cartão, não numa ação: o anel de 3 px em "Propor tratado" lia como
 	# botão já escolhido. O Tab desce do cartão para a primeira ação na ordem da tela.
@@ -2621,7 +2727,7 @@ func _posicionar_rodape_dip() -> void:
 	_cartao_dip.size = Vector2(DIP_LARGURA, altura)
 	# Cartão alto é cartão centrado: preso no topo, o dossiê de três motivos deixava 250 px
 	# de tela vazia embaixo e parecia ter sido cortado. O topo nunca sobe acima de DIP_Y.
-	_cartao_dip.position.y = maxf(DIP_Y, (ALTURA - altura) * 0.5)
+	_cartao_dip.position.y = maxf(DIP_Y, (altura_da_tela() - altura) * 0.5)
 
 func _altura_do_texto_da_promessa() -> float:
 	# A proposta é a única frase da coluna que quebra em vez de cortar: o tratado começa
@@ -2735,6 +2841,7 @@ func _painel_do_menu(raiz: Control) -> void:
 	# Cobre a tela inteira: a partida já foi montada atrás, mas nada dela recebe clique
 	# enquanto o menu estiver aberto (a cena barra a entrada).
 	_painel_menu = _painel(CARTAO, MENU_X, MENU_Y, MENU_LARGURA, MENU_ALTURA, T.RAIO_TELA, BORDA)
+	_ancorar_ao_centro(_painel_menu)
 	_painel_menu.visible = false
 	raiz.add_child(_painel_menu)
 
@@ -2873,11 +2980,13 @@ func _tela_da_partida_nova() -> void:
 
 	var cortina: Color = T.FUNDO
 	cortina.a = T.CORTINA_DO_MENU
-	_painel_pn = _painel(cortina, 0.0, 0.0, LARGURA, ALTURA, 0, T.SEM_BORDA)
+	_painel_pn = _painel(cortina, 0.0, 0.0, largura_da_tela(), altura_da_tela(), 0, T.SEM_BORDA)
+	_painel_pn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_painel_pn.mouse_filter = Control.MOUSE_FILTER_STOP
 	_capa_pn.add_child(_painel_pn)
 
 	var cartao := _painel(CARTAO, PN_X, PN_Y, PN_LARGURA, PN_ALTURA, T.RAIO_TELA, BORDA)
+	_ancorar_ao_centro(cartao)
 	cartao.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_pn.add_child(cartao)
 
@@ -3346,6 +3455,7 @@ func mostrar_tutorial(dados: Dictionary) -> void:
 	_pintar_texto(_lbl_prog_texto, TEXTO)
 	_lbl_prog_rodape.text = "F1 esconde esta dica"
 	_pintar_texto(_lbl_prog_rodape, SECUNDARIO)
+	_ajustar_cartao_progresso()
 	_painel_prog.visible = not _prog_escondido
 
 
@@ -3370,6 +3480,7 @@ func mostrar_meta(dados: Dictionary) -> void:
 	_lbl_prog_rodape.text = "Legado   você %d   ·   rival %d   ·   F1 esconde" % [
 		int(dados.get("legado", 0)), int(dados.get("legado_rival", 0))]
 	_pintar_texto(_lbl_prog_rodape, SECUNDARIO)
+	_ajustar_cartao_progresso()
 	_painel_prog.visible = not _prog_escondido
 
 

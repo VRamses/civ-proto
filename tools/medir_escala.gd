@@ -71,7 +71,7 @@ func _rodar() -> void:
 			quit(0)
 			return
 
-	print("pedida;janela;aspecto;logico;escala;barra_logica;barra_px;barra_pct;hex_px;hex_px_por_altura;hexes;desvio_hexes;fov;fator;vaivem;vaivem_vizinhos;vaivem_longe;vaivem_px;escala_img;barra_img_px;captura;imagem")
+	print("pedida;janela;aspecto;logico;escala;barra_logica;barra_px;barra_pct;barra_largura_logica;barra_largura_pct;hex_px;hex_px_por_altura;hexes;desvio_hexes;fov;fator;vaivem;vaivem_vizinhos;vaivem_longe;vaivem_px;escala_img;barra_img_px;captura;imagem")
 	# Metro do fator de escala medido na imagem: largura do botão de turno na base 1600x900,
 	# onde o fator é 1. Fica antes da tabela para todas as linhas poderem usar a mesma régua.
 	DisplayServer.window_set_size(BASE)
@@ -148,6 +148,8 @@ func _medir(pedida: Vector2i, sufixo: String, redimensionar: bool) -> Dictionary
 		"escala": escala,
 		"barra_logica": 0.0,
 		"barra_px": 0.0,
+		"barra_largura": 0.0,
+		"barra_largura_pct": 0.0,
 		"hex_px": 0.0,
 		"hexes": 0,
 		"vaivem": "",
@@ -165,6 +167,14 @@ func _medir(pedida: Vector2i, sufixo: String, redimensionar: bool) -> Dictionary
 		var barra: Rect2 = hud.retangulo_da_barra()
 		dados["barra_logica"] = barra.size.y
 		dados["barra_px"] = barra.size.y * escala
+		# A largura da barra tem de ser a largura logica inteira: e a coluna que prova que a
+		# barra nao para mais no meio da tela em resolucao larga.
+		dados["barra_largura"] = barra.size.x
+		dados["barra_largura_pct"] = 100.0 * barra.size.x / maxf(logico.x, 1.0)
+		if dados["barra_largura_pct"] < 99.5:
+			print("escala: em %dx%d a barra mede %.1f de %.1f logicos (%.2f%%)" % [
+				pedida.x, pedida.y, barra.size.x, logico.x, dados["barra_largura_pct"]])
+			falhas += 1
 	dados["hex_px"] = _passo_dos_hexes() * escala
 	dados["hexes"] = _contar_hexes(logico)
 	var vaivem := _vaivem_do_clique(logico)
@@ -204,7 +214,7 @@ func _imprimir_linha(linha: Dictionary) -> void:
 	# hex_px_por_altura: passo do hexe dividido pela altura da janela, corrigido pelo fov. Se o
 	# enquadramento so depende do aspecto, esta coluna fica constante em todas as resolucoes.
 	var por_altura := float(linha["hex_px"]) * tan(deg_to_rad(float(linha["fov"])) * 0.5) / maxf(float(janela.y), 1.0)
-	print("%dx%d;%dx%d;%.3f;%.0fx%.0f;%.4f;%.1f;%.1f;%.2f;%.1f;%.5f;%d;%.1f;%.2f;%.3f;%s;%d;%d;%.2f;%.3f;%.1f;%s;%dx%d" % [
+	print("%dx%d;%dx%d;%.3f;%.0fx%.0f;%.4f;%.1f;%.1f;%.2f;%.1f;%.2f;%.1f;%.5f;%d;%.1f;%.2f;%.3f;%s;%d;%d;%.2f;%.3f;%.1f;%s;%dx%d" % [
 		linha["pedida"].x, linha["pedida"].y,
 		janela.x, janela.y,
 		linha["aspecto"],
@@ -212,6 +222,7 @@ func _imprimir_linha(linha: Dictionary) -> void:
 		linha["escala"],
 		linha["barra_logica"], barra_px,
 		100.0 * barra_px / maxf(float(janela.y), 1.0),
+		linha["barra_largura"], linha["barra_largura_pct"],
 		linha["hex_px"], por_altura, linha["hexes"], linha["desvio"],
 		linha["fov"], linha["fator"],
 		linha["vaivem"], linha["vaivem_vizinhos"], linha["vaivem_longe"], linha["vaivem_px"],

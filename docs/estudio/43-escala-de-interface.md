@@ -2,7 +2,8 @@
 
 Rodada 20. Sintoma relatado pelo autor: na janela de 2410x1439 a interface cabe, mas em tela
 cheia (3166x1323) "a interface fica pela metade": os painéis colados nas bordas, o meio da tela
-vazio e a tipografia ainda com 12 a 13 px.
+vazio e a tipografia ainda com 12 a 13 px. A rodada 21, no fim do documento, fechou o primeiro item
+de "O que continua torto": a barra do topo e as cortinas agora medem a tela lógica.
 
 Causa medida: `project.godot` declarava a viewport base de 1600x900 e **nenhum modo de stretch**.
 Sem stretch, o Godot desenha o 2D em pixels absolutos: a barra do topo media 56 px em qualquer
@@ -23,8 +24,9 @@ tela (6,22% da altura em 900 px, 4,23% em 1323 px, 2,59% em 2160 px) e o texto d
 | `--medir-escala` | `scripts/main.gd:178-180, 252-254, 274` | monta a partida e não abre o menu inicial, para a captura sair limpa |
 | ferramenta de medição | `tools/medir_escala.gd` (novo) | mede as seis resoluções, salva as capturas, confere a tela cheia e a volta, e imprime o CSV |
 
-Nada em `scripts/hud.gd` e `scripts/ui/tokens.gd` foi tocado: a interface foi escalada pelo motor,
-não por código de tela.
+Na rodada 20 nada em `scripts/hud.gd` e `scripts/ui/tokens.gd` foi tocado: a interface foi escalada
+pelo motor, não por código de tela. A rodada 21 mexeu no `hud.gd`, e o registro dela está no fim
+deste documento.
 
 ## Por que `canvas_items` e não `viewport`
 
@@ -264,29 +266,110 @@ máximo 18 de 255 por canal, **todas dentro da mesma água** (caixa de x 999 a 1
 Nenhum pixel da barra, dos painéis, do texto ou dos botões difere: em 1600x900 o desenho é o mesmo,
 mudam só as duas linhas de configuração de stretch e o fov que continua em 38,00 graus.
 
+## Rodada 21: a barra e as cortinas passaram a medir a tela
+
+O antigo item 1 de "O que continua torto" foi fechado. O HUD deixou de desenhar a barra e as bordas
+com a constante da base e passou a ler a tela lógica do viewport, com âncora nas bordas:
+
+| peça | antes | agora |
+|---|---|---|
+| barra do topo | `LARGURA`, 1600 | `largura_da_tela()`, ancorada à direita com folga 0 |
+| resumo do rival | x fixo em 1290 | ancorado à direita da barra, margem 16 |
+| limite da dica | `LARGURA - ESPACO_4` | `largura_da_tela() - ESPACO_4` |
+| pilha de avisos | x fixo em 1040 | ancorada à direita, margem 16 |
+| painel da cidade | `CIDADE_X` | ancorado à direita, margem 16 |
+| cartão da unidade e cartão da prévia | `UNIDADE_Y` e 734 | ancorados embaixo, margem 16 |
+| cartões de fim, menu e partida nova | x e y fixos | centrados nos dois eixos |
+| cartões de tecnologia e diplomacia | x fixo | centrados na largura |
+| as quatro cortinas | `LARGURA, ALTURA` | `largura_da_tela(), altura_da_tela()` mais `PRESET_FULL_RECT` |
+
+`largura_da_tela()` e `altura_da_tela()` leem `get_viewport().get_visible_rect().size` e caem para
+1600x900 quando não há viewport, que é o caso do HUD montado fora da árvore nas provas que só
+medem. As âncoras ficam em quatro funções escritas uma vez: `_ancorar_a_direita`,
+`_ancorar_a_esquerda_e_embaixo`, `_ancorar_ao_centro_horizontal` e `_ancorar_ao_centro`.
+
+**O invariante: em 1600x900 nada se move.** A prova é a captura do `hud.gd` anterior contra a do
+atual, na mesma máquina e na mesma semente, com os arquivos guardados em `build/`:
+
+| região | pixels diferentes | delta máximo |
+|---|---|---|
+| barra do topo inteira (0,0 a 1600,57) | 0 | 0 |
+| rodapé esquerdo, cartão da unidade e prévia (0,640 a 1000,900) | 0 | 0 |
+| fora do cartão do tutorial (400,0 a 1600,900) | 4573 | 3 |
+| cartão do tutorial (0,440 a 400,640) | 11108 | 154 |
+
+Os 4573 px de delta 3 são a água: duas capturas do mesmo binário diferem em 4254 px, delta 3, na
+mesma caixa (x 999 a 1133, y 410 a 557), então ali não há mudança nenhuma. A diferença de verdade é
+só o cartão do tutorial, e ela é intencional.
+
+**O cartão do tutorial caiu de 132 para 104.** Medido com a fonte do tema na largura de texto de
+328 px: cada passo do tutorial ocupa duas linhas de 13, 36,0 no total (o maior texto tem 90
+caracteres) e o texto final também 36,0. O cartão pede 30 de título e folga, 36 de texto, 4 de
+respiro e 26 de rodapé com folga: 96, então 104 sobram 8. A lista da vitória tem três linhas fixas,
+54,0, e pediria 114: por isso o cartão passou a crescer por medida, em `_ajustar_cartao_progresso()`
+(`scripts/hud.gd`), em vez de o rodapé subir por cima do texto como aconteceria com 104 fixo.
+
+**A barra medida em sete resoluções:**
+
+| janela | lógico | largura da barra | % da tela lógica |
+|---|---|---|---|
+| 1280x720 | 1600x900 | 1600,0 | 100,00 |
+| 1600x900 | 1600x900 | 1600,0 | 100,00 |
+| 1920x1080 | 1600x900 | 1600,0 | 100,00 |
+| 2560x1440 | 1600x900 | 1600,0 | 100,00 |
+| 3166x1323 | 2153x900 | 2153,0 | 100,00 |
+| 3840x2160 | 1600x900 | 1600,0 | 100,00 |
+| 2410x1439 | 1600x955 | 1600,0 | 100,00 |
+
+Antes da mudança essa coluna daria 1600,0 nas sete linhas: 74,31% em 3166x1323, com 553 unidades
+lógicas de mapa sem barra em cima. A ferramenta passou a medir a coluna e a falhar abaixo de 99,5%
+(`tools/medir_escala.gd`, colunas `barra_largura_logica` e `barra_largura_pct`). As outras colunas
+do CSV ficaram nos números da rodada 20: fov 33,63 e 282 hexes em 3166x1323, desvio de 2,5%, vaivém
+35 de 40 com 5 vizinhas e desvio máximo de 81,07 px.
+
+As duas capturas de referência desta rodada ficaram versionadas: `capturas/escala-3166x1323.png`,
+no aspecto 2,39, com a barra de 3166 px de largura e o mapa sem sobra em cima, e
+`capturas/escala-2410x1439.png`, no aspecto 1,675, onde a tela lógica cresce em altura (1600x955) e
+os cartões de baixo e a cortina acompanham. As capturas antigas de `capturas/` continuam como estão,
+pelas razões que o documento 36 já registra: são de rodadas anteriores.
+
+As duas capturas versionadas saíram da árvore principal, na mesma execução da tabela de sete
+resoluções, e não da cópia onde o `hud.gd` foi escrito. A comparação entre as duas rodadas, feita com
+`ImageChops.difference` do Pillow 12.3.0, dá 9.658 px diferentes em 3166x1323 (0,23%, delta máximo 3,
+caixa x 1916-2141 / y 594-848) e 7.747 px em 2410x1439 (0,22%, delta máximo 10, caixa x 1516-1725 /
+y 654-895). As duas caixas caem na água, que é a única parte do quadro que não é determinística entre
+execuções. Ou seja: as imagens versionadas mostram a mesma tela que as medições desta rodada, com o
+ruído conhecido da água em cima.
+
+Provas desta rodada:
+
+| prova | resultado |
+|---|---|
+| `cmd /c rodar_testes.cmd` na cópia, antes da promoção | 19 suítes, 3830 provas, `suites com falha: 0` |
+| `cmd /c rodar_testes.cmd` na árvore principal, com o `hud.gd` novo | 20 suítes, 4076 provas, `suites com falha: 0` |
+| `--autotest` com janela na árvore principal | 548 provas, `AUTOTEST OK` |
+| `--script res://tools/medir_escala.gd --medir-escala` | sete resoluções, `falhas: 0`, barra em 100,00% em todas |
+| captura 1600x900 contra o `hud.gd` anterior | barra e rodapé com 0 px de diferença, só o cartão do tutorial mudou |
+| `capturas/escala-3166x1323.png` | barra de 3166 px, rival, avisos e botão de turno nos cantos |
+
+A bateria foi rodada numa cópia do projeto sem `.godot`, e ali `teste_modelos` falhou com 18 provas
+de malha vazia porque os `.glb` ainda não estavam importados. Numa cópia assim é preciso rodar
+`--headless --path . --import` uma vez antes da bateria; depois disso as 19 suítes passam.
+
 ## O que continua torto
 
-1. **A barra do topo e os painéis têm largura absoluta.** O HUD monta a barra com
-   `_painel(FUNDO, 0.0, 0.0, LARGURA, 56.0, 0, BORDA)` e `LARGURA := 1600.0`
-   (`scripts/hud.gd:60` e `scripts/hud.gd:397`). Em 3166x1323 a largura lógica é 2153, então
-   sobram 553 unidades lógicas vazias à direita da barra, e o rótulo da direita
-   (`scripts/hud.gd:464`, `var limite: float = LARGURA - float(T.ESPACO_4)`) para no fim da barra,
-   não no fim da tela. O botão de turno, que é ancorado em `PRESET_BOTTOM_RIGHT`
-   (`scripts/hud.gd:756`), acompanha a borda real e por isso fica longe dos painéis da esquerda.
-2. **A relação mundo/interface muda em tela larga.** Em 16:9 o hexe mede 1,68 vezes a barra
+1. **A relação mundo/interface muda em tela larga.** Em 16:9 o hexe mede 1,68 vezes a barra
    (94,3 / 56,0); em 3166x1323 mede 1,92 (158,0 / 82,3). É o preço de manter a área de chão
    visível: o mundo fica 14% maior em relação à interface. Sem compensação nenhuma a relação
    mundo/interface ficaria exata, mas apareceriam 362 casas (+31,6%).
-3. **3840x2160 não cabe no monitor de 3440x1440** usado nas medições. A janela foi pedida desse
+2. **3840x2160 não cabe no monitor de 3440x1440** usado nas medições. A janela foi pedida desse
    tamanho e o Godot a criou assim (a captura saiu com 3840x2160), mas não houve tela física para
    exibir: a medição vale para a geometria, não para a leitura a olho nu nessa densidade.
-
-Se a barra tiver que ocupar a tela inteira, a mudança é de duas linhas em `scripts/hud.gd`, que
-não são deste trabalho: usar a largura lógica do viewport (`raiz.size.x` no `_barra_superior`,
-`scripts/hud.gd:397`) no lugar de `LARGURA`, e trocar `LARGURA` por essa mesma largura em
-`scripts/hud.gd:464`. Os painéis flutuantes (pesquisa, tutorial, colono) continuam com posição
-absoluta e passariam a ficar mais à esquerda em relação à barra nova, então a mudança pede revisão
-de todas as telas antes de entrar.
+3. **A tipografia continua em pixels lógicos fixos.** Como o stretch desenha tudo em unidades de
+   1600x900, o texto de 12 e 13 ocupa a mesma fração da tela em qualquer resolução. Numa janela de
+   2560x1440 ele sai com 1,6 vez mais pixels, mas continua com 12 e 13 unidades de tamanho: quem
+   quiser letra maior em tela grande precisa de um fator de tipografia, que não existe hoje. A
+   largura da barra não resolve isso, e é o que mais se vê na captura de 3166x1323.
 
 ## Como repetir
 
@@ -298,6 +381,35 @@ de todas as telas antes de entrar.
 `--calibrar` faz a varredura de fov em 3166x1323 e imprime a contagem de casas de cada valor;
 `--so-calibrar` faz só a varredura e sai. A ferramenta abre janela de verdade, então não entra no
 `rodar_testes.cmd`, que roda tudo em `--headless`.
+
+A ferramenta imprime uma linha por resolução, com as colunas
+`pedida;janela;aspecto;logico;escala;barra_logica;barra_px;barra_pct;barra_largura_logica;barra_largura_pct;hex_px;...`,
+e sai com código 1 quando a barra fica abaixo de 99,5% da largura lógica, quando o desvio de casas
+passa de 8% ou quando a captura sai com tamanho diferente do pedido.
+
+A comparação de duas versões do HUD, que é a prova de que em 1600x900 nada se move, é uma troca de
+arquivo e duas capturas:
+
+```
+Copy-Item scripts/hud.gd build/hud-novo.gd
+Copy-Item <árvore de referência>\scripts\hud.gd scripts/hud.gd
+& $godot --path . --res=1600x900 --shot=build/old-jogavel.png
+Copy-Item build/hud-novo.gd scripts/hud.gd
+& $godot --path . --res=1600x900 --shot=build/px-jogavel.png
+```
+
+E a conta, em qualquer Python com Pillow, sem precisar dos ajudantes que ficaram em `build/`:
+
+```python
+from PIL import Image, ImageChops
+a, b = (Image.open(caminho).convert("RGB") for caminho in (antes, depois))
+d = ImageChops.difference(a, b)
+print(d.getbbox(), max(canal.getextrema()[1] for canal in d.split()))
+```
+
+A semente da partida é fixa, então duas capturas do mesmo binário diferem só na água: 4254 px, delta
+máximo 3, na caixa x 999 a 1133, y 410 a 557. Sem essa linha de base uma diferença de 0,3% seria
+lida como mudança.
 
 O autoteste de cena também é de janela de verdade:
 
