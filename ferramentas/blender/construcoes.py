@@ -160,15 +160,27 @@ class Geometria:
 # -------------------------------------------------------------------- arquétipos
 
 def casa(g):
-    """Casa de vila: parede, telhado de duas águas, chaminé e porta em relevo."""
-    g.caixa(0.0, 0.0, 0.0, 0.235, 0.245, 0.165)
-    g.caixa(0.0, 0.0, 0.0, 0.255, 0.265, 0.022)          # embasamento de pedra
-    g.telhado(0.0, 0.0, 0.165, 0.1175, 0.1225, 0.155, 0.020)
-    g.caixa(0.070, 0.055, 0.185, 0.036, 0.036, 0.105)     # chaminé
-    g.caixa(0.070, 0.055, 0.290, 0.048, 0.048, 0.014)     # aba da chaminé
-    g.caixa(0.0, -0.1225, 0.0, 0.042, 0.012, 0.085)       # porta
-    g.caixa(-0.070, -0.1225, 0.075, 0.032, 0.010, 0.030)  # janela
-    g.caixa(0.070, -0.1225, 0.075, 0.032, 0.010, 0.030)   # janela
+    """Casa de vila: parede com cunhais de pedra, duas águas, chaminé e anexo baixo.
+
+    É a peça mais frequente da tela, porque toda cidade pequena desenha três: por isso é a que
+    mais detalhe leva por triângulo gasto. Cunhal e cume existem para a silhueta não ser um
+    trapézio liso quando a câmera está longe.
+    """
+    g.caixa(0.0, 0.0, 0.0, 0.235, 0.245, 0.165)           # parede
+    g.caixa(0.0, 0.0, 0.0, 0.255, 0.265, 0.022)           # embasamento de pedra
+    for x in (-0.1115, 0.1115):
+        for y in (-0.1165, 0.1165):
+            g.caixa(x, y, 0.0, 0.030, 0.030, 0.178)       # cunhal
+    g.telhado(0.0, 0.0, 0.170, 0.1175, 0.1225, 0.125, 0.024)
+    g.caixa(0.0, 0.0, 0.288, 0.032, 0.292, 0.020)         # cume
+    g.caixa(0.070, 0.055, 0.200, 0.034, 0.034, 0.095)     # chaminé
+    g.caixa(0.070, 0.055, 0.295, 0.046, 0.046, 0.014)     # aba da chaminé
+    g.cilindro(0.070, 0.055, 0.309, 0.014, 0.028, 6)      # tacho
+    g.caixa(0.0, -0.1225, 0.0, 0.048, 0.014, 0.092)       # porta
+    g.caixa(-0.075, -0.1225, 0.080, 0.034, 0.012, 0.032)  # janela
+    g.caixa(0.075, -0.1225, 0.080, 0.034, 0.012, 0.032)   # janela
+    g.caixa(0.148, 0.030, 0.0, 0.072, 0.120, 0.098)       # anexo
+    g.caixa(0.148, 0.030, 0.098, 0.084, 0.132, 0.014)     # telhadinho do anexo
 
 
 def torre(g):
@@ -190,7 +202,7 @@ def muro(g):
     """Muralha com dois cubos de flanco e merlões no pano."""
     g.caixa(0.0, 0.0, 0.0, 0.500, 0.130, 0.185)           # pano
     g.caixa(0.0, 0.0, 0.0, 0.500, 0.150, 0.020)           # sapata
-    g.ameias(0.0, 0.0, 0.185, 0.500, 0.130, 0.050, 0.036)
+    g.ameias(0.0, 0.0, 0.185, 0.500, 0.130, 0.062, 0.036)
     for cx in (-0.255, 0.255):
         g.caixa(cx, 0.0, 0.0, 0.130, 0.180, 0.280)        # flanco
         g.caixa(cx, 0.0, 0.0, 0.148, 0.198, 0.024)
@@ -200,31 +212,42 @@ def muro(g):
 
 
 def mercado(g):
-    """Mercado: tenda de quatro águas sobre banco de pedra, com caixotes."""
-    g.caixa(0.0, 0.0, 0.0, 0.400, 0.250, 0.070)           # piso
-    g.caixa(0.0, 0.0, 0.070, 0.360, 0.210, 0.110)         # banco
-    for x in (-0.155, 0.155):
-        for y in (-0.090, 0.090):
-            g.caixa(x, y, 0.155, 0.020, 0.020, 0.105)     # poste
-    g.caixa(0.0, 0.0, 0.260, 0.420, 0.270, 0.018)         # tela da tenda
-    g.piramide(0.0, 0.0, 0.278, 0.230, 0.075)             # quatro águas
-    g.caixa(-0.130, -0.140, 0.070, 0.075, 0.065, 0.055)   # caixote
-    g.caixa(0.120, -0.148, 0.070, 0.060, 0.055, 0.048)
-    g.caixa(0.0, 0.118, 0.155, 0.300, 0.024, 0.070)       # balcão de trás
+    """Mercado: tenda de quatro águas sobre banco de pedra, com parede de fundo e carga.
+
+    A parede de fundo é o que impede a peça de ler como bandeja com tampa: sem ela a sombra da
+    tenda abre um vão escuro e o olho lê duas peças soltas em vez de uma barraca.
+    """
+    g.caixa(0.0, 0.0, 0.0, 0.400, 0.250, 0.050)           # piso
+    g.caixa(0.0, 0.0, 0.050, 0.360, 0.210, 0.100)         # banco
+    g.caixa(0.0, 0.098, 0.050, 0.360, 0.030, 0.170)       # parede de fundo
+    for x in (-0.168, 0.168):
+        for y in (-0.104, 0.104):
+            g.caixa(x, y, 0.150, 0.022, 0.022, 0.086)     # poste
+    g.caixa(0.0, 0.0, 0.236, 0.410, 0.260, 0.012)         # tela da tenda
+    g.piramide(0.0, 0.0, 0.248, 0.215, 0.072)             # quatro águas
+    g.caixa(-0.135, -0.072, 0.150, 0.056, 0.070, 0.038)   # bancada da frente
+    g.caixa(0.100, -0.072, 0.150, 0.056, 0.070, 0.038)
+    g.caixa(-0.135, -0.072, 0.188, 0.040, 0.040, 0.026)   # caixote em cima da bancada
+    g.caixa(0.100, -0.072, 0.188, 0.034, 0.034, 0.022)
+    g.cilindro(-0.135, -0.072, 0.214, 0.022, 0.034, 6)    # saco
+    g.caixa(0.230, -0.060, 0.050, 0.062, 0.062, 0.048)    # caixote no chão
+    g.caixa(-0.232, 0.020, 0.050, 0.058, 0.058, 0.044)
 
 
 def oficina(g):
-    """Oficina: galpão de madeira, forno de pedra e chaminé alta."""
-    g.caixa(0.0, 0.0, 0.0, 0.280, 0.230, 0.150)           # galpão
+    """Oficina: galpão de madeira com duas águas, forno de pedra, chaminé e alpendre."""
+    g.caixa(0.0, 0.0, 0.0, 0.280, 0.230, 0.160)           # galpão
     g.caixa(0.0, 0.0, 0.0, 0.300, 0.250, 0.020)           # sapata
-    g.caixa(0.0, 0.0, 0.150, 0.300, 0.250, 0.016)         # beiral
-    g.piramide(0.0, 0.0, 0.166, 0.150, 0.070)             # telhado de quatro águas
-    g.caixa(0.098, 0.055, 0.0, 0.095, 0.095, 0.260)       # forno
-    g.cilindro(0.098, 0.055, 0.260, 0.032, 0.150, 6)      # chaminé
-    g.caixa(0.098, 0.055, 0.405, 0.048, 0.048, 0.014)     # boca da chaminé
-    g.caixa(-0.055, -0.115, 0.0, 0.070, 0.012, 0.110)     # portão
-    g.caixa(-0.115, 0.0, 0.060, 0.012, 0.070, 0.045)      # janela
-    g.caixa(0.020, -0.125, 0.020, 0.090, 0.030, 0.028)    # bancada
+    g.telhado(0.0, 0.0, 0.160, 0.140, 0.115, 0.090, 0.022)
+    g.caixa(0.0, 0.0, 0.248, 0.026, 0.268, 0.016)         # cume
+    g.caixa(0.098, 0.055, 0.0, 0.095, 0.095, 0.230)       # forno
+    g.cilindro(0.098, 0.055, 0.230, 0.030, 0.120, 6)      # chaminé
+    g.caixa(0.098, 0.055, 0.350, 0.044, 0.044, 0.012)     # boca da chaminé
+    g.caixa(-0.055, -0.115, 0.0, 0.070, 0.014, 0.112)     # portão
+    g.caixa(-0.115, 0.0, 0.065, 0.014, 0.070, 0.048)      # janela
+    g.caixa(-0.152, -0.060, 0.0, 0.072, 0.130, 0.088)     # alpendre
+    g.caixa(-0.152, -0.060, 0.088, 0.084, 0.142, 0.014)   # telhadinho
+    g.caixa(0.010, -0.132, 0.020, 0.090, 0.030, 0.030)    # bancada de fora
 
 
 def estudo(g):
