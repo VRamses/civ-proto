@@ -17,6 +17,7 @@ const ConstrucaoScript := preload("res://scripts/construcao.gd")
 const ModelosScript := preload("res://scripts/modelos3d.gd")
 const NevoaScript := preload("res://scripts/nevoa3d.gd")
 const TituloScript := preload("res://scripts/ui/titulo.gd")
+const TemaScript := preload("res://scripts/ui/tema.gd")
 
 const CORES_DONO := [Color(0.18, 0.45, 0.22), Color(0.55, 0.18, 0.18)]
 
@@ -199,6 +200,9 @@ var salvamentos_na_captura := false
 var linha_na_captura := false
 # Só serve para a captura: desliga a textura do terreno, para o par antes e depois do documento.
 var textura_desligada_na_captura := false
+# Só serve para a captura: não aplica o tema tipográfico, para o par antes e depois do
+# documento de tipografia sair do mesmo binário, com a mesma semente e o mesmo quadro.
+var sem_tema_na_captura := false
 # Só serve para a captura: a janela abre nesta resolução, no formato "1920x1080". O arranjo da
 # interface não depende dela, quem escala é o stretch do projeto.
 var resolucao_pedida := Vector2i.ZERO
@@ -269,6 +273,9 @@ func _ready() -> void:
 		elif arg == "--sem-textura":
 			# Só serve para a captura: desliga a textura do terreno para o par antes e depois.
 			textura_desligada_na_captura = true
+		elif arg == "--sem-tema":
+			# Só serve para a captura: não aplica a tipografia, para o par antes e depois.
+			sem_tema_na_captura = true
 		elif arg == "--nevoa":
 			# Só serve para a captura: anda com o batedor e funda cidade para a névoa ter
 			# os três estados na mesma imagem.
@@ -363,6 +370,16 @@ func _limpar_mundo_de_abertura() -> void:
 	_deriva_ativa = false
 
 
+func _aplicar_tema() -> void:
+	# Porta única da tipografia: as cinco chamadas (título, pausa, HUD, captura e captura do
+	# título) passam por aqui. A aplicação é idempotente, então repetir não suja a cena
+	# (scripts/ui/tema.gd:107-146). O --sem-tema existe só para a captura "antes" do
+	# documento de tipografia: com ele o jogo desenha na fonte do motor, como antes.
+	if sem_tema_na_captura:
+		return
+	TemaScript.aplicar(self)
+
+
 func _montar_tela_de_titulo() -> void:
 	_no_titulo = true
 	_montar_mundo_de_abertura()
@@ -383,6 +400,9 @@ func _montar_tela_de_titulo() -> void:
 	tela_de_titulo.pedido_continuar.connect(_pedido_continuar_partida)
 	tela_de_titulo.pedido_sair.connect(_menu_sair)
 	tela_de_titulo.pedido_tela_cheia.connect(_titulo_tela_cheia)
+	# Tipografia: a tela de título nasce inteira dentro de montar(), então este é o ponto em que
+	# os rótulos dela existem para receber a família. Idempotente (scripts/ui/tema.gd:103-141).
+	_aplicar_tema()
 
 
 func _pedido_nova_partida() -> void:
@@ -443,6 +463,9 @@ func _abrir_pausa() -> void:
 		pausa.montar()
 		pausa.pedido_voltar_ao_jogo.connect(_fechar_pausa)
 		pausa.pedido_sair.connect(_menu_sair)
+		# Tipografia: o cartão de pausa é montado sob demanda e não existe no primeiro quadro,
+		# então ele recebe a família aqui, depois de montar() (scripts/ui/tema.gd:103-141).
+		_aplicar_tema()
 	pausa.abrir()
 
 
@@ -1240,6 +1263,10 @@ func _setup_hud() -> void:
 	for e in jogo.eventos:
 		hud.avisar(String(e.texto))
 	eventos_vistos = jogo.eventos.size()
+	# Tipografia: uma chamada cobre tudo o que montou() e montar() criaram na HUD e na lista de
+	# salvamentos. É idempotente, então pode repetir a cada partida e antes de cada captura
+	# (scripts/ui/tema.gd:103-141).
+	_aplicar_tema()
 
 
 # ------------------------------------------------------------------ menu inicial
@@ -2519,10 +2546,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				# F10 reabre o menu inicial a qualquer momento.
 				_abrir_menu()
 			KEY_F1:
-				# F1 liga e desliga o cartao do tutorial e, depois dele, o da vitoria.
+				# F1 é o "mostrar dica" da barra: liga e desliga a legenda de teclas, que
+				# nasce escondida, e faz o mesmo com o cartão do tutorial (e, depois dele,
+				# o da vitória). Os dois juntos porque a legenda diz "F1 dica" e o cartão é
+				# a outra dica da tela.
 				if hud != null:
-					var visivel: bool = hud.alternar_progresso()
-					hud.avisar("Dica do tutorial visivel" if visivel else "Dica do tutorial escondida", COR_ESPERA)
+					var legenda: bool = hud.alternar_legenda()
+					hud.alternar_progresso()
+					hud.avisar("Legenda de teclas visivel" if legenda
+							else "Legenda de teclas escondida", COR_ESPERA)
 			KEY_ESCAPE:
 				# Esc fecha a tela de diplomacia primeiro, depois a de tecnologia, depois
 				# o painel da cidade e o da casa. Com o renomeio aberto, Esc cancela só o
@@ -3250,6 +3282,10 @@ func _frame_for_shot() -> void:
 	if textura_desligada_na_captura:
 		# Par de comparação do documento de arte: o mesmo quadro sem a textura procedural.
 		grid.ajustar_textura(0.0)
+	# Tipografia: as telas de captura (tecnologia, diplomacia, menu, partida nova, salvamentos)
+	# nascem nas chamadas acima, depois do _setup_hud. Aplicar de novo aqui garante que o quadro
+	# fotografado é o quadro com o tema, e a chamada é um no-op quando nada nasceu depois.
+	_aplicar_tema()
 	await get_tree().create_timer(1.4).timeout
 	if cidade_na_captura and lista_na_captura and hud._rolo_cidade != null:
 		# A ordem da lista é por custo, então os itens travados ficam no fim: a captura rola
@@ -3273,6 +3309,7 @@ func _frame_do_titulo() -> void:
 	# O relógio do motor está parado no modo captura (TIME do shader em zero), então esta espera
 	# ignora o time_scale de propósito: são 1,2 s de relógio de parede para a fonte e o desenho
 	# assentarem, não 1,2 s de jogo.
+	_aplicar_tema()
 	await get_tree().create_timer(1.2, true, false, true).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()

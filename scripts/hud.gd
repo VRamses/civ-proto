@@ -3,6 +3,8 @@ extends CanvasLayer
 # prévia de ataque, painel da cidade, tela de tecnologia e painel de fim de partida.
 # Só desenha o que a simulação informa; nenhuma regra mora aqui.
 
+const TemaScript := preload("res://scripts/ui/tema.gd")
+
 signal pedido_turno
 signal pedido_fundar
 signal pedido_produzir(cidade_id: int, item: String)
@@ -308,6 +310,10 @@ var _btn_menu_carregar: Button
 var _botoes_menu: Array[Button] = []
 var _lbl_versao: Label
 
+# Legenda de teclas da barra: nasce escondida e o F1 alterna. O rótulo continua criado e
+# medido mesmo escondido, porque é dele que saem as provas geométricas da dica.
+var legenda_aberta := false
+
 # Tela de partida nova (T17). A capa é um CanvasLayer com número de camada maior que o do
 # HUD: é isso que impede o jogo de aparecer (e de receber clique) atrás das escolhas.
 var _capa_pn: CanvasLayer
@@ -506,14 +512,23 @@ func _barra_superior(raiz: Control) -> void:
 	# diplomacia, dica, renomear, salvar, carregar, menu e recomeçar. O Esc é a exceção
 	# conhecida: o botão Fechar o escreve, mas a prova da cena (main.gd) exige a promessa
 	# na dica, então ele fica até a cena abrir mão dela.
-	# O Label impõe altura mínima de 19 px por linha de fonte 12, então 38 px de altura
-	# deixam 9 px de folga no fundo de 56 px. A largura sai do último número do topo até
-	# antes do resumo do rival, e cada linha tem de caber nela sem quebrar: quem confere
-	# isso é a prova geométrica da dica.
+	#
+	# A dica nasce escondida: 150 caracteres no meio da barra em toda partida eram ruído, e
+	# o dono pediu que o meio da barra pare de ser desenhado no estado normal. O rótulo
+	# continua criado, com texto, tamanho e fonte medidos, porque é ele que sustenta as
+	# provas de teclado (linhas_da_dica, largura_das_linhas_da_dica, retangulo_da_dica e
+	# altura_minima_da_dica) e o F1 que a mostra. Quem liga e desliga é alternar_legenda().
+	#
+	# O Label impõe altura mínima de 33 px para duas linhas de fonte 12 em Inter (a linha mede
+	# 15 px e o par mede 33), então 38 px de altura deixam 5 px de folga no fundo de 56 px, e a
+	# dica começa em y 9: 9 + 33 = 42, com 14 px livres até a borda de baixo. A largura sai do
+	# último número do topo até antes do resumo do rival, e cada linha tem de caber nela sem
+	# quebrar: quem confere isso é a prova geométrica da dica.
 	_lbl_dica = _rotulo("", T.TEXTO_LEGENDA, FRACO)
 	_lbl_dica.position = Vector2(DICA_X, 9.0)
 	_lbl_dica.size = Vector2(520.0, 38.0)
 	_lbl_dica.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_dica.visible = legenda_aberta
 	barra.add_child(_lbl_dica)
 	_reflow_da_barra()
 
@@ -539,14 +554,19 @@ func _reflow_da_barra() -> void:
 	_lbl_dica.size.x = maxf(limite - inicio, 0.0)
 
 
-# Largura do texto na fonte do tema: a mesma conta que a prova geométrica da dica usa,
-# para a barra não medir com uma fonte e a prova com outra.
+# Largura do texto na fonte que o rótulo de fato desenha: a mesma que a prova geométrica da
+# dica usa, para a barra não medir com uma fonte e a prova com outra.
 func _largura_do_texto(rotulo: Label) -> float:
 	var fonte: Font = rotulo.get_theme_font("font")
 	var tamanho: int = rotulo.get_theme_font_size("font_size")
-	if fonte == null:
-		fonte = ThemeDB.fallback_font
-		tamanho = T.TEXTO_CORPO
+	if fonte == ThemeDB.fallback_font:
+		# Rótulo sem tema aplicado (prova isolada da HUD): o jogo desenha a fonte do tema, então a
+		# medida usa a mesma família e o mesmo peso que a cena real usaria. Inter 16 mede 4 px
+		# mais que Open Sans 16 em "Ouro  20   (+2)".
+		fonte = TemaScript.fonte_para(tamanho)
+		if fonte == null:
+			fonte = ThemeDB.fallback_font
+			tamanho = T.TEXTO_CORPO
 	return fonte.get_string_size(String(rotulo.text), HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho).x
 
 
@@ -1341,13 +1361,15 @@ func traduzir_motivo(motivo: String) -> String:
 
 func _atualizar_dica(jogo) -> void:
 	# A dica da barra é o único lugar onde as teclas de salvar aparecem, então ela
-	# muda com o estado da partida em vez de ficar sempre igual.
+	# muda com o estado da partida em vez de ficar sempre igual. O texto é sempre escrito,
+	# mesmo com a legenda escondida: é ele que as provas de teclado medem.
 	if _lbl_dica == null:
 		return
 	var fase := String(jogo.estado_partida().get("fase", "jogando"))
 	if fase != "jogando":
 		_lbl_dica.text = "Partida encerrada   ·   Nova partida no painel   ·   R recomeça"
 		_pintar_texto(_lbl_dica, AMBAR)
+		_lbl_dica.visible = legenda_aberta
 		return
 	# Duas linhas fixas, quebradas aqui e não pelo autowrap: na primeira o que o jogador
 	# faz no mapa e abre a pesquisa, na segunda o que abre tela ou mexe na partida. A dica
@@ -1358,6 +1380,7 @@ func _atualizar_dica(jogo) -> void:
 	# largura que a barra reserva para elas.
 	_lbl_dica.text = "Meio arrasta · Direito move · I casa · G grade · T pesquisa · Esc fecha\nD diplomacia · F1 dica · F2 renomeia · F5 salva · F9 carrega · F10 menu · R recomeça"
 	_pintar_texto(_lbl_dica, FRACO)
+	_lbl_dica.visible = legenda_aberta
 
 
 # Retângulos da barra superior em coordenadas do HUD: a prova de encaixe mede a dica
@@ -1372,6 +1395,20 @@ func retangulo_da_dica() -> Rect2:
 	if _barra_topo == null or _lbl_dica == null:
 		return Rect2()
 	return Rect2(_barra_topo.position + _lbl_dica.position, _lbl_dica.size)
+
+
+# Liga e desliga a legenda de teclas da barra. Quem chama é o F1 do main.gd; o retorno é o
+# estado novo, que o aviso da HUD repete. Esconder não apaga nada: o rótulo continua com o
+# texto escrito e com a mesma caixa, e é isso que permite medir a dica com ela fora da tela.
+func alternar_legenda() -> bool:
+	legenda_aberta = not legenda_aberta
+	if _lbl_dica != null:
+		_lbl_dica.visible = legenda_aberta
+	return legenda_aberta
+
+
+func legenda_em_exibicao() -> bool:
+	return _lbl_dica != null and _lbl_dica.visible
 
 
 func retangulo_do_rival() -> Rect2:
@@ -1687,6 +1724,10 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 
 	_desenhar_fila(detalhe, rival)
 	_desenhar_opcoes(detalhe, rival)
+	# A lista de produção é refeita a cada abertura, então os rótulos que acabaram de nascer
+	# ficam na fonte do motor. Aplicar aqui só pinta o que existe agora e é idempotente
+	# (scripts/ui/tema.gd:103-141): abrir o painel de novo não acumula override.
+	TemaScript.aplicar(self)
 
 
 func esconder_cidade() -> void:
@@ -1966,6 +2007,9 @@ func mostrar_tecnologia(dados: Dictionary) -> void:
 	_tec_aberto = true
 	_painel_tec.visible = true
 	_desenhar_tecnologia(dados)
+	# Cada abertura remonta os cartões da árvore: pintar depois do desenho pega os rótulos
+	# novos (scripts/ui/tema.gd:103-141). Idempotente, então reabrir não muda nada.
+	TemaScript.aplicar(self)
 
 
 func esconder_tecnologia() -> void:
@@ -2495,6 +2539,9 @@ func mostrar_diplomacia(dados: Dictionary) -> void:
 	_dip_aberto = true
 	_painel_dip.visible = true
 	_desenhar_diplomacia(dados)
+	# Os motivos são recriados a cada abertura: os rótulos nascem depois do tema da HUD, então
+	# levam a família aqui (scripts/ui/tema.gd:103-141). Idempotente.
+	TemaScript.aplicar(self)
 
 
 func esconder_diplomacia() -> void:

@@ -16,9 +16,13 @@ extends RefCounted
 # direcao B, que e a de papel, e a unica com serifa: nas outras duas a serifa brigaria com a
 # promessa de bancada e de painel.
 #
-# Gancho: uma chamada depois de hud.montar() (main.gd:_setup_hud) mais uma antes da
-# captura, porque o cartao de diplomacia e as outras telas nascem sob demanda e nao existem
-# no primeiro quadro. As duas chamadas sao idempotentes.
+# Gancho: quatro chamadas em scripts/main.gd, todas idempotentes:
+#   main.gd:389   depois de montar a tela de titulo, no _montar_tela_de_titulo
+#   main.gd:452   depois de montar o cartao de pausa, no _abrir_pausa
+#   main.gd:1253  no fim do _setup_hud, depois de hud.montar() e salvamentos.montar()
+#   main.gd:3267  no _frame_for_shot e main.gd:3291 no _frame_do_titulo, antes de fotografar
+# As telas que nascem sob demanda (diplomacia, tecnologia, menu, salvamentos) nao existem no
+# primeiro quadro, e e por isso que a chamada da captura vem depois de todas elas abrirem.
 #
 # Carga da fonte: por FontFile.data, lendo o .ttf do projeto, e nao por preload. O projeto
 # tem os dois arquivos em assets/ui/fontes mas nunca os importou (nao existe .ttf.import),
@@ -40,6 +44,10 @@ const PESO_FORTE := 600
 const PESO_DO_TITULO_SERIFA := 600
 
 static var _cache: Dictionary = {}
+
+# O Theme da raiz e um so, criado na primeira chamada. Sem isso, aplicar duas vezes trocaria o
+# tema da raiz por outra instancia igual e a segunda aplicacao deixaria de ser um no-op.
+static var _tema: Theme = null
 
 
 static var _direcao := ""
@@ -102,12 +110,25 @@ static func aplicar(raiz: Node) -> void:
 	var corpo := _instancia(CAMINHO_CORPO, PESO_TEXTO)
 	if corpo == null:
 		return
-	var tema := Theme.new()
-	tema.default_font = corpo
-	tema.default_font_size = T.TEXTO_CORPO
+	if _tema == null:
+		_tema = Theme.new()
+		_tema.default_font = corpo
+		_tema.default_font_size = T.TEXTO_CORPO
 	# O tema na raiz cobre o que nascer depois: todo Control novo herda familia e corpo.
-	raiz.get_tree().root.theme = tema
+	var arvore := raiz.get_tree()
+	if arvore.root.theme != _tema:
+		arvore.root.theme = _tema
 	_pintar(raiz)
+
+
+static func _trocar(ctl: Control, item: StringName, fonte: Font) -> void:
+	# Sobrescrever com a mesma fonte muda a arvore de tema e suja o Control: a segunda
+	# aplicacao tem que sair daqui sem tocar em nada.
+	if fonte == null:
+		return
+	if ctl.has_theme_font_override(item) and ctl.get_theme_font(item) == fonte:
+		return
+	ctl.add_theme_font_override(item, fonte)
 
 
 static func _pintar(no: Node) -> void:
@@ -116,12 +137,10 @@ static func _pintar(no: Node) -> void:
 		if ctl is RichTextLabel:
 			var rt := ctl as RichTextLabel
 			var tamanho_rt: int = rt.get_theme_font_size("normal_font_size")
-			rt.add_theme_font_override("normal_font", fonte_para(tamanho_rt))
-			rt.add_theme_font_override("bold_font", _instancia(CAMINHO_CORPO, PESO_FORTE))
+			_trocar(rt, "normal_font", fonte_para(tamanho_rt))
+			_trocar(rt, "bold_font", _instancia(CAMINHO_CORPO, PESO_FORTE))
 		else:
 			var tamanho: int = ctl.get_theme_font_size("font_size")
-			var fonte := fonte_para(tamanho)
-			if fonte != null:
-				ctl.add_theme_font_override("font", fonte)
+			_trocar(ctl, "font", fonte_para(tamanho))
 	for filho in no.get_children():
 		_pintar(filho)
