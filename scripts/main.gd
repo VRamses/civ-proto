@@ -7766,6 +7766,20 @@ func _autotest_combate() -> void:
 	await get_tree().process_frame
 	_ok_print(hud.alvo_do_ataque() == casa,
 		"o cartão entrega à tecla o inimigo ao lado: %s" % str(hud.alvo_do_ataque()))
+	# Força sem consequência é número solto: o cartão passou a escrever ao lado dela o dano que a
+	# unidade faria num alvo de força igual, tirado da mesma conta do combate.
+	var dano_do_cartao: int = jogo.dano_de_referencia(guerreiro)
+	var detalhe_do_cartao: String = hud.texto_do_detalhe_da_unidade()
+	_ok_print(dano_do_cartao > 0 and detalhe_do_cartao.contains("dano %d" % dano_do_cartao),
+		"o cartão escreve o dano da força ao lado dela: '%s' com dano %d" % [
+			detalhe_do_cartao, dano_do_cartao])
+	var vida_do_guerreiro: int = int(mim.vida)
+	mim.vida = 40
+	var dano_ferido: int = jogo.dano_de_referencia(guerreiro)
+	mim.vida = vida_do_guerreiro
+	_ok_print(dano_ferido < dano_do_cartao,
+		"unidade ferida bate mais fraco: %d de dano com 40 de vida contra %d com a vida cheia" % [
+			dano_ferido, dano_do_cartao])
 	var camera_antes: Vector3 = rig.target
 	await _apertar_tecla(KEY_A)
 	await get_tree().create_timer(0.5).timeout
@@ -8243,15 +8257,28 @@ func _autotest_linha_e_arrasto() -> void:
 			_select(unidade_prova)
 			_atualizar_linha_rota()
 			_ok_print(_linha_rota.visivel(), "ao selecionar de novo a linha da rota volta")
-			# Arrastar apaga a linha na hora, e soltar traz de volta.
+			# Arrastar apaga a linha na hora, e soltar traz de volta. O aperto e o movimento entram
+			# pela fila de entrada do Godot, que pode entregar no quadro seguinte: a prova espera o
+			# arrasto começar de fato em vez de cravar um quadro só, que já falhou uma vez com a
+			# máquina ocupada.
 			_mouse_apertado(tela)
 			await get_tree().process_frame
 			_mouse_arrastado(tela, tela + Vector2(40.0, 0.0))
+			for _q in range(8):
+				if _arrastando:
+					break
+				await get_tree().process_frame
+			_ok_print(_arrastando, "o arrasto comeca de verdade antes da prova da linha")
 			await get_tree().process_frame
 			_ok_print(not _linha_rota.visivel(), "comecar o arrasto apaga a linha da rota")
 			_mouse_solto(tela + Vector2(40.0, 0.0))
 			# Dois quadros: o sinal process_frame chega antes do _process, e é o _process do
-			# quadro seguinte que refaz a linha com o arrasto já encerrado.
+			# quadro seguinte que refaz a linha com o arrasto já encerrado. A espera pelo fim do
+			# arrasto é a mesma do começo, pelo mesmo motivo.
+			for _q in range(8):
+				if not _arrastando:
+					break
+				await get_tree().process_frame
 			await get_tree().process_frame
 			await get_tree().process_frame
 			_ok_print(_linha_rota.visivel(), "ao soltar o arrasto a linha volta")

@@ -424,6 +424,17 @@ func cidade_por_id(id: int) -> Dictionary:
 	return {}
 
 
+func dano_de_referencia(id_da_unidade: int) -> int:
+	# A régua que o cartão da unidade mostra ao lado da força: o dano que esta unidade faria
+	# num defensor de força igual e vida cheia. É a mesma conta do combate de verdade, então
+	# força deixa de ser número solto e o jogador vê a vida baixa derrubando o ataque.
+	var u: Dictionary = unidade_por_id(id_da_unidade)
+	if u.is_empty():
+		return 0
+	return COMBATE.dano_de_ataque(int(u.get("forca", 0)), int(u.get("vida", 0)),
+		int(u.get("forca", 0)))
+
+
 func unidade_no_tile(p: Vector2i) -> Dictionary:
 	for u in unidades:
 		if u.tile == p:

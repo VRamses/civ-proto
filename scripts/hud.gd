@@ -1899,6 +1899,9 @@ func _dados_da_unidade(jogo, u: Dictionary) -> Dictionary:
 		"movimentos_max": int(u.get("movimentos_max", 0)),
 		"casa": casa,
 		"tem_rota": not jogo.rota_da_unidade(id).is_empty(),
+		# Dano que a unidade faria num alvo de força igual: a linha de detalhe escreve do lado
+		# da força, para o número não ficar sem consequência na tela.
+		"dano": jogo.dano_de_referencia(id) if jogo.has_method("dano_de_referencia") else 0,
 	}
 	var pode_fundar: bool = tipo == "colono" and jogo.cidade_no_tile(casa).is_empty()
 	dados["pode_fundar"] = pode_fundar
@@ -2270,6 +2273,14 @@ func _remover_aviso(cartao: PanelContainer) -> void:
 
 # ------------------------------------------------------------------ unidade e prévia
 
+func texto_do_detalhe_da_unidade() -> String:
+	# Linha de força, dano e movimentos do cartão aberto: a prova de cena lê por aqui em vez de
+	# alcançar o rótulo por dentro.
+	if _lbl_unid_detalhe == null:
+		return ""
+	return _lbl_unid_detalhe.text
+
+
 func mostrar_unidade(dados: Dictionary) -> void:
 	# A cena entrega vida, força e movimentos prontos; o cartão só vira barra e texto.
 	if _cartao_unidade == null:
@@ -2289,15 +2300,28 @@ func mostrar_unidade(dados: Dictionary) -> void:
 	_barra_unidade.size.x = roundf(348.0 * pct)
 	_pintar_barra(_barra_unidade, _cor_da_vida(pct))
 
-	var detalhe := "Força  %d   ·   %d de %d movimentos" % [
-		int(dados.get("forca", 0)),
+	var forca_da_unidade: int = int(dados.get("forca", 0))
+	var detalhe := "Força  %d  ·  %d de %d movimentos" % [
+		forca_da_unidade,
 		int(dados.get("movimentos", 0)),
 		int(dados.get("movimentos_max", 0)),
 	]
-	# "casa" é opcional: só o retrato de atualizar manda o tile, a cena não precisa.
+	# Força sem consequência é número solto: com força o cartão escreve o dano que a unidade
+	# faria num alvo de força igual, e quem ataca vê a diferença no número antes de escolher.
+	var dano: int = int(dados.get("dano", 0))
+	if forca_da_unidade > 0 and dano > 0:
+		detalhe = "Força  %d  ·  dano %d  ·  %d de %d movimentos" % [
+			forca_da_unidade, dano,
+			int(dados.get("movimentos", 0)),
+			int(dados.get("movimentos_max", 0)),
+		]
+	# "casa" é opcional: só o retrato de atualizar manda o tile, a cena não precisa. Ela saiu da
+	# linha de detalhe para a dica do cartão: com o dano escrito, o par de coordenadas empurrava
+	# o texto para fora dos 348 pixels e o fim da linha virava reticências.
+	_cartao_unidade.tooltip_text = ""
 	if dados.get("casa") is Vector2i:
 		var casa: Vector2i = dados["casa"]
-		detalhe += "   ·   casa %d, %d" % [casa.x, casa.y]
+		_cartao_unidade.tooltip_text = "Casa %d, %d" % [casa.x, casa.y]
 	_lbl_unid_detalhe.text = detalhe
 
 	# Trocar de unidade invalida a prévia anterior: número de um ataque antigo ao lado

@@ -282,13 +282,15 @@ A marca mora na cena, fora do nó da cidade, e herda a visão da peça: cidade f
 
 A prova de cena mede o lado em pixels pelo `unproject_position` da câmera real e reprova abaixo de 4 px, que é o tamanho em que a marca deixa de ler: a marca geométrica mede 7,5 px de lado em 1600x900, e no PNG do exe, contando pixel, o preenchimento âmbar ocupa 6 por 5 px e a borda escura fecha a peça em 11 por 9 px. Duas provas vizinhas escolhem produção e conferem que a marca some no mesmo quadro, e que a cidade do rival sem fila nunca ganha marca.
 
-### G20. Força e movimentos aparecem sem consequência
+### G20. Força e movimentos aparecem com consequência
 
-`scripts/hud.gd:526-534` mostra "Força  8" e "2 de 2 movimentos" sem dizer o que a força muda no dano.
+O cartão da unidade mostrava "Força  8" e "2 de 2 movimentos" sem dizer o que a força muda no dano e sem avisar quando o movimento acabava.
 
-A conta real usa a diferença de força entre atacante e defensor, a vida do atacante e um teto de 100 de dano (`scripts/sim/combate.gd:6-15`), e cada ataque custa 1 movimento (`scripts/sim/jogo.gd:561`). Quem tem força 0 não ataca e a tela só explica isso quando o ataque é recusado (`scripts/sim/jogo.gd:507-508`).
+A conta real usa a diferença de força entre atacante e defensor, a vida do atacante e um teto de 100 de dano (`scripts/sim/combate.gd:6-15`), e cada ataque custa 1 movimento (`scripts/sim/jogo.gd:561`).
 
-Metade disso caiu em 05/12/2026: o movimento sobrando passou a aparecer na hora em que se perde. Com unidade do jogador ainda com movimento, o botão do turno arma e escreve `Virar mesmo?  2` em vez de virar calado, com o aviso "2 unidades suas ainda têm movimento: clique de novo para virar." (`scripts/main.gd:3207-3227`). A frase do cartão continua sem a conta do dano, que é o que falta desta entrada.
+O movimento caiu primeiro, em 05/12/2026: com unidade do jogador ainda com movimento o botão do turno arma e escreve `Virar mesmo?  2` em vez de virar calado, com o aviso "2 unidades suas ainda têm movimento: clique de novo para virar." (`scripts/main.gd:3207-3227`).
+
+O dano caiu em 05/12/2026, na mesma entrega da lista de salvamentos. A linha de detalhe do cartão passou a escrever "Força  8   ·   dano 50   ·   2 de 2 movimentos" (`scripts/hud.gd:2308-2325`): o número sai de `dano_de_referencia` (`scripts/sim/jogo.gd:427-436`), que faz a mesma conta do combate contra um alvo de força igual, então a vida baixa aparece no ataque antes de o jogador escolher o alvo. Guerreiro com a vida cheia marca 50; com 40 de vida, 35. O par de coordenadas que fechava a linha saiu para a dica do cartão, porque com o dano escrito ele empurrava o texto para fora dos 348 pixels. Duas provas de cena cobram o número escrito e a queda por vida baixa (`scripts/main.gd:7769-7783`).
 
 ### G21. Salvar e carregar aparecem na dica, no menu e na lista de salvamentos
 
