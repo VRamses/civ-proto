@@ -328,11 +328,15 @@ static func _envelope_bruto(texto: String) -> Dictionary:
 	return dados
 
 
-# Civilização de quem gravou. O arquivo guarda o id do líder escolhido, e o nome do povo vem do
-# catálogo `data/sim/lideres.json`: sem isso a lista mostraria "Jogador" em toda linha, que é o
-# nome interno do humano e não diz de que nação é a partida. O rival fica de fora: não é quem foi
-# salvo. Arquivo antigo ou sem líder cai no nome do jogador.
+# Civilização de quem gravou. O retrato guarda a nação do jogador em `povo_jogador` desde que a
+# escolha virou duas etapas (nação e líder): é esse campo que manda, porque numa partida de seis
+# donos o `lider` do retrato é o do dono 1 e o nome dele mostraria a nação de um oponente. O
+# arquivo antigo, sem `povo_jogador`, cai no caminho de antes: o líder escolhido vira nação pelo
+# catálogo `data/sim/lideres.json`, e o que sobrar cai no nome do jogador.
 static func _civilizacao(estado: Dictionary) -> String:
+	var pedido := String(estado.get("povo_jogador", ""))
+	if not pedido.is_empty():
+		return String(_povos().get(pedido, pedido))
 	var povo: String = String(_povos().get(String(estado.get("lider", "")), ""))
 	if not povo.is_empty():
 		return povo

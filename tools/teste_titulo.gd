@@ -12,7 +12,7 @@ extends SceneTree
 # Sai com 0 quando todas as provas passam e 1 quando alguma falha. A saída de console é só
 # ASCII; os comentários e os nomes dos métodos ficam em português acentuado.
 #
-# A suíte inteira roda dentro de um quadro, como as outras dezenove: o `--quit` do Godot sai
+# A suíte inteira roda dentro de um quadro, como as outras vinte e uma: o `--quit` do Godot sai
 # depois da primeira iteração, então prova que espera quadro não roda. O que precisaria de tempo
 # real é medido em chamada direta: a transição avança por avancar_transicao(), a deriva da
 # câmera por deriva_em(), e a montagem da partida acontece na callback do meio da cortina.

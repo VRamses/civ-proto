@@ -61,6 +61,7 @@ func _initialize() -> void:
 	_conferir_inicios_dos_tamanhos()
 	_conferir_lider_pedido()
 	_conferir_lider_sorteado()
+	_conferir_donos_do_mapa()
 	_conferir_nome_do_tamanho()
 	_conferir_tamanho_minimo()
 	_conferir_caminho_mais_barato()
@@ -992,10 +993,12 @@ const SEMENTES_DE_INICIO := [20261203, 20261204, 20261205, 20261206, 1234, 0, -7
 const SEMENTE_DA_PARTIDA := 20261129
 
 
-# Inícios reais da partida: a casa de cada colono é a casa que `_inicios` devolveu.
+# Inícios reais da partida: a casa de cada colono é a casa que `_inicios` devolveu. A lista
+# percorre todos os donos, e não só os dois de antes: numa partida de seis, cada um tem de
+# ter inícios distintos a seis casas dos outros.
 func _inicios_da_partida(j) -> Array:
 	var saida := []
-	for dono in [0, 1]:
+	for dono in range(j.numero_de_donos()):
 		var casa := Vector2i(-9999, -9999)
 		for u in j.unidades:
 			if int(u.dono) == dono and String(u.tipo) == "colono":
@@ -1087,14 +1090,17 @@ func _conferir_inicios_dos_tamanhos() -> void:
 			nome, SEMENTES_DE_INICIO.size(), menor])
 
 
-# Requisito 3: o líder pedido vence o sorteio nos oito ids do catálogo.
+# Requisito 3: povo e líder são duas escolhas. O catálogo oferece oito NAÇÕES, cada uma com os
+# líderes dela, e o pedido de nação escolhe o povo e o líder padrão; o pedido de líder escolhe a
+# nação dele. Antes desta fase a lista vinha indexada por líder, com um líder por povo: a prova
+# de oito itens continua valendo, agora com oito nações e dezesseis líderes.
 func _conferir_lider_pedido() -> void:
 	var base = JOGO.new()
-	_ok(base.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24), "iniciar para ler a lista de líderes")
-	var lista: Array = base.lideres_para_escolha()
-	_ok(lista.size() == 8, "o catálogo oferece oito líderes para escolha, veio %d" % lista.size())
+	_ok(base.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24), "iniciar para ler a lista de povos")
+	var lista: Array = base.povos_para_escolha()
+	_ok(lista.size() == 8, "o catálogo oferece oito povos para escolha, veio %d" % lista.size())
 	_ok(base.lideres_para_escolha_ids().size() == lista.size(),
-		"a lista de ids tem o mesmo tamanho da lista de líderes")
+		"a lista de ids tem o mesmo tamanho da lista de povos")
 	var ordenada := true
 	var anterior := ""
 	for item in lista:
@@ -1102,49 +1108,96 @@ func _conferir_lider_pedido() -> void:
 		if anterior != "" and id <= anterior:
 			ordenada = false
 		anterior = id
-	_ok(ordenada, "a lista de líderes vem em ordem de id")
+	_ok(ordenada, "a lista de povos vem em ordem de id")
+	var total_de_lideres := 0
 	for item in lista:
-		var id := String(item.get("id", ""))
+		var nacao := String(item.get("id", ""))
 		var nome_esperado := String(item.get("nome", ""))
+		var lideres_da_lista: Array = item.get("lideres", [])
+		total_de_lideres += lideres_da_lista.size()
+		_ok(not lideres_da_lista.is_empty(),
+			"o povo %s oferece pelo menos um líder" % nacao)
+		if lideres_da_lista.is_empty():
+			continue
+		var primeiro: Dictionary = lideres_da_lista[0]
+		for bruto_lider in lideres_da_lista:
+			var l: Dictionary = bruto_lider
+			_ok(String(base.povo_do_lider(String(l.get("id", "")))) == nacao,
+				"o líder %s da lista do povo %s é mesmo dessa nação" % [String(l.get("id", "")), nacao])
+		# Pedido de NAÇÃO: escolhe o povo e, sem pedido de líder, o líder padrão dele. O outro
+		# lado é sorteado pela semente e nunca é o mesmo povo, senão nasceriam dois iguais.
 		var j = JOGO.new()
-		var ok: bool = j.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"lider": id})
-		_ok(ok, "iniciar com o povo %s devolve true" % id)
-		# O pedido é o povo do jogador. O outro lado é sorteado pela semente e nunca é o
-		# mesmo povo, senão a partida nasceria com dois iguais.
-		_ok(String(j.povo_jogador) == id,
-			"o povo pedido %s é o do jogador, veio \"%s\"" % [id, String(j.povo_jogador)])
-		_ok(String(j.lider_atual) != id,
-			"o outro povo não repete o povo do jogador %s, veio \"%s\"" % [id, String(j.lider_atual)])
-		_ok(j.nome_do_povo(id) == nome_esperado,
-			"o nome do povo %s é \"%s\", veio \"%s\"" % [id, nome_esperado, j.nome_do_povo(id)])
+		var ok: bool = j.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"povo_jogador": nacao})
+		_ok(ok, "iniciar com o povo %s devolve true" % nacao)
+		_ok(String(j.povo_jogador) == nacao,
+			"o povo pedido %s é o do jogador, veio \"%s\"" % [nacao, String(j.povo_jogador)])
+		_ok(String(j.lider_jogador) == String(primeiro.get("id", "")),
+			"sem pedido de líder, o povo %s joga com o líder padrão %s, veio \"%s\"" % [
+				nacao, String(primeiro.get("id", "")), String(j.lider_jogador)])
+		_ok(String(j.povo_do_dono(1)) != nacao,
+			"o outro povo não repete o povo do jogador %s, veio \"%s\"" % [
+				nacao, String(j.povo_do_dono(1))])
+		_ok(j.nome_do_povo(nacao) == nome_esperado,
+			"o nome do povo %s é \"%s\", veio \"%s\"" % [nacao, nome_esperado, j.nome_do_povo(nacao)])
 		_ok(String(j.jogador(0).get("nome", "")) == nome_esperado,
-			"o jogador 0 se chama \"%s\", veio \"%s\"" % [nome_esperado, String(j.jogador(0).get("nome", ""))])
+			"o jogador 0 se chama \"%s\", veio \"%s\"" % [
+				nome_esperado, String(j.jogador(0).get("nome", ""))])
+		var do_lider: Dictionary = base.lideres.get(String(j.lider_jogador), {})
+		_ok(j.titulo_do_dono(0) != "" and j.titulo_do_dono(0) == String(do_lider.get("titulo", "")),
+			"o título do dono 0 é o do líder %s, veio \"%s\"" % [
+				String(j.lider_jogador), j.titulo_do_dono(0)])
 		# A escolha precisa chegar na diplomacia, não só no campo: o evento de início anuncia
 		# o outro povo, que é com quem o jogador negocia.
-		_ok(_tem_evento(j, "diplomacia", j.nome_do_povo(j.lider_atual)),
-			"o evento de início anuncia o outro povo (%s)" % j.nome_do_povo(j.lider_atual))
+		_ok(_tem_evento(j, "diplomacia", j.nome_do_povo(j.povo_do_dono(1))),
+			"o evento de início anuncia o outro povo (%s)" % j.nome_do_povo(j.povo_do_dono(1)))
 		_ok(String(j.relacao.get("lider", "")) == String(j.lider_atual),
 			"a relação da partida nasce com o outro povo, veio \"%s\"" % String(j.relacao.get("lider", "")))
+		# Pedido de LÍDER: escolhe a nação dele, e é o caminho da tela quando o jogador troca o
+		# líder mantendo a nação.
+		var id_lider := String(primeiro.get("id", ""))
+		var k = JOGO.new()
+		var ok_lider: bool = k.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"lider": id_lider})
+		_ok(ok_lider, "iniciar com o líder %s devolve true" % id_lider)
+		_ok(String(k.povo_jogador) == nacao and String(k.lider_jogador) == id_lider,
+			"o líder pedido %s joga pela nação %s, veio líder \"%s\" e nação \"%s\"" % [
+				id_lider, nacao, String(k.lider_jogador), String(k.povo_jogador)])
+	_ok(total_de_lideres == 16,
+		"as oito nações somam os dezesseis líderes do catálogo, vieram %d" % total_de_lideres)
 
 
 # Requisito 4: id inválido e config vazia caem no sorteio pela semente, com o mesmo resultado
-# da chamada antiga de três argumentos.
+# da chamada antiga de três argumentos. A partir desta fase o sorteio devolve NAÇÃO, e o líder
+# dela é o padrão: `lider_atual` deixou de ser o id sorteado e virou o líder do dono 1.
 func _conferir_lider_sorteado() -> void:
 	var base = JOGO.new()
 	var ok_base: bool = base.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24)
 	_ok(ok_base, "iniciar com três argumentos para o sorteio do líder")
 	var ids: Array = base.lideres_para_escolha_ids()
-	var esperado := String(ids[absi(SEMENTE_PARTIDA_NOVA) % ids.size()])
-	_ok(String(base.lider_atual) == esperado,
-		"a chamada de três argumentos sorteia pela semente, veio \"%s\" e esperava \"%s\"" % [
-			String(base.lider_atual), esperado])
+	var nacao_sorteada := String(ids[absi(SEMENTE_PARTIDA_NOVA) % ids.size()])
+	_ok(String(base.povo_do_dono(1)) == nacao_sorteada,
+		"a chamada de três argumentos sorteia a nação pela semente, veio \"%s\" e esperava \"%s\"" % [
+			String(base.povo_do_dono(1)), nacao_sorteada])
+	_ok(base.numero_de_donos() == 2 and base.oponentes.size() == 1
+		and String(base.oponentes[0]) == nacao_sorteada,
+		"sem pedido a partida tem dois donos e um oponente, veio %d donos e %s" % [
+			base.numero_de_donos(), str(base.oponentes)])
+	# O líder do dono 1 é o padrão da nação sorteada, na ordem do arquivo de líderes.
+	var da_nacao: Array = base.lideres_da_nacao(nacao_sorteada)
+	_ok(not da_nacao.is_empty() and String(base.lider_atual) == String(da_nacao[0].get("id", "")),
+		"o líder sorteado é o padrão da nação %s, veio \"%s\"" % [nacao_sorteada, String(base.lider_atual)])
+	_ok(String(base.povo_do_lider(String(base.lider_atual))) == nacao_sorteada,
+		"o líder do dono 1 pertence à nação sorteada %s" % nacao_sorteada)
+	_ok(String(base.lider_atual) == String(base.lider_do_dono(1)),
+		"lider_atual e lider_do_dono(1) são o mesmo líder depois do sorteio")
 	# Sem pedido, o povo do jogador é o vizinho do sorteado na lista: ninguém joga contra si.
 	var vizinho := String(ids[(absi(SEMENTE_PARTIDA_NOVA) + 1) % ids.size()])
 	_ok(String(base.povo_jogador) == vizinho,
 		"sem pedido o povo do jogador é o vizinho do sorteado, veio \"%s\" e esperava \"%s\"" % [
 			String(base.povo_jogador), vizinho])
-	_ok(String(base.povo_jogador) != String(base.lider_atual),
+	_ok(String(base.povo_jogador) != String(base.povo_do_dono(1)),
 		"o povo do jogador e o outro povo nunca são o mesmo")
+	_ok(String(base.relacao.get("lider", "")) == String(base.lider_atual),
+		"a relação do dono 1 é a mesma que lider_atual")
 
 	var invalido = JOGO.new()
 	var ok_invalido: bool = invalido.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"lider": "nao_existe"})
@@ -1164,33 +1217,243 @@ func _conferir_lider_sorteado() -> void:
 	_ok(vazio.assinatura() == base.assinatura(),
 		"configuração vazia produz a mesma partida da chamada de três argumentos")
 
-	# Semente negativa também é sorteio: a conta do projeto usa absi, e o mapa e o líder têm
+	# Os dois pedidos juntos só valem quando o líder é da nação pedida. Brigando, a nação vence:
+	# é a escolha primária da tela, e arquivo salvo com líder de outra nação não pode trocar o
+	# povo do jogador pelas costas.
+	var brigando = JOGO.new()
+	var outra_nacao := String(ids[1]) if String(ids[1]) != String(ids[0]) else String(ids[2])
+	var lista_outra: Array = base.lideres_da_nacao(outra_nacao)
+	var lider_de_outra := ""
+	if not lista_outra.is_empty():
+		lider_de_outra = String(lista_outra[0].get("id", ""))
+	var ok_briga: bool = brigando.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24,
+		{"povo_jogador": String(ids[0]), "lider": lider_de_outra})
+	_ok(ok_briga and lider_de_outra != "" and String(brigando.povo_jogador) == String(ids[0]),
+		"líder de outra nação não troca a nação pedida, veio \"%s\"" % String(brigando.povo_jogador))
+	var padrao_da_pedida: Array = brigando.lideres_da_nacao(String(ids[0]))
+	_ok(not padrao_da_pedida.is_empty()
+		and String(brigando.lider_jogador) == String(padrao_da_pedida[0].get("id", "")),
+		"líder que briga com a nação cai no líder padrão dela, veio \"%s\"" % String(brigando.lider_jogador))
+
+	# Semente negativa também é sorteio: a conta do projeto usa absi, e o mapa e o povo têm
 	# de sair da mesma semente com o sinal trocado de propósito.
 	var negativa = JOGO.new()
 	var ok_negativa: bool = negativa.iniciar(-SEMENTE_PARTIDA_NOVA, 34, 24)
 	_ok(ok_negativa, "iniciar com semente negativa devolve true")
 	var esperado_negativa := String(ids[absi(-SEMENTE_PARTIDA_NOVA) % ids.size()])
-	_ok(String(negativa.lider_atual) == esperado_negativa,
+	_ok(String(negativa.povo_do_dono(1)) == esperado_negativa,
 		"semente negativa sorteia pelo valor absoluto, veio \"%s\" e esperava \"%s\"" % [
-			String(negativa.lider_atual), esperado_negativa])
+			String(negativa.povo_do_dono(1)), esperado_negativa])
 
 	# Recomeço no mesmo objeto, que é o que a tecla R faz: a configuração de cada chamada vale
-	# só para ela, e líder pedido numa chamada não pode grudar na chamada seguinte.
+	# só para ela, e povo pedido numa chamada não pode grudar na chamada seguinte.
 	var reuso = JOGO.new()
-	_ok(reuso.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"lider": String(ids[0])}),
-		"iniciar com líder pedido prepara o teste de recomeço")
+	_ok(reuso.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"povo_jogador": String(ids[0])}),
+		"iniciar com povo pedido prepara o teste de recomeço")
 	_ok(reuso.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24), "recomeçar no mesmo objeto devolve true")
-	_ok(String(reuso.lider_atual) == esperado,
+	_ok(String(reuso.povo_do_dono(1)) == nacao_sorteada,
 		"recomeçar sem configuração volta ao sorteio, veio \"%s\" e esperava \"%s\"" % [
-			String(reuso.lider_atual), esperado])
+			String(reuso.povo_do_dono(1)), nacao_sorteada])
 	_ok(reuso.assinatura() == base.assinatura(),
 		"recomeçar no mesmo objeto produz a mesma partida de um objeto novo")
 	var outro := String(ids[ids.size() - 1])
-	_ok(reuso.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"lider": outro}),
+	_ok(reuso.iniciar(SEMENTE_PARTIDA_NOVA, 34, 24, {"povo_jogador": outro}),
 		"trocar de povo no mesmo objeto devolve true")
 	_ok(String(reuso.povo_jogador) == outro,
 		"a configuração mais nova vence a anterior, veio \"%s\" e esperava \"%s\"" % [
 			String(reuso.povo_jogador), outro])
+
+
+# Requisito 6: mais donos por mapa. O teto sai da área (4 no pequeno, 6 no normal e no grande),
+# e o pedido de 3 a 5 oponentes vira uma partida de 4 a 6 donos com inícios distintos a seis
+# casas. O pedido acima do teto é recusado antes de apagar a partida anterior: a tela não pode
+# pedir seis donos num mapa que não cabe.
+func _conferir_donos_do_mapa() -> void:
+	_ok(JOGO.MAX_JOGADORES == 6, "o contrato permite até seis donos, veio %d" % JOGO.MAX_JOGADORES)
+	var tetos := {"pequeno": 4, "normal": 6, "grande": 6}
+	for nome in TAMANHOS_DA_TELA:
+		var t: Vector2i = JOGO.TAMANHOS_DE_MAPA[nome]
+		var teto: int = JOGO.maximo_de_donos(t.x, t.y)
+		_ok(teto == int(tetos[nome]),
+			"o teto de donos do mapa %s %dx%d é %d, veio %d" % [nome, t.x, t.y, int(tetos[nome]), teto])
+	_ok(JOGO.maximo_de_donos(12, 10) == 4,
+		"o mapa mínimo 12x10 aceita quatro donos, veio %d" % JOGO.maximo_de_donos(12, 10))
+
+	# Seis donos no mapa normal, com a lista de oponentes mandando nos nomes e na ordem.
+	var normal: Vector2i = JOGO.TAMANHOS_DE_MAPA["normal"]
+	var pedidos := ["roma", "maias", "estados_unidos", "portugal", "india"]
+	var j = JOGO.new()
+	var ok: bool = j.iniciar(SEMENTE_PARTIDA_NOVA, normal.x, normal.y, {"oponentes": pedidos})
+	_ok(ok, "iniciar com cinco oponentes nomeados devolve true no mapa normal")
+	_ok(j.numero_de_donos() == 6, "a partida tem seis donos, veio %d" % j.numero_de_donos())
+	_ok(j.donos() == [0, 1, 2, 3, 4, 5], "os donos são 0 a 5, veio %s" % str(j.donos()))
+	_ok(str(j.oponentes) == str(pedidos),
+		"os oponentes são os cinco pedidos, na ordem pedida, veio %s" % str(j.oponentes))
+	_ok(String(j.povo_jogador) != "" and not pedidos.has(String(j.povo_jogador)),
+		"o povo do jogador fica fora da lista de oponentes, veio \"%s\"" % String(j.povo_jogador))
+	_ok(String(j.povo_do_dono(1)) == "roma" and String(j.povo_do_dono(5)) == "india",
+		"o oponente do dono 1 é roma e o do dono 5 é india, veio \"%s\" e \"%s\"" % [
+			String(j.povo_do_dono(1)), String(j.povo_do_dono(5))])
+	var nacos := {}
+	var lideres_da_partida := {}
+	var nomes := {}
+	for dono in range(j.numero_de_donos()):
+		nacos[String(j.povo_do_dono(dono))] = true
+		lideres_da_partida[String(j.lider_do_dono(dono))] = true
+		nomes[j.nome_do_dono(dono)] = true
+		_ok(j.titulo_do_dono(dono) != "",
+			"o dono %d tem título de líder, veio \"%s\"" % [dono, j.titulo_do_dono(dono)])
+		# Só o dono 0 não tem relação: não se negocia consigo mesmo. Os outros cinco têm, e é
+		# essa relação que a diplomacia por dono lê.
+		_ok(j.relacao_com(dono).is_empty() == (dono == 0),
+			"o dono %d tem relação de diplomacia própria" % dono)
+		if dono > 0:
+			_ok(String(j.relacao_com(dono).get("lider", "")) == String(j.lider_do_dono(dono)),
+				"a relação do dono %d nasce com o líder dele, veio \"%s\"" % [
+					dono, String(j.relacao_com(dono).get("lider", ""))])
+	_ok(nacos.size() == 6, "as seis nações da partida são distintas, vieram %d" % nacos.size())
+	_ok(lideres_da_partida.size() == 6,
+		"os seis líderes da partida são distintos, vieram %d" % lideres_da_partida.size())
+	_ok(nomes.size() == 6, "os seis nomes escritos na tela são distintos, vieram %d" % nomes.size())
+	_ok(String(j.relacao.get("lider", "")) == String(j.lider_atual),
+		"a relação do dono 1 continua sendo o campo `relacao` de sempre")
+
+	var inicios := _inicios_da_partida(j)
+	var achou := inicios.size() == 6
+	for casa_bruta in inicios:
+		var casa: Vector2i = casa_bruta
+		if casa == Vector2i(-9999, -9999):
+			achou = false
+	_ok(achou, "cada um dos seis donos tem colono no mapa, vieram %s" % str(inicios))
+	if achou:
+		var menor := 999
+		var casas := {}
+		var passaveis := true
+		for i in range(inicios.size()):
+			var casa_do_inicio := Vector2i(inicios[i])
+			passaveis = passaveis and j.mapa.passavel(casa_do_inicio)
+			casas[casa_do_inicio] = true
+			for k in range(i + 1, inicios.size()):
+				menor = mini(menor, _distancia_da_formula(casa_do_inicio, Vector2i(inicios[k])))
+		_ok(casas.size() == 6, "os seis inícios são casas distintas, vieram %d" % casas.size())
+		_ok(passaveis, "os seis inícios nascem em casa passável")
+		_ok(menor >= 6, "os seis inícios ficam a %d casas um do outro, mínimo 6" % menor)
+		_ok(j.unidades.size() == 12,
+			"cada um dos seis donos nasce com colono e guerreiro, peças: %d" % j.unidades.size())
+
+	# Todos os donos da IA jogam: cada um tem colono e guerreiro no turno 1, e a IA funda com o
+	# colono. A ordem de cada dono sai com o `jogador` dele, e o dono 0 nunca aparece.
+	var aplicados: Array = j.jogar_rival()
+	var com_ordem := {}
+	var fundou_por_dono := {}
+	for cmd in aplicados:
+		var d := int(cmd.get("jogador", -1))
+		com_ordem[d] = true
+		if String(cmd.get("tipo", "")) == "fundar":
+			fundou_por_dono[d] = true
+	_ok(not com_ordem.has(0), "a IA não manda ordem em nome do jogador 0, donos: %s" % str(com_ordem.keys()))
+	_ok(com_ordem.size() == 5,
+		"os cinco donos da IA jogaram no primeiro turno, jogaram: %s" % str(com_ordem.keys()))
+	_ok(fundou_por_dono.size() == 5,
+		"os cinco donos da IA fundaram cidade no primeiro turno, fundaram: %s" % str(fundou_por_dono.keys()))
+	# Só a IA jogou até aqui: as cinco cidades no mapa são as cinco da IA, e o colono do jogador
+	# continua de pé. Contar seis neste ponto era contar a cidade que o jogador ainda não fundou.
+	_ok(j.cidades.size() == 5,
+		"as cinco cidades da IA nascem no mapa, veio %d" % j.cidades.size())
+	var donos_com_cidade := {}
+	for c in j.cidades:
+		donos_com_cidade[int(c.dono)] = true
+	_ok(donos_com_cidade.size() == 5 and not donos_com_cidade.has(0),
+		"cada dono da IA tem uma cidade e o jogador ainda não tem, donos: %s" % str(donos_com_cidade.keys()))
+	# A sexta cidade é a do jogador, fundada pelo mesmo caminho que a tela usa.
+	var colono_do_jogador := -1
+	for u in j.unidades:
+		if int(u.dono) == 0 and String(u.tipo) == "colono":
+			colono_do_jogador = int(u.id)
+			break
+	_ok(colono_do_jogador >= 0, "o colono do jogador está no mapa para fundar a sexta cidade")
+	var fundou_o_jogador: Dictionary = j.executar({"tipo": "fundar", "unidade": colono_do_jogador})
+	_ok(bool(fundou_o_jogador.get("ok", false)),
+		"o jogador funda a cidade dele no mapa de seis donos, resposta: %s" % str(fundou_o_jogador))
+	_ok(j.cidades.size() == 6, "as seis cidades ficam no mapa, veio %d" % j.cidades.size())
+
+	var avancou: Dictionary = j.avancar_turno()
+	_ok(bool(avancou.get("ok", false)) and j.turno == 2,
+		"o turno avança com seis donos, turno: %d" % j.turno)
+	_ok(String(j.estado_partida().get("fase", "")) == "jogando",
+		"a partida de seis donos continua jogando no turno 2")
+
+	# Pedido por NÚMERO: a tela pede cinco adversários e deixa os nomes para o sorteio.
+	var por_numero = JOGO.new()
+	_ok(por_numero.iniciar(SEMENTE_PARTIDA_NOVA, normal.x, normal.y, {"oponentes": 5}),
+		"iniciar com cinco oponentes por número devolve true")
+	_ok(por_numero.numero_de_donos() == 6 and por_numero.oponentes.size() == 5,
+		"o número de oponentes vira seis donos, veio %d donos e %d oponentes" % [
+			por_numero.numero_de_donos(), por_numero.oponentes.size()])
+	var sorteados := {}
+	for nacao_bruta in por_numero.oponentes:
+		sorteados[String(nacao_bruta)] = true
+	_ok(sorteados.size() == 5 and not sorteados.has(String(por_numero.povo_jogador)),
+		"o sorteio não repete oponente nem sorteia o povo do jogador, veio %s" % str(por_numero.oponentes))
+	var gemea = JOGO.new()
+	_ok(gemea.iniciar(SEMENTE_PARTIDA_NOVA, normal.x, normal.y, {"oponentes": 5})
+		and gemea.assinatura() == por_numero.assinatura(),
+		"a partida de seis donos sai igual em duas instâncias com a mesma semente e o mesmo pedido")
+	# A assinatura é o que compara duas partidas e o que viaja no arquivo salvo: ela precisa
+	# enxergar os donos além do rival, senão salvar e carregar uma partida de seis não prova nada.
+	var dois_na_mesma_semente = JOGO.new()
+	_ok(dois_na_mesma_semente.iniciar(SEMENTE_PARTIDA_NOVA, normal.x, normal.y),
+		"partida de dois donos na mesma semente, para comparar a assinatura")
+	_ok(dois_na_mesma_semente.assinatura() != por_numero.assinatura(),
+		"a assinatura distingue a partida de seis donos da de dois com a mesma semente")
+
+	# Mapa pequeno: quatro donos cabem, seis não. O pedido impossível é recusado antes de apagar
+	# a partida anterior, então o que estava em memória continua inteiro.
+	var pequeno: Vector2i = JOGO.TAMANHOS_DE_MAPA["pequeno"]
+	var quatro = JOGO.new()
+	_ok(quatro.iniciar(SEMENTE_PARTIDA_NOVA, pequeno.x, pequeno.y, {"oponentes": 3}),
+		"o mapa pequeno aceita quatro donos")
+	_ok(quatro.numero_de_donos() == 4 and quatro.oponentes.size() == 3,
+		"o mapa pequeno com três oponentes tem quatro donos, veio %d" % quatro.numero_de_donos())
+	var inicios_pequeno := _inicios_da_partida(quatro)
+	_ok(inicios_pequeno.size() == 4, "o mapa pequeno com quatro donos tem quatro inícios, veio %d" %
+		inicios_pequeno.size())
+	if inicios_pequeno.size() == 4:
+		var menor_pequeno := 999
+		for i in range(4):
+			for k in range(i + 1, 4):
+				menor_pequeno = mini(menor_pequeno, _distancia_da_formula(
+					Vector2i(inicios_pequeno[i]), Vector2i(inicios_pequeno[k])))
+		_ok(menor_pequeno >= 6,
+			"os quatro inícios do mapa pequeno ficam a %d casas, mínimo 6" % menor_pequeno)
+	var antes: String = quatro.assinatura()
+	_ok(not quatro.iniciar(SEMENTE_PARTIDA_NOVA, pequeno.x, pequeno.y, {"oponentes": 5}),
+		"o mapa pequeno recusa seis donos")
+	_ok(quatro.assinatura() == antes,
+		"o pedido recusado não apaga a partida que estava em memória")
+	_ok(quatro.numero_de_donos() == 4,
+		"o pedido recusado deixa os quatro donos de antes, veio %d" % quatro.numero_de_donos())
+	_ok(not quatro.iniciar(SEMENTE_PARTIDA_NOVA, normal.x, normal.y, {"oponentes": 6}),
+		"sete donos é recusado em qualquer mapa, o teto do contrato é seis")
+
+	# Oponente que não existe, repetido ou igual ao povo do jogador não derruba a partida: o que
+	# falta para a contagem sai do sorteio, e o resultado continua sem repetição.
+	var teimoso = JOGO.new()
+	_ok(teimoso.iniciar(SEMENTE_PARTIDA_NOVA, normal.x, normal.y,
+		{"povo_jogador": "egito", "oponentes": ["egito", "roma", "roma", "nao_existe"]}),
+		"pedido de oponente repetido ou inexistente ainda começa a partida")
+	_ok(teimoso.povo_jogador == "egito" and not teimoso.oponentes.has("egito"),
+		"o povo do jogador não entra na lista de oponentes")
+	var vistos := {}
+	for nacao_bruta in teimoso.oponentes:
+		vistos[String(nacao_bruta)] = true
+	# O povo do jogador fora da lista e o id inexistente somem na leitura do pedido; a contagem
+	# de donos é a que o pedido pedia, então quem falta entra pelo sorteio.
+	_ok(teimoso.numero_de_donos() == 3 and teimoso.oponentes.size() == 2,
+		"o pedido de quatro oponentes vira três donos, veio %d donos e %d oponentes" % [
+			teimoso.numero_de_donos(), teimoso.oponentes.size()])
+	_ok(vistos.size() == 2 and String(teimoso.oponentes[0]) == "roma",
+		"o oponente pedido entra uma vez só e o resto sai do sorteio, veio %s" % str(teimoso.oponentes))
 
 
 # Requisito 5: nome do tamanho para a tela, com o par fora dos três tamanhos em número.

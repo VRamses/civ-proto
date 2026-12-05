@@ -1,6 +1,6 @@
 extends Control
-# Marca do Civ Proto: hexágono de contorno duplo cortado por um eixo vertical, e a régua
-# horizontal que a acompanha na tela de título.
+# Marca do Civ Proto: hexágono de contorno duplo cortado por um eixo vertical. A régua
+# horizontal que a mesma folha desenha saiu da tela de título em 04/12/2026.
 #
 # Geometria pura, como o emblema de civilização (scripts/ui/emblema.gd): nada de imagem, de
 # textura ou de fonte de ícone. O desenho é um polígono de seis lados fechado por dentro de

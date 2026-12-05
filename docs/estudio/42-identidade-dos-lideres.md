@@ -283,9 +283,10 @@ lista, então o dado não pode apontar para ele sem o validador recusar.
 Monta uma tela de 1600 por 900 com os oito líderes lado a lado (retrato de 192 px, nome,
 título, emblema de 32 px, amostra da cor, hexadecimal e o contraste medido), mais o rodapé com
 os tamanhos de 128 e 96, o bloco de silhuetas sem cor, os oito adornos e o vocabulário de
-emblemas, e salva `build/identidade.png` por `Viewport.get_texture().get_image().save_png()`.
-Roda as 32 provas antes de capturar, imprime `ok` ou `FALHA` linha a linha e fecha com
-`provas: N | falhas: M`, que também aparece no rodapé da imagem.
+emblemas, e salva `build/identidade.png` por `Viewport.get_texture().get_image().save_png()`. A pasta
+`build/` é gerada e está fora do versionamento, então quem clona o repositório não tem esse PNG: ele
+sai de novo a cada execução do comando abaixo. Roda as 32 provas antes de capturar, imprime `ok` ou
+`FALHA` linha a linha e fecha com `provas: N | falhas: M`, que também aparece no rodapé da imagem.
 
 Comando e saída de hoje (`$godot` é o executável do Godot 4.7.2, o mesmo que o `rodar_testes.cmd`
 resolve sozinho):
@@ -293,8 +294,12 @@ resolve sozinho):
 ```
 & $godot --path . --script res://tools/vitrine_identidade.gd
 provas: 32 | falhas: 0
-vitrine: C:/Users/victo/Documents/Projetos/CivProto/build/identidade.png erro=0 tamanho=1600x900
+vitrine: build/identidade.png erro=0 tamanho=1600x900
 ```
+
+A última linha está escrita relativa à raiz do projeto: o script imprime o caminho absoluto da máquina
+que rodou, e caminho de máquina não serve de prova em outra. O arquivo é o `build/identidade.png` da
+raiz, que a execução acima acabou de criar.
 
 As provas cobrem: oito líderes; nenhum campo de identidade faltando; oito cores únicas; papel
 no vocabulário; oito emblemas distintos e todos no vocabulário; oito adornos distintos e todos

@@ -33,11 +33,18 @@ const LARGURA_FAIXA := R * 0.07
 # então vale o 0.02 do contrato.
 const DESLOCAMENTO_Y := 0.02
 
-# Cor fixa por dono, documentada: 0 é verde claro, 1 é vermelho claro, o resto é cinza
-# claro. Todas opacas (alfa 1.0), bem acima do mínimo de 0.75 para não sumirem no terreno.
+# Cor fixa por dono, documentada: 0 é verde claro, 1 é vermelho claro, 2 azul, 3 ocre, 4 roxo
+# e 5 turquesa, uma para cada um dos seis jogadores que o motor aceita (scripts/sim/jogo.gd:32).
+# Todas opacas (alfa 1.0), bem acima do mínimo de 0.75 para não sumirem no terreno. A distância
+# mínima entre dois destes seis, em CIE76, é 31,8 (azul contra roxo): acima do 20 que já separa
+# duas cores com folga.
 const CORES_DONO := [
 	Color(0.35, 0.78, 0.42),
 	Color(0.88, 0.38, 0.36),
+	Color(0.42, 0.62, 0.88),
+	Color(0.86, 0.70, 0.34),
+	Color(0.68, 0.50, 0.82),
+	Color(0.38, 0.76, 0.74),
 ]
 const COR_NEUTRA := Color(0.72, 0.72, 0.72)
 

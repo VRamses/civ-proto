@@ -1,7 +1,8 @@
 extends SceneTree
 # Prova da gravação e da leitura: envelope, versão, migração da v1 para a v2, da v2 para a v3 e da
 # v3 para a v4, ida e volta, memória da névoa, rota agendada, recusas, conferência e o ciclo
-# completo de uma partida real com território. Cobre também a lista de salvamentos (T13): os
+# completo de uma partida real com território, e também de uma partida de seis donos com povo,
+# líder e uma relação por dono no arquivo. Cobre também a lista de salvamentos (T13): os
 # envelopes v1 a v4, o arquivo corrompido, o de versão futura, a pasta vazia, a que não existe e o
 # apagar de arquivo existente e de arquivo que já sumiu.
 # Roda sem tela: Godot --headless --path . --script tools/teste_salvar.gd --quit
@@ -37,6 +38,7 @@ func _initialize() -> void:
 	_conferir_conferir()
 	_conferir_caminho_impossivel()
 	_conferir_partida_real()
+	_conferir_partida_de_seis()
 	_conferir_arquivo_v1_territorio()
 	_conferir_arquivo_v2_sem_nevoa()
 	_conferir_arquivo_v3_sem_rota()
@@ -689,6 +691,120 @@ func _conferir_partida_real() -> void:
 	_ok(carregou_antigo, "carregar retrato sem o placar de cultura funciona")
 	_ok(int(sem_placar.jogador(0).get("cultura_total", -1)) == saldo_do_zero,
 		"sem o placar no arquivo, ele começa no saldo (%d)" % saldo_do_zero)
+
+
+# Partida de seis donos no arquivo: `povo_jogador`, `lider_jogador`, `oponentes` e `relacoes` têm
+# de ir e voltar, senão carregar uma partida de seis mostraria cinco oponentes sem povo, sem
+# relação e sem unidade exclusiva. A assinatura sozinha não provaria isso: ela carrega a nação dos
+# donos 2 em diante, mas não diz qual é, por isso as provas aqui são campo por campo.
+func _conferir_partida_de_seis() -> void:
+	var jogo = JOGO.new()
+	var pedidos := ["roma", "maias", "estados_unidos", "portugal", "india"]
+	var iniciou: bool = jogo.iniciar(SEMENTE, 34, 24, {"oponentes": pedidos})
+	_ok(iniciou, "a partida de seis donos inicia para a prova do arquivo")
+	if not iniciou:
+		return
+	_ok(jogo.numero_de_donos() == 6,
+		"a partida da prova tem seis donos, veio %d" % jogo.numero_de_donos())
+	# Dois turnos: o primeiro faz cada dono da IA fundar, o segundo dá história para as relações
+	# não voltarem do arquivo iguais às de fábrica.
+	jogo.avancar_turno()
+	jogo.avancar_turno()
+	# Um turno basta para cada dono da IA fundar a primeira cidade, então o mapa tem de ter pelo
+	# menos uma cidade por dono da IA. Sem isso o arquivo estaria guardando uma partida vazia.
+	_ok(jogo.cidades.size() >= jogo.numero_de_donos() - 1,
+		"os donos da IA fundaram cidade, vieram %d cidades" % jogo.cidades.size())
+	var assinatura_antes: String = jogo.assinatura()
+	var estado: Dictionary = jogo.retrato_para_arquivo()
+	_ok(String(estado.get("povo_jogador", "")) == String(jogo.povo_jogador)
+		and String(estado.get("lider_jogador", "")) == String(jogo.lider_jogador),
+		"o retrato guarda o povo e o lider do jogador")
+	_ok(str(estado.get("oponentes", [])) == str(jogo.oponentes),
+		"o retrato guarda os cinco oponentes na ordem, veio %s" % str(estado.get("oponentes", [])))
+	# A lista pedida pode perder a nação que saiu para o jogador, então a prova do que foi
+	# guardado é contra a partida, não contra o pedido.
+	_ok((estado.get("oponentes", []) as Array).size() == 5,
+		"o retrato guarda cinco oponentes, veio %d" % (estado.get("oponentes", []) as Array).size())
+
+	var relacoes_do_arquivo: Dictionary = estado.get("relacoes", {})
+	var chaves_em_texto := true
+	var lideres_gravados := true
+	for dono in range(1, 6):
+		# Chave de dicionário vira texto no JSON: gravar com inteiro devolveria a relação num
+		# campo que o carregamento não acha.
+		if not relacoes_do_arquivo.has(str(dono)) or relacoes_do_arquivo.has(dono):
+			chaves_em_texto = false
+			continue
+		var guardada: Dictionary = relacoes_do_arquivo[str(dono)]
+		if String(guardada.get("lider", "")) != String(jogo.lider_do_dono(dono)):
+			lideres_gravados = false
+	_ok(chaves_em_texto, "as relacoes vao para o arquivo com a chave do dono em texto")
+	_ok(lideres_gravados, "cada relacao gravada aponta para o lider do dono dela")
+	_ok(not relacoes_do_arquivo.has("0") and not relacoes_do_arquivo.has(0),
+		"o jogador 0 nao grava relacao consigo mesmo")
+
+	var r_gravar: Dictionary = SALVAR.gravar(ARQ, SALVAR.montar(estado))
+	_ok(bool(r_gravar.get("ok", false)),
+		"gravar a partida de seis donos funciona, motivo: " + String(r_gravar.get("motivo", "")))
+	var lido: Dictionary = SALVAR.ler(ARQ)
+	_ok(bool(lido.get("ok", false)),
+		"ler a partida de seis donos funciona, motivo: " + String(lido.get("motivo", "")))
+	var estado_lido: Dictionary = lido.get("estado", {})
+	var conferido: Dictionary = SALVAR.conferir(estado_lido)
+	_ok(bool(conferido.get("ok", false)),
+		"conferir aceita a partida de seis donos, motivo: " + String(conferido.get("motivo", "")))
+
+	var novo = JOGO.new()
+	var carregou: bool = novo.carregar_retrato(estado_lido)
+	_ok(carregou, "carregar_retrato aceita a partida de seis donos")
+	if not carregou:
+		return
+	_ok(novo.numero_de_donos() == 6, "depois de carregar continuam seis donos, veio %d" % novo.numero_de_donos())
+	_ok(String(novo.povo_jogador) == String(jogo.povo_jogador),
+		"o povo do jogador sobrevive ao arquivo, veio \"%s\"" % String(novo.povo_jogador))
+	_ok(String(novo.lider_jogador) == String(jogo.lider_jogador),
+		"o lider do jogador sobrevive ao arquivo, veio \"%s\"" % String(novo.lider_jogador))
+	_ok(str(novo.oponentes) == str(jogo.oponentes),
+		"os oponentes sobrevivem ao arquivo na ordem, veio %s" % str(novo.oponentes))
+	_ok(novo.assinatura() == assinatura_antes,
+		"a assinatura da partida de seis donos sobrevive ao ciclo de salvar e carregar")
+	var todos_com_povo := true
+	var todos_com_relacao := true
+	for dono in range(1, 6):
+		if String(novo.povo_do_dono(dono)) != String(jogo.povo_do_dono(dono)):
+			todos_com_povo = false
+		var relacao_do_dono: Dictionary = novo.relacao_com(dono)
+		var lider_do_dono_novo := String(novo.lider_do_dono(dono))
+		if relacao_do_dono.is_empty() or String(relacao_do_dono.get("lider", "")) != lider_do_dono_novo:
+			todos_com_relacao = false
+	_ok(todos_com_povo, "cada dono da IA volta com a nacao que tinha")
+	_ok(todos_com_relacao, "cada dono da IA volta com a relacao e o lider que tinha")
+
+	# Arquivo cortado: sem os campos novos, o carregamento tem de sortear o povo do jogador e
+	# completar os oponentes, em vez de devolver seis donos sem povo e sem relação.
+	var cortado: Dictionary = estado_lido.duplicate(true)
+	cortado.erase("povo_jogador")
+	cortado.erase("lider_jogador")
+	cortado.erase("oponentes")
+	cortado.erase("relacoes")
+	var sem_campos = JOGO.new()
+	var carregou_cortado: bool = sem_campos.carregar_retrato(cortado)
+	_ok(carregou_cortado, "carregar retrato sem os campos novos da partida de seis funciona")
+	if not carregou_cortado:
+		return
+	_ok(sem_campos.numero_de_donos() == 6,
+		"o arquivo cortado ainda tem seis donos, veio %d" % sem_campos.numero_de_donos())
+	var nacoes_vistas := {}
+	var completos := true
+	for dono in range(1, 6):
+		var nacao_do_dono := String(sem_campos.povo_do_dono(dono))
+		var repetida := nacoes_vistas.has(nacao_do_dono)
+		if nacao_do_dono == "" or nacao_do_dono == String(sem_campos.povo_jogador) or repetida:
+			completos = false
+		nacoes_vistas[nacao_do_dono] = true
+		if sem_campos.relacao_com(dono).is_empty():
+			completos = false
+	_ok(completos, "sem os campos novos, todo dono da IA ganha nacao propria e relacao")
 
 
 # Arquivo no formato v1 simulado a partir de uma partida real, com o centro no meio do mapa.

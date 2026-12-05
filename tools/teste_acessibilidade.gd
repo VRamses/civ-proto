@@ -16,6 +16,7 @@ extends SceneTree
 const HUD := preload("res://scripts/hud.gd")
 const JOGO := preload("res://scripts/sim/jogo.gd")
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
+const T := preload("res://scripts/ui/tokens.gd")
 
 const TELA := Vector2(1600.0, 900.0)
 const TEXTO_MINIMO := 12
@@ -124,11 +125,17 @@ func _fundo_da_arvore(n: Node) -> Color:
 
 func _conferir_paleta() -> void:
 	# A paleta é o contrato: cada par que aparece na tela tem que passar no mínimo dele.
+	# Na direção de papel (B) o texto do jogo não mora sobre o fundo escuro: ele mora no cartão
+	# claro, e sobre o fundo escuro só existem as tintas próprias da barra do topo. As duas
+	# linhas antigas de TEXTO e SECUNDARIO sobre FUNDO mediam um par que a tela não desenha, e
+	# por isso foram trocadas pelas tintas que a barra de fato usa (medidas em
+	# docs/estudio/41-linguagem-visual.md, seção do contraste: 15,41:1 e 13,53:1).
 	var pares := [
 		[hud.TEXTO, hud.CARTAO, CONTRASTE_TEXTO, "TEXTO sobre CARTAO"],
-		[hud.TEXTO, hud.FUNDO, CONTRASTE_TEXTO, "TEXTO sobre FUNDO"],
+		[T.TINTA_DO_TOPO, hud.FUNDO, CONTRASTE_TEXTO, "TINTA_DO_TOPO sobre FUNDO"],
 		[hud.SECUNDARIO, hud.CARTAO, CONTRASTE_TEXTO, "SECUNDARIO sobre CARTAO"],
-		[hud.SECUNDARIO, hud.FUNDO, CONTRASTE_TEXTO, "SECUNDARIO sobre FUNDO"],
+		[T.TINTA_SECUNDARIA_DO_TOPO, hud.FUNDO, CONTRASTE_TEXTO, "TINTA_SECUNDARIA_DO_TOPO sobre FUNDO"],
+		[T.TINTA_FRACA_DO_TOPO, hud.FUNDO, CONTRASTE_TEXTO, "TINTA_FRACA_DO_TOPO sobre FUNDO"],
 		[hud.FRACO, hud.CARTAO, CONTRASTE_TEXTO, "FRACO sobre CARTAO"],
 		[hud.AMBAR, hud.CARTAO, CONTRASTE_TEXTO, "AMBAR sobre CARTAO"],
 		[hud.VERDE, hud.CARTAO, CONTRASTE_TEXTO, "VERDE sobre CARTAO"],
@@ -359,10 +366,23 @@ func _conferir_foco_do_menu() -> void:
 	hud.abrir_opcoes_do_menu()
 	_ok(hud.opcoes_do_menu_abertas(), "o cartão de opções do menu abre")
 	var do_cartao: Array[String] = hud.textos_do_menu()
-	_ok(do_cartao == ["Opções", "O que dá para mudar sem sair da partida.", "Alternar tela cheia", "Agora: janela", "Voltar"],
+	_ok(do_cartao == ["Opções", "O que dá para mudar sem sair da partida.", "Alternar tela cheia",
+			"Agora: janela", "Alternar som", "Agora: som ligado", "Voltar"],
 		"com o cartão aberto o menu escreve só o cartão, escreveu %s" % str(do_cartao))
 	_ok(hud.botao_do_menu_com_foco() == "Alternar tela cheia",
 		"o foco do cartão cai em Alternar tela cheia, caiu em %s" % hud.botao_do_menu_com_foco())
+	# O segundo interruptor do cartão é o som, e ele escreve o estado ao lado como a tela cheia:
+	# um botão "Alternar som" sozinho não diz em que pé o jogo está.
+	_ok(_ler_fonte("res://scripts/hud.gd").contains("signal pedido_menu_som"),
+		"o cartão de opções pede o som pelo sinal")
+	_ok(hud.rotulo_do_som() == "Agora: som ligado",
+		"o cartão escreve o estado do som, escreveu %s" % hud.rotulo_do_som())
+	hud.mostrar_estado_do_som(false)
+	_ok(hud.rotulo_do_som() == "Agora: som desligado",
+		"o rótulo do som vira desligado, escreveu %s" % hud.rotulo_do_som())
+	hud.mostrar_estado_do_som(true)
+	_ok(hud.rotulo_do_som() == "Agora: som ligado",
+		"e volta para ligado quando o jogo volta a tocar, escreveu %s" % hud.rotulo_do_som())
 	hud.fechar_opcoes_do_menu()
 	_ok(not hud.opcoes_do_menu_abertas(), "fechar o cartão desliga o cartão")
 	_ok(hud.botao_do_menu_com_foco() == "Salvar",
@@ -441,10 +461,10 @@ func _conferir_teclas_da_barra() -> void:
 		"pedido_parar": "P",
 		"pedido_atacar": "A",
 		"pedido_nova_partida": "R",
-		"pedido_menu_nova": "menu",
 		"pedido_menu_continuar": "menu",
 		"pedido_menu_carregar": "menu",
 		"pedido_menu_tela": "menu",
+		"pedido_menu_som": "menu",
 		"pedido_menu_sair": "menu",
 	}
 	for sinal in acoes_de_mouse.keys():

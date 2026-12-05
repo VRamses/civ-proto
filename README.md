@@ -31,6 +31,12 @@ Para exportar é preciso ter os templates de exportação do 4.7.2 em `%APPDATA%
 
 O número da versão e o do build aparecem no rodapé do menu, lidos de `application/config/version` e `application/config/build` no `project.godot`. Relato de defeito deve citar os dois.
 
+### Ícone
+
+O `.exe` carrega a marca da tela de título: o hexágono de contorno duplo cortado pelo eixo vertical de `scripts/ui/marca.gd`, rasterizado em `icone/CivProto.ico` (372.526 B) e guardado em seis tamanhos, 16, 32, 48, 64, 128 e 256 px, todos em DIB de 32 bits. O `project.godot` usa `icone/CivProto.png` (256 px, 19.081 B) como `config/icon`, e o `export_presets.cfg` aponta `application/icon` para o `.ico` com `application/modify_resources=true`, que é o que faz o Windows trocar o ícone padrão do Godot.
+
+O arquivo `.ico` tem sete tamanhos, porque traz também o de 24 px para a lista de arquivos em detalhes; o exportador do Godot grava no `.exe` seis, medido lendo o `RT_GROUP_ICON` do binário exportado. Se o ícone antigo continuar aparecendo no Explorer, é cache: renomear ou recopiar o `.exe` força a releitura.
+
 ### Aviso do Windows na primeira execução
 
 O executável não é assinado digitalmente. Na primeira vez que abre, o Windows mostra "O Windows protegeu o computador" (SmartScreen) porque o arquivo não tem certificado de assinatura de código e ainda não tem histórico de download. Para abrir: **Mais informações** e depois **Executar assim mesmo**. O aviso é do Windows, não do jogo, e não aparece se o arquivo for gerado na própria máquina.
@@ -164,17 +170,19 @@ validar.cmd
 ```
 
 O primeiro comando pega erro de script. Os seguintes rodam as baterias sem abrir janela: combate
-(63 provas), simulação (699), diplomacia (699), salvar e carregar (309), vitória e Legado (202),
+(63 provas), simulação (846), diplomacia (1123), salvar e carregar (332), vitória e Legado (204),
 cidade e produção (279), tutorial (113), decisão do rival (114), partida inteira (177),
-território (76), fronteira (58), árvore de tecnologia (93), acessibilidade (415), conteúdo
+território (76), fronteira (60), árvore de tecnologia (93), acessibilidade (424), conteúdo
 integrado (45), economia (78), textura (104), vista de cidade (97), peças de modelo (65), tela de
-título e pausa (250) e visão e névoa (150), somando 4086 provas nas vinte suítes; o validador da
-proposta de conteúdo soma mais 25 e fecha 4111 provas de script. A partida inteira inclui o rival
-fundando cidade e produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem recusada, e
-duas partidas com a mesma semente terminando com a mesma assinatura. Salvar e carregar prova ida e
-volta do retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o
+título (234), escolha de nação e líder (180), exclusivas (146) e visão e névoa (150): são vinte e
+duas suítes, e a soma das provas
+sai das linhas `provas:` da saída do `rodar_testes.cmd`, porque soma escrita à mão envelhece a cada
+suíte nova. O validador da proposta de conteúdo soma mais 25 provas de script. A partida inteira
+inclui o rival fundando cidade e produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem
+recusada, e duas partidas com a mesma semente terminando com a mesma assinatura. Salvar e carregar
+prova ida e volta do retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o
 cancelamento da fila, a recusa em cidade do rival, o motivo de cidade travada, o rendimento dos
-edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 554 provas de cena,
+edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 581 provas de cena,
 incluindo as onze provas de textura do terreno, as cinco da vegetação (mínimo de quatro árvores por
 casa de mata, teto de árvores por casa, casa cheia, árvore e pedra entregues e a contagem de
 triângulos da vegetação), as trinta e duas das peças 3D (a unidade assenta

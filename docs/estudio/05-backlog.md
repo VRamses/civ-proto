@@ -221,12 +221,12 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 1. **Licença proprietária**, todos os direitos reservados, com `LICENSE` explícito e `CREDITOS.md` obrigatório. Abertura futura é possível e o caminho é trocar um arquivo.
 2. **Repositório privado**, sem publicação.
 3. **Windows** como plataforma de desenvolvimento e de exportação da versão 1.
-4. **Sem artista contratado.** Arte vem de kit CC0, shader próprio e prop procedural.
+4. **Sem artista contratado.** Arte vem de fonte versionada e `.glb` gerado, shader próprio e prop procedural.
 
 ## Em aberto
 
 1. **Nome do jogo.** O repositório segue como `civ-proto`. Renomear preserva issues, ajustes e clones.
-2. **Kit de asset desenhado no mapa.** O kit foi escolhido, importado, decimado e creditado na tarefa E1.6 em 02/12/2026, mas a cidade do mapa ainda é a malha em código de `scripts/construcao.gd`. Falta o shader de paleta, que é o que deixa uma peça do kit entrar no jogo sem material próprio, e a troca por arquétipo descrita na seção 4.3 de `26-contrato-fase-13.md`.
+2. **Kit de asset desenhado no mapa.** Encerrado em 04/12/2026: o kit CC0 foi escolhido, importado, decimado e creditado em 02/12/2026, mas o dono o recusou, ele saiu do repositório (seção 11.2 de `26-contrato-fase-13.md`) e a cidade passou a usar os `.glb` autorais de `assets/modelos/construcao/`. O que continua em aberto na arte da cidade é a lista da seção 11.3 daquele contrato.
 3. **Registro de marca no INPI.** Opcional e independente do código. Custa taxa por classe, que eu levanto se você quiser seguir.
 4. **Campo de efeito no contrato dos dados.** Resolvido em parte na fase 11: a versão 2 do schema tem
    `defesa` e `manutencao` no edifício e `manutencao` na unidade, e o validador confere os dois. Continua

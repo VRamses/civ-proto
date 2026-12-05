@@ -3,7 +3,9 @@
 Em 03/12/2026 o autor olhou a tela de partida nova (T17) e perguntou: "O que são esses rivais?
 Escolha povos reais, por favor. Brasil tem que estar incluído." Os oito rivais eram arquétipos
 fictícios, de "A Rainha do Rio" a "O Patrono das Artes". Este documento registra a troca: oito
-povos reais com líderes históricos, o Brasil entre eles, e o que ficou de fora.
+povos reais com líderes históricos, o Brasil entre eles, e o que ficou de fora. Em 04/12/2026 cada
+povo ganhou um segundo líder, e a seção 10 registra os 16 `id` que existem hoje; as seções 1 a 9
+continuam valendo para o primeiro líder de cada povo, que é o dono do `id` gravado no save.
 
 ## 1. A regra que não mudou
 
@@ -167,7 +169,43 @@ de provas não mudou.
 - **Alguns eixos secundários são aproximados.** Roma com cultura 1, Portugal com expansão 4 e Dom
   Pedro II com militar 1 apesar da Guerra do Paraguai são leituras de agenda, não biografia. A seção 4
   registra a diferença.
-- **O comentário de `scripts/hud.gd:2615` ainda usa "A Rainha do Rio" como exemplo do formato da
-  linha de resumo.** É comentário, não dado, e o arquivo é de outro dono: fica anotado para quem
-  integra trocar o exemplo por um povo da lista. O mesmo exemplo aparece em
-  `docs/estudio/29-contrato-fase-16.md:57`, documento histórico da fase 16 que fica como está.
+- **O comentário de `scripts/hud.gd` que usava "A Rainha do Rio" como exemplo do formato da linha
+  de resumo já foi trocado por um povo da lista em 05/12/2026**, junto com a purga de "rival" nos
+  comentários. O mesmo exemplo continua em `docs/estudio/29-contrato-fase-16.md:57`, documento
+  histórico da fase 16 que fica como está.
+
+## 10. O segundo líder de cada povo, em 04/12/2026
+
+As seções 1 a 9 descrevem o primeiro líder de cada povo, que continua sendo o dono do `id` do povo
+(`rainha_do_rio` é o Egito, `patrono_das_artes` é o Brasil) e por isso não muda: é esse `id` que está
+gravado nas partidas salvas. Em 04/12/2026 o autor pediu pelo menos duas personalidades por
+civilização, "uma figura notável clássica e uma mais contemporânea sempre que possível", e o direito
+de escolher com qual civilização e líder jogar. Cada povo ganhou um segundo `id`, e o catálogo
+`data/sim/lideres.json` passou de 8 para **16 entradas**, duas por povo.
+
+O critério de "contemporâneo" é o século XX ou depois; o clássico é o líder que já estava no povo.
+A tabela abaixo é a leitura do arquivo, na ordem em que ele está:
+
+| Povo | `id` clássico | Líder clássico | Eixo | `id` contemporâneo | Líder contemporâneo | Eixo |
+|---|---|---|---|---|---|---|
+| Egito | `rainha_do_rio` | Hatshepsut, a Rainha do Nilo | comércio 9, cultura 7 | `senhor_do_canal` | Gamal Abdel Nasser, o Senhor do Canal | expansão 9, indústria 7 |
+| Roma | `general_de_ferro` | Júlio César, o Conquistador | militar 9, indústria 6 | `imperador_do_estandarte` | Constantino, o Imperador Cristão | fé 9, militar 6 |
+| Maias | `guardia_do_bosque` | Pakal, o Senhor de Palenque | ecologia 9, fé 7 | `voz_das_aldeias` | Rigoberta Menchú, a Voz dos Maias | cultura 9, ecologia 7 |
+| Estados Unidos | `senhora_das_estradas` | Thomas Jefferson, o Explorador | expansão 9, comércio 6 | `presidente_da_lua` | John F. Kennedy, o Presidente da Lua | ciência 9, indústria 7 |
+| Portugal | `mestre_dos_astros` | Infante Dom Henrique, o Navegador | ciência 9, indústria 6 | `reformador_do_reino` | Marquês de Pombal, o Reformador | comércio 9, indústria 8 |
+| Índia | `arauto_do_templo` | Ashoka, o Rei Justo | fé 9, cultura 6 | `peregrino_do_sal` | Mahatma Gandhi, o Peregrino do Sal | ecologia 9, cultura 8 |
+| Inglaterra | `forjador_do_vale` | Vitória, a Rainha do Império | indústria 9, militar 6 | `defensor_da_ilha` | Winston Churchill, o Defensor da Ilha | militar 9, indústria 7 |
+| Brasil | `patrono_das_artes` | Dom Pedro II, o Pacificador | cultura 9, comércio 6 | `pai_dos_pobres` | Getúlio Vargas, o Pai dos Pobres | indústria 9, comércio 7 |
+
+Três ressalvas de honestidade sobre a coluna "contemporâneo": Constantino é do século IV, então Roma
+não tem um líder do século XX na lista, e o segundo romano ficou sendo o que trocou a capital e a
+religião do império, que é a figura que ainda se reconhece sem explicação. Menchú e Gandhi são do
+século XX, e Pombal é do século XVIII: o segundo português é o mais antigo dos segundos, escolhido
+porque é o rosto da reconstrução de Lisboa e da reforma do Estado, não porque seja recente.
+
+O que a tela faz com isso está medido em `tools/teste_escolha.gd` (180 provas, zero falha em
+04/12/2026): a coluna da esquerda tem as 8 nações mais a linha do sorteio, a coluna do meio mostra os
+2 líderes da nação escolhida com nome, título e eixo, e a coluna da direita tem as 8 nações
+adversárias com o nome escrito e medido contra a largura do rótulo. A partida aceita de 2 a 6 donos:
+`SIM.maximo_de_donos` devolve 5 adversárias no mapa normal e no grande, e 3 no pequeno. O líder da
+adversária não é escolhido: a coluna das adversárias é por nação, e o líder dela sai do dado.

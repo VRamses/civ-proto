@@ -15,10 +15,35 @@ const ARQUIVO_UNIDADES := "res://data/sim/unidades.json"
 const ARQUIVO_UNIDADES_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const ARQUIVO_EDIFICIOS := "res://data/sim/edificios.json"
 const ARQUIVO_LIDERES := "res://data/sim/lideres.json"
+# Nação e líder passaram a ser dados separados: povos.json diz quais são os oito povos (cor,
+# emblema, unidade exclusiva) e lideres.json diz quem os lidera, dois líderes por povo. O
+# arquivo de povos é opcional de propósito: sem ele o jogo monta um povo por líder, que é
+# exatamente o comportamento antigo, e é assim que um projeto sem povos.json continua rodando.
+const ARQUIVO_POVOS := "res://data/sim/povos.json"
 
-# A interface joga pelo jogador 0; o rival (jogador 1) recebe ordens da IA no fim do turno.
+# A interface joga pelo jogador 0; os outros donos (1 até numero_de_donos() - 1) recebem
+# ordens da IA no fim do turno. DONO_RIVAL é o primeiro deles e continua sendo o nome usado
+# onde o código antigo falava de um adversário só.
 const DONO_DA_VEZ := 0
 const DONO_RIVAL := 1
+# Teto de donos por partida. Seis cabe no mapa normal e no grande com folga medida em
+# teste_sim (as seis âncoras de início ficam a 6 casas ou mais entre si); o mapa pequeno
+# aceita quatro, e quem decide é `maximo_de_donos`, não este número.
+const MAX_JOGADORES := 6
+# Âncoras de início por dono, em fração do mapa. As duas primeiras são as de sempre e a
+# busca delas não mudou: partida de dois donos nasce nas mesmas duas casas de antes. As
+# outras quatro existem para os donos 2 a 5, e o distanciamento entre elas é conferido.
+const ALVOS_DOS_INICIOS := [
+	Vector2(0.5, 0.5),
+	Vector2(0.88, 0.72),
+	Vector2(0.12, 0.45),
+	Vector2(0.78, 0.18),
+	Vector2(0.22, 0.82),
+	Vector2(0.92, 0.92),
+]
+# Distância mínima, em casas de hexágono, entre dois inícios. É o mesmo piso que
+# teste_sim já cobrava dos dois inícios antigos, agora valendo para todos os donos.
+const DISTANCIA_MINIMA_DOS_INICIOS := 6
 
 const OURO_BASE := 2
 const CIENCIA_BASE := 2
@@ -76,18 +101,39 @@ var tecnologias := {}
 var catalogo_unidades := {}
 var catalogo_edificios := {}
 var lideres := {}
-# Unidade exclusiva por povo, no formato {povo: {id_da_base: id_da_exclusiva}}. É o que
-# faz a lista de produção trocar a base pela exclusiva em vez de oferecer as duas.
+# Povos do catálogo, no formato {id_da_nacao: {...}} com nome, cor, emblema, resumo e a lista
+# de líderes. Sem povos.json o dicionário nasce com um povo por líder e o id do povo é o id do
+# líder, que é o que mantém a partida antiga igual nos testes e nos arquivos salvos.
+var povos := {}
+# Unidade exclusiva por NACAO, no formato {nacao: {id_da_base: id_da_exclusiva}}. É o que faz a
+# lista de produção trocar a base pela exclusiva em vez de oferecer as duas. O nome "povo" do
+# dicionário é o do conceito; o que era ambíguo era o VALOR da chave, que guardava id de líder
+# e agora guarda id de nação.
 var exclusivas_por_povo := {}
-# Um líder por partida, sorteado da semente, e o diário da relação com ele.
+# Líder do outro lado da partida, o dono 1. Mantém o nome antigo porque a tela e os testes o
+# leem assim; é o mesmo que lider_do_dono(DONO_RIVAL).
 var lider_atual := ""
-# Povo do jogador 0. Antes desta fase o jogador não tinha povo: o único líder da partida
-# era o do rival. Agora os dois lados têm um, e é por ele que a unidade exclusiva entra.
+# Nação e líder do jogador 0. Antes desta fase o jogador não tinha povo: o único líder da
+# partida era o do adversário. Agora os dois lados têm um, e é pela nação que a barra do topo
+# escreve o nome e pela unidade exclusiva que o povo entra na produção.
 var povo_jogador := ""
+var lider_jogador := ""
+# Nações dos outros donos, na ordem dos donos 1, 2, 3... O líder de cada um sai de
+# lider_do_dono, que devolve o padrão da nação quando ninguém escolheu um nome.
+var oponentes: Array[String] = []
 var relacao := {}
-# Líder pedido pela tela de partida nova: hoje é o povo COM QUEM O JOGADOR JOGA. Vazio
-# quer dizer sorteio pela semente, que é o comportamento antigo e o dos testes.
+# Relação diplomática por dono: {dono: relação com o jogador}. A chave 1 é o mesmo OBJETO do
+# campo `relacao`, e isso é de propósito: a tela e os testes mexem em `relacao` direto, e a
+# mudança precisa aparecer na relação por dono sem cópia nenhuma para sincronizar.
+var relacoes := {}
+# Pedidos da tela de partida nova: o líder, o povo do jogador e os oponentes. Vazio quer dizer
+# sorteio pela semente, que é o comportamento antigo e o dos testes de três argumentos.
 var lider_pedido := ""
+var povo_pedido := ""
+var oponentes_pedidos: Array[String] = []
+# Contagem de oponentes pedida no lugar da lista, para a tela poder oferecer "seis jogadores"
+# sem nomear os cinco. Negativo quer dizer "não pedi contagem, use a lista ou o padrão".
+var quantos_oponentes := -1
 
 # Tamanhos oferecidos na tela de partida nova, em casas. O normal é o mapa que o jogo
 # sempre usou; os outros dois existem para a partida durar menos ou mais.
@@ -99,7 +145,7 @@ const TAMANHOS_DE_MAPA := {
 var eventos := []
 var _proximo_id := 1
 
-# Névoa de guerra do jogador, e só dele. O rival continua jogando com o retrato
+# Névoa de guerra do jogador, e só dele. O adversário continua jogando com o retrato
 # inteiro: dar visão limitada a ele mudaria o balanceamento medido em
 # docs/estudio/21-relatorio-balance.md, e essa conta não é desta fase. A divergência
 # está registrada na seção 6 do docs/estudio/28-contrato-fase-15.md.
@@ -134,15 +180,42 @@ var fim_imediato_por_legado := true
 
 # ------------------------------------------------------------------ ciclo de vida
 
-# `config` é o que a tela de partida nova manda: hoje só `{"lider": "<id>"}`. Chave
-# ausente ou líder desconhecido volta ao sorteio pela semente, então quem chama com
-# três argumentos, como todos os testes antigos, não vê diferença nenhuma.
+# `config` é o que a tela de partida nova manda: `{"povo_jogador": "<id de nação>",
+# "lider": "<id de líder>", "oponentes": ["<id de nação>", ...]}`. `oponentes` também aceita um
+# número, que pede essa quantidade de adversários e deixa os nomes para o sorteio. Chave
+# ausente ou id desconhecido volta ao sorteio pela semente, então quem chama com três
+# argumentos, como todos os testes antigos, não vê diferença nenhuma: dois donos, um oponente.
 func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bool:
 	if not _carregar_catalogos():
 		return false
 	largura = maxi(12, largura)
 	altura = maxi(10, altura)
+	# Os pedidos são lidos e conferidos antes de qualquer coisa ser apagada: pedido impossível
+	# devolve false com a partida anterior inteira, em vez de deixar meia partida nova no lugar.
 	lider_pedido = String(config.get("lider", ""))
+	povo_pedido = String(config.get("povo_jogador", ""))
+	oponentes_pedidos = []
+	quantos_oponentes = -1
+	var pedido_de_oponentes = config.get("oponentes", [])
+	if typeof(pedido_de_oponentes) == TYPE_INT or typeof(pedido_de_oponentes) == TYPE_FLOAT:
+		quantos_oponentes = int(pedido_de_oponentes)
+	elif typeof(pedido_de_oponentes) == TYPE_ARRAY:
+		for bruto in pedido_de_oponentes:
+			var nacao := povo_do_dado(String(bruto))
+			if nacao != "" and not oponentes_pedidos.has(nacao):
+				oponentes_pedidos.append(nacao)
+	elif typeof(pedido_de_oponentes) == TYPE_STRING and String(pedido_de_oponentes) != "":
+		var so := povo_do_dado(String(pedido_de_oponentes))
+		if so != "":
+			oponentes_pedidos.append(so)
+	var total := _total_de_donos(largura, altura)
+	if total <= 0:
+		return false
+	# Daqui para baixo o número de donos é o que vai valer, e o sorteio recebe o mesmo número
+	# para não completar oponente que o pedido não pediu.
+	quantos_oponentes = total - 1
+	while oponentes_pedidos.size() > quantos_oponentes:
+		oponentes_pedidos.pop_back()
 	semente = semente_nova
 	turno = 1
 	jogadores.clear()
@@ -157,28 +230,41 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 	mapa = MAPA.new()
 	mapa.gerar(semente, largura, altura)
 
-	jogadores = [
-		{"id": 0, "nome": "Jogador", "cor": "verde", "ouro": 20, "ciencia": CIENCIA_BASE, "cultura": CULTURA_BASE, "cultura_total": CULTURA_BASE},
-		{"id": 1, "nome": "Rival", "cor": "vermelho", "ouro": 20, "ciencia": CIENCIA_BASE, "cultura": CULTURA_BASE, "cultura_total": CULTURA_BASE},
-	]
+	jogadores = []
+	for i in range(total):
+		# O nome do dono é o nome da nação, escrito por _nomear_os_povos logo abaixo; "Jogador" e
+		# "Rival" são só o rascunho de quem ainda não tem povo (projeto sem catálogo de líderes).
+		jogadores.append({
+			"id": i, "nome": "Jogador" if i == 0 else "Rival",
+			"cor": "verde" if i == 0 else "vermelho",
+			"ouro": 20, "ciencia": CIENCIA_BASE, "cultura": CULTURA_BASE, "cultura_total": CULTURA_BASE,
+		})
 	for j in jogadores:
 		# A pesquisa nasce sem escolha. Quem escolhe é o jogador, pela ordem "pesquisar", e o
-		# rival, pelo plano da IA no fim do turno. Sem escolha o turno não acumula ciência, e
+		# adversário, pelo plano da IA no fim do turno. Sem escolha o turno não acumula ciência, e
 		# é isso que faz a escolha valer alguma coisa.
 		pesquisa[j.id] = {"atual": "", "acumulado": 0, "concluidas": []}
 
-	# Os dois lados têm povo: o jogador o que ele escolheu na tela de partida nova, o outro o
-	# que a semente sortear, e os dois nunca são o mesmo. É o povo que decide a unidade
-	# exclusiva de cada lado e o nome escrito na barra do topo.
+	# Todo lado tem povo: o jogador o que ele escolheu na tela de partida nova, os outros os
+	# que a semente sortear, e nenhum repete. É o povo que decide a unidade exclusiva de cada
+	# lado e o nome escrito na barra do topo.
 	_escolher_lider()
 	_nomear_os_povos()
-	relacao = DIPLOMACIA.nova_relacao(lider_atual, turno) if lider_atual != "" else {}
+	_abrir_relacoes()
 	if not lider_atual == "":
 		var perfil := lider()
 		_avisar("diplomacia", "O outro povo é %s: %s." % [
-			nome_do_povo(lider_atual), String(perfil.get("titulo", "sem líder"))])
+			nome_do_povo(povo_do_dono(DONO_RIVAL)), String(perfil.get("titulo", "sem líder"))])
+		# Da terceira nação em diante a partida não é mais de dois: cada uma se apresenta, em
+		# evento próprio, para a barra do topo não precisar adivinhar quem está no mapa.
+		for i in range(2, jogadores.size()):
+			var outro := lider_do_dono(i)
+			if outro == "":
+				continue
+			_avisar("diplomacia", "Também nesta partida: %s: %s." % [
+				nome_do_povo(povo_do_dono(i)), String(lideres.get(outro, {}).get("titulo", "sem líder"))])
 
-	var inicios := _inicios()
+	var inicios := _inicios(mini(total, ALVOS_DOS_INICIOS.size()))
 	for i in range(inicios.size()):
 		var p: Vector2i = inicios[i]
 		_criar_unidade(i, "colono", p, 2)
@@ -194,25 +280,82 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 	return true
 
 
-func _inicios() -> Array:
+# Teto de donos do tamanho de mapa, para a tela de partida nova perguntar antes de oferecer.
+# Sai da área, não do nome do tamanho: 24x18 = 432 casas comportam quatro inícios a seis casas
+# um do outro, e 34x24 = 816 comportam seis. O piso de 700 casas é o que separa os dois casos.
+# Estático porque só depende do tamanho: a tela de partida nova pergunta o teto antes de existir
+# partida, e a conta fica escrita uma vez só, sem a tela oferecer o que `iniciar` recusa.
+static func maximo_de_donos(largura: int, altura: int) -> int:
+	if largura * altura < 700:
+		return 4
+	return MAX_JOGADORES
+
+
+# Quantos donos a partida vai ter, entre 2 e o teto do mapa. Zero quer dizer pedido impossível,
+# e é o único caso em que `iniciar` devolve false: preferir recusar a partida a jogar com menos
+# adversários do que a tela pediu, porque o pedido era o contrato.
+func _total_de_donos(largura: int, altura: int) -> int:
+	var teto := maximo_de_donos(largura, altura)
+	var pedidos := quantos_oponentes
+	if pedidos <= 0:
+		pedidos = oponentes_pedidos.size()
+	if pedidos <= 0:
+		return 2
+	if 1 + pedidos > teto:
+		return 0
+	return 1 + pedidos
+
+
+# Inícios dos donos, na ordem dos donos. Os dois primeiros são os de sempre, com a mesma busca
+# de antes (âncora por fração do mapa e menor distância), para a partida de dois donos nascer
+# nas mesmas casas byte a byte. Do terceiro em diante quem manda é o distanciamento: a casa
+# livre que maximiza a menor distância até os inícios já escolhidos, com a âncora desempatando
+# e a primeira casa da varredura decidindo o empate total, que é o que mantém a semente
+# determinística.
+func _inicios(total := 2) -> Array:
 	var livres: Array = mapa.terrenos_passaveis()
 	if livres.size() < 2:
 		return []
-	var c := Vector2(0.5, 0.5)
-	var alvos := [c, Vector2(0.88, 0.72)]
 	var saida := []
-	for alvo: Vector2 in alvos:
+	for i in range(mini(total, ALVOS_DOS_INICIOS.size())):
+		var alvo: Vector2 = ALVOS_DOS_INICIOS[i]
 		var melhor: Vector2i = livres[0]
 		var melhor_dist := 99999.0
+		if i < 2:
+			for p in livres:
+				var d := (Vector2(float(p.x) / float(mapa.largura), float(p.y) / float(mapa.altura)) - alvo).length()
+				if d < melhor_dist - 0.0001:
+					melhor_dist = d
+					melhor = p
+			if saida.has(melhor):
+				melhor = livres[livres.size() - 1]
+			saida.append(melhor)
+			continue
+		var melhor_afastamento := -1
 		for p in livres:
-			var d := (Vector2(float(p.x) / float(mapa.largura), float(p.y) / float(mapa.altura)) - alvo).length()
-			if d < melhor_dist - 0.0001:
-				melhor_dist = d
+			if saida.has(p):
+				continue
+			var perto := 99999
+			for outro in saida:
+				perto = mini(perto, _distancia_hex(p, outro))
+			var aqui := (Vector2(float(p.x) / float(mapa.largura), float(p.y) / float(mapa.altura)) - alvo).length()
+			if perto > melhor_afastamento or (perto == melhor_afastamento and aqui < melhor_dist - 0.0001):
+				melhor_afastamento = perto
+				melhor_dist = aqui
 				melhor = p
 		if saida.has(melhor):
-			melhor = livres[livres.size() - 1]
+			melhor = _primeira_casa_livre(livres, saida)
 		saida.append(melhor)
 	return saida
+
+
+# Primeira casa passável que nenhum início ocupou. É a saída de emergência de `_inicios` quando
+# a busca por âncora cai numa casa repetida: mapa apertado não pode ficar sem início.
+func _primeira_casa_livre(livres: Array, ocupadas: Array) -> Vector2i:
+	for p in livres:
+		if not ocupadas.has(p):
+			return p
+	return livres[livres.size() - 1]
 
 
 func _criar_unidade(dono: int, tipo: String, p: Vector2i, movimentos: int) -> int:
@@ -1087,9 +1230,9 @@ func _avaliar_mover(u: Dictionary, destino: Vector2i, aguardar: bool) -> Diction
 		return {"motivo": "destino inválido", "rota": []}
 	var ocupante: Dictionary = unidade_no_tile(destino)
 	if not ocupante.is_empty() and int(ocupante.id) != int(u.id):
-		# `aguardar` é o pedido do rival em lote, não o clique do jogador: em vez de recusar, a
+		# `aguardar` é o pedido do adversário em lote, não o clique do jogador: em vez de recusar, a
 		# unidade agenda o destino e espera a casa vagar no próximo turno. Sem isso duas peças
-		# do rival que querem passar uma pela outra viram ordem recusada na tela do jogador,
+		# do adversário que querem passar uma pela outra viram ordem recusada na tela do jogador,
 		# que é sintoma de plano desalinhado, não de regra.
 		if not aguardar:
 			return {"motivo": "casa ocupada", "rota": []}
@@ -1284,7 +1427,7 @@ func _resolver_cruzamentos() -> void:
 
 
 # Rota agendada continua sozinha: chamada no começo do turno, quando o movimento de todas as
-# unidades já voltou, e antes de o rival jogar, para o rival enxergar a peça na casa nova. A rota
+# unidades já voltou, e antes de o adversário jogar, para o adversário enxergar a peça na casa nova. A rota
 # é conferida antes de andar porque ela foi calculada no dia do clique: cidade fundada no caminho,
 # casa que virou território alheio e mapa que mudou deixam a lista velha. Rota que ainda serve fica
 # como está; rota que não serve é refeita a partir da casa atual; destino que ficou sem caminho
@@ -1394,7 +1537,7 @@ func _proximo_nome(dono: int) -> String:
 
 
 func _comando_renomear(comando: Dictionary) -> Dictionary:
-	# O nome é do dono da cidade: o rival não batiza a sua capital. O limite de 24 caracteres é
+	# O nome é do dono da cidade: o adversário não batiza a sua capital. O limite de 24 caracteres é
 	# o do painel, para o nome caber na linha da lista da cidade sem virar reticências.
 	# Quatro regras além do limite, cada uma com a própria frase de recusa: nome que só tem
 	# espaço, caractere que não é letra, número, espaço, hífen ou apóstrofo, e nome igual ao de
@@ -1656,16 +1799,20 @@ func _comando_atacar(comando: Dictionary) -> Dictionary:
 	if int(u.dono) != int(comando.get("jogador", DONO_DA_VEZ)):
 		return _falha("unidade de outro jogador")
 	# Tratado em vigor fecha o ataque dos dois lados: romper exige denúncia, e a denúncia
-	# é ato com preço na memória dele. Sem isso o tratado não seria tratado.
-	if _tem_tratado():
-		return _falha("Há tratado com %s: denuncie antes de atacar." % String(lider().get("nome", "o rival")))
+	# é ato com preço na memória dele. Sem isso o tratado não seria tratado. O alvo é lido
+	# antes para o tratado ser o do dono ATACADO, e o dono 1 continua sendo o caminho em que a
+	# recusa vem antes de qualquer outro motivo: é assim que a mensagem antiga sai igual.
 	var alvo_tile := _ponto(comando.get("alvo", null))
+	var dono_alvo := _dono_do_alvo(alvo_tile, int(u.dono))
+	var dono_do_tratado := dono_alvo if dono_alvo > DONO_RIVAL else -1
+	if _tem_tratado(dono_do_tratado):
+		return _falha("Há tratado com %s: denuncie antes de atacar." % _nome_do_oponente(dono_do_tratado))
 	var motivo := _motivo_do_ataque(u, alvo_tile)
 	if motivo != "":
 		return _falha(motivo)
 	# Atacar depende de ver. Casa explorada mas fora da visão de agora guarda memória, não
-	# alvo: o rival anda, e bater no que se lembra seria bater no vazio. A checagem vem
-	# depois das recusas de sempre para o motivo delas não mudar. O rival responde sempre
+	# alvo: o adversário anda, e bater no que se lembra seria bater no vazio. A checagem vem
+	# depois das recusas de sempre para o motivo delas não mudar. O adversário responde sempre
 	# visível (seção 6 do contrato da fase 15), então a regra só morde no humano.
 	if not visivel_para(int(u.dono), alvo_tile):
 		return _falha("alvo fora de vista")
@@ -1681,10 +1828,32 @@ func _comando_atacar(comando: Dictionary) -> Dictionary:
 	return saida
 
 
-func _tem_tratado() -> bool:
-	if relacao.is_empty():
+# Dono do alvo que está numa casa, ou -1 quando a casa não tem alvo. A busca é a mesma do
+# combate (`_alvo_em`), para a diplomacia nunca ver um alvo diferente do que o ataque resolve.
+func _dono_do_alvo(p: Vector2i, atacante: int) -> int:
+	var alvo: Dictionary = _alvo_em(p, atacante)
+	if alvo.is_empty():
+		return -1
+	var dados: Dictionary = alvo.get("dados", {})
+	return int(dados.get("dono", -1))
+
+
+# Nome do outro lado na frase de recusa do ataque: o dono 1 usa o nome do líder da partida,
+# como sempre, e os outros donos usam o nome do povo deles.
+func _nome_do_oponente(dono: int) -> String:
+	if int(dono) < 0:
+		return String(lider().get("nome", "o rival"))
+	return nome_do_dono(int(dono))
+
+
+# Tratado em vigor. Sem argumento é o do dono 1, que é o adversário de sempre e o caminho de recusa
+# antigo; com dono, é o daquele dono, e é o que fecha o ataque contra ele e o que faz a IA dele
+# parar de planejar ataque.
+func _tem_tratado(dono := -1) -> bool:
+	var r: Dictionary = relacao if int(dono) < 0 else relacao_com(int(dono))
+	if r.is_empty():
 		return false
-	var tratado: Dictionary = relacao.get("tratado", {})
+	var tratado: Dictionary = r.get("tratado", {})
 	return bool(tratado.get("ativo", false))
 
 
@@ -1741,15 +1910,17 @@ func avaliacao_de_vitoria() -> Dictionary:
 	return VITORIA.avaliar(estado_para_vitoria())
 
 
-# Números da barra e do painel de fim: progresso das três condições e Legado dos dois
-# lados. A cena não recalcula nada, só desenha.
+# Números da barra e do painel de fim: progresso das três condições e Legado do jogador
+# contra o melhor dos outros donos. A cena não recalcula nada, só desenha. Com dois donos o
+# "melhor dos outros" é o adversário de sempre, e a barra não muda.
 func resumo_de_vitoria() -> Dictionary:
 	var estado: Dictionary = estado_para_vitoria()
 	var pontos: Dictionary = VITORIA.legado(estado)
+	var rival := _melhor_outro_dono(estado)
 	return {
 		"progresso": VITORIA.progresso(estado, DONO_DA_VEZ),
 		"legado": int(pontos.get(DONO_DA_VEZ, 0)),
-		"legado_rival": int(pontos.get(DONO_RIVAL, 0)),
+		"legado_rival": int(pontos.get(rival, 0)),
 	}
 
 
@@ -1774,7 +1945,7 @@ func executar_diplomacia(acao: String) -> Dictionary:
 
 
 func _comando_diplomacia(comando: Dictionary) -> Dictionary:
-	# Só o jogador negocia: o rival responde pelo perfil, não por comando.
+	# Só o jogador negocia: o adversário responde pelo perfil, não por comando.
 	if int(comando.get("jogador", DONO_DA_VEZ)) != DONO_DA_VEZ:
 		return _falha("só o jogador conduz a diplomacia")
 	if relacao.is_empty() or lider_atual == "":
@@ -1803,7 +1974,7 @@ func _comando_diplomacia(comando: Dictionary) -> Dictionary:
 	return {"ok": true, "motivo": "", "eventos": marcadores, "custo": custo}
 
 
-# Fronteira do rival em casas do mapa: a promessa de expansão fala de cidade fundada perto,
+# Fronteira do adversário em casas do mapa: a promessa de expansão fala de cidade fundada perto,
 # e o que conta é a distância até o território dele, não até o centro.
 func _perto_da_fronteira_rival(p: Vector2i, raio: int) -> bool:
 	for c in cidades:
@@ -1816,18 +1987,22 @@ func _perto_da_fronteira_rival(p: Vector2i, raio: int) -> bool:
 	return false
 
 
-# Registra a guerra do ponto de vista da relação. Ataque do jogador entra na memória uma
-# vez por turno (registrar descarta repetição no mesmo turno); ataque do rival só liga o
-# estado de guerra, porque a frase culpada é a do jogador e não a dele.
+# Registra a guerra do ponto de vista da relação. Ataque do jogador entra na memória do dono
+# atacado uma vez por turno (registrar descarta repetição no mesmo turno); ataque de um dono
+# contra o jogador só liga o estado de guerra da relação dele, porque a frase culpada é a do
+# jogador e não a do outro. Ataque entre dois donos da IA não tem relação para registrar.
 func _registrar_guerra_do_ataque(dono_atacante: int, dono_alvo: int) -> void:
-	if relacao.is_empty() or dono_atacante == dono_alvo:
-		return
-	if dono_atacante != DONO_DA_VEZ and dono_alvo != DONO_DA_VEZ:
+	if dono_atacante == dono_alvo:
 		return
 	if dono_atacante == DONO_DA_VEZ:
-		DIPLOMACIA.registrar_ataque(relacao, lider(), turno)
-	else:
-		relacao["guerra"] = true
+		var do_alvo := relacao_com(dono_alvo)
+		if do_alvo.is_empty():
+			return
+		DIPLOMACIA.registrar_ataque(do_alvo, lideres.get(lider_do_dono(dono_alvo), {}), turno)
+	elif dono_alvo == DONO_DA_VEZ:
+		var do_atacante := relacao_com(dono_atacante)
+		if not do_atacante.is_empty():
+			do_atacante["guerra"] = true
 
 
 func estado_partida() -> Dictionary:
@@ -1836,6 +2011,10 @@ func estado_partida() -> Dictionary:
 	var resumo := {
 		"progresso": VITORIA.progresso(estado, DONO_DA_VEZ),
 		"legado": avaliacao.get("legado", {}),
+		# Nome dos donos junto do resumo: o motivo já vem escrito pela simulação com o nome do
+		# povo que venceu, e o HUD precisa da mesma lista para trocar o nome do jogador por
+		# "Você" na tela do fim sem adivinhar quem é quem.
+		"jogadores": estado.get("jogadores", []),
 	}
 	if bool(avaliacao.get("fim", false)):
 		var vencedor := int(avaliacao.get("vencedor", -1))
@@ -1852,7 +2031,9 @@ func estado_partida() -> Dictionary:
 		resumo["fase"] = "derrota"
 		resumo["motivo"] = "Você perdeu a última cidade e a última unidade."
 		resumo["tipo"] = "dominacao"
-		resumo["vencedor"] = DONO_RIVAL
+		# Quem ficou com o mapa é o outro dono mais forte no Legado. Com dois donos é o adversário
+		# de sempre, e a frase da derrota não muda.
+		resumo["vencedor"] = _melhor_outro_dono(estado)
 	elif fim_imediato_por_legado and not _alguem_tem_cidade() and not _alguem_tem_colono():
 		# Sem cidade dos dois lados ninguém fecha dominação, ciência ou cultura, e a
 		# partida arrastava até o turno 301 só para o Legado decidir. Aqui o Legado decide
@@ -1872,19 +2053,36 @@ func estado_partida() -> Dictionary:
 	return resumo
 
 
+# Dono da IA com mais Legado. É contra ele que o jogador disputa o fim por Legado e é ele que
+# herda o mapa quando o jogador perde a última peça. Com dois donos devolve o adversário de sempre.
+func _melhor_outro_dono(estado: Dictionary) -> int:
+	var pontos: Dictionary = VITORIA.legado(estado)
+	var melhor := DONO_RIVAL
+	var maior := -1
+	for i in range(1, numero_de_donos()):
+		var valor := int(pontos.get(i, 0))
+		if valor > maior:
+			maior = valor
+			melhor = i
+	return melhor
+
+
 # Preenche fase, tipo e vencedor de um fim por Legado e devolve o nome e os dois placares.
 # Cada motivo escreve a própria frase: o limite de turnos e o fim por falta de cidade não
 # dizem a mesma coisa.
 func _placar_do_legado(estado: Dictionary, resumo: Dictionary) -> Dictionary:
 	var pontos: Dictionary = VITORIA.legado(estado)
 	var meu_legado := int(pontos.get(DONO_DA_VEZ, 0))
-	var legado_rival := int(pontos.get(DONO_RIVAL, 0))
+	# O placar é contra o MELHOR dos outros donos: com mais de dois lados, quem decide o fim
+	# por Legado é o mais forte deles, não um adversário escolhido a dedo.
+	var melhor := _melhor_outro_dono(estado)
+	var legado_rival := int(pontos.get(melhor, 0))
 	# Empate no Legado fica com quem está no teclado: a partida não pode terminar sem
 	# vencedor, e critério escondido de desempate é pior que critério declarado.
 	var venceu := meu_legado >= legado_rival
 	resumo["fase"] = "vitoria" if venceu else "derrota"
 	resumo["tipo"] = "legado"
-	resumo["vencedor"] = DONO_DA_VEZ if venceu else DONO_RIVAL
+	resumo["vencedor"] = DONO_DA_VEZ if venceu else melhor
 	return {
 		"nome": VITORIA.nome_do_dono(estado, int(resumo["vencedor"])),
 		"maior": maxi(meu_legado, legado_rival),
@@ -1895,7 +2093,7 @@ func _placar_do_legado(estado: Dictionary, resumo: Dictionary) -> Dictionary:
 func _alguem_tem_cidade() -> bool:
 	for c in cidades:
 		var dono := int(c.dono)
-		if dono == DONO_DA_VEZ or dono == DONO_RIVAL:
+		if dono >= DONO_DA_VEZ and dono < numero_de_donos():
 			return true
 	return false
 
@@ -1905,7 +2103,7 @@ func _alguem_tem_cidade() -> bool:
 func _alguem_tem_colono() -> bool:
 	for u in unidades:
 		var dono := int(u.dono)
-		if (dono == DONO_DA_VEZ or dono == DONO_RIVAL) and String(u.tipo) == "colono":
+		if dono >= DONO_DA_VEZ and dono < numero_de_donos() and String(u.tipo) == "colono":
 			return true
 	return false
 
@@ -1987,27 +2185,40 @@ func visao_rival(dono: int) -> Dictionary:
 		# Teto de unidades do dono, para a IA parar de pedir unidade que a regra vai recusar
 		# e passar a pedir edifício. Zero significa sem teto.
 		"teto_unidades": teto_de_unidades(dono),
-		# Tratado em vigor: a IA não planeja ataque, senão a ordem seria recusada no motor.
-		"tratado": _tem_tratado(),
+		# Tratado em vigor com ESTE dono: a IA dele não planeja ataque, senão a ordem seria
+		# recusada no motor. Com dois donos é o tratado de sempre.
+		"tratado": _tem_tratado(dono),
 	}
 
 
+# Todos os donos da IA jogam, na ordem dos donos. O plano de um não enxerga o do outro, e a
+# ordem é fixa para a mesma semente dar a mesma partida. Com dois donos é a chamada única de
+# sempre, com o mesmo evento e o mesmo texto.
 func jogar_rival() -> Array:
+	var aplicados := []
+	for dono in range(DONO_RIVAL, numero_de_donos()):
+		var da_vez := _jogar_ia(dono)
+		for cmd in da_vez:
+			aplicados.append(cmd)
+	return aplicados
+
+
+func _jogar_ia(dono: int) -> Array:
 	# A IA devolve comandos; este método é o único que os aplica, e descarta o que for recusado.
-	# Mover tem segunda passada: duas unidades do rival podem querer passar uma pela outra, e a
+	# Mover tem segunda passada: duas unidades do adversário podem querer passar uma pela outra, e a
 	# que anda primeiro espera na casa da outra. Como o plano é um lote, a ordem entre os
 	# movimentos não é intenção da IA: o que falhou por casa ocupada é tentado de novo depois de
 	# o resto andar. O que continuar impossível é recusado e aparece na tela como antes.
 	var aplicados := []
 	var recusados := 0
 	var movimentos_pendentes: Array = []
-	var visao := visao_rival(DONO_RIVAL)
+	var visao := visao_rival(dono)
 	for cmd in IA_RIVAL.planejar(visao):
 		if typeof(cmd) != TYPE_DICTIONARY:
 			continue
-		# O rival joga como dono 1: sem isso, produzir e mover caem na validação do jogador 0.
+		# O dono joga como ele mesmo: sem isso, produzir e mover caem na validação do jogador 0.
 		var pedido: Dictionary = cmd.duplicate()
-		pedido["jogador"] = DONO_RIVAL
+		pedido["jogador"] = dono
 		var res: Dictionary = executar(pedido)
 		if bool(res.get("ok", false)):
 			aplicados.append(pedido)
@@ -2031,7 +2242,10 @@ func jogar_rival() -> Array:
 		for t in ["fundar", "produzir", "mover", "atacar", "pesquisar"]:
 			if tipos.has(t):
 				partes.append("%s %d" % [t, int(tipos[t])])
-		var texto := "O rival agiu: " + ", ".join(partes) + "."
+		# O dono 1 é "o rival" de sempre; os outros se apresentam pelo nome do povo, senão a
+		# linha da tela não diria de quem foi a ordem em partida de seis.
+		var texto := "O rival agiu: " if dono == DONO_RIVAL else "%s agiu: " % nome_do_dono(dono)
+		texto += ", ".join(partes) + "."
 		if recusados > 0:
 			# Visível de propósito: ordem recusada é sintoma de IA desalinhada com a regra.
 			texto += " %d ordem(ns) recusada(s)." % recusados
@@ -2109,7 +2323,7 @@ func avancar_turno() -> Dictionary:
 				_avisar("tecnologia", "%s concluiu a pesquisa de %s." % [j.nome, tecnologias[atual].nome])
 				avisos.append("tecnologia")
 				# A escolha acaba junto com a tecnologia. A próxima é do jogador, pela ordem
-				# "pesquisar"; o rival escolhe a dele no plano dele, no fim deste mesmo turno.
+				# "pesquisar"; o adversário escolhe a dele no plano dele, no fim deste mesmo turno.
 				# O acumulado volta a zero porque a sobra era da tecnologia que terminou.
 				p.atual = ""
 				p.acumulado = 0
@@ -2121,16 +2335,20 @@ func avancar_turno() -> Dictionary:
 			u.vida = mini(int(COMBATE.VIDA_MAX), int(u.vida) + CURA_POR_TURNO)
 		u.movimentos = int(u.movimentos_max)
 
-	# Rota agendada anda agora, com o movimento do turno já na mão e antes de o rival jogar: o
-	# rival decide olhando a peça na casa nova, e não na casa velha. Sem esta chamada a ordem de
+	# Rota agendada anda agora, com o movimento do turno já na mão e antes de o adversário jogar: o
+	# adversário decide olhando a peça na casa nova, e não na casa velha. Sem esta chamada a ordem de
 	# destino longe morria no primeiro turno e o jogador tinha de repetir o clique todo turno.
 	_continuar_rotas()
 
 	jogar_rival()
 
-	# Promessa vencida fecha no fim do turno: cumprida vira crédito, quebrada vira trava.
-	if not relacao.is_empty():
-		for texto_promessa in DIPLOMACIA.fechar_promessas(relacao, lider(), turno):
+	# Promessa vencida fecha no fim do turno: cumprida vira crédito, quebrada vira trava. Cada
+	# dono da IA tem a relação e as promessas dele, e quem responde pela frase é o líder dele.
+	for i in range(DONO_RIVAL, numero_de_donos()):
+		var da_vez := relacao_com(i)
+		if da_vez.is_empty():
+			continue
+		for texto_promessa in DIPLOMACIA.fechar_promessas(da_vez, lideres.get(lider_do_dono(i), {}), turno):
 			_avisar("diplomacia", String(texto_promessa))
 			if not avisos.has("diplomacia"):
 				avisos.append("diplomacia")
@@ -2350,10 +2568,13 @@ func _carregar_tecnologias() -> bool:
 func _carregar_catalogos() -> bool:
 	var ok_tecnologias := _carregar_tecnologias()
 	var ok_unidades := _carregar_unidades()
+	var ok_lideres := _carregar_lideres()
+	# Povos antes de exclusivas: o arquivo de exclusivas nomeia a NAÇÃO, e é o catálogo de
+	# povos que sabe traduzir esse nome para o id da nação.
+	var ok_povos := _carregar_povos()
 	var ok_exclusivas := _carregar_exclusivas()
 	var ok_edificios := _carregar_edificios()
-	var ok_lideres := _carregar_lideres()
-	return ok_tecnologias and ok_unidades and ok_exclusivas and ok_edificios and ok_lideres
+	return ok_tecnologias and ok_unidades and ok_lideres and ok_povos and ok_exclusivas and ok_edificios
 
 
 func _carregar_unidades() -> bool:
@@ -2391,14 +2612,25 @@ func _carregar_exclusivas() -> bool:
 		return false
 	for item in lista:
 		var u := _unidade_do_item(item)
-		var povo := String(item.get("povo", ""))
+		# A dona da unidade exclusiva é a NAÇÃO. O campo `povo` do arquivo antigo guardava id
+		# de LÍDER, e continua sendo lido como reserva: o projeto que ainda não reindexou o
+		# arquivo abre com o povo que o líder governa, em vez de não abrir.
+		var nacao := povo_do_dado(String(item.get("nacao", "")))
+		if nacao == "":
+			nacao = povo_do_dado(String(item.get("povo", "")))
 		var base := String(item.get("substitui", ""))
-		u["exclusiva_de"] = povo
+		u["exclusiva_de"] = nacao
 		u["substitui"] = base
 		catalogo_unidades[u.id] = u
-		if not exclusivas_por_povo.has(povo):
-			exclusivas_por_povo[povo] = {}
-		exclusivas_por_povo[povo][base] = String(u.id)
+		if nacao == "":
+			continue
+		if not exclusivas_por_povo.has(nacao):
+			exclusivas_por_povo[nacao] = {}
+		exclusivas_por_povo[nacao][base] = String(u.id)
+		# O catálogo de povos é quem responde "qual é a exclusiva desta nação" para a tela.
+		if povos.has(nacao):
+			povos[nacao]["exclusiva"] = String(u.id)
+			povos[nacao]["substitui"] = base
 	return not exclusivas_por_povo.is_empty()
 
 
@@ -2445,76 +2677,373 @@ func _carregar_lideres() -> bool:
 			"promessa": String(item.get("promessa", "")),
 			"prazo_promessa": clampi(int(item.get("prazo_promessa", 10)), 5, 30),
 			"segredo": String(item.get("segredo", "")),
+			# Nação do líder. Ausente no dado antigo, e aí o povo do líder é ele mesmo: é
+			# essa linha que faz um lideres.json sem o campo continuar valendo um líder por
+			# partida, do jeito que era antes de o povo virar dado separado.
+			"povo": String(item.get("povo", "")),
 		}
+		# Os campos visuais ficam no perfil do líder porque é a tela de identidade que os
+		# desenha, e ela lê daqui em vez de recortar o json outra vez.
+		for chave in ["cor", "papel_cor", "emblema", "adorno", "silhueta"]:
+			if item.has(chave):
+				l[chave] = String(item[chave])
+		if String(l["povo"]) == "":
+			l["povo"] = String(l["id"])
 		lideres[l.id] = l
 	return not lideres.is_empty()
 
 
-# Os dois povos da partida saem da semente, em ordem de id: a mesma semente dá sempre o
-# mesmo par, que é o que deixa balance e teste reproduzirem a partida. O povo pedido pela
-# tela de partida nova é o DO JOGADOR; o outro lado é sorteado e nunca repete o do jogador.
-func _escolher_lider() -> void:
+# Catálogo de nações, uma por povo do arquivo de povos. Sem o arquivo, nasce um povo por líder
+# e o id do povo é o id do líder: é o projeto antigo abrindo com o mesmo comportamento de
+# antes, com a diferença de que agora o povo tem nome de nação e lista de líderes de um.
+func _carregar_povos() -> bool:
+	if not povos.is_empty():
+		return true
+	if lideres.is_empty() and not _carregar_lideres():
+		return false
+	var bruto := FileAccess.get_file_as_string(ARQUIVO_POVOS)
+	var lista = null
+	if bruto != "":
+		var lido = JSON.parse_string(bruto)
+		if lido is Array:
+			lista = lido
+	if lista == null:
+		for id_bruto in lideres.keys():
+			var l: Dictionary = lideres[id_bruto]
+			var sozinho := String(id_bruto)
+			povos[sozinho] = {
+				"id": sozinho,
+				"nome": String(l.get("nome", "")),
+				"cor": String(l.get("cor", "")),
+				"papel_cor": String(l.get("papel_cor", "texto")),
+				"emblema": String(l.get("emblema", "")),
+				"resumo": "",
+				"exclusiva": "",
+				"substitui": "",
+				"lideres": [sozinho],
+			}
+		return not povos.is_empty()
+	for item in lista:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var id := String(item.get("id", ""))
+		if id == "":
+			continue
+		var meus := _lideres_da_nacao_no_dado(id)
+		povos[id] = {
+			"id": id,
+			"nome": String(item.get("nome", id)),
+			"cor": String(item.get("cor", "")),
+			"papel_cor": String(item.get("papel_cor", "marca")),
+			"emblema": String(item.get("emblema", "")),
+			"resumo": String(item.get("resumo", "")),
+			# A exclusiva é preenchida por _carregar_exclusivas, que é quem lê o arquivo
+			# delas; aqui só fica a promessa do arquivo de povos, que serve de reserva.
+			"exclusiva": String(item.get("unidade_exclusiva", "")),
+			"substitui": "",
+			"lideres": meus,
+		}
+	return not povos.is_empty()
+
+
+# Líderes de uma nação na ordem do arquivo de líderes. A ordem importa: o primeiro é o líder
+# padrão da nação, o que a partida usa quando ninguém escolheu um nome.
+func _lideres_da_nacao_no_dado(id_da_nacao: String) -> Array:
+	var meus := []
+	for id_bruto in lideres.keys():
+		if String(lideres[id_bruto].get("povo", "")) == id_da_nacao:
+			meus.append(String(id_bruto))
+	if meus.is_empty() and lideres.has(id_da_nacao):
+		# Dado antigo, sem o campo `povo` no líder: o líder é o povo.
+		meus.append(id_da_nacao)
+	return meus
+
+
+# Minúsculas, sem acento e com um underscore no lugar do que não é letra ou número. Serve para
+# a tela poder mandar "Estados Unidos" ou "estados-unidos" e cair na mesma nação.
+static func _slug(texto: String) -> String:
+	var acentos := {
+		"á": "a", "à": "a", "ã": "a", "â": "a", "ä": "a", "é": "e", "ê": "e", "è": "e",
+		"í": "i", "ì": "i", "î": "i", "ó": "o", "ô": "o", "õ": "o", "ò": "o", "ö": "o",
+		"ú": "u", "ù": "u", "û": "u", "ü": "u", "ç": "c", "ñ": "n",
+	}
+	var saida := ""
+	var minusculo := texto.to_lower()
+	for i in minusculo.length():
+		var c := minusculo.substr(i, 1)
+		if acentos.has(c):
+			saida += String(acentos[c])
+		elif (c >= "a" and c <= "z") or (c >= "0" and c <= "9"):
+			saida += c
+		else:
+			saida += "_"
+	while saida.find("__") != -1:
+		saida = saida.replace("__", "_")
+	while saida.begins_with("_"):
+		saida = saida.substr(1)
+	while saida.ends_with("_"):
+		saida = saida.substr(0, saida.length() - 1)
+	return saida
+
+
+# Traduz o que a tela mandou para id de nação: id de nação, nome de nação, id de líder ou
+# título de líder. Desconhecido devolve vazio, e vazio é o que faz o sorteio cobrir o pedido:
+# recusar a partida por causa de um nome errado seria pior que sortear.
+func povo_do_dado(bruto: String) -> String:
+	if bruto == "":
+		return ""
+	if povos.has(bruto):
+		return bruto
+	if lideres.has(bruto):
+		return povo_do_lider(bruto)
+	var alvo := _slug(bruto)
+	if alvo == "":
+		return ""
+	for id_bruto in povos.keys():
+		if _slug(String(povos[id_bruto].get("nome", ""))) == alvo:
+			return String(id_bruto)
+	for id_bruto in povos.keys():
+		if _slug(String(id_bruto)) == alvo:
+			return String(id_bruto)
+	for id_bruto in lideres.keys():
+		if _slug(String(lideres[id_bruto].get("titulo", ""))) == alvo:
+			return povo_do_lider(String(id_bruto))
+	return ""
+
+
+# Nação de um líder. Projeto antigo sem o campo `povo` no líder devolve o próprio id dele,
+# que é o que mantém o id de povo igual ao de líder quando só existe um catálogo.
+func povo_do_lider(id_do_lider: String) -> String:
+	if id_do_lider == "":
+		return ""
+	var l: Dictionary = lideres.get(id_do_lider, {})
+	if l.is_empty():
+		return ""
+	var nacao := String(l.get("povo", ""))
+	return nacao if nacao != "" else id_do_lider
+
+
+# Líder padrão da nação: o primeiro da ordem do arquivo. Vazio quando a nação não existe.
+func _lider_padrao(id_da_nacao: String) -> String:
+	var meus := lideres_da_nacao(id_da_nacao)
+	if meus.is_empty():
+		return ""
+	# A lista traz o registro de cada líder, não o id solto: o id mora no campo "id".
+	return String(meus[0].get("id", ""))
+
+
+# Os líderes de uma nação, na ordem do arquivo, cada um com id, nome e título. É o que a tela
+# de partida nova mostra quando o jogador escolhe primeiro a nação e depois quem a lidera.
+func lideres_da_nacao(id_da_nacao: String) -> Array:
+	var lista := []
+	for bruto in _lideres_da_nacao_no_dado(String(id_da_nacao)):
+		var l: Dictionary = lideres.get(String(bruto), {})
+		if l.is_empty():
+			continue
+		lista.append({
+			"id": String(l.get("id", bruto)),
+			"nome": String(l.get("nome", "")),
+			"titulo": String(l.get("titulo", "")),
+			# O dado do líder não tem resumo: a promessa é o texto de apresentação que ele
+			# já tem, e inventar um campo novo seria inventar conteúdo no código.
+			"resumo": String(l.get("promessa", "")),
+			"eixos": l.get("eixos", {}),
+			# Identidade própria do líder: sem estes quatro campos o retrato da tela caía no
+			# emblema e na cor da nação, e os dois líderes do mesmo povo desenhavam o mesmo
+			# busto. O dado já tem os quatro por líder, distintos dentro da nação.
+			"cor": String(l.get("cor", "")),
+			"emblema": String(l.get("emblema", "")),
+			"adorno": String(l.get("adorno", "")),
+			"silhueta": String(l.get("silhueta", "")),
+		})
+	return lista
+
+
+# Sorteia o povo do jogador e os oponentes, e decide o líder de cada lado. O sorteio é sempre
+# pela semente e pela lista de ids de POVO em ordem, então a mesma semente dá a mesma partida.
+# `quantos` é o número de oponentes que já foi validado pelo mapa; zero deixa a decisão com os
+# pedidos guardados, que é o caminho do sorteio puro.
+func _escolher_lider(quantos := 0) -> void:
 	var ids := lideres_para_escolha_ids()
+	povo_jogador = ""
+	lider_jogador = ""
+	lider_atual = ""
+	oponentes = []
 	if ids.is_empty():
-		lider_atual = ""
-		povo_jogador = ""
-		relacao = {}
 		return
 	var indice := absi(semente) % ids.size()
-	var sorteado := String(ids[indice])
-	if lider_pedido != "" and ids.has(lider_pedido):
-		povo_jogador = lider_pedido
-		# Dois lados com o mesmo povo não teriam exclusiva nenhuma para comparar, então o
-		# outro lado passa para o povo seguinte quando o sorteio cai no povo do jogador.
-		lider_atual = sorteado if sorteado != povo_jogador else String(ids[(indice + 1) % ids.size()])
-		return
-	# Sem escolha do jogador, o sorteio da semente continua dando o outro lado, exatamente
-	# como antes desta fase, e o jogador fica com o povo seguinte da mesma ordem.
-	povo_jogador = String(ids[(indice + 1) % ids.size()])
-	lider_atual = sorteado
+	# Pedido de povo manda; pedido de líder escolhe o povo dele. Sem pedido, o jogador fica
+	# com o povo seguinte ao sorteado, que é o que a partida de antes fazia.
+	var meu_povo := povo_do_dado(povo_pedido)
+	if meu_povo == "":
+		meu_povo = povo_do_dado(lider_pedido)
+	if meu_povo == "":
+		meu_povo = String(ids[(indice + 1) % ids.size()])
+	povo_jogador = meu_povo
+	var pedido_de_lider := lider_pedido
+	# O líder pedido só vale se for da nação do jogador. Pedido que briga com a nação perde para
+	# ela: a nação é a escolha primária da tela, e trocar de nação por causa de um nome de líder
+	# velho no arquivo salvo mudaria o povo do jogador sem ele ter pedido.
+	if lideres.has(pedido_de_lider) and povo_do_lider(pedido_de_lider) == meu_povo:
+		lider_jogador = pedido_de_lider
+	else:
+		lider_jogador = _lider_padrao(meu_povo)
+	var total := quantos
+	if total <= 0:
+		total = quantos_oponentes
+		if total <= 0:
+			total = maxi(1, oponentes_pedidos.size())
+	oponentes = _oponentes_do_sorteio(meu_povo, total)
+	lider_atual = lider_do_dono(DONO_RIVAL)
 
 
-# Nome do povo ("Egito"), que é o campo `nome` do líder no dado. Vazio quando não há líder.
+# Oponentes na ordem dos donos 1, 2, 3... A lista pedida entra primeiro, na ordem em que a
+# tela mandou; o que faltar para a contagem sai do sorteio em ordem cíclica a partir do povo
+# sorteado. Com dois donos e sem lista isso dá exatamente o adversário de antes: o povo sorteado,
+# ou o seguinte quando o sorteio cai no povo do jogador.
+func _oponentes_do_sorteio(meu_povo: String, quantos: int) -> Array[String]:
+	var saida: Array[String] = []
+	for bruto in oponentes_pedidos:
+		if saida.size() >= quantos:
+			break
+		if bruto != meu_povo and bruto != "" and not saida.has(bruto):
+			saida.append(bruto)
+	var ids := lideres_para_escolha_ids()
+	if ids.size() <= 1:
+		return saida
+	var indice := absi(semente) % ids.size()
+	var passo := 0
+	while saida.size() < quantos and passo < ids.size() * 2:
+		var id := String(ids[(indice + passo) % ids.size()])
+		passo += 1
+		if id != meu_povo and not saida.has(id):
+			saida.append(id)
+	return saida
+
+
+# Abre a relação com cada outro dono. O jogador não tem relação consigo mesmo, e o dicionário
+# `relacoes` fica com as chaves dos donos da IA, que são os que respondem por perfil. A chave
+# do dono 1 é o MESMO objeto do campo `relacao`: é o que faz a tela antiga, que mexe em
+# `relacao` direto, continuar enxergando a mesma relação que a diplomacia por dono.
+func _abrir_relacoes() -> void:
+	relacoes = {}
+	relacao = {}
+	for i in range(1, jogadores.size()):
+		var lider_do_outro := lider_do_dono(i)
+		relacoes[i] = DIPLOMACIA.nova_relacao(lider_do_outro, turno) if lider_do_outro != "" else {}
+	relacao = relacoes.get(DONO_RIVAL, {})
+
+
+# Nome do povo ("Egito"), que é o campo `nome` da nação no catálogo de povos. Vazio quando não
+# há povo, e o id quando o povo existe sem nome.
 func nome_do_povo(id_do_povo: String) -> String:
 	if id_do_povo == "":
 		return ""
-	var p: Dictionary = lideres.get(id_do_povo, {})
-	return String(p.get("nome", id_do_povo))
+	var p: Dictionary = povos.get(id_do_povo, {})
+	if not p.is_empty():
+		return String(p.get("nome", id_do_povo))
+	# Projeto antigo sem povos.json: o povo é o líder, e o nome da nação era o campo `nome`
+	# dele, então é daqui que sai o mesmo texto de antes.
+	var l: Dictionary = lideres.get(id_do_povo, {})
+	return String(l.get("nome", id_do_povo))
 
 
-# Povo que governa um dono: o jogador 0 tem o povo que ele escolheu, o outro lado tem o
-# que a semente sorteou. É por aqui que a unidade exclusiva de cada lado entra na lista.
+# Povo que governa um dono: o jogador 0 tem o povo que ele escolheu, os outros têm o da lista
+# de oponentes, na ordem dos donos. É por aqui que a unidade exclusiva de cada lado entra na
+# lista de produção, e por isso a resposta é id de NAÇÃO.
 func povo_do_dono(dono: int) -> String:
-	if int(dono) == DONO_DA_VEZ:
+	var d := int(dono)
+	if d == DONO_DA_VEZ:
 		return povo_jogador
-	return lider_atual
+	if d < 1:
+		return ""
+	if d - 1 < oponentes.size() and oponentes[d - 1] != "":
+		return oponentes[d - 1]
+	if d == DONO_RIVAL:
+		return povo_do_lider(lider_atual)
+	return ""
+
+
+# Líder que governa um dono. O do jogador é o que ele escolheu; o dos oponentes é o padrão da
+# nação deles, porque a tela escolhe contra qual povo jogar e não qual pessoa o governa.
+func lider_do_dono(dono: int) -> String:
+	var d := int(dono)
+	if d == DONO_DA_VEZ:
+		return lider_jogador
+	var nacao := povo_do_dono(d)
+	if nacao == "":
+		return ""
+	# O dono 1 respeita o líder que veio no save, desde que ele ainda seja da nação do oponente
+	# dele: um save com o par trocado não pode devolver líder de outra nação.
+	if d == DONO_RIVAL and lider_atual != "" and povo_do_lider(lider_atual) == nacao:
+		return lider_atual
+	return _lider_padrao(nacao)
+
+
+func numero_de_donos() -> int:
+	return jogadores.size()
+
+
+func donos() -> Array:
+	var lista := []
+	for i in range(jogadores.size()):
+		lista.append(i)
+	return lista
+
+
+# Relação diplomática de um dono com o jogador. O dono 0 não tem relação (não se negocia
+# consigo mesmo) e devolve vazio, como um dono que ainda não abriu relação.
+func relacao_com(dono: int) -> Dictionary:
+	var d := int(dono)
+	if d == DONO_RIVAL:
+		return relacao
+	if d < 2:
+		return {}
+	return relacoes.get(d, {})
 
 
 func _nomear_os_povos() -> void:
 	# O nome do dono no estado é o do povo: na barra do topo, no painel de diplomacia e na
 	# ficha da cidade não existe mais "Jogador" nem "Rival", existe o povo que está jogando.
-	if jogadores.size() < 2:
-		return
-	jogadores[0]["nome"] = nome_do_povo(povo_jogador)
-	jogadores[1]["nome"] = nome_do_povo(lider_atual)
+	for i in range(jogadores.size()):
+		jogadores[i]["nome"] = nome_do_povo(povo_do_dono(i))
 
 
-# Lista para a tela de partida nova: id, nome e título de cada líder, em ordem de id.
+# Lista para a tela de partida nova: uma entrada por NAÇÃO, em ordem de id, com os líderes
+# dela dentro. O nome antigo ficou porque a tela já chamava esta função.
 func lideres_para_escolha() -> Array:
+	return povos_para_escolha()
+
+
+# A mesma lista, com o nome do contrato: povo, cor, emblema, resumo, exclusiva e os líderes.
+# É daqui que a tela de partida nova monta as duas escolhas, primeiro o povo e depois o líder.
+func povos_para_escolha() -> Array:
 	var lista := []
 	for id_bruto in lideres_para_escolha_ids():
-		var p: Dictionary = lideres[id_bruto]
+		var p: Dictionary = povos.get(String(id_bruto), {})
+		if p.is_empty():
+			continue
 		lista.append({
-			"id": String(id_bruto),
+			"id": String(p.get("id", id_bruto)),
 			"nome": String(p.get("nome", "")),
-			"titulo": String(p.get("titulo", "")),
+			"cor": String(p.get("cor", "")),
+			"emblema": String(p.get("emblema", "")),
+			"resumo": String(p.get("resumo", "")),
+			"exclusiva": String(p.get("exclusiva", "")),
+			"lideres": lideres_da_nacao(String(id_bruto)),
 		})
 	return lista
 
 
 func lideres_para_escolha_ids() -> Array:
+	if povos.is_empty():
+		# Tela de partida nova chamada antes de qualquer partida: carrega o catálogo aqui para
+		# o menu não abrir vazio. `iniciar` recarrega de qualquer jeito, e o carregamento é
+		# idempotente.
+		if _carregar_lideres():
+			_carregar_povos()
 	var ids := []
-	for id_bruto in lideres.keys():
+	for id_bruto in povos.keys():
 		ids.append(String(id_bruto))
 	ids.sort()
 	return ids
@@ -2533,10 +3062,17 @@ func lider() -> Dictionary:
 	return lideres.get(lider_atual, {})
 
 
-# Nome do dono como ele aparece na tela: hoje é o nome do povo ("Egito", "Roma").
+# Nome do dono como ele aparece na tela: o nome do povo ("Egito", "Roma").
 func nome_do_dono(dono: int) -> String:
 	var j: Dictionary = jogador(int(dono))
 	return String(j.get("nome", ""))
+
+
+# Título completo do líder de um dono ("Hatshepsut, a Rainha do Nilo"), que é o texto que a
+# tela de diplomacia e a barra do topo mostram.
+func titulo_do_dono(dono: int) -> String:
+	var id := lider_do_dono(int(dono))
+	return String(lideres.get(id, {}).get("titulo", ""))
 
 
 func _carregar_edificios() -> bool:
@@ -2615,7 +3151,7 @@ func _so_casas_do_mapa(conjunto: Dictionary) -> Dictionary:
 	return dentro
 
 
-# Visível agora para o dono. O rival responde sempre verdadeiro porque a IA recebe o
+# Visível agora para o dono. O adversário responde sempre verdadeiro porque a IA recebe o
 # retrato inteiro; quem tiver dúvida leia a seção 6 do contrato da fase 15.
 func visivel_para(dono: int, p: Vector2i) -> bool:
 	if dono != DONO_DA_VEZ:
@@ -2726,6 +3262,37 @@ func assinatura() -> String:
 			String(registro.get("tipo", "")), int(registro.get("turno", 0)), int(registro.get("peso", 0))])
 	memoria.sort()
 	partes.append("memoria=" + ",".join(memoria))
+	# Os donos 2 em diante entram na assinatura só quando existem: partida de dois donos
+	# continua com exatamente as mesmas linhas de antes, e a de seis não deixa duas relações
+	# diferentes assinarem igual. O mesmo vale para o líder do jogador, que só entra quando
+	# não é o padrão da nação dele.
+	if numero_de_donos() > 2 or (lider_jogador != "" and lider_jogador != _lider_padrao(povo_jogador)):
+		partes.append("povo=%s:lider_jogador=%s" % [povo_jogador, lider_jogador])
+	for dono in range(2, numero_de_donos()):
+		var outra := relacao_com(dono)
+		var tratado_outro: Dictionary = outra.get("tratado", {})
+		var promessa_outra: Dictionary = outra.get("promessa", {})
+		var memoria_outra := PackedStringArray()
+		for bruto_memoria in outra.get("memoria", []):
+			var registro_outro: Dictionary = bruto_memoria
+			memoria_outra.append("%s:%d:%d" % [
+				String(registro_outro.get("tipo", "")), int(registro_outro.get("turno", 0)),
+				int(registro_outro.get("peso", 0))])
+		memoria_outra.sort()
+		partes.append("dono%d:guerra=%s:tratado=%s:%d:%d:segredo=%s:promessa=%s:%d:%d:%s:memoria=%s" % [
+			dono, str(bool(outra.get("guerra", false))), str(bool(tratado_outro.get("ativo", false))),
+			int(tratado_outro.get("desde", 0)), int(tratado_outro.get("trava_ate", 0)),
+			str(bool(outra.get("segredo_revelado", false))), String(promessa_outra.get("tipo", "")),
+			int(promessa_outra.get("inicio", 0)), int(promessa_outra.get("prazo", 0)),
+			str(bool(outra.get("promessa_fechada", false))), ",".join(memoria_outra)])
+	# As nações dos oponentes também são estado: são elas que decidem a unidade exclusiva de cada
+	# lado, e duas partidas com oponentes trocados não podem assinar igual. Só entra quando há
+	# mais de dois donos, para a partida de dois continuar com exatamente as linhas de antes.
+	if numero_de_donos() > 2:
+		var nacoes_da_partida := PackedStringArray()
+		for dono in range(DONO_RIVAL, numero_de_donos()):
+			nacoes_da_partida.append("%d:%s" % [dono, povo_do_dono(dono)])
+		partes.append("oponentes=" + ",".join(nacoes_da_partida))
 	return "\n".join(partes)
 
 
@@ -2739,11 +3306,25 @@ func retrato() -> Dictionary:
 		"pesquisa": pesquisa.duplicate(true),
 		"eventos": eventos.duplicate(true),
 		"lider": lider_atual,
+		"povo_jogador": povo_jogador,
+		"lider_jogador": lider_jogador,
+		# Os oponentes na ordem dos donos: é o que diz, ao carregar, quem é o dono 2, o 3 e o 4.
+		"oponentes": oponentes.duplicate(),
 		"relacao": relacao.duplicate(true),
+		# Uma relação por dono da IA, com chave inteira na memória (o arquivo vira texto, e o
+		# carregamento converte de volta).
+		"relacoes": _relacoes_do_retrato(),
 		# Memória do mapa. O visível de agora não entra: ele é consequência da posição das
 		# peças, e sai de graça quando o retrato volta pelo _recalcular_visao.
 		"explorado": tiles_explorados(),
 	}
+
+
+func _relacoes_do_retrato() -> Dictionary:
+	var copia := {}
+	for dono in relacoes.keys():
+		copia[int(dono)] = relacoes[dono].duplicate(true)
+	return copia
 
 
 # ------------------------------------------------------------------ salvar e carregar
@@ -2777,6 +3358,13 @@ func retrato_para_arquivo() -> Dictionary:
 	for casa_vista in r.get("explorado", []):
 		vistas.append(_tile_para_dict(casa_vista))
 	r["explorado"] = vistas
+	# Relações por dono: a chave é o número do dono, e no arquivo ela vira texto. A conversão é
+	# explícita para o arquivo não depender de como o JSON trata chave de dicionário.
+	var relacoes_do_arquivo := {}
+	var relacoes_memoria: Dictionary = r.get("relacoes", {})
+	for dono in relacoes_memoria.keys():
+		relacoes_do_arquivo[str(int(dono))] = relacoes_memoria[dono]
+	r["relacoes"] = relacoes_do_arquivo
 	return r
 
 
@@ -2981,18 +3569,86 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	for e in novo.get("eventos", []):
 		eventos.append(Dictionary(e).duplicate(true))
 
-	# Diplomacia: save antigo não traz relação, e nesse caso ela nasce neutra com o líder
-	# sorteado da semente, para a partida carregada não ficar sem tela de diplomacia.
+	# Povos e líderes: o save antigo não trazia o povo nem o líder do jogador, e nesse caso a
+	# semente decide, que é o que ele era. O save novo trazia os dois, e o arquivo manda, senão
+	# carregar partida de outro povo mostrava a civilização errada na lista de produção.
+	var povo_salvo := povo_do_dado(String(novo.get("povo_jogador", "")))
+	var meu_lider_salvo := String(novo.get("lider_jogador", ""))
 	var lider_salvo := String(novo.get("lider", ""))
-	if lider_salvo == "" or not lideres.has(lider_salvo):
+	if povo_salvo == "":
 		_escolher_lider()
 	else:
+		povo_jogador = povo_salvo
+		lider_jogador = meu_lider_salvo
+		if not lideres.has(lider_jogador) or povo_do_lider(lider_jogador) != povo_jogador:
+			lider_jogador = _lider_padrao(povo_jogador)
+	# Oponentes, na ordem dos donos. Sem a lista (save de dois donos, ou arquivo anterior a ela),
+	# o oponente 1 é o povo do líder salvo; sem líder salvo, o sorteio da semente cobre, que é o
+	# caminho de antes de existir lista de oponentes.
+	var oponentes_do_arquivo: Array[String] = []
+	for bruto in _lista_de_strings(novo.get("oponentes", [])):
+		var nacao := povo_do_dado(String(bruto))
+		if nacao == "" or nacao == povo_jogador or oponentes_do_arquivo.has(nacao):
+			continue
+		oponentes_do_arquivo.append(nacao)
+	if oponentes_do_arquivo.is_empty():
+		var nacao_do_lider := povo_do_lider(lider_salvo) if lideres.has(lider_salvo) else ""
+		if nacao_do_lider != "" and nacao_do_lider != povo_jogador:
+			oponentes_do_arquivo.append(nacao_do_lider)
+		else:
+			var ids := lideres_para_escolha_ids()
+			if not ids.is_empty():
+				var indice := absi(semente) % ids.size()
+				var sorteado := String(ids[indice])
+				var outro := sorteado if sorteado != povo_jogador else String(ids[(indice + 1) % ids.size()])
+				if outro != povo_jogador:
+					oponentes_do_arquivo.append(outro)
+	oponentes = oponentes_do_arquivo
+	# Arquivo cortado, com menos oponentes do que donos: o que falta sai do sorteio, para nenhum
+	# dono da IA ficar sem povo e sem relação. E arquivo com oponentes demais perde o excedente,
+	# porque dono que não existe não joga.
+	var quantos_da_ia := maxi(0, jogadores.size() - 1)
+	while oponentes.size() < quantos_da_ia:
+		var antes := oponentes.size()
+		for nacao_bruta in _oponentes_do_sorteio(povo_jogador, quantos_da_ia):
+			if oponentes.size() >= quantos_da_ia:
+				break
+			if not oponentes.has(String(nacao_bruta)):
+				oponentes.append(String(nacao_bruta))
+		if oponentes.size() == antes:
+			break
+	while oponentes.size() > quantos_da_ia:
+		oponentes.remove_at(oponentes.size() - 1)
+	# O líder do dono 1 é o que veio no arquivo quando ele é da nação do oponente 1; qualquer
+	# outra coisa volta para o líder padrão daquela nação.
+	lider_atual = ""
+	if lider_salvo != "" and lideres.has(lider_salvo) and povo_do_lider(lider_salvo) == povo_do_dono(DONO_RIVAL):
 		lider_atual = lider_salvo
-	var relacao_salva: Dictionary = novo.get("relacao", {})
-	if relacao_salva.is_empty() or lider_atual == "":
-		relacao = DIPLOMACIA.nova_relacao(lider_atual, turno) if lider_atual != "" else {}
 	else:
-		relacao = _relacao_do_arquivo(relacao_salva, lider_atual, turno)
+		lider_atual = lider_do_dono(DONO_RIVAL)
+	# Uma relação por dono da IA. O dono 1 usa o campo `relacao` antigo quando ele existe: é o que
+	# faz o save de dois donos voltar com a relação que ele tinha, e não com uma relação neutra.
+	var relacoes_do_arquivo: Dictionary = novo.get("relacoes", {})
+	var relacao_um: Dictionary = novo.get("relacao", {})
+	relacoes = {}
+	for dono in range(DONO_RIVAL, numero_de_donos()):
+		# Nome próprio: `salva` já é o dicionário da pesquisa no alto desta função e o GDScript
+		# não aceita uma variável de dentro do laço com o mesmo nome de uma de fora.
+		var relacao_salva: Dictionary = {}
+		if relacoes_do_arquivo.has(dono):
+			relacao_salva = relacoes_do_arquivo[dono]
+		elif relacoes_do_arquivo.has(str(dono)):
+			relacao_salva = relacoes_do_arquivo[str(dono)]
+		elif dono == DONO_RIVAL:
+			relacao_salva = relacao_um
+		var lider_do_outro := lider_do_dono(dono)
+		if lider_do_outro == "":
+			relacoes[dono] = {}
+		elif relacao_salva.is_empty():
+			relacoes[dono] = DIPLOMACIA.nova_relacao(lider_do_outro, turno)
+		else:
+			relacoes[dono] = _relacao_do_arquivo(relacao_salva, lider_do_outro, turno)
+	relacao = relacoes.get(DONO_RIVAL, {})
 
 	var maior := 0
 	for u in unidades:

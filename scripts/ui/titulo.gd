@@ -50,7 +50,8 @@ const BANDAS_DO_GRADIENTE := 72
 const CELULAS_DA_VINHETA := Vector2i(48, 27)
 const EXPOENTE_DA_VINHETA := 2.2
 const ALFA_DA_VINHETA := 0.86
-const COR_DO_FUNDO := Color(0.043, 0.055, 0.071)
+# O fundo do título é o FUNDO do jogo, não um literal: na direção B ele vale #1C1711.
+const COR_DO_FUNDO := T.FUNDO
 # O gradiente tem três paradas: escuro no alto, mais claro na altura do horizonte e escuro de
 # novo no pé. A parada do meio não pode ser fraca: com 0,30 de alfa o mapa de trás atravessava a
 # coluna do menu e as linhas de sobreposição do mapa apareciam por baixo do texto.
@@ -97,7 +98,9 @@ const TEXTO_DAS_OPCOES := "Tela cheia alterna entre janela e tela cheia, e é a 
 var modo := MODO_TITULO
 var tem_salvo := false
 var caminho_do_salvo := CAMINHO_PADRAO
-var cor_da_marca := T.TEXTO
+# A marca do alto fica sobre o degradê escuro do título: usa a tinta clara de topo. A dos
+# créditos fica sobre papel e continua na tinta escura (ver _montar_creditos).
+var cor_da_marca := T.TINTA_DO_TOPO
 
 var _motivo := ""
 var _tela := Vector2.ZERO
@@ -174,7 +177,8 @@ func _montar_creditos() -> void:
 	_marca_pequena = MARCA.new()
 	_marca_pequena.name = "MarcaDosCreditos"
 	_marca_pequena.modo = "marca"
-	_marca_pequena.cor = Color(cor_da_marca.r, cor_da_marca.g, cor_da_marca.b, 0.9)
+	# Esta marca fica sobre o papel do cartão, não sobre o degradê: tinta escura, não a do topo.
+	_marca_pequena.cor = Color(T.TEXTO.r, T.TEXTO.g, T.TEXTO.b, 0.9)
 	_marca_pequena.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	painel.add_child(_marca_pequena)
 
@@ -196,7 +200,7 @@ func _montar_creditos() -> void:
 	texto.text = CREDITOS_TEXTO
 	rolagem.add_child(texto)
 
-	var voltar := _criar_botao("Voltar", "Voltar")
+	var voltar := _criar_botao("Voltar", "Voltar", true)
 	voltar.name = "Voltar"
 	painel.add_child(voltar)
 
@@ -228,11 +232,11 @@ func _montar_opcoes() -> void:
 	var situacao := _rotulo("Agora: janela", T.TEXTO_2, T.FRACO)
 	painel.add_child(situacao)
 
-	var alternar := _criar_botao("Alternar tela cheia", "Alternar tela cheia")
+	var alternar := _criar_botao("Alternar tela cheia", "Alternar tela cheia", true)
 	alternar.name = "Alternar"
 	painel.add_child(alternar)
 
-	var voltar := _criar_botao("Voltar", "Voltar")
+	var voltar := _criar_botao("Voltar", "Voltar", true)
 	voltar.name = "Voltar"
 	painel.add_child(voltar)
 
@@ -277,10 +281,13 @@ func _rotulo(texto: String, tamanho: int, cor: Color) -> Label:
 	return l
 
 
-func _criar_botao(texto: String, item: String) -> Button:
+func _criar_botao(texto: String, item: String, sobre_papel := false) -> Button:
 	# Botão de menu: fundo de controle, borda fina, rótulo centrado e altura de ação grande. O
 	# foco é o anel de 3 px da paleta, desenhado fora da borda para não encostar no rótulo; é o
 	# único indicador de foco desde 04/12/2026, quando o sublinhado âmbar saiu da tela.
+	# O anel muda de tinta com a superfície: claro sobre a cortina escura do título, escuro sobre
+	# o papel dos cartões. A tinta clara do topo some sobre o papel e a escura some sobre a
+	# cortina, então cada botão leva a tinta do fundo em que está.
 	var b := Button.new()
 	b.text = texto
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -290,17 +297,26 @@ func _criar_botao(texto: String, item: String) -> Button:
 	b.add_theme_color_override("font_hover_color", T.TEXTO)
 	b.add_theme_color_override("font_pressed_color", T.TEXTO)
 	b.add_theme_color_override("font_focus_color", T.TEXTO)
-	b.add_theme_color_override("font_disabled_color", T.FRACO)
+	# Em 04/12/2026 a paleta virou papel claro, e o cartão deixou de ser a placa mais escura da
+	# tela: apagado com CARTAO virava o elemento mais claro e mais chamativo da janela, com
+	# 15,41:1 contra o fundo, enquanto o ocre do item habilitado fica bem mais baixo. O item
+	# desabilitado volta a ler como ausência com a placa BORDA, que mede 1,35:1 contra o fundo,
+	# e com a tinta fraca do topo, que mede 7,20:1 sobre essa placa.
+	b.add_theme_color_override("font_disabled_color", T.TINTA_FRACA_DO_TOPO)
 
 	var parado := _estilo(T.CONTROLE, T.BORDA)
 	var sobre := _estilo(T.CONTROLE_ALTO, T.BORDA_DE_FOCO)
 	var pressionado := _estilo(T.CONTROLE, T.AMBAR)
 	# O item desabilitado fica mais escuro que os habilitados e sem borda: ele precisa ler como
-	# ausência, não como o item em destaque da coluna.
-	var apagado := _estilo(T.CARTAO, T.SEM_BORDA, 0)
+	# ausência, não como o item em destaque da coluna. A placa escura é a BORDA desde a virada
+	# para o papel claro, e não o CARTAO, que agora é o papel.
+	var apagado := _estilo(T.BORDA, T.SEM_BORDA, 0)
 	var foco := StyleBoxFlat.new()
 	foco.bg_color = T.SEM_FUNDO
-	foco.border_color = Color(T.TEXTO.r, T.TEXTO.g, T.TEXTO.b, T.TINTA_DO_ANEL)
+	# A tinta do anel é opaca: o alfa de 0,5 do TINTA_DO_ANEL derrubava o contraste do anel para
+	# 1,06:1 sobre o fundo do título.
+	var tinta_do_anel := T.TEXTO if sobre_papel else T.TINTA_DO_TOPO
+	foco.border_color = tinta_do_anel
 	foco.set_border_width_all(int(T.ANEL_DE_FOCO))
 	foco.set_corner_radius_all(T.RAIO_ACAO)
 	foco.set_expand_margin_all(T.ESPACO_1)

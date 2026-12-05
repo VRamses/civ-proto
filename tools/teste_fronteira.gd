@@ -291,10 +291,15 @@ func _conferir_posses_jogo_de_verdade() -> void:
 # --- 14: cor por dono ----------------------------------------------------------
 
 func _conferir_cores_do_dono() -> void:
+	# A partida vai até seis donos, e cada um tem cor própria na tabela. Dono fora da tabela
+	# (número maior que o último jogador) cai no cinza neutro, e é isso que a prova antiga
+	# media com o dono 2, que hoje é o terceiro jogador e tem cor de verdade.
+	var total: int = fronteira.CORES_DONO.size()
+	_mesmo(total, 6, "a tabela de cor por dono cobre os seis jogadores")
 	var verde: Color = fronteira.cor_do_dono(0)
 	var verde_de_novo: Color = fronteira.cor_do_dono(0)
 	var vermelho: Color = fronteira.cor_do_dono(1)
-	var cinza: Color = fronteira.cor_do_dono(2)
+	var cinza: Color = fronteira.cor_do_dono(total)
 	var cinza_longe: Color = fronteira.cor_do_dono(9)
 	var sem_dono: Color = fronteira.cor_do_dono(-1)
 	_ok(verde == verde_de_novo, "cor_do_dono devolve a mesma cor para o mesmo dono")
@@ -302,6 +307,17 @@ func _conferir_cores_do_dono() -> void:
 	_ok(verde != cinza, "o dono 0 e um dono desconhecido tem cores diferentes")
 	_ok(vermelho != cinza, "o dono 1 e um dono desconhecido tem cores diferentes")
 	_ok(cinza == cinza_longe, "donos desconhecidos compartilham o mesmo cinza claro")
+	# Cinco jogadores na mesma tela só se leem se nenhuma cor se repete: a proximidade entre
+	# duas cores iguais apagaria a fronteira entre dois territórios vizinhos.
+	var distintas := 0
+	for i in range(total):
+		var unica := true
+		for k in range(i):
+			if fronteira.cor_do_dono(i) == fronteira.cor_do_dono(k):
+				unica = false
+		if unica:
+			distintas += 1
+	_mesmo(distintas, total, "as seis cores de dono são todas diferentes entre si")
 	_ok(verde.a >= 0.75, "o verde do dono 0 nao some no terreno, alfa %.2f" % verde.a)
 	_ok(vermelho.a >= 0.75, "o vermelho do dono 1 nao some no terreno, alfa %.2f" % vermelho.a)
 	_ok(cinza.a >= 0.75, "o cinza do dono desconhecido nao some no terreno, alfa %.2f" % cinza.a)

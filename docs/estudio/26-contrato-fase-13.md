@@ -20,9 +20,9 @@ arquivo do kit para caber no orçamento, e as provas que a fase deixa prontas.
 
 | item | onde | dono |
 |---|---|---|
-| kit CC0, arquivos usados e licença copiada | `assets/construcoes/` | assets |
-| linha de crédito do kit | `CREDITOS.md` | assets |
-| triângulos medidos por arquivo | `build/relatorio-kit.md` | assets |
+| kit CC0, arquivos usados e licença copiada | `assets/kits/kenney-castelo/`, que saiu do repositório em 04/12/2026 (seção 11.2) | assets |
+| linha de crédito do kit | `CREDITOS.md`, com entrada e saída em 04/12/2026 | assets |
+| triângulos medidos por arquivo | `build/relatorio-kit.md`, gerado e fora do versionamento | assets |
 | nível de melhoria, calculado do estado | `scripts/sim/jogo.gd` | sistemas |
 | lista de prédios e malha do arquétipo | `scripts/construcao.gd` | lead |
 | chamada da vista e assinatura da cidade | `scripts/main.gd` | lead |
@@ -408,10 +408,12 @@ vai de 22 a 168, e o jogador termina com 1 a 8 cidades.
 ### 10.1 O prédio em código é ponte, não entrega de arte
 
 A malha gerada em código tem 18 a 40 triângulos por prédio, muito abaixo do piso de
-200 da faixa da bíblia. Ela resolve silhueta e orçamento, e não resolve detalhe: não
-tem janela, porta, beiral trabalhado nem variação de telha. Enquanto o kit CC0 não
-entrar, a cidade é um conjunto de caixas com telhado de duas águas, e a fase entrega
-isso declarado, com a dívida escrita aqui.
+200 da faixa da bíblia, e hoje só entra quando falta o `.glb` do arquétipo. Ela resolve silhueta e
+orçamento, e não resolve detalhe: não tem janela, porta, beiral trabalhado nem variação de telha. O
+kit CC0 foi recusado e saiu do repositório em 04/12/2026 (seção 11.2), então a cidade continuou um
+conjunto de caixas com telhado de duas águas até a fase 14 trocar a geometria pelos
+`assets/modelos/construcao/*.glb`, que medem de 148 a 540 triângulos e mantêm a dívida de detalhe
+escrita aqui.
 
 ### 10.2 O nível 3 é o normal da partida, não o raro
 
@@ -428,12 +430,14 @@ não de cidade com traçado. Muro acompanhando a fronteira do território, rua l
 cidade vizinha e distrito fora do hexágono central são desenho de conjunto, e nenhum
 deles cabe nesta fase.
 
-### 10.4 A escala do kit ainda não foi provada contra o mapa
+### 10.4 A escala do kit nunca chegou a ser provada contra o mapa
 
 O mapa tem 34 por 24 casas de raio 1,0 e a casa de terra é um prisma de 30
-triângulos. Um prédio de kit com proporção de prédio grande pode fazer a casa parecer
+triângulos. Um prédio de kit com proporção de prédio grande poderia fazer a casa parecer
 pequena demais, e é exatamente o risco que `05-backlog.md` registra para o item E1.6.
-A prova disso é a captura e o teste de leitura, não a bateria.
+O kit saiu do repositório antes dessa prova (seção 11.2), então o risco do E1.6 passou a ser o do
+`.glb` autoral: um prédio de 148 a 540 triângulos contra a casa de terra de 30, com a mesma dúvida de
+proporção. A prova continua sendo a captura e o teste de leitura, não a bateria.
 
 ### 10.5 A dívida continua sendo a mesma do resto do mapa
 
@@ -460,6 +464,11 @@ duas colunas divergem, vale a medida, e a linha diz por quê.
 | cidade mais cara medida | 1.200 pela conta do plano | 154 |
 | arquivos de modelo no jogo | kit desenhado | nenhum |
 
+A coluna Entregue é a medida do fecho da fase 13. A malha de hoje é outra: os `.glb` de
+`assets/modelos/construcao/` medem de 148 a 540 triângulos por prédio, o teto por prédio é 600 e o
+teto por cidade é 2190 (`scripts/construcao.gd:17-18`), e a cidade medida vai de 196 a 1.994
+(`02-arte.md`).
+
 ### 11.1 O que saiu diferente do plano
 
 **O nível de melhoria não nasceu no modelo.** A seção 3.2 pedia
@@ -467,14 +476,15 @@ duas colunas divergem, vale a medida, e a linha diz por quê.
 lendo o nível. O que entrou foi a vista decidindo sozinha: `clampi(populacao, 1, 3)`
 casas e até três edifícios da lista, sem campo novo no save e sem regra nova na
 simulação. A conta do plano dava 3, 5 e 6 prédios por nível; a medida desenha de 1 a 6.
-Mover o nível para o modelo continua valendo e é o primeiro passo quando o kit entrar,
-porque peça de kit e malha em código precisam da mesma regra.
+Mover o nível para o modelo continua valendo, porque a vista e o modelo precisam da mesma
+regra de nível.
 
-**O teto por prédio é 40, não 200.** A malha em código mede de 16 a 36 triângulos por
-prédio, e o teto do arquivo é 40 para deixar folga sem convidar detalhe. O 200 da
-seção 2.3 continua sendo o teto da peça de kit: as composições validadas medem de 348
-a 586, todas acima de 200 e dentro dos 600 do topo da faixa da bíblia. Quando o shader
-de paleta existir, os dois números convivem declarados no arquivo, um por camada.
+**O teto por prédio era 40, não 200.** A malha em código mede de 18 a 40 triângulos por
+prédio, e o teto dela era 40 para deixar folga sem convidar detalhe. O 200 da
+seção 2.3 era o teto da peça de kit, não desta malha: as composições do kit mediam de
+348 a 586, todas acima de 200. Com o kit fora do repositório (seção 11.2), a cidade passou a usar os
+`.glb` de `assets/modelos/construcao/`, que medem de 148 a 540, e o teto do arquivo hoje é 600 por
+prédio e 2190 por cidade (`scripts/construcao.gd:17-18`).
 
 **A suíte nova mede 60 provas em vez de 30.** A previsão de 30 supunha prova de tabela
 chumbada. A suíte mede o arquivo: cada faixa de triângulo sai da malha montada, cada
@@ -491,34 +501,70 @@ dezesseis, dez a mais que o plano, e cobrem assentamento no tampo, praça, mater
 
 **As provas das suítes existentes não entraram.** A seção 7.2 previa provas de nível
 em `teste_cidade.gd`, `teste_sim.gd` e `teste_conteudo.gd`. Como o nível não existe no
-modelo, não havia o que provar: as três suítes seguem com 196, 230 e 29 provas.
+modelo, não havia o que provar: as três suítes seguem sem prova de nível.
 
-### 11.2 O kit entrou no repositório e não entrou na cidade
+### 11.2 O kit entrou no repositório e saiu dele sem entrar na cidade
 
-O Kenney Castle Kit 2.0 é CC0, está em `assets/kits/kenney-castelo/` com as 64 peças,
-a paleta e o arquivo de licença original, tem linha em `CREDITOS.md` e 11.606
-triângulos medidos. Duas peças foram decimadas, `wall-corner-half-tower` de 632 para
-556 e `tree-large` de 229 para 196. O `LEIA.md` da pasta traz doze composições
-medidas, de 196 a 586 triângulos.
+O Kenney Castle Kit 2.0 é CC0 e foi importado em 02/12/2026: 64 peças, a paleta e o arquivo de
+licença original, 11.606 triângulos medidos. Duas peças foram decimadas, `wall-corner-half-tower` de
+632 para 556 e `tree-large` de 229 para 196, e o `LEIA.md` da pasta trazia doze composições medidas,
+de 196 a 586 triângulos. Nenhuma peça dele apareceu no mapa.
 
-Nenhuma peça dele aparece no mapa, e o motivo está na regra de material da seção 4:
-peça do kit vem com paleta de 512 por 512 em `Textures/colormap.png` e com material
-próprio, e a bíblia de arte proíbe modelo com material do kit dentro do jogo. Usar o
-kit exige um shader de paleta que amostre `colormap.png` pelo UV da peça e aplique a
-luz do estúdio por cima, e esse shader não existe ainda. A cidade do mapa é a malha em
-código, que a seção 4.3 já autorizava como ponte declarada.
+O motivo de não ter entrado está na regra de material da seção 4: peça do kit vem com paleta de 512
+por 512 e com material próprio, e a bíblia de arte proíbe modelo com material do kit dentro do jogo.
+Usar o kit exigiria um shader de paleta que amostrasse a paleta pelo UV da peça e aplicasse a luz do
+estúdio por cima, e esse shader nunca existiu. A cidade do mapa ficou na malha em código, que a seção
+4.3 já autorizava como ponte declarada, e na fase 14 ela passou a usar os `.glb` autorais
+(`02-arte.md`).
 
-A ordem para trocar, quando o shader existir: shader de paleta, `nivel_de_melhoria` no
-modelo, e então a troca arquétipo por arquétipo, começando por `muro`, `torre` e
-`estudo`, que têm composição validada e escala já medida.
+Em 04/12/2026 o dono recusou o kit: ele saiu do repositório na mesma data, a linha dele saiu do
+`CREDITOS.md` junto, e `assets/kits/` deixou de existir. O que a próxima rodada herda não é a troca
+arquétipo por arquétipo do kit, que não tem mais objeto: é o que falta na arte da cidade, na seção
+11.3.
 
 ### 11.3 O que a próxima rodada herda
 
-1. **Shader de paleta do kit**, que é o que destrava o E1.6 desenhado no mapa.
-2. **`nivel_de_melhoria` no modelo**, para a vista parar de ter corte próprio.
-3. **Custo de quadro da cidade no bench.** O `--bench` de hoje mede o quadro de
+1. **`nivel_de_melhoria` no modelo**, para a vista parar de ter corte próprio.
+2. **Custo de quadro da cidade no bench.** O `--bench` de hoje mede o quadro de
    abertura, que começa sem cidade, então a cidade tem custo de triângulo medido e
    custo de quadro desconhecido.
-4. **Leitura em preto e branco e na miniatura de 320 px**, que decide se a vila lê de
-   longe.
-5. **Rua, muro e desenho de conjunto**, que a seção 10.3 já declarava fora de escopo.
+3. **Leitura em preto e branco e na miniatura de 320 px**, que decide se a vila lê de
+   longe. Fechado em 5 de dezembro de 2026, com as duas imagens e os números em 11.4.
+4. **Rua, muro e desenho de conjunto**, que a seção 10.3 já declarava fora de escopo.
+
+O shader de paleta do kit saiu desta lista em 04/12/2026: sem kit no repositório, não há peça de kit
+para ele amostrar, e o E1.6 fica com o que falta na arte da cidade, não com o shader.
+
+### 11.4 Fechamento do item 3, medido em 5 de dezembro de 2026
+
+A leitura em preto e branco e na miniatura de 320 px, que era o item 3 de 11.3, foi feita e passa.
+As duas imagens saem da captura do `.exe` reexportado (`capturas/exe-vila.png`, 1600x900), não da
+árvore de trabalho:
+
+- `capturas/vila-cinza.png`, luminância Rec. 601 pixel a pixel. A vila continua legível sem cor: os
+  telhados são a mancha clara, a praça é o tampo escuro em volta e a torre se distingue pela silhueta
+  recortada. Nenhum prédio se confunde com o terreno.
+- `capturas/vila-320.png`, 320 px de largura em vizinho mais próximo, sem reamostragem que invente
+  pixel. A 320 px o conjunto lê como "uma cidade no tampo de um hex": o bloco de telhados claros
+  ocupa 56x46 px no centro do hexágono da cidade.
+
+O mesmo dia fechou a dúvida que a seção 10 tratava como arte solta: as seis peças que aparecem na
+tela vêm dos `.glb` de `assets/modelos/construcao/`, provado em `tools/teste_construcao.gd` (104
+provas, 7 delas de 05/12/2026): as seis carregam do disco, `_sem_arquivo` fica vazio, e o número de
+triângulos da malha pintada é o do arquivo, então nenhuma cai na malha em código.
+
+O arranjo também passou a ser medido, porque a captura de 05/12/2026 mostrava cinco prédios
+encaixados um dentro do outro. Números de hoje, com a cidade cheia, medidos em `tools/_medir_arranjo.gd`
+e presos pela prova permanente do mesmo `teste_construcao.gd`:
+
+| medida | valor |
+|---|---|
+| prédios desenhados na cidade cheia | 6 |
+| maior borda de prédio a partir do centro | 0,643 |
+| raio da praça (`PRACA_RAIO`) | 0,66 |
+| menor folga entre dois prédios | 0,067 |
+| escala da peça em relação ao `.glb` (`ESCALA_DA_VILA`) | 0,68 |
+
+O anel de lugares fica a 0,636 do raio da praça, o que dá 0,42 em unidade do mundo, com 72 graus
+entre vizinhos. Antes da correção o lugar mais longe do centro ficava a 0,156 e as peças tinham até
+0,30 de raio, então tudo se sobrepunha e a cidade lia como um casarão só.

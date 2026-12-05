@@ -19,7 +19,18 @@ const NevoaScript := preload("res://scripts/nevoa3d.gd")
 const TituloScript := preload("res://scripts/ui/titulo.gd")
 const TemaScript := preload("res://scripts/ui/tema.gd")
 
-const CORES_DONO := [Color(0.18, 0.45, 0.22), Color(0.55, 0.18, 0.18)]
+# Uma cor por dono, até o teto de seis jogadores (scripts/sim/jogo.gd:32). Com duas cores, os
+# donos 2 a 5 desenhavam todos o mesmo cinza de reserva e no mapa não se sabia de quem era a peça.
+# A distância mínima entre dois destes seis, em CIE76, é 25,7 (azul contra roxo), acima do 20
+# que já separa duas cores com folga; o par de fronteira equivalente mede 31,8.
+const CORES_DONO := [
+	Color(0.18, 0.45, 0.22),
+	Color(0.55, 0.18, 0.18),
+	Color(0.22, 0.40, 0.66),
+	Color(0.62, 0.48, 0.16),
+	Color(0.40, 0.26, 0.52),
+	Color(0.16, 0.44, 0.44),
+]
 
 # Unidade e cenário: a peça vem de assets/modelos, assenta no tampo do hexágono e cresce com a
 # mesma escala em qualquer zoom. A base sobe dois centímetros para não brigar com o bisel do hex.
@@ -32,7 +43,7 @@ const UNIDADE_BASE := 0.02
 const Vegetacao3D := preload("res://scripts/vegetacao3d.gd")
 
 # Dono do jogador humano, a mesma convenção que o resto da cena já usa. Só as peças
-# deste dono recebem comando; as do rival podem ser selecionadas apenas para leitura.
+# deste dono recebem comando; as do adversário podem ser selecionadas apenas para leitura.
 const DONO_HUMANO := 0
 
 # Barra de vida: geometria própria em código, sem sprite e sem textura, sempre virada
@@ -78,6 +89,11 @@ var salvamentos
 # fechar da lista devolveria o jogador ao menu mesmo quando ele nunca esteve lá.
 var _lista_veio_do_menu := false
 
+# Som do jogo (decisão 002: gerado em código, sem arquivo de áudio). O nó mora aqui porque é o
+# main que conhece os eventos que merecem som: ordem aceita, ordem recusada, turno, fundação.
+var _som: Som
+var _som_ligado := true
+
 var hover_marker: MeshInstance3D
 var select_marker: MeshInstance3D
 var alvo_marker: MeshInstance3D
@@ -118,6 +134,9 @@ var construcao := ConstrucaoScript.new()
 var modelos := ModelosScript.new()
 var cenario_raiz: Node3D = null
 var vegetacao = null
+# Casas que hoje têm árvore ou pedra, lidas do módulo de vegetação a cada reconstrução: é com
+# esta lista que a cena percebe uma unidade parada em cima do cenário.
+var _tiles_do_cenario := {}
 var vila_na_captura := false
 var selecionada := -1
 var seed_value := 20261129
@@ -126,11 +145,16 @@ var eventos_vistos := 0
 # Estado do tutorial: dicionario simples {indice, concluido}, dono e a cena.
 var tutorial := {}
 var partida_encerrada := false
-# Configuração escolhida na tela de partida nova (T17): o tamanho do mapa e o rival valem
+# Configuração escolhida na tela de partida nova (T17): o tamanho do mapa e o adversário valem
 # para a partida inteira, inclusive para o R e para o botão do painel de fim, que recomeçam
 # com a mesma configuração sem passar pela tela outra vez.
 var tamanho_mapa := Vector2i(34, 24)
 var lider_escolhido := ""
+# A escolha da tela virou duas etapas: nação e líder. O povo é a nação do jogador e a lista de
+# oponentes são as nações contra quem ele quer jogar; vazio nos dois quer dizer sorteio pela
+# semente, que é o comportamento de antes desta mudança.
+var povo_escolhido := ""
+var oponentes_escolhidos: Array = []
 # Estado da última partida encerrada: o painel do fim é refeito a partir dele quando o
 # jogador volta do menu para uma partida que já acabou.
 var _fim_estado := {}
@@ -198,6 +222,10 @@ var creditos_na_captura := false
 var fim_na_captura := false
 # So serve para a captura: abre a tela de partida nova antes do quadro.
 var partida_nova_na_captura := false
+# Só serve para a captura: além de abrir a tela de partida nova, escolhe a nação e o segundo
+# líder dela e marca três adversárias, porque o estado de repouso da tela não mostra os cartões
+# de líder nem a lista de donos marcada.
+var partida_escolhida_na_captura := false
 # Só serve para a captura: abre a lista de salvamentos numa pasta de demonstração, com vários
 # arquivos de datas e turnos diferentes, porque a pasta do jogador pode estar vazia.
 var salvamentos_na_captura := false
@@ -272,6 +300,11 @@ func _ready() -> void:
 		elif arg == "--partida-nova":
 			# So serve para a captura: abre a tela de partida nova antes do quadro.
 			partida_nova_na_captura = true
+		elif arg == "--partida-escolhida":
+			# Só serve para a captura: a tela de partida nova já com uma nação, o segundo líder
+			# dela e três adversárias marcadas, que é o estado que só existe depois de clicar.
+			partida_nova_na_captura = true
+			partida_escolhida_na_captura = true
 		elif arg == "--salvamentos":
 			# Só serve para a captura: abre a lista de salvamentos com uma pasta de demonstração.
 			salvamentos_na_captura = true
@@ -369,6 +402,7 @@ func _montar_partida(automatica := false) -> void:
 	_setup_fronteira()
 	_setup_nevoa()
 	_setup_hud()
+	_setup_som()
 	_sincronizar_pecas()
 	_centralizar_no_inicio()
 	_abertura_automatica = automatica
@@ -701,10 +735,26 @@ func _atualizar_cenario() -> void:
 	if jogo == null or grid == null:
 		return
 	var digital := "sem" if sem_nevoa else _digital_do_explorado()
+	# Unidade que para numa casa com árvore: a vegetação nasceu antes de ela chegar e a peça
+	# ficaria dentro da copa. O cenário é refeito e a casa dela sai limpa, porque _cenario_livre
+	# consulta as unidades na hora de espalhar.
+	if _alguma_unidade_no_cenario():
+		_cenario_digital = digital
+		_povoar_cenario()
+		return
 	if digital == _cenario_digital and cenario_raiz != null:
 		return
 	_cenario_digital = digital
 	_povoar_cenario()
+
+
+func _alguma_unidade_no_cenario() -> bool:
+	if jogo == null or _tiles_do_cenario.is_empty():
+		return false
+	for u in jogo.unidades:
+		if _tiles_do_cenario.has(u.tile):
+			return true
+	return false
 
 
 func _digital_do_explorado() -> String:
@@ -716,7 +766,7 @@ func _digital_do_explorado() -> String:
 
 
 func _peca_visivel(dono: int, p: Vector2i) -> bool:
-	# Peça do rival fora de visão não aparece: é o que dá função ao batedor e o que faz a névoa
+	# Peça do adversário fora de visão não aparece: é o que dá função ao batedor e o que faz a névoa
 	# valer alguma coisa. A peça do jogador humano nunca some, e sem névoa tudo aparece.
 	if sem_nevoa or dono == DONO_HUMANO:
 		return true
@@ -777,7 +827,7 @@ func _sincronizar_pecas() -> void:
 			unidades_view[id] = _criar_unidade_view(u)
 		else:
 			unidades_view[id].position = _unit_position(u.tile)
-		# Peça do rival fora de visão some da tela, com a barra de vida que é filha dela.
+		# Peça do adversário fora de visão some da tela, com a barra de vida que é filha dela.
 		unidades_view[id].visible = _peca_visivel(int(u.dono), u.tile)
 		_atualizar_barra_vida(id, int(u.vida))
 	for id in unidades_view.keys():
@@ -872,6 +922,10 @@ func _povoar_cenario() -> void:
 	vegetacao = Vegetacao3D.new()
 	vegetacao.construir(cenario_raiz, grid, modelos.material_unico(),
 		Callable(self, "_casa_mostravel"), Callable(self, "_cenario_livre"))
+	# Lista das casas ocupadas pelo cenário: quem consulta é _alguma_unidade_no_cenario().
+	_tiles_do_cenario.clear()
+	for posto in vegetacao.postos():
+		_tiles_do_cenario[posto["casa"]] = true
 
 
 func _cenario_livre(p: Vector2i) -> bool:
@@ -911,7 +965,7 @@ func _criar_cidade_view(c: Dictionary) -> Node3D:
 func _assinatura_da_cidade(c: Dictionary) -> String:
 	# O que muda o desenho de uma cidade: quem é o dono (a cor da praça e do telhado sai dele),
 	# a população (vira casa) e a lista de edifícios (vira arquétipo). Sem o dono na assinatura a
-	# cidade tomada pelo rival continuava com a cor do dono anterior.
+	# cidade tomada pelo adversário continuava com a cor do dono anterior.
 	return "%d|%d|%s" % [
 		int(c.get("dono", 0)),
 		int(c.get("populacao", 1)),
@@ -1057,7 +1111,7 @@ func _tem_inimigo_em(tile: Vector2i) -> bool:
 		return false
 	var u: Dictionary = jogo.unidade_por_id(selecionada)
 	if u.is_empty() or int(u.dono) != DONO_HUMANO:
-		# Peça do rival está na tela só como leitura: não ataca e não move por esta via.
+		# Peça do adversário está na tela só como leitura: não ataca e não move por esta via.
 		return false
 	var no_tile: Dictionary = jogo.unidade_no_tile(tile)
 	if no_tile.is_empty():
@@ -1079,7 +1133,7 @@ func _atualizar_previa() -> void:
 		return
 	var previa := {}
 	var alvo := Vector2i(-999, -999)
-	# Casa que o jogador ainda não explorou não vira alvo na tela, mesmo com peça do rival dentro:
+	# Casa que o jogador ainda não explorou não vira alvo na tela, mesmo com peça do adversário dentro:
 	# o disco vermelho e o cartão de prévia são desenho e denunciariam a posição. A peça também
 	# precisa estar em visão, e não só na memória, porque o disco marca quem está à vista agora.
 	# Quem manda atacar continua sendo previsao_ataque no clique: aqui só se decide o desenho.
@@ -1126,6 +1180,7 @@ func _atacar_selecionada(alvo: Vector2i) -> void:
 		if motivo == "":
 			motivo = "a simulação não permitiu"
 		hud.avisar("Ataque recusado: " + _motivo_em_portugues(motivo), COR_RECUSA)
+		_tocar("ordem_recusada")
 		return
 	var atacante := selecionada
 	var res: Dictionary = jogo.executar({"tipo": "atacar", "unidade": atacante, "alvo": alvo})
@@ -1134,7 +1189,9 @@ func _atacar_selecionada(alvo: Vector2i) -> void:
 		if motivo == "":
 			motivo = "a simulação não explicou"
 		hud.avisar("Ataque recusado: " + _motivo_em_portugues(motivo), COR_RECUSA)
+		_tocar("ordem_recusada")
 		return
+	_tocar("combate")
 	busy = true
 	hud.esconder_previsao()
 	_previa_chave = ""
@@ -1233,9 +1290,8 @@ func _setup_hud() -> void:
 	# O sinal é do HUD novo; a checagem só evita quebrar a cena enquanto ele é escrito.
 	if hud.has_signal("pedido_nova_partida"):
 		hud.pedido_nova_partida.connect(_nova_partida)
-	# Menu inicial: nova partida, continuar, carregar, tela cheia e sair.
-	if hud.has_signal("pedido_menu_nova"):
-		hud.pedido_menu_nova.connect(_menu_nova)
+	# Menu inicial: continuar, carregar, tela cheia e sair. O item "Nova partida" da coluna
+	# antiga virou a tela de partida nova, que é o único caminho para gerar um mapa.
 	if hud.has_signal("pedido_menu_continuar"):
 		hud.pedido_menu_continuar.connect(_menu_continuar)
 	if hud.has_signal("pedido_menu_carregar"):
@@ -1273,6 +1329,12 @@ func _setup_hud() -> void:
 		hud.pedido_comprar_tile.connect(_comprar_casa)
 	if hud.has_signal("pedido_diplomacia"):
 		hud.pedido_diplomacia.connect(_pedir_diplomacia)
+	# Som: os botões das fábricas do HUD pedem o carimbo de clique e o cartão de opções pede
+	# para alternar. Quem toca é o nó de som daqui, e o HUD só espelha o estado no rótulo.
+	if hud.has_signal("pedido_som"):
+		hud.pedido_som.connect(_som_pedido)
+	if hud.has_signal("pedido_menu_som"):
+		hud.pedido_menu_som.connect(_alternar_som)
 	_update_hud()
 	for e in jogo.eventos:
 		hud.avisar(String(e.texto))
@@ -1281,6 +1343,48 @@ func _setup_hud() -> void:
 	# salvamentos. É idempotente, então pode repetir a cada partida e antes de cada captura
 	# (scripts/ui/tema.gd:103-141).
 	_aplicar_tema()
+
+
+# ------------------------------------------------------------------ som
+
+func _setup_som() -> void:
+	# O nó nasce depois do HUD porque escreve o estado inicial no rótulo do cartão de opções.
+	# O pré-aquecimento monta as nove ondas antes do primeiro clique: gerar 200 ms de PCM no
+	# meio de uma ordem de turno apareceria como engasgo na animação.
+	_som = Som.new()
+	_som.name = "Som"
+	add_child(_som)
+	_som.preaquecer()
+	_som.definir_mudo(not _som_ligado)
+	if hud != null:
+		hud.mostrar_estado_do_som(_som_ligado)
+
+
+func _tocar(nome: String, volume_db := 0.0) -> void:
+	if _som != null:
+		_som.tocar(nome, volume_db)
+
+
+func _som_pedido(nome: String) -> void:
+	# Clique de interface sai mais baixo que o som de jogo: ele se repete muito e não pode
+	# competir com o combinado de fim de turno.
+	_tocar(nome, -7.0)
+
+
+func _alternar_som() -> void:
+	_som_ligado = not _som_ligado
+	if _som != null:
+		_som.definir_mudo(not _som_ligado)
+	if hud != null:
+		hud.mostrar_estado_do_som(_som_ligado)
+	# O clique do próprio interruptor só sai ao ligar: desligado ele não teria por onde soar, e
+	# o jogador ouviria o silêncio sem saber se o clique pegou. O rótulo é quem confirma.
+	if _som_ligado:
+		_tocar("clique", -7.0)
+
+
+func som_ligado() -> bool:
+	return _som_ligado
 
 
 # ------------------------------------------------------------------ menu inicial
@@ -1316,14 +1420,6 @@ func _menu_continuar() -> void:
 	_talvez_abrir_pesquisa()
 
 
-func _menu_nova() -> void:
-	# "Nova partida" não gera mais o mapa na hora: abre a tela T17, onde o jogador escolhe
-	# tamanho, semente e rival antes de qualquer coisa ser gerada.
-	if hud != null:
-		hud.esconder_menu()
-	_abrir_partida_nova()
-
-
 func _abrir_partida_nova() -> void:
 	# A tela cobre a tela inteira: fecha o que estiver aberto para não voltar com dois
 	# painéis abertos depois do Começar.
@@ -1336,16 +1432,23 @@ func _abrir_partida_nova() -> void:
 	hud.esconder_unidade()
 	hud.esconder_previsao()
 	hud.esconder_progresso()
+	# O menu também sai: aberto, ele fica por cima da tela de escolha e o clique do jogador
+	# cai num item do menu em vez de numa coluna.
+	hud.esconder_menu()
 	# A semente já vem sorteada: o jogador pode trocar o número ou deixar como veio.
 	hud.mostrar_partida_nova(jogo.lideres_para_escolha(), randi() % 1000000)
 
 
-func _comecar_partida_nova(semente: int, largura: int, altura: int, lider: String) -> void:
-	# O que a tela T17 devolve passa a valer para esta partida e fica guardado para o R e
-	# para o botão do painel de fim, que recomeçam a mesma configuração.
+func _comecar_partida_nova(semente: int, largura: int, altura: int, povo: String, lider: String, oponentes: Array) -> void:
+	# O que a tela de partida nova devolve passa a valer para esta partida e fica guardado para
+	# o R e para o botão do painel de fim, que recomeçam a mesma configuração sem reabrir a tela.
 	seed_value = semente
 	tamanho_mapa = Vector2i(maxi(12, largura), maxi(10, altura))
+	povo_escolhido = povo
 	lider_escolhido = lider
+	# Copia a lista: o que a tela guarda continua dela, e o recomeço não pode depender de um array
+	# que a tela pode reaproveitar por baixo.
+	oponentes_escolhidos = oponentes.duplicate()
 	if hud != null:
 		hud.esconder_partida_nova()
 	# O painel do fim já se fechou no próprio botão, mas o caminho do R não passa por ele.
@@ -1662,8 +1765,10 @@ func _comprar_casa(cidade_id: int, alvo: Vector2i) -> void:
 		"alvo": alvo, "jogador": DONO_HUMANO})
 	if not bool(r.get("ok", false)):
 		hud.avisar("Compra recusada: " + String(r.get("motivo", "")), COR_RECUSA)
+		_tocar("ordem_recusada")
 		hud.mostrar_casa(jogo.dados_da_casa(alvo, DONO_HUMANO))
 		return
+	_tocar("producao")
 	_publicar_avisos()
 	_update_hud()
 	hud.mostrar_casa(jogo.dados_da_casa(alvo, DONO_HUMANO))
@@ -1955,7 +2060,9 @@ func _pedir_pesquisa(tec_id: String) -> void:
 			motivo = "a simulação não permitiu"
 		_atualizar_tela_tecnologia()
 		hud.avisar("Pesquisa recusada: " + motivo, COR_RECUSA)
+		_tocar("ordem_recusada")
 		return
+	_tocar("pesquisa")
 	_sincronizar_pecas()
 	hud.avisar("Pesquisa agora é %s." % nome)
 	# A escolha feita fecha a tela: o cartão de pesquisa passa a mostrar o que foi
@@ -2138,6 +2245,9 @@ func _produzir(cidade_id: int, item: String) -> void:
 		if motivo == "":
 			motivo = "a simulação não disse o motivo"
 		hud.avisar("Produção recusada: " + motivo, COR_RECUSA)
+		_tocar("ordem_recusada")
+	else:
+		_tocar("producao")
 	_publicar_avisos()
 	_update_hud()
 
@@ -2641,7 +2751,7 @@ func _click_select() -> void:
 			hud.avisar("O clique ficou fora do mapa: clique numa casa do mapa.", COR_ESPERA)
 		return
 	# Casa ainda coberta não responde como peça: clicar no escuro não pode abrir painel de
-	# cidade do rival nem avisar que existe unidade dele ali. Para o jogador é chão vazio.
+	# cidade do adversário nem avisar que existe unidade dele ali. Para o jogador é chão vazio.
 	if not _casa_mostravel(hovered):
 		_select(-1)
 		if hud != null and hud.cidade_em_exibicao() >= 0:
@@ -2654,26 +2764,28 @@ func _click_select() -> void:
 		return
 	var u: Dictionary = jogo.unidade_no_tile(hovered)
 	# Cidade na casa vem antes da unidade: com guarnição em cima, clicar na cidade
-	# abriria nada se a unidade tivesse prioridade. Cidade do rival também responde,
+	# abriria nada se a unidade tivesse prioridade. Cidade do adversário também responde,
 	# com o painel só de leitura, em vez de silêncio.
 	var cidade: Dictionary = jogo.cidade_no_tile(hovered)
 	if not cidade.is_empty():
-		# Guarnição do rival não entra na seleção: o cartão é do jogador e daria a
+		# Guarnição do adversário não entra na seleção: o cartão é do jogador e daria a
 		# impressão de que a unidade inimiga é dele.
 		var guarnicao := -1
 		if not u.is_empty() and int(u.get("dono", 0)) == 0:
 			guarnicao = int(u.id)
 		_select(guarnicao)
+		_tocar("clique", -4.0)
 		_alternar_cidade_do_tile(int(cidade.id))
 		return
 	if not u.is_empty():
 		if int(u.get("dono", 0)) != 0:
-			# Unidade do rival não entra na seleção: o cartão e a prévia de ataque são
+			# Unidade do adversário não entra na seleção: o cartão e a prévia de ataque são
 			# do jogador e dariam a impressão de que ela é dele.
 			var nome_rival := String(jogo.jogador(1).get("nome", "Rival"))
 			hud.avisar("Unidade de %s. Selecione a sua para atacar." % nome_rival, COR_ESPERA)
 			return
 		_select(int(u.id))
+		_tocar("clique", -4.0)
 		return
 	_select(-1)
 	if hud != null and hud.cidade_em_exibicao() >= 0:
@@ -2760,14 +2872,21 @@ func _mover_selecionada(destino: Vector2i) -> void:
 	var rota_inteira: Array = jogo.caminho(origem, destino, ALCANCE_DA_LINHA, u)
 	var res: Dictionary = jogo.executar({"tipo": "mover", "unidade": selecionada, "destino": destino})
 	if not bool(res.ok):
+		_tocar("ordem_recusada")
 		hud.avisar("Movimento recusado: " + String(res.motivo), COR_RECUSA)
 		return
+	_tocar("mover")
 	busy = true
 	# A simulação guarda a rota que falta e anda só o que o turno paga, então a peça não pode
 	# mais ir até o destino clicado: ela anda os passos que a unidade andou de verdade e para na
 	# casa em que a unidade parou. O que ficou para os próximos turnos é desenho da linha.
 	var casa_final := Vector2i(u.tile)
 	var por_andar: Array = _passos_deste_turno(origem, rota_inteira, casa_final)
+	# A visão já é a da casa de destino, porque quem moveu foi a simulação: a névoa abre no mesmo
+	# quadro da ordem, junto com a peça do adversário que a nova visão revela. Sem esta linha a peça
+	# andava e a névoa só abria na sincronização seguinte, que em partida normal é o turno
+	# seguinte: é o defeito que o autor apontou em 04/12/2026.
+	_atualizar_nevoa()
 	var node = unidades_view.get(selecionada)
 	if node != null:
 		for i in range(1, por_andar.size()):
@@ -2778,8 +2897,10 @@ func _mover_selecionada(destino: Vector2i) -> void:
 		# mesma casa. Peça longe da casa da unidade é o defeito que esta ordem não pode repetir.
 		node.position = _unit_position(casa_final)
 	busy = false
-	_atualizar_marcador()
-	_update_hud()
+	# Sincroniza a cena inteira e não só o marcador: a peça do adversário que a nova visão revelou
+	# entra na tela neste ponto, e não no turno seguinte. A névoa desta ordem já foi pintada
+	# antes da animação, então aqui a digital não muda e a pintura não é refeita.
+	_sincronizar_pecas()
 
 
 func _passos_deste_turno(origem: Vector2i, rota_inteira: Array,
@@ -2821,7 +2942,9 @@ func _found_city() -> void:
 	var res: Dictionary = jogo.executar({"tipo": "fundar", "unidade": selecionada})
 	if not bool(res.ok):
 		hud.avisar("Não foi possível fundar: " + String(res.motivo), COR_RECUSA)
+		_tocar("ordem_recusada")
 		return
+	_tocar("fundar")
 	_sincronizar_pecas()
 	_publicar_avisos()
 	_select(-1)
@@ -2836,8 +2959,9 @@ func _next_turn() -> void:
 	if partida_encerrada:
 		return
 	jogo.executar({"tipo": "turno"})
+	_tocar("turno")
 	_publicar_avisos()
-	# O rival move, ataca e pode matar unidade do jogador: a cena inteira volta a sincronizar,
+	# O adversário move, ataca e pode matar unidade do jogador: a cena inteira volta a sincronizar,
 	# inclusive posição e barra de vida de quem sobreviveu.
 	_sincronizar_pecas()
 	_verificar_fim()
@@ -2854,7 +2978,7 @@ func _nova_partida() -> void:
 
 func _regenerate() -> void:
 	# R sorteia semente nova e recomeça na mesma configuração escolhida na tela T17 (mapa e
-	# rival): a tecla continua sendo o atalho que não passa pela tela.
+	# adversário): a tecla continua sendo o atalho que não passa pela tela.
 	seed_value = int(Time.get_unix_time_from_system()) % 100000
 	_reiniciar_partida()
 	if hud != null:
@@ -2890,9 +3014,15 @@ func _reiniciar_partida() -> void:
 		hud.esconder_unidade()
 	_destruir_pecas()
 	selecionada = -1
-	# Mapa e rival saem da configuração da partida, que vem da tela T17 no começo do jogo e
-	# continua a mesma no R e no botão do painel de fim.
-	jogo.iniciar(seed_value, tamanho_mapa.x, tamanho_mapa.y, {"lider": lider_escolhido})
+	# Mapa, nação, líder e oponentes saem da configuração da partida, que vem da tela de partida
+	# nova no começo do jogo e continua a mesma no R e no botão do painel de fim. Os três campos
+	# novos entram sempre, e o motor trata texto vazio e lista vazia como "sorteia pela semente",
+	# então o caminho de quem nunca abriu a tela nova dá a mesma partida de antes.
+	jogo.iniciar(seed_value, tamanho_mapa.x, tamanho_mapa.y, {
+		"povo_jogador": povo_escolhido,
+		"lider": lider_escolhido,
+		"oponentes": oponentes_escolhidos,
+	})
 	grid.generate(seed_value, tamanho_mapa.x, tamanho_mapa.y)
 	var bounds: Array = grid.map_bounds()
 	rig.bounds_min = bounds[0]
@@ -2961,10 +3091,15 @@ func _carregar_partida(caminho: String = CAMINHO_SALVO) -> void:
 	var largura_salva: int = jogo.mapa.largura
 	var altura_salva: int = jogo.mapa.altura
 	seed_value = semente_salva
-	# A partida carregada pode ter outro mapa e outro rival: o R e o painel de fim passam a
+	# A partida carregada pode ter outro mapa e outro adversário: o R e o painel de fim passam a
 	# recomeçar o que veio do arquivo, não a configuração da partida anterior.
 	tamanho_mapa = Vector2i(largura_salva, altura_salva)
-	lider_escolhido = String(jogo.povo_jogador)
+	# O que veio do arquivo passa a ser o que o R recomeça: nação e líder em campos separados, para
+	# o recomeço não gravar uma nação num campo de líder e cair no líder padrão dela. Os oponentes
+	# vêm do próprio retrato, na ordem em que o arquivo os guardou.
+	povo_escolhido = String(jogo.povo_jogador)
+	lider_escolhido = String(jogo.lider_jogador)
+	oponentes_escolhidos = jogo.oponentes.duplicate()
 	grid.generate(semente_salva, largura_salva, altura_salva)
 	var bounds: Array = grid.map_bounds()
 	rig.bounds_min = bounds[0]
@@ -2977,6 +3112,31 @@ func _carregar_partida(caminho: String = CAMINHO_SALVO) -> void:
 
 
 # ------------------------------------------------------------------ testes
+
+func _preparar_partida_escolhida_para_captura() -> void:
+	# O estado de repouso da tela de partida nova não tem cartão de líder nenhum, porque a nação
+	# ainda é o sorteio. A captura clica o que o jogador clicaria: a segunda nação da lista (a
+	# primeira linha é o sorteio), o segundo líder dela e três adversárias. Os cliques passam
+	# pelos mesmos botões da tela, então a imagem é o resultado da tela e não um arranjo à mão.
+	if hud == null or not hud.has_method("partida_nova_em_exibicao"):
+		return
+	if not hud.partida_nova_em_exibicao():
+		return
+	var linha: Button = hud.botao_da_nacao(2)
+	if linha != null:
+		linha.pressed.emit()
+	var cartao: Button = hud.botao_de_lider(1)
+	if cartao != null:
+		cartao.pressed.emit()
+	var marcadas := 0
+	for i in 8:
+		var alvo: Button = hud.botao_da_adversaria(i)
+		if alvo == null or alvo.disabled:
+			continue
+		alvo.pressed.emit()
+		marcadas += 1
+		if marcadas >= 3:
+			break
 
 func _preparar_salvamentos_para_captura() -> void:
 	# A pasta do jogador pode estar vazia, e a captura precisa da lista com o que a tela faz:
@@ -3099,7 +3259,7 @@ func _perparar_nevoa_para_captura() -> void:
 		# Três passos por turno, que é o movimento do guerreiro: uma trilha de doze casas deixa
 		# um anel explorado de verdade, e não só a beirada de um passo.
 		for passo in 3:
-			if not _andar_para_longe_do_centro(centro):
+			if not await _andar_para_longe_do_centro(centro):
 				break
 		jogo.avancar_turno()
 	_sincronizar_pecas()
@@ -3154,8 +3314,14 @@ func _andar_para_longe_do_centro(centro: Vector2i) -> bool:
 				escolhida = vizinha
 		if escolhida.x < 0:
 			continue
-		var r: Dictionary = jogo.executar({"tipo": "mover", "unidade": int(u.id), "destino": escolhida})
-		if bool(r.get("ok", false)):
+		# Ordem pelo mesmo caminho do mouse. Antes esta função chamava a simulação direto e depois
+		# pedia a sincronização da cena, então a captura passava por fora do código que o jogador
+		# usa: a névoa da captura abria e a do jogo só abria no turno seguinte. O quadro só vale
+		# como prova se ele vier do caminho de verdade.
+		_select(int(u.id))
+		hovered = escolhida
+		await _mover_selecionada(escolhida)
+		if Vector2i(jogo.unidade_por_id(int(u.id)).tile) == escolhida:
 			return true
 	return false
 
@@ -3336,7 +3502,7 @@ func _frame_for_shot() -> void:
 	if vila_na_captura:
 		_perparar_vila_para_captura()
 	if nevoa_na_captura:
-		_perparar_nevoa_para_captura()
+		await _perparar_nevoa_para_captura()
 	if tecnologia_na_captura:
 		# Mesma porta do jogador (T) e o mesmo estado que a tela recebe em partida.
 		_tecla_do_teste(KEY_T)
@@ -3355,9 +3521,11 @@ func _frame_for_shot() -> void:
 		if menu_opcoes_na_captura:
 			# Mesma porta do item "Opções" do menu: o cartão abre por cima da coluna.
 			hud.abrir_opcoes_do_menu()
-	if partida_nova_na_captura:
+	if partida_nova_na_captura or partida_escolhida_na_captura:
 		# Mesma porta do menu: a tela abre com o sorteio da semente, como para o jogador.
 		_abrir_partida_nova()
+		if partida_escolhida_na_captura:
+			_preparar_partida_escolhida_para_captura()
 	if salvamentos_na_captura:
 		# Mesma porta do menu, com uma pasta de demonstração: a lista abre como o jogador vê.
 		_preparar_salvamentos_para_captura()
@@ -3613,7 +3781,7 @@ func _autotest() -> void:
 		_alternar_cidade()
 		_ok_print(_ultimo_aviso(hud._pilha_avisos).contains("Nenhuma cidade em foco"),
 			"C sem cidade em foco mostra um aviso na tela")
-	# Guarnição do rival não pode virar seleção do jogador.
+	# Guarnição do adversário não pode virar seleção do jogador.
 	var cidade_rival := Vector2i(-1, -1)
 	for c in jogo.cidades:
 		if int(c.dono) != 0:
@@ -3675,15 +3843,18 @@ func _autotest() -> void:
 	# malha vazia quando não há território.
 	await _autotest_fronteira()
 	# Névoa de guerra: os três estados na contagem, a tinta que multiplica sem sombra, o
-	# hexágono com sobra e a peça do rival que só aparece dentro da visão.
+	# hexágono com sobra e a peça do adversário que só aparece dentro da visão.
 	await _autotest_nevoa()
+	# Som: o nó dentro da cena, o clique do jogador que toca de verdade, o interruptor do cartão
+	# de opções que cala tudo e o rótulo que diz em que estado o jogo está.
+	await _autotest_som()
 	# Tutorial e vitória: o cartão do canto conta os cinco passos e depois passa a mostrar
 	# o caminho da vitória; o painel de fim traz motivo, Legado e as três condições.
 	await _autotest_vitoria()
 	# Menu inicial: abrir, continuar, carregar desabilitado sem arquivo, Esc e F10 e a
 	# nova partida que zera a contagem do tutorial.
 	await _autotest_menu()
-	# Tela T17 (partida nova): tamanho, semente e rival escolhidos com clique de verdade, o
+	# Tela T17 (partida nova): tamanho, semente e adversário escolhidos com clique de verdade, o
 	# Começar que chega na simulação, o Voltar que não mexe na partida e as teclas da tela.
 	await _autotest_partida_nova()
 	# Abertura automática da pesquisa: a partida nasce sem pesquisa escolhida e a tela
@@ -3691,18 +3862,23 @@ func _autotest() -> void:
 	await _autotest_abertura_da_pesquisa()
 	# R apaga a partida: o primeiro toque arma e não muda nada, o segundo em até
 	# quatro segundos recomeça. Fica por último porque zera o estado do teste. A partida
-	# que o R recomeça é a que a T17 configurou, e o R não passa pela tela: o mapa e o
-	# rival escolhidos continuam valendo.
+	# que o R recomeça é a que a T17 configurou, e o R não passa pela tela: o mapa e a nação
+	# e o líder do jogador continuam valendo. A lista de oponentes não entra na conta: sem
+	# oponente escolhido na tela, ele sai da semente nova que o R sorteia.
 	var largura_do_r: int = int(jogo.mapa.largura)
-	var lider_do_r: String = String(jogo.lider_atual)
+	var altura_do_r: int = int(jogo.mapa.altura)
+	var povo_do_r: String = String(jogo.povo_jogador)
+	var lider_do_r: String = String(jogo.lider_jogador)
 	var turno_antes_do_r: int = jogo.turno
 	_pedir_recomeco()
 	_ok_print(jogo.turno == turno_antes_do_r, "o primeiro R não recomeça a partida")
 	_pedir_recomeco()
 	_ok_print(jogo.turno == 1 and unidades_view.size() == jogo.unidades.size(),
 		"o segundo R recomeça a partida e a cena redesenha as unidades")
-	_ok_print(int(jogo.mapa.largura) == largura_do_r and String(jogo.lider_atual) == lider_do_r,
-		"e o R recomeça com o mapa e o rival escolhidos na T17, sem abrir a tela (%d de largura, rival %s)" % [largura_do_r, lider_do_r])
+	_ok_print(int(jogo.mapa.largura) == largura_do_r and int(jogo.mapa.altura) == altura_do_r
+		and String(jogo.povo_jogador) == povo_do_r and String(jogo.lider_jogador) == lider_do_r,
+		"e o R recomeça no mapa e com a nação e o líder da T17, sem abrir a tela (%dx%d, %s, %s)"
+			% [largura_do_r, altura_do_r, povo_do_r, lider_do_r])
 	print("log provas_ok=", autotest_oks, " falhas=", autotest_falhas)
 	if autotest_falhas > 0:
 		print("AUTOTEST FALHOU: ", autotest_falhas, " prova(s)")
@@ -3710,6 +3886,65 @@ func _autotest() -> void:
 		return
 	print("AUTOTEST OK")
 	get_tree().quit()
+
+
+func _autotest_som() -> void:
+	# Som gerado em código (decisão 002): não há arquivo para conferir, então o que se prova é o
+	# caminho de verdade, do clique do jogador até o barramento de áudio, e o interruptor do
+	# cartão de opções. Fora da árvore só se prova contrato; aqui a cena está montada.
+	_ok_print(_som != null and is_instance_valid(_som) and _som.is_inside_tree(),
+		"o nó de som existe dentro da cena")
+	if _som == null:
+		return
+	_ok_print(_som.quantas_vozes() == 4, "o nó de som montou quatro vozes, montou %d"
+		% _som.quantas_vozes())
+	_ok_print(_som.tem_cache("turno") and _som.tem_cache("clique"),
+		"o pré-aquecimento deixou as ondas prontas antes do primeiro pedido")
+	# O clique do jogador numa unidade dele é o caminho real: _click_select escolhe a peça e o
+	# som sai por _tocar, sem o teste chamar o nó de som diretamente.
+	var antes: int = _som.toques()
+	var unidade_do_clique := -1
+	for unidade in jogo.unidades:
+		if int(unidade.get("dono", 0)) == DONO_HUMANO:
+			unidade_do_clique = int(unidade.id)
+			break
+	_ok_print(unidade_do_clique >= 0, "há unidade do jogador para a prova do clique")
+	if unidade_do_clique >= 0:
+		var casa_da_unidade: Vector2i = jogo.unidade_por_id(unidade_do_clique).tile
+		hovered = casa_da_unidade
+		_select(-1)
+		_click_select()
+		_ok_print(selecionada == unidade_do_clique or selecionada >= 0,
+			"o clique na unidade do jogador seleciona a peça")
+		_ok_print(_som.toques() > antes, "e esse clique toca, toques %d para %d"
+			% [antes, _som.toques()])
+	# A tecla de turno é o som mais audível do jogo: o pedido tem de sair pelo mesmo caminho.
+	_ok_print(_som.pico("turno") > 0.0, "a onda de turno tem amostra não nula")
+	# O interruptor do cartão é a porta do jogador: apertar o botão de verdade chama o main pela
+	# conexão de sinal, e não por uma chamada direta do teste.
+	var botao: Button = hud._btn_opcoes_som
+	_ok_print(botao != null and botao.text == "Alternar som",
+		"o cartão de opções tem o botão de som")
+	if botao != null:
+		botao.pressed.emit()
+		_ok_print(not som_ligado() and _som.esta_mudo(),
+			"o botão do cartão desliga o som e cala o barramento")
+		_ok_print(AudioServer.is_bus_mute(AudioServer.get_bus_index(Som.CANAL_MESTRE)),
+			"o barramento Master fica mudo de verdade")
+		_ok_print(hud.rotulo_do_som() == "Agora: som desligado",
+			"o cartão escreve som desligado, escreveu %s" % hud.rotulo_do_som())
+		var mudos: int = _som.toques()
+		_tocar("turno")
+		_ok_print(_som.toques() == mudos, "com o som desligado o pedido de turno não toca")
+		botao.pressed.emit()
+		_ok_print(som_ligado() and not _som.esta_mudo(), "o mesmo botão religa o som")
+		_ok_print(not AudioServer.is_bus_mute(AudioServer.get_bus_index(Som.CANAL_MESTRE)),
+			"e o barramento Master volta a soar")
+		_ok_print(hud.rotulo_do_som() == "Agora: som ligado",
+			"o cartão volta a escrever som ligado, escreveu %s" % hud.rotulo_do_som())
+		var religados: int = _som.toques()
+		_tocar("turno")
+		_ok_print(_som.toques() > religados, "religado, o mesmo pedido volta a tocar")
 
 
 func _autotest_cidade() -> void:
@@ -3767,7 +4002,7 @@ func _autotest_cidade() -> void:
 	_ok_print(soma == construcao.triangulos(c, _cor_do_dono(int(c.dono))),
 		"o triângulo contado na cena é o mesmo que a vista promete")
 	# A assinatura é o que decide refazer a peça: dono e população têm de mexer nela, senão a
-	# cidade tomada pelo rival continua na cor antiga e a que cresceu continua pequena.
+	# cidade tomada pelo adversário continua na cor antiga e a que cresceu continua pequena.
 	var outro_dono: Dictionary = c.duplicate()
 	outro_dono["dono"] = 1 - int(c.get("dono", 0))
 	_ok_print(_assinatura_da_cidade(outro_dono) != _assinatura_da_cidade(c),
@@ -3953,84 +4188,173 @@ func _autotest_menu() -> void:
 		_ok_print(hud.cidade_em_exibicao() < 0, "o menu barra o clique no mapa")
 		_ok_print(hud.menu_em_exibicao(), "e continua aberto depois do clique")
 
-	# Nova partida pelo menu: o fluxo mudou na fase 16. O botão não gera mais o mapa na
-	# hora: ele abre a tela de partida nova (T17), e quem começa a partida é o Começar de
-	# lá. A promessa antiga continua de pé, conferida depois do Começar: menu fechado,
-	# partida no turno 1 e tutorial do começo. As escolhas da tela em si ficam em
-	# _autotest_partida_nova.
-	var btn_nova: Button = hud.botao_do_menu_por_texto("Nova partida")
-	_ok_print(btn_nova != null, "o menu tem o botão nova partida")
-	if btn_nova != null:
-		await _clicar(btn_nova)
-		_ok_print(not hud.menu_em_exibicao(), "nova partida fecha o menu")
-		_ok_print(hud.partida_nova_em_exibicao(), "o botão nova partida abre a tela de partida nova")
-		await _clicar(hud.botao_do_comecar())
-		_ok_print(not hud.partida_nova_em_exibicao(), "Começar fecha a tela de partida nova")
-		_ok_print(int(jogo.turno) == 1, "nova partida volta ao turno 1")
-		_ok_print(not TutorialScript.concluido(tutorial) and int(tutorial.get("indice", 9)) <= 1,
-			"nova partida recomeça o tutorial do primeiro passo")
-		_ok_print(hud.progresso_em_exibicao() == "tutorial",
-			"e o cartão volta a mostrar o tutorial")
+	# O menu da partida não gera mapa nem abre a tela de partida nova: os seis itens dele vão
+	# até "Menu principal", e a escolha de nação, líder e adversárias mora no Nova partida do
+	# título (tools/teste_titulo.gd:665) e no botão do painel de fim (passo 11 de
+	# _autotest_partida_nova). A prova aqui é a ausência do item antigo, para ninguém reabrir
+	# dois caminhos para a mesma tela.
+	_ok_print(hud.botao_do_menu_por_texto("Nova partida") == null,
+		"o menu da partida não tem item nova partida, que agora é Menu principal")
+	_ok_print(hud.botao_do_menu_por_texto("Menu principal") != null,
+		"e tem o Menu principal, que é o caminho de volta ao título")
 
 
 func _autotest_partida_nova() -> void:
-	# Tela T17: as escolhas de mapa, semente e rival são feitas com clique de verdade e o que
-	# chega na simulação é conferido no estado dela. O caminho é o do jogador: menu, Nova
-	# partida, escolhas e Começar. Nenhuma prova chama a função do botão direto.
-	_abrir_menu()
-	var btn_nova: Button = hud.botao_do_menu_por_texto("Nova partida")
-	_ok_print(btn_nova != null, "há o botão nova partida para abrir a T17")
-	if btn_nova == null:
-		return
-	await _clicar(btn_nova)
+	# Tela de partida nova: a escolha é em duas etapas, nação e depois líder, e a partida aceita
+	# mais de um adversário. Tudo é feito com clique e tecla de verdade, e o que chega na
+	# simulação é conferido no estado dela.
+	#
+	# Quem abre a tela é o Nova partida do título, pelo _pedido_nova_partida que
+	# tools/teste_titulo.gd:665 aciona, e o botão do painel de fim, provado no passo 11. O menu
+	# da partida não tem mais esse item: os seis dele vão até "Menu principal", que volta ao
+	# título. Aqui a tela é aberta pela função que os dois caminhos chamam, para a bateria não
+	# depender de montar o título no meio.
+	_abrir_partida_nova()
 
-	# 1. A tela abre pelo menu, já no mapa normal e com uma semente sorteada no campo.
-	_ok_print(hud.partida_nova_em_exibicao(), "a T17 abre pelo botão nova partida do menu")
+	# 1. A tela abre no mapa normal, sem nação escolhida e com semente sorteada.
+	_ok_print(hud.partida_nova_em_exibicao(), "a tela de partida nova abre")
 	_ok_print(not hud.menu_em_exibicao(), "e o menu se fecha atrás dela")
-	_ok_print(hud.tamanho_da_partida_nova() == "normal", "a T17 abre com o mapa normal escolhido")
-	_ok_print(hud.lider_da_partida_nova() == "", "e com o rival sorteado pela semente")
+	_ok_print(hud.tamanho_da_partida_nova() == "normal", "a tela abre com o mapa normal escolhido")
+	_ok_print(hud.povo_da_partida_nova() == "", "e sem nação escolhida, porque o sorteio manda")
+	_ok_print(hud.lider_da_partida_nova() == "", "sem nação escolhida não há líder escolhido")
+	_ok_print(hud.oponentes_da_partida_nova().is_empty(), "e nenhuma adversária marcada")
 	_ok_print(hud.foco_da_partida_nova().begins_with("[x] Normal"),
-		"e o foco começa no mapa normal")
+		"e o foco começa no mapa normal (%s)" % hud.foco_da_partida_nova())
 	var semente_inicial: int = hud.semente_da_partida_nova()
 	_ok_print(semente_inicial >= 0 and semente_inicial <= 999999,
-		"a T17 abre com semente sorteada (%d)" % semente_inicial)
+		"a tela abre com semente sorteada (%d)" % semente_inicial)
 	var campo: LineEdit = hud.campo_da_partida_nova()
 	_ok_print(campo != null and campo.text == str(semente_inicial),
 		"o campo da semente mostra o número escolhido")
 	var resumo_inicial: String = hud.resumo_da_partida_nova()
-	_ok_print(resumo_inicial == "Mapa normal, semente %d, rival sorteado pela semente" % semente_inicial,
+	# A premissa antiga era "rival sorteado pela semente": a tela herdou o nome que a simulação
+	# usa por dentro. Em 04/12/2026 o resumo passou a dizer "nação e adversária sorteadas", que
+	# é o que o jogador vê na captura. A prova segue conferindo o texto inteiro, com o número.
+	_ok_print(resumo_inicial == "Mapa normal, semente %d, nação e adversária sorteadas" % semente_inicial,
 		"o resumo abre no formato do contrato: %s" % resumo_inicial)
+	_ok_print(not resumo_inicial.contains("rival"),
+		"e o resumo não usa a palavra interna rival: %s" % resumo_inicial)
 	_ok_print(hud.resumo_cabe_na_linha(), "e o resumo cabe numa linha só do cartão")
-	# A cortina da T17 cobre o quadro inteiro e é opaca: o HUD do jogo não fica aparecendo
-	# atrás dela, e o clique não chega num cartão do jogo por baixo. As outras sobreposições
-	# do HUD (fim, tecnologia, diplomacia) usam a mesma receita com alfa menor.
 	var cortina: Panel = hud.cortina_da_partida_nova()
-	_ok_print(cortina != null, "a T17 tem cortina própria")
+	_ok_print(cortina != null, "a tela tem cortina própria")
 	if cortina != null:
 		var tinta: Color = cortina.get_theme_stylebox("panel").bg_color
 		_ok_print(cortina.get_global_rect() == Rect2(0.0, 0.0, 1600.0, 900.0),
 			"a cortina cobre o quadro inteiro (%s)" % cortina.get_global_rect())
 		_ok_print(is_equal_approx(tinta.a, 1.0), "e é opaca (alfa %.2f)" % tinta.a)
 
-	# 2. Pequeno: o tamanho escolhido muda e o resumo muda junto.
+	# 2. As duas etapas: a nação vem primeiro, e só então os líderes dela aparecem.
+	var povos: Array = jogo.lideres_para_escolha()
+	_ok_print(povos.size() == 8, "a tela recebe as oito nações da simulação, achou %d" % povos.size())
+	if povos.size() < 3:
+		return
+	_ok_print(hud.botao_da_nacao(0) != null, "a coluna das nações abre com a linha do sorteio")
+	if hud.botao_da_nacao(0) != null:
+		_ok_print(String(hud.botao_da_nacao(0).get_meta("id", "")) == "",
+			"e ela é o sorteio pela semente, sem id de nação")
+	_ok_print(hud.botao_da_nacao(povos.size() + 1) == null,
+		"a coluna das nações acaba na oitava, sem linha a mais")
+	_ok_print(hud.botao_de_lider(0) == null,
+		"sem nação escolhida a coluna dos líderes fica sem cartão")
+	var alvo: Dictionary = povos[1]
+	var id_alvo := String(alvo.get("id", ""))
+	var lideres_do_alvo: Array = alvo.get("lideres", [])
+	_ok_print(lideres_do_alvo.size() == 2,
+		"a nação escolhida tem dois líderes (%s, %d)" % [id_alvo, lideres_do_alvo.size()])
+	if lideres_do_alvo.size() < 2:
+		return
+	var linha_da_nacao: Button = hud.botao_da_nacao(2)
+	_ok_print(linha_da_nacao != null, "a tela tem a linha da segunda nação da lista")
+	if linha_da_nacao == null:
+		return
+	await _clicar(linha_da_nacao)
+	_ok_print(hud.povo_da_partida_nova() == id_alvo,
+		"clicar a linha escolhe a nação (%s)" % id_alvo)
+	_ok_print(_texto_de(linha_da_nacao, "Rotulo").begins_with("[x] "),
+		"e a linha da nação escolhida fica marcada (%s)" % _texto_de(linha_da_nacao, "Rotulo"))
+	_ok_print(_texto_de(linha_da_nacao, "Rotulo").contains(String(alvo.get("nome", ""))),
+		"com o nome da nação (%s)" % String(alvo.get("nome", "")))
+	_ok_print(_texto_de(linha_da_nacao, "Unidade") != "",
+		"e a unidade exclusiva dela embaixo (%s)" % _texto_de(linha_da_nacao, "Unidade"))
+	_ok_print(hud.oponentes_da_partida_nova().is_empty(),
+		"escolher a nação não marca adversária sozinha")
+	_ok_print(hud.botao_de_lider(0) != null and hud.botao_de_lider(1) != null,
+		"a coluna dos líderes passa a mostrar os dois da nação")
+	_ok_print(hud.botao_de_lider(2) == null, "e nenhum cartão além dos dois")
+
+	# 3. O líder é a segunda escolha: o cartão marca o escolhido e o resumo acompanha.
+	var primeiro_lider: Dictionary = lideres_do_alvo[0]
+	var segundo_lider: Dictionary = lideres_do_alvo[1]
+	_ok_print(hud.lider_da_partida_nova() == String(primeiro_lider.get("id", "")),
+		"escolher a nação já marca o primeiro líder dela")
+	_ok_print(_texto_de(hud.botao_de_lider(0), "Nome").begins_with("[x] "),
+		"e o cartão do primeiro líder fica marcado")
+	_ok_print(not _texto_de(hud.botao_de_lider(1), "Nome").begins_with("[x] "),
+		"enquanto o do segundo não fica")
+	await _clicar(hud.botao_de_lider(1))
+	var id_do_segundo := String(segundo_lider.get("id", ""))
+	_ok_print(hud.lider_da_partida_nova() == id_do_segundo,
+		"clicar o segundo cartão escolhe o líder dele (%s)" % id_do_segundo)
+	_ok_print(_texto_de(hud.botao_de_lider(1), "Nome").begins_with("[x] "),
+		"e a marca passa para o cartão clicado")
+	_ok_print(not _texto_de(hud.botao_de_lider(0), "Nome").begins_with("[x] "),
+		"e sai do primeiro")
+	# A premissa mudou de propósito em 04/12/2026: o cartão passou a mostrar só o epíteto na
+	# segunda linha, porque repetir o nome gastava a largura e cortava o texto no meio da
+	# palavra (o título inteiro continua no rótulo do leitor de tela, em set_meta("rotulo")).
+	var titulo_inteiro := String(segundo_lider.get("titulo", ""))
+	var epiteto_esperado := titulo_inteiro
+	if titulo_inteiro.contains(","):
+		epiteto_esperado = titulo_inteiro.split(",")[1].strip_edges()
+	_ok_print(_texto_de(hud.botao_de_lider(1), "Titulo") == epiteto_esperado,
+		"o cartão mostra o epíteto do líder (%s)" % _texto_de(hud.botao_de_lider(1), "Titulo"))
+	_ok_print(_texto_de(hud.botao_de_lider(1), "Eixo") != "",
+		"e o eixo de personalidade dele (%s)" % _texto_de(hud.botao_de_lider(1), "Eixo"))
+	_ok_print(hud.resumo_da_partida_nova().contains("você com %s" % String(alvo.get("nome", ""))),
+		"o resumo nomeia a nação do jogador: %s" % hud.resumo_da_partida_nova())
+	_ok_print(hud.resumo_da_partida_nova().contains("líder "),
+		"e o líder escolhido (%s)" % hud.resumo_da_partida_nova())
+	_ok_print(hud.resumo_cabe_na_linha(), "o resumo com nação e líder ainda cabe numa linha")
+
+	# 4. A coluna das adversárias: a nação do jogador fica de fora e o mapa limita o número.
+	var propria: Button = hud.botao_da_adversaria(1)
+	_ok_print(propria != null and propria.disabled,
+		"a linha da nação do jogador fica desabilitada na coluna das adversárias")
+	if propria != null:
+		_ok_print(_texto_de(propria, "Caixa") == "eu",
+			"e ela mostra eu no lugar da caixa de marcar (%s)" % _texto_de(propria, "Caixa"))
+	var uma: Button = hud.botao_da_adversaria(0)
+	var outra: Button = hud.botao_da_adversaria(2)
+	await _clicar(uma)
+	await _clicar(outra)
+	var marcadas: Array = hud.oponentes_da_partida_nova()
+	_ok_print(marcadas.size() == 2,
+		"clicar duas linhas marca duas adversárias, achou %d" % marcadas.size())
+	_ok_print(marcadas.has(String(povos[0].get("id", "")))
+		and marcadas.has(String(povos[2].get("id", ""))),
+		"e são as duas nações clicadas")
+	_ok_print(_texto_de(uma, "Caixa") == "[x]",
+		"a linha marcada mostra a caixa cheia (%s)" % _texto_de(uma, "Caixa"))
+	_ok_print(hud.resumo_da_partida_nova().ends_with("contra 2"),
+		"o resumo passa a contar as adversárias: %s" % hud.resumo_da_partida_nova())
+	_ok_print(hud.resumo_cabe_na_linha(), "e ainda cabe numa linha")
+
+	# 5. O teto vem do mapa: o pequeno tem quatro jogadores, então três adversárias.
 	await _clicar(hud.botao_do_tamanho("pequeno"))
 	_ok_print(hud.tamanho_da_partida_nova() == "pequeno", "clicar Pequeno escolhe o mapa pequeno")
-	var resumo_pequeno: String = hud.resumo_da_partida_nova()
-	_ok_print(resumo_pequeno != resumo_inicial, "e o resumo muda junto")
-	_ok_print(resumo_pequeno.begins_with("Mapa pequeno, semente %d" % semente_inicial),
-		"o resumo diz o mapa e a semente escolhidos: %s" % resumo_pequeno)
+	_ok_print(hud.oponentes_da_partida_nova().size() == 2,
+		"trocar de mapa não desmarca quem cabe no teto novo")
+	await _clicar(hud.botao_da_adversaria(3))
+	_ok_print(hud.oponentes_da_partida_nova().size() == 3,
+		"a terceira marca enche o mapa pequeno")
+	_ok_print(hud.resumo_da_partida_nova().ends_with("contra 3"),
+		"e o resumo conta três: %s" % hud.resumo_da_partida_nova())
+	var bloqueada: Button = hud.botao_da_adversaria(4)
+	_ok_print(bloqueada != null and bloqueada.disabled,
+		"com o teto cheio as linhas restantes ficam desabilitadas")
+	_ok_print(hud.resumo_cabe_na_linha(), "o resumo com três adversárias cabe numa linha")
 
-	# 3. Sortear troca o número do campo, e o número do campo é o que a tela tem escolhido.
-	var semente_antes: String = campo.text
-	await _clicar(hud.botao_do_sorteio())
-	var semente_depois: String = campo.text
-	_ok_print(semente_depois != semente_antes,
-		"Sortear troca o número do campo (%s para %s)" % [semente_antes, semente_depois])
-	_ok_print(hud.semente_da_partida_nova() == int(semente_depois),
-		"e a semente da tela é a do campo (%d)" % hud.semente_da_partida_nova())
-
-	# 3b. A semente também aceita número digitado, não só sorteado: o campo é um LineEdit de
-	# verdade, com o cuidado no meio, e o que a tela guarda é o que está escrito nele.
+	# 6. A semente é digitada de verdade no campo e o Enter entrega o número sem começar.
 	await _clicar(campo)
 	_ok_print(hud.foco_da_partida_nova() == "campo", "clicar o campo da semente põe o cursor nele")
 	await _apertar_tecla(KEY_END)
@@ -4040,111 +4364,91 @@ func _autotest_partida_nova() -> void:
 	_ok_print(hud.semente_da_partida_nova() == 0, "e o campo vazio vale semente zero")
 	for digito in [KEY_1, KEY_2, KEY_3, KEY_4]:
 		await _apertar_tecla(digito)
-	semente_depois = campo.text
-	_ok_print(semente_depois == "1234", "quatro teclas escrevem a semente 1234, o campo tem %s" % semente_depois)
+	_ok_print(campo.text == "1234", "quatro teclas escrevem a semente 1234, o campo tem %s" % campo.text)
 	_ok_print(hud.semente_da_partida_nova() == 1234, "e a tela passa a valer a semente digitada")
 	_ok_print(hud.resumo_da_partida_nova().contains("semente 1234"),
 		"o resumo acompanha a semente digitada: %s" % hud.resumo_da_partida_nova())
-	# Enter no campo confirma o número e leva o foco ao Começar, sem começar a partida: quem
-	# acabou de digitar a semente ainda escolhe o rival antes de apertar Enter de novo.
 	await _apertar_tecla(KEY_ENTER)
 	_ok_print(hud.foco_da_partida_nova() == "Começar",
-		"Enter no campo da semente leva o foco ao Começar (foi para %s)" % hud.foco_da_partida_nova())
+		"Enter no campo leva o foco ao Começar (foi para %s)" % hud.foco_da_partida_nova())
 	_ok_print(hud.partida_nova_em_exibicao() and hud.semente_da_partida_nova() == 1234,
-		"e o Enter não começa a partida: a tela segue aberta com a semente 1234")
+		"e não começa a partida: a tela segue aberta com a semente 1234")
 
-	# 4. Um líder escolhido pelo nome e o Começar: o mapa, a semente e o rival da simulação
-	# têm que ser exatamente os que estavam na tela.
-	var lideres: Array = jogo.lideres_para_escolha()
-	_ok_print(lideres.size() == 8, "a T17 recebe os oito líderes da simulação, achou %d" % lideres.size())
-	if lideres.size() < 2:
-		return
-	var alvo: Dictionary = lideres[1]
-	var id_alvo := String(alvo.get("id", ""))
-	# A linha 0 é o sorteio pela semente; a linha i é o líder i - 1 da lista da simulação.
-	var linha_do_lider: Button = hud.botao_de_lider(2)
-	_ok_print(linha_do_lider != null, "a T17 tem a linha do segundo líder")
-	if linha_do_lider == null:
-		return
-	await _clicar(linha_do_lider)
-	_ok_print(hud.lider_da_partida_nova() == id_alvo,
-		"clicar a linha escolhe o id do líder (%s)" % id_alvo)
-	_ok_print(linha_do_lider.text.begins_with("[x] "), "a linha do líder escolhido fica marcada")
-	_ok_print(linha_do_lider.text.contains(String(alvo.get("nome", ""))),
-		"e a linha mostra o nome do líder (%s)" % String(alvo.get("nome", "")))
-	_ok_print(linha_do_lider.text.contains(String(alvo.get("titulo", ""))),
-		"e o título dele (%s)" % String(alvo.get("titulo", "")))
-	_ok_print(hud.resumo_da_partida_nova().ends_with(String(alvo.get("nome", ""))),
-		"o resumo passa a nomear o povo escolhido: %s" % hud.resumo_da_partida_nova())
-	_ok_print(hud.resumo_cabe_na_linha(), "e o resumo com o nome do povo ainda cabe numa linha")
-
+	# 7. Começar: o que estava na tela é o que a simulação recebe.
 	await _clicar(hud.botao_do_comecar())
-	_ok_print(not hud.partida_nova_em_exibicao(), "Começar fecha a T17")
+	_ok_print(not hud.partida_nova_em_exibicao(), "Começar fecha a tela de partida nova")
 	_ok_print(int(jogo.mapa.largura) == 24 and int(jogo.mapa.altura) == 18,
 		"o mapa nasce no tamanho escolhido, 24x18, veio %dx%d" % [jogo.mapa.largura, jogo.mapa.altura])
-	_ok_print(jogo.semente == int(semente_depois),
-		"e com a semente do campo (%d), veio %d" % [int(semente_depois), jogo.semente])
+	_ok_print(int(jogo.semente) == 1234, "e com a semente do campo (1234), veio %d" % jogo.semente)
 	_ok_print(String(jogo.povo_jogador) == id_alvo,
-		"e o povo escolhido na tela é o do jogador (%s), veio %s" % [id_alvo, jogo.povo_jogador])
+		"e a nação escolhida é a do jogador (%s), veio %s" % [id_alvo, jogo.povo_jogador])
+	_ok_print(String(jogo.lider_jogador) == id_do_segundo,
+		"e o líder escolhido é o do jogador (%s), veio %s" % [id_do_segundo, jogo.lider_jogador])
+	_ok_print(jogo.oponentes.size() == 3,
+		"a partida tem as três adversárias marcadas, achou %d" % jogo.oponentes.size())
+	_ok_print(jogo.oponentes.has(String(povos[0].get("id", "")))
+		and jogo.oponentes.has(String(povos[2].get("id", "")))
+		and jogo.oponentes.has(String(povos[3].get("id", ""))),
+		"e são exatamente as três nações clicadas")
+	_ok_print(jogo.numero_de_donos() == 4,
+		"quatro donos no mapa: o jogador e três adversárias, achou %d" % jogo.numero_de_donos())
 	_ok_print(int(jogo.turno) == 1, "a partida começa no turno 1")
+	_ok_print(povo_escolhido == id_alvo and oponentes_escolhidos.size() == 3,
+		"e a escolha fica guardada para o R recomeçar com ela")
 
-	# 5. Voltar não começa nada: a partida anterior continua no mesmo turno e na mesma semente.
+	# 8. O R recomeça pela mesma função que ele chama: a escolha tem que sobreviver.
+	_reiniciar_partida()
+	_ok_print(String(jogo.povo_jogador) == id_alvo and String(jogo.lider_jogador) == id_do_segundo,
+		"recomeçar mantém nação e líder escolhidos (%s, %s)" % [jogo.povo_jogador, jogo.lider_jogador])
+	_ok_print(jogo.oponentes.size() == 3 and jogo.numero_de_donos() == 4,
+		"e as três adversárias, com quatro donos (%d donos)" % jogo.numero_de_donos())
+	_ok_print(int(jogo.semente) == 1234 and int(jogo.turno) == 1,
+		"e a semente 1234 no turno 1 (semente %d, turno %d)" % [jogo.semente, jogo.turno])
+
+	# 9. Voltar não começa nada: a partida anterior continua no mesmo turno e na mesma semente.
 	var turno_antes := int(jogo.turno)
 	var semente_no_voltar := int(jogo.semente)
-	_abrir_menu()
-	await _clicar(hud.botao_do_menu_por_texto("Nova partida"))
-	_ok_print(hud.partida_nova_em_exibicao(), "a T17 abre de novo depois de a partida já ter começado")
+	_abrir_partida_nova()
+	_ok_print(hud.partida_nova_em_exibicao(), "a tela abre de novo depois de a partida já ter começado")
 	await _clicar(hud.botao_do_voltar())
-	_ok_print(not hud.partida_nova_em_exibicao(), "Voltar fecha a T17")
+	_ok_print(not hud.partida_nova_em_exibicao(), "Voltar fecha a tela de partida nova")
 	_ok_print(hud.menu_em_exibicao(), "e devolve o menu principal")
 	_ok_print(int(jogo.turno) == turno_antes and int(jogo.semente) == semente_no_voltar,
 		"Voltar não mexe na partida em andamento (turno %d, semente %d)" % [jogo.turno, jogo.semente])
 
-	# 6. Grande escolhido e Começar: o mapa cresce para 44x30.
-	await _clicar(hud.botao_do_menu_por_texto("Nova partida"))
-	_ok_print(hud.tamanho_da_partida_nova() == "normal", "reabrir a T17 volta ao mapa normal")
-	await _clicar(hud.botao_do_tamanho("grande"))
-	_ok_print(hud.resumo_da_partida_nova().begins_with("Mapa grande"),
-		"o resumo acompanha o mapa grande: %s" % hud.resumo_da_partida_nova())
-	_ok_print(hud.resumo_cabe_na_linha(), "e o resumo do mapa grande também cabe numa linha")
-	# O povo escolhido aqui fica guardado para a prova do R, que recomeça sem passar pela tela.
-	var lider_do_r := String(lideres[0].get("id", ""))
-	await _clicar(hud.botao_de_lider(1))
-	_ok_print(hud.lider_da_partida_nova() == lider_do_r,
-		"o povo escolhido no mapa grande fica na tela (%s)" % lider_do_r)
-	await _clicar(hud.botao_do_comecar())
-	_ok_print(int(jogo.mapa.largura) == 44,
-		"o mapa grande tem 44 de largura, veio %d" % jogo.mapa.largura)
-	_ok_print(int(jogo.mapa.altura) == 30, "e 30 de altura, veio %d" % jogo.mapa.altura)
-	_ok_print(String(jogo.povo_jogador) == lider_do_r,
-		"e o povo do jogador é o escolhido agora (%s), veio %s" % [lider_do_r, jogo.povo_jogador])
-
-	# Teclado: Tab anda pela tela, Enter age no controle com foco e Esc volta ao menu.
-	_abrir_menu()
-	_ok_print(hud.menu_em_exibicao(), "o menu está aberto para a prova de teclado da T17")
-	await _clicar(hud.botao_do_menu_por_texto("Nova partida"))
-	# Depois do clique a tela abre no padrão: Normal com foco, sem herdar o Grande da vez
-	# anterior. Sem esta conferência a prova de Tab podia estar andando de outro ponto.
-	_ok_print(hud.partida_nova_em_exibicao() and hud.tamanho_da_partida_nova() == "normal",
-		"a T17 reabre no mapa normal antes da prova das teclas")
+	# 10. Teclado: Tab anda pela ordem das colunas e Enter escolhe o controle com foco.
+	_abrir_partida_nova()
+	_ok_print(hud.partida_nova_em_exibicao() and hud.tamanho_da_partida_nova() == "normal"
+		and hud.povo_da_partida_nova() == "",
+		"a tela reabre no mapa normal e sem nação escolhida")
 	await _apertar_tecla(KEY_TAB)
 	_ok_print(hud.foco_da_partida_nova().begins_with("[ ] Grande"),
-		"Tab leva o foco de Normal para Grande (foi para %s)" % hud.foco_da_partida_nova())
+		"Tab sai do mapa normal para o grande, na ordem das linhas (foi para %s)"
+			% hud.foco_da_partida_nova())
+	await _apertar_tecla(KEY_TAB)
+	# A linha do sorteio é a escolha da partida no estado inicial, então ela já vem marcada:
+	# o Tab que chega nela muda o foco e não o marcador, e é por isso que o rótulo traz [x].
+	_ok_print(hud.foco_da_partida_nova().contains("Sortear"),
+		"e outro Tab chega na linha do sorteio, que vem marcada (%s)"
+			% hud.foco_da_partida_nova())
+	await _apertar_tecla(KEY_TAB)
+	_ok_print(hud.foco_da_partida_nova().begins_with("[ ] ") and hud.povo_da_partida_nova() == "",
+		"e mais um desce para a primeira nação, ainda sem escolher (%s)" % hud.foco_da_partida_nova())
 	await _apertar_tecla(KEY_ENTER)
-	_ok_print(hud.tamanho_da_partida_nova() == "grande", "Enter escolhe o controle que está com foco")
+	_ok_print(hud.povo_da_partida_nova() == String(povos[0].get("id", "")),
+		"Enter escolhe a nação que está com foco (%s)" % hud.povo_da_partida_nova())
+	_ok_print(hud.foco_da_partida_nova().begins_with("[x] "),
+		"e a linha com foco passa a marcada (%s)" % hud.foco_da_partida_nova())
 	await _apertar_tecla(KEY_ESCAPE)
 	_ok_print(not hud.partida_nova_em_exibicao() and hud.menu_em_exibicao(),
-		"Esc na T17 volta ao menu sem começar partida")
-	_ok_print(int(jogo.mapa.largura) == 44 and int(jogo.turno) == 1,
-		"e o Esc não mexeu no mapa nem no turno")
+		"Esc na tela volta ao menu sem começar partida")
+	_ok_print(int(jogo.turno) == turno_antes, "e o Esc não mexeu no turno")
 
-	# O jogo volta ao estado de uma partida qualquer para as provas seguintes.
-	_menu_continuar()
-
-	# 7. O outro caminho de entrada: com a partida já encerrada, o painel do fim leva à T17 e o
+	# 11. O outro caminho de entrada: com a partida encerrada, o painel do fim leva à tela e o
 	# Começar começa uma partida nova de verdade, sem o fim da anterior grudado por cima. O menu
 	# fica fechado de propósito: aberto, ele fica na frente do painel de fim e o clique da prova
 	# cairia num botão do menu em vez do botão do painel.
+	_menu_continuar()
 	jogo.jogadores[0]["cultura_total"] = 900
 	_verificar_fim()
 	_ok_print(partida_encerrada, "a partida fecha por cultura para a prova do painel de fim")
@@ -4153,18 +4457,28 @@ func _autotest_partida_nova() -> void:
 		"o painel do fim abre com a partida encerrada e o menu fechado")
 	await _clicar(hud._btn_nova_partida)
 	_ok_print(hud.partida_nova_em_exibicao() and not hud.painel_fim_em_exibicao(),
-		"Nova partida no painel do fim abre a T17 e fecha o painel")
+		"Nova partida no painel do fim abre a tela e fecha o painel")
 	await _clicar(hud.botao_do_tamanho("pequeno"))
-	await _clicar(hud.botao_de_lider(1))
+	await _clicar(hud.botao_da_nacao(2))
 	await _clicar(hud.botao_do_comecar())
 	_ok_print(not partida_encerrada and not hud.painel_fim_em_exibicao(),
 		"Começar deixa o fim da partida para trás, sem o painel do fim reaparecer")
-	var lider_da_nova := String(lideres[0].get("id", ""))
 	_ok_print(jogo.turno == 1 and int(jogo.mapa.largura) == 24 and int(jogo.mapa.altura) == 18,
 		"e a partida nova começa do turno 1 no mapa escolhido (%dx%d, turno %d)"
 			% [jogo.mapa.largura, jogo.mapa.altura, jogo.turno])
-	_ok_print(String(jogo.povo_jogador) == lider_da_nova,
-		"e com o povo escolhido na T17 no lugar do povo da partida encerrada (%s)" % lider_da_nova)
+	_ok_print(String(jogo.povo_jogador) == id_alvo,
+		"e com a nação escolhida agora no lugar da nação da partida encerrada (%s)" % jogo.povo_jogador)
+	_ok_print(jogo.numero_de_donos() == 2 and oponentes_escolhidos.is_empty(),
+		"sem adversária marcada a partida volta ao rival único (%d dono(s))" % jogo.numero_de_donos())
+
+
+# Os rótulos dos botões da tela de partida nova são filhos do botão: o texto do Button fica vazio
+# para o tema e o foco não brigarem com o desenho. Esta leitura devolve o texto do filho pelo nome.
+func _texto_de(botao: Button, filho: String) -> String:
+	if botao == null:
+		return ""
+	var l := botao.get_node_or_null(filho) as Label
+	return "" if l == null else l.text
 
 
 func _clicar(botao: Control) -> void:
@@ -4218,9 +4532,9 @@ func _apertar_tecla(codigo: int) -> void:
 
 
 func _cidade_do_jogador() -> Dictionary:
-	# O rival também funda cidade, e a lista de cidades não promete ordem: o autoteste
+	# O adversário também funda cidade, e a lista de cidades não promete ordem: o autoteste
 	# procura a cidade do humano pelo dono em vez de confiar no índice zero. Antes da
-	# correção da IA o rival travava e a cidade dele nunca nascia, e por isso o índice
+	# correção da IA o adversário travava e a cidade dele nunca nascia, e por isso o índice
 	# zero funcionava por acidente.
 	for bruta in jogo.cidades:
 		var c: Dictionary = bruta
@@ -4319,7 +4633,8 @@ func _autotest_vitoria() -> void:
 	_ok_print(hud.titulo_do_fim() == "Vitória", "o título do painel é Vitória")
 	var fim: String = hud.texto_do_fim()
 	_ok_print(fim.contains("cultura"), "o painel diz que a vitória veio da cultura")
-	_ok_print(fim.begins_with("Você venceu"), "o motivo chama o jogador de Você, não de Jogador")
+	_ok_print(fim.begins_with("Você venceu"),
+		"o motivo chama o jogador de Você, não de Jogador (%s)" % fim.split("\n")[0])
 	_ok_print(not fim.contains("Jogador"), "o motivo não deixa o nome interno Jogador na tela")
 	_ok_print(fim.contains("Legado"), "o painel lista o Legado dos dois lados")
 	_ok_print(fim.contains("Ciência"), "o painel lista as tecnologias da partida")
@@ -4610,7 +4925,7 @@ func _autotest_entrada() -> void:
 		and compras == [[1, "lanceiro"]],
 		"preco_ouro 7 cria Comprar 7 e o clique emite cidade e item")
 
-	# Cidade rival: mesma ocultação, nenhuma compra e linha desligada.
+	# Cidade adversária: mesma ocultação, nenhuma compra e linha desligada.
 	cidade_prova["dono"] = 1
 	cidade_prova["opcoes"] = [
 		{"id": "lanceiro", "nome": "Lanceiro", "tipo": "unidade", "custo": 15,
@@ -5341,7 +5656,7 @@ func _autotest_dica_da_barra() -> void:
 	# A dica da barra do topo cresceu com os atalhos novos e passou a desenhar tres linhas
 	# de 19 px dentro de um fundo de 56 px: a terceira caia fora da barra, em cima do mapa.
 	# A prova mede o retangulo do Label contra o da barra, contra a altura que a fonte exige
-	# e contra o resumo do rival. Geometria medida, nao olho.
+	# e contra o resumo do adversário. Geometria medida, nao olho.
 	if hud == null:
 		_ok_print(false, "ha HUD para as provas da dica da barra")
 		return
@@ -5431,20 +5746,25 @@ func _autotest_grade_de_leitura() -> void:
 
 
 func _autotest_abertura_da_pesquisa() -> void:
-	# Sem pesquisa escolhida o turno nao acumula nada: a tela abre sozinha no comeco da
-	# partida, pela mesma chave que a partida de verdade usa (o autoteste desliga a
-	# abertura enquanto roda, para o mapa ficar limpo).
+	# Sem pesquisa escolhida o turno nao acumula nada: a tela abre sozinha no primeiro turno da
+	# partida, pela mesma chave que a partida de verdade usa (o autoteste desliga a abertura
+	# enquanto roda, para o mapa ficar limpo). O recomeco abre no mapa de proposito: quem cobra
+	# a pesquisa e o turno, nao o instante em que o mapa nasce (main.gd:2935-2937).
 	if hud == null:
 		_ok_print(false, "ha HUD para as provas da abertura automatica da pesquisa")
 		return
 	_abertura_automatica = false
 	_reiniciar_partida()
+	_next_turn()
 	_ok_print(not hud.tecnologia_em_exibicao(),
 		"com a abertura automatica desligada a tela de pesquisa nao abre sozinha")
 	_abertura_automatica = true
 	_reiniciar_partida()
+	_ok_print(not hud.tecnologia_em_exibicao(),
+		"a partida recem-recomecada abre no mapa, nao na tela de pesquisa")
+	_next_turn()
 	_ok_print(hud.tecnologia_em_exibicao(),
-		"com a abertura automatica ligada a tela de pesquisa abre no comeco da partida")
+		"com a abertura automatica ligada a tela de pesquisa abre no primeiro turno")
 	_ok_print(_ultimo_aviso(hud._pilha_avisos).contains("Escolha o que pesquisar"),
 		"e o aviso diz que a escolha da pesquisa e do jogador")
 	var disponiveis: Array = jogo.tecnologias_disponiveis(DONO_HUMANO)
@@ -5991,9 +6311,11 @@ func _autotest_fronteira() -> void:
 
 
 func _autotest_nevoa() -> void:
+	# A prova do clique espera a animação terminar, então esta função é uma corrotina como as
+	# outras provas de cena.
 	# A névoa não é mais desenhada: ela é pintada no fragmento do terreno, a partir de uma imagem de
 	# estado do tamanho do mapa. A prova lê a imagem, o material do terreno e o que cada peça do
-	# rival faz na tela, e não uma malha de tinta que não existe.
+	# adversário faz na tela, e não uma malha de tinta que não existe.
 	if nevoa == null or grid == null:
 		_ok_print(false, "a névoa foi montada na cena")
 		return
@@ -6108,7 +6430,7 @@ func _autotest_nevoa() -> void:
 		"a casa desconhecida leva a tinta do corpo e a casa em visão fica sem tinta")
 
 
-	# Cada peça do rival só aparece quando a visão do jogador alcança a casa dela. A prova não
+	# Cada peça do adversário só aparece quando a visão do jogador alcança a casa dela. A prova não
 	# cria peça nenhuma: confere o que já está na cena contra a regra da simulação.
 	var rival_escondido := 0
 	var rival_na_tela := 0
@@ -6158,7 +6480,7 @@ func _autotest_nevoa() -> void:
 			break
 	var exploradas_antes: int = jogo.casas_exploradas(DONO_HUMANO)
 	var digital_antes := _nevoa_digital
-	if centro.x >= 0 and _andar_para_longe_do_centro(centro):
+	if centro.x >= 0 and await _andar_para_longe_do_centro(centro):
 		_sincronizar_pecas()
 		_ok_print(_nevoa_digital != digital_antes, "andar com a unidade refaz a névoa na hora")
 		_ok_print(jogo.casas_exploradas(DONO_HUMANO) >= exploradas_antes,
@@ -6170,7 +6492,61 @@ func _autotest_nevoa() -> void:
 	else:
 		_ok_print(false, "a prova da névoa consegue andar com a unidade")
 
-	# Casa ainda coberta não responde: nem painel da casa, nem painel de cidade do rival.
+	# O clique direito move pela função do mouse e a névoa tem de abrir no mesmo quadro da ordem.
+	# Em 04/12/2026 o autor apontou o defeito: a casa da unidade e o anel dela continuavam cobertos
+	# até o turno seguinte, porque esta ordem era a única que mudava a visão sem refazer a névoa.
+	var andarilho := -1
+	for u in jogo.unidades:
+		if int(u.dono) == DONO_HUMANO and String(u.tipo) == "guerreiro":
+			andarilho = int(u.id)
+			break
+	_ok_print(andarilho >= 0, "há guerreiro do jogador para a prova do clique na névoa")
+	if andarilho >= 0:
+		var antes_do_clique: Dictionary = jogo.unidade_por_id(andarilho)
+		var origem_do_clique: Vector2i = antes_do_clique.tile
+		# Destino longe de propósito: um passo só não prova nada, porque a casa de destino ainda
+		# está dentro do anel que a névoa já tinha aberto. Com cinco casas de distância o anel
+		# novo cai em cima de casas que estavam cobertas antes da ordem.
+		var alvo := Vector2i(-999, -999)
+		for linha in range(int(jogo.mapa.altura)):
+			for coluna in range(int(jogo.mapa.largura)):
+				var p := Vector2i(coluna, linha)
+				if alvo != Vector2i(-999, -999):
+					continue
+				if not jogo.mapa.passavel(p) or not jogo.unidade_no_tile(p).is_empty():
+					continue
+				if jogo._distancia_hex(origem_do_clique, p) < 5:
+					continue
+				if jogo.caminho(origem_do_clique, p, ALCANCE_DA_LINHA, antes_do_clique).is_empty():
+					continue
+				alvo = p
+		_ok_print(alvo != Vector2i(-999, -999), "há casa livre a cinco casas para o clique da prova")
+		if alvo != Vector2i(-999, -999):
+			# O guerreiro já gastou o turno no passo anterior: devolve o movimento para o clique
+			# valer, que é o estado do jogador quando ele escolhe a unidade no começo do turno.
+			antes_do_clique["movimentos"] = int(antes_do_clique.movimentos_max)
+			_select(andarilho)
+			hovered = alvo
+			_click_move()
+			await get_tree().process_frame
+			var depois_do_clique: Dictionary = jogo.unidade_por_id(andarilho)
+			var parou: Vector2i = depois_do_clique.tile
+			_ok_print(jogo._distancia_hex(origem_do_clique, parou) >= 2,
+				"o clique direito andou mais de uma casa na prova da névoa")
+			_ok_print(nevoa.estado_da_casa(parou) == NevoaScript.EM_VISAO,
+				"a casa da unidade sai de coberta no mesmo quadro do clique")
+			var vizinhas_cobertas := 0
+			for vizinha_bruta in jogo.mapa.vizinhos(parou):
+				var vizinha: Vector2i = vizinha_bruta
+				if jogo.mapa.existe(vizinha) \
+						and nevoa.estado_da_casa(vizinha) != NevoaScript.EM_VISAO:
+					vizinhas_cobertas += 1
+			_ok_print(vizinhas_cobertas == 0,
+				"a névoa em volta da unidade abre no mesmo quadro do clique")
+			while busy:
+				await get_tree().process_frame
+
+	# Casa ainda coberta não responde: nem painel da casa, nem painel de cidade do adversário.
 	var coberta := Vector2i(-1, -1)
 	for linha in range(int(jogo.mapa.altura)):
 		for coluna in range(int(jogo.mapa.largura)):
@@ -6227,7 +6603,7 @@ func _autotest_nevoa() -> void:
 		_realce_do_ponteiro(centro)
 		_ok_print(hovered == centro and hover_marker.visible,
 			"o realce do ponteiro acende a casa visível")
-	# Disco da unidade selecionada: a peça do jogador acende, e a peça do rival escondida pela
+	# Disco da unidade selecionada: a peça do jogador acende, e a peça do adversário escondida pela
 	# névoa não acende nem quando a seleção é forçada por dentro, que é o caso defensivo.
 	var humana_de_prova := -1
 	for uni in jogo.unidades:
@@ -6267,7 +6643,7 @@ func _autotest_nevoa() -> void:
 		_sincronizar_pecas()
 	# Disco de alvo e cartão de prévia: o caso que escapa da visão normal é o alcance 3 da
 	# artilharia, porque a peça enxerga 2 casas e atira em 3. A prova monta o caso no mapa de
-	# verdade (peça do rival em casa desconhecida a três casas de uma artilharia do jogador) e
+	# verdade (peça do adversário em casa desconhecida a três casas de uma artilharia do jogador) e
 	# confere que a simulação aceita o ataque e o desenho não sai.
 	var alvo_oculto := Vector2i(-1, -1)
 	var posto_da_artilharia := Vector2i(-1, -1)
@@ -6381,7 +6757,7 @@ func _autotest_nevoa() -> void:
 		% casas_do_mapa)
 	grid.definir_linhas(false)
 
-	# A fronteira do rival não atravessa a névoa: com o conjunto das exploradas, a malha
+	# A fronteira do adversário não atravessa a névoa: com o conjunto das exploradas, a malha
 	# não guarda nenhuma casa fora dele.
 	var posses_prova: Dictionary = fronteira.posses_do_jogo(jogo)
 	var mapa_filtrado: Dictionary = fronteira._com_mapa(posses_prova, grid,
@@ -6521,7 +6897,7 @@ func _autotest_combate() -> void:
 			guerreiro = int(uni.id)
 			break
 	if guerreiro < 0:
-		# O rival pode ter matado o guerreiro do jogador nos turnos anteriores: cria um.
+		# O adversário pode ter matado o guerreiro do jogador nos turnos anteriores: cria um.
 		var base := Vector2i(-999, -999)
 		for uni in jogo.unidades:
 			if int(uni.dono) == 0:

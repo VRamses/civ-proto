@@ -187,34 +187,37 @@ com o piso puxado para a cor do dono. É o piso que diz de quem é a cidade, e �
 entra na assinatura que decide refazer a peça.
 
 **Medido, não estimado.** Os números abaixo saíram da malha montada, contando
-`get_faces().size() / 3`, no medidor `build/sonda_construcao.gd`:
+`get_faces().size() / 3`, no medidor `build/sonda_construcao.gd` (script local, em pasta gerada e
+fora do versionamento):
 
 | Peça | Triângulos |
 |---|---|
-| casa | 30 |
-| torre | 16 |
-| muro | 36 |
-| mercado | 24 |
-| oficina | 24 |
-| estudo | 18 |
+| casa | 196 |
+| torre | 270 |
+| muro | 540 |
+| mercado | 194 |
+| oficina | 148 |
+| estudo | 326 |
 | praça hexagonal | 18 |
+
+Seis dessas peças vêm de `assets/modelos/construcao/*.glb`; a praça continua sendo gerada em código.
 
 | Cidade | Prédios | Triângulos |
 |---|---|---|
-| população 1, sem edifício | 1 | 30 |
-| população 2, dois edifícios | 4 | 114 |
-| população 5, cinco edifícios | 6 | 154 |
+| população 1, sem edifício | 1 | 196 |
+| cidade com três edifícios | 6 | 1.994, com três casas, dois muros e um estudo |
 
-O teto do arquivo é `TETO_POR_PREDIO` 40 e `TETO_TRIANGULOS` 192 por cidade, e a pior cidade medida
-gasta 154. A captura de referência é `capturas/cidade-3d.png`, feita com `--vila`, população 3 e os
+O teto do arquivo é `TETO_POR_PREDIO` 600 e `TETO_TRIANGULOS` 2190 por cidade
+(`scripts/construcao.gd:17-18`), e a faixa medida vai de 196 a 1.994. A captura de referência é
+`capturas/cidade-3d.png`, feita com `--vila`, população 3 e os
 edifícios monumento, biblioteca e mercado.
 
 **A lição de cor desta fase.** Cor de vértice é linear e a luz da cena é forte: o que se escreve no
 arquivo aparece bem mais claro na tela. A primeira paleta de parede, 0,55, saía branca estourada, e a
 parede só leu como massa creme com 0,30. Telhado e praça foram pelo mesmo caminho, e a praça ficou em
 0,115 puxada para o dono. Quem for ajustar cor aqui não deve confiar no valor escrito: o caminho
-curto é `build/vista_quadro.gd`, que desenha três cidades isoladas, sem terreno nem HUD, num Godot
-sem janela de jogo.
+curto é `build/vista_quadro.gd` (script local, fora do versionamento), que desenha três cidades
+isoladas, sem terreno nem HUD, num Godot sem janela de jogo.
 
 **O kit foi recusado e a construção passou a ser autoral.** Em 04/12/2026 o dono do projeto recusou o
 Kenney Castle Kit 2.0, que estava importado e medido em `assets/kits/kenney-castelo/`: o pedido foi
@@ -225,9 +228,11 @@ interface, e ela escreve um arquivo por arquétipo em `assets/modelos/construcao
 continua valendo sem shader novo: o Blender exporta só geometria, sem textura e sem material, e quem
 pinta é `scripts/construcao.gd`, por regra de vértice, com a cor do dono no telhado.
 
-O primeiro jogo de peças mediu, em triângulos: casa 92, oficina 122, mercado 126, torre 270, estudo
-326 e muro 588. A casa ainda está abaixo dos 200 que esta bíblia permite, e a próxima passada de
-modelagem engorda a peça mais frequente da tela antes de qualquer outra.
+O primeiro jogo de peças mediu, em triângulos, no checkout `CivProto-malha`: casa 92, oficina 122,
+mercado 126, torre 270, estudo 326 e muro 588. Os `.glb` deste repositório são outros: casa 196,
+oficina 148, mercado 194, torre 270, estudo 326 e muro 540, e só torre e estudo coincidem com aquelas
+contagens. A geometria dos seis prédios vem de `assets/modelos/construcao/*.glb`, e a malha em código
+só entra quando o arquivo falta.
 
 **O que a fase não resolveu.** A água continua placa listrada e chapada, o relevo por tile deixa a
 silhueta da serra reta demais, a peça de cenário não tem colisão nem variação de bioma além de
@@ -318,7 +323,7 @@ Uma família só, sem serifa, com dois pesos. Tamanho mínimo 14 px na interface
 | Tipo | Triângulos | Textura |
 |---|---|---|
 | Unidade | 300 a 900, medido 142 a 156 na fase 14 | Atlas compartilhado de 1024 px, ou nenhuma: a cor vem de vértice |
-| Edifício de cidade | 200 a 600, medido 92 a 588 em 04/12/2026 | Nenhuma: a cor vem de vértice, aplicada por `scripts/construcao.gd` |
+| Edifício de cidade | 200 a 600, medido 148 a 540 em 04/12/2026 | Nenhuma: a cor vem de vértice, aplicada por `scripts/construcao.gd` |
 | Maravilha | 1.500 a 3.000 | Textura própria de 512 px |
 | Prop de terreno (árvore, rocha) | 50 a 200, medido 36 e 50 na fase 14 | Atlas compartilhado |
 | Hexágono de terreno | 12 a 40 | Nenhuma textura de imagem: o padrão é procedural no shader, sem arquivo |
@@ -327,6 +332,10 @@ O orçamento escrito na primeira versão desta bíblia pressupunha malha de kit 
 pedia de 300 a 900 triângulos por unidade. A malha autoral da fase 14 ficou cinco vezes mais barata e
 não usa atlas nenhum: geometria grosseira com bevel, normal de face e cor de vértice. O número antigo
 fica como teto de kit, não como meta.
+
+Três das seis peças de prédio ficam abaixo do piso de 200 por decisão de modelagem: casa 196, mercado
+194 e oficina 148. Elas ficam como estão nesta rodada, porque engordar qualquer uma exige reexportar
+o `.glb` no Blender.
 
 Somando: 1 atlas de unidade, 1 atlas de prop, 6 texturas de maravilha e zero textura de terreno.
 

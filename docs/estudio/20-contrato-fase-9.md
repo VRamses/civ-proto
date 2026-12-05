@@ -15,7 +15,7 @@ O escopo declarado na fase, item por item, e onde cada um foi conferido:
 | Atalho para toda ação de mouse | cada botão do HUD e da barra tem tecla equivalente, provada pelo texto do próprio controle | `tools/teste_acessibilidade.gd` |
 | Nenhum texto cortado | rótulo que corta mostra reticências; rótulo que não corta cabe na largura que tem | `tools/teste_acessibilidade.gd` |
 | 20 partidas automáticas com ajuste de número | 20 sementes, turno de vitória medido, condição que fechou cada partida | `21-relatorio-balance.md` |
-| Versão 1.0 com número de build na tela | rodapé do menu lê `application/config/version` e `application/config/build` | `tools/teste_acessibilidade.gd` e captura `capturas/menu.png` |
+| Versão 1.0 com número de build na tela | `texto_da_versao()` (`scripts/hud.gd:3059-3064`) lê `application/config/version` e `application/config/build`; a decisão de 04/12/2026 tirou o número da tela, e ele ficou só como texto de API | `tools/teste_acessibilidade.gd:348-350` |
 | `CREDITOS.md` conferido | fonte, motor e assets batem com o que está no repositório | `CREDITOS.md` |
 | Executável assinado ou com aviso documentado | decisão de não assinar registrada, com o caminho do SmartScreen escrito para o jogador | `README.md`, seção "Aviso do Windows na primeira execução" |
 | Executável final rodando as suítes | `--autotest` no `.exe` exportado | seção 5 deste documento |
@@ -69,7 +69,7 @@ O que a revisão achou, tela por tela:
 
 - **Menu.** A hierarquia sobrevive sem cor: "Nova partida" continua sendo o botão preenchido, os outros
   são contorno, e o anel de foco em "Continuar" continua visível como contorno claro de 2 px. O rodapé
-  `v1.0.0 · build 2026.12.02` é legível em cinza. Em miniatura o título do jogo e o bloco de botões
+  `v1.0.0 · build 2026.12.02` era legível em cinza (o rodapé saiu da tela em 04/12/2026). Em miniatura o título do jogo e o bloco de botões
   dominam a tela, que é o que deve acontecer.
 - **Mapa com HUD.** Em miniatura o mapa lê como mapa e os dois cartões de canto leem como cartões. Em
   cinza, a barra de vida e a barra de produção continuam distinguíveis pela posição e pelo comprimento,
@@ -127,7 +127,7 @@ não aplicadas, porque mexem em regra e não em número.
   relativo nem do Godot estar no PATH.
 - **Executável**: exportado por `exportar.cmd` com os templates 4.7.2, rodado com `--autotest` para
   provar que a build exportada passa as mesmas provas de cena do editor.
-- **Versão na tela**: `application/config/version` e `application/config/build` no rodapé do menu.
+- **Versão na tela**: `application/config/version` e `application/config/build` em `texto_da_versao()`; desde 04/12/2026 o número não é escrito na tela, só devolvido por essa função.
 - **Aviso do Windows**: o executável não é assinado, e o motivo está escrito no `README.md` com o caminho
   exato do SmartScreen. Assinatura custa certificado anual e não muda nada para quem só quer testar o
   brinquedo; a decisão fica registrada aqui para não ser reaberta por esquecimento.
@@ -159,7 +159,7 @@ Situação em 02/12/2026, todas rodadas nesta máquina:
 ## 8. O que ficou pronto
 
 - `tools/teste_acessibilidade.gd`, 162 provas: contraste, tamanho, alvo, foco, tecla por ação, texto
-  cortado, versão no rodapé e limites de tela.
+  cortado, `texto_da_versao()` e limites de tela.
 - `hud.gd`: paleta clareada nas três cores de texto, fonte mínima de 12 px, alvos de 32 a 40 px, anel de
   foco de 2 px, botão desabilitado fora da roda do teclado, reticências nos rótulos que cortam e o motivo
   do fim escrito na segunda pessoa.

@@ -38,6 +38,7 @@ func _initialize() -> void:
 	_conferir_praca()
 	_conferir_lugares_dentro_do_tampo()
 	_conferir_desbloqueio_e_costa()
+	_conferir_arranjo()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
@@ -609,3 +610,105 @@ func _conferir_desbloqueio_e_costa() -> void:
 	var banco_geral_depois := _linha_da_lista(j2.opcoes_producao(0), "banco")
 	_ok(String(banco_geral_depois.get("bloqueio", "")) == "",
 		"na lista do dono o banco ja liberado pela tecnologia sai sem bloqueio, veio \"%s\"" % String(banco_geral_depois.get("bloqueio", "")))
+
+
+# ---------------------------------------------- 12. arranjo da vila e origem da malha
+
+# Seção nova, de 05/12/2026. Duas perguntas que ninguém estava medindo: a geometria que aparece na
+# tela vem do .glb do Blender ou da malha em código do plano B, e os prédios de uma cidade ficam um
+# ao lado do outro ou dentro um do outro. As duas respostas saem de número: a origem pela malha que
+# _peca_do_arquivo() devolve, o arranjo pela caixa de cada peça contra o raio da praça e a distância
+# entre os lugares.
+func _conferir_arranjo() -> void:
+	# 1. Origem da malha: sem arquivo faltando e com as seis peças carregadas do disco, nada cai no
+	# plano B. O plano B continua existindo para o caso de arquivo corrompido, não para uso normal.
+	var faltando := []
+	for arquetipo in ARQUETIPOS:
+		if vista._peca_do_arquivo(arquetipo) == null:
+			faltando.append(arquetipo)
+	_ok(faltando.is_empty(), "as seis pecas vem do .glb, faltaram: %s" % str(faltando))
+	_ok(vista._sem_arquivo.is_empty(),
+		"nenhum arquetipo caiu na malha em codigo, caíram: %s" % str(vista._sem_arquivo.keys()))
+	var sem_caminho := []
+	for arquetipo in ARQUETIPOS:
+		var caminho := "res://assets/modelos/construcao/%s.glb" % arquetipo
+		if not ResourceLoader.exists(caminho):
+			sem_caminho.append(caminho)
+	_ok(sem_caminho.is_empty(), "os seis arquivos existem no projeto, faltaram: %s" % str(sem_caminho))
+
+	# A malha pintada da cena é a do arquivo, não a de código: o número de triângulos tem que bater
+	# com o do .glb. É o que separa "carregou o arquivo" de "carregou o arquivo e o descartou".
+	var divergentes := []
+	for arquetipo in ARQUETIPOS:
+		var do_arquivo: Mesh = vista._peca_do_arquivo(arquetipo)
+		var pintada := vista.malha(arquetipo, Color.WHITE)
+		if do_arquivo == null or pintada == null:
+			divergentes.append("%s sem malha" % arquetipo)
+			continue
+		var tri_arquivo: int = do_arquivo.get_faces().size() / 3
+		var tri_pintada: int = pintada.get_faces().size() / 3
+		if tri_arquivo != tri_pintada:
+			divergentes.append("%s %d != %d" % [arquetipo, tri_arquivo, tri_pintada])
+	_ok(divergentes.is_empty(), "a malha da cena tem os triangulos do arquivo, divergiram: %s" % str(divergentes))
+
+	# 2. Arranjo: para cada combinação de id, população e edifícios, nenhum prédio passa da borda da
+	# praça e nenhum par se atravessa. O raio de cada prédio sai da caixa da peça vezes a escala que
+	# montar() aplica, então o número é o do desenho e não uma tabela paralela.
+	var catalogo := _ids_do_catalogo()
+	var fora_da_praca := 0
+	var atravessados := 0
+	var combinacoes := 0
+	var maior_borda := 0.0
+	var menor_folga := 999.0
+	for id in range(0, 8):
+		for populacao in range(0, 7):
+			for quantidade in [0, 2, 6]:
+				var cidade := _cidade(id, populacao, catalogo.slice(0, mini(int(quantidade), catalogo.size())))
+				var lista: Array = vista.predios(cidade)
+				combinacoes += 1
+				var raios := []
+				var lugares := []
+				for p in lista:
+					var arquetipo := String(p["arquetipo"])
+					var peca: Mesh = vista._peca_do_arquivo(arquetipo)
+					if peca == null:
+						continue
+					var caixa: AABB = peca.get_aabb()
+					var raio: float = maxf(maxf(absf(caixa.position.x), absf(caixa.end.x)),
+						maxf(absf(caixa.position.z), absf(caixa.end.z)))
+					raio *= float(p["escala"]) * CONSTRUCAO.ESCALA_DA_VILA
+					var lugar: Vector3 = p["lugar"]
+					raios.append(raio)
+					lugares.append(lugar)
+					var borda := Vector2(lugar.x, lugar.z).length() + raio
+					maior_borda = maxf(maior_borda, borda)
+					if borda > CONSTRUCAO.PRACA_RAIO:
+						fora_da_praca += 1
+				for i in range(lugares.size()):
+					for k in range(i + 1, lugares.size()):
+						var a: Vector3 = lugares[i]
+						var b: Vector3 = lugares[k]
+						var distancia := Vector2(a.x - b.x, a.z - b.z).length()
+						var folga := distancia - float(raios[i]) - float(raios[k])
+						menor_folga = minf(menor_folga, folga)
+						if folga < 0.0:
+							atravessados += 1
+	_ok(combinacoes > 0 and fora_da_praca == 0,
+		"%d predios sairam da praca em %d combinacoes (borda maior %.3f, praca %.2f)"
+			% [fora_da_praca, combinacoes, maior_borda, CONSTRUCAO.PRACA_RAIO])
+	_ok(atravessados == 0,
+		"%d pares de predios se atravessam em %d combinacoes (menor folga %.3f)"
+			% [atravessados, combinacoes, menor_folga])
+
+	# 3. O lugar também não pode ficar colado no centro: com todos os prédios no mesmo ponto, a
+	# cidade volta a ser um casarão só. A prova exige que a cidade cheia ocupe o anel inteiro.
+	var cidade_cheia := _cidade(0, 6, catalogo.slice(0, 6))
+	var lista_cheia: Array = vista.predios(cidade_cheia)
+	var longe := 0
+	for p in lista_cheia:
+		var lugar: Vector3 = p["lugar"]
+		if Vector2(lugar.x, lugar.z).length() >= CONSTRUCAO.PRACA_RAIO * 0.5:
+			longe += 1
+	_ok(longe >= lista_cheia.size() - 1,
+		"%d de %d predios sentam no anel, nao no centro" % [longe, lista_cheia.size()])
+

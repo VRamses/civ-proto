@@ -180,9 +180,10 @@ static func total_da_memoria(relacao: Dictionary, turno_atual: int) -> int:
 
 
 # Opiniao completa hoje: base, perfil, politica e memoria. E a mesma conta que `avaliar`
-# faz, exposta para quem so quer o numero.
-static func opiniao_atual(retrato: Dictionary, relacao: Dictionary, lider: Dictionary, turno_atual: int) -> int:
-	return int(avaliar(retrato, relacao, lider, turno_atual)["opiniao"])
+# faz, exposta para quem so quer o numero. `dono_do_lider` diz de quem e a relacao: 1 e o
+# rival de sempre, e e o padrao para nao mudar nenhuma chamada antiga.
+static func opiniao_atual(retrato: Dictionary, relacao: Dictionary, lider: Dictionary, turno_atual: int, dono_do_lider := 1) -> int:
+	return int(avaliar(retrato, relacao, lider, turno_atual, dono_do_lider)["opiniao"])
 
 
 # ---------------------------------------------------------------- leitura do retrato
@@ -249,9 +250,12 @@ static func _comparar(nome_nosso: String, nosso: int, dele: int, escala: float, 
 
 
 # Leitura do jogador em cada um dos oito eixos, na voz do sistema (a tela mostra o texto).
-static func leituras(retrato: Dictionary, relacao: Dictionary) -> Dictionary:
+# O jogador e sempre o dono 0; o outro lado e `dono_do_lider`, que e 1 quando a partida tem
+# dois donos e passa a ser 2, 3... quando a mesa cresce. A conta nao muda com o numero: o
+# perfil compara os fatos do jogador com os fatos do dono da relacao.
+static func leituras(retrato: Dictionary, relacao: Dictionary, dono_do_lider := 1) -> Dictionary:
 	var meus: Dictionary = fatos(retrato, 0)
-	var dele: Dictionary = fatos(retrato, 1)
+	var dele: Dictionary = fatos(retrato, int(dono_do_lider))
 	var guerra := bool(relacao.get("guerra", false))
 	var tratado: Dictionary = relacao.get("tratado", {})
 	var com_tratado := bool(tratado.get("ativo", false))
@@ -288,8 +292,8 @@ static func leituras(retrato: Dictionary, relacao: Dictionary) -> Dictionary:
 
 # Traco: soma ponderada das oito leituras pelo perfil do lider. Cada eixo rende no maximo
 # 5 pontos, entao o perfil inteiro rende de -40 a +40.
-static func traco(retrato: Dictionary, relacao: Dictionary, eixos: Dictionary) -> Dictionary:
-	var leituras_do_jogador: Dictionary = leituras(retrato, relacao)
+static func traco(retrato: Dictionary, relacao: Dictionary, eixos: Dictionary, dono_do_lider := 1) -> Dictionary:
+	var leituras_do_jogador: Dictionary = leituras(retrato, relacao, dono_do_lider)
 	var linhas := []
 	var total := 0
 	for eixo in EIXOS:
@@ -330,10 +334,12 @@ static func politica(relacao: Dictionary) -> Dictionary:
 	return {"total": total, "linhas": linhas}
 
 
-# Avaliacao completa: numero, faixa e a lista de motivos que a tela mostra.
-static func avaliar(retrato: Dictionary, relacao: Dictionary, lider: Dictionary, turno_atual: int) -> Dictionary:
+# Avaliacao completa: numero, faixa e a lista de motivos que a tela mostra. `dono_do_lider`
+# escolhe de qual dono da IA sao os fatos comparados, e o padrao 1 mantem a avaliacao de dois
+# donos identica a de antes.
+static func avaliar(retrato: Dictionary, relacao: Dictionary, lider: Dictionary, turno_atual: int, dono_do_lider := 1) -> Dictionary:
 	var eixos: Dictionary = lider.get("eixos", {})
-	var perfil: Dictionary = traco(retrato, relacao, eixos)
+	var perfil: Dictionary = traco(retrato, relacao, eixos, dono_do_lider)
 	var estado: Dictionary = politica(relacao)
 	var da_memoria := total_da_memoria(relacao, turno_atual)
 	var opiniao := clampi(OPINIAO_INICIAL + int(perfil["total"]) + int(estado["total"]) + da_memoria,
@@ -448,8 +454,8 @@ static func propor_promessa(relacao: Dictionary, lider: Dictionary, turno_atual:
 
 # ---------------------------------------------------------------- acoes
 
-static func aceitaria(retrato: Dictionary, relacao: Dictionary, lider: Dictionary, acao: String, turno_atual: int) -> Dictionary:
-	var avaliacao: Dictionary = avaliar(retrato, relacao, lider, turno_atual)
+static func aceitaria(retrato: Dictionary, relacao: Dictionary, lider: Dictionary, acao: String, turno_atual: int, dono_do_lider := 1) -> Dictionary:
+	var avaliacao: Dictionary = avaliar(retrato, relacao, lider, turno_atual, dono_do_lider)
 	var opiniao := int(avaliacao["opiniao"])
 	var tratado: Dictionary = relacao.get("tratado", {})
 	var com_tratado := bool(tratado.get("ativo", false))
@@ -579,12 +585,13 @@ static func registrar_cidade_capturada(relacao: Dictionary, lider: Dictionary, t
 
 
 # O que a tela de diplomacia desenha. Sem estado escondido: o texto de cada motivo ja vem
-# pronto e a tela nao recalcula opiniao.
-static func resumo(retrato: Dictionary, relacao: Dictionary, lider: Dictionary, turno_atual: int) -> Dictionary:
-	var avaliacao: Dictionary = avaliar(retrato, relacao, lider, turno_atual)
+# pronto e a tela nao recalcula opiniao. `dono_do_lider` diz de quem e a relacao, e o padrao 1
+# e o rival de sempre.
+static func resumo(retrato: Dictionary, relacao: Dictionary, lider: Dictionary, turno_atual: int, dono_do_lider := 1) -> Dictionary:
+	var avaliacao: Dictionary = avaliar(retrato, relacao, lider, turno_atual, dono_do_lider)
 	var acoes := {}
 	for acao in ACOES:
-		acoes[acao] = aceitaria(retrato, relacao, lider, acao, turno_atual)
+		acoes[acao] = aceitaria(retrato, relacao, lider, acao, turno_atual, dono_do_lider)
 	var tratado: Dictionary = relacao.get("tratado", {})
 	var segredo := String(lider.get("segredo", ""))
 	return {

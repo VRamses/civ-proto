@@ -23,3 +23,7 @@ docs/estudio/balance-progresso-*.txt
 # Saída de erro do lote de balance: só serve quando ele falha
 docs/estudio/balance-saida-erro.txt
 parse-*.log
+
+# Cache do Python das ferramentas de Blender: gerado, nao versionado
+__pycache__/
+*.pyc

@@ -129,14 +129,42 @@ static func perfil(nome: String) -> Dictionary:
 	return SILHUETAS.get(nome, SILHUETAS["ereto"])
 
 
-## Desenha o retrato inteiro: placa tingida, busto de perfil e medalhao com emblema.
+## Desenha o retrato inteiro: placa tingida, busto e medalhao com emblema.
+##
+## `retrato_id` liga o PNG renderizado no Blender (assets/retratos/<id>.png). O desenho em
+## vetor continua valendo como reserva: sem PNG, ou com o PNG faltando no pacote, o cartao
+## mostra o busto vetorial de antes em vez de um buraco.
 static func desenhar(alvo: CanvasItem, canto: Vector2, lado: float, cor: Color, adorno: String,
-		emblema: String, silhueta: String = "ereto") -> void:
+		emblema: String, silhueta: String = "ereto", retrato_id: String = "") -> void:
 	var p := perfil(silhueta)
 	var traco := clampf(lado * 0.011, 1.0, 2.5)
 	_placa(alvo, canto, lado, cor, traco)
-	_corpo(alvo, canto, lado, cor, p, adorno, traco, false)
+	var foto := textura(retrato_id)
+	if foto != null:
+		# Recuo de 2 % para a borda da placa continuar aparecendo em volta do busto.
+		var recuo := lado * 0.02
+		alvo.draw_texture_rect(foto, Rect2(canto + Vector2(recuo, recuo),
+			Vector2(lado - recuo * 2.0, lado - recuo * 2.0)), false)
+	else:
+		_corpo(alvo, canto, lado, cor, p, adorno, traco, false)
 	_medalhao(alvo, canto, lado, cor, emblema, traco)
+
+
+static var _texturas := {}
+
+
+## Textura do retrato renderizado, ou null quando o lider nao tem PNG.
+static func textura(retrato_id: String) -> Texture2D:
+	if retrato_id.is_empty():
+		return null
+	if _texturas.has(retrato_id):
+		return _texturas[retrato_id]
+	var caminho := "res://assets/retratos/%s.png" % retrato_id
+	var achada: Texture2D = null
+	if ResourceLoader.exists(caminho):
+		achada = load(caminho) as Texture2D
+	_texturas[retrato_id] = achada
+	return achada
 
 
 ## Prova de silhueta: o mesmo desenho numa cor so, para a forma ser conferida sem

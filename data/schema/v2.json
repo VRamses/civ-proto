@@ -1,7 +1,7 @@
 {
   "versao": 2,
-  "atualizado_em": "2026-12-02",
-  "nota": "Contrato C1, versao 2. Formato proprio, subconjunto de JSON Schema. O validador em tools/validar.gd entende exatamente estes campos e nada alem. A versao 2 acrescenta defesa e manutencao ao edificio e manutencao a unidade: com isso Muralha e Quartel param de ter efeito escrito no codigo. A fase 17 acrescenta dois campos opcionais: requer_tecnologia no edificio e precisa_costa na unidade, cada um com o significado em description.",
+  "atualizado_em": "2026-12-04",
+  "nota": "Contrato C1, versao 2. Formato proprio, subconjunto de JSON Schema. O validador em tools/validar.gd entende exatamente estes campos e nada alem. A versao 2 acrescenta defesa e manutencao ao edificio e manutencao a unidade: com isso Muralha e Quartel param de ter efeito escrito no codigo. A fase 17 acrescenta dois campos opcionais: requer_tecnologia no edificio e precisa_costa na unidade, cada um com o significado em description. Esta revisao acrescenta o povo: o lider aponta para um povo de data/sim/povos.json, que passa a ser entidade do contrato. O povo guarda id, nome, unidade_exclusiva e resumo no arquivo, e cor, papel_cor e emblema sao injetados pelo validador a partir dos desenhadores, para o vocabulario fechado nao existir em dois lugares.",
   "tipos_validos": ["texto", "inteiro", "lista_texto", "mapa_inteiro", "logico"],
   "entidades": {
     "tecnologia": {
@@ -100,6 +100,13 @@
       "campos": {
         "id": { "tipo": "texto", "obrigatorio": true, "unico": true, "padrao": "^[a-z][a-z0-9_]*$" },
         "nome": { "tipo": "texto", "obrigatorio": true, "min": 2, "max": 60 },
+        "povo": {
+          "tipo": "texto",
+          "obrigatorio": true,
+          "ref": "povo",
+          "padrao": "^[a-z][a-z0-9_]*$",
+          "description": "Id de um povo de data/sim/povos.json. Dois lideres do mesmo povo nunca repetem emblema, adorno ou silhueta, e cada povo tem pelo menos dois lideres."
+        },
         "titulo": { "tipo": "texto", "obrigatorio": true, "min": 2, "max": 60 },
         "eixos": {
           "tipo": "mapa_inteiro",
@@ -111,6 +118,27 @@
         "promessa": { "tipo": "texto", "obrigatorio": true, "min": 10, "max": 160 },
         "prazo_promessa": { "tipo": "inteiro", "obrigatorio": true, "min": 5, "max": 30 },
         "segredo": { "tipo": "texto", "obrigatorio": true, "min": 10, "max": 160 }
+      },
+      "checagens": []
+    },
+    "povo": {
+      "arquivo": "res://data/sim/povos.json",
+      "campos": {
+        "id": { "tipo": "texto", "obrigatorio": true, "unico": true, "padrao": "^[a-z][a-z0-9_]*$" },
+        "nome": { "tipo": "texto", "obrigatorio": true, "min": 2, "max": 60 },
+        "unidade_exclusiva": {
+          "tipo": "texto",
+          "obrigatorio": true,
+          "padrao": "^[a-z][a-z0-9_]*$",
+          "description": "Id de uma unidade de data/sim/unidades-exclusivas.json, a unidade que so este povo constroi. O vinculo e conferido por tools/teste_exclusivas.gd: o arquivo das exclusivas nao e uma entidade deste contrato, entao aqui o campo fica so no padrao do id."
+        },
+        "resumo": {
+          "tipo": "texto",
+          "obrigatorio": true,
+          "min": 60,
+          "max": 200,
+          "description": "Resumo de uma frase sobre o povo, para a tela de escolha da civilizacao. E a unica prosa do arquivo: nome e id continuam curtos e a prosa fica aqui."
+        }
       },
       "checagens": []
     }

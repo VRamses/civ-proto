@@ -130,6 +130,11 @@ Duas diferenças em relação ao que está escrito acima, registradas em `22-con
 rival por partida, sorteado pela semente entre as oito personalidades, então o conflito entre dois líderes
 não acontece; e a agenda é o eixo dominante do líder, não uma camada separada.
 
+Em 04/12/2026 cada povo ganhou um segundo líder, e a partida passou a ter de dois a seis donos: o jogador
+escolhe a nação e o líder dele na T17 e marca até cinco nações adversárias, então o "conflito entre dois
+líderes" que faltava agora acontece, e com cinco rivais ao mesmo tempo. A tabela dos dezesseis líderes,
+com o eixo dominante de cada um, está em [34-povos-reais.md](34-povos-reais.md), seção 10.
+
 ### Estado do ouro e da felicidade em 02/12/2026
 
 Os dois sistemas que faltavam da tabela entraram na fase 11, em `scripts/sim/jogo.gd`, com o contrato em

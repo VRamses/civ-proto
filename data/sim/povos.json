@@ -1,0 +1,74 @@
+[
+  {
+    "id": "egito",
+    "nome": "Egito",
+    "cor": "#45C4C0",
+    "papel_cor": "texto",
+    "emblema": "triangulo_duplo",
+    "unidade_exclusiva": "carro_de_guerra",
+    "resumo": "Civilização do Nilo que viveu da cheia do rio, do trigo e do comércio de incenso, pedra e ouro com o resto do mundo antigo."
+  },
+  {
+    "id": "roma",
+    "nome": "Roma",
+    "cor": "#CF5F5A",
+    "papel_cor": "marca",
+    "emblema": "chevron_duplo",
+    "unidade_exclusiva": "legiao",
+    "resumo": "Cidade-Estado que virou império de estradas e legiões, e governou três continentes com direito, engenharia e exército."
+  },
+  {
+    "id": "maias",
+    "nome": "Maias",
+    "cor": "#4CB97C",
+    "papel_cor": "texto",
+    "emblema": "barra_e_ponto",
+    "unidade_exclusiva": "arqueiro_de_pluma",
+    "resumo": "Cidades de pedra dentro da selva da Mesoamérica, com escrita, calendário e astronomia próprios, e a floresta como base de tudo."
+  },
+  {
+    "id": "estados_unidos",
+    "nome": "Estados Unidos",
+    "cor": "#6E9FE4",
+    "papel_cor": "texto",
+    "emblema": "estrela_de_quatro",
+    "unidade_exclusiva": "fuzileiro",
+    "resumo": "República nascida de colônias em 1776, que cresceu para o oeste por compra, trilha e ferrovia até virar potência industrial."
+  },
+  {
+    "id": "portugal",
+    "nome": "Portugal",
+    "cor": "#A68CE6",
+    "papel_cor": "texto",
+    "emblema": "circulo_cortado",
+    "unidade_exclusiva": "nau",
+    "resumo": "Reino da costa atlântica que juntou cartografia, estaleiro e comércio para abrir a rota marítima às Índias e ao Brasil."
+  },
+  {
+    "id": "india",
+    "nome": "Índia",
+    "cor": "#DE8F49",
+    "papel_cor": "texto",
+    "emblema": "roda_de_quatro",
+    "unidade_exclusiva": "elefante_de_guerra",
+    "resumo": "Subcontinente do Indo e do Ganges, berço de religiões e de impérios que trocaram a conquista pela lei e pela coluna de pedra."
+  },
+  {
+    "id": "inglaterra",
+    "nome": "Inglaterra",
+    "cor": "#B96BA6",
+    "papel_cor": "marca",
+    "emblema": "cruz_grega",
+    "unidade_exclusiva": "arqueiro_longo",
+    "resumo": "Ilha que virou oficina do mundo no século XIX, com carvão, ferro, ferrovia e a marinha que escoltava o comércio."
+  },
+  {
+    "id": "brasil",
+    "nome": "Brasil",
+    "cor": "#D8C468",
+    "papel_cor": "texto",
+    "emblema": "losango_vazado",
+    "unidade_exclusiva": "guarda_imperial",
+    "resumo": "Colônia portuguesa que virou império e depois república, com a corte no Rio, o café no litoral e a indústria no Sudeste."
+  }
+]

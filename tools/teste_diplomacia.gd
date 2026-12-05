@@ -1,25 +1,32 @@
 extends SceneTree
-# Prova da fase 7: os oito perfis de lider, memoria com decaimento, opiniao em cinco
-# faixas, promessa verificavel com prazo, tratado com trava, as seis acoes e a integracao
-# com a partida (comando de diplomacia, ataque barrado por tratado, save com relacao).
+# Prova da fase 7: as oito nações e os dezesseis perfis de lider (dois por nação), memoria com
+# decaimento, opiniao em cinco faixas, promessa verificavel com prazo, tratado com trava, as seis
+# acoes e a integracao com a partida (comando de diplomacia, ataque barrado por tratado, save com
+# relacao).
 # Roda sem tela:
 # Godot --headless --path . --script tools/teste_diplomacia.gd --quit
 
 const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
 const JOGO := preload("res://scripts/sim/jogo.gd")
 const ARQUIVO_LIDERES := "res://data/sim/lideres.json"
+const ARQUIVO_POVOS := "res://data/sim/povos.json"
 
 # Cor, emblema, adorno e silhueta sao desenho, mas moram no dado pelo mesmo motivo que
 # o eixo: a tela le daqui em vez de inventar, e o lider sem identidade visual fica sem
-# como aparecer no cartao.
-const CAMPOS_DO_LIDER := ["id", "nome", "titulo", "cor", "papel_cor", "emblema", "adorno",
+# como aparecer no cartao. O campo `povo` e o que prende o lider a nacao dele: sao duas
+# escolhas na tela de partida nova, e sem esta chave o lider nao teria de quem ser.
+const CAMPOS_DO_LIDER := ["id", "nome", "povo", "titulo", "cor", "papel_cor", "emblema", "adorno",
 	"silhueta", "eixos", "promessa", "prazo_promessa", "segredo"]
+# Campos da nacao. A unidade exclusiva mora no arquivo de povos: e a nacao que a tem, e nao
+# o lider, porque trocar de lider nao pode trocar a peca que o povo constroi.
+const CAMPOS_DO_POVO := ["id", "nome", "cor", "papel_cor", "emblema", "unidade_exclusiva", "resumo"]
 const PAPEIS_DA_COR := ["texto", "marca"]
 const CINCO_FAIXAS := ["hostil", "cauteloso", "neutro", "cordial", "aliado"]
 
 var provas := 0
 var falhas := 0
 var lideres_do_arquivo := []
+var povos_do_arquivo := []
 
 
 func _initialize() -> void:
@@ -160,16 +167,70 @@ func _conferir_dados() -> void:
 		_erro("lideres.json deveria ser uma lista", typeof(dados))
 		return
 	lideres_do_arquivo = dados
-	_igual(8, lideres_do_arquivo.size(), "oito lideres no arquivo")
+	_igual(16, lideres_do_arquivo.size(), "dezesseis lideres no arquivo")
 
-	var vistos := {}
-	var dominantes := {}
-	var cores := {}
-	var emblemas := {}
+	# O catalogo de nações é o outro lado da escolha da partida nova: o líder pertence a uma
+	# nação, e a unidade exclusiva é dela. Antes desta fase eram oito líderes e a nação era o
+	# próprio líder; a prova de oito itens virou oito nações mais dezesseis líderes.
 	var regex := RegEx.new()
 	regex.compile("^[a-z][a-z0-9_]*$")
 	var regex_cor := RegEx.new()
 	regex_cor.compile("^#[0-9A-F]{6}$")
+	var bytes_povos := FileAccess.get_file_as_bytes(ARQUIVO_POVOS)
+	_ok(bytes_povos.size() > 0, "povos.json existe e tem conteudo")
+	_ok(bytes_povos.size() > 3 and bytes_povos[0] == 0x5B, "povos.json comeca em lista, sem BOM")
+	_ok(bytes_povos.size() > 3 and not (bytes_povos[0] == 0xEF and bytes_povos[1] == 0xBB
+		and bytes_povos[2] == 0xBF), "povos.json sem BOM de UTF-8")
+	var texto_povos := bytes_povos.get_string_from_utf8()
+	_ok(not _tem_em_dash(texto_povos), "povos.json sem travessao")
+	var dados_povos = JSON.parse_string(texto_povos)
+	if typeof(dados_povos) != TYPE_ARRAY:
+		_erro("povos.json deveria ser uma lista", typeof(dados_povos))
+		return
+	povos_do_arquivo = dados_povos
+	_igual(8, povos_do_arquivo.size(), "oito nacoes no arquivo")
+	var nacoes := {}
+	var cores_das_nacoes := {}
+	var emblemas_das_nacoes := {}
+	for bruto_povo in povos_do_arquivo:
+		if typeof(bruto_povo) != TYPE_DICTIONARY:
+			_erro("cada nacao deveria ser um objeto", typeof(bruto_povo))
+			continue
+		var nacao_da_vez: Dictionary = bruto_povo
+		var id_da_nacao := String(nacao_da_vez.get("id", ""))
+		_ok(not nacoes.has(id_da_nacao), "id de nacao repetido: " + id_da_nacao)
+		nacoes[id_da_nacao] = nacao_da_vez
+		var chaves_da_nacao := nacao_da_vez.keys()
+		chaves_da_nacao.sort()
+		var esperadas_da_nacao: Array = CAMPOS_DO_POVO.duplicate()
+		esperadas_da_nacao.sort()
+		_igual(esperadas_da_nacao, chaves_da_nacao, "campos exatos da nacao " + id_da_nacao)
+		_entre(String(nacao_da_vez.get("nome", "")).length(), 2, 30, "nome da nacao " + id_da_nacao)
+		var cor_da_nacao := String(nacao_da_vez.get("cor", ""))
+		_ok(regex_cor.search(cor_da_nacao) != null, "cor da nacao em #RRGGBB: " + id_da_nacao)
+		var papel_da_nacao := String(nacao_da_vez.get("papel_cor", ""))
+		_ok(PAPEIS_DA_COR.has(papel_da_nacao), "papel da cor da nacao em texto ou marca: " + id_da_nacao)
+		var emblema_da_nacao := String(nacao_da_vez.get("emblema", ""))
+		_ok(regex.search(emblema_da_nacao) != null, "emblema da nacao em snake_case: " + id_da_nacao)
+		var exclusiva_da_nacao := String(nacao_da_vez.get("unidade_exclusiva", ""))
+		_ok(regex.search(exclusiva_da_nacao) != null,
+			"unidade exclusiva da nacao em snake_case: " + id_da_nacao)
+		_entre(String(nacao_da_vez.get("resumo", "")).length(), 10, 200, "resumo da nacao " + id_da_nacao)
+		_ok(not _tem_em_dash(String(nacao_da_vez.get("resumo", ""))),
+			"resumo da nacao sem travessao: " + id_da_nacao)
+		_ok(not cores_das_nacoes.has(cor_da_nacao), "cor repetida entre nações: " + id_da_nacao)
+		cores_das_nacoes[cor_da_nacao] = id_da_nacao
+		_ok(not emblemas_das_nacoes.has(emblema_da_nacao),
+			"emblema repetido entre nações: " + id_da_nacao)
+		emblemas_das_nacoes[emblema_da_nacao] = id_da_nacao
+
+	var vistos := {}
+	# Os dominantes ficam por nação: com dois líderes por nação, a unicidade global de eixo
+	# deixou de caber (oito eixos para dezesseis líderes).
+	var dominantes := {}
+	var lideres_por_nacao := {}
+	var cores := {}
+	var emblemas := {}
 	for bruto in lideres_do_arquivo:
 		if typeof(bruto) != TYPE_DICTIONARY:
 			_erro("cada lider deveria ser um objeto", typeof(bruto))
@@ -179,6 +240,11 @@ func _conferir_dados() -> void:
 		_ok(regex.search(id) != null, "id de lider em snake_case: " + id)
 		_ok(not vistos.has(id), "id de lider repetido: " + id)
 		vistos[id] = true
+		# O líder pertence a uma nação existente. Sem isto, trocar de líder na tela poderia
+		# procurar uma nação que o catálogo não tem e a partida abriria sem unidade exclusiva.
+		var nacao := String(perfil.get("povo", ""))
+		_ok(nacoes.has(nacao), "o lider %s pertence a uma nacao do catalogo: \"%s\"" % [id, nacao])
+		lideres_por_nacao[nacao] = int(lideres_por_nacao.get(nacao, 0)) + 1
 
 		var chaves := perfil.keys()
 		chaves.sort()
@@ -205,8 +271,14 @@ func _conferir_dados() -> void:
 		_ok(PAPEIS_DA_COR.has(papel), "papel da cor em texto ou marca: " + id)
 		var emblema := String(perfil.get("emblema", ""))
 		_ok(regex.search(emblema) != null, "emblema em snake_case: " + id)
-		_ok(not emblemas.has(emblema), "emblema repetido entre lideres: " + id)
-		emblemas[emblema] = id
+		# A forma separa os dois líderes da MESMA nação, não as nações entre si: são oito formas
+		# para dezesseis líderes, e a repetição entre nações é de propósito, como diz validar.gd.
+		# A unicidade global entre líderes que esta prova fazia antes deixou de valer.
+		var emblemas_da_nacao: Array = emblemas.get(nacao, [])
+		_ok(not emblemas_da_nacao.has(emblema),
+			"emblema repetido na nacao %s: %s" % [nacao, emblema])
+		emblemas_da_nacao.append(emblema)
+		emblemas[nacao] = emblemas_da_nacao
 		var adorno := String(perfil.get("adorno", ""))
 		_ok(adorno.length() >= 3, "adorno de cabeca escrito: " + id)
 		var silhueta := String(perfil.get("silhueta", ""))
@@ -220,15 +292,46 @@ func _conferir_dados() -> void:
 
 		var dominante := DIPLOMACIA.eixo_dominante(eixos)
 		_ok(dominante != "", "lider %s tem eixo dominante" % id)
-		_ok(not dominantes.has(dominante), "eixo dominante repetido: " + dominante)
-		dominantes[dominante] = id
+		# A unicidade é dentro da nação: os dois líderes dela precisam de temperamentos
+		# diferentes, senão a segunda escolha da tela de partida nova não muda nada.
+		var dominantes_da_nacao: Array = dominantes.get(nacao, [])
+		_ok(not dominantes_da_nacao.has(dominante),
+			"eixo dominante repetido na nacao %s: %s" % [nacao, dominante])
+		dominantes_da_nacao.append(dominante)
+		dominantes[nacao] = dominantes_da_nacao
 		_igual(9, int(eixos.get(dominante, -1)), "lider %s com dominante em 9" % id)
 		var segundo := 0
 		for eixo in DIPLOMACIA.EIXOS:
 			if eixo != dominante:
 				segundo = maxi(segundo, int(eixos.get(eixo, 0)))
 		_ok(segundo < 9, "lider %s com um unico eixo em 9" % id)
-	_igual(DIPLOMACIA.EIXOS.size(), dominantes.size(), "os oito eixos dominados, um por lider")
+	_igual(8, dominantes.size(), "as oito nações com eixo dominante registrado")
+	# A prova antiga dizia que os oito líderes cobriam os oito eixos, um cada. Com dezesseis
+	# líderes isso não cabe mais; o equivalente forte é a cobertura pelos oito líderes PADRÃO,
+	# que são os primeiros da nação e os que a partida usa quando ninguém escolhe o líder.
+	var padroes := {}
+	for bruto_povo in povos_do_arquivo:
+		var nacao_padrao := String(bruto_povo.get("id", ""))
+		for bruto_lider in lideres_do_arquivo:
+			if String(bruto_lider.get("povo", "")) != nacao_padrao:
+				continue
+			padroes[DIPLOMACIA.eixo_dominante(bruto_lider.get("eixos", {}))] = nacao_padrao
+			break
+	_igual(DIPLOMACIA.EIXOS.size(), padroes.size(),
+		"os oito lideres padrao cobrem os oito eixos, um por nacao")
+	for nacao_chave in nacoes:
+		_igual(2, int(lideres_por_nacao.get(nacao_chave, 0)),
+			"a nacao %s tem dois lideres para escolher" % nacao_chave)
+		_ok(dominantes.has(nacao_chave), "a nacao %s tem eixo dominante nos lideres" % nacao_chave)
+	var soma_dos_lideres := 0
+	for nacao_chave in lideres_por_nacao:
+		soma_dos_lideres += int(lideres_por_nacao[nacao_chave])
+	_igual(lideres_do_arquivo.size(), soma_dos_lideres, "todo lider pertence a uma nacao")
+	var formas := {}
+	for nacao_chave in emblemas:
+		for forma in emblemas[nacao_chave]:
+			formas[forma] = true
+	_igual(8, formas.size(), "oito formas de emblema para dezesseis lideres")
 
 
 # ------------------------------------------------------------------ 2: constantes
@@ -1076,10 +1179,14 @@ func _conferir_salvar() -> void:
 	_igual(int(jogo.visao_diplomacia()["opiniao"]), int(carregado.visao_diplomacia()["opiniao"]),
 		"a opiniao da tela sobrevive ao save")
 
-	# Save antigo, sem lider e sem relacao: carrega e nasce uma relacao nova.
+	# Save antigo, sem lider e sem relacao: carrega e nasce uma relacao nova. O arquivo de hoje
+	# grava uma relacao por dono em `relacoes`; o save de antes dos cinco jogadores gravava uma
+	# so, em `relacao`. Apagar apenas `relacao` deixaria `relacoes` de pé e o teste estaria
+	# medindo a relação guardada, e não a que nasce: por isso as duas chaves saem juntas.
 	var velho: Dictionary = jogo.retrato_para_arquivo()
 	velho.erase("lider")
 	velho.erase("relacao")
+	velho.erase("relacoes")
 	var antigo: RefCounted = JOGO.new()
 	_ok(antigo.carregar_retrato(velho), "save antigo carrega")
 	_ok(String(antigo.lider_atual) != "", "save antigo ganha lider sorteado da semente")
@@ -1090,6 +1197,7 @@ func _conferir_salvar() -> void:
 
 	# Relacao truncada no arquivo nao pode derrubar o carregamento.
 	var truncado: Dictionary = jogo.retrato_para_arquivo()
+	truncado.erase("relacoes")
 	truncado["relacao"] = {"lider": jogo.lider_atual, "opiniao": 137, "memoria": "isso nao e lista"}
 	var torto: RefCounted = JOGO.new()
 	_ok(torto.carregar_retrato(truncado), "relacao truncada nao derruba o carregamento")

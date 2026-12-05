@@ -1,0 +1,1251 @@
+## Tela de partida nova (T17): a nação do jogador, o líder dela e as adversárias.
+##
+## A tela é um Control de tela inteira com um cartão de papel centrado. O HUD a embute num
+## CanvasLayer próprio e só repassa o estado; toda a medida e a navegação por teclado moram
+## aqui para a cena não precisar conhecer botão nenhum.
+##
+## Não lê JSON: recebe a lista de nações de Jogo.povos_para_escolha(), que já traz cor,
+## emblema, unidade exclusiva e os líderes de cada nação. Uma lista só, um contrato só.
+extends Control
+
+signal comecar(semente: int, largura: int, altura: int, povo: String, lider: String,
+	oponentes: Array)
+signal voltar
+
+const T := preload("res://scripts/ui/tokens.gd")
+const Tema := preload("res://scripts/ui/tema.gd")
+const SIM := preload("res://scripts/sim/jogo.gd")
+const EMBLEMA := preload("res://scripts/ui/emblema.gd")
+const RETRATO := preload("res://scripts/ui/retrato.gd")
+
+# O cartão é fechado em 880 x 620 para caber na base 1600 x 900 sem encostar nas bordas.
+# As três colunas somam 812 e deixam 34 de margem interna de cada lado: 268 + 16 + 268 +
+# 16 + 244 = 812, e 880 - 812 = 68.
+const LARGURA_CARTAO := 880.0
+const ALTURA_CARTAO := 620.0
+const MARGEM := 34.0
+const COLUNA_NAO := 268.0
+const COLUNA_LIDER := 268.0
+const COLUNA_ADVERSARIA := 244.0
+const VAO := 16.0
+const X_NAO := MARGEM
+const X_LIDER := X_NAO + COLUNA_NAO + VAO
+const X_ADVERSARIA := X_LIDER + COLUNA_LIDER + VAO
+const Y_CABECALHO := 104.0
+const Y_LINHAS := 132.0
+const ALTURA_LINHA := 40.0
+const PASSO_LINHA := 41.0
+const ALTURA_CARTAO_LIDER := 124.0
+const PASSO_CARTAO_LIDER := 134.0
+const Y_DIVISOR := 510.0
+const Y_RODAPE := 532.0
+const ALTURA_RODAPE := 44.0
+const LARGURA_MAPA := 176.0
+const PASSO_MAPA := 184.0
+const LARGURA_COMECAR := 146.0
+const LARGURA_VOLTAR := 100.0
+const X_VOLTAR := 590.0
+const X_COMECAR := 700.0
+
+# Ordem dos mapas: do menor para o maior, com o normal no meio. O normal é o padrão da tela.
+const MAPAS := ["pequeno", "normal", "grande"]
+const SEMENTE_MAX := 999999
+const NOMES_DOS_EIXOS := {
+	"comercio": "comércio",
+	"militar": "militar",
+	"ecologia": "ecologia",
+	"expansao": "expansão",
+	"ciencia": "ciência",
+	"fe": "fé",
+	"industria": "indústria",
+	"cultura": "cultura",
+}
+
+var _cartao: Panel
+var _campo: LineEdit
+var _lbl_resumo: Label
+var _lbl_conta_nacoes: Label
+var _lbl_conta_lideres: Label
+var _lbl_conta_adversarias: Label
+var _lbl_lider_nota: Label
+var _lbl_adversarias_nota: Label
+var _btn_sorteio: Button
+var _btn_comecar: Button
+var _btn_voltar: Button
+var _grupo_nacoes: Control
+var _grupo_lideres: Control
+var _grupo_adversarias: Control
+var _botoes_mapa: Array[Button] = []
+var _botoes_nacao: Array[Button] = []
+var _botoes_lider: Array[Button] = []
+var _botoes_adversaria: Array[Button] = []
+
+var _povos: Array = []
+var _tamanho := "normal"
+var _povo := ""
+var _lider := ""
+var _oponentes: Array[String] = []
+var _semente := 0
+# Trava do campo: enquanto a tela reescreve o texto, o text_changed não volta a chamar.
+var _semeando := false
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_montar()
+	visible = false
+
+
+# O Esc fecha a tela mesmo com o cursor no campo da semente. Fica em _input, e não em
+# _unhandled_input, porque o LineEdit consome o cancelamento antes de o sinal chegar.
+func _input(evento: InputEvent) -> void:
+	if not visible:
+		return
+	if evento.is_action_pressed("ui_cancel"):
+		voltar.emit()
+		get_viewport().set_input_as_handled()
+
+
+# ------------------------------------------------------------------ montagem
+
+func _montar() -> void:
+	_cartao = Panel.new()
+	_cartao.name = "Cartao"
+	_cartao.anchor_left = 0.5
+	_cartao.anchor_top = 0.5
+	_cartao.anchor_right = 0.5
+	_cartao.anchor_bottom = 0.5
+	_cartao.offset_left = -LARGURA_CARTAO * 0.5
+	_cartao.offset_top = -ALTURA_CARTAO * 0.5
+	_cartao.offset_right = LARGURA_CARTAO * 0.5
+	_cartao.offset_bottom = ALTURA_CARTAO * 0.5
+	_cartao.mouse_filter = Control.MOUSE_FILTER_STOP
+	_cartao.add_theme_stylebox_override("panel", _estilo(T.CARTAO, T.BORDA, 1, T.RAIO_TELA))
+	add_child(_cartao)
+
+	var titulo := _rotulo("Partida nova", T.TEXTO_6, T.TEXTO)
+	titulo.position = Vector2(MARGEM, 10.0)
+	titulo.size = Vector2(520.0, 44.0)
+	titulo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_cartao.add_child(titulo)
+
+	# O resumo é a linha de apoio: ele diz o mapa, a semente, a nação, o líder e as
+	# adversárias em uma frase só, e muda a cada escolha. Uma linha só, sem quebra, para a
+	# prova de largura continuar valendo.
+	_lbl_resumo = _rotulo("", T.TEXTO_1, T.FRACO)
+	# y 64, e não 60: o anel de foco do Sortear cresce 3 px abaixo do botão (y 28 a 60)
+	# e encostava na primeira linha do resumo.
+	_lbl_resumo.position = Vector2(MARGEM, 64.0)
+	_lbl_resumo.size = Vector2(LARGURA_CARTAO - 2.0 * MARGEM, 22.0)
+	_lbl_resumo.clip_text = true
+	_lbl_resumo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_cartao.add_child(_lbl_resumo)
+
+	var rot_semente := _rotulo("SEMENTE", T.TEXTO_1, T.FRACO)
+	rot_semente.position = Vector2(664.0, 8.0)
+	rot_semente.size = Vector2(104.0, 18.0)
+	_cartao.add_child(rot_semente)
+
+	_campo = LineEdit.new()
+	_campo.name = "Semente"
+	_campo.position = Vector2(664.0, 28.0)
+	_campo.size = Vector2(100.0, 32.0)
+	_campo.max_length = 6
+	_campo.placeholder_text = "0 a 999999"
+	_campo.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_campo.add_theme_font_size_override("font_size", T.TEXTO_2)
+	_campo.add_theme_color_override("font_color", T.TEXTO)
+	_campo.add_theme_color_override("font_placeholder_color", T.TEXTO_SECUNDARIO)
+	# O texto selecionado é tinta escura: o realce âmbar é claro no papel, e a cor padrão
+	# do tema (clara) sumiria sobre ele.
+	_campo.add_theme_color_override("font_selected_color", T.TEXTO)
+	_campo.add_theme_color_override("caret_color", T.TEXTO)
+	_campo.add_theme_color_override("selection_color", Color(T.AMBAR.r, T.AMBAR.g, T.AMBAR.b, 0.28))
+	_campo.add_theme_stylebox_override("normal", _estilo(T.CARTAO_ALTO, T.BORDA, 1, T.RAIO_CONTROLE, 8))
+	_campo.add_theme_stylebox_override("focus", _estilo(T.CARTAO_ALTO, T.TEXTO, 2, T.RAIO_CONTROLE, 7))
+	_campo.add_theme_stylebox_override("read_only", _estilo(T.CARTAO_ALTO, T.BORDA, 1, T.RAIO_CONTROLE, 8))
+	_campo.text_changed.connect(_mudar_semente)
+	_campo.text_submitted.connect(_entregar_semente)
+	_cartao.add_child(_campo)
+
+	_btn_sorteio = _botao_de_acao("Sortear", false)
+	_btn_sorteio.name = "Sortear"
+	# 76 de largura, e não 72: com 24 de recheio sobravam 48 para um rótulo de 46, e
+	# qualquer arredondamento de fonte encostava na borda. O campo termina em 764 e o
+	# botão começa em 772: os 8 px deixam o anel de foco crescer sem encostar no campo.
+	_btn_sorteio.position = Vector2(772.0, 28.0)
+	_btn_sorteio.size = Vector2(76.0, 32.0)
+	_btn_sorteio.add_theme_font_size_override("font_size", T.TEXTO_1)
+	_btn_sorteio.pressed.connect(_sortear_semente)
+	_cartao.add_child(_btn_sorteio)
+
+	_cartao.add_child(_divisor(MARGEM, 92.0, LARGURA_CARTAO - 2.0 * MARGEM))
+
+	_criar_cabecalho("SUA NAÇÃO", X_NAO, COLUNA_NAO, true)
+	_criar_cabecalho("SEU LÍDER", X_LIDER, COLUNA_LIDER, false)
+	_criar_cabecalho("ADVERSÁRIAS", X_ADVERSARIA, COLUNA_ADVERSARIA, false)
+	_lbl_conta_nacoes = _rotulo("", T.TEXTO_1, T.FRACO)
+	_lbl_conta_nacoes.position = Vector2(X_NAO, Y_CABECALHO)
+	_lbl_conta_nacoes.size = Vector2(COLUNA_NAO, 18.0)
+	_lbl_conta_nacoes.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_cartao.add_child(_lbl_conta_nacoes)
+	_lbl_conta_lideres = _rotulo("", T.TEXTO_1, T.FRACO)
+	_lbl_conta_lideres.position = Vector2(X_LIDER, Y_CABECALHO)
+	_lbl_conta_lideres.size = Vector2(COLUNA_LIDER, 18.0)
+	_lbl_conta_lideres.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_cartao.add_child(_lbl_conta_lideres)
+	_lbl_conta_adversarias = _rotulo("", T.TEXTO_1, T.FRACO)
+	_lbl_conta_adversarias.position = Vector2(X_ADVERSARIA, Y_CABECALHO)
+	_lbl_conta_adversarias.size = Vector2(COLUNA_ADVERSARIA, 18.0)
+	_lbl_conta_adversarias.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_cartao.add_child(_lbl_conta_adversarias)
+
+	_grupo_nacoes = _grupo()
+	_grupo_lideres = _grupo()
+	_grupo_adversarias = _grupo()
+
+	_lbl_lider_nota = _rotulo("", T.TEXTO_1, T.FRACO)
+	_lbl_lider_nota.position = Vector2(X_LIDER, 142.0)
+	_lbl_lider_nota.size = Vector2(COLUNA_LIDER, 74.0)
+	_lbl_lider_nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_lider_nota.visible = false
+	_cartao.add_child(_lbl_lider_nota)
+
+	_lbl_adversarias_nota = _rotulo("", T.TEXTO_1, T.FRACO)
+	# Duas linhas de 13 px medem 42 com a fonte do tema (21 cada) e não 32: com 34 px de
+	# caixa a segunda linha era desenhada em cima do divisor do rodapé, cortada ao meio.
+	# 466 + 42 = 508, dois pixels acima do divisor em 510, e a última linha de adversária
+	# termina em 459, então a nota começa depois dela.
+	_lbl_adversarias_nota.position = Vector2(X_ADVERSARIA, 466.0)
+	_lbl_adversarias_nota.size = Vector2(COLUNA_ADVERSARIA, 42.0)
+	_lbl_adversarias_nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cartao.add_child(_lbl_adversarias_nota)
+
+	_cartao.add_child(_divisor(MARGEM, Y_DIVISOR, LARGURA_CARTAO - 2.0 * MARGEM))
+
+	for i in MAPAS.size():
+		var mapa := _botao_base()
+		mapa.name = "Mapa" + String(MAPAS[i]).capitalize()
+		mapa.position = Vector2(MARGEM + float(i) * PASSO_MAPA, Y_RODAPE)
+		mapa.size = Vector2(LARGURA_MAPA, ALTURA_RODAPE)
+		mapa.set_meta("id", String(MAPAS[i]))
+		mapa.add_theme_stylebox_override("focus", _anel(T.RAIO_CARTAO))
+		var nome := _rotulo("", T.TEXTO_2, T.TEXTO)
+		nome.name = "Rotulo"
+		nome.position = Vector2(10.0, 4.0)
+		nome.size = Vector2(LARGURA_MAPA - 20.0, 20.0)
+		nome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		mapa.add_child(nome)
+		var jogadores := _rotulo("", T.TEXTO_1, T.FRACO)
+		jogadores.name = "Jogadores"
+		jogadores.position = Vector2(10.0, 24.0)
+		jogadores.size = Vector2(LARGURA_MAPA - 20.0, 16.0)
+		mapa.add_child(jogadores)
+		mapa.pressed.connect(_escolher_mapa.bind(String(MAPAS[i])))
+		_cartao.add_child(mapa)
+		_botoes_mapa.append(mapa)
+
+	_btn_voltar = _botao_de_acao("Voltar", false)
+	_btn_voltar.position = Vector2(X_VOLTAR, Y_RODAPE)
+	_btn_voltar.size = Vector2(LARGURA_VOLTAR, ALTURA_RODAPE)
+	_btn_voltar.pressed.connect(func() -> void: voltar.emit())
+	_cartao.add_child(_btn_voltar)
+
+	_btn_comecar = _botao_de_acao("Começar", true)
+	_btn_comecar.position = Vector2(X_COMECAR, Y_RODAPE)
+	_btn_comecar.size = Vector2(LARGURA_COMECAR, ALTURA_RODAPE)
+	_btn_comecar.pressed.connect(_comecar)
+	_cartao.add_child(_btn_comecar)
+
+	var rodape := _rotulo("Setas escolhem · Tab anda · Enter confirma · Esc volta", T.TEXTO_1, T.FRACO)
+	rodape.position = Vector2(MARGEM, 586.0)
+	rodape.size = Vector2(LARGURA_CARTAO - 2.0 * MARGEM, 18.0)
+	rodape.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cartao.add_child(rodape)
+
+	Tema.aplicar(self)
+
+
+func _criar_cabecalho(texto: String, x: float, largura: float, primeira: bool) -> void:
+	var rotulo := _rotulo(texto, T.TEXTO_1, T.TEXTO_SECUNDARIO)
+	rotulo.position = Vector2(x, Y_CABECALHO)
+	rotulo.size = Vector2(largura, 18.0)
+	rotulo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# A primeira coluna é a que o jogador escolhe; as outras duas dependem dela. O peso
+	# maior em "SUA NAÇÃO" não muda a cor, só a espessura que o tema já dá ao corpo.
+	if primeira:
+		rotulo.add_theme_color_override("font_color", T.TEXTO_SECUNDARIO)
+	_cartao.add_child(rotulo)
+
+
+func _grupo() -> Control:
+	var g := Control.new()
+	g.position = Vector2.ZERO
+	g.size = Vector2(LARGURA_CARTAO, ALTURA_CARTAO)
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cartao.add_child(g)
+	return g
+
+
+# ------------------------------------------------------------------ conteúdo
+
+func mostrar(povos: Array, semente: int) -> void:
+	_povos.clear()
+	for bruto in povos:
+		if bruto is Dictionary and String(bruto.get("id", "")) != "":
+			_povos.append(bruto)
+	_tamanho = "normal"
+	_povo = ""
+	_lider = ""
+	_oponentes.clear()
+	_semente = clampi(semente, 0, SEMENTE_MAX)
+	_semeando = true
+	_campo.text = str(_semente)
+	_semeando = false
+	_reconstruir()
+	visible = true
+	focar_inicio()
+
+
+func esconder() -> void:
+	visible = false
+	var dono := get_viewport().gui_get_focus_owner()
+	if dono != null and is_ancestor_of(dono):
+		dono.release_focus()
+
+
+func em_exibicao() -> bool:
+	return visible
+
+
+func focar_inicio() -> void:
+	if _botoes_mapa.size() >= 2:
+		_botoes_mapa[1].grab_focus()
+	elif _campo != null:
+		_campo.grab_focus()
+
+
+func _reconstruir() -> void:
+	_construir_nacoes()
+	_construir_lideres()
+	_construir_adversarias()
+	_atualizar_nacoes()
+	_atualizar_lideres()
+	_atualizar_adversarias()
+	_atualizar_mapa()
+	_atualizar_resumo()
+	_ligar_focos()
+
+
+func _construir_nacoes() -> void:
+	_limpar(_grupo_nacoes)
+	_botoes_nacao.clear()
+	var opcoes: Array = [{
+		"id": "",
+		"nome": "Sortear pela semente",
+		"cor": "",
+		"emblema": "",
+		"exclusiva": "",
+		"sorteio": true,
+	}]
+	opcoes.append_array(_povos)
+	for i in opcoes.size():
+		var povo: Dictionary = opcoes[i]
+		var id := String(povo.get("id", ""))
+		var b := _botao_base()
+		b.name = "Nacao%d" % i
+		b.position = Vector2(X_NAO, Y_LINHAS + float(i) * PASSO_LINHA)
+		b.size = Vector2(COLUNA_NAO, ALTURA_LINHA)
+		b.set_meta("id", id)
+		b.set_meta("nome", String(povo.get("nome", "")))
+		b.set_meta("rotulo", "[ ] " + String(povo.get("nome", "")))
+		b.add_theme_stylebox_override("focus", _anel(T.RAIO_CARTAO))
+		if id == "":
+			var marca := _rotulo("?", T.TEXTO_3, T.FRACO)
+			marca.position = Vector2(10.0, 8.0)
+			marca.size = Vector2(24.0, 24.0)
+			marca.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			marca.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			b.add_child(marca)
+		else:
+			var emblema := _controle_de_emblema(24.0, _cor_do_texto(povo.get("cor", "")),
+				String(povo.get("emblema", "")))
+			emblema.position = Vector2(10.0, 8.0)
+			b.add_child(emblema)
+		var nome := _rotulo("", T.TEXTO_3, T.TEXTO)
+		nome.name = "Rotulo"
+		nome.position = Vector2(42.0, 1.0)
+		nome.size = Vector2(216.0, 21.0)
+		nome.clip_text = true
+		nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.add_child(nome)
+		var unidade := _rotulo("", T.TEXTO_1, T.FRACO)
+		unidade.name = "Unidade"
+		unidade.position = Vector2(42.0, 22.0)
+		unidade.size = Vector2(216.0, 16.0)
+		unidade.clip_text = true
+		unidade.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.add_child(unidade)
+		b.pressed.connect(_escolher_povo.bind(id))
+		_grupo_nacoes.add_child(b)
+		_botoes_nacao.append(b)
+
+
+func _construir_lideres() -> void:
+	_limpar(_grupo_lideres)
+	_botoes_lider.clear()
+	_lbl_lider_nota.visible = false
+	if _povo == "":
+		_lbl_lider_nota.text = "O líder vem junto com a nação sorteada. Escolha uma nação para ver os líderes dela."
+		_lbl_lider_nota.visible = true
+		return
+	var lideres := _lideres_do_povo(_povo)
+	if lideres.is_empty():
+		_lbl_lider_nota.text = "Esta nação não tem líder no catálogo."
+		_lbl_lider_nota.visible = true
+		return
+	for i in lideres.size():
+		var lider: Dictionary = lideres[i]
+		var b := _botao_base()
+		b.name = "Lider%d" % i
+		b.position = Vector2(X_LIDER, Y_LINHAS + float(i) * PASSO_CARTAO_LIDER)
+		b.size = Vector2(COLUNA_LIDER, ALTURA_CARTAO_LIDER)
+		b.set_meta("id", String(lider.get("id", "")))
+		b.set_meta("rotulo", _titulo_do_lider(lider))
+		b.add_theme_stylebox_override("focus", _anel(T.RAIO_CARTAO))
+		var retrato := Control.new()
+		retrato.position = Vector2(10.0, 29.0)
+		retrato.size = Vector2(62.0, 62.0)
+		retrato.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		retrato.draw.connect(_desenhar_retrato.bind(retrato, lider))
+		b.add_child(retrato)
+		# O nome cabe em duas linhas, e a altura do rótulo é medida para as duas: em 106 px de
+		# cartão a segunda linha não entrava e o nome saía cortado no meio da palavra (Gamal
+		# Abdel Nasser aparecia como "Gamal Abdel"). Cada linha da fonte do tema mede 27 px no
+		# nome e 21 px no título, então 56 e 42 px de rótulo cabem as duas linhas com folga. O
+		# título embaixo mostra só o epíteto, sem
+		# repetir o nome que já está na linha de cima.
+		var nome := _rotulo("", T.TEXTO_3, T.TEXTO)
+		nome.name = "Nome"
+		nome.position = Vector2(80.0, 2.0)
+		nome.size = Vector2(180.0, 56.0)
+		nome.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nome.max_lines_visible = 2
+		nome.clip_text = true
+		b.add_child(nome)
+		var titulo := _rotulo("", T.TEXTO_1, T.FRACO)
+		titulo.name = "Titulo"
+		titulo.position = Vector2(80.0, 58.0)
+		titulo.size = Vector2(180.0, 42.0)
+		titulo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		titulo.max_lines_visible = 2
+		titulo.clip_text = true
+		b.add_child(titulo)
+		var eixo := _rotulo("", T.TEXTO_1, T.AMBAR)
+		eixo.name = "Eixo"
+		eixo.position = Vector2(80.0, 102.0)
+		eixo.size = Vector2(180.0, 16.0)
+		b.add_child(eixo)
+		b.pressed.connect(_escolher_lider.bind(String(lider.get("id", ""))))
+		_grupo_lideres.add_child(b)
+		_botoes_lider.append(b)
+
+
+func _construir_adversarias() -> void:
+	_limpar(_grupo_adversarias)
+	_botoes_adversaria.clear()
+	for i in _povos.size():
+		var povo: Dictionary = _povos[i]
+		var id := String(povo.get("id", ""))
+		var b := _botao_base()
+		b.name = "Adversaria%d" % i
+		b.position = Vector2(X_ADVERSARIA, Y_LINHAS + float(i) * PASSO_LINHA)
+		b.size = Vector2(COLUNA_ADVERSARIA, ALTURA_LINHA)
+		b.set_meta("id", id)
+		b.set_meta("nome", String(povo.get("nome", "")))
+		b.add_theme_stylebox_override("focus", _anel(T.RAIO_CARTAO))
+		var caixa := _rotulo("", T.TEXTO_2, T.TEXTO_SECUNDARIO)
+		caixa.name = "Caixa"
+		caixa.position = Vector2(8.0, 8.0)
+		caixa.size = Vector2(24.0, 24.0)
+		caixa.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		b.add_child(caixa)
+		var emblema := _controle_de_emblema(20.0, _cor_do_texto(povo.get("cor", "")),
+			String(povo.get("emblema", "")))
+		emblema.position = Vector2(36.0, 10.0)
+		b.add_child(emblema)
+		var nome := _rotulo("", T.TEXTO_3, T.TEXTO)
+		nome.name = "Rotulo"
+		nome.position = Vector2(62.0, 2.0)
+		nome.size = Vector2(172.0, 36.0)
+		nome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		nome.clip_text = true
+		nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.add_child(nome)
+		b.pressed.connect(_alternar_adversaria.bind(id))
+		_grupo_adversarias.add_child(b)
+		_botoes_adversaria.append(b)
+
+
+func _atualizar_nacoes() -> void:
+	for b in _botoes_nacao:
+		var id := String(b.get_meta("id", ""))
+		var marcado := id == _povo
+		var nome := b.get_node_or_null("Rotulo") as Label
+		var unidade := b.get_node_or_null("Unidade") as Label
+		if nome != null:
+			nome.text = _marca(marcado) + String(b.get_meta("nome", ""))
+			nome.add_theme_color_override("font_color", T.AMBAR if marcado else T.TEXTO)
+		if unidade != null:
+			if id == "":
+				unidade.text = ""
+			else:
+				unidade.text = _texto_da_unidade(_povo_por_id(id))
+			unidade.add_theme_color_override("font_color", T.FRACO)
+		b.set_meta("rotulo", _marca(marcado) + String(b.get_meta("nome", "")))
+		_pintar_linha(b, marcado, true)
+
+
+func _atualizar_lideres() -> void:
+	for b in _botoes_lider:
+		var id := String(b.get_meta("id", ""))
+		var marcado := id == _lider
+		var nome := b.get_node_or_null("Nome") as Label
+		var titulo := b.get_node_or_null("Titulo") as Label
+		var eixo := b.get_node_or_null("Eixo") as Label
+		var lider := _lider_por_id(id)
+		if nome != null:
+			nome.text = _marca(marcado) + _nome_curto(lider)
+			nome.add_theme_color_override("font_color", T.AMBAR if marcado else T.TEXTO)
+		if titulo != null:
+			titulo.text = _epiteto_do_lider(lider)
+		if eixo != null:
+			eixo.text = _eixo_do_lider(lider)
+		b.set_meta("rotulo", _marca(marcado) + _titulo_do_lider(lider))
+		_pintar_cartao(b, marcado)
+
+
+func _atualizar_adversarias() -> void:
+	var teto := _max_oponentes()
+	var cheio := _oponentes.size() >= teto
+	for b in _botoes_adversaria:
+		var id := String(b.get_meta("id", ""))
+		var marcado := _oponentes.has(id)
+		var propria := id == _povo
+		var bloqueada := propria or (not marcado and cheio)
+		b.disabled = bloqueada
+		var caixa := b.get_node_or_null("Caixa") as Label
+		var nome := b.get_node_or_null("Rotulo") as Label
+		if caixa != null:
+			# "eu" no lugar da caixa diz por que a nação do jogador não entra na lista,
+			# sem uma nota a mais num rodapé que já tem duas frases.
+			caixa.text = "eu" if propria else _caixa(marcado)
+			caixa.add_theme_color_override("font_color",
+				T.FRACO if bloqueada else (T.AMBAR if marcado else T.TEXTO_SECUNDARIO))
+		if nome != null:
+			# O nome da nação estava nascendo vazio: a linha da adversária só preenchia a cor,
+			# e a coluna inteira virava oito caixas com emblema e sem nome.
+			nome.text = String(b.get_meta("nome", ""))
+			nome.add_theme_color_override("font_color",
+				T.FRACO if bloqueada else (T.AMBAR if marcado else T.TEXTO))
+		if propria:
+			b.tooltip_text = "Sua nação não pode ser adversária."
+		else:
+			b.tooltip_text = ""
+		b.set_meta("rotulo", _marca(marcado) + String(b.get_meta("nome", "")))
+		_pintar_linha(b, marcado, not bloqueada)
+	if _oponentes.is_empty():
+		# Sem marcação a partida é a de sempre: uma adversária sorteada. A tela não completa
+		# o mapa sozinha, porque isso mudaria o número de jogadores sem o jogador pedir.
+		_lbl_adversarias_nota.text = "Nenhuma marcada: a partida sorteia uma adversária."
+	elif cheio:
+		_lbl_adversarias_nota.text = "Teto do mapa: %d adversárias, %d jogadores." % [
+			_oponentes.size(), _oponentes.size() + 1]
+	else:
+		var quantas := _oponentes.size()
+		_lbl_adversarias_nota.text = "%d marcada%s: a partida terá %d jogadores." % [
+			quantas, "" if quantas == 1 else "s", quantas + 1]
+	_atualizar_cabecalhos()
+
+
+func _atualizar_cabecalhos() -> void:
+	_lbl_conta_nacoes.text = "%d opções" % (_povos.size() + 1)
+	_lbl_conta_lideres.text = "sorteio" if _povo == "" else "%d" % _botoes_lider.size()
+	# "marcadas", não "contra": com zero marcadas a partida ainda tem uma adversária
+	# sorteada, e um contador "contra 0" faria o cabeçalho negar isso.
+	_lbl_conta_adversarias.text = "%d marcada%s · teto %d" % [
+		_oponentes.size(), "" if _oponentes.size() == 1 else "s", _max_oponentes()]
+
+
+func _atualizar_mapa() -> void:
+	for b in _botoes_mapa:
+		var id := String(b.get_meta("id", ""))
+		var marcado := id == _tamanho
+		var nome := b.get_node_or_null("Rotulo") as Label
+		var jogadores := b.get_node_or_null("Jogadores") as Label
+		var medida := _medida(id)
+		if nome != null:
+			nome.text = "%s%s %dx%d" % [_marca(marcado), String(id).capitalize(),
+				medida.x, medida.y]
+			nome.add_theme_color_override("font_color", T.AMBAR if marcado else T.TEXTO)
+		if jogadores != null:
+			jogadores.text = "%d jogadores" % _jogadores_do_mapa(id)
+			jogadores.add_theme_color_override("font_color", T.FRACO)
+		b.set_meta("rotulo", "%s%s %dx%d" % [_marca(marcado), String(id).capitalize(),
+			medida.x, medida.y])
+		_pintar_mapa(b, marcado)
+
+
+func _atualizar_resumo() -> void:
+	_lbl_resumo.text = resumo()
+	_atualizar_cabecalhos()
+
+
+# ------------------------------------------------------------------ escolhas
+
+func _escolher_povo(id: String) -> void:
+	_povo = id
+	if id == "":
+		_lider = ""
+	else:
+		_oponentes.erase(id)
+		var lideres := _lideres_do_povo(id)
+		_lider = String(lideres[0].get("id", "")) if not lideres.is_empty() else ""
+	_construir_lideres()
+	_atualizar_nacoes()
+	_atualizar_lideres()
+	_atualizar_adversarias()
+	_atualizar_resumo()
+	_ligar_focos()
+
+
+func _escolher_lider(id: String) -> void:
+	_lider = id
+	_atualizar_lideres()
+	_atualizar_resumo()
+
+
+func _escolher_mapa(id: String) -> void:
+	_tamanho = id
+	var teto := _max_oponentes()
+	while _oponentes.size() > teto:
+		_oponentes.pop_back()
+	_atualizar_mapa()
+	_atualizar_adversarias()
+	_atualizar_resumo()
+	# O teto mudou: quem estava bloqueado por lotação volta a ser alcançável, e a ordem
+	# de foco não pode continuar apontando para uma linha que ficou desabilitada.
+	_ligar_focos()
+
+
+func _alternar_adversaria(id: String) -> void:
+	if id == _povo:
+		return
+	if _oponentes.has(id):
+		_oponentes.erase(id)
+	elif _oponentes.size() < _max_oponentes():
+		_oponentes.append(id)
+	_atualizar_adversarias()
+	_atualizar_resumo()
+	# Marcar a última vaga desabilita as linhas restantes; refazer os vizinhos evita que a
+	# seta pare num cartão que o jogador não pode mais escolher.
+	_ligar_focos()
+
+
+func _mudar_semente(texto: String) -> void:
+	if _semeando:
+		return
+	# O campo é numérico: letra digitada não pode virar semente zero em silêncio, com o
+	# texto inválido continuando na tela. Só reescreve quando há lixo, para o cursor não
+	# pular no meio de uma edição válida.
+	var limpo := ""
+	for i in texto.length():
+		var c := texto[i]
+		if c >= "0" and c <= "9":
+			limpo += c
+	if limpo != texto:
+		_semeando = true
+		_campo.text = limpo
+		_campo.caret_column = limpo.length()
+		_semeando = false
+	_semente = clampi(int(limpo), 0, SEMENTE_MAX)
+	_atualizar_resumo()
+
+
+func _entregar_semente(texto: String) -> void:
+	_semente = clampi(int(texto), 0, SEMENTE_MAX)
+	_semeando = true
+	_campo.text = str(_semente)
+	_semeando = false
+	_atualizar_resumo()
+	_btn_comecar.grab_focus()
+
+
+func _sortear_semente() -> void:
+	_semente = randi() % (SEMENTE_MAX + 1)
+	_semeando = true
+	_campo.text = str(_semente)
+	_semeando = false
+	_atualizar_resumo()
+
+
+func _comecar() -> void:
+	var medida := _medida(_tamanho)
+	comecar.emit(_semente, medida.x, medida.y, _povo, _lider, Array(_oponentes))
+
+
+# ------------------------------------------------------------------ focos
+
+# Primeira linha de adversária que aceita foco a partir de um índice, dando a volta na
+# coluna. Devolve nulo quando não há nenhuma, para quem chama manter o próprio controle.
+func _adversaria_livre(a_partir: int) -> Control:
+	var n := _botoes_adversaria.size()
+	if n == 0:
+		return null
+	for passo in n:
+		var i := (a_partir + passo + n) % n
+		var b := _botoes_adversaria[i]
+		if not b.disabled:
+			return b
+	return null
+
+
+func _ligar_focos() -> void:
+	var ordem: Array[Control] = []
+	ordem.append(_campo)
+	ordem.append(_btn_sorteio)
+	for b in _botoes_mapa:
+		ordem.append(b)
+	for b in _botoes_nacao:
+		ordem.append(b)
+	for b in _botoes_lider:
+		ordem.append(b)
+	for b in _botoes_adversaria:
+		# A nação do jogador, e as linhas que o teto do mapa bloqueia, ficam fora do Tab:
+		# entrar nelas só daria um cartão que não responde ao Enter.
+		if not b.disabled:
+			ordem.append(b)
+	ordem.append(_btn_voltar)
+	ordem.append(_btn_comecar)
+	for i in ordem.size():
+		var atual := ordem[i]
+		var proximo := ordem[(i + 1) % ordem.size()]
+		var anterior := ordem[(i - 1 + ordem.size()) % ordem.size()]
+		atual.focus_next = atual.get_path_to(proximo)
+		atual.focus_previous = atual.get_path_to(anterior)
+
+	for i in _botoes_mapa.size():
+		var b := _botoes_mapa[i]
+		b.focus_neighbor_left = b.get_path_to(_botoes_mapa[(i + _botoes_mapa.size() - 1)
+			% _botoes_mapa.size()])
+		b.focus_neighbor_right = b.get_path_to(_botoes_mapa[(i + 1) % _botoes_mapa.size()])
+		b.focus_neighbor_top = b.get_path_to(_campo)
+		if not _botoes_nacao.is_empty():
+			b.focus_neighbor_bottom = b.get_path_to(_botoes_nacao[0])
+
+	var n_nacao := _botoes_nacao.size()
+	var n_lider := _botoes_lider.size()
+	var n_adversaria := _botoes_adversaria.size()
+	# A linha da nação escolhida é o destino do "esquerda" a partir do líder. Sem nação
+	# escolhida, o líder nem existe, e o índice zero é o sorteio.
+	var indice_da_nacao := 0
+	for i in n_nacao:
+		if String(_botoes_nacao[i].get_meta("id", "")) == _povo:
+			indice_da_nacao = i
+	for i in n_nacao:
+		var b := _botoes_nacao[i]
+		b.focus_neighbor_top = b.get_path_to(_botoes_nacao[(i + n_nacao - 1) % n_nacao])
+		b.focus_neighbor_bottom = b.get_path_to(_botoes_nacao[(i + 1) % n_nacao])
+		# A coluna das adversárias fica à direita, mas a linha 0 dela é a primeira nação,
+		# não o sorteio: por isso o "esquerda" da nação i cai na adversária i - 1.
+		var esquerda: Control = b
+		var livre_esquerda := _adversaria_livre(i - 1)
+		if livre_esquerda != null:
+			esquerda = livre_esquerda
+		b.focus_neighbor_left = b.get_path_to(esquerda)
+		var direita: Control = b
+		if n_lider > 0:
+			direita = _botoes_lider[mini(i, n_lider - 1)]
+		else:
+			# Sem nação escolhida não há cartão de líder; a seta direita ainda precisa
+			# atravessar para a terceira coluna em vez de ficar presa na nação.
+			var livre_direita := _adversaria_livre(i - 1)
+			if livre_direita != null:
+				direita = livre_direita
+		b.focus_neighbor_right = b.get_path_to(direita)
+
+	for i in n_lider:
+		var b := _botoes_lider[i]
+		b.focus_neighbor_top = b.get_path_to(_botoes_lider[(i + n_lider - 1) % n_lider])
+		b.focus_neighbor_bottom = b.get_path_to(_botoes_lider[(i + 1) % n_lider])
+		var esquerda: Control = b
+		if n_nacao > 0:
+			esquerda = _botoes_nacao[clampi(indice_da_nacao, 0, n_nacao - 1)]
+		b.focus_neighbor_left = b.get_path_to(esquerda)
+		var direita: Control = b
+		# A primeira adversária livre fica ao lado do líder. A nação do jogador não serve,
+		# e por isso a busca começa no índice do cartão e anda até achar uma linha habilitada.
+		var livre := _adversaria_livre(i)
+		if livre != null:
+			direita = livre
+		b.focus_neighbor_right = b.get_path_to(direita)
+
+	# A coluna das adversárias anda só entre as linhas habilitadas: com o teto cheio, as
+	# desmarcadas ficam de fora e a seta não para num cartão apagado.
+	var livres: Array[int] = []
+	for i in n_adversaria:
+		if not _botoes_adversaria[i].disabled:
+			livres.append(i)
+	for k in livres.size():
+		var i := livres[k]
+		var b := _botoes_adversaria[i]
+		var cima := livres[(k + livres.size() - 1) % livres.size()]
+		var baixo := livres[(k + 1) % livres.size()]
+		b.focus_neighbor_top = b.get_path_to(_botoes_adversaria[cima])
+		b.focus_neighbor_bottom = b.get_path_to(_botoes_adversaria[baixo])
+		var esquerda: Control = b
+		if n_lider > 0:
+			esquerda = _botoes_lider[mini(i, n_lider - 1)]
+		elif n_nacao > 0:
+			esquerda = _botoes_nacao[mini(i + 1, n_nacao - 1)]
+		b.focus_neighbor_left = b.get_path_to(esquerda)
+		var direita: Control = b
+		if n_nacao > 0:
+			# A adversária i é a nação i + 1 porque a linha 0 da nação é o sorteio.
+			direita = _botoes_nacao[(i + 1) % n_nacao]
+		b.focus_neighbor_right = b.get_path_to(direita)
+
+	if not _botoes_nacao.is_empty():
+		_campo.focus_neighbor_bottom = _campo.get_path_to(_botoes_nacao[0])
+		_btn_sorteio.focus_neighbor_bottom = _btn_sorteio.get_path_to(_botoes_nacao[0])
+	_btn_comecar.focus_neighbor_top = _btn_comecar.get_path_to(_botoes_mapa[1])
+	_btn_voltar.focus_neighbor_top = _btn_voltar.get_path_to(_botoes_mapa[1])
+	_btn_comecar.focus_neighbor_left = _btn_comecar.get_path_to(_btn_voltar)
+	_btn_voltar.focus_neighbor_right = _btn_voltar.get_path_to(_btn_comecar)
+
+
+# ------------------------------------------------------------------ estado público
+
+func tamanho() -> String:
+	return _tamanho
+
+
+func semente() -> int:
+	return _semente
+
+
+func povo() -> String:
+	return _povo
+
+
+func lider() -> String:
+	return _lider
+
+
+func oponentes() -> Array:
+	return Array(_oponentes)
+
+
+func resumo() -> String:
+	var texto := "Mapa %s, semente %d" % [_tamanho, _semente]
+	if _povo == "":
+		if _oponentes.is_empty():
+			# Texto sem a palavra "rival": ela é o nome que a simulação usa por dentro para
+			# "adversária", e a tela é a primeira coisa que o jogador lê. Quando tudo é
+			# sorteado, o resumo diz o que sai da semente sem repetir a palavra duas vezes.
+			texto += ", nação e adversária sorteadas"
+		else:
+			# Sem nação escolhida, a nação e o líder saem da semente, mas as adversárias
+			# marcadas não: dizer que a adversária foi sorteada contradiria a lista escolhida.
+			texto += ", nação e líder sorteados, contra %d" % _oponentes.size()
+		return texto
+	var nome := _nome_do_povo(_povo)
+	if _lider != "":
+		texto += ", líder " + _nome_curto(_lider_por_id(_lider))
+	texto += ", você com " + nome
+	if _oponentes.is_empty():
+		# Uma adversária, não uma lista: é o que `iniciar` monta quando a lista chega vazia.
+		texto += ", adversária sorteada"
+	else:
+		texto += ", contra %d" % _oponentes.size()
+	return texto
+
+
+func nota_das_adversarias() -> String:
+	if _lbl_adversarias_nota == null:
+		return ""
+	return _lbl_adversarias_nota.text
+
+
+# A nota é a única linha da coluna que pode ocupar duas linhas, e ocupa quando o teto está
+# cheio. A conta é de largura porque o Label só conta linha quando desenha: se o texto medir
+# menos que duas vezes a caixa, ele cabe nas duas linhas, e a caixa termina acima do divisor.
+func nota_cabe_na_caixa() -> bool:
+	if _lbl_adversarias_nota == null:
+		return false
+	var fonte := _lbl_adversarias_nota.get_theme_font("font")
+	var tamanho_da_fonte := _lbl_adversarias_nota.get_theme_font_size("font_size")
+	var largura: float = fonte.get_string_size(_lbl_adversarias_nota.text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho_da_fonte).x
+	var cabe_na_largura := largura <= 2.0 * _lbl_adversarias_nota.size.x + 1.0
+	var cabe_na_altura := _lbl_adversarias_nota.position.y + _lbl_adversarias_nota.size.y <= Y_DIVISOR
+	return cabe_na_largura and cabe_na_altura
+
+
+func resumo_cabe_na_linha() -> bool:
+	if _lbl_resumo == null:
+		return false
+	var fonte := _lbl_resumo.get_theme_font("font")
+	var tamanho_da_fonte := _lbl_resumo.get_theme_font_size("font_size")
+	var largura: float = fonte.get_string_size(
+		_lbl_resumo.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho_da_fonte).x
+	return largura <= _lbl_resumo.size.x + 1.0
+
+
+func campo() -> LineEdit:
+	return _campo
+
+
+func botao_do_mapa(id: String) -> Button:
+	for b in _botoes_mapa:
+		if String(b.get_meta("id", "")) == id:
+			return b
+	return null
+
+
+func botao_da_nacao(indice: int) -> Button:
+	if indice < 0 or indice >= _botoes_nacao.size():
+		return null
+	return _botoes_nacao[indice]
+
+
+func botao_do_lider(indice: int) -> Button:
+	if indice < 0 or indice >= _botoes_lider.size():
+		return null
+	return _botoes_lider[indice]
+
+
+func botao_da_adversaria(indice: int) -> Button:
+	if indice < 0 or indice >= _botoes_adversaria.size():
+		return null
+	return _botoes_adversaria[indice]
+
+
+func botao_do_sorteio() -> Button:
+	return _btn_sorteio
+
+
+func botao_do_comecar() -> Button:
+	return _btn_comecar
+
+
+func botao_do_voltar() -> Button:
+	return _btn_voltar
+
+
+func texto_do_foco() -> String:
+	var dono := get_viewport().gui_get_focus_owner()
+	if dono == null:
+		return ""
+	if dono == _campo:
+		return "campo"
+	if dono is Button:
+		var botao := dono as Button
+		var rotulo := String(botao.get_meta("rotulo", ""))
+		if rotulo != "":
+			return rotulo
+		return botao.text
+	return ""
+
+
+# ------------------------------------------------------------------ dados
+
+func _povo_por_id(id: String) -> Dictionary:
+	for p in _povos:
+		if String(p.get("id", "")) == id:
+			return p
+	return {}
+
+
+func _lideres_do_povo(id: String) -> Array:
+	var p := _povo_por_id(id)
+	var lista = p.get("lideres", [])
+	if lista is Array:
+		return lista
+	return []
+
+
+func _lider_por_id(id: String) -> Dictionary:
+	for p in _povos:
+		var lista = p.get("lideres", [])
+		if lista is Array:
+			for l in lista:
+				if l is Dictionary and String(l.get("id", "")) == id:
+					return l
+	return {}
+
+
+func _nome_do_povo(id: String) -> String:
+	var p := _povo_por_id(id)
+	return String(p.get("nome", id))
+
+
+func _nome_curto(lider: Dictionary) -> String:
+	var titulo := String(lider.get("titulo", ""))
+	if titulo.contains(","):
+		return titulo.split(",")[0].strip_edges()
+	var nome := String(lider.get("nome", ""))
+	return nome if nome != "" else "Líder"
+
+
+func _titulo_do_lider(lider: Dictionary) -> String:
+	var titulo := String(lider.get("titulo", ""))
+	if titulo != "":
+		return titulo
+	return "Líder de " + _nome_do_povo(_povo)
+
+
+# O epíteto é a segunda metade do título do catálogo ("Hatshepsut, a Rainha do Nilo" dá
+# "a Rainha do Nilo"). O cartão já escreve o nome na primeira linha, então repetir o nome
+# na segunda gastava a largura toda e cortava o texto.
+func _epiteto_do_lider(lider: Dictionary) -> String:
+	var titulo := _titulo_do_lider(lider)
+	var corte := titulo.find(",")
+	if corte < 0:
+		return titulo
+	var epiteto := titulo.substr(corte + 1).strip_edges()
+	return epiteto if epiteto != "" else titulo
+
+
+func _eixo_do_lider(lider: Dictionary) -> String:
+	var eixos = lider.get("eixos", {})
+	if not (eixos is Dictionary):
+		return ""
+	var melhor := ""
+	var valor := -1
+	for chave in eixos:
+		var atual := int(eixos[chave])
+		if atual > valor:
+			valor = atual
+			melhor = String(chave)
+	if melhor == "":
+		return ""
+	return String(NOMES_DOS_EIXOS.get(melhor, melhor))
+
+
+func _texto_da_unidade(povo: Dictionary) -> String:
+	# O contrato novo chama de `unidade_exclusiva`; o catálogo antigo já entrega o id em
+	# `exclusiva`. Aceitar os dois evita uma segunda tabela de nomes aqui.
+	var bruto := String(povo.get("unidade_exclusiva", povo.get("exclusiva", "")))
+	if bruto == "":
+		return ""
+	var texto := bruto.replace("_", " ")
+	if texto.length() > 0:
+		texto = texto.substr(0, 1).to_upper() + texto.substr(1)
+	return texto
+
+
+func _medida(id: String) -> Vector2i:
+	return SIM.TAMANHOS_DE_MAPA.get(id, Vector2i(34, 24))
+
+
+func _max_oponentes() -> int:
+	return maxi(0, _jogadores_do_mapa(_tamanho) - 1)
+
+
+# O teto vem da simulação, que é quem recusa a partida: a tela não guarda uma segunda
+# tabela de 4 e 6 que pudesse divergir da conta por área de Jogo.maximo_de_donos().
+func _jogadores_do_mapa(id: String) -> int:
+	var medida := _medida(id)
+	return SIM.maximo_de_donos(medida.x, medida.y)
+
+
+func _cor_do_texto(texto: Variant) -> Color:
+	var bruto := String(texto)
+	if bruto == "":
+		return T.CONTROLE
+	return Color.from_string(bruto, T.CONTROLE)
+
+
+func _cor_do_lider(lider: Dictionary) -> Color:
+	# O líder pode trazer cor própria quando o contrato expuser; hoje ele herda a nação.
+	return _cor_do_texto(lider.get("cor", _povo_por_id(_povo).get("cor", "")))
+
+
+func _emblema_do_lider(lider: Dictionary) -> String:
+	var proprio := String(lider.get("emblema", ""))
+	if proprio != "":
+		return proprio
+	return String(_povo_por_id(_povo).get("emblema", ""))
+
+
+# ------------------------------------------------------------------ desenho
+
+func _controle_de_emblema(lado: float, cor: Color, nome: String) -> Control:
+	var c := Control.new()
+	c.size = Vector2(lado, lado)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(_desenhar_emblema.bind(c, nome, cor, lado))
+	return c
+
+
+func _desenhar_emblema(controle: Control, nome: String, cor: Color, lado: float) -> void:
+	var centro := Vector2(lado, lado) * 0.5
+	controle.draw_circle(centro, lado * 0.5, Color(cor.r, cor.g, cor.b, 0.12))
+	# A forma é tinta escura, não a cor da nação: Amarelo e areia claros somem no papel.
+	EMBLEMA.desenhar(controle, nome, centro, lado * 0.36, T.TEXTO, 1.6)
+
+
+func _desenhar_retrato(controle: Control, lider: Dictionary) -> void:
+	var adorno := String(lider.get("adorno", "diadema"))
+	var silhueta := String(lider.get("silhueta", "ereto"))
+	RETRATO.desenhar(controle, Vector2.ZERO, 62.0, _cor_do_lider(lider), adorno,
+		_emblema_do_lider(lider), silhueta, String(lider.get("id", "")))
+
+
+# ------------------------------------------------------------------ peças
+
+func _rotulo(texto: String, tamanho: int, cor: Color) -> Label:
+	var l := Label.new()
+	l.text = texto
+	l.add_theme_font_size_override("font_size", tamanho)
+	l.add_theme_color_override("font_color", cor)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+func _botao_base() -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_ALL
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	b.add_theme_color_override("font_color", T.TEXTO)
+	b.add_theme_color_override("font_hover_color", T.TEXTO)
+	b.add_theme_color_override("font_pressed_color", T.TEXTO)
+	b.add_theme_color_override("font_focus_color", T.TEXTO)
+	b.add_theme_color_override("font_disabled_color", T.FRACO)
+	b.add_theme_stylebox_override("focus", _anel(T.RAIO_CARTAO))
+	return b
+
+
+func _botao_de_acao(texto: String, primario: bool) -> Button:
+	var b := _botao_base()
+	b.text = texto
+	b.add_theme_font_size_override("font_size", T.TEXTO_2)
+	if primario:
+		b.add_theme_color_override("font_color", T.TINTA_SOBRE_COR)
+		b.add_theme_color_override("font_hover_color", T.TINTA_SOBRE_COR)
+		b.add_theme_color_override("font_pressed_color", T.TINTA_SOBRE_COR)
+		b.add_theme_color_override("font_focus_color", T.TINTA_SOBRE_COR)
+		b.add_theme_stylebox_override("normal",
+			_estilo(T.AMBAR, T.AMBAR, 1, T.RAIO_CARTAO, 12, 4))
+		b.add_theme_stylebox_override("hover",
+			_estilo(T.AMBAR.lightened(0.05), T.AMBAR, 1, T.RAIO_CARTAO, 12, 4))
+		b.add_theme_stylebox_override("pressed",
+			_estilo(T.AMBAR.darkened(0.12), T.AMBAR, 1, T.RAIO_CARTAO, 12, 4))
+		b.add_theme_stylebox_override("disabled",
+			_estilo(T.CARTAO_ALTO, T.BORDA, 1, T.RAIO_CARTAO, 12, 4))
+	else:
+		b.add_theme_color_override("font_color", T.TEXTO)
+		b.add_theme_color_override("font_hover_color", T.TEXTO)
+		b.add_theme_color_override("font_pressed_color", T.TEXTO)
+		b.add_theme_color_override("font_focus_color", T.TEXTO)
+		b.add_theme_stylebox_override("normal",
+			_estilo(T.CONTROLE, T.TEXTO_SECUNDARIO, 1, T.RAIO_CARTAO, 12, 4))
+		b.add_theme_stylebox_override("hover",
+			_estilo(T.CONTROLE_ALTO, T.TEXTO, 1, T.RAIO_CARTAO, 12, 4))
+		# O tan escurecido derrubava a tinta para 4,01:1; o botão pressionado usa o tan
+		# de repouso e muda só a borda, que é o que o olho lê como afundar.
+		b.add_theme_stylebox_override("pressed",
+			_estilo(T.CONTROLE, T.TEXTO, 1, T.RAIO_CARTAO, 12, 4))
+		b.add_theme_stylebox_override("disabled",
+			_estilo(T.CARTAO_ALTO, T.BORDA, 1, T.RAIO_CARTAO, 12, 4))
+	return b
+
+
+func _pintar_linha(b: Button, marcado: bool, ativa: bool) -> void:
+	var fundo := T.CARTAO_ALTO if marcado else T.CARTAO
+	var borda := T.AMBAR if marcado else T.BORDA
+	var espessura := 2 if marcado else 1
+	var parado := _estilo(fundo, borda, espessura, T.RAIO_CARTAO)
+	var sobre := _estilo(T.CARTAO_ALTO, T.AMBAR if marcado else T.BORDA_FORTE, espessura,
+		T.RAIO_CARTAO)
+	var pressionado := _estilo(T.CARTAO_ALTO.darkened(0.03), borda, espessura, T.RAIO_CARTAO)
+	var apagado := _estilo(T.CARTAO, T.BORDA, 1, T.RAIO_CARTAO)
+	b.add_theme_stylebox_override("normal", parado)
+	b.add_theme_stylebox_override("hover", sobre if ativa else apagado)
+	b.add_theme_stylebox_override("pressed", pressionado if ativa else apagado)
+	b.add_theme_stylebox_override("disabled", apagado)
+
+
+func _pintar_cartao(b: Button, marcado: bool) -> void:
+	var borda := T.AMBAR if marcado else T.BORDA
+	var espessura := 2 if marcado else 1
+	var parado := _estilo(T.CARTAO_ALTO, borda, espessura, T.RAIO_CARTAO)
+	var sobre := _estilo(T.CARTAO_ALTO, T.AMBAR if marcado else T.BORDA_FORTE, espessura,
+		T.RAIO_CARTAO)
+	var pressionado := _estilo(T.CARTAO_ALTO.darkened(0.03), borda, espessura, T.RAIO_CARTAO)
+	b.add_theme_stylebox_override("normal", parado)
+	b.add_theme_stylebox_override("hover", sobre)
+	b.add_theme_stylebox_override("pressed", pressionado)
+
+
+func _pintar_mapa(b: Button, marcado: bool) -> void:
+	var parado := _estilo(T.CARTAO_ALTO if marcado else T.CARTAO,
+		T.AMBAR if marcado else T.BORDA, 2 if marcado else 1, T.RAIO_CONTROLE)
+	var sobre := _estilo(T.CARTAO_ALTO, T.AMBAR if marcado else T.BORDA_FORTE,
+		2 if marcado else 1, T.RAIO_CONTROLE)
+	var pressionado := _estilo(T.CARTAO_ALTO.darkened(0.03), T.AMBAR if marcado else T.BORDA,
+		2 if marcado else 1, T.RAIO_CONTROLE)
+	b.add_theme_stylebox_override("normal", parado)
+	b.add_theme_stylebox_override("hover", sobre)
+	b.add_theme_stylebox_override("pressed", pressionado)
+
+
+func _estilo(fundo: Color, borda: Color, espessura: int, raio: int,
+		margem_lateral: float = 0.0, margem_vertical: float = 0.0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = fundo
+	s.border_color = borda
+	s.set_border_width_all(espessura)
+	s.set_corner_radius_all(raio)
+	s.content_margin_left = margem_lateral
+	s.content_margin_right = margem_lateral
+	s.content_margin_top = margem_vertical
+	s.content_margin_bottom = margem_vertical
+	return s
+
+
+func _anel(raio: int) -> StyleBoxFlat:
+	var a := StyleBoxFlat.new()
+	a.bg_color = T.SEM_FUNDO
+	a.border_color = Color(T.TEXTO.r, T.TEXTO.g, T.TEXTO.b, T.TINTA_DO_ANEL)
+	a.set_border_width_all(int(T.ANEL_DE_FOCO))
+	a.set_corner_radius_all(raio)
+	# O anel cresce para fora para não roubar 3 px do conteúdo e para cair no papel, onde
+	# a tinta a 50% ainda mede 3,28:1; sobre o controle tan ela ficaria abaixo de 3,0.
+	a.set_expand_margin_all(T.ANEL_DE_FOCO)
+	return a
+
+
+func _divisor(x: float, y: float, largura: float) -> Panel:
+	var p := Panel.new()
+	p.position = Vector2(x, y)
+	p.size = Vector2(largura, 1.0)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", _estilo(T.BORDA, T.SEM_BORDA, 0, 0))
+	return p
+
+
+func _limpar(grupo: Control) -> void:
+	for filho in grupo.get_children():
+		grupo.remove_child(filho)
+		filho.queue_free()
+
+
+func _marca(marcado: bool) -> String:
+	return "[x] " if marcado else "[ ] "
+
+
+func _caixa(marcado: bool) -> String:
+	return "[x]" if marcado else "[ ]"

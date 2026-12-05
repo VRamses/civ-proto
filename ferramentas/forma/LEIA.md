@@ -14,8 +14,10 @@ que dá três coisas que o caminho de asset comprado não dava.
 - A malha sai fechada e manifold, com contagem de triângulo impressa na hora do build. O orçamento
   de `docs/estudio/02-arte.md` vira medida, não estimativa.
 - O material é do jogo, não da peça. O `.glb` entrega só geometria; a cor vem de regra de vértice em
-  `scripts/modelos3d.gd` com o mesmo material da cidade. É o problema que o kit CC0 da Kenney não
-  resolvia sem shader de paleta.
+  `scripts/modelos3d.gd` com o mesmo material da cidade. Era o que o kit CC0 da Kenney não fazia: a
+  peça do kit chega com material e paleta próprios, e usá-la exigiria shader de paleta. O kit foi
+  medido em 02/12/2026, o dono o recusou e ele saiu do repositório em 04/12/2026, então a arte do
+  jogo é só esta.
 
 A ferramenta é MIT, versão `forma-3d` 0.4.1, roda em Node por `npx` e **não entra no executável**:
 o jogo lê o `.glb` já gerado. O texto da licença está em `LICENSE-forma.txt`, e o crédito em
@@ -29,8 +31,8 @@ Na raiz do repositório, uma peça por vez:
 npx -y forma-3d eval --strict --out assets/modelos/guerreiro.glb --render build/guerreiro.png ferramentas/forma/guerreiro.forma
 ```
 
-O `--render` é conferência, não arte final: sai um PNG de quatro vistas para julgar silhueta. A
-gramática inteira sai com `npx -y forma-3d spec`.
+O `--render` é conferência, não arte final: sai um PNG de quatro vistas para julgar silhueta, em
+`build/`, pasta gerada e fora do versionamento. A gramática inteira sai com `npx -y forma-3d spec`.
 
 Pré-requisito: Node 20 ou mais novo, com rede na primeira execução do `npx`. A máquina de
 desenvolvimento tem Node 24.21.0 e npm 11.17.0.

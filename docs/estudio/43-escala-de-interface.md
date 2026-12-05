@@ -618,8 +618,8 @@ novo com o piso no caminho.
 muda. A bateria inteira roda em `--headless` e passou com o piso escrito: 20 suítes, 4076 provas,
 `suites com falha: 0`, código de saída 0 (`build/testes-piso.log`). Nenhuma suíte redimensiona a
 janela: varrendo `tools/*.gd` por `window_set_size` e `.size = Vector2i`, os únicos acertos são a
-própria ferramenta de medição e um `SubViewport` da vitrine (`tools/vitrine_identidade.gd:362`), que
-não é a janela.
+própria ferramenta de medição e um `SubViewport` da vitrine (`tools/vitrine_identidade.gd:389`, com
+`vista.size` em 390), que não é a janela.
 
 ## O que continua torto
 

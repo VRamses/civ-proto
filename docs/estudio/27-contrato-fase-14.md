@@ -55,7 +55,8 @@ A fase 13 fechou com o Kenney Castle Kit 2.0 no repositório, CC0, com 64 peças
 11.606 triângulos, e sem nenhuma peça dele no mapa. O motivo está na seção 11.2 do
 contrato anterior: peça de kit vem com paleta e material próprios, a bíblia de arte
 proíbe modelo com material de terceiro dentro do jogo, e usar o kit exigiria um shader
-de paleta que não existe.
+de paleta que não existe. Em 04/12/2026 o dono recusou o kit: ele saiu do repositório
+com a linha de crédito, e a fase 14 já não tem kit guardado para reconciliar.
 
 A fase 14 escolhe o caminho que não depende desse shader: peça autoral, material do
 estúdio, cor por regra. Custa mais trabalho de autoria e custa zero de licença.
@@ -268,8 +269,8 @@ com acabamentos diferentes, e nenhuma das nove peças tem.
 - **Cavalo separado do cavaleiro.** O montado é uma peça só. Separar permite cavaleiro
   apeado, e é item próprio.
 - **Arma e escudo com troca visível.** A arma faz parte da malha, não é prop acoplado.
-- **Shader de paleta do kit Kenney.** A reconciliação com o kit continua pendente, e o
-  que destrava é o shader, não mais peça autoral.
+- **Shader de paleta de kit.** Saiu desta lista em 04/12/2026 junto com o kit, que foi
+  recusado e removido do repositório: sem peça de kit, não há paleta para reconciliar.
 - **Água do mapa.** A placa listrada continua placa listrada nesta fase.
 - **Colisão de peça de cenário.** Árvore e pedra são decoração, não bloqueiam nada.
 - **Variação de bioma.** Só floresta, colina e montanha recebem peça. Pântano, deserto
@@ -416,13 +417,13 @@ A casa de água é uma placa de borda listrada, sem onda, sem reflexo e sem tran
 Agora que existe barco com casco e vela, a água é o pior material do mapa: o barco pousa
 numa chapa. Água de verdade pede shader, e é rodada própria.
 
-### 9.2 O kit Kenney não conversa de paleta com as peças novas
+### 9.2 A cidade e as peças novas não têm a mesma linguagem de forma
 
-A cidade continua em malha de código pintada pela regra da seção 4, e o kit CC0 guardado
-em `assets/kits/kenney-castelo/` continua fora do mapa. Peça autoral e peça de kit não
-têm a mesma linguagem de cor, e a cidade e a unidade também não têm a mesma linguagem de
-forma: o prédio é bloco com telhado, o soldado é silhueta facetada. A reconciliação
-depende do shader de paleta, que não existe.
+A cidade é feita dos `.glb` autorais de `assets/modelos/construcao/`, pintados pela regra de vértice
+da seção 4. O kit CC0 que ficava
+em `assets/kits/kenney-castelo/` saiu do repositório em 04/12/2026, então não há mais
+paleta de kit para reconciliar: o que resta é a diferença de linguagem entre cidade e
+unidade, porque o prédio é bloco com telhado e o soldado é silhueta facetada.
 
 ### 9.3 O custo de quadro com cidade cheia não foi medido
 
@@ -454,6 +455,6 @@ está amarrada à cena de hoje, e a constante não diz isso de forma óbvia.
 
 A fase está em fechamento: as nove peças estão convertidas e medidas, o módulo pinta e
 assenta, o cenário roda em dois `MultiMesh`, a suíte de modelos mede 65 provas e a cena
-passou de 224 para 256. Falta a medida de quadro com cidade cheia mais cenário e a
-reconciliação de paleta com o kit Kenney, que continua sendo o que destrava a cidade
-desenhada por kit.
+passou de 224 para 256. Falta a medida de quadro com cidade cheia mais cenário. A
+reconciliação de paleta com o kit Kenney saiu da lista em 04/12/2026, quando o kit foi
+recusado e removido do repositório.

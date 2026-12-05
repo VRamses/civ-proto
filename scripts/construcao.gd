@@ -4,18 +4,39 @@ extends RefCounted
 # a lista de prédios. Nenhuma regra de jogo mora aqui: quem decide o que a cidade tem é
 # scripts/sim/jogo.gd, e esta vista só desenha.
 #
-# Enquanto não houver kit de construção, a malha de cada prédio é gerada em código, no mesmo
-# espírito do resto do projeto: nenhum arquivo de modelo, nenhum sprite, tudo triângulo contado.
-# A cor entra por vértice (paredes claras, telhado na cor do dono), então um prédio inteiro
-# custa uma chamada de desenho e um material só.
+# A geometria de cada prédio vem do Blender: um .glb por arquétipo em assets/modelos/construcao/,
+# escrito por ferramentas/blender/construcoes.py. A peça chega só com posição e normal, sem
+# material e sem cor de vértice, então quem pinta é este arquivo, face por face, com a paleta da
+# cidade e a cor do dono no telhado.
+#
+# A malha em código continua aqui como plano B: se o .glb faltar ou não servir, ela responde no
+# lugar do arquivo, sem erro e sem aviso, e a cidade nunca fica sem prédio.
+#
+# A cor entra por vértice, então um prédio inteiro custa uma chamada de desenho e um material só.
 
-const TETO_TRIANGULOS := 192        # por cidade desenhada
-const TETO_POR_PREDIO := 40         # nenhum prédio sozinho passa disto
+const TETO_TRIANGULOS := 2190      # por cidade desenhada: 3 casas, dois muros e um estudo dão 1.994
+const TETO_POR_PREDIO := 600       # nenhum prédio sozinho passa disto: o muro, o mais caro, mede 540
 
-const ESCALA_DA_VILA := 1.15        # quanto o prédio cresce, para a vila ler de longe
-const ESPALHAMENTO := 0.34          # quanto o lugar dentro do hexágono se afasta do centro
-const PRACA_RAIO := 0.52            # praça elevada que assenta a vila no tampo da casa
-const PRACA_ALTURA := 0.15         # o miolo do tampo fica em 0,12: a praça tem que passar dele
+# Um .glb por arquétipo, escrito por ferramentas/blender/construcoes.py. A peça chega só com
+# posição e normal: a geometria é do arquivo, a cor é daqui.
+const PASTA_DO_ARQUIVO := "res://assets/modelos/construcao/%s.glb"
+
+# Réguas da pintura por face, tiradas das normais e da altura de cada peça. Nenhuma parede dos
+# seis .glb tem normal inclinada: o que sobe é telhado, e o que é deitado para cima é tampo.
+const REGUA_DO_FUNDO := -0.40       # normal para baixo é fundo, a face que some na sombra
+const REGUA_DO_TELHADO := 0.30      # normal inclinada para cima é água de telhado
+const REGUA_DO_TOPO := 0.97         # normal deitada para cima é tampo e não água: a tenda do mercado chega a 0,95
+const ALTURA_DO_CUME := 0.80        # tampo acima desta fração da altura acompanha o telhado: cume e aba de chaminé
+const ALTURA_DO_EMBASAMENTO := 0.030 # primeiro degrau de pedra, medido nas seis peças
+
+# Réguas do arranjo, medidas na caixa de cada .glb: a meia-largura em XZ vai de 0,106 (torre) a
+# 0,329 (muro) na escala 1. Na escala 0,68 o prédio mais largo tem raio 0,224; no anel de 0,42 ele
+# termina em 0,644, ainda em cima do piso da praça (0,66), e dois vizinhos do anel estão a 0,494 um
+# do outro, mais que os 0,447 do par mais largo. Antes o lugar era 0,156 e o prédio chegava a 0,30:
+# todos caíam dentro uns dos outros e a cidade lia como um casarão só.
+const ESCALA_DA_VILA := 0.68        # tamanho do prédio em relação ao .glb
+const PRACA_RAIO := 0.66            # praça elevada que assenta a vila no tampo da casa
+const PRACA_ALTURA := 0.15          # o miolo do tampo fica em 0,12: a praça tem que passar dele
 
 # Cada prédio é um dos seis arquétipos abaixo. O id vem do catálogo data/sim/edificios.json.
 const ARQUETIPO := {
@@ -30,15 +51,17 @@ const ARQUETIPO := {
 	"academia": "estudo", "imprensa": "estudo", "teatro": "estudo", "banco": "estudo",
 }
 
-# Lugares dentro do hexágono, em fração do raio. O primeiro é o centro, onde fica o prédio
-# principal; os outros cinco cabem na área do tampo sem encostar na borda.
+# Lugares dentro da praça, em fração do raio dela. O primeiro é o centro, onde fica o prédio
+# principal; os outros cinco sentam num anel de 0,636 do raio, a 72 graus um do outro. A fração é
+# multiplicada pelo raio da praça em predios(), então o "lugar" que sai de lá já está em unidade
+# do mundo e pode ser medido direto contra o tampo.
 const LUGARES := [
-	Vector3(0.0, 0.0, 0.10),
-	Vector3(-0.34, 0.0, -0.24),
-	Vector3(0.34, 0.0, -0.24),
-	Vector3(-0.40, 0.0, 0.34),
-	Vector3(0.40, 0.0, 0.34),
-	Vector3(0.0, 0.0, -0.46),
+	Vector3(0.0, 0.0, 0.0),
+	Vector3(0.0, 0.0, -0.636),
+	Vector3(0.605, 0.0, -0.196),
+	Vector3(0.374, 0.0, 0.514),
+	Vector3(-0.374, 0.0, 0.514),
+	Vector3(-0.605, 0.0, -0.196),
 ]
 
 const CASAS_POR_POPULACAO := 3      # população 1 desenha 1 casa, população 3 ou mais desenha 3
@@ -48,7 +71,9 @@ const PAREDE := Color(0.30, 0.26, 0.19)
 const PEDRA := Color(0.26, 0.24, 0.21)
 const MADEIRA := Color(0.18, 0.13, 0.08)
 
-var _malhas := {}
+var _malhas := {}                  # malha pronta para a cena, por arquétipo e cor do dono
+var _pecas := {}                   # malha crua do .glb, por arquétipo: a mesma serve a todo dono
+var _sem_arquivo := {}             # arquétipo que já falhou uma vez, para não bater no disco de novo
 var _material_unico: StandardMaterial3D
 
 
@@ -78,7 +103,8 @@ func predios(c: Dictionary) -> Array:
 	for i in range(lista.size()):
 		var lugar: Vector3 = LUGARES[(i + deslocamento) % LUGARES.size()]
 		lugar.x *= espelhar
-		lista[i]["lugar"] = lugar * ESPALHAMENTO
+		# O lugar sai daqui em unidade do mundo: quem mede o arranjo não precisa saber da fração.
+		lista[i]["lugar"] = Vector3(lugar.x * PRACA_RAIO, 0.0, lugar.z * PRACA_RAIO)
 	return lista
 
 
@@ -111,7 +137,7 @@ func montar(pai: Node3D, c: Dictionary, cor_do_dono: Color) -> int:
 		mi.material_override = material_unico()
 		var lugar: Vector3 = p["lugar"]
 		var escala := float(p["escala"]) * ESCALA_DA_VILA
-		mi.position = Vector3(lugar.x * ESCALA_DA_VILA, PRACA_ALTURA, lugar.z * ESCALA_DA_VILA)
+		mi.position = Vector3(lugar.x, PRACA_ALTURA, lugar.z)
 		mi.rotation.y = float(int(c.get("id", 0)) % 3) * 0.42
 		mi.scale = Vector3(escala, escala, escala)
 		pai.add_child(mi)
@@ -133,12 +159,155 @@ func material_unico() -> StandardMaterial3D:
 	return mat
 
 
-# ------------------------------------------------------------------ malha em código
+# ------------------------------------------------------------------ malha
 
+# Malha de um prédio, pronta para a cena: sai do .glb do arquétipo e é pintada aqui.
+# Se o arquivo faltar ou não servir, cai na malha em código, sem erro e sem aviso.
 func malha(arquetipo: String, cor_do_dono: Color) -> ArrayMesh:
 	var chave := "%s|%s" % [arquetipo, cor_do_dono.to_html(false)]
 	if _malhas.has(chave):
 		return _malhas[chave] as ArrayMesh
+	var final := _malha_do_arquivo(arquetipo, cor_do_dono)
+	if final == null:
+		final = _malha_em_codigo(arquetipo, cor_do_dono)
+	_malhas[chave] = final
+	return final
+
+
+func _malha_do_arquivo(arquetipo: String, cor_do_dono: Color) -> ArrayMesh:
+	var peca := _peca_do_arquivo(arquetipo)
+	if peca == null:
+		return null
+	return _pintar(peca, arquetipo, cor_do_dono)
+
+
+# A cena importada do .glb é uma peça só, com uma malha dentro. A malha fica no cache: o nó que
+# a segurava é liberado, mas o recurso continua vivo porque o cache é dono dele.
+func _peca_do_arquivo(arquetipo: String) -> Mesh:
+	if _pecas.has(arquetipo):
+		return _pecas[arquetipo] as Mesh
+	if _sem_arquivo.has(arquetipo):
+		return null
+	var peca: Mesh = null
+	var caminho := PASTA_DO_ARQUIVO % arquetipo
+	if ResourceLoader.exists(caminho):
+		var cena := load(caminho) as PackedScene
+		if cena != null:
+			var raiz := cena.instantiate()
+			if raiz != null:
+				peca = _primeira_malha(raiz)
+				raiz.free()
+	if peca == null:
+		_sem_arquivo[arquetipo] = true
+		return null
+	_pecas[arquetipo] = peca
+	return peca
+
+
+func _primeira_malha(no: Node) -> Mesh:
+	if no is MeshInstance3D:
+		var mi := no as MeshInstance3D
+		if mi.mesh != null:
+			return mi.mesh
+	for filho in no.get_children():
+		var achada := _primeira_malha(filho)
+		if achada != null:
+			return achada
+	return null
+
+
+# Pinta face por face e devolve tudo numa superfície só, que é o que a cena já desenhava.
+# A normal é a da face e a cor é da face: a peça é low poly de faceta, então vértice por aresta
+# não serve. As normais vêm do arquivo, e é delas que sai a régua de cada cor.
+func _pintar(origem: Mesh, arquetipo: String, cor_do_dono: Color) -> ArrayMesh:
+	var caixa := origem.get_aabb()
+	if caixa.size.y <= 0.0001:
+		return null
+	var altura := caixa.size.y
+	var deslocamento := Vector3(0.0, caixa.position.y, 0.0)   # a peça assenta em y=0, como a em código
+	var base := _cor_da_parede(arquetipo)
+	var telhado := _cor_do_telhado(arquetipo, cor_do_dono)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for s in range(origem.get_surface_count()):
+		var arrays := origem.surface_get_arrays(s)
+		if arrays.is_empty():
+			continue
+		if arrays[Mesh.ARRAY_VERTEX] == null:
+			continue
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		if vertices.is_empty():
+			continue
+		if arrays.size() <= Mesh.ARRAY_NORMAL or arrays[Mesh.ARRAY_NORMAL] == null:
+			return null      # sem normal não há régua de cor: melhor a malha em código
+		var normais: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		if normais.size() != vertices.size():
+			return null
+		var ordem := PackedInt32Array()
+		if arrays.size() > Mesh.ARRAY_INDEX and arrays[Mesh.ARRAY_INDEX] != null:
+			ordem = arrays[Mesh.ARRAY_INDEX]
+		else:
+			for i in range(vertices.size()):
+				ordem.append(i)
+		for i in range(0, ordem.size() - 2, 3):
+			var ia := ordem[i]
+			var ib := ordem[i + 1]
+			var ic := ordem[i + 2]
+			var normal := (normais[ia] + normais[ib] + normais[ic]).normalized()
+			if normal.length_squared() < 0.25:
+				return null  # normal dobrada: a peça não serve, e a em código responde
+			var a := vertices[ia] - deslocamento
+			var b := vertices[ib] - deslocamento
+			var c := vertices[ic] - deslocamento
+			var centro := (a + b + c) / 3.0
+			var cor := _cor_da_face(centro, normal, base, telhado, altura)
+			_vertice(st, a, normal, cor)
+			_vertice(st, b, normal, cor)
+			_vertice(st, c, normal, cor)
+	var final := st.commit()
+	if final == null or final.get_surface_count() == 0:
+		return null
+	return final
+
+
+# Cor de uma face, na ordem em que as réguas se sobrepõem: fundo, telhado, embasamento, parede.
+func _cor_da_face(centro: Vector3, normal: Vector3, base: Color, telhado: Color, altura: float) -> Color:
+	if normal.y < REGUA_DO_FUNDO:
+		return base.darkened(0.20)     # a mesma sombra do fundo do _bloco
+	var relativo := clampf(centro.y / altura, 0.0, 1.0)
+	if normal.y >= REGUA_DO_TELHADO and (normal.y < REGUA_DO_TOPO or relativo >= ALTURA_DO_CUME):
+		return _com_luz(telhado, normal)
+	if centro.y < ALTURA_DO_EMBASAMENTO:
+		return _com_luz(PEDRA, normal)
+	return _com_luz(base, normal)
+
+
+# A mesma escada de luz que o _bloco finge: topo claro, lado de -x escuro, lado de z médio.
+func _com_luz(cor: Color, normal: Vector3) -> Color:
+	if normal.y > 0.9:
+		return cor.lightened(0.10)
+	if normal.x < -0.35:
+		return cor.darkened(0.12)
+	if normal.z > 0.35 or normal.z < -0.35:
+		return cor.darkened(0.06)
+	return cor
+
+
+# A cor de parede de cada arquétipo é a mesma que a malha em código usava, para a cidade não
+# trocar de tom na troca das peças: pedra na torre e no muro, madeira na oficina.
+func _cor_da_parede(arquetipo: String) -> Color:
+	match arquetipo:
+		"torre", "muro":
+			return PEDRA
+		"oficina":
+			return MADEIRA
+		_:
+			return PAREDE
+
+
+# Malha em código, o plano B: a mesma que a cidade desenhava antes das peças do Blender.
+func _malha_em_codigo(arquetipo: String, cor_do_dono: Color) -> ArrayMesh:
 	var telhado := _cor_do_telhado(arquetipo, cor_do_dono)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -165,13 +334,11 @@ func malha(arquetipo: String, cor_do_dono: Color) -> ArrayMesh:
 			_telhado(st, 0.175, 0.22, 0.130, 0.17, telhado)
 			# Chaminé: dois triângulos de silhueta que fazem a casa ler como casa de longe.
 			_bloco(st, Vector3(0.070, 0.17, 0.055), Vector3(0.110, 0.29, 0.100), PEDRA)
-	var final := st.commit()
-	_malhas[chave] = final
-	return final
+	return st.commit()
 
 
 # Praça hexagonal elevada: assenta a vila no tampo da casa sem flutuar e já mostra o dono pela
-# cor do piso. São 12 triângulos, uma chamada de desenho.
+# cor do piso. São 18 triângulos (6 do piso e 12 da borda), uma chamada de desenho.
 func praca(cor_do_dono: Color) -> ArrayMesh:
 	var chave := "praca|%s" % cor_do_dono.to_html(false)
 	if _malhas.has(chave):

@@ -7,8 +7,8 @@ extends SceneTree
 const ESQUEMA := "res://data/schema/v2.json"
 const ERAS := ["antiga", "classica", "medieval", "renascentista", "industrial"]
 
-# Identidade dos lideres (cor, papel, emblema, adorno). As listas fechadas vem dos proprios
-# desenhadores, para nao existir uma segunda copia do vocabulario aqui.
+# Identidade dos lideres e dos povos (cor, papel, emblema, adorno, silhueta). As listas fechadas
+# vem dos proprios desenhadores, para nao existir uma segunda copia do vocabulario aqui.
 const EMBLEMA := preload("res://scripts/ui/emblema.gd")
 const RETRATO := preload("res://scripts/ui/retrato.gd")
 const PAPEIS_DE_COR := ["texto", "marca"]
@@ -81,23 +81,32 @@ func _carregar() -> void:
 		ids[nome] = mapa
 
 
-# Enquanto data/schema/v2.json nao declarar os quatro campos de identidade, o validador injeta
-# as regras na memoria. Sem isso o esquema trata cor, papel_cor, emblema, adorno e silhueta como
+# Enquanto data/schema/v2.json nao declarar os campos de identidade, o validador injeta as
+# regras na memoria. Sem isso o esquema trata cor, papel_cor, emblema, adorno e silhueta como
 # campo desconhecido: o dado novo entra no jogo sem conferencia nenhuma e ainda polui o relatorio.
+# O povo repete as tres regras de cor e emblema, mas nao tem adorno nem silhueta: quem desenha o
+# busto e o lider, e o povo e a nacao.
 func _injetar_identidade() -> void:
-	if not regras.has("lider"):
+	_injetar_identidade_em("lider", {
+		"adorno": {"obrigatorio": true, "tipo": "texto", "enum": RETRATO.ADORNOS},
+		"silhueta": {"obrigatorio": true, "tipo": "texto", "enum": RETRATO.SILHUETAS.keys()},
+	})
+	_injetar_identidade_em("povo", {})
+
+func _injetar_identidade_em(nome: String, extras: Dictionary) -> void:
+	if not regras.has(nome):
 		return
-	var regra: Dictionary = regras["lider"]
+	var regra: Dictionary = regras[nome]
 	var campos: Dictionary = regra.get("campos", {})
 	if campos.has("cor") and campos.has("emblema"):
 		return
 	campos["cor"] = {"obrigatorio": true, "tipo": "texto", "padrao": "^#[0-9A-F]{6}$"}
 	campos["papel_cor"] = {"obrigatorio": true, "tipo": "texto", "enum": PAPEIS_DE_COR}
 	campos["emblema"] = {"obrigatorio": true, "tipo": "texto", "enum": EMBLEMA.FORMAS}
-	campos["adorno"] = {"obrigatorio": true, "tipo": "texto", "enum": RETRATO.ADORNOS}
-	campos["silhueta"] = {"obrigatorio": true, "tipo": "texto", "enum": RETRATO.SILHUETAS.keys()}
+	for campo in extras:
+		campos[campo] = extras[campo]
 	regra["campos"] = campos
-	regras["lider"] = regra
+	regras[nome] = regra
 	identidade_injetada = true
 
 func _conferir_campos(nome: String) -> void:
@@ -283,37 +292,27 @@ func _conferir_defesa() -> void:
 		erros.append("edificio: muralha mais quartel precisam somar 5 de defesa")
 
 
-# Identidade dos lideres: as quatro contas de que a tela depende e que nenhum esquema de campo
-# sozinho pega. Contraste e medido contra #242A31, o cartao do jogo, e contra o disco escuro do
-# medalhao do retrato, que e um fundo pior que o cartao. Cor nunca e o unico portador: emblema,
-# adorno e silhueta precisam ser unicos, e dois povos de matiz vizinho precisam de luminosidade
-# separada.
+# Identidade dos lideres: as contas de que a tela depende e que nenhum esquema de campo sozinho
+# pega. Contraste e medido contra #242A31, o cartao do jogo, e contra o disco escuro do medalhao
+# do retrato, que e um fundo pior que o cartao. Cor nunca e o unico portador: dentro de um povo,
+# emblema, adorno e silhueta precisam ser distintos, e cada povo tem pelo menos dois lideres.
+# Dois lideres de matiz vizinho precisam de luminosidade separada. A repeticao entre povos e
+# permitida de proposito: sao oito formas para dezesseis lideres, e a forma separa dois lideres
+# do mesmo povo, nao dois povos entre si.
 func _conferir_identidade() -> void:
 	if not listas.has("lider"):
 		return
 	var cores := {}
-	var emblemas := {}
-	var adornos := {}
-	var silhuetas := {}
+	var grupos := {}
 	var matizes: Array = []
 	var luzes: Array = []
 	for item in listas["lider"]:
 		var ident := str(item.get("id", "?"))
-		var emblema := str(item.get("emblema", ""))
-		var adorno := str(item.get("adorno", ""))
-		if emblema != "":
-			if emblemas.has(emblema):
-				erros.append("lider: emblema \"%s\" repetido em %s e %s" % [emblema, str(emblemas[emblema]), ident])
-			emblemas[emblema] = ident
-		if adorno != "":
-			if adornos.has(adorno):
-				erros.append("lider: adorno \"%s\" repetido em %s e %s" % [adorno, str(adornos[adorno]), ident])
-			adornos[adorno] = ident
-		var silhueta := str(item.get("silhueta", ""))
-		if silhueta != "":
-			if silhuetas.has(silhueta):
-				erros.append("lider: silhueta \"%s\" repetida em %s e %s" % [silhueta, str(silhuetas[silhueta]), ident])
-			silhuetas[silhueta] = ident
+		var povo := str(item.get("povo", ""))
+		if povo != "":
+			if not grupos.has(povo):
+				grupos[povo] = []
+			grupos[povo].append(item)
 		var cor := str(item.get("cor", ""))
 		if cor == "":
 			continue
@@ -334,6 +333,21 @@ func _conferir_identidade() -> void:
 			erros.append("lider %s: cor %s com %.2f:1 no disco do medalhao, minimo %.1f:1" % [ident, cor, razao_medalhao, CONTRASTE_GRAFICO])
 		matizes.append(_matiz(tinta))
 		luzes.append(_luz(tinta))
+	for povo in grupos.keys():
+		var grupo: Array = grupos[povo]
+		if grupo.size() < 2:
+			erros.append("povo %s: %d lider, o minimo sao 2" % [povo, grupo.size()])
+		for campo in ["emblema", "adorno", "silhueta"]:
+			var vistos := {}
+			for item in grupo:
+				var valor := str(item.get(campo, ""))
+				if valor == "":
+					continue
+				var lider_id := str(item.get("id", "?"))
+				if vistos.has(valor):
+					erros.append("povo %s: %s \"%s\" repetido em %s e %s" % [povo, campo, valor, str(vistos[valor]), lider_id])
+				else:
+					vistos[valor] = lider_id
 	for i in matizes.size():
 		for j in range(i + 1, matizes.size()):
 			var distancia: float = absf(float(matizes[i]) - float(matizes[j]))
@@ -391,8 +405,9 @@ func _relatorio() -> void:
 		else:
 			print("%s: sem arquivo (aviso)" % nome)
 	if identidade_injetada:
-		print("nota: o esquema ainda nao declara cor, papel_cor, emblema, adorno e silhueta do lider;")
-		print("      as cinco regras e as contas de contraste foram conferidas aqui na memoria.")
+		print("nota: o esquema ainda nao declara cor, papel_cor, emblema, adorno e silhueta do lider")
+		print("      nem cor, papel_cor e emblema do povo; essas oito regras, a exclusividade")
+		print("      dentro do povo e as contas de contraste foram conferidas aqui na memoria.")
 	for a in avisos:
 		print("AVISO ", str(a))
 	for e in erros:

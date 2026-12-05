@@ -8,7 +8,7 @@ if not exist "%GODOT%" (
 set "FALHAS=0"
 set "LOG=%TEMP%\civproto-suites"
 if not exist "%LOG%" mkdir "%LOG%"
-for %%F in (acessibilidade cidade combate construcao conteudo diplomacia economia fronteira ia modelos partida salvar sim tecnologias territorio textura titulo tutorial visao vitoria) do (
+for %%F in (acessibilidade cidade combate construcao conteudo diplomacia economia escolha exclusivas fronteira ia modelos partida salvar sim som tecnologias territorio textura titulo tutorial visao vitoria) do (
   echo --- teste_%%F
   "%GODOT%" --headless --path "%~dp0." --script res://tools/teste_%%F.gd --quit > "%LOG%\teste_%%F.txt" 2>&1
   set "ESTADO=0"

@@ -2,6 +2,7 @@
   {
     "id": "rainha_do_rio",
     "nome": "Egito",
+    "povo": "egito",
     "titulo": "Hatshepsut, a Rainha do Nilo",
     "cor": "#45C4C0",
     "papel_cor": "texto",
@@ -25,6 +26,7 @@
   {
     "id": "general_de_ferro",
     "nome": "Roma",
+    "povo": "roma",
     "titulo": "Júlio César, o Conquistador",
     "cor": "#CF5F5A",
     "papel_cor": "marca",
@@ -48,6 +50,7 @@
   {
     "id": "guardia_do_bosque",
     "nome": "Maias",
+    "povo": "maias",
     "titulo": "Pakal, o Senhor de Palenque",
     "cor": "#4CB97C",
     "papel_cor": "texto",
@@ -71,6 +74,7 @@
   {
     "id": "senhora_das_estradas",
     "nome": "Estados Unidos",
+    "povo": "estados_unidos",
     "titulo": "Thomas Jefferson, o Explorador",
     "cor": "#6E9FE4",
     "papel_cor": "texto",
@@ -94,6 +98,7 @@
   {
     "id": "mestre_dos_astros",
     "nome": "Portugal",
+    "povo": "portugal",
     "titulo": "Infante Dom Henrique, o Navegador",
     "cor": "#A68CE6",
     "papel_cor": "texto",
@@ -117,6 +122,7 @@
   {
     "id": "arauto_do_templo",
     "nome": "Índia",
+    "povo": "india",
     "titulo": "Ashoka, o Rei Justo",
     "cor": "#DE8F49",
     "papel_cor": "texto",
@@ -140,6 +146,7 @@
   {
     "id": "forjador_do_vale",
     "nome": "Inglaterra",
+    "povo": "inglaterra",
     "titulo": "Vitória, a Rainha do Império",
     "cor": "#B96BA6",
     "papel_cor": "marca",
@@ -163,6 +170,7 @@
   {
     "id": "patrono_das_artes",
     "nome": "Brasil",
+    "povo": "brasil",
     "titulo": "Dom Pedro II, o Pacificador",
     "cor": "#D8C468",
     "papel_cor": "texto",
@@ -182,5 +190,197 @@
     "promessa": "Mantenha o tratado comigo pelos próximos 20 turnos, e as suas obras terão lugar de honra nas minhas galerias.",
     "prazo_promessa": 20,
     "segredo": "Ele esconde que ganha o dobro de cultura nos turnos sem guerra, e por isso troca qualquer conquista por um tratado."
+  },
+  {
+    "id": "senhor_do_canal",
+    "nome": "Egito",
+    "povo": "egito",
+    "titulo": "Gamal Abdel Nasser, o Senhor do Canal",
+    "cor": "#FBF0CE",
+    "papel_cor": "texto",
+    "emblema": "chevron_duplo",
+    "adorno": "gorro",
+    "silhueta": "marcial",
+    "eixos": {
+      "expansao": 9,
+      "militar": 6,
+      "ciencia": 3,
+      "cultura": 2,
+      "fe": 4,
+      "comercio": 5,
+      "industria": 7,
+      "ecologia": 2
+    },
+    "promessa": "Não funde cidade a menos de três casas da minha margem do Nilo pelos próximos 11 turnos, e as barcaças do canal levarão o seu trigo sem taxa.",
+    "prazo_promessa": 11,
+    "segredo": "Ele esconde que a cidade fundada na mesma margem de outra dele cresce um nível de graça, e por isso a expansão dele nunca sai do rio."
+  },
+  {
+    "id": "imperador_do_estandarte",
+    "nome": "Roma",
+    "povo": "roma",
+    "titulo": "Constantino, o Imperador Cristão",
+    "cor": "#D08CE8",
+    "papel_cor": "texto",
+    "emblema": "barra_e_ponto",
+    "adorno": "diadema",
+    "silhueta": "robusto",
+    "eixos": {
+      "expansao": 5,
+      "militar": 6,
+      "ciencia": 2,
+      "cultura": 5,
+      "fe": 9,
+      "comercio": 4,
+      "industria": 5,
+      "ecologia": 2
+    },
+    "promessa": "Não declare guerra a mim pelos próximos 13 turnos, e as basílicas do meu império acenderão uma vela em nome da sua casa.",
+    "prazo_promessa": 13,
+    "segredo": "Ele esconde que cada templo dele encurta em um turno a conversão das cidades vizinhas, e a fé dele anda para dentro da sua fronteira sem exército."
+  },
+  {
+    "id": "voz_das_aldeias",
+    "nome": "Maias",
+    "povo": "maias",
+    "titulo": "Rigoberta Menchú, a Voz dos Maias",
+    "cor": "#E88AA8",
+    "papel_cor": "texto",
+    "emblema": "estrela_de_quatro",
+    "adorno": "turbante",
+    "silhueta": "sereno",
+    "eixos": {
+      "expansao": 3,
+      "militar": 4,
+      "ciencia": 5,
+      "cultura": 9,
+      "fe": 6,
+      "comercio": 3,
+      "industria": 2,
+      "ecologia": 7
+    },
+    "promessa": "Mantenha o tratado comigo pelos próximos 17 turnos, e as vozes das minhas aldeias cantarão o seu nome em cada praça.",
+    "prazo_promessa": 17,
+    "segredo": "Ela esconde que a primeira política aprovada depois de um tratado com você custa metade da cultura, e ela aprova uma por era."
+  },
+  {
+    "id": "presidente_da_lua",
+    "nome": "Estados Unidos",
+    "povo": "estados_unidos",
+    "titulo": "John F. Kennedy, o Presidente da Lua",
+    "cor": "#B9BDF5",
+    "papel_cor": "texto",
+    "emblema": "circulo_cortado",
+    "adorno": "chapeu_de_aba",
+    "silhueta": "esguio",
+    "eixos": {
+      "expansao": 6,
+      "militar": 5,
+      "ciencia": 9,
+      "cultura": 4,
+      "fe": 1,
+      "comercio": 5,
+      "industria": 7,
+      "ecologia": 3
+    },
+    "promessa": "Não deixe tropa dentro da minha fronteira pelos próximos 8 turnos, e os meus engenheiros repartirão com você a carta das estrelas.",
+    "prazo_promessa": 8,
+    "segredo": "Ele esconde que a primeira tecnologia de cada era custa metade dos pontos, e por isso ele nunca fica atrás por muito tempo."
+  },
+  {
+    "id": "reformador_do_reino",
+    "nome": "Portugal",
+    "povo": "portugal",
+    "titulo": "Marquês de Pombal, o Reformador",
+    "cor": "#46C44C",
+    "papel_cor": "texto",
+    "emblema": "roda_de_quatro",
+    "adorno": "coroa",
+    "silhueta": "ereto",
+    "eixos": {
+      "expansao": 3,
+      "militar": 4,
+      "ciencia": 6,
+      "cultura": 4,
+      "fe": 1,
+      "comercio": 9,
+      "industria": 8,
+      "ecologia": 2
+    },
+    "promessa": "Mantenha o tratado comigo pelos próximos 18 turnos, e as companhias do meu reino abrirão para você uma rota que ninguém mais tem.",
+    "prazo_promessa": 18,
+    "segredo": "Ele esconde que cada rota aberta com você paga ouro a ele no mesmo turno, e o tratado só é lucro dos dois lados no papel."
+  },
+  {
+    "id": "peregrino_do_sal",
+    "nome": "Índia",
+    "povo": "india",
+    "titulo": "Mahatma Gandhi, o Peregrino do Sal",
+    "cor": "#82BE64",
+    "papel_cor": "texto",
+    "emblema": "cruz_grega",
+    "adorno": "gorro",
+    "silhueta": "esguio",
+    "eixos": {
+      "expansao": 2,
+      "militar": 1,
+      "ciencia": 2,
+      "cultura": 8,
+      "fe": 7,
+      "comercio": 4,
+      "industria": 1,
+      "ecologia": 9
+    },
+    "promessa": "Não funde cidade a menos de duas casas das minhas aldeias pelos próximos 21 turnos, e o meu povo plantará árvores na sua fronteira.",
+    "prazo_promessa": 21,
+    "segredo": "Ele esconde que cada floresta em pé no território dele vale ouro além da cultura, e por isso ele compra a terra em vez de derrubar."
+  },
+  {
+    "id": "defensor_da_ilha",
+    "nome": "Inglaterra",
+    "povo": "inglaterra",
+    "titulo": "Winston Churchill, o Defensor da Ilha",
+    "cor": "#9FE6D9",
+    "papel_cor": "texto",
+    "emblema": "losango_vazado",
+    "adorno": "chapeu_de_aba",
+    "silhueta": "compacto",
+    "eixos": {
+      "expansao": 5,
+      "militar": 9,
+      "ciencia": 6,
+      "cultura": 3,
+      "fe": 2,
+      "comercio": 4,
+      "industria": 7,
+      "ecologia": 1
+    },
+    "promessa": "Não declare guerra a mim pelos próximos 9 turnos, e os meus caças não cruzarão o seu céu nem para treinar.",
+    "prazo_promessa": 9,
+    "segredo": "Ele esconde que a muralha da cidade dele custa metade do preço, e por isso nunca precisa de exército em campo para segurar a fronteira."
+  },
+  {
+    "id": "pai_dos_pobres",
+    "nome": "Brasil",
+    "povo": "brasil",
+    "titulo": "Getúlio Vargas, o Pai dos Pobres",
+    "cor": "#A6D8F0",
+    "papel_cor": "texto",
+    "emblema": "triangulo_duplo",
+    "adorno": "chapeu_de_aba",
+    "silhueta": "robusto",
+    "eixos": {
+      "expansao": 2,
+      "militar": 4,
+      "ciencia": 3,
+      "cultura": 4,
+      "fe": 2,
+      "comercio": 7,
+      "industria": 9,
+      "ecologia": 2
+    },
+    "promessa": "Não deixe tropa dentro da minha fronteira pelos próximos 14 turnos, e as minhas usinas fornecerão o aço da sua obra.",
+    "prazo_promessa": 14,
+    "segredo": "Ele esconde que a primeira fábrica de cada era custa metade do ouro, e a produção dele dobra no turno seguinte à fundação."
   }
 ]

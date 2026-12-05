@@ -1,0 +1,130 @@
+[
+  {
+    "id": "rainha_do_rio", "adorno": "veu", "silhueta": "esguio",
+    "pele": "#D8A97E", "cabelo_cor": "#17130F", "cabelo_estilo": "preso",
+    "cabelo_textura": "liso", "barba": "nenhuma", "olhos": "#4A3B2A",
+    "roupa_cor": "#EFE7D6", "roupa_peca": "vestido de linho", "gola": "nenhuma",
+    "metal": "#C9A227", "idade_aparente": 45,
+    "detalhe": "veu translucido sobre trancas egipcias com contas de ouro"
+  },
+  {
+    "id": "general_de_ferro", "cabeca": "real", "adorno": "coroa_de_louros", "silhueta": "marcial",
+    "pele": "#E0BC97", "cabelo_cor": "#8C8078", "cabelo_estilo": "calvo",
+    "cabelo_textura": "liso", "barba": "nenhuma", "olhos": "#5B4B3A",
+    "roupa_cor": "#8E1B1B", "roupa_peca": "toga de la bordada", "gola": "nenhuma",
+    "metal": "#C9A227", "idade_aparente": 55,
+    "detalhe": "rosto seco e severo, coroa de louros dourada sobre a testa"
+  },
+  {
+    "id": "guardia_do_bosque", "cabeca": "real", "adorno": "penacho", "silhueta": "compacto",
+    "pele": "#B87840", "cabelo_cor": "#221A12", "cabelo_estilo": "longo",
+    "cabelo_textura": "liso", "barba": "nenhuma", "olhos": "#33251A",
+    "roupa_cor": "#2D5A27", "roupa_peca": "manto cerimonial de algodao", "gola": "nenhuma",
+    "metal": "#A9723F", "idade_aparente": 40,
+    "detalhe": "penacho de plumas verdes, nariz alto e contas de jade no pescoco"
+  },
+  {
+    "id": "senhora_das_estradas", "adorno": "gorro", "silhueta": "ereto",
+    "pele": "#EBC7A8", "cabelo_cor": "#D9D2C6", "cabelo_estilo": "medio",
+    "cabelo_textura": "ondulado", "barba": "nenhuma", "olhos": "#6C7A85",
+    "roupa_cor": "#22283A", "roupa_peca": "casaco de la colonial", "gola": "camisa",
+    "metal": "#C8CDD2", "idade_aparente": 60,
+    "detalhe": "cabelo curto e claro preso para tras, rosto comprido e olhar alto"
+  },
+  {
+    "id": "mestre_dos_astros", "cabeca": "real", "adorno": "chapeu_de_aba", "silhueta": "curvado",
+    "pele": "#DFBE9C", "cabelo_cor": "#3E2723", "cabelo_estilo": "curto",
+    "cabelo_textura": "liso", "barba": "curta", "olhos": "#4E342E",
+    "roupa_cor": "#5B3A1E", "roupa_peca": "gibao de veludo", "gola": "alta",
+    "metal": "#C9A227", "idade_aparente": 50,
+    "detalhe": "chapeu de aba larga com pluma e a barba curta aparada"
+  },
+  {
+    "id": "arauto_do_templo", "cabeca": "real", "adorno": "turbante", "silhueta": "sereno",
+    "pele": "#C08A52", "cabelo_cor": "#141010", "cabelo_estilo": "curto",
+    "cabelo_textura": "liso", "barba": "nenhuma", "olhos": "#3E2C1E",
+    "roupa_cor": "#C86A1E", "roupa_peca": "tunica de seda", "gola": "nenhuma",
+    "metal": "#C9A227", "idade_aparente": 45,
+    "detalhe": "turbante bordado, marca na testa e expressao serena"
+  },
+  {
+    "id": "forjador_do_vale", "adorno": "diadema", "silhueta": "robusto",
+    "pele": "#EFCDB4", "cabelo_cor": "#CFC8BC", "cabelo_estilo": "preso",
+    "cabelo_textura": "ondulado", "barba": "nenhuma", "olhos": "#7A8B99",
+    "roupa_cor": "#17130F", "roupa_peca": "vestido de luto em seda", "gola": "xale",
+    "metal": "#D8DCE0", "idade_aparente": 65,
+    "detalhe": "cabelo repartido ao meio, diadema fina e rosto redondo"
+  },
+  {
+    "id": "patrono_das_artes", "cabeca": "real", "adorno": "coroa", "silhueta": "barbado",
+    "pele": "#CFA07C", "cabelo_cor": "#EDE6DA", "cabelo_estilo": "calvo_com_lados",
+    "cabelo_textura": "ondulado", "barba": "longa", "olhos": "#382F26",
+    "roupa_cor": "#20402A", "roupa_peca": "casaca imperial com medalhas", "gola": "camisa",
+    "metal": "#C9A227", "idade_aparente": 55,
+    "detalhe": "barba longa e branca, olhos claros e coroa imperial dourada"
+  },
+  {
+    "id": "senhor_do_canal", "cabeca": "real", "adorno": "gorro", "silhueta": "marcial",
+    "pele": "#C08A52", "cabelo_cor": "#141010", "cabelo_estilo": "curto",
+    "cabelo_textura": "ondulado", "barba": "bigode", "olhos": "#241C14",
+    "roupa_cor": "#2F4F4F", "roupa_peca": "farda militar de gala", "gola": "alta",
+    "metal": "#C8CDD2", "idade_aparente": 48,
+    "detalhe": "gorro militar rigido, bigode grosso e queixo forte"
+  },
+  {
+    "id": "imperador_do_estandarte", "cabeca": "real", "adorno": "diadema", "silhueta": "robusto",
+    "pele": "#E0BC97", "cabelo_cor": "#4A3B2A", "cabelo_estilo": "curto",
+    "cabelo_textura": "ondulado", "barba": "nenhuma", "olhos": "#3E2723",
+    "roupa_cor": "#6B1F2E", "roupa_peca": "manto imperial de purpura", "gola": "nenhuma",
+    "metal": "#C9A227", "idade_aparente": 50,
+    "detalhe": "diadema com gemas e olhar voltado para o alto"
+  },
+  {
+    "id": "voz_das_aldeias", "adorno": "turbante", "silhueta": "sereno",
+    "pele": "#B87840", "cabelo_cor": "#1A1310", "cabelo_estilo": "preso",
+    "cabelo_textura": "liso", "barba": "nenhuma", "olhos": "#261D15",
+    "roupa_cor": "#B8452A", "roupa_peca": "huipil colorido", "gola": "nenhuma",
+    "metal": "#A9723F", "idade_aparente": 35,
+    "detalhe": "turbante de tecelagem colorida e olhar direto"
+  },
+  {
+    "id": "presidente_da_lua", "cabeca": "real", "adorno": "chapeu_de_aba", "silhueta": "esguio",
+    "pele": "#EBC7A8", "cabelo_cor": "#4A3A2C", "cabelo_estilo": "curto",
+    "cabelo_textura": "ondulado", "barba": "nenhuma", "olhos": "#6E8291",
+    "roupa_cor": "#1B2A44", "roupa_peca": "terno de la fino", "gola": "camisa",
+    "metal": "#C9A227", "idade_aparente": 43,
+    "detalhe": "cabelo curto penteado de lado e mandibula larga"
+  },
+  {
+    "id": "reformador_do_reino", "cabeca": "real", "adorno": "coroa", "silhueta": "ereto",
+    "pele": "#E9C6A6", "cabelo_cor": "#E4DCCB", "cabelo_estilo": "medio",
+    "cabelo_textura": "ondulado", "barba": "nenhuma", "olhos": "#3E2723",
+    "roupa_cor": "#3B2A4A", "roupa_peca": "casaca setecentista", "gola": "camisa",
+    "metal": "#C9A227", "idade_aparente": 60,
+    "detalhe": "peruca empoada, rosto rígido de administrador e queixo curto"
+  },
+  {
+    "id": "peregrino_do_sal", "cabeca": "real", "adorno": "gorro", "silhueta": "esguio",
+    "pele": "#B98050", "cabelo_cor": "#E8E2D6", "cabelo_estilo": "rapado",
+    "cabelo_textura": "liso", "barba": "bigode", "olhos": "#3E2723",
+    "roupa_cor": "#E4DCC8", "roupa_peca": "dhoti de algodao cru", "gola": "nenhuma",
+    "metal": "#A9723F", "idade_aparente": 70,
+    "detalhe": "rosto magro, orelhas grandes e o dhoti cru sobre o ombro"
+  },
+  {
+    "id": "defensor_da_ilha", "cabeca": "real", "adorno": "chapeu_de_aba", "silhueta": "compacto",
+    "pele": "#EBC7A8", "cabelo_cor": "#CFC4B8", "cabelo_estilo": "curto",
+    "cabelo_textura": "liso", "barba": "nenhuma", "olhos": "#5A6B73",
+    "roupa_cor": "#3A4A50", "roupa_peca": "terno de tweed pesado", "gola": "camisa",
+    "metal": "#C8CDD2", "idade_aparente": 65,
+    "detalhe": "chapeu de aba curta, bochechas cheias e queixo saliente"
+  },
+  {
+    "id": "pai_dos_pobres", "cabeca": "real", "adorno": "chapeu_de_aba", "silhueta": "robusto",
+    "pele": "#CFA07C", "cabelo_cor": "#2B2118", "cabelo_estilo": "curto",
+    "cabelo_textura": "ondulado", "barba": "bigode", "olhos": "#4A3B2A",
+    "roupa_cor": "#2A2320", "roupa_peca": "terno de la escuro", "gola": "camisa",
+    "metal": "#C9A227", "idade_aparente": 55,
+    "detalhe": "chapeu de feltro, bigode fino e rosto cheio"
+  }
+]

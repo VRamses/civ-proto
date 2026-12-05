@@ -23,18 +23,24 @@ signal pedido_parar(unidade: int)
 signal pedido_atacar(alvo: Vector2i)
 signal pedido_diplomacia(acao: String)
 signal pedido_comprar_tile(cidade_id: int, alvo: Vector2i)
-signal pedido_menu_nova
+# O item "Nova partida" da coluna foi substituído pela tela de partida nova em 04/12/2026: o
+# sinal e o tratador ficaram sem emissor e saíram junto com a limpeza de código morto.
 signal pedido_menu_continuar
 signal pedido_menu_carregar
 signal pedido_menu_tela
+signal pedido_menu_som
 signal pedido_menu_sair
+# Som de interface: todo botão criado pelas fábricas deste arquivo pede o carimbo de clique ao
+# nó de som, que mora no main. O HUD não sabe tocar nada, só avisa que alguém apertou.
+signal pedido_som(nome: String)
 # As duas ordens que o menu da partida ganhou em 04/12/2026: gravar a partida sem passar por
 # atalho de teclado e voltar para a abertura do jogo, com a partida descartada.
 signal pedido_menu_salvar
 signal pedido_menu_principal
 # Tela de partida nova (T17): o Começar manda a configuração escolhida de uma vez e o
 # Voltar só pede o menu de volta. Nenhuma regra de mapa mora aqui.
-signal pedido_partida_nova(semente: int, largura: int, altura: int, lider: String)
+signal pedido_partida_nova(semente: int, largura: int, altura: int, povo: String,
+		lider: String, oponentes: Array)
 signal pedido_partida_nova_voltar
 
 # A meta de cultura vem do módulo de vitória para a barra poder mostrar o placar
@@ -49,6 +55,11 @@ const SIM := preload("res://scripts/sim/jogo.gd")
 # de espaço e de tipo, raios e elevação. Aqui ficam só os apelidos semânticos que as
 # telas escrevem, para não haver um segundo valor de cor no projeto.
 const T := preload("res://scripts/ui/tokens.gd")
+# O corpo do painel de tecnologia é o fluxograma: colunas por era, um nó por tecnologia e
+# a linha de cada pré-requisito. O grafo desenha, o HUD entrega os dados e a ordem de clique.
+const FLUXO_PESQUISA := preload("res://scripts/ui/fluxo_pesquisa.gd")
+# A tela de partida nova é um Control próprio: o HUD só a embute na capa e repassa estado.
+const ESCOLHA_DE_PARTIDA := preload("res://scripts/ui/escolha_de_partida.gd")
 # A marca do jogo, a mesma da tela de título: a abertura do jogo mostra o símbolo, nunca o
 # nome escrito.
 const MARCA_SCRIPT := preload("res://scripts/ui/marca.gd")
@@ -134,7 +145,7 @@ func _ancorar_ao_centro(c: Control) -> void:
 const VIDA_CHEIA := 100
 
 # Coluna mínima da dica de teclas na barra do topo: fica depois do pior caso dos números
-# do turno (ouro com manutenção escrita) e antes do resumo do rival.
+# do turno (ouro com manutenção escrita) e antes do resumo do adversário.
 const DICA_X := 780.0
 
 # Painel da cidade: sobreposição lateral direita, abaixo da barra superior e acima
@@ -182,39 +193,24 @@ const MENU_ITEM := Vector2(608.0, 307.8)
 const MENU_TAMANHO_DO_ITEM := Vector2(384.0, 46.8)
 const MENU_PASSO := 59.4
 const MENU_MARCA := Rect2(752.0, 90.0, 96.0, 96.0)
-const MENU_CORTINA := Color(0.043, 0.055, 0.071, 0.94)
+const MENU_CORTINA := T.FUNDO
 
-# Tela de partida nova (T17): cartão centrado que cobre a tela inteira, porque é a
-# configuração de uma partida que ainda não existe. Medidas fechadas para o texto nunca
-# empurrar botão para fora do cartão: 880 x 620 numa tela de 1600 x 900.
-const PN_LARGURA := 880.0
-const PN_ALTURA := 620.0
-const PN_X := (LARGURA - PN_LARGURA) * 0.5
-const PN_Y := (ALTURA - PN_ALTURA) * 0.5
-const PN_MARGEM := 32.0
-const PN_INTERNA := PN_LARGURA - 2.0 * PN_MARGEM
-const PN_COLUNA := (PN_INTERNA - 16.0) * 0.5
-const PN_LINHA_ALTURA := 34.0
-const PN_LINHA_PASSO := 38.0
-# Teto da semente digitada: seis dígitos cabem no campo e no resumo de uma linha só.
-const PN_SEMENTE_MAX := 999999
-# Ordem das opções de tamanho: do menor para o maior, com o normal no meio, que é o padrão.
-const PN_TAMANHOS := ["pequeno", "normal", "grande"]
-const PN_LIDERES := 9
+# Tela de partida nova (T17): as medidas do cartão, das três colunas e dos controles moram
+# em scripts/ui/escolha_de_partida.gd, que é quem posiciona cada peça. Aqui fica só a capa
+# de tela inteira, porque é ela que impede o jogo de receber clique atrás da tela.
 
-# Tela de tecnologia: sobreposição única, cartão grande com uma coluna por era.
-# Cinco colunas de 264 px com 18 px de espaço ocupam 1392 px dentro dos 1440 do cartão.
+# Tela de tecnologia: sobreposição única, cartão grande cujo corpo é o fluxograma da
+# pesquisa. As medidas de coluna, de nó e de cabeçalho de era moram em
+# scripts/ui/fluxo_pesquisa.gd, que é quem posiciona as caixas; aqui fica o retângulo do
+# cartão e as duas faixas de texto, a de cima e a do rodapé.
 const TEC_X := 80.0
 const TEC_Y := 60.0
 const TEC_LARGURA := 1440.0
 const TEC_ALTURA := 780.0
 const TEC_MARGEM := 24.0
-const TEC_COLUNA := 264.0
-const TEC_ESPACO := 18.0
-const TEC_NO_ALTURA := 88.0
-const TEC_NO_ESPACO := 10.0
+# O grafo começa exatamente onde a primeira era começava, logo abaixo do separador do
+# cabeçalho, e termina na linha do divisor: nada na tela mudou de lugar.
 const TEC_ERA_Y := 88.0
-const TEC_NOS_Y := 108.0
 const TEC_DIVISOR_Y := 700.0
 const TEC_RODAPE_Y := 722.0
 
@@ -326,8 +322,13 @@ var _botoes_menu: Array[Button] = []
 # sair da partida. Nasce escondido e é o item "Opções" que abre.
 var _cartao_opcoes_menu: Panel
 var _btn_opcoes_tela: Button
+var _btn_opcoes_som: Button
 var _btn_opcoes_voltar: Button
 var _lbl_opcoes_estado: Label
+var _lbl_opcoes_som: Label
+# Espelho do estado do som: o dono é o main, e o cartão escreve o que ele mandar. Sem isso o
+# botão do som não teria como dizer em que estado está depois de fechar e abrir o cartão.
+var som_ligado := true
 # A camada que segura o HUD inteiro (barra, avisos, cartões, botão de turno). Ela some quando o
 # menu abre, para a cortina não deixar o HUD escrito por baixo.
 var _raiz_do_hud: Control
@@ -340,21 +341,9 @@ var legenda_aberta := false
 # HUD: é isso que impede o jogo de aparecer (e de receber clique) atrás das escolhas.
 var _capa_pn: CanvasLayer
 var _painel_pn: Panel
-var _campo_pn: LineEdit
-var _lbl_pn_resumo: Label
-var _btn_pn_sorteio: Button
-var _btn_pn_comecar: Button
-var _btn_pn_voltar: Button
-var _botoes_pn_tamanho := {}
-# Nove linhas de rival: o sorteio pela semente e os oito líderes da simulação.
-var _botoes_pn_lider: Array[Button] = []
-var _lideres_pn: Array = []
-var _ordem_pn: Array[Control] = []
-var _pn_tamanho := "normal"
-var _pn_lider := ""
-var _pn_semente := 0
-# Trava do campo: enquanto o HUD reescreve o texto, o sinal text_changed não volta a chamar.
-var _pn_semeando := false
+# O Control da tela nova. O HUD não guarda cópia das escolhas: tamanho, semente, nação,
+# líder e adversárias são lidos do próprio Control, que é a única fonte de verdade.
+var _escolha_pn
 
 var _painel_cidade: Panel
 var _lbl_cid_nome: Label
@@ -402,6 +391,12 @@ var _casa_cidade := -1
 var _painel_tec: Panel
 var _cartao_tec: Panel
 var _corpo_tec: Control
+# O grafo da tela de tecnologia: um Control que desenha a árvore e guarda os nós.
+var _fluxo_tec: Control
+# O último estado da simulação que chegou em atualizar(). A tela de tecnologia precisa do
+# "requer" de cada nó para desenhar as linhas, e o dicionário de tecnologias da simulação é
+# a única fonte desse dado: a tela lê o mesmo objeto em vez de abrir o arquivo por conta.
+var _jogo = null
 var _lbl_tec_titulo: Label
 var _lbl_tec_status: Label
 var _lbl_tec_aviso: Label
@@ -493,10 +488,10 @@ func montar() -> void:
 # ------------------------------------------------------------------ montagem
 
 func _barra_superior(raiz: Control) -> void:
-	var barra := _painel(FUNDO, 0.0, 0.0, largura_da_tela(), 56.0, 0, BORDA)
+	var barra := _painel(FUNDO, 0.0, 0.0, largura_da_tela(), 56.0, 0, T.BORDA_DO_TOPO)
 	# A barra cobre a largura inteira, e não os 1600 da base: em 3166x1323 a largura lógica é
 	# 2153, e a barra de 1600 deixava 553 unidades de mapa sem barra em cima, com o resumo do
-	# rival parado no meio da tela em vez de no canto.
+	# adversário parado no meio da tela em vez de no canto.
 	barra.anchor_right = 1.0
 	barra.offset_right = 0.0
 	raiz.add_child(barra)
@@ -506,11 +501,11 @@ func _barra_superior(raiz: Control) -> void:
 	# quando a manutenção entra na conta ("manutenção 4, sobra -3") e, com x fixo, ele
 	# passava por baixo da ciência e da cultura: o jogador via dois números sobrepostos.
 	# Agora cada rótulo começa onde o anterior terminou, medido na fonte do tema.
-	_lbl_turno = _rotulo("Turno 1", T.TEXTO_DESTAQUE, TEXTO)
-	_lbl_ouro = _rotulo("Ouro 0", T.TEXTO_CORPO, AMBAR)
-	_lbl_ciencia = _rotulo("Ciência 0", T.TEXTO_CORPO, T.AZUL)
-	_lbl_cultura = _rotulo("Cultura 0", T.TEXTO_CORPO, T.ROXO)
-	_lbl_cidades = _rotulo("Cidades 0", T.TEXTO_CORPO, SECUNDARIO)
+	_lbl_turno = _rotulo("Turno 1", T.TEXTO_DESTAQUE, T.TINTA_DO_TOPO)
+	_lbl_ouro = _rotulo("Ouro 0", T.TEXTO_CORPO, T.OURO_DO_TOPO)
+	_lbl_ciencia = _rotulo("Ciência 0", T.TEXTO_CORPO, T.CIENCIA_DO_TOPO)
+	_lbl_cultura = _rotulo("Cultura 0", T.TEXTO_CORPO, T.CULTURA_DO_TOPO)
+	_lbl_cidades = _rotulo("Cidades 0", T.TEXTO_CORPO, T.TINTA_SECUNDARIA_DO_TOPO)
 	_recursos = [_lbl_turno, _lbl_ouro, _lbl_ciencia, _lbl_cultura, _lbl_cidades]
 	for rotulo in _recursos:
 		barra.add_child(rotulo)
@@ -521,11 +516,11 @@ func _barra_superior(raiz: Control) -> void:
 	_lbl_cultura.position.y = 18.0
 	_lbl_cidades.position.y = 18.0
 
-	# Resumo do rival no canto direito da barra: quantas cidades e quantas unidades ele
+	# Resumo do adversário no canto direito da barra: quantas cidades e quantas unidades ele
 	# ainda tem em campo, sem repetir o que já está nos cartões do canto inferior.
 	# Resumo do outro povo no canto direito da barra: quantas cidades e quantas unidades ele
 	# tem em campo. O nome sai do estado (jogador 1), nunca de um rótulo fixo.
-	_lbl_rival = _rotulo("", 13, SECUNDARIO)
+	_lbl_rival = _rotulo("", T.TEXTO_LEGENDA, T.TINTA_SECUNDARIA_DO_TOPO)
 	_lbl_rival.position = Vector2(1290.0, 20.0)
 	_lbl_rival.size = Vector2(294.0, 20.0)
 	# Ancorado na borda direita da barra: 1290 é a posição na base 1600x900 (1600 - 294 - 16),
@@ -539,11 +534,14 @@ func _barra_superior(raiz: Control) -> void:
 	# Duas linhas porque a barra não comporta tudo numa. A dica anuncia o que não está
 	# escrito em botão nenhum: B, C e N saíram daqui porque Fundar, Fechar e Próximo turno
 	# já carregam a tecla no próprio rótulo, e repetir criava uma parede de atalhos que
-	# ninguém lia. Ficam as doze teclas sem controle visível e os dois gestos de mouse:
-	# arrastar do meio, mover com o direito, casa, rota, grade, pesquisa, fechar,
-	# diplomacia, dica, renomear, salvar, carregar, menu e recomeçar. O Esc é a exceção
-	# conhecida: o botão Fechar o escreve, mas a prova da cena (main.gd) exige a promessa
-	# na dica, então ele fica até a cena abrir mão dela.
+	# ninguém lia. Ficam as doze teclas sem controle visível e os dois gestos de mouse.
+	# O Esc é a exceção conhecida: o botão Fechar o escreve, mas a prova da cena (main.gd)
+	# exige a promessa na dica, então ele fica até a cena abrir mão dela.
+	#
+	# A quebra é medida, não escolhida no olho: a linha 1 mede 476 px e a linha 2 mede 462 px
+	# na Inter 13 do tema, contra os 502 px que sobram entre o último número e o resumo do
+	# outro povo. A divisão antiga (6 itens e 7 itens) levava a segunda linha a 516 px, o
+	# autowrap quebrava em três e a terceira saía do fundo da barra de 56 px.
 	#
 	# A dica nasce escondida: 150 caracteres no meio da barra em toda partida eram ruído, e
 	# o dono pediu que o meio da barra pare de ser desenhado no estado normal. O rótulo
@@ -551,12 +549,12 @@ func _barra_superior(raiz: Control) -> void:
 	# provas de teclado (linhas_da_dica, largura_das_linhas_da_dica, retangulo_da_dica e
 	# altura_minima_da_dica) e o F1 que a mostra. Quem liga e desliga é alternar_legenda().
 	#
-	# O Label impõe altura mínima de 33 px para duas linhas de fonte 12 em Inter (a linha mede
-	# 15 px e o par mede 33), então 38 px de altura deixam 5 px de folga no fundo de 56 px, e a
+	# O Label impõe altura mínima de 33 px para duas linhas de fonte 13 em Inter (a linha mede
+	# 16 px e o par mede 32), então 38 px de altura deixam 5 px de folga no fundo de 56 px, e a
 	# dica começa em y 9: 9 + 33 = 42, com 14 px livres até a borda de baixo. A largura sai do
-	# último número do topo até antes do resumo do rival, e cada linha tem de caber nela sem
-	# quebrar: quem confere isso é a prova geométrica da dica.
-	_lbl_dica = _rotulo("", T.TEXTO_LEGENDA, FRACO)
+	# último número do topo até antes do resumo do outro povo, e cada linha tem de caber nela
+	# sem quebrar: quem confere isso é a prova geométrica da dica.
+	_lbl_dica = _rotulo("", T.TEXTO_LEGENDA, T.TINTA_FRACA_DO_TOPO)
 	_lbl_dica.position = Vector2(DICA_X, 9.0)
 	_lbl_dica.size = Vector2(520.0, 38.0)
 	_lbl_dica.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -627,7 +625,9 @@ func _cartao_pesquisa(raiz: Control) -> void:
 	_lbl_pesq_valor.size = Vector2(328.0, 22.0)
 	cartao.add_child(_lbl_pesq_valor)
 
-	var trilho := _painel(CONTROLE, 16.0, 98.0, 328.0, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
+	# O trilho tan sumia no papel (1,60:1) e o âmbar sobre ele media 1,81:1. O trilho
+	# claro com borda deixa o vazio desenhado e o preenchimento volta a medir 5,96:1.
+	var trilho := _painel(T.CARTAO_ALTO, 16.0, 98.0, 328.0, 4.0, T.RAIO_BARRA, BORDA)
 	cartao.add_child(trilho)
 
 	_barra_pesquisa = _painel(AMBAR, 16.0, 98.0, 0.0, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
@@ -729,7 +729,7 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	_cartao_unidade.add_child(_lbl_unid_vida)
 
 	# Barra de vida: trilho fixo e preenchimento proporcional a VIDA_CHEIA.
-	_trilho_unidade = _painel(CONTROLE, 16.0, 40.0, 348.0, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
+	_trilho_unidade = _painel(T.CARTAO_ALTO, 16.0, 40.0, 348.0, 4.0, T.RAIO_BARRA, BORDA)
 	_cartao_unidade.add_child(_trilho_unidade)
 
 	_barra_unidade = _painel(VERDE, 16.0, 40.0, 0.0, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
@@ -1029,7 +1029,8 @@ func _painel_da_cidade(raiz: Control) -> void:
 	_lbl_cid_fila_turnos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_painel_cidade.add_child(_lbl_cid_fila_turnos)
 
-	_trilho_cidade = _painel(CONTROLE, CIDADE_MARGEM, 124.0, CIDADE_INTERNA, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
+	_trilho_cidade = _painel(T.CARTAO_ALTO, CIDADE_MARGEM, 124.0, CIDADE_INTERNA, 4.0,
+		T.RAIO_BARRA, BORDA)
 	_painel_cidade.add_child(_trilho_cidade)
 
 	_barra_cidade = _painel(AMBAR, CIDADE_MARGEM, 124.0, 0.0, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
@@ -1223,6 +1224,9 @@ func _tecla_do_campo_nome(evento: InputEvent) -> void:
 func atualizar(jogo, selecionada: Dictionary) -> void:
 	if _lbl_turno == null:
 		return
+	# Guarda o estado da simulação: a tela de tecnologia lê daqui o catálogo de
+	# pré-requisitos, em vez de uma cópia própria que divergiria do jogo.
+	_jogo = jogo
 	var j: Dictionary = jogo.jogador(0)
 	var r: Dictionary = jogo.rendimento(0)
 	_lbl_turno.text = "Turno %d" % int(jogo.turno)
@@ -1344,7 +1348,7 @@ func _alvos_do_ataque(jogo, u: Dictionary) -> Array:
 
 
 func _alvo_na_casa(jogo, id: int, casa: Vector2i, vistas: Dictionary, alvos: Array) -> void:
-	# Casa coberta não vira alvo de botão: o motivo escrito denunciaria a peça do rival que o
+	# Casa coberta não vira alvo de botão: o motivo escrito denunciaria a peça do adversário que o
 	# jogador ainda não vê, do mesmo jeito que a prévia do ponteiro já evita.
 	if vistas.has(casa):
 		return
@@ -1410,13 +1414,13 @@ func _atualizar_dica(jogo) -> void:
 	# tecla A também não entra: Atacar nasce com botão no cartão da unidade. Esc fica, porque
 	# a tela do mapa não tem botão de fechar. São 13 itens, e as duas linhas têm de caber na
 	# largura que a barra reserva para elas.
-	_lbl_dica.text = "Meio arrasta · Direito move · I casa · G grade · T pesquisa · Esc fecha\nD diplomacia · F1 dica · F2 renomeia · F5 salva · F9 carrega · F10 menu · R recomeça"
+	_lbl_dica.text = "Meio arrasta · Direito move · I casa · G grade · T pesquisa · Esc fecha · F1 dica\nD diplomacia · F2 renomeia · F5 salva · F9 carrega · F10 menu · R recomeça"
 	_pintar_texto(_lbl_dica, FRACO)
 	_lbl_dica.visible = legenda_aberta
 
 
 # Retângulos da barra superior em coordenadas do HUD: a prova de encaixe mede a dica
-# contra o fundo da barra e contra o resumo do rival sem depender de olhar a tela.
+# contra o fundo da barra e contra o resumo do adversário sem depender de olhar a tela.
 func retangulo_da_barra() -> Rect2:
 	if _barra_topo == null:
 		return Rect2()
@@ -2031,6 +2035,18 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	_corpo_tec.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cartao_tec.add_child(_corpo_tec)
 
+	# O corpo do painel é o fluxograma inteiro: cabeçalhos e nós são Labels reais e a caixa
+	# e as linhas saem do _draw() do grafo. A faixa do grafo começa onde a primeira era
+	# começava (88) e termina na linha do divisor (700), para nada se mover no painel.
+	_fluxo_tec = FLUXO_PESQUISA.new()
+	_fluxo_tec.position = Vector2(0.0, TEC_ERA_Y)
+	_fluxo_tec.size = Vector2(TEC_LARGURA, TEC_DIVISOR_Y - TEC_ERA_Y)
+	_corpo_tec.add_child(_fluxo_tec)
+	# Toda escolha, pelo mouse ou pelo teclado, passa pela mesma porta: a simulação confere
+	# de novo e o nó bloqueado só explica o motivo.
+	_fluxo_tec.escolhida.connect(func(tec_id: String) -> void:
+		_ao_clicar_no_no(tec_id, tecnologia_escolhivel(tec_id)))
+
 	_cartao_tec.add_child(_painel(BORDA, TEC_MARGEM, TEC_DIVISOR_Y,
 		TEC_LARGURA - 2.0 * TEC_MARGEM, 1.0, 0, T.SEM_BORDA))
 
@@ -2040,7 +2056,9 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	_btn_tec_fechar.pressed.connect(esconder_tecnologia)
 	_cartao_tec.add_child(_btn_tec_fechar)
 
-	_lbl_tec_teclas = _rotulo("Clique numa tecnologia disponível para pesquisá-la   ·   N vira o turno",
+	# A dica do rodapé ensina os dois caminhos, porque o grafo aceita teclado desde que
+	# virou fluxograma: sem isso o jogador só descobre a seta por acaso.
+	_lbl_tec_teclas = _rotulo("Clique numa tecnologia ou use as setas e o Enter   ·   N vira o turno",
 		12, FRACO)
 	_lbl_tec_teclas.position = Vector2(312.0, TEC_RODAPE_Y + 9.0)
 	# O rodapé da tecnologia tem três peças na mesma linha, e nenhuma pode passar por baixo da
@@ -2067,12 +2085,17 @@ func mostrar_tecnologia(dados: Dictionary) -> void:
 	esconder_cidade()
 	esconder_casa()
 	esconder_diplomacia()
+	# Só a abertura põe o foco no primeiro nó: a tela é redesenhada a cada turno com ela
+	# aberta, e recolocar o foco jogaria a seleção do jogador para o começo.
+	var abrindo := not _tec_aberto
 	_tec_aberto = true
 	_painel_tec.visible = true
 	_desenhar_tecnologia(dados)
-	# Cada abertura remonta os cartões da árvore: pintar depois do desenho pega os rótulos
-	# novos (scripts/ui/tema.gd:103-141). Idempotente, então reabrir não muda nada.
+	# Cada abertura remonta os nós do grafo: pintar depois do desenho pega os rótulos
+	# novos (scripts/ui/tema.gd:134-146). Idempotente, então reabrir não muda nada.
 	TemaScript.aplicar(self)
+	if abrindo and _fluxo_tec != null:
+		_fluxo_tec.focar_primeira()
 
 
 func esconder_tecnologia() -> void:
@@ -2085,6 +2108,10 @@ func esconder_tecnologia() -> void:
 	_tec_eras_desenhadas = 0
 	if _painel_tec != null:
 		_painel_tec.visible = false
+	# O grafo não pode ficar com o foco escondido atrás do mapa: ele consome seta e Enter,
+	# e o mapa usa as setas para andar.
+	if _fluxo_tec != null:
+		_fluxo_tec.release_focus()
 	if _lbl_tec_aviso != null:
 		_lbl_tec_aviso.text = ""
 
@@ -2113,11 +2140,8 @@ func texto_do_no(tec_id: String) -> String:
 
 
 func _desenhar_tecnologia(dados: Dictionary) -> void:
-	if _corpo_tec == null:
+	if _corpo_tec == null or _fluxo_tec == null:
 		return
-	for filho in _corpo_tec.get_children():
-		_corpo_tec.remove_child(filho)
-		filho.queue_free()
 	_botoes_tec.clear()
 	_estados_tec.clear()
 	_detalhes_tec.clear()
@@ -2131,51 +2155,35 @@ func _desenhar_tecnologia(dados: Dictionary) -> void:
 	# A tela não recalcula pré-requisito nenhum.
 	var bruto_disponiveis = dados.get("disponiveis", [])
 	var disponiveis: Array = bruto_disponiveis if bruto_disponiveis is Array else []
-	var escolhiveis := {}
-	for bruto_id in disponiveis:
-		escolhiveis[String(bruto_id)] = true
 	var estado_pesquisa: Dictionary = _texto_da_pesquisa(atual, disponiveis.size())
 	_lbl_tec_status.text = String(estado_pesquisa.get("texto", ""))
 	var cor_status: Color = estado_pesquisa.get("cor", SECUNDARIO)
 	_pintar_texto(_lbl_tec_status, cor_status)
 
-	var bruto_eras = dados.get("eras", [])
-	var eras: Array = bruto_eras if bruto_eras is Array else []
-	var concluidas := 0
-	var total := 0
-	for posicao in range(eras.size()):
-		var bruto_era = eras[posicao]
-		if not (bruto_era is Dictionary):
-			continue
-		var era: Dictionary = bruto_era
-		var x := TEC_MARGEM + float(posicao) * (TEC_COLUNA + TEC_ESPACO)
-		var bruto_nos = era.get("tecnologias", [])
-		var nos: Array = bruto_nos if bruto_nos is Array else []
-		var feitas := 0
-		for bruto_no in nos:
-			if bruto_no is Dictionary and String(bruto_no.get("estado", "")) == "concluida":
-				feitas += 1
-		concluidas += feitas
-		total += nos.size()
+	# O grafo recebe as eras e os nós que a cena montou e o catálogo da simulação, que é
+	# quem sabe de qual tecnologia cada uma depende. Nenhuma linha é desenhada por conta
+	# própria: o pré-requisito vem do mesmo dicionário que a simulação consulta.
+	_fluxo_tec.definir_tecnologias(dados, _catalogo_de_tecnologias())
+	# O HUD continua sendo a porta de leitura da tela: a prova pergunta ao HUD o estado e o
+	# texto de cada nó, e o HUD responde com o que o grafo está desenhando.
+	_botoes_tec = _fluxo_tec.botoes()
+	_estados_tec = _fluxo_tec.estados()
+	_detalhes_tec = _fluxo_tec.detalhes()
+	_nomes_tec = _fluxo_tec.nomes()
+	_escolhiveis_tec = _fluxo_tec.escolhiveis()
+	_tec_eras_desenhadas = _fluxo_tec.colunas()
+	_lbl_tec_rodape.text = "%d de %d concluídas" % [_fluxo_tec.concluidas(), _fluxo_tec.total_de_nos()]
 
-		var cabecalho := _rotulo(_texto_da_era(String(era.get("nome", "")), feitas, nos.size()),
-			T.TEXTO_LEGENDA, FRACO)
-		cabecalho.position = Vector2(x, TEC_ERA_Y)
-		cabecalho.size = Vector2(TEC_COLUNA, 18.0)
-		cabecalho.clip_text = true
-		cabecalho.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		_corpo_tec.add_child(cabecalho)
-		_tec_eras_desenhadas += 1
 
-		for linha in range(nos.size()):
-			var bruto_no = nos[linha]
-			if not (bruto_no is Dictionary):
-				continue
-			var y := TEC_NOS_Y + float(linha) * (TEC_NO_ALTURA + TEC_NO_ESPACO)
-			var tec_id := String(bruto_no.get("id", ""))
-			_corpo_tec.add_child(_no_da_tecnologia(bruto_no, x, y, escolhiveis.has(tec_id)))
-
-	_lbl_tec_rodape.text = "%d de %d concluídas" % [concluidas, total]
+func _catalogo_de_tecnologias() -> Dictionary:
+	# O catálogo é o dicionário da própria simulação: cada tecnologia já chega com o
+	# "requer" e o "desbloqueia" que o jogo carregou do arquivo. Abrir o arquivo de novo
+	# aqui seria uma segunda cópia do mesmo dado, livre para divergir do jogo.
+	if _jogo != null and is_instance_valid(_jogo):
+		var bruto = _jogo.tecnologias
+		if bruto is Dictionary:
+			return bruto
+	return {}
 
 
 func _texto_da_pesquisa(atual: Dictionary, quantas_disponiveis: int) -> Dictionary:
@@ -2199,109 +2207,6 @@ func _texto_da_pesquisa(atual: Dictionary, quantas_disponiveis: int) -> Dictiona
 		falta = "faltam %d turnos" % turnos
 	return {"texto": "Em pesquisa: %s   ·   %d de %d acumulados   ·   %s" % [nome, acumulado, custo, falta],
 		"cor": AMBAR}
-
-
-func _texto_da_era(nome: String, feitas: int, total: int) -> String:
-	var titulo := nome.to_upper()
-	if titulo == "":
-		titulo = "SEM ERA"
-	return "%s   %d de %d" % [titulo, feitas, total]
-
-
-func _no_da_tecnologia(no: Dictionary, x: float, y: float, escolhivel: bool) -> Button:
-	# Todo nó é clicável, inclusive o bloqueado e o de fora do alcance: o clique
-	# precisa responder o motivo em vez de sumir calado. Só o nó que a simulação oferece
-	# manda ordem de pesquisa; os outros explicam por que não dá.
-	var tec_id := String(no.get("id", ""))
-	var estado := String(no.get("estado", "disponivel"))
-	var detalhe := String(no.get("detalhe", ""))
-
-	var botao := _botao_linha()
-	botao.position = Vector2(x, y)
-	botao.size = Vector2(TEC_COLUNA, TEC_NO_ALTURA)
-	botao.custom_minimum_size = Vector2(TEC_COLUNA, TEC_NO_ALTURA)
-	botao.pressed.connect(func() -> void: _ao_clicar_no_no(tec_id, escolhivel))
-
-	var cor_nome := SECUNDARIO
-	var cor_detalhe := FRACO
-	match estado:
-		"concluida":
-			cor_nome = VERDE
-			cor_detalhe = VERDE
-		"em_pesquisa":
-			cor_nome = AMBAR
-			cor_detalhe = AMBAR
-		"confirmar":
-			cor_nome = AMBAR
-			cor_detalhe = AMBAR
-		"disponivel":
-			cor_nome = TEXTO
-			cor_detalhe = SECUNDARIO
-		"bloqueada":
-			cor_nome = SECUNDARIO
-			cor_detalhe = VERMELHO
-		"fora_de_alcance":
-			cor_nome = FRACO
-			cor_detalhe = FRACO
-
-	# O nó muda de roupa com o estado, não só de cor de texto: antes os 25 nós eram a
-	# mesma caixa e o jogador não sabia onde podia clicar sem ler cada linha. Agora quem
-	# aceita ordem tem caixa cheia com borda âmbar; quem só explica o motivo fica liso,
-	# com o separador de linha; e o concluído fica com borda verde.
-	var caixa := _estilo_do_no(estado, escolhivel)
-	botao.add_theme_stylebox_override("normal", caixa)
-	for nome_estilo in ["hover", "pressed"]:
-		var realce: StyleBoxFlat = caixa.duplicate()
-		realce.bg_color = caixa.bg_color.lightened(0.12) if (escolhivel or estado == "concluida") else T.CARTAO
-		botao.add_theme_stylebox_override(String(nome_estilo), realce)
-	var foco: StyleBoxFlat = caixa.duplicate()
-	foco.border_color = T.TEXTO
-	foco.set_border_width_all(2)
-	botao.add_theme_stylebox_override("focus", foco)
-
-	var rotulo_nome := _rotulo(String(no.get("nome", tec_id)), T.TEXTO_CORPO, cor_nome)
-	rotulo_nome.position = Vector2(12.0, 8.0)
-	rotulo_nome.size = Vector2(TEC_COLUNA - 24.0, 20.0)
-	rotulo_nome.clip_text = true
-	rotulo_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	botao.add_child(rotulo_nome)
-
-	var rotulo_custo := _rotulo("Custo %d" % int(no.get("custo", 0)), T.TEXTO_LEGENDA,
-		FRACO if estado in ["bloqueada", "fora_de_alcance"] else AMBAR)
-	rotulo_custo.position = Vector2(12.0, 31.0)
-	rotulo_custo.size = Vector2(TEC_COLUNA - 24.0, 18.0)
-	rotulo_custo.clip_text = true
-	rotulo_custo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	botao.add_child(rotulo_custo)
-
-	var rotulo_detalhe := _rotulo(detalhe, T.TEXTO_LEGENDA, cor_detalhe)
-	rotulo_detalhe.position = Vector2(12.0, 52.0)
-	rotulo_detalhe.size = Vector2(TEC_COLUNA - 24.0, 15.0)
-	rotulo_detalhe.clip_text = true
-	rotulo_detalhe.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	botao.add_child(rotulo_detalhe)
-
-	# O que a tecnologia destrava fica no próprio nó: escolher sem saber o que ganha
-	# seria escolher no escuro, e o resto da tela não tem espaço para essa lista.
-	var libera := String(no.get("libera", ""))
-	if libera != "":
-		var rotulo_libera := _rotulo(libera, T.TEXTO_LEGENDA, FRACO)
-		rotulo_libera.position = Vector2(12.0, 68.0)
-		rotulo_libera.size = Vector2(TEC_COLUNA - 24.0, 16.0)
-		rotulo_libera.clip_text = true
-		rotulo_libera.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		botao.add_child(rotulo_libera)
-		# Na captura de tela a dica do ponteiro sai pendurada no meio do painel, porque o
-		# ponteiro do sistema fica onde estava quando a janela abriu sem foco.
-		if not captura:
-			botao.tooltip_text = libera
-
-	_botoes_tec[tec_id] = botao
-	_estados_tec[tec_id] = estado
-	_detalhes_tec[tec_id] = detalhe
-	_nomes_tec[tec_id] = String(no.get("nome", tec_id))
-	_escolhiveis_tec[tec_id] = escolhivel
-	return botao
 
 
 func _ao_clicar_no_no(tec_id: String, escolhivel: bool) -> void:
@@ -2388,16 +2293,19 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 	_lbl_dip_faixa.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_cartao_dip.add_child(_lbl_dip_faixa)
 
-	_trilho_dip = _painel(T.BORDA_FORTE, DIP_MARGEM, 158.0, DIP_COLUNA, 6.0, T.RAIO_BARRA,
-		T.SEM_BORDA)
+	# O trilho escuro com fill quase preto deixava a fronteira do progresso em 2,13:1.
+	# O trilho claro com borda preserva a escala e sobe o fill para 15,16:1.
+	_trilho_dip = _painel(T.CARTAO_ALTO, DIP_MARGEM, 158.0, DIP_COLUNA, 6.0, T.RAIO_BARRA,
+		BORDA)
 	_cartao_dip.add_child(_trilho_dip)
-	_barra_dip = _painel(SECUNDARIO, DIP_MARGEM, 158.0, 0.0, 6.0, T.RAIO_BARRA, T.SEM_BORDA)
-	_cartao_dip.add_child(_barra_dip)
 	# Três marcas fixas na escala: sem elas a barra é um borrão colorido e o jogador não
-	# sabe se 62 está perto do meio ou do fim.
+	# sabe se 62 está perto do meio ou do fim. Elas entram antes do preenchimento e só
+	# aparecem no trilho vazio, onde FRACO mede 5,29:1; o fill escuro as cobre.
 	for marca in [0.25, 0.5, 0.75]:
 		_cartao_dip.add_child(_painel(FRACO, DIP_MARGEM + DIP_COLUNA * float(marca), 158.0,
 			1.0, 6.0, 0, T.SEM_BORDA))
+	_barra_dip = _painel(SECUNDARIO, DIP_MARGEM, 158.0, 0.0, 6.0, T.RAIO_BARRA, T.SEM_BORDA)
+	_cartao_dip.add_child(_barra_dip)
 
 	_cartao_dip.add_child(_painel(BORDA, DIP_MARGEM, 180.0, DIP_COLUNA, 1.0, 0, T.SEM_BORDA))
 
@@ -2966,7 +2874,7 @@ func _painel_do_menu(raiz: Control) -> void:
 	var marca := MARCA_SCRIPT.new()
 	marca.name = "Marca"
 	marca.modo = "marca"
-	marca.cor = Color(TEXTO.r, TEXTO.g, TEXTO.b, 0.92)
+	marca.cor = T.TINTA_DO_TOPO
 	marca.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	marca.position = MENU_MARCA.position
 	marca.size = MENU_MARCA.size
@@ -3014,9 +2922,9 @@ func _painel_do_menu(raiz: Control) -> void:
 
 func _cartao_de_opcoes_do_menu() -> void:
 	# Um cartão sobre a mesma cortina, com o que dá para mudar sem sair da partida. É o
-	# "Opções" do menu, e o único interruptor que existe hoje é a tela cheia, que já era o
-	# item homônimo da coluna: virou opção em vez de item solto.
-	var cartao := _painel(CARTAO, 0.0, 0.0, 720.0, 288.0, T.RAIO_TELA, BORDA)
+	# "Opções" do menu, e os interruptores que existem hoje são a tela cheia e o som, que já
+	# era promessa antiga da tela (o cartão escrevia "som e música" sem ter botão nenhum).
+	var cartao := _painel(CARTAO, 0.0, 0.0, 720.0, 304.0, T.RAIO_TELA, BORDA)
 	_ancorar_ao_centro(cartao)
 	cartao.name = "OpcoesDoMenu"
 	cartao.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -3033,27 +2941,41 @@ func _cartao_de_opcoes_do_menu() -> void:
 	cartao.add_child(linha)
 
 	_btn_opcoes_tela = _botao_de_menu("Alternar tela cheia")
-	_btn_opcoes_tela.position = Vector2(T.MARGEM_DIALOGO, 120.0)
+	_btn_opcoes_tela.position = Vector2(T.MARGEM_DIALOGO, 116.0)
 	_btn_opcoes_tela.size = Vector2(280.0, T.ALTURA_ACAO_GRANDE)
 	_btn_opcoes_tela.pressed.connect(func() -> void: pedido_menu_tela.emit())
 	cartao.add_child(_btn_opcoes_tela)
 
-	# O estado atual fica escrito: "Tela cheia" sem dizer em que modo a janela está deixa o
-	# jogador sem saber se o clique liga ou desliga. O título já escreve assim.
+	# O estado atual fica escrito ao lado de cada interruptor: "Tela cheia" sem dizer em que
+	# modo a janela está deixa o jogador sem saber se o clique liga ou desliga.
 	_lbl_opcoes_estado = _rotulo("", 15, SECUNDARIO)
-	_lbl_opcoes_estado.position = Vector2(T.MARGEM_DIALOGO, 168.0)
+	_lbl_opcoes_estado.position = Vector2(332.0, 130.0)
 	cartao.add_child(_lbl_opcoes_estado)
 
+	_btn_opcoes_som = _botao_de_menu("Alternar som")
+	_btn_opcoes_som.position = Vector2(T.MARGEM_DIALOGO, 176.0)
+	_btn_opcoes_som.size = Vector2(280.0, T.ALTURA_ACAO_GRANDE)
+	_btn_opcoes_som.pressed.connect(func() -> void: pedido_menu_som.emit())
+	cartao.add_child(_btn_opcoes_som)
+
+	_lbl_opcoes_som = _rotulo("", 15, SECUNDARIO)
+	_lbl_opcoes_som.position = Vector2(332.0, 190.0)
+	cartao.add_child(_lbl_opcoes_som)
+
 	_btn_opcoes_voltar = _botao_de_menu("Voltar")
-	_btn_opcoes_voltar.position = Vector2(720.0 - T.MARGEM_DIALOGO - 160.0, 216.0)
+	_btn_opcoes_voltar.position = Vector2(720.0 - T.MARGEM_DIALOGO - 160.0, 232.0)
 	_btn_opcoes_voltar.size = Vector2(160.0, T.ALTURA_ACAO_GRANDE)
 	_btn_opcoes_voltar.pressed.connect(fechar_opcoes_do_menu)
 	cartao.add_child(_btn_opcoes_voltar)
 
-	_btn_opcoes_tela.focus_neighbor_bottom = _btn_opcoes_tela.get_path_to(_btn_opcoes_voltar)
-	_btn_opcoes_tela.focus_next = _btn_opcoes_tela.get_path_to(_btn_opcoes_voltar)
-	_btn_opcoes_voltar.focus_neighbor_top = _btn_opcoes_voltar.get_path_to(_btn_opcoes_tela)
-	_btn_opcoes_voltar.focus_previous = _btn_opcoes_voltar.get_path_to(_btn_opcoes_tela)
+	_btn_opcoes_tela.focus_neighbor_bottom = _btn_opcoes_tela.get_path_to(_btn_opcoes_som)
+	_btn_opcoes_tela.focus_next = _btn_opcoes_tela.get_path_to(_btn_opcoes_som)
+	_btn_opcoes_som.focus_neighbor_top = _btn_opcoes_som.get_path_to(_btn_opcoes_tela)
+	_btn_opcoes_som.focus_neighbor_bottom = _btn_opcoes_som.get_path_to(_btn_opcoes_voltar)
+	_btn_opcoes_som.focus_next = _btn_opcoes_som.get_path_to(_btn_opcoes_voltar)
+	_btn_opcoes_som.focus_previous = _btn_opcoes_som.get_path_to(_btn_opcoes_tela)
+	_btn_opcoes_voltar.focus_neighbor_top = _btn_opcoes_voltar.get_path_to(_btn_opcoes_som)
+	_btn_opcoes_voltar.focus_previous = _btn_opcoes_voltar.get_path_to(_btn_opcoes_som)
 
 
 func abrir_opcoes_do_menu() -> void:
@@ -3069,13 +2991,25 @@ func abrir_opcoes_do_menu() -> void:
 		_btn_opcoes_tela.grab_focus()
 
 
-# Texto do estado da janela dentro do cartão de opções. Lê o mesmo sinal que o botão alterna,
-# e por isso continua certo depois de alternar e abrir o cartão de novo.
+# Texto do estado da janela e do som dentro do cartão de opções. Lê o mesmo sinal que o botão
+# alterna, e por isso continua certo depois de alternar e abrir o cartão de novo.
 func _atualizar_estado_das_opcoes() -> void:
-	if _lbl_opcoes_estado == null:
-		return
-	var cheia := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-	_lbl_opcoes_estado.text = "Agora: tela cheia" if cheia else "Agora: janela"
+	if _lbl_opcoes_estado != null:
+		var cheia := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		_lbl_opcoes_estado.text = "Agora: tela cheia" if cheia else "Agora: janela"
+	if _lbl_opcoes_som != null:
+		_lbl_opcoes_som.text = "Agora: som ligado" if som_ligado else "Agora: som desligado"
+
+
+# O main é o dono do estado do som e escreve aqui depois de alternar, para o rótulo do cartão
+# não ficar dizendo o contrário do que o jogo faz.
+func mostrar_estado_do_som(ligado: bool) -> void:
+	som_ligado = ligado
+	_atualizar_estado_das_opcoes()
+
+
+func rotulo_do_som() -> String:
+	return _lbl_opcoes_som.text if _lbl_opcoes_som != null else ""
 
 
 func fechar_opcoes_do_menu() -> void:
@@ -3113,7 +3047,7 @@ func _botao_de_menu(texto: String) -> Button:
 
 	var parado := StyleBoxFlat.new()
 	parado.bg_color = T.CONTROLE
-	parado.border_color = T.BORDA
+	parado.border_color = T.TEXTO_SECUNDARIO
 	parado.set_border_width_all(1)
 	parado.set_corner_radius_all(T.RAIO_ACAO)
 	parado.content_margin_left = T.PADDING_ACAO + T.ESPACO_2
@@ -3123,10 +3057,10 @@ func _botao_de_menu(texto: String) -> Button:
 
 	var sobre := parado.duplicate() as StyleBoxFlat
 	sobre.bg_color = T.CONTROLE_ALTO
-	sobre.border_color = T.BORDA_DE_FOCO
+	sobre.border_color = T.TEXTO
 
 	var pressionado := parado.duplicate() as StyleBoxFlat
-	pressionado.border_color = T.AMBAR
+	pressionado.border_color = T.TEXTO
 
 	var apagado := parado.duplicate() as StyleBoxFlat
 	apagado.bg_color = T.CARTAO
@@ -3135,7 +3069,7 @@ func _botao_de_menu(texto: String) -> Button:
 
 	var foco := StyleBoxFlat.new()
 	foco.bg_color = T.SEM_FUNDO
-	foco.border_color = Color(TEXTO.r, TEXTO.g, TEXTO.b, T.TINTA_DO_ANEL)
+	foco.border_color = T.TINTA_DO_TOPO
 	foco.set_border_width_all(int(T.ANEL_DE_FOCO))
 	foco.set_corner_radius_all(T.RAIO_ACAO)
 	foco.set_expand_margin_all(T.ESPACO_1)
@@ -3145,6 +3079,7 @@ func _botao_de_menu(texto: String) -> Button:
 	b.add_theme_stylebox_override("pressed", pressionado)
 	b.add_theme_stylebox_override("disabled", apagado)
 	b.add_theme_stylebox_override("focus", foco)
+	b.pressed.connect(func() -> void: pedido_som.emit("clique"))
 	return b
 
 
@@ -3265,385 +3200,54 @@ func menu_pode_carregar() -> bool:
 
 # ------------------------------------------------------------------ partida nova (T17)
 
+# A tela em si mora em scripts/ui/escolha_de_partida.gd. O HUD guarda a capa, que é a
+# barreira de clique, e repassa o estado; nenhuma medida de coluna ou de botão fica aqui
+# para não haver duas versões do mesmo cartão.
 func _tela_da_partida_nova() -> void:
-	# A tela mora num CanvasLayer próprio, acima do HUD: assim nenhum cartão do jogo fica
-	# aparecendo atrás das escolhas, nem recebe o clique que era para um botão daqui.
 	_capa_pn = CanvasLayer.new()
 	_capa_pn.name = "CapaPartidaNova"
 	_capa_pn.layer = 2
 	_capa_pn.visible = false
 	add_child(_capa_pn)
 
+	# A cortina é opaca e cobre o quadro inteiro: o HUD do jogo não aparece atrás e o
+	# clique não chega num cartão da partida por baixo. A tela nova é a única filha.
 	var cortina: Color = T.FUNDO
 	cortina.a = T.CORTINA_DO_MENU
-	_painel_pn = _painel(cortina, 0.0, 0.0, largura_da_tela(), altura_da_tela(), 0, T.SEM_BORDA)
+	_painel_pn = _painel(cortina, 0.0, 0.0, largura_da_tela(), altura_da_tela(), 0,
+		T.SEM_BORDA)
 	_painel_pn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_painel_pn.mouse_filter = Control.MOUSE_FILTER_STOP
 	_capa_pn.add_child(_painel_pn)
 
-	var cartao := _painel(CARTAO, PN_X, PN_Y, PN_LARGURA, PN_ALTURA, T.RAIO_TELA, BORDA)
-	_ancorar_ao_centro(cartao)
-	cartao.mouse_filter = Control.MOUSE_FILTER_STOP
-	_painel_pn.add_child(cartao)
-
-	var titulo := _rotulo("Partida nova", 24, TEXTO)
-	titulo.position = Vector2(PN_MARGEM, 18.0)
-	titulo.size = Vector2(PN_INTERNA, 32.0)
-	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cartao.add_child(titulo)
-
-	var sub := _rotulo("Mapa, semente e o povo com quem você joga nesta partida.",
-		13, SECUNDARIO)
-	sub.position = Vector2(PN_MARGEM, 54.0)
-	sub.size = Vector2(PN_INTERNA, 20.0)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cartao.add_child(sub)
-
-	cartao.add_child(_painel(BORDA, PN_MARGEM, 84.0, PN_INTERNA, 1.0, 0, T.SEM_BORDA))
-
-	# Tamanho do mapa: três opções exclusivas, com a medida de cada uma à vista.
-	var rot_tamanho := _rotulo("TAMANHO DO MAPA", 12, FRACO)
-	rot_tamanho.position = Vector2(PN_MARGEM, 96.0)
-	cartao.add_child(rot_tamanho)
-
-	var x := PN_MARGEM
-	for nome in PN_TAMANHOS:
-		var botao := _botao(_rotulo_do_tamanho(String(nome)), false)
-		botao.position = Vector2(x, 116.0)
-		botao.size = Vector2(252.0, 40.0)
-		botao.pressed.connect(_escolher_tamanho.bind(String(nome)))
-		cartao.add_child(botao)
-		_botoes_pn_tamanho[String(nome)] = botao
-		x += 266.0
-
-	# Semente: campo numérico com sorteio ao lado. O número é o mesmo que a simulação usa
-	# para gerar terreno, inícios e o povo do outro lado.
-	var rot_semente := _rotulo("SEMENTE", 12, FRACO)
-	rot_semente.position = Vector2(PN_MARGEM, 168.0)
-	cartao.add_child(rot_semente)
-
-	_campo_pn = _campo_da_semente()
-	_campo_pn.position = Vector2(PN_MARGEM, 188.0)
-	_campo_pn.size = Vector2(240.0, 40.0)
-	_campo_pn.text_changed.connect(_mudar_semente)
-	_campo_pn.text_submitted.connect(_entregar_semente)
-	cartao.add_child(_campo_pn)
-
-	_btn_pn_sorteio = _botao("Sortear", false)
-	_btn_pn_sorteio.position = Vector2(286.0, 188.0)
-	_btn_pn_sorteio.size = Vector2(130.0, 40.0)
-	_btn_pn_sorteio.pressed.connect(_sortear_semente)
-	cartao.add_child(_btn_pn_sorteio)
-
-	var dica := _rotulo("A semente decide o terreno e o povo do outro lado.", 12, FRACO)
-	dica.position = Vector2(428.0, 196.0)
-	dica.size = Vector2(420.0, 20.0)
-	dica.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	cartao.add_child(dica)
-
-	# Sua civilização: o sorteio pela semente em primeiro lugar e os oito povos em duas
-	# colunas. As linhas nascem vazias e são preenchidas na abertura, porque a lista vem da
-	# simulação.
-	var rot_povo := _rotulo("SUA CIVILIZAÇÃO", 12, FRACO)
-	rot_povo.position = Vector2(PN_MARGEM, 240.0)
-	cartao.add_child(rot_povo)
-
-	for i in PN_LIDERES:
-		var coluna := 0.0 if i < 5 else PN_COLUNA + 16.0
-		var linha := i if i < 5 else i - 5
-		var botao_l := _botao_linha()
-		botao_l.position = Vector2(PN_MARGEM + coluna, 260.0 + float(linha) * PN_LINHA_PASSO)
-		botao_l.size = Vector2(PN_COLUNA, PN_LINHA_ALTURA)
-		botao_l.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		botao_l.add_theme_font_size_override("font_size", 14)
-		# Nome de líder é comprido: corta com reticências em vez de empurrar a coluna.
-		botao_l.clip_text = true
-		botao_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		botao_l.pressed.connect(_escolher_lider.bind(i))
-		cartao.add_child(botao_l)
-		_botoes_pn_lider.append(botao_l)
-
-	cartao.add_child(_painel(BORDA, PN_MARGEM, 462.0, PN_INTERNA, 1.0, 0, T.SEM_BORDA))
-
-	# Resumo de uma linha, no formato do contrato: "Mapa grande, semente 1234, você com Egito".
-	_lbl_pn_resumo = _rotulo("", 15, TEXTO)
-	_lbl_pn_resumo.position = Vector2(PN_MARGEM, 474.0)
-	_lbl_pn_resumo.size = Vector2(PN_INTERNA, 24.0)
-	cartao.add_child(_lbl_pn_resumo)
-
-	_btn_pn_comecar = _botao("Começar", false)
-	_btn_pn_comecar.position = Vector2(PN_MARGEM, 512.0)
-	_btn_pn_comecar.size = Vector2(240.0, 44.0)
-	_btn_pn_comecar.pressed.connect(_comecar_partida)
-	cartao.add_child(_btn_pn_comecar)
-
-	_btn_pn_voltar = _botao("Voltar", false)
-	_btn_pn_voltar.position = Vector2(PN_MARGEM + 256.0, 512.0)
-	_btn_pn_voltar.size = Vector2(160.0, 44.0)
-	_btn_pn_voltar.pressed.connect(_voltar_para_o_menu)
-	cartao.add_child(_btn_pn_voltar)
-
-	var rodape := _rotulo("Tab percorre   ·   Enter confirma   ·   Esc volta ao menu", 12, FRACO)
-	rodape.position = Vector2(PN_MARGEM, 572.0)
-	rodape.size = Vector2(PN_INTERNA, 18.0)
-	cartao.add_child(rodape)
-
-	_montar_ordem_pn()
+	_escolha_pn = ESCOLHA_DE_PARTIDA.new()
+	_escolha_pn.name = "EscolhaDePartida"
+	_escolha_pn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_escolha_pn.comecar.connect(_comecar_partida_nova)
+	_escolha_pn.voltar.connect(_voltar_para_o_menu)
+	_painel_pn.add_child(_escolha_pn)
 
 
-func _campo_da_semente() -> LineEdit:
-	# Campo da semente: seis dígitos, o mesmo teto que o sorteio usa.
-	return _campo_de_texto("0 a 999999", 6)
-
-
-func _campo_de_texto(placeholder: String, limite: int) -> LineEdit:
-	# Campo de texto próprio: o tema padrão do Godot não conversa com a paleta da tela, e o
-	# foco de teclado precisa do mesmo contorno claro que os botões têm.
-	var campo := LineEdit.new()
-	campo.max_length = limite
-	campo.placeholder_text = placeholder
-	campo.focus_mode = Control.FOCUS_ALL
-	campo.add_theme_font_size_override("font_size", 16)
-	campo.add_theme_color_override("font_color", TEXTO)
-	campo.add_theme_color_override("font_placeholder_color", FRACO)
-	campo.add_theme_color_override("caret_color", AMBAR)
-	campo.add_theme_color_override("selection_color", CONTROLE)
-
-	var base := StyleBoxFlat.new()
-	base.bg_color = CONTROLE
-	base.border_color = BORDA
-	base.set_border_width_all(1)
-	base.set_corner_radius_all(6)
-	base.content_margin_left = 12.0
-	base.content_margin_right = 12.0
-
-	var foco := base.duplicate()
-	foco.border_color = TEXTO
-	foco.set_border_width_all(2)
-
-	campo.add_theme_stylebox_override("normal", base)
-	campo.add_theme_stylebox_override("focus", foco)
-	return campo
-
-
-func _montar_ordem_pn() -> void:
-	# Ordem da tecla Tab, escrita uma vez: tamanho, semente, sorteio, rivais, começar e voltar.
-	# As setas andam por essa mesma lista, e o Tab dá a volta no último.
-	_ordem_pn.clear()
-	for nome in PN_TAMANHOS:
-		_ordem_pn.append(_botoes_pn_tamanho[String(nome)])
-	_ordem_pn.append(_campo_pn)
-	_ordem_pn.append(_btn_pn_sorteio)
-	for botao_l in _botoes_pn_lider:
-		_ordem_pn.append(botao_l)
-	_ordem_pn.append(_btn_pn_comecar)
-	_ordem_pn.append(_btn_pn_voltar)
-
-	for i in range(_ordem_pn.size()):
-		var atual := _ordem_pn[i]
-		var anterior := _ordem_pn[(i - 1 + _ordem_pn.size()) % _ordem_pn.size()]
-		var seguinte := _ordem_pn[(i + 1) % _ordem_pn.size()]
-		atual.focus_neighbor_top = atual.get_path_to(anterior)
-		atual.focus_neighbor_bottom = atual.get_path_to(seguinte)
-		atual.focus_next = atual.get_path_to(seguinte)
-		atual.focus_previous = atual.get_path_to(anterior)
-
-
-func mostrar_partida_nova(lideres: Array, semente: int) -> void:
-	# A tela abre sempre no padrão do contrato: mapa normal, civilização do jogador sorteada
-	# pela semente e uma semente já sorteada. Reabrir não guarda a escolha da vez anterior.
-	if _painel_pn == null:
+func mostrar_partida_nova(povos: Array, semente: int) -> void:
+	if _escolha_pn == null or _capa_pn == null:
 		return
-	_pn_tamanho = "normal"
-	_pn_lider = ""
-	_preencher_lideres(lideres)
-	_pn_semente = clampi(semente, 0, PN_SEMENTE_MAX)
-	_sincronizar_campo()
-	_atualizar_pn()
 	_capa_pn.visible = true
-	if _botoes_pn_tamanho.has("normal"):
-		var normal: Button = _botoes_pn_tamanho["normal"]
-		normal.grab_focus()
+	_escolha_pn.mostrar(povos, semente)
 
 
 func esconder_partida_nova() -> void:
+	if _escolha_pn != null:
+		_escolha_pn.esconder()
 	if _capa_pn != null:
 		_capa_pn.visible = false
-	var dono := get_viewport().gui_get_focus_owner()
-	# Só solta o foco se ele estiver nesta tela: outra sobreposição pode estar aberta.
-	if dono != null and _capa_pn != null and _capa_pn.is_ancestor_of(dono):
-		dono.release_focus()
 
 
-func _preencher_lideres(lideres: Array) -> void:
-	# A primeira linha é o sorteio pela semente (id vazio); depois vêm os povos na ordem que a
-	# simulação entrega. Linha sobrando fica escondida em vez de mostrar texto velho.
-	_lideres_pn = [{"id": "", "nome": "Civilização sorteada pela semente", "titulo": ""}]
-	for bruta in lideres:
-		if bruta is Dictionary and String(bruta.get("id", "")) != "":
-			_lideres_pn.append(bruta)
-	for i in range(_botoes_pn_lider.size()):
-		var botao: Button = _botoes_pn_lider[i]
-		if i >= _lideres_pn.size():
-			botao.visible = false
-			botao.focus_mode = Control.FOCUS_NONE
-			continue
-		var lider: Dictionary = _lideres_pn[i]
-		botao.visible = true
-		botao.focus_mode = Control.FOCUS_ALL
-		botao.set_meta("rotulo", _texto_do_lider(lider))
-
-
-func _texto_do_lider(lider: Dictionary) -> String:
-	var nome := String(lider.get("nome", ""))
-	var titulo := String(lider.get("titulo", ""))
-	if titulo == "":
-		return nome
-	return "%s, %s" % [nome, titulo]
-
-
-func _atualizar_pn() -> void:
-	# Tudo que a tela mostra sai daqui: marca do tamanho, marca do rival e o resumo de uma
-	# linha. Chamar depois de qualquer escolha evita dois lugares dizendo coisas diferentes.
-	for nome in _botoes_pn_tamanho:
-		var botao: Button = _botoes_pn_tamanho[nome]
-		var marcado: bool = String(nome) == _pn_tamanho
-		botao.text = "%s%s" % [_marca_do_radio(marcado), _rotulo_do_tamanho(String(nome))]
-		_pintar_radio(botao, marcado)
-
-	for i in range(_botoes_pn_lider.size()):
-		var botao_l: Button = _botoes_pn_lider[i]
-		if i >= _lideres_pn.size():
-			continue
-		var lider: Dictionary = _lideres_pn[i]
-		var marcado := String(lider.get("id", "")) == _pn_lider
-		botao_l.text = "%s%s" % [_marca_do_radio(marcado), String(botao_l.get_meta("rotulo", ""))]
-		var cor := AMBAR if marcado else TEXTO
-		botao_l.add_theme_color_override("font_color", cor)
-		botao_l.add_theme_color_override("font_hover_color", cor)
-		botao_l.add_theme_color_override("font_focus_color", cor)
-
-	if _lbl_pn_resumo != null:
-		_lbl_pn_resumo.text = resumo_da_partida_nova()
-
-
-func _marca_do_radio(marcado: bool) -> String:
-	# Marca em texto além do âmbar: quem não distingue o destaque ainda lê qual está escolhido.
-	return "[x] " if marcado else "[ ] "
-
-
-func _pintar_radio(botao: Button, marcado: bool) -> void:
-	# Duas pistas de seleção: a borda âmbar e a marca no texto. A cor nunca vai sozinha.
-	var base := StyleBoxFlat.new()
-	base.set_corner_radius_all(6)
-	base.bg_color = CONTROLE * (1.25 if marcado else 1.0)
-	base.border_color = AMBAR if marcado else BORDA
-	base.set_border_width_all(2 if marcado else 1)
-	base.content_margin_left = 12.0
-	base.content_margin_right = 12.0
-
-	var sobre := base.duplicate()
-	sobre.bg_color = CONTROLE * (1.45 if marcado else 1.35)
-
-	var pressionado := base.duplicate()
-	pressionado.bg_color = CONTROLE * 0.75
-
-	var foco := base.duplicate()
-	foco.border_color = TEXTO
-	foco.set_border_width_all(2)
-
-	botao.add_theme_stylebox_override("normal", base)
-	botao.add_theme_stylebox_override("hover", sobre)
-	botao.add_theme_stylebox_override("pressed", pressionado)
-	botao.add_theme_stylebox_override("focus", foco)
-	# O foco tem cor própria no tema padrão, e ela apagava o âmbar do item escolhido: o
-	# tamanho do mapa selecionado aparecia branco com anel branco enquanto o povo escolhido
-	# continuava âmbar. As duas listas passam a mostrar a escolha do mesmo jeito, com ou sem
-	# foco, e o anel é a única coisa que o foco muda.
-	var cor := AMBAR if marcado else TEXTO
-	botao.add_theme_color_override("font_color", cor)
-	botao.add_theme_color_override("font_hover_color", cor)
-	botao.add_theme_color_override("font_focus_color", cor)
-	botao.add_theme_color_override("font_pressed_color", cor)
-
-
-func _rotulo_do_tamanho(nome: String) -> String:
-	# Nome e medida saem da tabela da simulação: uma segunda cópia aqui mentiria com o tempo.
-	var medida: Vector2i = SIM.TAMANHOS_DE_MAPA.get(nome, Vector2i(34, 24))
-	return "%s %dx%d" % [nome.capitalize(), medida.x, medida.y]
-
-
-func _medida_do_tamanho(nome: String) -> Vector2i:
-	return SIM.TAMANHOS_DE_MAPA.get(nome, Vector2i(34, 24))
-
-
-func _escolher_tamanho(nome: String) -> void:
-	_pn_tamanho = nome
-	_atualizar_pn()
-
-
-func _escolher_lider(indice: int) -> void:
-	if indice < 0 or indice >= _lideres_pn.size():
-		return
-	_pn_lider = String(_lideres_pn[indice].get("id", ""))
-	_atualizar_pn()
-
-
-func _sincronizar_campo() -> void:
-	if _campo_pn == null:
-		return
-	_pn_semeando = true
-	_campo_pn.text = str(_pn_semente)
-	_campo_pn.caret_column = _campo_pn.text.length()
-	_pn_semeando = false
-
-
-func _mudar_semente(texto: String) -> void:
-	# O campo aceita só dígito: letra digitada some na hora em vez de virar zero calado.
-	if _pn_semeando or _campo_pn == null:
-		return
-	var limpo := ""
-	for i in range(texto.length()):
-		var c := texto.substr(i, 1)
-		if c >= "0" and c <= "9" and limpo.length() < 6:
-			limpo += c
-	if limpo != texto:
-		_pn_semeando = true
-		_campo_pn.text = limpo
-		_campo_pn.caret_column = limpo.length()
-		_pn_semeando = false
-	_pn_semente = 0 if limpo == "" else int(limpo)
-	_atualizar_pn()
-
-
-func _entregar_semente(_texto: String) -> void:
-	# Enter no campo confirma o número e leva o foco para o Começar, em vez de começar a
-	# partida: quem acabou de digitar a semente ainda escolhe o rival antes de apertar Enter
-	# de novo. Quem quer começar de primeira usa o clique no Começar.
-	_sincronizar_campo()
-	if _btn_pn_comecar != null:
-		_btn_pn_comecar.grab_focus()
-
-
-func _sortear_semente() -> void:
-	# Sorteio que pode cair no mesmo número não parece sorteio: repete até mudar.
-	var nova := _pn_semente
-	for _i in range(32):
-		nova = randi() % (PN_SEMENTE_MAX + 1)
-		if nova != _pn_semente:
-			break
-	_pn_semente = nova
-	_sincronizar_campo()
-	_atualizar_pn()
-
-
-func _comecar_partida() -> void:
-	if _capa_pn == null or not _capa_pn.visible:
-		return
-	var medida := _medida_do_tamanho(_pn_tamanho)
-	# A tela se fecha antes do pedido: se a cena trocar de partida, nada fica preso na frente.
+func _comecar_partida_nova(semente: int, largura: int, altura: int, povo: String,
+		lider: String, oponentes: Array) -> void:
+	# A tela some antes do pedido para o jogo não nascer com a cortina por cima. Quem
+	# escuta o sinal é a cena; aqui não se decide mapa, nação nem adversária.
 	esconder_partida_nova()
-	pedido_partida_nova.emit(_pn_semente, medida.x, medida.y, _pn_lider)
+	pedido_partida_nova.emit(semente, largura, altura, povo, lider, oponentes)
 
 
 func _voltar_para_o_menu() -> void:
@@ -3651,93 +3255,84 @@ func _voltar_para_o_menu() -> void:
 	pedido_partida_nova_voltar.emit()
 
 
+func partida_nova_em_exibicao() -> bool:
+	return (_capa_pn != null and _capa_pn.visible and _escolha_pn != null
+		and _escolha_pn.em_exibicao())
+
+
+func tamanho_da_partida_nova() -> String:
+	return "" if _escolha_pn == null else String(_escolha_pn.tamanho())
+
+
+func semente_da_partida_nova() -> int:
+	return 0 if _escolha_pn == null else int(_escolha_pn.semente())
+
+
+func povo_da_partida_nova() -> String:
+	return "" if _escolha_pn == null else String(_escolha_pn.povo())
+
+
+func lider_da_partida_nova() -> String:
+	return "" if _escolha_pn == null else String(_escolha_pn.lider())
+
+
+func oponentes_da_partida_nova() -> Array:
+	return [] if _escolha_pn == null else _escolha_pn.oponentes()
+
+
+func campo_da_partida_nova() -> LineEdit:
+	return null if _escolha_pn == null else _escolha_pn.campo()
+
+
+func botao_do_tamanho(nome: String) -> Button:
+	return null if _escolha_pn == null else _escolha_pn.botao_do_mapa(nome)
+
+
+func botao_da_nacao(indice: int) -> Button:
+	return null if _escolha_pn == null else _escolha_pn.botao_da_nacao(indice)
+
+
+func botao_de_lider(indice: int) -> Button:
+	return null if _escolha_pn == null else _escolha_pn.botao_do_lider(indice)
+
+
+func botao_da_adversaria(indice: int) -> Button:
+	return null if _escolha_pn == null else _escolha_pn.botao_da_adversaria(indice)
+
+
+func botao_do_sorteio() -> Button:
+	return null if _escolha_pn == null else _escolha_pn.botao_do_sorteio()
+
+
+func botao_do_comecar() -> Button:
+	return null if _escolha_pn == null else _escolha_pn.botao_do_comecar()
+
+
+func botao_do_voltar() -> Button:
+	return null if _escolha_pn == null else _escolha_pn.botao_do_voltar()
+
+
+func foco_da_partida_nova() -> String:
+	# Texto do controle com foco na tela de partida nova: a prova de teclado confere com
+	# isso que o Tab anda pela tela e que o Enter age no controle marcado.
+	if _capa_pn == null or not _capa_pn.visible or _escolha_pn == null:
+		return ""
+	return String(_escolha_pn.texto_do_foco())
+
+
 func cortina_da_partida_nova() -> Panel:
-	# A cortina opaca da T17, que cobre o quadro inteiro para o HUD do jogo não aparecer atrás.
 	return _painel_pn
 
 
 func resumo_da_partida_nova() -> String:
-	# Uma linha no formato do contrato: "Mapa grande, semente 1234, você com Egito". O outro
-	# lado não aparece aqui de propósito: quem ele é sai da semente, e a tela inteira é sobre
-	# a escolha do jogador.
-	var escolhido := "um povo sorteado pela semente"
-	for lider in _lideres_pn:
-		if String(lider.get("id", "")) != "" and String(lider.get("id", "")) == _pn_lider:
-			escolhido = String(lider.get("nome", _pn_lider))
-			break
-	return "Mapa %s, semente %d, você com %s" % [_pn_tamanho, _pn_semente, escolhido]
-
-
-# Leituras da tela de partida nova: as provas de cena conferem o que o jogador vê sem
-# alcançar variável solta do HUD.
-func partida_nova_em_exibicao() -> bool:
-	return _capa_pn != null and _capa_pn.visible
-
-
-func tamanho_da_partida_nova() -> String:
-	return _pn_tamanho
-
-
-func semente_da_partida_nova() -> int:
-	return _pn_semente
-
-
-func lider_da_partida_nova() -> String:
-	return _pn_lider
-
-
-func campo_da_partida_nova() -> LineEdit:
-	return _campo_pn
-
-
-func botao_do_tamanho(nome: String) -> Button:
-	return _botoes_pn_tamanho.get(nome, null)
-
-
-func botao_de_lider(indice: int) -> Button:
-	if indice < 0 or indice >= _botoes_pn_lider.size():
-		return null
-	return _botoes_pn_lider[indice]
-
-
-func botao_do_sorteio() -> Button:
-	return _btn_pn_sorteio
-
-
-func botao_do_comecar() -> Button:
-	return _btn_pn_comecar
-
-
-func botao_do_voltar() -> Button:
-	return _btn_pn_voltar
-
-
-func foco_da_partida_nova() -> String:
-	# Texto do controle com foco na tela de partida nova: a prova de teclado confere com isso
-	# que o Tab anda pela tela e que o Enter age no controle marcado.
-	if _capa_pn == null or not _capa_pn.visible:
-		return ""
-	var dono := get_viewport().gui_get_focus_owner()
-	if dono == null:
-		return ""
-	if dono == _campo_pn:
-		return "campo"
-	if dono is Button:
-		return String((dono as Button).text)
-	return ""
+	return "" if _escolha_pn == null else String(_escolha_pn.resumo())
 
 
 func resumo_cabe_na_linha() -> bool:
-	# O resumo é uma linha só e não pode empurrar os botões para fora do cartão. A medida usa
-	# a fonte e o tamanho que a própria tela usa, o mesmo critério da ferramenta de
+	# O resumo é uma linha só e não pode empurrar os botões para fora do cartão. A medida
+	# usa a fonte e o tamanho que a própria tela usa, o mesmo critério da ferramenta de
 	# acessibilidade, em vez de contar caracteres.
-	if _lbl_pn_resumo == null:
-		return false
-	var fonte := _lbl_pn_resumo.get_theme_font("font")
-	var tamanho := _lbl_pn_resumo.get_theme_font_size("font_size")
-	var largura: float = fonte.get_string_size(
-		_lbl_pn_resumo.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho).x
-	return largura <= _lbl_pn_resumo.size.x + 1.0
+	return _escolha_pn != null and bool(_escolha_pn.resumo_cabe_na_linha())
 
 
 func botao_do_menu_por_texto(texto: String) -> Button:
@@ -3826,7 +3421,10 @@ func mostrar_fim(fase: String, motivo: String, detalhe: Dictionary = {}) -> void
 	_lbl_fim_titulo.text = titulo
 	_lbl_fim_titulo.add_theme_color_override("font_color", cor)
 
-	var texto := _texto_do_motivo(motivo)
+	# A vitória é do jogador, e quem lê é ele: o motivo começa com o nome do povo dele na
+	# simulação ("Brasil venceu por cultura") e aqui vira "Você venceu". Na derrota quem
+	# venceu é outro povo e o nome dele fica: trocar por Você diria o contrário do placar.
+	var texto := _texto_do_motivo(motivo, _nome_do_jogador(detalhe) if fase == "vitoria" else "")
 	if texto == "":
 		texto = "A partida terminou."
 	var linhas := [texto]
@@ -3857,12 +3455,33 @@ func mostrar_fim(fase: String, motivo: String, detalhe: Dictionary = {}) -> void
 		_btn_nova_partida.grab_focus()
 
 
-func _texto_do_motivo(motivo: String) -> String:
-	# A simulação chama o dono 0 de "Jogador", para não misturar apresentação com regra. Na
-	# tela do fim ele vira "Você", que é como quem está lendo se chama.
+func _nome_do_jogador(detalhe: Dictionary) -> String:
+	# Nome do povo do dono 0 no estado da partida. É o mesmo que a simulação usa na frase do
+	# motivo, então é ele que a tela troca por "Você".
+	var lista = detalhe.get("jogadores", [])
+	if not (lista is Array):
+		return ""
+	for bruto in lista:
+		if bruto is Dictionary and int(bruto.get("id", -1)) == 0:
+			return String(bruto.get("nome", ""))
+	return ""
+
+
+func _texto_do_motivo(motivo: String, nome_do_jogador := "") -> String:
+	# A simulação chama o dono 0 pelo nome do povo, para não misturar apresentação com regra.
+	# Na tela do fim ele vira "Você", que é como quem está lendo se chama. O nome antigo
+	# "Jogador" continua coberto para o caminho de quem não tem povo definido.
 	var texto := motivo.strip_edges()
 	if texto.begins_with("Jogador "):
+		# O nome de reserva tem número ("Jogador 0 venceu"): o corte começa no espaço depois
+		# dele, senão a tela mostraria "Você 0 venceu".
+		var resto := texto.substr(8)
+		var corte := resto.find(" ")
+		if corte > 0 and resto.substr(0, corte).is_valid_int():
+			return "Você" + resto.substr(corte)
 		return "Você" + texto.substr(7)
+	if nome_do_jogador != "" and texto.begins_with(nome_do_jogador + " "):
+		return "Você" + texto.substr(nome_do_jogador.length())
 	return texto
 
 
@@ -4091,7 +3710,7 @@ func _linha_da_opcao(op: Dictionary, fila_id: String, progresso: int,
 	var b := _botao_linha()
 	b.custom_minimum_size = Vector2(0.0, CIDADE_LINHA)
 	b.set_meta("item_id", item_id)
-	# Cidade rival é leitura: a linha fica desligada e não emite ordem nenhuma.
+	# Cidade adversária é leitura: a linha fica desligada e não emite ordem nenhuma.
 	_apagar_controle(b, rival)
 	_nomes_opcoes[item_id] = String(op.get("nome", item_id))
 
@@ -4244,6 +3863,38 @@ func _pintar_texto(rotulo: Label, cor: Color) -> void:
 	rotulo.add_theme_color_override("font_color", cor)
 
 
+func _campo_de_texto(placeholder: String, limite: int) -> LineEdit:
+	# Campo de texto próprio: o tema padrão do Godot não conversa com a paleta da tela, e o
+	# foco de teclado precisa do mesmo contorno claro que os botões têm. A semente de partida
+	# nova deixou de usar este campo (a tela de escolha monta o dela em escolha_de_partida.gd),
+	# mas o nome da cidade continua usando.
+	var campo := LineEdit.new()
+	campo.max_length = limite
+	campo.placeholder_text = placeholder
+	campo.focus_mode = Control.FOCUS_ALL
+	campo.add_theme_font_size_override("font_size", T.TEXTO_CORPO)
+	campo.add_theme_color_override("font_color", TEXTO)
+	campo.add_theme_color_override("font_placeholder_color", FRACO)
+	campo.add_theme_color_override("caret_color", AMBAR)
+	campo.add_theme_color_override("selection_color", CONTROLE)
+
+	var base := StyleBoxFlat.new()
+	base.bg_color = CONTROLE
+	base.border_color = BORDA
+	base.set_border_width_all(1)
+	base.set_corner_radius_all(T.RAIO_CARTAO)
+	base.content_margin_left = 12.0
+	base.content_margin_right = 12.0
+
+	var foco := base.duplicate()
+	foco.border_color = TEXTO
+	foco.set_border_width_all(2)
+
+	campo.add_theme_stylebox_override("normal", base)
+	campo.add_theme_stylebox_override("focus", foco)
+	return campo
+
+
 func _botao(texto: String, primario: bool, perigo := false) -> Button:
 	# Três roupas: primária (âmbar, a ação que a tela quer que o jogador faça), comum (cinza)
 	# e perigo (vermelho a FUNDO_DE_PERIGO, texto vermelho). Perigo é uma só no jogo inteiro,
@@ -4257,6 +3908,8 @@ func _botao(texto: String, primario: bool, perigo := false) -> Button:
 		tinta = VERMELHO
 	b.add_theme_color_override("font_color", tinta)
 	b.add_theme_color_override("font_hover_color", tinta)
+	b.add_theme_color_override("font_pressed_color", tinta)
+	b.add_theme_color_override("font_focus_color", tinta)
 	b.add_theme_color_override("font_disabled_color", FRACO)
 
 	var fundo_de_perigo := Color(VERMELHO.r, VERMELHO.g, VERMELHO.b, T.FUNDO_DE_PERIGO)
@@ -4265,23 +3918,37 @@ func _botao(texto: String, primario: bool, perigo := false) -> Button:
 	var base := StyleBoxFlat.new()
 	base.set_corner_radius_all(T.RAIO_ACAO)
 	base.bg_color = AMBAR if primario else CONTROLE
-	base.border_color = T.BORDA_FORTE
+	# A borda de traço escuro sumia no âmbar: 1,83:1, abaixo do mínimo de 3,0 para forma.
+	# O traço passa a ser tinta de texto, que separa o botão do fundo em ambos os casos.
+	base.border_color = T.TINTA_SOBRE_COR if primario else T.TEXTO_SECUNDARIO
 	base.set_border_width_all(1)
 	base.content_margin_left = T.PADDING_ACAO
 	base.content_margin_right = T.PADDING_ACAO
 
 	var sobre := base.duplicate()
-	sobre.bg_color = (AMBAR * 1.12) if primario else CONTROLE * 1.35
+	# Multiplicar Color por número também multiplica o alfa, então `AMBAR * 1.08` não era
+	# um âmbar mais claro: era um âmbar translúcido, e o papel por baixo clareava ainda
+	# mais o fundo. `lightened` mexe só na tinta e mantém o botão opaco; a tinta de papel
+	# fica em 4,94:1 no hover do primário. O secundário usa o tan alto do token, 6,44:1.
+	sobre.bg_color = AMBAR.lightened(0.05) if primario else T.CONTROLE_ALTO
+	sobre.border_color = T.TINTA_SOBRE_COR if primario else TEXTO
 
 	var pressionado := base.duplicate()
-	pressionado.bg_color = (AMBAR * 0.86) if primario else CONTROLE * 0.75
+	# O tan a 0,75 derrubava a tinta escura para 3,10:1, e `AMBAR * 0.86` deixava o fundo
+	# translúcido. O escurecimento opaco mantém 6,81:1 no primário; o secundário mantém o
+	# tan de repouso e marca o afundamento só na borda, que é o que o olho lê.
+	pressionado.bg_color = AMBAR.darkened(0.14) if primario else CONTROLE
+	pressionado.border_color = T.TINTA_SOBRE_COR if primario else TEXTO
 
 	if perigo:
 		# A borda do perigo é o próprio vermelho, e o fundo sobe de 10% para 20% no cursor:
 		# o botão continua sendo cinza por dentro, só tingido, para a fileira da diplomacia
 		# não virar um bloco vermelho.
 		base.bg_color = fundo_de_perigo
-		base.border_color = Color(VERMELHO.r, VERMELHO.g, VERMELHO.b, T.FUNDO_DE_PERIGO_SOBRE)
+		# A borda a 20% media 1,37:1 sobre a placa clara, abaixo do mínimo de 3,0 para
+		# forma. O vermelho cheio mede 5,91:1 sobre a placa no cartão alto e 5,51:1 no
+		# cartão; o fundo continua tingido de leve, então a fileira não vira bloco vermelho.
+		base.border_color = VERMELHO
 		sobre.bg_color = fundo_de_perigo_sobre
 		sobre.border_color = VERMELHO
 		pressionado.bg_color = fundo_de_perigo
@@ -4293,11 +3960,12 @@ func _botao(texto: String, primario: bool, perigo := false) -> Button:
 	desabilitado.set_border_width_all(0)
 
 	# O foco de teclado tem que ser visível: anel de ANEL_DE_FOCO (3 px) desenhado com margem
-	# de expansão, para o anel aparecer fora do retângulo em vez de encostar na borda. Só a
-	# borda muda de cor no foco; o fundo continua o do estado normal.
+	# de expansão, para o anel aparecer fora do retângulo em vez de encostar na borda. A tinta
+	# do anel é cheia: a 50% ela caía para 2,28:1 quando o botão estava sobre o tan, e o anel
+	# precisa passar em 3,0 sobre papel, tan e cortina escura.
 	var foco := StyleBoxFlat.new()
 	foco.bg_color = T.SEM_FUNDO
-	foco.border_color = Color(TEXTO.r, TEXTO.g, TEXTO.b, T.TINTA_DO_ANEL)
+	foco.border_color = TEXTO
 	foco.set_border_width_all(int(T.ANEL_DE_FOCO))
 	foco.set_corner_radius_all(T.RAIO_ACAO)
 	foco.set_expand_margin_all(T.ESPACO_2 * 0.25)
@@ -4307,6 +3975,7 @@ func _botao(texto: String, primario: bool, perigo := false) -> Button:
 	b.add_theme_stylebox_override("pressed", pressionado)
 	b.add_theme_stylebox_override("disabled", desabilitado)
 	b.add_theme_stylebox_override("focus", foco)
+	b.pressed.connect(func() -> void: pedido_som.emit("clique"))
 	return b
 
 
@@ -4314,7 +3983,7 @@ func _apagar_controle(botao: Button, desabilitado: bool) -> void:
 	# Desabilitado nunca é o controle inteiro em 50% de opacidade: modulate apaga o rótulo
 	# junto com o fundo e levava a tinta a 2,41:1 sobre o cartão, metade do mínimo de
 	# leitura. A tinta do apagado não é a tinta do ligado com menos opacidade, é uma tinta
-	# própria, FRACO, que passa em 4,97:1 sobre CARTAO_ALTO. Quem diz "aqui não clica" é o
+	# própria, FRACO, que passa em 5,29:1 sobre CARTAO_ALTO. Quem diz "aqui não clica" é o
 	# fundo chapado sem borda (borda é sinal de alvo), a falta de foco e a falta de clique:
 	# o rótulo continua legível, e o motivo do que falta fica escrito fora do botão.
 	botao.disabled = desabilitado
@@ -4359,29 +4028,6 @@ func _recheio_do_botao(botao: Button, recheio: float) -> void:
 			caixa.content_margin_right = recheio
 
 
-func _estilo_do_no(estado: String, escolhivel: bool) -> StyleBoxFlat:
-	# Três roupas para o nó de tecnologia: o escolhível é caixa cheia com borda âmbar, o
-	# concluído tem borda verde, e os demais ficam lisos com o separador de linha, porque
-	# só existem para explicar por que o clique não vira ordem de pesquisa.
-	var caixa := StyleBoxFlat.new()
-	caixa.set_corner_radius_all(T.RAIO_CONTROLE)
-	caixa.content_margin_left = T.ESPACO_3
-	caixa.content_margin_right = T.ESPACO_3
-	if escolhivel or estado == "confirmar" or estado == "em_pesquisa":
-		caixa.bg_color = T.CARTAO_ALTO
-		caixa.border_color = AMBAR
-		caixa.set_border_width_all(2)
-	elif estado == "concluida":
-		caixa.bg_color = CARTAO
-		caixa.border_color = VERDE
-		caixa.set_border_width_all(1)
-	else:
-		caixa.bg_color = T.SEM_FUNDO
-		caixa.border_color = BORDA
-		caixa.border_width_bottom = 1
-	return caixa
-
-
 func _botao_linha() -> Button:
 	# Linha de lista: sem fundo parado, realce no cursor e separador de 1 px na base,
 	# para a lista não virar uma pilha de botões cinza.
@@ -4390,6 +4036,8 @@ func _botao_linha() -> Button:
 	b.add_theme_font_size_override("font_size", T.TEXTO_ACAO)
 	b.add_theme_color_override("font_color", TEXTO)
 	b.add_theme_color_override("font_hover_color", TEXTO)
+	b.add_theme_color_override("font_pressed_color", TEXTO)
+	b.add_theme_color_override("font_focus_color", TEXTO)
 	b.add_theme_color_override("font_disabled_color", FRACO)
 
 	var parado := StyleBoxFlat.new()
@@ -4402,9 +4050,15 @@ func _botao_linha() -> Button:
 
 	var sobre := parado.duplicate()
 	sobre.bg_color = CONTROLE
+	# A borda de BORDA some sobre o tan do hover: 2,64:1. A tinta secundária mede 4,60:1
+	# e mantém o separador legível quando a linha acende.
+	sobre.border_color = T.TEXTO_SECUNDARIO
 
 	var pressionado := parado.duplicate()
-	pressionado.bg_color = CONTROLE * 0.8
+	# `CONTROLE * 0.95` também reduzia o alfa e deixava o papel aparecer; o escurecimento
+	# opaco marca o afundamento e mantém a tinta escura em 4,60:1.
+	pressionado.bg_color = CONTROLE.darkened(0.05)
+	pressionado.border_color = T.TEXTO
 
 	var desabilitado := parado.duplicate()
 	desabilitado.bg_color = T.SEM_FUNDO

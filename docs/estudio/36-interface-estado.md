@@ -25,7 +25,7 @@ linha citada dele é a de um instante**; nos outros arquivos a linha citada cont
 | `scripts/hud.gd` | a HUD inteira, construída à mão em `Control` posicionado por pixel | 3307 linhas |
 | `scripts/ui/tokens.gd` | fonte única de espaço, tipo, raio, cor, elevação e interação | 119 linhas |
 | `scripts/main.gd` | quem alimenta a HUD: os dados, os sinais e o teclado | 6530 linhas, cerca de 590 chamadas `hud.` em 564 linhas |
-| `scripts/construcao.gd` | os prédios 3D da cidade, que a HUD desenha em painel mas não controla | 264 linhas |
+| `scripts/construcao.gd` | os prédios 3D da cidade, que a HUD desenha em painel mas não controla | 424 linhas |
 | `tools/teste_acessibilidade.gd` | a suíte que mede texto, alvo e contraste | 540 linhas, 82 chamadas `_ok(` |
 
 Não há cena `.tscn` de HUD: `montar()` (`scripts/hud.gd:321`) constrói tudo em código, na ordem
@@ -173,9 +173,13 @@ Números de hoje, medidos por busca:
 
 ### 1.7 `construcao.gd` não é HUD
 
-`scripts/construcao.gd` (264 linhas) gera as malhas 3D dos prédios da cidade: `TETO_TRIANGULOS
-192`, o mapa `ARQUETIPO` (linhas 21-31), os `LUGARES` (35-42), `CASAS_POR_POPULACAO 3`,
-`MAXIMO_EDIFICIOS 3` e a paleta `PAREDE/PEDRA/MADEIRA` (47-49). Tem 5 `Color(` literais e não lê
+`scripts/construcao.gd` (431 linhas) desenha os prédios da cidade: a geometria vem de
+`assets/modelos/construcao/*.glb`, e a malha em código só responde quando o arquivo falta. Ele tem
+`TETO_TRIANGULOS` 2190 e `TETO_POR_PREDIO` 600 (`scripts/construcao.gd:17-18`), a escala e a praça
+(`ESCALA_DA_VILA` 0,68, `PRACA_RAIO` 0,66, `scripts/construcao.gd:37-39`), o mapa `ARQUETIPO`
+(`scripts/construcao.gd:42-52`), os `LUGARES` (`scripts/construcao.gd:54-65`), `CASAS_POR_POPULACAO 3`
+(`scripts/construcao.gd:67`), `MAXIMO_EDIFICIOS 3` (`scripts/construcao.gd:68`) e a paleta
+`PAREDE/PEDRA/MADEIRA` (`scripts/construcao.gd:70-72`). Tem 6 `Color(` literais e não lê
 token. Ele aparece nesta lista porque o painel da cidade da HUD desenha o que ele produz, mas
 não há fronteira de layout entre os dois: quem quiser mexer em cor de prédio mexe ali, não em
 `tokens.gd`, e isso é uma dívida declarada, não um bug.

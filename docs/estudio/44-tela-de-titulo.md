@@ -43,19 +43,19 @@ dos botões. A captura nova é `capturas/titulo.png`.
 
 ## O que a tela é
 
-Uma tela de verdade, com cena própria, que não conhece a partida: `scripts/ui/titulo.gd` (822
+Uma tela de verdade, com cena própria, que não conhece a partida: `scripts/ui/titulo.gd` (768
 linhas) é um `Control` numa `CanvasLayer` de camada 6, sobre um mundo 3D de semente fixa que
 existe só para ela. A partida nasce quando o jogador escolhe "Nova partida" ou "Continuar", e
 nasce no meio de uma cortina de 240 ms.
 
 | peça | arquivo:linha | o que faz |
 |---|---|---|
-| abertura sem partida | `scripts/main.gd:289-304` | `abre_no_titulo` decide entre `_montar_tela_de_titulo()` e `_montar_partida()`. As provas, a captura antiga e o `--menu` continuam abrindo a partida direto |
-| tela de título | `scripts/main.gd:366-386` | cria o `Control`, a camada 6, chama `montar()` e `mostrar()`, e liga os cinco sinais |
-| mundo de abertura | `scripts/main.gd:340-347` | `_montar_mundo_de_abertura()` liga `_mundo_de_abertura`, chama `_setup_grid(true)` e guarda o centro da deriva |
-| grade e câmera da abertura | `scripts/main.gd:550-567` | com `para_abertura`, a semente é `SEMENTE_DA_ABERTURA` (linha 556) e a câmera fica a `DISTANCIA_DA_ABERTURA` (linha 567) |
-| limpeza da abertura | `scripts/main.gd:350-363` | `remove_child` mais `queue_free` na grade e no rig antes de os da partida entrarem, senão o nó da partida nasceria como "Grade2" |
-| descarte da tela | `scripts/main.gd:411-420` | `_fechar_tela_de_titulo()` anula a referência e manda a camada embora |
+| abertura sem partida | `scripts/main.gd:330-341` | `abre_no_titulo` decide entre `_montar_tela_de_titulo()` e `_montar_partida()`. As provas, a medição de escala, a captura antiga e o `--menu` continuam abrindo a partida direto |
+| tela de título | `scripts/main.gd:413-439` | cria o `Control`, a camada 6, chama `montar()` e `mostrar()`, e liga os quatro sinais |
+| mundo de abertura | `scripts/main.gd:377-384` | `_montar_mundo_de_abertura()` liga `_mundo_de_abertura`, chama `_setup_grid(true)` e guarda o centro da deriva |
+| grade e câmera da abertura | `scripts/main.gd:582-599` | com `para_abertura`, a semente é `SEMENTE_DA_ABERTURA` (`main.gd:154`) e a câmera fica a `DISTANCIA_DA_ABERTURA` (`main.gd:160`) |
+| limpeza da abertura | `scripts/main.gd:387-400` | `remove_child` mais `queue_free` na grade e no rig antes de os da partida entrarem, senão o nó da partida nasceria como "Grade2" |
+| descarte da tela | `scripts/main.gd:465-474` | `_fechar_tela_de_titulo()` anula a referência e manda a camada embora |
 
 O que **não** existe atrás da tela, provado por ausência e não por `visible == false`, em
 `tools/teste_titulo.gd`: `cena.jogo == null`, `cena.hud == null`, `cena.nevoa == null`,
@@ -65,8 +65,8 @@ turno: o teste não é um "não achei" cego.
 
 ## Semente fixa e deriva da câmera
 
-O mundo da abertura é o mesmo mapa em toda máquina: semente `20261203` (`main.gd:153`), grade de
-34 por 24, câmera a 30 unidades (`main.gd:159`). A prova gera a grade de novo com a mesma semente e
+O mundo da abertura é o mesmo mapa em toda máquina: semente `20261203` (`main.gd:154`), grade de
+34 por 24, câmera a 30 unidades (`main.gd:160`). A prova gera a grade de novo com a mesma semente e
 compara casa por casa o tipo e o nível das 816 casas: igual. Com `20261204`, diferente. Sem isso a
 "semente fixa" seria só um comentário.
 
@@ -75,9 +75,9 @@ sempre, então não há salto de enquadramento.
 
 | medida | valor |
 |---|---|
-| amplitude | 3,6 unidades no eixo x do mundo e 2,4 no eixo z (`main.gd:157`) |
-| períodos | 74 s e 101,4 s (`main.gd:158`), primos entre si o bastante para o desenho não repetir |
-| deslocamento em t = 0 | exatamente zero: as duas componentes são seno (`main.gd:472-475`) |
+| amplitude | 3,6 unidades no eixo x do mundo e 2,4 no eixo z (`main.gd:158`) |
+| períodos | 74 s e 101,4 s (`main.gd:159`), primos entre si o bastante para o desenho não repetir |
+| deslocamento em t = 0 | exatamente zero: as duas componentes são seno (`main.gd:504-507`) |
 | velocidade de pico por eixo | 3,6 × 2π / 74 = 0,3057 unidade por segundo; 2,4 × 2π / 101,4 = 0,1487 |
 | velocidade resultante de pico | 0,33993 unidade por segundo |
 | passo por quadro a 60 Hz | 0,0057 unidade, ou 0,19% da distância da câmera |
@@ -88,11 +88,11 @@ fundo, não movimento de jogo.
 ## Fundo desenhado em código
 
 Nada de textura pintada, nada de imagem: `_draw()` e as duas funções que ele chama
-(`titulo.gd:755-822`) pintam o gradiente e a vinheta com `draw_rect` e `draw_polygon`, em cima do
+(`titulo.gd:706-768`) pintam o gradiente e a vinheta com `draw_rect` e `draw_polygon`, em cima do
 mundo 3D e atrás do conteúdo.
 
 O gradiente é vertical, em 72 bandas de 12,5 px em 900 px de altura (`BANDAS_DO_GRADIENTE`,
-`titulo.gd:56`), sobre a cor de fundo `Color(0.043, 0.055, 0.071)`, que em 8 bits é `#0B0E12`.
+`titulo.gd:49`), sobre a cor de fundo `Color(0.043, 0.055, 0.071)`, que em 8 bits é `#0B0E12`.
 
 | posição | alfa | leitura |
 |---|---|---|
@@ -105,9 +105,9 @@ linhas de sobreposição da grade apareciam como barras claras sob os botões, o
 captura. Com 0,74 o mapa continua visível nas laterais e some atrás do texto.
 
 A curva interpola linearmente entre as três paradas e **trava nas pontas**: `alfa_do_gradiente(-1)`
-devolve 0,92 e `alfa_do_gradiente(2)` devolve 0,96, em vez de extrapolar (`titulo.gd:808-812`).
+devolve 0,92 e `alfa_do_gradiente(2)` devolve 0,96, em vez de extrapolar (`titulo.gd:754-758`).
 
-A vinheta é radial, em 48 por 27 células (`CELULAS_DA_VINHETA`, `titulo.gd:57`), o que dá células
+A vinheta é radial, em 48 por 27 células (`CELULAS_DA_VINHETA`, `titulo.gd:50`), o que dá células
 de 33,3 por 33,3 px em 1600x900. Cada célula recebe um losango de alfa proporcional à distância
 normalizada do centro, elevada a 2,2 (`EXPOENTE_DA_VINHETA`) e multiplicada por 0,86
 (`ALFA_DA_VINHETA`).
@@ -175,8 +175,7 @@ traço: sem isso a marca estouraria a caixa que o layout reserva para ela.
 Os dois tamanhos são declarados em `TAMANHOS` (`marca.gd:39`) e usados na tela: 96 px no alto, em
 `T.TEXTO` (branca, não âmbar), e 64 px no painel de créditos. Em 04/12/2026 saíram o tamanho de
 128 px, que ficava ao lado da régua, e o de 256 px, que era marca d'água atrás do menu; a régua
-também saiu, e `regua()` e `desenhar_regua()` continuam em `marca.gd` **sem chamador** (dívida
-registrada, não uso).
+também saiu da tela, e o desenho dela continua em `marca.gd` (ver "A régua", abaixo).
 
 A marca não repete nenhuma das oito formas de líder de `scripts/ui/emblema.gd:27-36`. A prova conta
 elementos, fechados, abertos, cheios e vértices de cada forma e compara:
@@ -200,9 +199,11 @@ prova que o nome também não entrou no vocabulário dos líderes. A assinatura 
 A **régua** continua desenhada pela mesma folha, com um vão no meio para a marca: 576 px de largura
 em 1600x900, vão de 110,08 px, dois lados de 232,96 px e um tique vertical de 20,48 px de altura em
 cada ponta. **Ela não aparece mais na tela de título**: em 04/12/2026 o autor mandou tirar a linha
-âmbar que atravessava o alto, e `regua()` (`marca.gd:114-137`) e `desenhar_regua()`
-(`marca.gd:166-199`) ficaram sem chamador. O código está medido e testado isoladamente, mas nada o
-desenha; é dívida a remover ou a reaproveitar em outra tela, não funcionalidade.
+âmbar que atravessava o alto, e nenhum nó da tela usa o modo `regua`. As duas funções continuam em
+`marca.gd` e têm chamador: `regua()` (`marca.gd:114-141`) é chamada por `tools/teste_titulo.gd:132`,
+que mede a geometria, e `desenhar_regua()` (`marca.gd:166-178`) é chamada pelo próprio `_draw()` da
+marca (`marca.gd:62`), quando o modo é `regua`. O desenho existe e é medido, e nada na tela de
+título o acende.
 
 ## A marca no alto, sem palavra escrita
 
@@ -218,7 +219,7 @@ Sem o nome, a tela tem cinco rótulos visíveis, que são os cinco itens do menu
 
 ## Os cinco itens
 
-`ITENS_DO_MENU` (`titulo.gd:42`): **Nova partida, Continuar, Opções, Créditos, Sair**. Em 1600x900
+`ITENS_DO_MENU` (`titulo.gd:37`): **Nova partida, Continuar, Opções, Créditos, Sair**. Em 1600x900
 a coluna tem 384 px de largura e fica centrada (começa em x 608), os itens medem 46,8 px de altura
 com passo de 59,4 px. A largura é `clampf(w * 0,24, 320, 420)`. O bloco é centrado nos dois eixos:
 a altura do conjunto é `passo * 4 + altura_botao` = 284,4 px, então o primeiro item começa em
@@ -233,19 +234,19 @@ dentro do botão.
 | Continuar | emite `pedido_continuar` e carrega `CAMINHO_SALVO` | com save o item habilita e o foco cai nele |
 | Opções | abre painel próprio com a tela cheia e o que ficou de fora | `texto_das_opcoes()` contém "Tela cheia" e "Ficaram de fora" |
 | Créditos | abre painel com o texto dos créditos em RichTextLabel próprio | `texto_dos_creditos()` contém as quatro licenças e a data 03/12/2026 |
-| Sair | emite `pedido_sair`, que a cena liga em `_menu_sair` | o sinal existe e está conectado em `main.gd:384` |
+| Sair | emite `pedido_sair`, que a cena liga em `_menu_sair` | o sinal existe e está conectado em `main.gd:435` |
 
 O **Continuar desabilitado** não escreve nada na tela: em 04/12/2026 o rótulo "sem partida salva"
 que ficava ao lado do botão, em 536, 482,4, saiu junto com a régua e o rodapé. Sem save, o item fica
 com o preenchimento mais escuro que os habilitados e o motivo vai para o `tooltip_text`; o texto é o
 mesmo dos dois lugares, `sem partida salva`, e não nomeia arquivo, porque `user://partida.json` é
 endereço interno e não texto de jogo. O caminho continua guardado no campo `caminho_do_salvo`
-(`titulo.gd:106`), alimentado por `CAMINHO_SALVO` em `main.gd`, que é quem carrega de fato. O foco
+(`titulo.gd:99`), alimentado por `CAMINHO_SALVO` em `main.gd`, que é quem carrega de fato. O foco
 pula para "Nova partida" em vez de parar num item que não responde. A prova monta as duas situações
 e confere nos dois estados que `MotivoDoContinuar` não existe como nó: sem save, item apagado, motivo
 no tooltip e foco em "Nova partida"; com save, item habilitado, tooltip vazio e foco em "Continuar".
 
-Os créditos da tela são texto próprio (`CREDITOS_TEXTO`, `titulo.gd:76-100`), não leitura de
+Os créditos da tela são texto próprio (`CREDITOS_TEXTO`, `titulo.gd:69-93`), não leitura de
 `CREDITOS.md` em tempo de execução: arquivo lido em tempo de execução é o tipo de prova que quebra
 quando o executável é exportado. O texto da tela credita autor, versão, licença e link de origem,
 e não mostra caminho de arquivo: `assets/ui/fontes/Inter-Variable.ttf` fica só no `CREDITOS.md` do
@@ -261,15 +262,16 @@ Até 04/12/2026 o pé da tela tinha duas linhas de texto: `texto_do_rodape()`, q
 `ProjectSettings` e caía para a data do sistema, e a dica de teclado "Setas escolhem · Enter confirma
 · Esc volta". O autor mandou tirar as duas: número de versão e linha de atalho são informação de
 ofício, não de jogo, e ninguém abre um jogo para ler o próprio build. As duas funções e os dois nós
-saíram de `titulo.gd`; a HUD mantém a sua `texto_da_versao()` (`hud.gd:2954`), que é onde o número
-ainda faz sentido. A suíte prova a ausência por nó (`Rodape` e `Dica` nulos) e por texto: nenhum
+saíram de `titulo.gd`; a HUD mantém a sua `texto_da_versao()` (`hud.gd:3059-3064`), que devolve o número
+e não o escreve na tela desde a mesma data. A suíte prova a ausência por nó (`Rodape` e `Dica` nulos)
+e por texto: nenhum
 rótulo visível contém "build", começa por "v1." ou contém "Setas escolhem".
 
 ## A transição de 240 ms
 
-`TRANSICAO_S := 0.24` (`titulo.gd:52`) e `duracao_da_transicao_ms()` devolve 240. A cortina é um
+`TRANSICAO_S := 0.24` (`titulo.gd:45`) e `duracao_da_transicao_ms()` devolve 240. A cortina é um
 `ColorRect` filho da raiz da tela, não do conteúdo, e o alfa é triangular:
-`1 - abs(2p - 1)` (`alfa_da_transicao`, `titulo.gd:608-609`). Ela sobe até 1 na metade e volta a 0
+`1 - abs(2p - 1)` (`alfa_da_transicao`, `titulo.gd:581-582`). Ela sobe até 1 na metade e volta a 0
 no fim.
 
 | quadro a 60 Hz | tempo | progresso | alfa da cortina | o que acontece |
@@ -279,53 +281,56 @@ no fim.
 | 15 | 250,0 ms | 1,0 | 0,0 | a cortina fecha e a tela de título é descartada |
 
 O meio da transição cai entre o sétimo e o oitavo quadro, com a cortina em 0,93 de alfa: a troca de
-cena acontece tapada. A partida é montada pela callback do meio (`main.gd:396-409`), e a tela é
-descartada pela callback do fim (`main.gd:411-420`). A prova avança a transição quadro a quadro
+cena acontece tapada. A partida é montada pela callback do meio e a tela é descartada pela callback do
+fim, as duas passadas em `_transicao_para_a_partida()` (`main.gd:450-462`), que chama
+`_fechar_tela_de_titulo()` (`main.gd:465-474`). A prova avança a transição quadro a quadro
 com `avancar_transicao(1/60)` e mede: `jogo == null` no sétimo quadro, `jogo != null` no oitavo,
 `transicao_em_curso()` falso no décimo quinto.
 
-## O menu de pausa
+## O menu da HUD, que é a pausa
 
-A pausa é uma segunda instância da mesma folha, com `modo = "pausa"` (`titulo.gd:261-290`), na
-camada 7 (`main.gd:432-446`). Ela não é a tela de título: não tem a marca do alto, não tem créditos
-nem opções, e os itens são só **Continuar** e **Sair do jogo**, num cartão de 480 por 225,6 px
-centrado em 560, 337. A folha não cria mais nenhum nó de nome escrito, em nenhum dos modos, desde
-04/12/2026: a prova confere a ausência da marca na pausa (`pausa.find_child("Marca", ...) == null`) e
-procura `NomeDoJogo`, que também não existe ali, porque não existe em lugar nenhum do arquivo.
+O jogo não tem tela de pausa separada. A pausa é o menu da HUD, no `CanvasLayer` 1
+(`tools/teste_titulo.gd:713`), com seis itens (`tools/teste_titulo.gd:711-712`): Continuar, Salvar,
+Carregar jogo salvo, Opções, Menu principal e Sair. A tela de pausa antiga, que era uma segunda
+instância da folha do título com `modo = "pausa"` na camada 7 e dois itens, saiu em 04/12/2026, e
+`tools/teste_titulo.gd:703-704` registra que ela não existe mais: o que a suíte prova hoje é que o
+Esc abre o menu da HUD (`tools/teste_titulo.gd:705-706`) e que o Esc de novo o fecha
+(`tools/teste_titulo.gd:716-717`).
 
-| tecla | com a pausa fechada | com a pausa aberta |
+| tecla | com peça, painel ou menu aberto | sem nada aberto |
 |---|---|---|
-| Esc | solta a peça ou a cidade selecionada, sem abrir a pausa (`main.gd:2542-2545`); sem seleção e sem painel da HUD na frente, abre a pausa (`main.gd:2546-2547`) | fecha a pausa e volta ao jogo (`main.gd:2383-2393`) |
-| F10 | abre o menu da HUD, como sempre | fecha a pausa e abre o menu da HUD |
+| Esc | fecha o painel da frente (`main.gd:2601-2610`), solta a peça selecionada (`main.gd:2611-2614`) ou fecha o menu da HUD (`main.gd:2467-2481`) | abre o menu da HUD (`main.gd:2615-2616`) |
+| F10 | abre o menu da HUD (`main.gd:2582-2584`) | idem |
 
 O F10 continua abrindo o menu da HUD porque a **dica da barra da HUD** promete "F10 menu" (a dica
 do título saiu em 04/12/2026; a da barra é outra e ficou). O `_process` da cena tem duas saídas
-novas: no título só a deriva roda (`main.gd:2061-2065`), e com a pausa aberta o mapa para de verdade
-(`main.gd:2066-2068`).
+novas: no título só a deriva roda (`main.gd:2163-2166`), e com a lista de salvamentos aberta o mapa
+para (`main.gd:2167-2170`). O menu da HUD não para o mapa: ele só tira a entrada do jogo do caminho
+(`main.gd:2467-2481`).
 
 ## O que mudou em main.gd
 
 | faixa | o que entrou |
 |---|---|
-| `main.gd:153-159` | `SEMENTE_DA_ABERTURA`, `DERIVA_AMPLITUDE`, `DERIVA_PERIODO` e `DISTANCIA_DA_ABERTURA` |
-| `main.gd:161-169` | `tela_de_titulo`, `pausa`, `_no_titulo`, `_mundo_de_abertura`, `_deriva_ativa`, `_deriva_t`, `_centro_da_deriva` |
-| `main.gd:189` | `titulo_na_captura` |
-| `main.gd:282-284` | o argumento `--titulo` |
-| `main.gd:289-304` | a escolha entre abrir no título e abrir na partida, com o relógio parado na captura |
-| `main.gd:320-338` | `_montar_partida(automatica)`, que antes era o corpo do `_ready` |
-| `main.gd:340-363` | montar e limpar o mundo de abertura |
-| `main.gd:366-386` | `_montar_tela_de_titulo()` |
-| `main.gd:388-394` | os pedidos de nova partida e de continuar |
-| `main.gd:396-409` | `_transicao_para_a_partida()` |
-| `main.gd:411-420` | `_fechar_tela_de_titulo()` |
-| `main.gd:423-429` | `_titulo_tela_cheia()`, que reaproveita `_menu_tela_cheia()` |
-| `main.gd:432-451` | abrir e fechar a pausa |
-| `main.gd:454-475` | a deriva da abertura, com o congelamento na captura, e `deriva_em()` |
-| `main.gd:550-567` | o parâmetro `para_abertura` de `_setup_grid()` |
-| `main.gd:2061-2068` | as saídas de `_process` no título e na pausa |
-| `main.gd:2378-2393` | `_unhandled_input` no título e com a pausa aberta |
-| `main.gd:2526-2547` | o Esc que solta a peça selecionada e, sem seleção nem painel, abre a pausa |
-| `main.gd:3269-3281` | `_frame_do_titulo()`, a captura |
+| `main.gd:154-160` | `SEMENTE_DA_ABERTURA`, `DERIVA_AMPLITUDE`, `DERIVA_PERIODO` e `DISTANCIA_DA_ABERTURA` |
+| `main.gd:162-169` | `tela_de_titulo`, `_no_titulo`, `_mundo_de_abertura`, `_deriva_ativa`, `_deriva_t` e `_centro_da_deriva` |
+| `main.gd:192` | `titulo_na_captura` |
+| `main.gd:311-321` | os argumentos `--titulo`, `--opcoes` e `--creditos` |
+| `main.gd:330-341` | a escolha entre abrir no título e abrir na partida, com o relógio parado na captura |
+| `main.gd:357-374` | `_montar_partida(automatica)`, que antes era o corpo do `_ready` |
+| `main.gd:377-400` | montar e limpar o mundo de abertura |
+| `main.gd:413-439` | `_montar_tela_de_titulo()` |
+| `main.gd:442-447` | os pedidos de nova partida e de continuar |
+| `main.gd:450-462` | `_transicao_para_a_partida()` |
+| `main.gd:465-474` | `_fechar_tela_de_titulo()` |
+| `main.gd:477-483` | `_titulo_tela_cheia()`, que reaproveita `_menu_tela_cheia()` |
+| `main.gd:486-507` | a deriva da abertura, com o congelamento na captura, e `deriva_em()` |
+| `main.gd:582-599` | o parâmetro `para_abertura` de `_setup_grid()` |
+| `main.gd:2163-2170` | as saídas de `_process` no título e com a lista de salvamentos aberta |
+| `main.gd:2450-2466` | `_unhandled_input` no título, com a lista aberta e na tela de partida nova |
+| `main.gd:2467-2481` | o menu da HUD, que fecha com Esc, Enter e F10 |
+| `main.gd:2595-2616` | o Esc que solta a peça selecionada e, sem seleção nem painel, abre o menu da HUD |
+| `main.gd:3431-3444` | `_frame_do_titulo()`, a captura |
 
 Nada em `scripts/hud.gd`, `scripts/ui/tokens.gd`, `scripts/ui/escala.gd`, `scripts/camera_rig.gd`,
 `shaders/terreno.gdshader` nem em `project.godot` foi tocado. A API pública da HUD que o `main.gd` e
@@ -342,8 +347,8 @@ igual, e a bateria inteira passa por cima dela.
 | remapeamento de teclas | mexe no `_unhandled_input` inteiro e na suíte de acessibilidade, que fixa as teclas de hoje |
 | escala de texto e qualidade gráfica | `escala.gd` e o rig estão fora do escopo desta tarefa, e as duas opções mexem neles |
 | carregar outro save pelo título | o título tem só "Continuar", que abre `CAMINHO_SALVO`; a lista de salvamentos continua sendo F9 dentro da partida |
-| créditos dentro da pausa | a pausa é curta de propósito, com dois itens; créditos ficam no título |
-| versão e build no executável | saiu da tela em 04/12/2026 junto com o rodapé; o `project.godot` continua com 1.0.0 e 2026.12.02, e quem mostra o número agora é a HUD |
+| créditos no menu da HUD | o menu da HUD é o de partida, com seis itens e nenhum de créditos; crédito é texto de abertura e fica na tela de título |
+| versão e build no executável | saiu da tela em 04/12/2026 junto com o rodapé; o `project.godot` continua com 1.0.0 e 2026.12.02, e o número só é devolvido por `texto_da_versao()` (`hud.gd:3059-3064`), que também não o escreve |
 | aplicar as duas fontes do repositório | os `.ttf` continuam sem `.import` versionado e nenhum script os carrega; fica para quem abrir o projeto no editor e versionar os dois `.import` |
 
 ## Provas
@@ -352,43 +357,43 @@ igual, e a bateria inteira passa por cima dela.
 |---|---|---|
 | suíte da tela de título | `Godot --headless --path . --script res://tools/teste_titulo.gd --quit` | **250 provas, 0 falhas** |
 | autoteste com janela | `Godot --path . --autotest` | **553 provas, 0 falhas, "AUTOTEST OK"** |
-| bateria inteira | `cmd /c rodar_testes.cmd` | **20 suítes, 4.086 provas, 0 falhas** |
+| bateria inteira | `cmd /c rodar_testes.cmd` | **22 suítes, 0 falhas**; a contagem de cada suíte sai na linha `provas:` da própria suíte |
 
-A suíte tem 250 provas e roda inteira dentro de um quadro, como as outras dezenove: o `--quit` do
+A suíte tem 250 provas e roda inteira dentro de um quadro, como as outras vinte: o `--quit` do
 Godot sai depois da primeira iteração, então nada que dependa de tempo real sobreviveria. O que
 precisaria de tempo é medido em chamada direta: a transição avança por `avancar_transicao()`, a
 deriva por `deriva_em()`, e a montagem da partida acontece na callback do meio da cortina.
 
 As famílias de prova são quatro:
 
-1. **geometria**: marca nos dois tamanhos em uso (64 e 96), geometria da régua sem chamador,
-   assinatura distinta dos oito emblemas;
+1. **geometria**: marca nos dois tamanhos em uso (64 e 96), geometria da régua, que a tela não
+   desenha, e assinatura distinta dos oito emblemas;
 2. **fundo**: alfas do gradiente e da vinheta em pontos escolhidos, monotonia, travas nas pontas, e
    ausência de textura no fonte e na árvore;
 3. **tela**: cinco itens centrados nos dois eixos, marca de 96 px no alto e centrada, ausência por nó
    do nome do jogo, da régua, da marca d'água, do motivo, do rodapé e da dica, cinco textos no total,
-   Continuar apagado sem save e habilitado com save, créditos sem caminho de fonte, opções, layout de
-   1600x900, pausa com dois itens e cartão centrado;
+   Continuar apagado sem save e habilitado com save, créditos sem caminho de fonte, opções e layout de
+   1600x900;
 4. **cena**: abertura sem jogo, HUD, névoa ou fronteira, semente fixa igual casa por casa, deriva
    sem salto, deriva congelada em t = 0 no modo captura, partida nascendo no oitavo quadro, Esc
-   soltando a peça selecionada sem abrir a pausa, Esc abrindo a pausa sem seleção e fechando a
-   pausa aberta, F10 abrindo o menu da HUD.
+   soltando a peça selecionada sem abrir o menu, Esc abrindo o menu da HUD sem seleção e Esc de novo
+   fechando o menu, e F10 abrindo o menu da HUD.
 
 A captura sai por `--titulo --shot=capturas/titulo.png` e imprime
 `captura: capturas/titulo.png erro=0 tamanho=1600x900`. O tamanho sai de `get_viewport_rect().size`,
 não de um 1600 fixo: numa janela maior a imagem cresce junto, porque o projeto usa
 `canvas_items` com `aspect="expand"`. O modo captura chama `mostrar_sem_salvamento(CAMINHO_SALVO)`
-(`main.gd:378-380`), então o "Continuar" aparece apagado em qualquer máquina, mesmo na que tenha
+(`main.gd:426`), então o "Continuar" aparece apagado em qualquer máquina, mesmo na que tenha
 save, e o motivo fica só no tooltip, sem caminho de arquivo.
 
 A captura é determinística, e isso foi uma correção: três capturas seguidas chegaram a diferir em
 10,9% dos pixels, com delta máximo 37, porque a deriva da câmera corria com o relógio real. No modo
-captura a deriva fica parada em t = 0 (`main.gd:454-462`) e o relógio do motor fica em zero
-(`Engine.time_scale = 0.0`, `main.gd:302`), o que para junto o `TIME` que anima a água em
+captura a deriva fica parada em t = 0 (`main.gd:489-494`) e o relógio do motor fica em zero
+(`Engine.time_scale = 0.0`, `main.gd:339`), o que para junto o `TIME` que anima a água em
 `shaders/terreno.gdshader` (o shader não foi alterado; quem para é o relógio do motor); a espera de
-1,2 s antes da foto ignora esse `time_scale` de propósito (`main.gd:3276`), para a fonte e o `_draw`
+1,2 s antes da foto ignora esse `time_scale` de propósito (`main.gd:3439`), para a fonte e o `_draw`
 assentarem. Fora da captura, deriva e relógio correm normal. Três capturas em 04/12/2026 depois da
-revisão, `build/titulo-logo.png` e `build/titulo-frio-{1,2}.png`, deram **0 pixel de diferença**,
-delta máximo 0 e o mesmo sha256,
+revisão, `build/titulo-logo.png` e `build/titulo-frio-{1,2}.png` (pasta gerada, fora do
+versionamento), deram **0 pixel de diferença**, delta máximo 0 e o mesmo sha256,
 `cc31448b790f987a23ff1be1b3eff59c0efdeef0fffb766dceffabaca792a951`, com 719.025 bytes cada. É esse
-o arquivo de `capturas/titulo.png`.
+o arquivo de `capturas/titulo.png`, que é o que está no repositório.
