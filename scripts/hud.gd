@@ -205,6 +205,10 @@ const CIDADE_X := LARGURA - LARGURA_CIDADE - 16.0
 const CIDADE_Y := 72.0
 const CIDADE_ALTURA := 700.0
 const CIDADE_MARGEM := 16.0
+# O Cancelar cresce quando está armado e toma o lugar do Renomear, mas não passa da coluna
+# do Fechar: 16 + 204 + 16 de vão = 236, que é onde o Fechar começa.
+const CIDADE_LARGURA_DO_CANCELAR := 84.0
+const CIDADE_LARGURA_DO_CANCELAR_ARMADO := 204.0
 const CIDADE_INTERNA := LARGURA_CIDADE - 2.0 * CIDADE_MARGEM
 const CIDADE_LINHA := 56.0
 
@@ -421,6 +425,14 @@ var _lista_cidade: VBoxContainer
 # Rolo da lista de construções: a captura rola até os itens travados, que ficam no fim.
 var _rolo_cidade: ScrollContainer
 var _btn_cancelar_fila: Button
+# Cancelar a fila é a única ação do painel que joga produção fora para sempre, então ela
+# pede dois cliques: o primeiro arma o botão, escreve o que se perde ("Cancela 12 de 20") e
+# esconde o Renomear, que não tem nada a ver com o que está acontecendo. O segundo cancela.
+var _cancelar_armado := false
+# Números do item em produção no momento do desenho: o rótulo armado os repete sem pedir
+# nada novo à simulação.
+var _cancelar_custo := 0
+var _cancelar_progresso := 0
 var _cidade_id := -1
 # Nome que o painel está mostrando: é ele que o campo de renomear abre preenchido e é ele
 # que volta ao título quando o renomeio é cancelado.
@@ -1579,12 +1591,13 @@ func _painel_da_cidade(raiz: Control) -> void:
 	# A dica de fechar saiu daqui: ela era cortada pelo botão Fechar e a mesma
 	# informação cabe no próprio botão e na barra de cima.
 	# O rodapé da cidade divide 348 px entre três botões: o Cancelar da fila, o Renomear e o
-	# Fechar de 128. Com o Fechar no canto direito, sobram 224 px para os dois da esquerda,
-	# então eles ficam com 84 e 112: nenhum rótulo corta e nenhum passa por baixo do outro.
+	# Fechar de 128 no canto direito, que começa em 236. Com o Cancelar armado o Renomear
+	# sai e o Cancelar ocupa os 204 px livres: o rótulo armado carrega o número do que se
+	# perde ("Cancela 12 de 20") e não cabe nos 84 px do estado de repouso.
 	# Desistir da fila é clique, não tecla escondida, e some quando não há fila.
 	_btn_cancelar_fila = _botao("Cancelar", false)
 	_btn_cancelar_fila.position = Vector2(CIDADE_MARGEM, 652.0)
-	_btn_cancelar_fila.size = Vector2(84.0, 36.0)
+	_btn_cancelar_fila.size = Vector2(CIDADE_LARGURA_DO_CANCELAR, 36.0)
 	_btn_cancelar_fila.visible = false
 	_btn_cancelar_fila.pressed.connect(_pedir_cancelar)
 	_painel_cidade.add_child(_btn_cancelar_fila)
@@ -2408,6 +2421,10 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 	# Painel redesenhado é painel sem renomeio pendente: o campo não pode reaparecer
 	# aberto com o texto de uma cidade que nem é mais a exibida.
 	fechar_renomeio()
+	# E é também painel sem cancelamento armado: o número do rótulo é de um item que pode
+	# ter mudado de acumulado, e confirmar um cancelamento com número velho é pior do que
+	# pedir o primeiro clique de novo.
+	_cancelar_armado = false
 	_painel_cidade.visible = true
 	# O painel ocupa a faixa onde os avisos nascem. Antes a pilha inteira desaparecia com
 	# o painel aberto, e era justo onde nascem "Produção recusada" e "Produção cancelada".
@@ -4237,6 +4254,9 @@ func _desenhar_fila(detalhe: Dictionary, rival: bool = false) -> void:
 		_btn_cancelar_fila.visible = tem_fila and not rival
 	if not tem_fila:
 		_barra_cidade.size.x = 0.0
+		_cancelar_custo = 0
+		_cancelar_progresso = 0
+		_pintar_cancelar(rival)
 		return
 
 	var custo := int(detalhe.get("custo", 0))
@@ -4259,22 +4279,105 @@ func _desenhar_fila(detalhe: Dictionary, rival: bool = false) -> void:
 		# o painel diz que travou e por quê.
 		_lbl_cid_fila_turnos.text = "Travada"
 		_pintar_texto(_lbl_cid_fila_turnos, VERMELHO)
-		_lbl_cid_dica_fila.text = String(detalhe.get("motivo_travada", "Sem casa livre"))
-		_pintar_texto(_lbl_cid_dica_fila, VERMELHO)
+		_dica_da_fila(String(detalhe.get("motivo_travada", "Sem casa livre")), VERMELHO)
 	else:
 		_lbl_cid_fila_turnos.text = _texto_turnos(restantes)
 		_pintar_texto(_lbl_cid_fila_turnos, AMBAR)
-		_lbl_cid_dica_fila.text = "Trocar a fila perde o acumulado"
-		_pintar_texto(_lbl_cid_dica_fila, FRACO)
+		_dica_da_fila("Trocar a fila perde o acumulado", FRACO)
 	var pct := 0.0 if custo <= 0 else clampf(float(progresso) / float(custo), 0.0, 1.0)
 	_barra_cidade.size.x = roundf(CIDADE_INTERNA * pct)
 	_pintar_barra(_barra_cidade, VERDE if (custo > 0 and progresso >= custo) else AMBAR)
+	# O acumulado que o clique joga fora é o que o botão armado escreve. Guardar os números
+	# aqui deixa o clique ler o mesmo valor que está na tela, sem perguntar de novo à
+	# simulação entre o primeiro e o segundo clique.
+	_cancelar_custo = custo
+	_cancelar_progresso = progresso
+	if _cancelar_armado and not rival:
+		# A dica do rodapé repete a instrução que falta: o botão diz o que se perde, a
+		# linha acima diz o que fazer para perder.
+		_dica_da_fila("Clique de novo para cancelar", VERMELHO)
+	_pintar_cancelar(rival)
+
+
+func _dica_da_fila(texto: String, cor: Color) -> void:
+	# A caixa da dica não é a coluna declarada no _montar_cidade: o Label pede a largura da
+	# fonte do tema para o texto, e a caixa obedece ao mínimo. Alinhada à direita dentro de
+	# uma caixa mais larga que a coluna, a frase terminava 14 px depois da margem interna, em
+	# cima da borda do cartão. Aqui a caixa encolhe até o texto e é reancorada pela direita,
+	# então o fim da dica coincide com o fim do trilho e da linha do acumulado em qualquer
+	# frase, inclusive nas longas como "Clique de novo para cancelar".
+	if _lbl_cid_dica_fila == null:
+		return
+	_lbl_cid_dica_fila.text = texto
+	_pintar_texto(_lbl_cid_dica_fila, cor)
+	var fonte: Font = _lbl_cid_dica_fila.get_theme_font("font")
+	var tamanho: int = _lbl_cid_dica_fila.get_theme_font_size("font_size")
+	var medido: float = fonte.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho).x
+	var largura: float = minf(medido + 2.0, CIDADE_INTERNA)
+	_lbl_cid_dica_fila.size = Vector2(largura, _lbl_cid_dica_fila.size.y)
+	_lbl_cid_dica_fila.position.x = CIDADE_MARGEM + CIDADE_INTERNA - largura
 
 
 func _pedir_cancelar() -> void:
 	if _cidade_id < 0:
 		return
+	if not _cancelar_armado:
+		# Primeiro clique: arma. Nada é cancelado e a fila continua acumulando enquanto o
+		# jogador decide, porque a simulação só ouve o segundo clique.
+		_cancelar_armado = true
+		_pintar_cancelar(false)
+		if _lbl_cid_dica_fila != null and _lbl_cid_dica_fila.visible:
+			_dica_da_fila("Clique de novo para cancelar", VERMELHO)
+		return
+	_cancelar_armado = false
+	_pintar_cancelar(false)
 	pedido_cancelar.emit(_cidade_id)
+
+
+# Roupas do Cancelar da fila: repouso (84 px, "Cancelar") e armado (204 px, "Cancela 12 de
+# 20" em vermelho, Renomear fora do caminho). Uma função só porque o desenho do painel e o
+# clique precisam do mesmo estado, e duas cópias divergiriam no primeiro ajuste.
+func _pintar_cancelar(rival: bool) -> void:
+	if _btn_cancelar_fila == null:
+		return
+	var tinta := VERMELHO if _cancelar_armado else TEXTO
+	for papel in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		_btn_cancelar_fila.add_theme_color_override(String(papel), tinta)
+	if _cancelar_armado:
+		# Sem acumulado não há perda para escrever: o rótulo nomeia a ação, e o vermelho
+		# continua marcando que o segundo clique é definitivo.
+		if _cancelar_progresso > 0:
+			_btn_cancelar_fila.text = "Cancela %d de %d" % [_cancelar_progresso, _cancelar_custo]
+		else:
+			_btn_cancelar_fila.text = "Cancela a fila"
+		_btn_cancelar_fila.size.x = CIDADE_LARGURA_DO_CANCELAR_ARMADO
+	else:
+		_btn_cancelar_fila.text = "Cancelar"
+		_btn_cancelar_fila.size.x = CIDADE_LARGURA_DO_CANCELAR
+	# Renomear não divide o rodapé com uma confirmação de perda: enquanto o cancelamento
+	# está armado, o único botão da esquerda é o que confirma.
+	if _btn_renomear != null:
+		_btn_renomear.visible = not rival and not _cancelar_armado
+
+
+# Estado do Cancelar da fila, para a suíte de cena provar os dois cliques e o que o rótulo
+# armado escreve.
+func cancelar_armado() -> bool:
+	return _cancelar_armado
+
+
+func texto_do_cancelar() -> String:
+	return "" if _btn_cancelar_fila == null else String(_btn_cancelar_fila.text)
+
+
+func cor_do_cancelar() -> Color:
+	if _btn_cancelar_fila == null:
+		return TEXTO
+	return _btn_cancelar_fila.get_theme_color("font_color")
+
+
+func texto_da_dica_da_fila() -> String:
+	return "" if _lbl_cid_dica_fila == null else String(_lbl_cid_dica_fila.text)
 
 
 # Famílias do resumo de ocultos da lista de produção: chave interna, singular e plural. O

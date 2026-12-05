@@ -164,12 +164,46 @@ painel repinta pela mesma função de abertura (`scripts/main.gd:657-668`).
 
 ### 4.2 Botão Cancelar
 
-Fica na faixa de 652 px do rodapé, ao lado do Fechar (`scripts/hud.gd:403-408`), e nasce
-invisível (`scripts/hud.gd:406`). Aparece só quando há fila e a cidade é do jogador
-(`scripts/hud.gd:730-731`). O clique chama `_pedir_cancelar` (`scripts/hud.gd:762-765`), que ignora painel
-sem cidade (`scripts/hud.gd:763-764`) e emite `pedido_cancelar(_cidade_id)`
-(`scripts/hud.gd:765`, sinal em `scripts/hud.gd:10`). A cena escuta em `scripts/main.gd:570-571` e chama
-`_cancelar` (`scripts/main.gd:682-694`), que executa o comando `cancelar` (`scripts/main.gd:685`).
+Fica na faixa de 652 px do rodapé, à esquerda do Renomear e do Fechar, e nasce invisível
+(`scripts/hud.gd:1598-1601`). Aparece só quando há fila e a cidade é do jogador
+(`scripts/hud.gd:4254`). O clique chama `_pedir_cancelar` (`scripts/hud.gd:4321`), que ignora painel
+sem cidade e trabalha em dois tempos, porque cancelar é a única ação do painel que joga produção
+fora para sempre:
+
+- **Primeiro clique arma, não cancela.** `_cancelar_armado` vira verdadeiro
+  (`scripts/hud.gd:4327-4330`), o botão cresce de 84 para 204 px (`scripts/hud.gd:210-211`) e o
+  rótulo passa a escrever o que se perde: `Cancela 12 de 20`, com o acumulado e o custo do item
+  que estão na tela. Sem acumulado o rótulo diz `Cancela a fila` (`scripts/hud.gd:4349-4356`). A
+  tinta vira o vermelho de perda, o Renomear sai do rodapé (`scripts/hud.gd:4359-4361`) e a dica
+  da fila troca `Trocar a fila perde o acumulado` por `Clique de novo para cancelar`
+  (`scripts/hud.gd:4298`, `scripts/hud.gd:4327-4328`). A simulação não é chamada.
+- **Segundo clique cancela.** Emite `pedido_cancelar(_cidade_id)` (`scripts/hud.gd:4334`, sinal em
+  `scripts/hud.gd:14`) e devolve o botão ao repouso.
+- **Desenho novo desarma.** `mostrar_cidade` zera `_cancelar_armado` antes de desenhar
+  (`scripts/hud.gd:2427`), porque confirmar com um número de acumulado que já mudou é pior do que
+  pedir o primeiro clique outra vez.
+
+A cena escuta em `scripts/main.gd:1352-1353` e chama `_cancelar` (`scripts/main.gd:2456`), que
+executa o comando `cancelar`.
+
+### 4.3 A dica da fila termina na margem interna
+
+A dica divide a linha com o título `EM PRODUÇÃO`: o título ocupa os primeiros 116 px e a dica é
+alinhada à direita no resto da coluna (`scripts/hud.gd:1554-1559`). A caixa declarada ali tem
+`CIDADE_INTERNA - 116 = 232` px, mas quem manda no tamanho final é o texto: no quadro de
+`--cancelar-armado` a caixa saía com 246 px e o fim dela caía 14 px depois da margem interna, em
+cima da borda do cartão, desalinhada do trilho e da linha do acumulado.
+
+A frase armada `Clique de novo para cancelar` mede 166 px com a fonte do tema. Por isso a dica não é
+escrita com `text` direto: `_dica_da_fila` (`scripts/hud.gd:4302-4314`) mede a frase com a fonte
+e o tamanho que o rótulo usa, encolhe a caixa até a medida mais 2 px de folga, com teto na coluna
+interna, e reancora pela direita (`position.x = CIDADE_MARGEM + CIDADE_INTERNA - largura`). As três
+frases que passam por ali são o aviso de troca (`scripts/hud.gd:4286`), o motivo da cidade travada
+(`scripts/hud.gd:4282`) e a instrução do segundo clique (`scripts/hud.gd:4298`, `scripts/hud.gd:4327`).
+
+Com isso o fim da dica coincide com o fim do trilho da produção e da linha do acumulado: 1568 px nos
+três, num quadro de 1600 px. A prova medida está em `tools/teste_painel_cidade.gd`: a caixa armada
+termina na margem interna e o texto cabe nela.
 
 `_comando_cancelar` (`scripts/sim/jogo.gd:498-509`) recusa cidade inválida ou de outro dono
 (`scripts/sim/jogo.gd:502-503`) e fila já vazia (`scripts/sim/jogo.gd:504-505`); quando aceita, zera `fila`,
@@ -213,8 +247,8 @@ O que o código faz:
 - **Cancelar.** Zera fila, progresso e travada (`scripts/sim/jogo.gd:506-508`), com o mesmo custo e sem
   devolução de acumulado.
 - **Depois do clique.** O aviso da cena repete o fato: `Produção cancelada, o acumulado foi perdido.`
-  (`scripts/main.gd:692`). Não existe confirmação: o rodapé avisa antes, o clique executa, e o painel não
-  pergunta de novo (`scripts/hud.gd:367-368`, `scripts/main.gd:682-694`).
+  (`scripts/main.gd:692`). A confirmação existe e é na própria linha: o primeiro clique arma e
+  escreve o acumulado que se perde, o segundo executa (`scripts/hud.gd:4305-4319`).
 
 O que não se perde: a cidade não cobra ouro pela fila. O custo do catálogo é produção acumulada por turno
 (`scripts/sim/jogo.gd:894-896`), e os comandos `produzir` e `cancelar` não movem ouro

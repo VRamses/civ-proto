@@ -208,6 +208,9 @@ var tecnologia_na_captura := false
 # Só serve para a captura: rola a lista de produção da cidade até os itens travados, para a
 # imagem mostrar o motivo escrito na linha de cada um.
 var lista_na_captura := false
+# Só serve para a captura: deixa o Cancelar do painel da cidade no estado armado, que é o
+# primeiro dos dois cliques.
+var cancelar_na_captura := false
 # Só serve para a captura: abre a tela de diplomacia antes do quadro.
 var diplomacia_na_captura := false
 var combate_na_captura := false
@@ -307,6 +310,11 @@ func _ready() -> void:
 			# Só serve para a captura: abre o painel da cidade e rola a lista de produção até os
 			# itens que sobraram. O painel vem junto porque lista sem painel fotografa o mapa.
 			lista_na_captura = true
+			cidade_na_captura = true
+		elif arg == "--cancelar-armado":
+			# Só serve para a captura: abre o painel da cidade e arma o Cancelar, que é o estado
+			# de confirmação do botão. Sem isso a imagem do botão armado só existe por clique.
+			cancelar_na_captura = true
 			cidade_na_captura = true
 		elif arg == "--diplomacia":
 			# Só serve para a captura: abre a tela de diplomacia antes do quadro.
@@ -2006,9 +2014,11 @@ func _dados_da_tecnologia() -> Dictionary:
 
 	var custo := 0
 	var turnos := 0
+	# O rendimento do turno serve para o cabeçalho e para cada nó: o nó escreve "Custo 22 ·
+	# 5 turnos" com a mesma conta da prévia de produção.
+	var ciencia := int(jogo.rendimento(DONO_HUMANO).get("ciencia", 0))
 	if atual != "":
 		custo = jogo.custo_pesquisa(atual)
-		var ciencia := int(jogo.rendimento(DONO_HUMANO).get("ciencia", 0))
 		# Mesma conta da prévia de produção na simulação: falta dividida pelo
 		# rendimento do turno, arredondada para cima e com piso de um turno.
 		turnos = int(ceil(float(maxi(custo - acumulado, 0)) / float(maxi(ciencia, 1))))
@@ -2033,6 +2043,8 @@ func _dados_da_tecnologia() -> Dictionary:
 			"turnos": turnos,
 		},
 		"eras": lista,
+		# Ciência por turno: o nó escreve o custo e o tempo que ele leva nesse ritmo.
+		"ciencia": ciencia,
 		# A lista do que o jogador pode escolher agora vem da simulação. A tela não recalcula
 		# pré-requisito: ela só acende os nós que estão nesta lista.
 		"disponiveis": jogo.tecnologias_disponiveis(DONO_HUMANO),
@@ -3828,6 +3840,27 @@ func _frame_for_shot() -> void:
 			await get_tree().process_frame
 			rolo.scroll_vertical = 100000
 			await get_tree().process_frame
+	if cancelar_na_captura:
+		# O primeiro dos dois cliques, pela mesma função que o botão chama. Depois do quadro
+		# assentado, porque o botão só ganha a largura armada quando o painel já foi medido.
+		hud._pedir_cancelar()
+		await get_tree().process_frame
+		print("cancelar na captura: armado=%s texto=%s cor=%s largura=%.0f" % [
+			str(hud.cancelar_armado()), hud.texto_do_cancelar(),
+			str(hud.cor_do_cancelar()), hud._btn_cancelar_fila.size.x])
+		var dica: Label = hud._lbl_cid_dica_fila
+		var fonte_dica: Font = dica.get_theme_font("font")
+		var px_dica: int = dica.get_theme_font_size("font_size")
+		print("dica na captura: caixa=%.0f,%.0f tamanho=%.0fx%.0f fonte=%d, texto=%.0f px, cabe=%s" % [
+			dica.position.x, dica.position.y, dica.size.x, dica.size.y, px_dica,
+			fonte_dica.get_string_size(String(dica.text), HORIZONTAL_ALIGNMENT_LEFT, -1, px_dica).x,
+			str(fonte_dica.get_string_size(String(dica.text), HORIZONTAL_ALIGNMENT_LEFT, -1,
+				px_dica).x <= dica.size.x)])
+		print("coluna da dica: fim da caixa=%.0f, fim do trilho=%.0f, cartao=%.0f,%.0f mais %.0fx%.0f" % [
+			dica.global_position.x + dica.size.x,
+			hud._trilho_cidade.global_position.x + hud._trilho_cidade.size.x,
+			hud._painel_cidade.global_position.x, hud._painel_cidade.global_position.y,
+			hud._painel_cidade.size.x, hud._painel_cidade.size.y])
 	await RenderingServer.frame_post_draw
 	if _linha_rota != null:
 		# O que a imagem realmente tem: lido depois de assentar o quadro, e não no clique, quando
@@ -3940,12 +3973,20 @@ func _autotest() -> void:
 			var fila := String(jogo.cidade_detalhe(int(cidade.id)).get("fila", ""))
 			_ok_print(fila == String(escolha.id), "escolher a produção pela cidade entra na fila")
 			# Cancelar é clique no botão do painel, e o clique passa pelo sinal do HUD
-			# em vez de chamar a simulação por fora.
+			# em vez de chamar a simulação por fora. São dois cliques: o primeiro arma e
+			# não toca na simulação, o segundo cancela.
+			hud._pedir_cancelar()
+			var armado: Dictionary = jogo.cidade_detalhe(int(cidade.id))
+			_ok_print(hud.cancelar_armado()
+				and String(armado.get("fila", "")) == String(escolha.id),
+				"o primeiro clique arma o Cancelar e a fila continua de pé")
+			_ok_print(hud.texto_do_cancelar().begins_with("Cancela"),
+				"o botão armado escreve o que se perde: " + hud.texto_do_cancelar())
 			hud._pedir_cancelar()
 			var cancelado: Dictionary = jogo.cidade_detalhe(int(cidade.id))
 			_ok_print(String(cancelado.get("fila", "")) == ""
 				and int(cancelado.get("progresso", 0)) == 0,
-				"o botão Cancelar do painel limpa a fila e o progresso")
+				"o segundo clique limpa a fila e o progresso")
 			# Cidade sem casa livre para a unidade pronta fica travada: o painel tem de
 			# dizer isso, não prometer "Neste turno" para sempre.
 			var c_ref: Dictionary = jogo.cidade_por_id(int(cidade.id))
@@ -5345,6 +5386,31 @@ func _autotest_tecnologia() -> void:
 			break
 	_ok_print(no_com_libera != "" and hud.texto_do_no(no_com_libera).contains("Libera: "),
 		"o no da tecnologia escreve o que ela destrava")
+
+	# 3d. O no escreve o tempo, nao so o custo: "Custo 22" nao diz se a tecnologia sai antes
+	# ou depois da proxima era, e a escolha entre dois nos e uma escolha de tempo. A conta e a
+	# mesma da previa de producao, com a ciencia por turno que a simulacao informa.
+	var ciencia_do_turno := int(jogo.rendimento(DONO_HUMANO).get("ciencia", 0))
+	var custos_dos_nos: Dictionary = hud._fluxo_tec.custos()
+	var estados_dos_nos: Dictionary = hud._fluxo_tec.estados()
+	var no_com_tempo := ""
+	for chave in custos_dos_nos.keys():
+		if String(estados_dos_nos.get(chave, "")) == "disponivel":
+			no_com_tempo = String(chave)
+			break
+	_ok_print(no_com_tempo != "" and ciencia_do_turno > 0,
+		"ha tecnologia disponivel e ciencia por turno para a prova do tempo no no")
+	if no_com_tempo != "" and ciencia_do_turno > 0:
+		var dados_do_no: Dictionary = jogo.tecnologias.get(no_com_tempo, {})
+		var custo_do_tempo := int(dados_do_no.get("custo", 0))
+		var turnos_do_tempo := maxi(custo_do_tempo / ciencia_do_turno, 1)
+		if custo_do_tempo % ciencia_do_turno != 0:
+			turnos_do_tempo = maxi(int(ceil(float(custo_do_tempo) / float(ciencia_do_turno))), 1)
+		var esperado_do_tempo := "Custo %d · %d turnos" % [custo_do_tempo, turnos_do_tempo]
+		if turnos_do_tempo == 1:
+			esperado_do_tempo = "Custo %d · 1 turno" % custo_do_tempo
+		_ok_print(String(custos_dos_nos.get(no_com_tempo, "")) == esperado_do_tempo,
+			"o no escreve custo e tempo com a ciencia do turno: %s" % esperado_do_tempo)
 
 	# 3c. Rodape: concluidas sobre o total, contado do arquivo.
 	var feitas_no_rodape: Array = jogo.tecnologias_concluidas(DONO_HUMANO)

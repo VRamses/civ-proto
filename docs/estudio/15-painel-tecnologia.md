@@ -48,8 +48,8 @@ tudo pronto para `hud.mostrar_tecnologia` (`scripts/hud.gd:802-810`), que repint
 | `atual.nome` | catálogo da simulação via `_nome_da_tecnologia` | `scripts/main.gd:766`, `scripts/main.gd:869-874` |
 | `atual.custo` | `jogo.custo_pesquisa` | `scripts/main.gd:746`, `scripts/sim/jogo.gd:285-288` |
 | `atual.acumulado`, `concluidas` | `jogo.estado_pesquisa`, que devolve o dicionário vivo | `scripts/main.gd:733-737`, `scripts/sim/jogo.gd:311-312` |
-| `atual.turnos` | `ceil(max(custo - acumulado, 0) / max(ciencia, 1))` | `scripts/main.gd:743-750` |
-| ciência por turno | `jogo.rendimento(...).ciencia` | `scripts/main.gd:747`, `scripts/sim/jogo.gd:158-175` |
+| `atual.turnos` | `ceil(max(custo - acumulado, 0) / max(ciencia, 1))` | `scripts/main.gd:2013-2016` |
+| ciência por turno | `jogo.rendimento(...).ciencia`, usada no cabeçalho e em cada nó | `scripts/main.gd:2011`, `scripts/main.gd:2039`, `scripts/sim/jogo.gd:158-175` |
 | era de alcance | era da pesquisa em andamento, senão a primeira era com tecnologia disponível | `scripts/main.gd:805-825` |
 
 A conta dos turnos é a mesma família da prévia de produção da simulação
@@ -72,10 +72,32 @@ levou um clique e espera o segundo.
 | `bloqueada` | falta pré-requisito e o nó está na era de alcance (`scripts/main.gd:846-851`) | `Falta <nomes>` | nome secundário, detalhe vermelho (`scripts/hud.gd:958-960`) |
 | `fora_de_alcance` | era depois da era de alcance (`scripts/main.gd:852-854`) | `Fora do alcance desta era` | fraco, botão com alfa 0.55 (`scripts/hud.gd:961-964`) |
 
-Cada nó escreve quatro linhas: nome em 15 px, `Custo %d` em âmbar 12 px, o detalhe do estado em 12 px e,
-quando existe, o que a tecnologia destrava em 11 px (`scripts/hud.gd:966-998`). O nó nunca é
-desabilitado (`scripts/hud.gd:937-941`): bloqueado e fora de alcance também respondem ao clique, para o
-jogador ouvir o motivo em vez de nada.
+Cada nó escreve quatro linhas: nome em 15 px, `Custo 22 · 5 turnos` em âmbar 12 px, o detalhe do
+estado em 12 px e, quando existe, o que a tecnologia destrava em 11 px
+(`scripts/ui/fluxo_pesquisa.gd:185`, `scripts/ui/fluxo_pesquisa.gd:270`). O nó nunca é
+desabilitado (`scripts/ui/fluxo_pesquisa.gd:149-153`): bloqueado e fora de alcance também respondem ao
+clique, para o jogador ouvir o motivo em vez de nada.
+
+### 3.1 O nó escreve o tempo, não só o custo
+
+O custo em ciência sozinho não responde a pergunta que o jogador faz ao escolher entre dois nós: quanto
+tempo cada um leva no ritmo do império. Por isso a linha do custo escreve os dois números,
+`Custo 22 · 5 turnos`, com a mesma conta da prévia de produção: falta dividida pela ciência do turno,
+arredondada para cima, com piso de um turno (`scripts/ui/fluxo_pesquisa.gd:270-275`). A ciência por
+turno sai de `jogo.rendimento(...).ciencia` e chega à tela no campo `ciencia` do dicionário
+(`scripts/main.gd:2011`, `scripts/main.gd:2039`), lido por `definir_tecnologias`
+(`scripts/ui/fluxo_pesquisa.gd:93`).
+
+Três casos em que o rótulo volta a escrever só o custo, de propósito:
+
+- **Sem rendimento conhecido** (ciência zero): zero é "não sei", não "infinito", e prometer um tempo que
+  a conta não pode fazer é pior que omitir o tempo.
+- **Tecnologia concluída**: ela já custou o tempo dela, e `5 turnos` numa tecnologia pronta seria mentira.
+- **Custo zero**: não há o que dividir.
+
+Um turno sai no singular (`Custo 3 · 1 turno`). O pior caso do catálogo é o custo mais alto
+(Nacionalismo, 645) no ritmo do começo da partida: `Custo 645 · 215 turnos` mede 139 px e cabe nos
+172 px que a linha do custo tem na coluna de 248 px da tela real, medido em `tools/teste_pesquisa.gd`.
 
 O alcance é a era da pesquisa em andamento; sem pesquisa, é a primeira era que ainda tem tecnologia
 disponível (`scripts/main.gd:809-825`). Tecnologia de era futura com pré-requisito cumprido continua
@@ -111,7 +133,7 @@ Dentro do nó, com 240 px de largura, os rótulos ficam empilhados assim (`scrip
 | Linha | Posição | Altura | Fonte | Corte |
 |---|---|---|---|---|
 | Nome | (12, 8) | 20 | 15 | corta sem reticências |
-| `Custo <valor>` | (12, 31) | 18 | 12 | corta sem reticências |
+| `Custo <valor> · <n> turnos` | (12, 31) | 18 | 12 | corta com reticências |
 | Detalhe do estado | (12, 52) | 15 | 12 | reticências |
 | `Libera: <lista>` | (12, 68) | 16 | 11 | reticências |
 

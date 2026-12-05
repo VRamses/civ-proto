@@ -30,6 +30,7 @@ func _rodar() -> void:
 	_conferir_lista_intacta()
 	_conferir_cabecalho_nao_clicavel()
 	_conferir_cabecalho_como_titulo()
+	_conferir_cancelar_em_dois_cliques()
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas == 0:
 		print("PAINEL DA CIDADE OK")
@@ -57,6 +58,17 @@ func _detalhe(opcoes: Array, fila: String = "") -> Dictionary:
 		"producao": 1, "progresso": 0, "fila": fila,
 		"dono": 0, "opcoes": opcoes,
 	}
+
+
+## Cidade com item em produção e acumulado próprio: é o estado em que o Cancelar aparece, e
+## o acumulado é o número que o botão armado tem de escrever.
+func _detalhe_com_fila(custo: int, progresso: int) -> Dictionary:
+	var d := _detalhe([_opcao("monumento", "edificio", custo)])
+	d["fila"] = {"id": "monumento", "nome": "Monumento"}
+	d["custo"] = custo
+	d["progresso"] = progresso
+	d["producao"] = 4
+	return d
 
 
 func _opcao(id: String, tipo: String, custo: int, motivo: String = "") -> Dictionary:
@@ -303,6 +315,91 @@ func _conferir_cabecalho_como_titulo() -> void:
 	if _ok(legenda != null, "a legenda do topo da lista existe"):
 		_ok(legenda.get_theme_color("font_color") == T.TEXTO_SECUNDARIO,
 			"a legenda do topo saiu do FRACO para SECUNDARIO")
+
+
+# Cancelar joga fora o acumulado para sempre, e era um clique só. A prova cobre os dois
+# cliques: o primeiro arma e escreve o número perdido sem cancelar nada, o segundo cancela,
+# e um painel redesenhado volta ao repouso.
+func _conferir_cancelar_em_dois_cliques() -> void:
+	var cancelamentos := [0]
+	hud.pedido_cancelar.connect(func(_cidade: int) -> void: cancelamentos[0] += 1)
+	hud.mostrar_cidade(_detalhe_com_fila(20, 12))
+
+	_ok(hud._btn_cancelar_fila.visible, "com fila o Cancelar aparece")
+	_ok(not hud.cancelar_armado(), "o Cancelar nasce desarmado")
+	_ok(hud.texto_do_cancelar() == "Cancelar",
+		"em repouso o botão diz Cancelar, veio %s" % hud.texto_do_cancelar())
+	var largura_em_repouso: float = hud._btn_cancelar_fila.size.x
+
+	hud._pedir_cancelar()
+	_ok(cancelamentos[0] == 0,
+		"o primeiro clique não cancela nada, cancelamentos: %d" % cancelamentos[0])
+	_ok(hud.cancelar_armado(), "o primeiro clique arma o botão")
+	_ok(hud.texto_do_cancelar() == "Cancela 12 de 20",
+		"armado, o rótulo escreve o acumulado que se perde: %s" % hud.texto_do_cancelar())
+	_ok(hud.cor_do_cancelar() == T.VERMELHO,
+		"armado, o rótulo vai para o vermelho de perda")
+	_ok(hud.texto_da_dica_da_fila() == "Clique de novo para cancelar",
+		"a dica do rodapé diz o que falta fazer: %s" % hud.texto_da_dica_da_fila())
+	# A dica é o que explica o segundo clique, e ela divide a linha com o título da seção: tem
+	# de caber na caixa dela, senão o aviso sai cortado justo quando o botão pede confirmação.
+	var dica: Label = hud._lbl_cid_dica_fila
+	var fonte_da_dica: Font = dica.get_theme_font("font")
+	var tamanho_da_dica: int = dica.get_theme_font_size("font_size")
+	var dica_px: float = fonte_da_dica.get_string_size(String(dica.text),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho_da_dica).x
+	_ok(dica_px <= dica.size.x,
+		"a dica armada mede %.0f px e cabe nos %.0f px da caixa" % [dica_px, dica.size.x])
+	# E a caixa dela tem de terminar na margem interna, não em cima da borda do cartão: a
+	# frase longa armada já empurrou a caixa 14 px para fora uma vez.
+	var fim_da_dica: float = dica.position.x + dica.size.x
+	var margem_interna: float = hud.CIDADE_MARGEM + hud.CIDADE_INTERNA
+	_ok(is_equal_approx(fim_da_dica, margem_interna),
+		"a dica armada termina em %.0f, na margem interna de %.0f" % [fim_da_dica, margem_interna])
+	_ok(not hud._btn_renomear.visible,
+		"com o cancelamento armado o Renomear sai do rodapé")
+	_ok(hud._btn_cancelar_fila.size.x > largura_em_repouso,
+		"o botão armado cresce de %.0f para %.0f"
+			% [largura_em_repouso, hud._btn_cancelar_fila.size.x])
+	# O rótulo armado não pode passar por baixo do Fechar: são 204 px até a coluna dele.
+	var fim: float = hud._btn_cancelar_fila.position.x + hud._btn_cancelar_fila.size.x
+	_ok(fim < hud._btn_fechar_rodape.position.x,
+		"o Cancelar armado termina em %.0f, antes do Fechar em %.0f"
+			% [fim, hud._btn_fechar_rodape.position.x])
+	# E o texto tem de caber no botão: a largura medida da fonte mais o recuo dos dois lados.
+	var fonte: Font = hud._btn_cancelar_fila.get_theme_font("font")
+	var tamanho_da_fonte: int = hud._btn_cancelar_fila.get_theme_font_size("font_size")
+	var texto_px: float = fonte.get_string_size(String(hud._btn_cancelar_fila.text),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho_da_fonte).x
+	_ok(texto_px + 2.0 * T.PADDING_ACAO <= hud._btn_cancelar_fila.size.x,
+		"o rótulo armado mede %.0f px e cabe nos %.0f do botão"
+			% [texto_px, hud._btn_cancelar_fila.size.x])
+
+	hud._pedir_cancelar()
+	_ok(cancelamentos[0] == 1,
+		"o segundo clique cancela uma vez, cancelamentos: %d" % cancelamentos[0])
+	_ok(not hud.cancelar_armado(), "depois de cancelar o botão volta ao repouso")
+	_ok(hud.texto_do_cancelar() == "Cancelar",
+		"e volta a dizer Cancelar, veio %s" % hud.texto_do_cancelar())
+	_ok(hud._btn_renomear.visible, "o Renomear volta ao rodapé")
+
+	# Sem acumulado não há perda para escrever: o rótulo nomeia a ação em vez de dizer
+	# "Cancela 0 de 20", que não informa nada.
+	hud.mostrar_cidade(_detalhe_com_fila(20, 0))
+	hud._pedir_cancelar()
+	_ok(hud.texto_do_cancelar() == "Cancela a fila",
+		"com zero acumulado o rótulo armado diz Cancela a fila: %s" % hud.texto_do_cancelar())
+	hud._pedir_cancelar()
+	_ok(cancelamentos[0] == 2, "o segundo clique cancela mesmo sem acumulado")
+	var antes_do_redesenho: int = cancelamentos[0]
+
+	# Confirmar com número velho seria pior do que pedir de novo: redesenhar desarma.
+	hud._pedir_cancelar()
+	_ok(hud.cancelar_armado(), "armou de novo para a prova seguinte")
+	hud.mostrar_cidade(_detalhe_com_fila(20, 16))
+	_ok(not hud.cancelar_armado(), "painel redesenhado desarma o cancelamento")
+	_ok(hud.texto_do_cancelar() == "Cancelar", "e o rótulo volta ao repouso")
+	_ok(cancelamentos[0] == antes_do_redesenho, "nenhum cancelamento extra saiu do redesenho")
 
 
 func _label_com_texto(texto: String) -> Label:

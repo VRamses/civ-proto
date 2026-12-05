@@ -55,6 +55,9 @@ var _caixas: Dictionary = {}
 var _anel: StyleBoxFlat = null
 var _concluidas := 0
 var _total := 0
+# Ciência por turno do império, para o nó escrever também o tempo: zero significa "não sei",
+# e aí o rótulo do custo fica só com o custo.
+var _ciencia := 0
 var _marca_medida := 0.0
 
 
@@ -86,6 +89,8 @@ func definir_tecnologias(defs: Dictionary, catalogo: Dictionary = {}) -> void:
 	_dividir_em = -1
 	_concluidas = 0
 	_total = 0
+	# Ciência que o império faz por turno: só o custo do nó não responde "quanto tempo falta".
+	_ciencia = int(defs.get("ciencia", 0))
 
 	var bruto_disponiveis = defs.get("disponiveis", [])
 	var disponiveis: Array = bruto_disponiveis if bruto_disponiveis is Array else []
@@ -177,7 +182,8 @@ func _montar_no(no: Dictionary, coluna: int, linha: int, largura: float) -> void
 	rotulo_marca.clip_text = true
 	botao.add_child(rotulo_marca)
 
-	var rotulo_custo := _rotulo("Custo %d" % int(no.get("custo", 0)), T.TEXTO_LEGENDA, T.FRACO)
+	var rotulo_custo := _rotulo(_texto_do_custo(int(no.get("custo", 0)), estado),
+		T.TEXTO_LEGENDA, T.FRACO)
 	rotulo_custo.position = Vector2(TEXTO_MARGEM, 31.0)
 	rotulo_custo.size = Vector2(largura - TEXTO_MARGEM * 2.0 - largura_da_marca, 18.0)
 	rotulo_custo.clip_text = true
@@ -254,6 +260,20 @@ func _rotulo(texto: String, tamanho: int, cor: Color) -> Label:
 	rotulo.add_theme_font_size_override("font_size", tamanho)
 	rotulo.add_theme_color_override("font_color", cor)
 	return rotulo
+
+
+## Custo em ciência e tempo em turnos no mesmo rótulo: o custo sozinho não diz se a
+## tecnologia sai antes ou depois da próxima era, e o jogador decide entre dois nós pelo tempo
+## que cada um leva. A conta é a da prévia de produção: falta dividida pelo rendimento do
+## turno, arredondada para cima, com piso de um turno. Sem rendimento conhecido (ou com a
+## tecnologia já concluída) o rótulo volta a escrever só o custo.
+func _texto_do_custo(custo: int, estado: String) -> String:
+	if custo <= 0 or _ciencia <= 0 or estado == "concluida":
+		return "Custo %d" % custo
+	var turnos := maxi(int(ceil(float(custo) / float(_ciencia))), 1)
+	if turnos == 1:
+		return "Custo %d · 1 turno" % custo
+	return "Custo %d · %d turnos" % [custo, turnos]
 
 
 func _largura_da_marca(largura: float) -> float:
@@ -716,6 +736,17 @@ func detalhes() -> Dictionary:
 
 func nomes() -> Dictionary:
 	return _nomes.duplicate()
+
+
+## Custo e tempo de cada nó, como o rótulo escreve. A suíte de cena prova o texto e a
+## largura medida contra a coluna do nó.
+func custos() -> Dictionary:
+	var saida := {}
+	for tec_id in _rotulos:
+		var custo: Label = _rotulos[tec_id].get("custo")
+		if custo != null:
+			saida[tec_id] = String(custo.text)
+	return saida
 
 
 func escolhiveis() -> Dictionary:
