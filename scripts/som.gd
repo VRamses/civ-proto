@@ -16,6 +16,16 @@ const VOZES := 4
 const ATAQUE := 0.004          # 4 ms: sem estalo no começo, curto o bastante para o som não atrasar
 const SAIDA := 0.008           # 8 ms de queda no fim: a onda termina em zero, sem clique
 const CANAL_MESTRE := "Master"
+# Dois canais, porque o jogador quer coisas diferentes de cada um: calar o clique que ele ouve
+# cem vezes por turno sem perder o som do combate, e vice-versa. O canal é uma propriedade do
+# evento, não de quem chama: assim `_tocar("turno")` não precisa saber de configuração.
+const CANAL_INTERFACE := "interface"
+const CANAL_JOGO := "jogo"
+const CANAL_POR_EVENTO := {
+	"clique": CANAL_INTERFACE,
+	"aviso": CANAL_INTERFACE,
+	"ordem_recusada": CANAL_INTERFACE,
+}
 
 # Uma receita por evento. `freq_fim` ausente mantém a frequência; `silencio` é pausa em segundos;
 # `rasca` é a fração de ruído somada à senoide (percussão), `ganho` é o pico antes do envelope.
@@ -69,6 +79,8 @@ const RECEITAS := {
 var _vozes: Array[AudioStreamPlayer] = []
 var _cache := {}
 var _mudo := false
+var _interface_ligada := true
+var _jogo_ligado := true
 var _toques := 0
 
 
@@ -190,6 +202,8 @@ func _montar_vozes() -> void:
 func tocar(nome: String, volume_db := 0.0) -> bool:
 	if _mudo or not RECEITAS.has(nome) or not is_inside_tree():
 		return false
+	if not canal_ligado(nome):
+		return false
 	_montar_vozes()
 	if not _cache.has(nome):
 		_cache[nome] = gerar(nome)
@@ -219,6 +233,21 @@ func definir_mudo(mudo: bool) -> void:
 
 func esta_mudo() -> bool:
 	return _mudo
+
+
+# Canal do evento: interface para o que o jogador provoca clicando, jogo para o que a partida
+# responde. Evento sem canal declarado é jogo, que é o caso de todos menos três.
+static func canal(nome: String) -> String:
+	return String(CANAL_POR_EVENTO.get(nome, CANAL_JOGO))
+
+
+func definir_canais(interface_ligada: bool, jogo_ligado: bool) -> void:
+	_interface_ligada = interface_ligada
+	_jogo_ligado = jogo_ligado
+
+
+func canal_ligado(nome: String) -> bool:
+	return _interface_ligada if canal(nome) == CANAL_INTERFACE else _jogo_ligado
 
 
 func toques() -> int:

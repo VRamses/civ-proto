@@ -1,0 +1,129 @@
+extends RefCounted
+
+# Ações que cada tipo de unidade tem, em uma tabela só.
+#
+# O cartão da unidade mostrava sempre a mesma fileira de três botões e a única diferença
+# entre um batedor e um arqueiro era o botão sumir. Aqui a lista é por classe e por tipo:
+# quem lê esta tabela sabe o que a unidade pode fazer sem abrir o cartão, e o painel e a
+# prova automática leem a mesma fonte, então não existe a versão do texto e a versão do
+# clique.
+#
+# A ordem da lista é a ordem da fileira no cartão: primeiro o que muda o mapa (atacar,
+# fundar, explorar), depois a postura (fortificar, dormir), depois o que desfaz ordem
+# (parar) e por último o que tira a peça do jogo (desbandar).
+#
+# A disponibilidade é julgada com o contexto que a cena entrega. Ação que a classe tem e o
+# momento recusa continua na fileira, apagada e com o motivo escrito na ajuda: é isso que
+# ensina a regra. Ação que a classe não tem não nasce.
+
+const ATACAR := "atacar"
+const FUNDAR := "fundar"
+const EXPLORAR := "explorar"
+const FORTIFICAR := "fortificar"
+const DORMIR := "dormir"
+const PARAR := "parar"
+const DESBANDAR := "desbandar"
+
+# Rótulo curto com a tecla, no mesmo padrão dos outros botões do jogo.
+const ROTULOS := {
+	ATACAR: "Atacar  A",
+	FUNDAR: "Fundar  B",
+	EXPLORAR: "Explorar  E",
+	FORTIFICAR: "Fortificar  F",
+	DORMIR: "Dormir  Z",
+	PARAR: "Parar  P",
+	DESBANDAR: "Remover  X",
+}
+
+const TECLAS := {
+	ATACAR: "A",
+	FUNDAR: "B",
+	EXPLORAR: "E",
+	FORTIFICAR: "F",
+	DORMIR: "Z",
+	PARAR: "P",
+	DESBANDAR: "X",
+}
+
+# O que o tipo ainda não tem, dito na linha de ajuda quando nenhuma ação está apagada. Existe
+# para não mentir por omissão: o trabalhador não ganha um botão de construir melhoria porque a
+# melhoria não existe no jogo, e o cartão escreve isso em vez de deixar o jogador procurando.
+const NOTAS := {
+	"trabalhador": "Melhoria de terreno ainda não existe no jogo",
+}
+
+
+# Lista de ações da unidade, na ordem da fileira. Cada item é
+# {"id", "rotulo", "tecla", "disponivel", "motivo"}.
+static func da_unidade(contexto: Dictionary) -> Array:
+	var classe := String(contexto.get("classe", ""))
+	var tipo := String(contexto.get("tipo", ""))
+	var forca := int(contexto.get("forca", 0))
+	var movimentos := int(contexto.get("movimentos", 0))
+	var lista := []
+
+	# Civil não ataca e não fortifica: o que ela tem é o trabalho dela.
+	var tem_forca := forca > 0
+	var militar := classe == "militar"
+	var naval := classe == "naval"
+	var civil := classe == "civil"
+
+	if militar or naval:
+		if tem_forca:
+			lista.append(_item(ATACAR, bool(contexto.get("pode_atacar", false)),
+				String(contexto.get("motivo_do_ataque", ""))))
+
+	if tipo == "colono":
+		lista.append(_item(FUNDAR, bool(contexto.get("pode_fundar", false)),
+			String(contexto.get("motivo_do_fundar", ""))))
+
+	# Explorar é do batedor e dos navios: é o que eles fazem além de brigar. O batedor é o
+	# único militar que enxerga longe e é o que o jogador manda para o escuro.
+	if tipo == "batedor" or naval:
+		var motivo := ""
+		if movimentos <= 0:
+			motivo = "Sem movimento neste turno"
+		elif not bool(contexto.get("tem_escuro", false)):
+			motivo = "Nada a revelar por perto"
+		lista.append(_item(EXPLORAR, motivo == "", motivo))
+
+	if militar:
+		var motivo_fortificar := ""
+		if bool(contexto.get("fortificado", false)):
+			motivo_fortificar = "Já fortificado aqui"
+		lista.append(_item(FORTIFICAR, motivo_fortificar == "", motivo_fortificar))
+
+	# Dormir vale para todo mundo: é a única ação que serve para as três classes.
+	var motivo_dormir := ""
+	if bool(contexto.get("dormindo", false)):
+		motivo_dormir = "Já dormindo"
+	lista.append(_item(DORMIR, motivo_dormir == "", motivo_dormir))
+
+	if bool(contexto.get("tem_rota", false)):
+		lista.append(_item(PARAR, true, ""))
+
+	lista.append(_item(DESBANDAR, true, ""))
+	return lista
+
+
+static func _item(id: String, disponivel: bool, motivo: String) -> Dictionary:
+	return {
+		"id": id,
+		"rotulo": String(ROTULOS.get(id, id)),
+		"tecla": String(TECLAS.get(id, "")),
+		"disponivel": disponivel,
+		"motivo": motivo,
+	}
+
+
+# Ids que a classe tem, sem julgar o momento. É o que a prova usa para comparar tipos.
+static func ids_da_unidade(contexto: Dictionary) -> Array:
+	var ids := []
+	for acao in da_unidade(contexto):
+		ids.append(String(acao.get("id", "")))
+	return ids
+
+
+# Nota do tipo, para a ajuda quando todas as ações estão acesas. Vazio é tipo sem nota.
+static func nota(tipo: String) -> String:
+	return String(NOTAS.get(tipo, ""))

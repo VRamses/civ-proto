@@ -16,7 +16,9 @@ extends SceneTree
 const HUD := preload("res://scripts/hud.gd")
 const JOGO := preload("res://scripts/sim/jogo.gd")
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
+const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
 const T := preload("res://scripts/ui/tokens.gd")
+const CONFIG := preload("res://scripts/ui/config.gd")
 
 const TELA := Vector2(1600.0, 900.0)
 const TEXTO_MINIMO := 12
@@ -42,6 +44,9 @@ func _initialize() -> void:
 func _rodar() -> void:
 	await process_frame
 	hud = HUD.new()
+	# O objeto de configurações é do main, e a tela de Configurações lê dele: aqui ele nasce
+	# vazio, sem tocar em user://config.cfg, para a prova não depender do arquivo do jogador.
+	hud.config = CONFIG.new()
 	get_root().add_child(hud)
 	hud.montar()
 	hud.mostrar_menu(false)
@@ -60,9 +65,12 @@ func _rodar() -> void:
 	_conferir_dica_da_barra()
 	_conferir_barra_de_cultura()
 	_conferir_avisos_repetidos()
+	_conferir_cartao_de_pesquisa()
 	_conferir_estados_do_botao()
 	_conferir_fechares()
 	_conferir_perigo()
+	_conferir_acoes_da_diplomacia()
+	_conferir_fichas_do_turno()
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas == 0:
 		print("ACESSIBILIDADE OK")
@@ -320,7 +328,7 @@ func _conferir_foco_do_menu() -> void:
 		# Com o carregar apagado a roda pula por cima dele e segue para Opções.
 		if proximo != null:
 			var depois: Control = proximo.find_next_valid_focus()
-			_ok(depois != null and String(depois.get("text")) == "Opções",
+			_ok(depois != null and String(depois.get("text")) == "Configurações",
 				"com carregar desabilitado o foco vai de Salvar para Opções, foi para %s" % ("" if depois == null else String(depois.get("text"))))
 		var anterior: Control = (dono as Button).find_prev_valid_focus()
 		_ok(anterior != null and String(anterior.get("text")) == "Sair",
@@ -359,34 +367,51 @@ func _conferir_foco_do_menu() -> void:
 	# nada. Esta prova é o cadeado da decisão de 04/12/2026, que tirou da tela o nome, a frase
 	# de venda, o rodapé de atalhos e o número de versão.
 	var escritos: Array[String] = hud.textos_do_menu()
-	_ok(escritos == ["Continuar", "Salvar", "Carregar jogo salvo", "Opções", "Menu principal", "Sair"],
+	_ok(escritos == ["Continuar", "Salvar", "Carregar jogo salvo", "Configurações", "Menu principal", "Sair"],
 		"o menu escreve só os seis itens, escreveu %s" % str(escritos))
-	# O cartão de opções é uma tela do próprio menu: com ele aberto a coluna some, e o que
-	# fica escrito é só o cartão. Fechar devolve a coluna com o foco em Salvar.
-	hud.abrir_opcoes_do_menu()
-	_ok(hud.opcoes_do_menu_abertas(), "o cartão de opções do menu abre")
-	var do_cartao: Array[String] = hud.textos_do_menu()
-	_ok(do_cartao == ["Opções", "O que dá para mudar sem sair da partida.", "Alternar tela cheia",
-			"Agora: janela", "Alternar som", "Agora: som ligado", "Voltar"],
-		"com o cartão aberto o menu escreve só o cartão, escreveu %s" % str(do_cartao))
-	_ok(hud.botao_do_menu_com_foco() == "Alternar tela cheia",
-		"o foco do cartão cai em Alternar tela cheia, caiu em %s" % hud.botao_do_menu_com_foco())
-	# O segundo interruptor do cartão é o som, e ele escreve o estado ao lado como a tela cheia:
-	# um botão "Alternar som" sozinho não diz em que pé o jogo está.
-	_ok(_ler_fonte("res://scripts/hud.gd").contains("signal pedido_menu_som"),
-		"o cartão de opções pede o som pelo sinal")
-	_ok(hud.rotulo_do_som() == "Agora: som ligado",
-		"o cartão escreve o estado do som, escreveu %s" % hud.rotulo_do_som())
-	hud.mostrar_estado_do_som(false)
-	_ok(hud.rotulo_do_som() == "Agora: som desligado",
-		"o rótulo do som vira desligado, escreveu %s" % hud.rotulo_do_som())
-	hud.mostrar_estado_do_som(true)
-	_ok(hud.rotulo_do_som() == "Agora: som ligado",
-		"e volta para ligado quando o jogo volta a tocar, escreveu %s" % hud.rotulo_do_som())
-	hud.fechar_opcoes_do_menu()
-	_ok(not hud.opcoes_do_menu_abertas(), "fechar o cartão desliga o cartão")
-	_ok(hud.botao_do_menu_com_foco() == "Salvar",
-		"e o foco volta para a coluna, em Salvar (foi para %s)" % hud.botao_do_menu_com_foco())
+	# A tela de Configurações é uma tela do próprio menu: com ela aberta a coluna some, e o que
+	# fica escrito é a tela inteira. Fechar devolve a coluna com o foco no item que a abriu.
+	hud.abrir_configuracoes()
+	_ok(hud.configuracoes_abertas(), "o item Configurações abre a tela")
+	var tela = hud.tela_de_configuracoes()
+	_ok(tela != null, "o menu tem a tela de Configurações montada")
+	if tela != null:
+		_ok(tela.chaves_da_tela().size() == 10,
+			"a tela desenha os dez ajustes, desenhou %d" % tela.chaves_da_tela().size())
+		_ok(tela.linhas_construidas() == 10,
+			"e cada um tem a sua linha, construiu %d" % tela.linhas_construidas())
+		_ok(tela.texto_de("som_volume") == "80%",
+			"o volume começa em 80%%, escreveu %s" % tela.texto_de("som_volume"))
+		_ok(tela.texto_de("tela_resolucao") == "1600 × 900",
+			"a resolução começa em 1600 × 900, escreveu %s" % tela.texto_de("tela_resolucao"))
+		_ok(tela.texto_de("som_mudo") == "Desligado",
+			"o silêncio começa desligado, escreveu %s" % tela.texto_de("som_mudo"))
+		_ok(hud.textos_do_menu().is_empty(),
+			"com a tela aberta a coluna não escreve nada, escreveu %s" % str(hud.textos_do_menu()))
+		# Cada linha tem os dois botões de passo, com o alvo de clique que o desenho promete:
+		# 26 por 28 pixels, que é o menor alvo que a tela usa.
+		var menos: Button = tela.botao_de("som_volume", -1)
+		var mais: Button = tela.botao_de("som_volume", 1)
+		_ok(menos != null and mais != null, "a linha do volume tem os dois botões de passo")
+		if menos != null and mais != null:
+			_ok(menos.size == Vector2(28, 32) and mais.size == Vector2(28, 32),
+				"os dois botões medem 28x32, mediram %s e %s" % [str(menos.size), str(mais.size)])
+			_ok(menos.focus_mode == Control.FOCUS_ALL and mais.focus_mode == Control.FOCUS_ALL,
+				"os dois entram na roda do teclado")
+		# O passo muda o desenho e volta: 80 -> 90 -> 80.
+		_ok(tela.passo("som_volume", 1) and tela.texto_de("som_volume") == "90%",
+			"um passo para cima leva o volume a 90%%, escreveu %s" % tela.texto_de("som_volume"))
+		_ok(tela.passo("som_volume", -1) and tela.texto_de("som_volume") == "80%",
+			"um passo para baixo devolve o volume a 80%%, escreveu %s" % tela.texto_de("som_volume"))
+		# Esc fecha a tela e devolve a coluna: a prova aperta a tecla de verdade.
+		var atalho := InputEventKey.new()
+		atalho.keycode = KEY_ESCAPE
+		atalho.pressed = true
+		tela._input(atalho)
+	hud.fechar_configuracoes()
+	_ok(not hud.configuracoes_abertas(), "fechar a tela devolve o menu")
+	_ok(hud.botao_do_menu_com_foco() == "Configurações",
+		"e o foco volta para o item que abriu a tela, foi para %s" % hud.botao_do_menu_com_foco())
 	hud.esconder_menu()
 	_ok(not hud.menu_em_exibicao(), "esconder o menu fecha o painel")
 	_ok(not hud.hud_escondido_pelo_menu(), "o HUD volta quando o menu fecha")
@@ -432,7 +457,8 @@ func _conferir_teclas_da_barra() -> void:
 	# controle visível não ocupa a barra.
 	_ok(not hud_texto.contains("P para a rota"),
 		"a dica não repete a tecla P, que tem botão no cartão")
-	_ok(hud_texto.contains("Atacar  A"), "o Atacar do cartão escreve a tecla A no rótulo")
+	_ok(String(hud._btn_atacar.text).ends_with("A"),
+		"o Atacar do cartão escreve a tecla A no rótulo: %s" % String(hud._btn_atacar.text))
 	# Tecla que mora num botão tem de estar escrita no rótulo dele, senão o jogador que só
 	# usa o mouse não descobre que existe tecla.
 	var no_controle := {
@@ -463,8 +489,7 @@ func _conferir_teclas_da_barra() -> void:
 		"pedido_nova_partida": "R",
 		"pedido_menu_continuar": "menu",
 		"pedido_menu_carregar": "menu",
-		"pedido_menu_tela": "menu",
-		"pedido_menu_som": "menu",
+		"pedido_configuracao": "menu",
 		"pedido_menu_sair": "menu",
 	}
 	for sinal in acoes_de_mouse.keys():
@@ -568,9 +593,10 @@ func _conferir_teclas_das_acoes_novas() -> void:
 # ------------------------------------------------------------------ ações do cartão
 
 func _conferir_acoes_do_cartao() -> void:
-	# A linha de ações só mostra o que o modelo aceita hoje: o Fundar do colono e o Parar de
-	# quem tem rota. A prova passa pelo caminho da cena (atualizar com a unidade de verdade),
-	# porque é ele que marca o Fundar como fora do alcance de quem não é colono.
+	# A grade de ações é a tabela da simulação desenhada: o colono leva Fundar, Dormir e Remover;
+	# o guerreiro leva Atacar, Fortificar, Dormir e Remover em duas fileiras; o trabalhador leva
+	# Dormir e Remover e a ajuda diz o que ele ainda não tem. A prova passa pelo caminho da cena
+	# (atualizar com a unidade de verdade), que é quem entrega o veredito de cada ação.
 	var jogo = JOGO.new()
 	_ok(jogo.iniciar(20261202, 34, 24), "o jogo da partida de prova começou para a linha de ações")
 	var colono := {}
@@ -589,23 +615,44 @@ func _conferir_acoes_do_cartao() -> void:
 		return
 
 	var fundar: Button = hud._btn_fundar
+	var atacar: Button = hud._btn_atacar
 	var parar: Button = hud._btn_parar
 	var ajuda: Label = hud._lbl_unid_ajuda
 	var cartao: Panel = hud._cartao_unidade
+	var grade: float = hud.UNIDADE_LARGURA_DA_GRADE
+	var passo: float = hud.UNIDADE_PASSO_DA_FILEIRA
+	var respiro: float = hud.T.ESPACO_2
+	var margem: float = hud.T.MARGEM_CARTAO
 
+	# Colono: três ações numa fileira só. Ocupam a largura interna inteira, na ordem da tabela,
+	# sem buraco no meio e sem botão mais largo que a coluna.
 	hud.atualizar(jogo, colono)
 	_ok(fundar.visible and not fundar.disabled,
-		"com colono o Fundar entra na linha e fica habilitado")
+		"com colono o Fundar entra na grade e fica habilitado")
+	_ok(hud._btn_dormir.visible and hud._btn_desbandar.visible,
+		"o colono também tem Dormir e Remover")
+	_ok(not atacar.visible and not hud._btn_fortificar.visible and not hud._btn_explorar.visible,
+		"o colono não ganha Atacar, Fortificar nem Explorar")
 	_ok(not parar.visible, "colono sem rota não mostra o Parar")
-	_ok(cartao.size.y == 150.0, "o cartão com uma ação mantém os 150 px de altura, tem %.0f" % cartao.size.y)
+	_ok(cartao.size.y == 150.0, "o cartão com uma fileira mede 150 px, mede %.0f" % cartao.size.y)
 	_ok(is_equal_approx(ajuda.position.y, 122.0),
-		"a ajuda fica abaixo da linha de ações, em %.0f" % ajuda.position.y)
-	_ok(is_equal_approx(fundar.position.x, 16.0) and is_equal_approx(fundar.position.y, 78.0),
+		"a ajuda fica abaixo da fileira de ações, em %.0f" % ajuda.position.y)
+	_ok(is_equal_approx(fundar.position.x, margem) and is_equal_approx(fundar.position.y, 78.0),
 		"o Fundar começa na margem do cartão, em %s" % str(fundar.position))
-	_ok(is_equal_approx(fundar.size.x, 168.0) and is_equal_approx(fundar.size.y, 36.0),
-		"o Fundar tem a medida da coluna de ação: %s" % str(fundar.size))
-	_ok(is_equal_approx(fundar.size.x * 2.0 + 12.0, cartao.size.x - 2.0 * 16.0),
-		"duas ações mais o respiro preenchem a largura interna do cartão sem buraco")
+	_ok(is_equal_approx(grade * 3.0 + respiro * 2.0, hud.UNIDADE_INTERNA),
+		"três colunas e dois respiros preenchem a largura interna: %.1f px em %.1f" % [
+			grade * 3.0 + respiro * 2.0, float(hud.UNIDADE_INTERNA)])
+	_ok(is_equal_approx(fundar.size.x, grade) and is_equal_approx(fundar.size.y, 36.0),
+		"o botão tem a coluna da grade: %s" % str(fundar.size))
+	_ok(is_equal_approx(hud._btn_dormir.position.x, margem + grade + respiro)
+		and is_equal_approx(hud._btn_desbandar.position.x, margem + 2.0 * (grade + respiro)),
+		"a fileira segue da esquerda para a direita na ordem da tabela: %.1f e %.1f" % [
+			hud._btn_dormir.position.x, hud._btn_desbandar.position.x])
+	var larguras := {}
+	for nome in ["_btn_fundar", "_btn_dormir", "_btn_desbandar"]:
+		var botao: Button = hud.get(nome)
+		larguras[snappedf(botao.size.x, 0.1)] = true
+	_ok(larguras.size() == 1, "as três ações do colono têm a mesma largura, medidas %s" % str(larguras.keys()))
 	var fonte: Font = fundar.get_theme_font("font")
 	var corpo := int(fundar.get_theme_font_size("font_size"))
 	var texto_do_botao := fonte.get_string_size(String(fundar.text), HORIZONTAL_ALIGNMENT_LEFT, -1, corpo).x
@@ -613,28 +660,44 @@ func _conferir_acoes_do_cartao() -> void:
 		"o rótulo do Fundar cabe no respiro do botão: %.0f px de texto em %.0f px de folga" % [
 			texto_do_botao, fundar.size.x - 2.0 * 12.0])
 	_ok(corpo == hud.T.TEXTO_ACAO, "a ação usa a tipografia de ação, %d px" % corpo)
-	_ok(is_equal_approx(fundar.position.y + fundar.size.y + 8.0, ajuda.position.y),
-		"a linha de ações e a ajuda guardam o respiro de 8 px entre si")
+	_ok(is_equal_approx(fundar.position.y + fundar.size.y + respiro, ajuda.position.y),
+		"a fileira e a ajuda guardam o respiro de 8 px entre si")
+	_ok(is_equal_approx(cartao.position.y + cartao.size.y,
+		hud._cartao_previa.position.y + hud._cartao_previa.size.y),
+		"o cartão da unidade e o da prévia assentam na mesma base")
 
-	# Guerreiro, que tem força: o Fundar sai da linha porque não é colono, e o Atacar entra no
-	# primeiro slot apagado, com o motivo escrito. Botão apagado com motivo não é o mesmo que
-	# botão apagado sem explicação: o cartão diz por que não dá.
+	# Guerreiro: quatro ações, duas fileiras. O Fundar sai de vez porque não é colono; o Atacar
+	# entra no primeiro slot apagado com o motivo escrito, e a segunda fileira só ocupa as
+	# colunas que têm ação.
 	hud.atualizar(jogo, outro)
-	_ok(fundar.disabled, "para a unidade que não é colono a cena desabilita o Fundar")
-	_ok(not fundar.visible, "o Fundar desabilitado sai da linha em vez de virar botão apagado")
-	_ok(not parar.visible, "unidade sem rota não mostra o Parar")
-	_ok(hud._btn_atacar.visible and hud._btn_atacar.disabled,
+	_ok(not fundar.visible, "o Fundar do colono sai da grade de quem não é colono")
+	_ok(atacar.visible and atacar.disabled,
 		"guerreiro sem alvo ao alcance mostra o Atacar apagado")
+	_ok(hud._btn_fortificar.visible and hud._btn_dormir.visible and hud._btn_desbandar.visible,
+		"o guerreiro tem Fortificar, Dormir e Remover")
+	_ok(not hud._btn_explorar.visible, "o guerreiro não ganha Explorar, que é de batedor e navio")
 	_ok(String(ajuda.text).contains("Nenhum alvo"),
 		"a ajuda escreve o motivo do Atacar: %s" % String(ajuda.text))
-	_ok(cartao.size.y == 150.0,
-		"com o Atacar o cartão mantém a linha de ações, em %.0f px" % cartao.size.y)
-	_ok(is_equal_approx(ajuda.position.y, 122.0),
-		"a ajuda do Atacar fica abaixo da linha, em %.0f" % ajuda.position.y)
+	_ok(cartao.size.y == 194.0, "com duas fileiras o cartão cresce para 194 px, mede %.0f" % cartao.size.y)
+	_ok(is_equal_approx(ajuda.position.y, 122.0 + passo),
+		"a ajuda desce uma fileira inteira, para %.0f" % ajuda.position.y)
+	_ok(is_equal_approx(cartao.position.y + cartao.size.y, 900.0 - margem),
+		"o cartão alto continua inteiro dentro da tela, base em %.0f" % (cartao.position.y + cartao.size.y))
+	_ok(is_equal_approx(hud._btn_fortificar.position.x, margem + grade + respiro)
+		and is_equal_approx(hud._btn_dormir.position.x, margem + 2.0 * (grade + respiro)),
+		"a primeira fileira do guerreiro é Atacar, Fortificar, Dormir")
+	_ok(is_equal_approx(hud._btn_desbandar.position.x, margem)
+		and is_equal_approx(hud._btn_desbandar.position.y, 122.0),
+		"a quarta ação abre a segunda fileira na margem, em %s" % str(hud._btn_desbandar.position))
+	var terceira_da_segunda := 0
+	for nome in ["_btn_fundar", "_btn_atacar", "_btn_explorar", "_btn_fortificar", "_btn_dormir", "_btn_parar", "_btn_desbandar"]:
+		var botao: Button = hud.get(nome)
+		if botao.visible and is_equal_approx(botao.position.y, 122.0) and is_equal_approx(botao.position.x, margem + 2.0 * (grade + respiro)):
+			terceira_da_segunda += 1
+	_ok(terceira_da_segunda == 0, "a segunda fileira não deixa botão na coluna que não tem ação")
 
-	# Unidade civil sem força (o trabalhador): não ataca nem funda, então não ganha botão
-	# nenhum. É estado vazio, não erro do jogador: frase neutra, 13 px, sem vermelho, e o
-	# cartão encolhe para a linha da ajuda.
+	# Trabalhador: sem ação de classe, sobram Dormir e Remover, e a ajuda diz o que ele ainda não
+	# tem. É nota neutra, não erro: 13 px, texto secundário, e nada de acusar o jogador.
 	var classe_civil := String(jogo.catalogo_unidades["trabalhador"]["classe"])
 	var civil := {"id": 33, "tipo": "trabalhador", "nome": "Trabalhador 33", "vida": 20,
 		"forca": 0, "movimentos": 1, "movimentos_max": 2, "casa": Vector2i(0, 0),
@@ -642,63 +705,71 @@ func _conferir_acoes_do_cartao() -> void:
 		"motivo_do_fundar": "", "pode_atacar": false,
 		"alvo_do_ataque": Vector2i(-1, -1), "motivo_do_ataque": ""}
 	hud.mostrar_unidade(civil)
-	_ok(not hud._btn_atacar.visible, "unidade sem força não ganha Atacar")
-	_ok(not fundar.visible and not parar.visible, "unidade civil sem rota não ganha botão nenhum")
-	var visiveis := 0
-	for filho in cartao.get_children():
-		if filho is Button and (filho as Button).visible:
-			visiveis += 1
-	_ok(visiveis == 0, "no estado vazio o cartão não deixa botão visível, deixou %d" % visiveis)
-	_ok(cartao.size.y == 106.0, "sem ação o cartão encolhe para 106 px, tem %.0f" % cartao.size.y)
-	_ok(is_equal_approx(ajuda.position.y, 78.0),
-		"sem ação a ajuda sobe para a linha dos botões, em %.0f" % ajuda.position.y)
-	_ok(String(ajuda.text) == "Sem ordem agora · mover com o botão direito",
-		"o estado vazio escreve a frase neutra, sem acusar o jogador: %s" % String(ajuda.text))
+	_ok(hud._btn_dormir.visible and hud._btn_desbandar.visible,
+		"o trabalhador fica com Dormir e Remover")
+	_ok(not atacar.visible and not fundar.visible and not hud._btn_explorar.visible
+		and not hud._btn_fortificar.visible and not parar.visible,
+		"o trabalhador não ganha ação de classe nenhuma")
+	_ok(String(ajuda.text) == "Melhoria de terreno ainda não existe no jogo",
+		"a ajuda do trabalhador diz o que falta no jogo: %s" % String(ajuda.text))
 	_ok(ajuda.get_theme_color("font_color") == hud.SECUNDARIO,
-		"a frase do estado vazio é texto secundário, não vermelho")
+		"a nota do trabalhador é texto secundário, não vermelho de recusa")
 	_ok(ajuda.get_theme_font_size("font_size") == hud.T.TEXTO_NOTA,
-		"a frase do estado vazio fica nos 13 px da nota, em %d" % ajuda.get_theme_font_size("font_size"))
+		"a nota fica nos 13 px da nota, em %d" % ajuda.get_theme_font_size("font_size"))
+	_ok(cartao.size.y == 150.0, "duas ações cabem numa fileira e o cartão fica em 150 px")
 	_ok(not hud._lbl_unid_ajuda.text.contains("Só o colono"),
 		"o cartão não acusa mais a condição de classe do colono")
-	_ok(is_equal_approx(cartao.position.y, hud._cartao_previa.position.y),
-		"o cartão encolhe pela altura e mantém o topo alinhado ao cartão da prévia")
 
-	# A frase do estado vazio muda quando a classe muda: o navio sem força não ataca, e a
-	# frase diz isso em vez de repetir a genérica.
+	# Navio sem força: Explorar entra apagado com o motivo (não há escuro por perto), Dormir e
+	# Remover ficam acesos. Marinha não fortifica e não tem Atacar sem força.
 	var navio := civil.duplicate()
 	navio["tipo"] = "trirreme"
 	navio["classe"] = String(jogo.catalogo_unidades["trirreme"]["classe"])
 	hud.mostrar_unidade(navio)
-	_ok(String(ajuda.text).contains("Não ataca"),
-		"o navio sem força escreve a frase da classe: %s" % String(ajuda.text))
+	_ok(hud._btn_explorar.visible and hud._btn_explorar.disabled,
+		"o navio ganha Explorar apagado quando não há escuro alcançável")
+	_ok(String(ajuda.text) == "Nada a revelar por perto",
+		"o motivo do Explorar é escrito na ajuda: %s" % String(ajuda.text))
+	_ok(not atacar.visible and not hud._btn_fortificar.visible,
+		"o navio sem força não ataca e a marinha não fortifica")
 
-	# Botão que some reflui: unidade civil sem força e com rota mostra só o Parar, e ele
-	# encosta na margem esquerda em vez de ficar no lugar vazio de um botão que não existe.
-	var sem_forca_com_rota := civil.duplicate()
-	sem_forca_com_rota["tem_rota"] = true
-	hud.mostrar_unidade(sem_forca_com_rota)
-	_ok(not fundar.visible and parar.visible,
-		"unidade sem força e com rota mostra só o Parar")
-	_ok(is_equal_approx(parar.position.x, 16.0),
-		"o Parar sozinho encosta na margem do cartão, em %.0f" % parar.position.x)
-	_ok(cartao.size.y == 150.0, "com uma ação o cartão volta a ter a linha de ações")
+	# Batedor: cinco ações, a única unidade que enche duas fileiras e sobra uma coluna vazia.
+	var batedor := civil.duplicate()
+	batedor["tipo"] = "batedor"
+	batedor["classe"] = String(jogo.catalogo_unidades["batedor"]["classe"])
+	batedor["forca"] = 5
+	batedor["movimentos"] = 3
+	batedor["tem_escuro"] = true
+	hud.mostrar_unidade(batedor)
+	_ok(atacar.visible and hud._btn_explorar.visible and hud._btn_fortificar.visible
+		and hud._btn_dormir.visible and hud._btn_desbandar.visible,
+		"o batedor tem as cinco ações da tabela")
+	_ok(not hud._btn_explorar.disabled,
+		"com escuro alcançável o Explorar acende")
+	_ok(cartao.size.y == 194.0, "cinco ações também pedem as duas fileiras, em %.0f px" % cartao.size.y)
+	_ok(is_equal_approx(hud._btn_dormir.position.x, margem)
+		and is_equal_approx(hud._btn_desbandar.position.x, margem + grade + respiro),
+		"as duas últimas ações do batedor ocupam as duas primeiras colunas da segunda fileira")
 
-	# Colono com rota: os dois botões entram e o Parar encosta no Fundar, na coluna seguinte.
+	# Colono com rota: o Parar entra na quarta posição, que é a ordem da tabela (a rota é lida
+	# antes do Remover).
 	hud.atualizar(jogo, colono)
 	var com_rota: Dictionary = colono.duplicate()
 	com_rota["tem_rota"] = true
 	hud.mostrar_unidade(com_rota)
-	_ok(parar.visible, "com rota o Parar entra na linha")
-	_ok(is_equal_approx(parar.position.x, fundar.position.x + fundar.size.x + 12.0),
-		"o Parar encosta no Fundar com um respiro de 12 px, em %.0f" % parar.position.x)
-	_ok(is_equal_approx(parar.position.y, fundar.position.y) and parar.size == fundar.size,
-		"as duas ações dividem a mesma linha e a mesma medida: %s e %s" % [str(parar.position), str(parar.size)])
-	_ok(cartao.size.y == 150.0, "com duas ações o cartão volta aos 150 px, tem %.0f" % cartao.size.y)
+	_ok(parar.visible, "com rota o Parar entra na grade")
+	_ok(is_equal_approx(parar.position.x, margem + 2.0 * (grade + respiro))
+		and is_equal_approx(parar.position.y, 78.0),
+		"o Parar fica na terceira coluna da primeira fileira, em %s" % str(parar.position))
+	_ok(is_equal_approx(hud._btn_desbandar.position.x, margem)
+		and is_equal_approx(hud._btn_desbandar.position.y, 122.0),
+		"com quatro ações o Remover passa para a segunda fileira")
+	_ok(cartao.size.y == 194.0, "com quatro ações o cartão cresce para 194 px, mede %.0f" % cartao.size.y)
 	var estilo_fundar: StyleBox = fundar.get_theme_stylebox("normal")
 	var estilo_parar: StyleBox = parar.get_theme_stylebox("normal")
 	_ok(estilo_fundar is StyleBoxFlat and estilo_parar is StyleBoxFlat
 		and (estilo_fundar as StyleBoxFlat).corner_radius_top_left == (estilo_parar as StyleBoxFlat).corner_radius_top_left,
-		"as duas ações usam o mesmo raio de canto")
+		"as ações usam o mesmo raio de canto")
 	hud.esconder_unidade()
 	_ok(not parar.visible and not cartao.visible,
 		"sem unidade selecionada o cartão e o Parar somem de novo")
@@ -777,6 +848,56 @@ func _texto_do_cartao(pilha: VBoxContainer) -> String:
 		return ""
 	var rotulo := cartao.get_child(0) as Label
 	return "" if rotulo == null else rotulo.text
+
+
+func _conferir_cartao_de_pesquisa() -> void:
+	# P4 de 05/12/2026: o estado vazio do cartão dizia a mesma coisa cinco vezes (legenda,
+	# "nenhuma pesquisa escolhida", "aperte T para escolher", um trilho de 328 px em 0% e o
+	# botão). A prova conta as linhas visíveis de verdade e mede o medidor escondido, em vez
+	# de acreditar no texto do código.
+	_preparar()
+	var jogo = JOGO.new()
+	_ok(jogo.iniciar(20261206, 34, 24), "o jogo da partida de prova começou para o cartão de pesquisa")
+	hud.atualizar(jogo, {})
+	var cartao: Node = hud._lbl_pesq_nome.get_parent()
+	# A legenda "PESQUISA" fica: ela nomeia o cartão e não é linha de estado. O que a prova
+	# conta são as linhas de estado e as ações, que é o que o jogador lê para decidir.
+	_ok(hud._lbl_pesq_rotulo.text == "PESQUISA",
+		"a legenda do cartão continua nomeando o bloco: %s" % hud._lbl_pesq_rotulo.text)
+	var linhas: Array = []
+	for no in cartao.get_children():
+		if no is Label and no != hud._lbl_pesq_rotulo and (no as Label).visible \
+				and not String((no as Label).text).is_empty():
+			linhas.append(String((no as Label).text))
+	_ok(linhas.size() == 2, "o cartão vazio fala em duas linhas de estado, veio: %s" % str(linhas))
+	_ok(hud._lbl_pesq_nome.text == "Nenhuma pesquisa escolhida",
+		"a primeira linha diz o estado: %s" % hud._lbl_pesq_nome.text)
+	_ok(hud._lbl_pesq_valor.text == "Sem pesquisa, a ciência não se acumula.",
+		"a segunda linha diz o preço de não decidir: %s" % hud._lbl_pesq_valor.text)
+	_ok(not linhas.has("Aperte T para escolher"),
+		"e a linha que repetia o botão saiu de vez: %s" % str(linhas))
+	var acoes: Array = []
+	for no in cartao.get_children():
+		if no is Button and (no as Button).visible:
+			acoes.append(String((no as Button).text))
+	_ok(acoes.size() == 1, "o cartão vazio oferece uma ação só, veio: %s" % str(acoes))
+	_ok(not hud._trilho_pesquisa.visible,
+		"sem pesquisa escolhida o trilho do medidor some, em vez de ficar vazio na tela")
+	_ok(not hud._barra_pesquisa.visible, "e o preenchimento do medidor some junto")
+
+	# Com pesquisa em andamento o medidor volta, com o trilho e a conta no texto: o medidor
+	# sumido é do estado vazio, não de todos os estados.
+	var disponiveis: Array = jogo.tecnologias_disponiveis(0)
+	_ok(disponiveis.size() > 0, "a partida de prova nasce com tecnologia para pesquisar")
+	if disponiveis.size() > 0:
+		var alvo := String(disponiveis[0])
+		var escolha: Dictionary = jogo.executar({"tipo": "pesquisar", "jogador": 0, "tecnologia": alvo})
+		_ok(bool(escolha.get("ok", false)), "a ordem de pesquisar passa na simulação: %s" % str(escolha))
+		hud.atualizar(jogo, {})
+		_ok(hud._trilho_pesquisa.visible, "com pesquisa escolhida o trilho volta")
+		_ok(hud._barra_pesquisa.visible, "e o preenchimento do medidor volta com ele")
+		_ok(hud._lbl_pesq_valor.text.contains("/"),
+			"e a linha passa a mostrar a conta de acumulado por custo: %s" % hud._lbl_pesq_valor.text)
 
 
 func _conferir_avisos_repetidos() -> void:
@@ -1004,11 +1125,245 @@ func _conferir_fechares() -> void:
 			hud._lbl_tec_rodape.position.x])
 
 
+func _conferir_acoes_da_diplomacia() -> void:
+	# P4 de 05/12/2026: a placa de ações tinha seis linhas sempre, e duas delas ("Recusar
+	# promessa" e "Denunciar tratado") passavam a maior parte da partida apagadas dizendo
+	# "não há o que recusar": 382 px de placa para quatro ações possíveis. A prova mede a
+	# placa nos dois estados, com as duas linhas voltando pelo caminho da simulação, e
+	# confere que o Esc está escrito uma vez só no cartão.
+	_preparar()
+	var jogo = JOGO.new()
+	_ok(jogo.iniciar(20261207, 34, 24), "o jogo da partida de prova começou para a placa da diplomacia")
+	var visao: Dictionary = jogo.visao_diplomacia()
+	_ok(bool(visao.get("ok", false)), "a simulação entrega o dossiê da diplomacia: %s" % str(visao.get("motivo", "")))
+	hud.mostrar_diplomacia(visao)
+
+	_ok(_linhas_da_placa() == 4, "com nada a recusar nem a denunciar a placa tem quatro ações, tem %d" % _linhas_da_placa())
+	_ok(hud.estado_do_botao_diplomacia(DIPLOMACIA.RECUSAR) == "oculta",
+		"Recusar promessa fica fora da placa sem promessa pendente: %s" % hud.estado_do_botao_diplomacia(DIPLOMACIA.RECUSAR))
+	_ok(hud.estado_do_botao_diplomacia(DIPLOMACIA.DENUNCIA) == "oculta",
+		"Denunciar tratado fica fora da placa sem tratado em pé: %s" % hud.estado_do_botao_diplomacia(DIPLOMACIA.DENUNCIA))
+	_ok(is_equal_approx(hud._placa_dip.size.y, 278.0),
+		"a placa com quatro ações mede 278 px, mediu %.0f" % hud._placa_dip.size.y)
+	_empilhar_na_placa()
+
+	# O Esc aparecia duas vezes: escrito no botão Fechar e repetido na dica do rodapé.
+	_ok(_vezes_no_cartao("Esc") == 1,
+		"o Esc aparece uma vez no cartão da diplomacia, apareceu %d vez(es)" % _vezes_no_cartao("Esc"))
+	_ok(_vezes_no_cartao("também fecha") == 0,
+		"e a dica que repetia o Esc saiu do rodapé")
+	var cartao: Control = hud._cartao_dip
+	_ok(cartao.position.y >= 0.0 and cartao.position.y + cartao.size.y <= hud.altura_da_tela(),
+		"o cartão cabe na tela: começa em %.0f e termina em %.0f de %.0f" % [
+			cartao.position.y, cartao.position.y + cartao.size.y, hud.altura_da_tela()])
+	# O rodapé não pode passar por baixo do Fechar nem sair do cartão.
+	_ok(hud._lbl_dip_aviso.position.x + hud._lbl_dip_aviso.size.x <= hud._btn_dip_fechar.position.x,
+		"o aviso do rodapé termina antes de o Fechar começar, em %.0f e %.0f" % [
+			hud._lbl_dip_aviso.position.x + hud._lbl_dip_aviso.size.x,
+			hud._btn_dip_fechar.position.x])
+	_ok(hud._btn_dip_fechar.position.y + hud._btn_dip_fechar.size.y <= cartao.size.y,
+		"e o Fechar cabe dentro do cartão: termina em %.0f de %.0f" % [
+			hud._btn_dip_fechar.position.y + hud._btn_dip_fechar.size.y, cartao.size.y])
+
+	# As duas linhas voltam quando a simulação passa a permitir: o tratado em pé libera
+	# denunciar, e a promessa correndo libera recusar.
+	var tratado: Dictionary = jogo.executar_diplomacia(DIPLOMACIA.TRATADO)
+	_ok(bool(tratado.get("ok", false)), "a prova assina o tratado na simulação: %s" % str(tratado.get("motivo", "")))
+	var promessa: Dictionary = jogo.executar_diplomacia(DIPLOMACIA.PROMETER)
+	_ok(bool(promessa.get("ok", false)), "a prova aceita a promessa na simulação: %s" % str(promessa.get("motivo", "")))
+	hud.mostrar_diplomacia(jogo.visao_diplomacia())
+	_ok(_linhas_da_placa() == 6, "com promessa e tratado a placa volta a ter seis ações, tem %d" % _linhas_da_placa())
+	_ok(hud.estado_do_botao_diplomacia(DIPLOMACIA.RECUSAR) != "oculta",
+		"Recusar promessa volta quando há promessa pendente: %s" % hud.estado_do_botao_diplomacia(DIPLOMACIA.RECUSAR))
+	_ok(hud.estado_do_botao_diplomacia(DIPLOMACIA.DENUNCIA) != "oculta",
+		"Denunciar tratado volta quando há tratado em pé: %s" % hud.estado_do_botao_diplomacia(DIPLOMACIA.DENUNCIA))
+	_ok(is_equal_approx(hud._placa_dip.size.y, 382.0),
+		"e a placa volta aos 382 px do pior caso, mediu %.0f" % hud._placa_dip.size.y)
+	_empilhar_na_placa()
+
+
+func _linhas_da_placa() -> int:
+	var total := 0
+	for acao in hud._linhas_dip.keys():
+		var linha: Control = hud._linhas_dip[acao]
+		if linha != null and linha.visible:
+			total += 1
+	return total
+
+
+func _empilhar_na_placa() -> void:
+	# Cada linha visível começa 52 px depois da anterior e morre dentro da placa: linha fora
+	# da placa é ação inalcançável, e ação por cima da outra é clique no vizinho errado.
+	var anterior := -1.0
+	for acao in hud._ordem_das_acoes():
+		var linha: Control = hud._linhas_dip.get(acao)
+		if linha == null or not linha.visible:
+			continue
+		var topo: float = linha.position.y
+		_ok(topo >= anterior - 0.5, "a linha de %s começa onde a anterior terminou: %.0f depois de %.0f" % [acao, topo, anterior])
+		anterior = topo + linha.size.y
+		_ok(anterior <= hud._placa_dip.size.y + 0.5,
+			"a linha de %s termina dentro da placa: %.0f de %.0f" % [acao, anterior, hud._placa_dip.size.y])
+
+
+func _vezes_no_cartao(procurado: String) -> int:
+	var achados := [0]
+	_contar_texto(hud._cartao_dip, procurado, achados)
+	return int(achados[0])
+
+
+func _contar_texto(no: Node, procurado: String, achados: Array) -> void:
+	if no is Label and String((no as Label).text).contains(procurado):
+		achados[0] = int(achados[0]) + 1
+	elif no is Button and String((no as Button).text).contains(procurado):
+		achados[0] = int(achados[0]) + 1
+	for filho in no.get_children():
+		_contar_texto(filho, procurado, achados)
+
+
 func _limpar_avisos(pilha: VBoxContainer) -> void:
 	while pilha.get_child_count() > 0:
 		var velho := pilha.get_child(0)
 		pilha.remove_child(velho)
 		velho.queue_free()
+
+
+# ------------------------------------------------------------------ fichas do turno
+
+func _conferir_fichas_do_turno() -> void:
+	# P2 de 05/12/2026: o dono pediu "um indicativo de qual jogador está realizando a ação
+	# daquele turno" quando aperta Próximo turno. A fita agora tem uma ficha por povo, com o
+	# nome e o que aquele povo fez no último avanço. A prova mede três coisas que uma captura
+	# sozinha não prova: quem aparece, o que a ficha diz depois de o rival jogar, e que a
+	# faixa das fichas não invade a dica nem o resumo (e volta quando o F1 fecha).
+	_preparar()
+	var jogo = JOGO.new()
+	_ok(jogo.iniciar(20261208, 34, 24), "o jogo da partida de prova começou para as fichas do turno")
+	hud.atualizar(jogo, {})
+
+	var fichas: Array = hud.fichas_do_turno()
+	_ok(hud.fichas_construidas() == hud.FICHAS_MAX,
+		"a fita monta %d fichas, uma por povo possível, montou %d" % [hud.FICHAS_MAX, hud.fichas_construidas()])
+	_ok(fichas.size() == hud.FICHAS_MAX,
+		"e o acesso da prova enxerga as %d, para poder conferir as que estão fora" % fichas.size())
+	var minha: Dictionary = fichas[0]
+	_ok(bool(minha["visivel"]), "a ficha do jogador aparece no primeiro turno")
+	_ok(String(minha["nome"]) == String(jogo.jogador(0).get("nome", "")),
+		"a ficha do jogador tem o nome do povo dele: %s" % String(minha["nome"]))
+	_ok(String(minha["feito"]) == "sua vez",
+		"a ficha de quem age agora diz que a vez é dele: %s" % String(minha["feito"]))
+	# O filete de ouro na base é a marca de quem age: dois pixels de OURO_DO_TOPO, e só nela.
+	_ok(int(minha["filete"]) == 2 and (minha["cor_do_filete"] as Color).is_equal_approx(T.OURO_DO_TOPO),
+		"a ficha de quem age tem o filete de 2 px na cor de ouro da fita, filete %d px" % int(minha["filete"]))
+
+	# Antes do primeiro contato o outro povo não tem ficha: o nome dele é o que o mapa entrega.
+	var rival: Dictionary = fichas[1]
+	_ok(not bool(rival["visivel"]),
+		"a ficha do outro povo fica fora da fita antes do primeiro contato")
+	_ok(hud.texto_do_rival() == "",
+		"e a fita não diz nada dele antes do encontro, nem no canto: '%s'" % hud.texto_do_rival())
+	_ok(hud.retangulo_do_rival() == Rect2(),
+		"nem reserva caixa para ele na fita: %s" % hud.retangulo_do_rival())
+
+	# Geometria: a ficha do jogador cabe na fita, não encosta na dica e não invade o resumo.
+	var barra: Rect2 = hud.retangulo_da_barra()
+	var caixa: Rect2 = minha["rect"]
+	_ok(caixa.position.y >= 0.0 and caixa.position.y + caixa.size.y <= barra.size.y,
+		"a ficha do jogador cabe na altura da fita: termina em %.0f de %.0f" % [
+			caixa.position.y + caixa.size.y, barra.size.y])
+	_ok(is_equal_approx(caixa.size.y, barra.size.y),
+		"e ocupa a altura inteira da fita, como a placa do turno: %.0f px de %.0f" % [
+			caixa.size.y, barra.size.y])
+	var dica: Rect2 = hud.retangulo_da_dica()
+	_ok(caixa.position.x >= dica.position.x + dica.size.x,
+		"a faixa das fichas começa depois da dica: a dica termina em %.0f e a ficha começa em %.0f" % [
+			dica.position.x + dica.size.x, caixa.position.x])
+
+	# Primeiro contato: a ficha do rival entra, com o resumo dele ao lado, e a fita continua
+	# sem sobreposição: a ficha termina onde o resumo começa.
+	_ok(jogo.marcar_contato(1), "a simulação marcou o primeiro contato para a prova das fichas")
+	hud.atualizar(jogo, {})
+	fichas = hud.fichas_do_turno()
+	# A caixa do jogador muda quando a ficha do outro povo entra e empurra a faixa: sem reler,
+	# a prova compararia a posição do turno anterior com a de agora e acusaria ordem invertida.
+	caixa = fichas[0]["rect"]
+	rival = fichas[1]
+	_ok(bool(rival["visivel"]), "a ficha do outro povo entra depois do primeiro contato")
+	_ok(String(rival["nome"]) == String(jogo.jogador(1).get("nome", "")),
+		"com o nome do povo dele: %s" % String(rival["nome"]))
+	_ok(String(rival["feito"]) == "ainda não agiu",
+		"e sem feito inventado antes de ele jogar: %s" % String(rival["feito"]))
+	_ok(int(rival["filete"]) == 1, "a ficha de quem não age tem filete de 1 px, não o de ouro")
+	var caixa_do_rival: Rect2 = rival["rect"]
+	# A ordem da fita é a dos donos: você primeiro, os outros povos depois. A ficha do outro
+	# povo entra à direita e a faixa fica encostada na borda direita da fita, como a placa do
+	# turno encosta na esquerda.
+	_ok(caixa.position.x < caixa_do_rival.position.x,
+		"a ficha do jogador fica à esquerda da do outro povo: %.0f e %.0f (minha %s, rival %s, barra %s)" % [
+			caixa.position.x, caixa_do_rival.position.x, caixa.size, caixa_do_rival.size, barra])
+	_ok(is_equal_approx(caixa_do_rival.position.x + caixa_do_rival.size.x, barra.size.x),
+		"e a última ficha encosta na borda direita da fita: termina em %.0f de %.0f" % [
+			caixa_do_rival.position.x + caixa_do_rival.size.x, barra.size.x])
+	# Folga à direita: a ficha mede o texto que o Label pede, então o nome e o feito terminam
+	# antes da borda da placa. Sem esta prova, texto colado na borda passa por "cabe".
+	var texto_do_rival_x: float = float(hud.FICHA_MARGEM) + hud.FICHA_GLIFO + hud.FICHA_RECUO
+	var linha_do_rival: float = maxf(hud._minimo_do_rotulo(hud._fichas[1]["nome"]),
+		hud._minimo_do_rotulo(hud._fichas[1]["feito"]))
+	_ok(texto_do_rival_x + linha_do_rival + float(hud.FICHA_MARGEM) <= caixa_do_rival.size.x + 0.5,
+		"o texto da ficha do outro povo termina antes da borda: %.0f de %.0f px" % [
+			texto_do_rival_x + linha_do_rival, caixa_do_rival.size.x])
+	# O resumo solto que morava à esquerda das fichas saiu da fita. O acesso que a cena usa para
+	# provar sobreposição passou a devolver a caixa da ficha do outro povo, e não uma caixa vazia
+	# que faria a prova passar sem medir nada.
+	var resumo: Rect2 = hud.retangulo_do_rival()
+	_ok(resumo.position.is_equal_approx(caixa_do_rival.position) and is_equal_approx(resumo.size.x, caixa_do_rival.size.x),
+		"a caixa do outro povo é a ficha dele: %s em %s" % [resumo, caixa_do_rival])
+	_ok(caixa_do_rival.position.x + caixa_do_rival.size.x <= barra.size.x,
+		"e a ficha do outro povo cabe na fita: termina em %.0f de %.0f" % [
+			caixa_do_rival.position.x + caixa_do_rival.size.x, barra.size.x])
+	_ok(resumo.position.x >= dica.position.x + dica.size.x or not hud._lbl_dica.visible,
+		"com a ficha do outro povo na fita, a dica visível continua sem passar por baixo dela")
+
+	# O turno passa: o rival joga, e a ficha dele passa a dizer o que ele fez. É essa a
+	# pergunta do dono, e é aqui que ela vira prova.
+	var resultado: Dictionary = jogo.avancar_turno()
+	_ok(bool(resultado.get("ok", false)), "a simulação avançou um turno para a prova das fichas")
+	hud.atualizar(jogo, {})
+	fichas = hud.fichas_do_turno()
+	var feito_do_rival := String(fichas[1]["feito"])
+	_ok(feito_do_rival != "ainda não agiu",
+		"depois de o outro povo jogar, a ficha dele diz o que ele fez: %s" % feito_do_rival)
+	var algum_verbo := false
+	for verbo in ["atacou", "fundou", "produziu", "pesquisou", "moveu", "não agiu nada"]:
+		if feito_do_rival.contains(verbo):
+			algum_verbo = true
+	_ok(algum_verbo, "e o feito usa um verbo do turno, não uma frase solta: %s" % feito_do_rival)
+	_ok(String(fichas[0]["feito"]) == "sua vez",
+		"e a ficha do jogador continua dizendo que a vez é dele")
+	_ok(hud.texto_do_rival() != "",
+		"a ficha do outro povo passou a dizer o nome e o feito: %s" % hud.texto_do_rival())
+
+	# A dica da barra na legenda aberta devolve a faixa: as fichas saem, a dica cresce e as
+	# duas linhas continuam cabendo. Fechar o F1 traz as fichas de volta no mesmo turno.
+	var largura_com_fichas: float = hud.retangulo_da_dica().size.x
+	_ok(hud.alternar_legenda(), "o F1 abriu a legenda da barra")
+	for ficha in hud.fichas_do_turno():
+		if bool(ficha["visivel"]):
+			_ok(false, "com a legenda aberta a ficha do dono %d continuou na fita" % int(ficha["dono"]))
+	_ok(hud.retangulo_da_dica().size.x > largura_com_fichas,
+		"com a legenda aberta a dica ganha a faixa das fichas: %.0f px contra %.0f" % [
+			hud.retangulo_da_dica().size.x, largura_com_fichas])
+	var linhas: PackedStringArray = hud.linhas_da_dica()
+	var larguras: PackedFloat32Array = hud.largura_das_linhas_da_dica()
+	for indice in range(linhas.size()):
+		_ok(larguras[indice] <= hud.retangulo_da_dica().size.x - 4.0,
+			"a linha %d da dica cabe com as fichas fora: %.0f px em %.0f" % [
+				indice, larguras[indice], hud.retangulo_da_dica().size.x - 4.0])
+	_ok(not hud.alternar_legenda(), "o F1 fechou a legenda da barra")
+	_ok(bool(hud.fichas_do_turno()[0]["visivel"]),
+		"e a ficha do jogador voltou na hora, sem esperar o próximo turno")
+	_ok(is_equal_approx(hud.retangulo_da_dica().size.x, largura_com_fichas),
+		"com a fita no estado normal a dica volta à largura de antes: %.0f px" % hud.retangulo_da_dica().size.x)
 
 
 # ------------------------------------------------------------------ perigo

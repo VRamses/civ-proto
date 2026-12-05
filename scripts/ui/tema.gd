@@ -112,6 +112,23 @@ static func fonte_para(tamanho: int) -> Font:
 	return _instancia(CAMINHO_CORPO, PESO_TEXTO)
 
 
+static func fonte_de_grupo() -> Font:
+	# Cabecalho de grupo da lista de producao, que e o H1 do painel da cidade. Inter 600 com
+	# 1 px de espaco entre letras: o nome do item logo abaixo e 15 px em 500, entao o titulo
+	# do bloco nao vence por tamanho, vence por peso e por espaco. Sem isso ele era 11 px em
+	# tinta fraca, e o dono leu o bloco "UNIDADES" como legenda do item que vinha depois.
+	if _cache.has("grupo"):
+		return _cache["grupo"]
+	var base := _instancia(CAMINHO_CORPO, PESO_FORTE)
+	if base == null:
+		return null
+	var v := FontVariation.new()
+	v.base_font = base
+	v.spacing_glyph = 1
+	_cache["grupo"] = v
+	return v
+
+
 static func aplicar(raiz: Node) -> void:
 	if raiz == null or raiz.get_tree() == null:
 		return
@@ -149,6 +166,11 @@ static func _pintar(no: Node) -> void:
 			_trocar(rt, "bold_font", _instancia(CAMINHO_CORPO, PESO_FORTE))
 		else:
 			var tamanho: int = ctl.get_theme_font_size("font_size")
-			_trocar(ctl, "font", fonte_para(tamanho))
+			# Papel "grupo" e o unico rotulo com fonte propria: peso forte e espaco entre
+			# letras nao saem do tamanho, e por isso nao passam por fonte_para().
+			if String(ctl.get_meta("papel", "")) == "grupo":
+				_trocar(ctl, "font", fonte_de_grupo())
+			else:
+				_trocar(ctl, "font", fonte_para(tamanho))
 	for filho in no.get_children():
 		_pintar(filho)

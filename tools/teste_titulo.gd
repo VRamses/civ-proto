@@ -29,6 +29,7 @@ const T := preload("res://scripts/ui/tokens.gd")
 const MARCA := preload("res://scripts/ui/marca.gd")
 const EMBLEMA := preload("res://scripts/ui/emblema.gd")
 const MAIN := preload("res://scripts/main.gd")
+const EVENTOS := preload("res://scripts/sim/eventos.gd")
 const GRADE := preload("res://scripts/hex_grid.gd")
 
 # O viewport lógico do projeto: 1600x900 com stretch "canvas_items". O autoload Escala força
@@ -708,7 +709,7 @@ func _conferir_cena() -> void:
 	var textos_do_menu: Array = []
 	for b in cena.hud.lista_do_menu():
 		textos_do_menu.append(String((b as Button).text))
-	_ok(textos_do_menu == ["Continuar", "Salvar", "Carregar jogo salvo", "Opções",
+	_ok(textos_do_menu == ["Continuar", "Salvar", "Carregar jogo salvo", "Configurações",
 			"Menu principal", "Sair"], "o menu da partida tem os seis itens, veio %s" % str(textos_do_menu))
 	_ok(_camadas(cena).has(1), "o menu vive na camada 1, junto da HUD")
 	_ok(cena.hud.hud_escondido_pelo_menu(), "o HUD some atras do menu")
@@ -723,8 +724,45 @@ func _conferir_cena() -> void:
 	_ok(cena.tela_de_titulo == null, "F10 nao abre o titulo")
 	_esconder_paineis(cena)
 
+	# P4 de 05/12/2026: a abertura não estica cartão de aviso. O turno 1 chegava com três
+	# cartões empilhados ("outro povo", "você começa com", "escolha uma pesquisa"), todos
+	# sobre coisas que o jogador ainda não tinha feito. O "outro povo" virou uma linha no
+	# rodapé do cartão do tutorial; os outros dois saíram. A prova anda pelo caminho de
+	# verdade, o mesmo da tecla N e do botão Turno, e conta cartões de verdade.
+	var pilha: VBoxContainer = cena.hud._pilha_avisos
+	_ok(pilha != null, "o HUD da partida tem a pilha de avisos")
+	if pilha != null:
+		_ok(pilha.get_child_count() == 0,
+			"o turno 1 abre com zero cartões de aviso, veio %d: %s" % [pilha.get_child_count(),
+				_texto_do_topo(pilha)])
+		for i in 3:
+			cena._next_turn()
+		var eventos_no_turno_4: int = cena.jogo.eventos.size()
+		_ok(eventos_no_turno_4 > 0,
+			"em três turnos a simulação registrou fatos, então há o que filtrar: %d" % eventos_no_turno_4)
+		_ok(cena.eventos_vistos == eventos_no_turno_4,
+			"a HUD leu todos os fatos registrados: %d de %d" % [cena.eventos_vistos, eventos_no_turno_4])
+		var barrados := 0
+		for e in cena.jogo.eventos:
+			if not EVENTOS.interessa(e, 0):
+				barrados += 1
+		_ok(barrados > 0,
+			"algum fato dos outros povos foi barrado no caminho, então a contagem não é vazia: %d" % barrados)
+		_ok(pilha.get_child_count() == 0,
+			"até o quarto turno a pilha continua vazia, veio %d cartões" % pilha.get_child_count())
+
 	get_root().remove_child(cena)
 	cena.free()
+
+
+func _texto_do_topo(pilha: VBoxContainer) -> String:
+	if pilha == null or pilha.get_child_count() == 0:
+		return ""
+	var cartao := pilha.get_child(pilha.get_child_count() - 1)
+	if cartao.get_child_count() == 0:
+		return ""
+	var rotulo := cartao.get_child(0) as Label
+	return "" if rotulo == null else rotulo.text
 
 
 func _esconder_paineis(cena) -> void:

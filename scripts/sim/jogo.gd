@@ -154,6 +154,16 @@ const TAMANHOS_DE_MAPA := {
 	"grande": Vector2i(44, 30),
 }
 var eventos := []
+# Guerra entre dois povos que não são o jogador, para o aviso do mundo: chave "menor:maior"
+# com o turno do primeiro golpe e o do último. Sem ela o dono não teria como saber que dois
+# outros povos se declararam guerra, que é um dos quatro avisos que ele pediu pelo nome.
+var guerras_dos_outros := {}
+# Povos que perderam a última cidade e a última peça: o aviso de eliminado sai uma vez por povo.
+var eliminados := []
+# Turnos sem golpe depois dos quais dois povos da IA fazem as pazes. A paz precisa de uma
+# regra, porque entre eles não existe tela de diplomacia; a prova de tools/teste_eventos.gd
+# cobre o prazo.
+const PAZ_DOS_OUTROS_APOS := 6
 var _proximo_id := 1
 
 # Névoa de guerra do jogador, e só dele. O adversário continua jogando com o retrato
@@ -263,11 +273,17 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 	_nomear_os_povos()
 	_abrir_relacoes()
 	# Ninguém se apresenta de saída: os outros povos existem, mas quem são só se descobre
-	# encontrando. O aviso diz que há gente no mapa sem dizer o nome de ninguém.
+	# encontrando.
 	contatos = {}
 	passos_do_turno = []
-	if jogadores.size() > 1:
-		_avisar("diplomacia", "Há outro povo neste mundo. Você ainda não sabe quem é.")
+	guerras_dos_outros = {}
+	eliminados = []
+	# A abertura não publica aviso nenhum, e isso é decisão de tela, não esquecimento: o
+	# primeiro turno chegava com três cartões empilhados (outro povo, composição inicial e
+	# "escolha uma pesquisa"), todos sobre coisas que o jogador ainda não tinha feito. O
+	# "outro povo" virou uma linha no rodapé do cartão do tutorial, e a composição inicial e a
+	# pesquisa são o assunto dos dois primeiros passos dele. Medido: 0 cartões no turno 1 e
+	# 0,00% dos cartões da partida até o turno 3.
 
 	var inicios := _inicios(mini(total, ALVOS_DOS_INICIOS.size()))
 	for i in range(inicios.size()):
@@ -278,8 +294,6 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 		var vizinha: Array = _tile_livre_proximo(p)
 		var casa_guerreiro: Vector2i = vizinha[0] if not vizinha.is_empty() else p
 		_criar_unidade(i, "guerreiro", casa_guerreiro, 2)
-	_avisar("inicio", "Você começa com um colono e um guerreiro.")
-	_avisar("tecnologia", "Escolha uma pesquisa no painel: nada é pesquisado sem a sua escolha.")
 	# A partida nasce com a névoa fechada fora do alcance das duas peças iniciais.
 	_recalcular_visao()
 	return true
@@ -638,7 +652,7 @@ func expandir_fronteiras(dono: int) -> Array:
 		_anexar_casa(c, alvo)
 		j.cultura = int(j.cultura) - custo
 		c.cultura_gasta = int(c.get("cultura_gasta", 0)) + custo
-		_avisar("fronteira", "A fronteira de %s cresceu." % String(c.nome))
+		_avisar("fronteira", "A fronteira de %s cresceu." % String(c.nome), dono)
 		avisos.append("fronteira")
 	return avisos
 
@@ -664,7 +678,7 @@ func _comando_comprar_tile(comando: Dictionary) -> Dictionary:
 		return _falha("ouro insuficiente")
 	j.ouro = int(j.ouro) - preco
 	_anexar_casa(c, p)
-	_avisar("fronteira", "%s comprou uma casa por %d de ouro." % [String(c.nome), preco])
+	_avisar("fronteira", "%s comprou uma casa por %d de ouro." % [String(c.nome), preco], dono)
 	# Casa comprada é casa do jogador: entra em visão na hora, sem esperar o turno virar.
 	_recalcular_visao()
 	return {"ok": true, "motivo": "", "eventos": ["fronteira"]}
@@ -1102,6 +1116,16 @@ func executar(comando: Dictionary) -> Dictionary:
 			return _comando_cancelar(comando)
 		"atacar":
 			return _comando_atacar(comando)
+		"fortificar":
+			return _comando_fortificar(comando)
+		"dormir":
+			return _comando_dormir(comando)
+		"despertar":
+			return _comando_despertar(comando)
+		"explorar":
+			return _comando_explorar(comando)
+		"desbandar":
+			return _comando_desbandar(comando)
 		"comprar_tile":
 			return _comando_comprar_tile(comando)
 		"diplomacia":
@@ -1267,6 +1291,8 @@ func _comando_mover(comando: Dictionary) -> Dictionary:
 	if motivo != "":
 		return _falha(motivo)
 	u.rota = ordem.get("rota", [])
+	# Ordem dada à mão vence a exploração automática: o jogador toma o comando de volta.
+	u.explorando = false
 	# Ordem nova é caminhada nova: o motivo da parada anterior deixa de valer.
 	u.motivo_parada = ""
 	var gasto := _andar_pela_rota(u)
@@ -1285,6 +1311,190 @@ func _comando_parar(comando: Dictionary) -> Dictionary:
 	u.rota = []
 	u.motivo_parada = ""
 	return {"ok": true, "motivo": "", "eventos": []}
+
+
+# Posturas da unidade: fortificar, dormir, despertar, explorar e desbandar. Nenhuma delas move
+# a peça no mesmo clique por acaso: a postura muda o que acontece nos turnos seguintes, e quem lê
+# o estado é o combate (defesa), a virada do turno (quem acorda, quem anda sozinho) e o cartão.
+# O retrato da unidade carrega as marcas "fortificado" e "dormindo", então a tela não guarda
+# estado paralelo.
+func _comando_fortificar(comando: Dictionary) -> Dictionary:
+	var u := unidade_por_id(int(comando.get("unidade", -1)))
+	if u.is_empty():
+		return _falha("unidade inexistente")
+	if int(u.dono) != int(comando.get("jogador", DONO_DA_VEZ)):
+		return _falha("unidade de outro jogador")
+	if int(u.get("forca", 0)) <= 0:
+		return _falha("unidade civil nao fortifica")
+	# Entrincheirar custa o movimento do turno: quem fortifica não anda mais hoje. A defesa
+	# maior vale enquanto a unidade não sai da casa, e quem a tira de lá é _largar_postura.
+	u.fortificado = true
+	u.dormindo = false
+	u.explorando = false
+	u.rota = []
+	u.movimentos = 0
+	return {"ok": true, "motivo": "", "eventos": []}
+
+
+func _comando_dormir(comando: Dictionary) -> Dictionary:
+	var u := unidade_por_id(int(comando.get("unidade", -1)))
+	if u.is_empty():
+		return _falha("unidade inexistente")
+	if int(u.dono) != int(comando.get("jogador", DONO_DA_VEZ)):
+		return _falha("unidade de outro jogador")
+	# Dormir serve para as três classes e não gasta movimento por si: a unidade só deixa de
+	# pedir ordem. Quem dorme não está fortificado, e acorda sozinha com inimigo a duas casas.
+	u.dormindo = true
+	u.fortificado = false
+	u.explorando = false
+	u.rota = []
+	return {"ok": true, "motivo": "", "eventos": []}
+
+
+func _comando_despertar(comando: Dictionary) -> Dictionary:
+	var u := unidade_por_id(int(comando.get("unidade", -1)))
+	if u.is_empty():
+		return _falha("unidade inexistente")
+	if int(u.dono) != int(comando.get("jogador", DONO_DA_VEZ)):
+		return _falha("unidade de outro jogador")
+	u.dormindo = false
+	return {"ok": true, "motivo": "", "eventos": []}
+
+
+func _comando_explorar(comando: Dictionary) -> Dictionary:
+	var u := unidade_por_id(int(comando.get("unidade", -1)))
+	if u.is_empty():
+		return _falha("unidade inexistente")
+	if int(u.dono) != int(comando.get("jogador", DONO_DA_VEZ)):
+		return _falha("unidade de outro jogador")
+	# Explorar é do batedor e dos navios: para o resto, andar para o escuro é o mover comum, e
+	# sem esta guarda o exército ganharia um segundo caminho de movimento.
+	var ficha: Dictionary = catalogo_unidades.get(String(u.tipo), {})
+	if String(u.tipo) != "batedor" and String(ficha.get("classe", "")) != "naval":
+		return _falha("so batedor e navio exploram")
+	if int(u.get("movimentos", 0)) <= 0:
+		return _falha("sem movimento")
+	var passos := _caminho_para_o_escuro(u)
+	if passos.is_empty():
+		return _falha("nada a revelar por perto")
+	# Explorar é ordem que dura: a unidade anda para o escuro agora e continua andando nas
+	# viradas de turno até não haver mais casa por revelar. Ordem dada à mão vence a exploração.
+	u.explorando = true
+	u.dormindo = false
+	u.fortificado = false
+	u.rota = passos
+	_andar_pela_rota(u)
+	return {"ok": true, "motivo": "", "eventos": []}
+
+
+func _comando_desbandar(comando: Dictionary) -> Dictionary:
+	var id := int(comando.get("unidade", -1))
+	var u := unidade_por_id(id)
+	if u.is_empty():
+		return _falha("unidade inexistente")
+	if int(u.dono) != int(comando.get("jogador", DONO_DA_VEZ)):
+		return _falha("unidade de outro jogador")
+	# A peça sai do mapa e não volta: a manutenção dela some do orçamento já neste turno,
+	# porque a conta é feita sobre a lista de unidades. A visão só encolhe, e a virada do
+	# turno a refaz, então não há o que recalcular aqui.
+	for i in range(unidades.size()):
+		if int(unidades[i].id) == id:
+			unidades.remove_at(i)
+			break
+	return {"ok": true, "motivo": "", "eventos": []}
+
+
+# Casa mais próxima que o dono ainda não viu, em passos, no mesmo formato da rota. Busca em
+# largura rasa: casa ocupada não entra no caminho e cidade de outro dono também não, porque
+# explorar é reconhecer o mapa, não atacar. Sem casa a revelar, volta vazio.
+func _caminho_para_o_escuro(u: Dictionary) -> Array:
+	# Unidade sem casa é retrato de tela, não peça do mapa: sem esta guarda, um cartão montado à
+	# mão derrubava a busca.
+	if not u.has("tile"):
+		return []
+	var inicio: Vector2i = u.tile
+	var dono := int(u.dono)
+	var veio := {inicio: inicio}
+	var fila: Array[Vector2i] = [inicio]
+	var cabeca := 0
+	var achado := Vector2i(-1, -1)
+	while cabeca < fila.size():
+		var casa: Vector2i = fila[cabeca]
+		cabeca += 1
+		if casa != inicio and not explorado_por(dono, casa):
+			achado = casa
+			break
+		for vizinha_bruta in mapa.vizinhos(casa):
+			var vizinha: Vector2i = vizinha_bruta
+			if veio.has(vizinha):
+				continue
+			if not mapa.existe(vizinha) or not passavel_pela_unidade(u, vizinha):
+				continue
+			if not unidade_no_tile(vizinha).is_empty():
+				continue
+			var cidade: Dictionary = cidade_no_tile(vizinha)
+			if not cidade.is_empty() and int(cidade.get("dono", -1)) != dono:
+				continue
+			veio[vizinha] = casa
+			fila.append(vizinha)
+	if achado.x < 0:
+		return []
+	var caminho := []
+	var atual := achado
+	while atual != inicio:
+		caminho.push_front(atual)
+		atual = veio[atual]
+	return caminho
+
+
+# O que o cartão pergunta: ainda há escuro alcançável para esta unidade? A conta é a mesma da
+# ordem, então o botão aceso nunca recusa o clique e o apagado nunca esconde um caminho.
+func exploracao_possivel(u: Dictionary) -> bool:
+	return not _caminho_para_o_escuro(u).is_empty()
+
+
+# Andar desfaz postura de combate e de descanso. Explorar não entra aqui: a rota da exploração
+# passa por esta função e apagaria a própria ordem que a criou.
+func _largar_postura(u: Dictionary) -> void:
+	u.fortificado = false
+	u.dormindo = false
+
+
+# Posturas na virada do turno, depois do movimento novo e antes da rota: quem dorme acorda com
+# inimigo a duas casas, e quem explora recebe a rota do turno. Acordar não vira aviso: a pilha de
+# notícias existe para o que o jogador não vê, e a unidade acordada está no mapa com o cartão
+# escrito.
+func _posturas_do_turno() -> void:
+	for u in unidades:
+		if bool(u.get("dormindo", false)) and _inimigo_a_vista(u):
+			u.dormindo = false
+		if bool(u.get("explorando", false)) and u.get("rota", []).is_empty():
+			var passos := _caminho_para_o_escuro(u)
+			if passos.is_empty():
+				u.explorando = false
+				continue
+			u.rota = passos
+			_andar_pela_rota(u)
+
+
+# Inimigo a duas casas de hexágono, contado no mapa e não na visão: a sentinela que só acorda
+# quando o inimigo já entrou na casa dela não serve para nada.
+func _inimigo_a_vista(u: Dictionary) -> bool:
+	var dono := int(u.dono)
+	var casa: Vector2i = u.tile
+	for bruta in unidades:
+		var outra: Dictionary = bruta
+		if outra.is_empty() or int(outra.get("dono", -1)) == dono:
+			continue
+		if _distancia_hex(casa, outra.get("tile", Vector2i(-1, -1))) <= 2:
+			return true
+	for bruta in cidades:
+		var cidade: Dictionary = bruta
+		if cidade.is_empty() or int(cidade.get("dono", -1)) == dono:
+			continue
+		if _distancia_hex(casa, cidade.get("tile", Vector2i(-1, -1))) <= 2:
+			return true
+	return false
 
 
 # Anda o que o movimento do turno paga, passo a passo, e devolve o custo gasto. A rota guardada
@@ -1315,6 +1525,7 @@ func _andar_pela_rota(u: Dictionary) -> int:
 		if custo > int(u.movimentos):
 			break
 		u.tile = passo
+		_largar_postura(u)
 		u.movimentos = int(u.movimentos) - custo
 		gasto += custo
 		restante.remove_at(0)
@@ -1331,7 +1542,7 @@ func _parar_com_motivo(u: Dictionary, motivo: String) -> void:
 	u.rota = []
 	u.motivo_parada = motivo
 	if int(u.dono) == DONO_DA_VEZ:
-		_avisar("rota", "A caminhada da unidade %d parou: %s." % [int(u.id), motivo])
+		_avisar("rota", "A caminhada da unidade %d parou: %s." % [int(u.id), motivo], int(u.dono))
 
 
 func _motivo_do_passo_bloqueado(u: Dictionary, passo: Vector2i) -> String:
@@ -1419,6 +1630,8 @@ func _resolver_cruzamentos() -> void:
 		var casa_a: Vector2i = u.tile
 		u.tile = passo_a
 		v.tile = casa_a
+		_largar_postura(u)
+		_largar_postura(v)
 		u.movimentos = int(u.movimentos) - custo_a
 		v.movimentos = int(v.movimentos) - custo_b
 		rota_a.remove_at(0)
@@ -1507,19 +1720,22 @@ func _comando_fundar(comando: Dictionary) -> Dictionary:
 		return _falha("já existe cidade aqui")
 	var dono := int(u.dono)
 	var nome := _proximo_nome(dono)
+	# A primeira cidade do povo é a capital dele: é ela que o aviso de capital dominada
+	# persegue, e o posto passa para outra cidade quando a capital cai.
+	var capital := capital_do_dono(dono) < 0
 	var id := _proximo_id
 	_proximo_id += 1
 	cidades.append({
 		"id": id, "dono": dono, "nome": nome, "tile": p,
 		"populacao": 1, "comida": 0, "vida": COMBATE.vida_de_cidade(1),
-		"fila": "", "progresso": 0, "edificios": [], "travada": false,
+		"fila": "", "progresso": 0, "edificios": [], "travada": false, "capital": capital,
 		# Território: a cidade nasce com as 7 casas do raio 1 e daí cresce por cultura
 		# ou por ouro. A lista de casas é a verdade; "raio" é só o alcance alcançado.
 		"tiles": TERRITORIO.tiles_validos(mapa, p, TERRITORIO.RAIO_INICIAL),
 		"raio": TERRITORIO.RAIO_INICIAL, "cultura_gasta": 0,
 	})
 	unidades.erase(u)
-	_avisar("cidade", "A cidade de %s foi fundada." % nome)
+	_avisar("cidade", "A cidade de %s foi fundada." % nome, dono)
 	# A peça muda, então a visão muda. Medido: colono e cidade têm o mesmo raio na mesma
 	# casa, então fundar não abre casa nova por si; o que entra em visão é o território
 	# de sete casas que nasce com a cidade, e é isso que a prova da fase 15 confere.
@@ -1568,7 +1784,7 @@ func _comando_renomear(comando: Dictionary) -> Dictionary:
 			return _falha("já existe cidade com esse nome")
 	var antigo := String(c.nome)
 	c.nome = nome
-	_avisar("cidade", "A cidade %s passou a se chamar %s." % [antigo, nome])
+	_avisar("cidade", "A cidade %s passou a se chamar %s." % [antigo, nome], dono)
 	return {"ok": true, "motivo": "", "eventos": ["cidade"]}
 
 
@@ -1714,6 +1930,16 @@ func previsao_ataque(unidade_id: int, alvo_tile: Vector2i) -> Dictionary:
 	return _resolver_ataque(u, alvo_tile, false)
 
 
+# Força com que a unidade se defende. Fortificado vale metade a mais, arredondada para baixo:
+# guerreiro de 8 se defende com 12. A conta mora aqui e não no combate porque a prévia do ataque
+# e o resultado lêem a mesma função, então o número escrito na tela é o que o dado aplica.
+func _forca_de_defesa(u: Dictionary) -> int:
+	var base := int(u.get("forca", 0))
+	if bool(u.get("fortificado", false)):
+		return base + int(floor(float(base) * 0.5))
+	return base
+
+
 func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dictionary:
 	var alvo := _alvo_em(alvo_tile, int(u.dono))
 	var saida := {
@@ -1726,7 +1952,7 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 		return saida
 	var eh_cidade := String(alvo.tipo) == "cidade"
 	var d: Dictionary = alvo.dados
-	var forca_alvo: int = _defesa_do_alvo(d) if eh_cidade else int(d.forca)
+	var forca_alvo: int = _defesa_do_alvo(d) if eh_cidade else _forca_de_defesa(d)
 	var pedido := {
 		"forca_atacante": int(u.forca), "vida_atacante": int(u.vida),
 		"forca_defensor": forca_alvo, "vida_defensor": int(d.vida),
@@ -1754,38 +1980,53 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 	if not eh_cidade:
 		if bool(r.defensor_morreu):
 			unidades.erase(d)
-			_avisar("combate", "%s destruiu um %s." % [quem, String(d.tipo)])
+			_avisar("combate", "%s destruiu um %s." % [quem, String(d.tipo)], int(u.dono), int(d.dono))
 			avisos.append("combate")
 		else:
 			d.vida = maxi(1, int(d.vida) - int(r.dano_no_defensor))
 		if int(u.vida) <= 0:
 			unidades.erase(u)
-			_avisar("combate", "%s perdeu um %s em combate." % [quem, String(u.tipo)])
+			_avisar("combate", "%s perdeu um %s em combate." % [quem, String(u.tipo)], int(u.dono), int(d.dono))
 			if not avisos.has("combate"):
 				avisos.append("baixa")
 		return saida
 
 	# Ataque a cidade: só captura quem é de corpo a corpo e mata a última defesa.
 	if bool(saida.mata):
+		var dono_antigo := int(d.dono)
+		var era_capital := bool(d.get("capital", false))
 		_capturar_cidade(d, int(u.dono))
 		if int(u.dono) == DONO_DA_VEZ and not relacao.is_empty():
 			DIPLOMACIA.registrar_cidade_capturada(relacao, lider(), turno, String(d.nome))
 		u.tile = alvo_tile
+		_largar_postura(u)
 		u.movimentos = 0
 		saida.capturou = true
-		_avisar("conquista", "%s tomou %s." % [quem, String(d.nome)])
+		var texto_da_conquista := "%s tomou %s." % [quem, String(d.nome)]
+		if era_capital:
+			texto_da_conquista = "%s tomou a capital de %s: %s." % [
+				quem, rotulo_do_dono(dono_antigo), String(d.nome)]
+		_avisar("conquista", texto_da_conquista, int(u.dono), dono_antigo, era_capital)
 		avisos.append("conquista")
 	else:
 		d.vida = maxi(0, int(d.vida) - int(r.dano_no_defensor))
+		# Cidade sob ataque é coisa do império de quem a tem: sem este aviso o dono via a vida
+		# cair no painel sem nenhuma frase dizer por quê.
+		_avisar("combate", "%s atacou %s: restam %d de vida." % [
+			quem, String(d.nome), int(d.vida)], int(u.dono), int(d.dono))
 	if int(u.vida) <= 0:
 		unidades.erase(u)
 		if not avisos.has("conquista"):
-			_avisar("combate", "%s perdeu um %s diante de %s." % [quem, String(u.tipo), String(d.nome)])
+			_avisar("combate", "%s perdeu um %s diante de %s." % [quem, String(u.tipo), String(d.nome)], int(u.dono), int(d.dono))
 			avisos.append("baixa")
 	return saida
 
 
 func _capturar_cidade(c: Dictionary, novo_dono: int) -> void:
+	var antigo := int(c.dono)
+	# Capital tomada deixa de ser capital: o povo que perdeu muda a sede para outra cidade,
+	# e o aviso de capital dominada continua querendo dizer alguma coisa depois.
+	c["capital"] = false
 	c.dono = novo_dono
 	c.populacao = maxi(1, int(c.populacao) / 2)
 	c.vida = maxi(1, COMBATE.vida_de_cidade(int(c.populacao)) / 2)
@@ -1795,6 +2036,8 @@ func _capturar_cidade(c: Dictionary, novo_dono: int) -> void:
 	c.travada = false
 	# Cidade que troca de dono muda de quem enxerga o quê nos dois lados.
 	_recalcular_visao()
+	_garantir_capitais()
+	_talvez_eliminar(antigo)
 
 
 func _comando_atacar(comando: Dictionary) -> Dictionary:
@@ -1974,7 +2217,7 @@ func _comando_diplomacia(comando: Dictionary) -> Dictionary:
 			jogadores[DONO_RIVAL].ouro = int(jogadores[DONO_RIVAL].get("ouro", 0)) + custo
 	var marcadores := []
 	for texto_bruto in resultado.get("eventos", []):
-		_avisar("diplomacia", String(texto_bruto))
+		_avisar("diplomacia", String(texto_bruto), DONO_DA_VEZ)
 		marcadores.append("diplomacia")
 	return {"ok": true, "motivo": "", "eventos": marcadores, "custo": custo}
 
@@ -1997,7 +2240,7 @@ func _perto_da_fronteira_rival(p: Vector2i, raio: int) -> bool:
 # contra o jogador só liga o estado de guerra da relação dele, porque a frase culpada é a do
 # jogador e não a do outro. Ataque entre dois donos da IA não tem relação para registrar.
 func _registrar_guerra_do_ataque(dono_atacante: int, dono_alvo: int) -> void:
-	if dono_atacante == dono_alvo:
+	if dono_atacante == dono_alvo or dono_alvo < 0:
 		return
 	if dono_atacante == DONO_DA_VEZ:
 		var do_alvo := relacao_com(dono_alvo)
@@ -2006,8 +2249,25 @@ func _registrar_guerra_do_ataque(dono_atacante: int, dono_alvo: int) -> void:
 		DIPLOMACIA.registrar_ataque(do_alvo, lideres.get(lider_do_dono(dono_alvo), {}), turno)
 	elif dono_alvo == DONO_DA_VEZ:
 		var do_atacante := relacao_com(dono_atacante)
-		if not do_atacante.is_empty():
+		if do_atacante.is_empty():
+			return
+		if not bool(do_atacante.get("guerra", false)):
 			do_atacante["guerra"] = true
+			# Guerra declarada contra o jogador é coisa do império dele: ele precisa ouvir a
+			# frase na hora em que o primeiro golpe cai, e não descobrir pela vida da cidade.
+			_avisar("guerra", "%s declarou guerra a você." % rotulo_do_dono(dono_atacante),
+				dono_atacante, DONO_DA_VEZ)
+	else:
+		# Dois povos da IA: a guerra entre eles não tem relação para registrar, mas é notícia
+		# do mundo, e é justamente essa que o dono pediu. Só o primeiro golpe declara; cada
+		# golpe seguinte renova o prazo da paz, e guerra sem golpe vira paz em _paz_dos_outros.
+		var chave := _chave_da_guerra(dono_atacante, dono_alvo)
+		if guerras_dos_outros.has(chave):
+			guerras_dos_outros[chave]["ultimo_golpe"] = turno
+		else:
+			guerras_dos_outros[chave] = {"desde": turno, "ultimo_golpe": turno}
+			_avisar("guerra", _texto_da_guerra(dono_atacante, dono_alvo),
+				dono_atacante, dono_alvo)
 
 
 func estado_partida() -> Dictionary:
@@ -2261,7 +2521,7 @@ func _jogar_ia(dono: int) -> Array:
 		if recusados > 0:
 			# Visível de propósito: ordem recusada é sintoma de IA desalinhada com a regra.
 			texto += " %d ordem(ns) recusada(s)." % recusados
-		_avisar("rival", texto)
+		_avisar("rival", texto, int(dono))
 	return aplicados
 
 
@@ -2285,7 +2545,7 @@ func avancar_turno() -> Dictionary:
 		var manutencao := manutencao_do_dono(dono)
 		j.ouro = maxi(0, int(j.ouro) + int(r.ouro) - manutencao)
 		if manutencao > int(r.ouro):
-			_avisar("ouro", "Manutenção de %d não cabe no ouro de %s: a produção caiu pela metade e as unidades não curam." % [manutencao, String(j.nome)])
+			_avisar("ouro", "Manutenção de %d não cabe no ouro de %s: a produção caiu pela metade e as unidades não curam." % [manutencao, String(j.nome)], dono)
 			if not avisos.has("ouro"):
 				avisos.append("ouro")
 		j.ciencia = int(r.ciencia)
@@ -2309,7 +2569,7 @@ func avancar_turno() -> Dictionary:
 			if int(c.comida) >= alvo:
 				c.comida = int(c.comida) - alvo
 				c.populacao = pop + 1
-				_avisar("crescimento", "%s cresceu para %d." % [c.nome, pop + 1])
+				_avisar("crescimento", "%s cresceu para %d." % [c.nome, pop + 1], dono)
 				avisos.append("crescimento")
 
 		# A produção entra depois do crescimento: o turno já conta a população nova.
@@ -2334,7 +2594,7 @@ func avancar_turno() -> Dictionary:
 					break
 				p.acumulado = int(p.acumulado) - custo
 				p.concluidas.append(atual)
-				_avisar("tecnologia", "%s concluiu a pesquisa de %s." % [j.nome, tecnologias[atual].nome])
+				_avisar("tecnologia", "%s concluiu a pesquisa de %s." % [j.nome, tecnologias[atual].nome], dono)
 				avisos.append("tecnologia")
 				# A escolha acaba junto com a tecnologia. A próxima é do jogador, pela ordem
 				# "pesquisar"; o adversário escolhe a dele no plano dele, no fim deste mesmo turno.
@@ -2349,12 +2609,20 @@ func avancar_turno() -> Dictionary:
 			u.vida = mini(int(COMBATE.VIDA_MAX), int(u.vida) + CURA_POR_TURNO)
 		u.movimentos = int(u.movimentos_max)
 
+	# Posturas antes das rotas: quem dorme acorda com inimigo a duas casas, e quem explora
+	# recebe a rota do turno. A rota que o jogador deu à mão manda: explorar não rouba ordem.
+	_posturas_do_turno()
+
 	# Rota agendada anda agora, com o movimento do turno já na mão e antes de o adversário jogar: o
 	# adversário decide olhando a peça na casa nova, e não na casa velha. Sem esta chamada a ordem de
 	# destino longe morria no primeiro turno e o jogador tinha de repetir o clique todo turno.
 	_continuar_rotas()
 
 	jogar_rival()
+
+	# Paz entre os outros povos: quem não troca golpe há seis turnos senta para conversar. A
+	# regra é da simulação, não do aviso: sem ela, "fizeram as pazes" nunca aconteceria.
+	_paz_dos_outros()
 
 	# Promessa vencida fecha no fim do turno: cumprida vira crédito, quebrada vira trava. Cada
 	# dono da IA tem a relação e as promessas dele, e quem responde pela frase é o líder dele.
@@ -2363,7 +2631,7 @@ func avancar_turno() -> Dictionary:
 		if da_vez.is_empty():
 			continue
 		for texto_promessa in DIPLOMACIA.fechar_promessas(da_vez, lideres.get(lider_do_dono(i), {}), turno):
-			_avisar("diplomacia", String(texto_promessa))
+			_avisar("diplomacia", String(texto_promessa), DONO_DA_VEZ)
 			if not avisos.has("diplomacia"):
 				avisos.append("diplomacia")
 
@@ -2422,11 +2690,11 @@ func _defender_cidades(dono: int, avisos: Array, ataques: Array) -> void:
 		})
 		if derrubou:
 			_avisar("combate", "%s derrubou um %s com %d de dano." % [
-				String(c.nome), String(alvo.tipo), dano])
+				String(c.nome), String(alvo.tipo), dano], int(c.dono), int(alvo.dono))
 			unidades.erase(alvo)
 		else:
 			_avisar("combate", "%s acertou um %s: %d de dano, restam %d de vida." % [
-				String(c.nome), String(alvo.tipo), dano, int(alvo.vida)])
+				String(c.nome), String(alvo.tipo), dano, int(alvo.vida)], int(c.dono), int(alvo.dono))
 		if not avisos.has("combate"):
 			avisos.append("combate")
 
@@ -2500,7 +2768,7 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 				c.travada = true
 				c.motivo_travada = "teto"
 				_avisar("cidade", "Teto de unidades em %s: %d de %d. Cresça a cidade ou gaste a tropa." % [
-					nome, unidades_do_dono(int(c.dono)), teto_de_unidades(int(c.dono))])
+					nome, unidades_do_dono(int(c.dono)), teto_de_unidades(int(c.dono))], int(c.dono))
 				avisos.append("teto")
 			return
 		var livres := _tile_livre_proximo(c.tile, item_id, int(c.dono))
@@ -2510,19 +2778,19 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 			if not bool(c.get("travada", false)):
 				c.travada = true
 				c.motivo_travada = "espaco"
-				_avisar("cidade", "Sem espaço para a unidade de %s." % nome)
+				_avisar("cidade", "Sem espaço para a unidade de %s." % nome, int(c.dono))
 				avisos.append("sem espaco")
 			return
 		var destino: Vector2i = livres[0]
 		# O movimento vem do catálogo: cavaleiro e trirreme andam 4, o trabalhador anda 3.
 		var passos: int = int(catalogo_unidades.get(item_id, {}).get("movimento", MOVIMENTOS_PADRAO))
 		_criar_unidade(int(c.dono), item_id, destino, passos)
-		_avisar("cidade", "Unidade pronta em %s." % nome)
+		_avisar("cidade", "Unidade pronta em %s." % nome, int(c.dono))
 	else:
 		var lista: Array = c.get("edificios", [])
 		lista.append(item_id)
 		c.edificios = lista
-		_avisar("edificio", "Edifício concluído em %s." % nome)
+		_avisar("edificio", "Edifício concluído em %s." % nome, int(c.dono))
 
 	c.fila = ""
 	c.progresso = 0
@@ -2549,8 +2817,98 @@ func _tile_livre_proximo(origem: Vector2i, tipo := "", dono := DONO_DA_VEZ) -> A
 	return []
 
 
-func _avisar(tipo: String, texto: String) -> void:
-	eventos.append({"turno": turno, "tipo": tipo, "texto": texto})
+# `dono` é quem age, `alvo` é quem sofre e `capital` marca a cidade que era a capital de um
+# povo. Os três entram no evento porque o filtro de notificação (scripts/sim/eventos.gd)
+# precisa saber de quem é o fato: sem isso o boletim do rival voltava a passar, que é
+# exatamente o que o dono mandou calar em 05/12/2026.
+func _avisar(tipo: String, texto: String, dono := -1, alvo := -1, capital := false) -> void:
+	var e := {"turno": turno, "tipo": tipo, "texto": texto, "dono": int(dono), "alvo": int(alvo)}
+	if capital:
+		e["capital"] = true
+	eventos.append(e)
+
+
+# ------------------------------------------------------------------ avisos do mundo
+
+
+# Id da capital do povo, ou -1 quando ele ainda não fundou cidade.
+func capital_do_dono(dono: int) -> int:
+	for c in cidades:
+		if int(c.dono) == int(dono) and bool(c.get("capital", false)):
+			return int(c.id)
+	return -1
+
+
+# Todo povo que tem cidade tem uma capital: a primeira cidade da lista, que é a primeira que
+# ele fundou, ou a mais antiga quando o arquivo não guardava a marca. Capital tomada passa o
+# posto adiante, senão "capital dominada" só poderia acontecer uma vez por povo na partida.
+func _garantir_capitais() -> void:
+	var donos := {}
+	for c in cidades:
+		donos[int(c.dono)] = true
+	for dono in donos.keys():
+		if capital_do_dono(int(dono)) >= 0:
+			continue
+		for c in cidades:
+			if int(c.dono) == int(dono):
+				c["capital"] = true
+				break
+
+
+# Eliminado é quem perdeu a última cidade e a última peça. Só é conferido depois de uma
+# captura, que é a única forma de perder a última cidade, e por isso povo que ainda não
+# fundou nada no primeiro turno não é eliminado por engano.
+func _talvez_eliminar(dono: int) -> void:
+	var d := int(dono)
+	if d < 0 or eliminados.has(d):
+		return
+	for c in cidades:
+		if int(c.dono) == d:
+			return
+	for u in unidades:
+		if int(u.dono) == d:
+			return
+	eliminados.append(d)
+	var texto := "Um povo que você ainda não encontrou foi eliminado do mapa."
+	if conhece(d):
+		texto = "%s foi eliminado do mapa." % nome_do_dono(d)
+	_avisar("eliminacao", texto, d)
+
+
+func _chave_da_guerra(um: int, outro: int) -> String:
+	return "%d:%d" % [mini(um, outro), maxi(um, outro)]
+
+
+# Nome de povo que o jogador ainda não encontrou não aparece: o aviso do mundo diz que dois
+# povos brigaram, não quem, que é a mesma regra do primeiro contato.
+func _texto_da_guerra(atacante: int, alvo: int) -> String:
+	if conhece(atacante) and conhece(alvo):
+		return "%s declarou guerra a %s." % [nome_do_dono(atacante), nome_do_dono(alvo)]
+	if conhece(atacante):
+		return "%s declarou guerra a um povo que você ainda não encontrou." % nome_do_dono(atacante)
+	if conhece(alvo):
+		return "Um povo que você ainda não encontrou declarou guerra a %s." % nome_do_dono(alvo)
+	return "Dois povos que você ainda não encontrou entraram em guerra."
+
+
+func _texto_da_paz(um: int, outro: int) -> String:
+	if conhece(um) and conhece(outro):
+		return "%s e %s fizeram as pazes." % [nome_do_dono(um), nome_do_dono(outro)]
+	return "Dois povos que você ainda não encontrou fizeram as pazes."
+
+
+# Guerra entre os outros que não troca golpe há seis turnos vira paz. Roda depois do turno
+# da IA, para o golpe deste turno contar antes de o prazo ser medido.
+func _paz_dos_outros() -> void:
+	for chave in guerras_dos_outros.keys():
+		var par: Dictionary = guerras_dos_outros[chave]
+		if turno - int(par.get("ultimo_golpe", turno)) < PAZ_DOS_OUTROS_APOS:
+			continue
+		guerras_dos_outros.erase(chave)
+		var partes := String(chave).split(":")
+		if partes.size() != 2:
+			continue
+		_avisar("paz", _texto_da_paz(int(partes[0]), int(partes[1])), int(partes[0]), int(partes[1]))
 
 
 func _falha(motivo: String) -> Dictionary:
@@ -3206,7 +3564,7 @@ func _atualizar_contatos() -> void:
 		var texto := "Encontramos %s" % nome_do_povo(povo_do_dono(dono))
 		if titulo != "":
 			texto += ": %s" % titulo
-		_avisar("diplomacia", texto + ".")
+		_avisar("diplomacia", texto + ".", DONO_DA_VEZ)
 
 
 func _avista_o_dono(dono: int) -> bool:
@@ -3400,6 +3758,10 @@ func retrato() -> Dictionary:
 		# Memória do mapa. O visível de agora não entra: ele é consequência da posição das
 		# peças, e sai de graça quando o retrato volta pelo _recalcular_visao.
 		"explorado": tiles_explorados(),
+		# Guerra entre os outros povos e quem já saiu do mapa: sem os dois no arquivo, carregar
+		# uma partida esquecia a guerra em curso e voltava a anunciar o mesmo eliminado.
+		"guerras_dos_outros": guerras_dos_outros.duplicate(true),
+		"eliminados": eliminados.duplicate(),
 	}
 
 
@@ -3628,7 +3990,12 @@ func carregar_retrato(novo: Dictionary) -> bool:
 			"tiles": casas,
 			"raio": int(cd.get("raio", TERRITORIO.RAIO_INICIAL)),
 			"cultura_gasta": int(cd.get("cultura_gasta", 0)),
+			# Arquivo antigo não guardava a capital: _garantir_capitais abaixo marca a
+			# primeira cidade de cada povo, que é o que ele era sem saber.
+			"capital": bool(cd.get("capital", false)),
 		})
+
+	_garantir_capitais()
 
 	# Memória do mapa: arquivo versão 3 traz as casas já vistas; arquivo versão 1 e 2 não
 	# traz, e aí a névoa nasce só com o que a visão do momento cobre. O arquivo antigo não
@@ -3673,6 +4040,21 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	eventos = []
 	for e in novo.get("eventos", []):
 		eventos.append(Dictionary(e).duplicate(true))
+	# Guerra entre os outros povos e eliminados: arquivo antigo não tem nenhum dos dois, e a
+	# partida volta sem guerra antiga e sem eliminado, que é o que ele sabia até aqui.
+	guerras_dos_outros = {}
+	var guerras_salvas: Dictionary = novo.get("guerras_dos_outros", {})
+	for chave_guerra in guerras_salvas.keys():
+		if typeof(guerras_salvas[chave_guerra]) != TYPE_DICTIONARY:
+			continue
+		var par_salvo: Dictionary = guerras_salvas[chave_guerra]
+		guerras_dos_outros[String(chave_guerra)] = {
+			"desde": int(par_salvo.get("desde", turno)),
+			"ultimo_golpe": int(par_salvo.get("ultimo_golpe", turno)),
+		}
+	eliminados = []
+	for bruto_eliminado in novo.get("eliminados", []):
+		eliminados.append(int(bruto_eliminado))
 
 	# Povos e líderes: o save antigo não trazia o povo nem o líder do jogador, e nesse caso a
 	# semente decide, que é o que ele era. O save novo trazia os dois, e o arquivo manda, senão

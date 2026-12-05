@@ -2,15 +2,15 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 7600
 
 unidades no início: 4 cidades: 0
-assinatura inicial: 2914063132
+assinatura inicial: 422247353
 ok: o terreno da cena usa material de shader
 ok: o terreno da cena usa o shader de textura
 ok: a força da textura está no material da cena
 ok: a malha da cena carrega UV2 em todo vértice
 ok: o mapa da cena tem pelo menos três biomas
 ok: todo bioma do mapa da cena chega ao shader pelo UV2
-ok: a prova da textura esconde o que fica em cima do terreno (escondidos 7 nós)
-textura no quadro: pixels diferentes=0.76110884631064 diferenca media=0.02565459429305 variacao fina=1.48679207206677
+ok: a prova da textura esconde o que fica em cima do terreno (escondidos 8 nós)
+textura no quadro: pixels diferentes=0.76210535851791 diferenca media=0.02569852846534 variacao fina=1.48953097857927
 ok: a textura muda a cor de boa parte da faixa de terreno
 ok: o terreno com textura tem mais variação fina que o mesmo terreno chapado
 ok: a prova devolve a textura que a partida usa
@@ -114,7 +114,7 @@ ok: o ataque pela cena mata o inimigo ferido
 ok: a cena removeu a peça morta
 ok: a casa do morto ficou livre
 ok: o atacante continua com vida válida
-assinatura final: 141974044
+assinatura final: 3312141179
 ok: o aviso aparece fora da área do painel da cidade em vez de sumir
 ok: C sem cidade em foco mostra um aviso na tela
 ok: clique na guarnição do rival abre a cidade sem selecionar a unidade dele
@@ -235,15 +235,16 @@ ok: e o cartao perde o controle junto com o aviso da rota cancelada
 ok: arrastar o mapa nao dispara a ordem de parar nem muda a rota
 ok: P com a unidade parada avisa que nao ha rota marcada
 ok: P sem unidade selecionada avisa que falta escolher a unidade
-ok: sem contato a fita não mostra nada do outro povo
-ok: o primeiro contato devolve o bloco do outro povo na fita (Egito   ·   2 cidades   ·   3 unidades)
+ok: a prova da dica mede a caixa com a legenda aberta, o único estado em que ela aparece
 ok: a barra do topo e a dica da barra existem para a prova de encaixe
-ok: a dica cabe no fundo da barra: base em 48, fundo da barra em 56
-ok: a dica termina em x=1300, antes do resumo do rival em x=1308
+ok: a dica cabe no fundo da barra: base em 46, fundo da barra em 56
+ok: sem contato a fita não mostra nada do outro povo
+ok: o primeiro contato devolve o bloco do outro povo na fita (Egito: atacou 1, moveu 1)
+ok: a dica termina em x=1311, antes do resumo do rival em x=1453
 ok: o retangulo da dica nao cruza o do resumo do rival
 ok: a dica e pedida em duas linhas, nao em tres (linhas=2)
-ok: as linhas que a fonte exige (37) cabem na altura reservada (39)
-ok: cada linha da dica cabe nos 520 px reservados, com folga
+ok: as linhas que a fonte exige (37) cabem na altura reservada (37)
+ok: cada linha da dica cabe nos 531 px reservados, com folga
 ok: a dica da barra anuncia T pesquisa
 ok: a dica da barra anuncia F2 renomeia
 ok: a dica da barra anuncia G grade
@@ -258,7 +259,7 @@ ok: e o aviso diz que a grade ficou desligada
 ok: arrastar o mapa nao dispara a tecla G nem liga a grade
 ok: e a dica da barra anuncia a tecla G
 ok: o cartao de pesquisa sem escolha diz que nao ha pesquisa escolhida
-ok: e o cartao sem escolha ensina a tecla que abre a tela
+ok: e o cartao sem escolha ensina a tecla que abre a tela (Escolher pesquisa  T)
 ok: o cartao de pesquisa tem tres textos para conferir
 ok: os tres textos do cartao de pesquisa nao se sobrepoem, com os retangulos do HUD
 ok: a tecla T abre a tela da escolha da pesquisa
@@ -274,13 +275,13 @@ ok: a escolha fecha a tela: o jogador volta a ver o mapa
 ok: o cartao de pesquisa passa a mostrar a escolha em andamento
 ok: o turno com o acumulado cheio conclui a pesquisa escolhida
 ok: a tela da pesquisa abre sozinha quando a pesquisa termina sem proxima escolha
-ok: e o aviso diz que a proxima escolha e do jogador
+ok: e nenhum cartao repete o pedido que a tela ja faz
 ok: a tecnologia concluida sai da lista de disponiveis da tela
 ok: D abre a tela de diplomacia
 ok: a tela mostra o nome e o título do líder
 ok: a opinião aparece como número e com a palavra da faixa, não só a cor
-ok: as seis ações aparecem com nome e com motivo escrito
-ok: sem tratado, denunciar fica recusado e diz por quê
+ok: as 4 ações na placa aparecem com nome e com motivo escrito
+ok: sem tratado e sem promessa, denunciar e recusar saem da placa: ["recusar", "denuncia"] ocultas
 ok: abrir a tela de tecnologia fecha a diplomacia
 ok: abrir a diplomacia fecha a tela de tecnologia
 ok: abrir o painel da cidade fecha a diplomacia
@@ -455,15 +456,21 @@ ok: há unidade do jogador para a prova do clique
 ok: o clique na unidade do jogador seleciona a peça
 ok: e esse clique toca, toques 47 para 48
 ok: a onda de turno tem amostra não nula
-ok: o cartão de opções tem o botão de som
-ok: o botão do cartão desliga o som e cala o barramento
+ok: o menu tem a tela de Configurações
+ok: a tela desenha os 10 ajustes, desenhou 10
+ok: o item Configurações abre a tela
+ok: a linha Silêncio começa desligada, escreveu Desligado
+ok: o valor da tela desliga o som e cala o barramento
 ok: o barramento Master fica mudo de verdade
-ok: o cartão escreve som desligado, escreveu Agora: som desligado
+ok: a tela passa a escrever Ligado, escreveu Ligado
 ok: com o som desligado o pedido de turno não toca
-ok: o mesmo botão religa o som
+ok: o mesmo valor religa o som
 ok: e o barramento Master volta a soar
-ok: o cartão volta a escrever som ligado, escreveu Agora: som ligado
 ok: religado, o mesmo pedido volta a tocar
+ok: fechar a tela devolve o menu
+ok: 50% no ajuste vira -6.02 dB no barramento
+ok: com o som do jogo desligado o turno não toca
+ok: e o clique de interface continua soando
 ok: o cartão do canto começa no tutorial
 ok: o tutorial começa em 0 de 5
 ok: o cartão mostra a frase do passo
@@ -490,6 +497,8 @@ ok: o painel lista as tecnologias da partida
 ok: o cartão do canto sai quando o painel de fim abre
 ok: o painel de fim reabre a partir do estado guardado da partida
 ok: o painel de fim tem o botão nova partida
+ok: a prova do painel de fim roda com o HUD na tela
+ok: o ponteiro em (800.0, 566.0) encontra o botão Nova partida, encontrou @Button@159
 ok: Nova partida no painel de fim abre a T17, não gera o mapa
 ok: e o painel de fim se fecha
 ok: Voltar da T17 devolve o menu com a partida encerrada de pé
@@ -517,10 +526,10 @@ ok: e sem nação escolhida, porque o sorteio manda
 ok: sem nação escolhida não há líder escolhido
 ok: e nenhuma adversária marcada
 ok: e o foco começa no mapa normal ([x] Normal 34x24)
-ok: a tela abre com semente sorteada (999821)
+ok: a tela abre com semente sorteada (817848)
 ok: o campo da semente mostra o número escolhido
-ok: o resumo abre no formato do contrato: Mapa normal, semente 999821, nação e adversária sorteadas
-ok: e o resumo não usa a palavra interna rival: Mapa normal, semente 999821, nação e adversária sorteadas
+ok: o resumo abre no formato do contrato: Mapa normal, semente 817848, nação e adversária sorteadas
+ok: e o resumo não usa a palavra interna rival: Mapa normal, semente 817848, nação e adversária sorteadas
 ok: e o resumo cabe numa linha só do cartão
 ok: a tela tem cortina própria
 ok: a cortina cobre o quadro inteiro ([P: (0.0, 0.0), S: (1600.0, 900.0)])
@@ -547,20 +556,20 @@ ok: e a marca passa para o cartão clicado
 ok: e sai do primeiro
 ok: o cartão mostra o epíteto do líder (o Senhor do Canal)
 ok: e o eixo de personalidade dele (expansão)
-ok: o resumo nomeia a nação do jogador: Mapa normal, semente 999821, líder Gamal Abdel Nasser, você com Egito, adversária sorteada
-ok: e o líder escolhido (Mapa normal, semente 999821, líder Gamal Abdel Nasser, você com Egito, adversária sorteada)
+ok: o resumo nomeia a nação do jogador: Mapa normal, semente 817848, líder Gamal Abdel Nasser, você com Egito, adversária sorteada
+ok: e o líder escolhido (Mapa normal, semente 817848, líder Gamal Abdel Nasser, você com Egito, adversária sorteada)
 ok: o resumo com nação e líder ainda cabe numa linha
 ok: a linha da nação do jogador fica desabilitada na coluna das adversárias
 ok: e ela mostra eu no lugar da caixa de marcar (eu)
 ok: clicar duas linhas marca duas adversárias, achou 2
 ok: e são as duas nações clicadas
 ok: a linha marcada mostra a caixa cheia ([x])
-ok: o resumo passa a contar as adversárias: Mapa normal, semente 999821, líder Gamal Abdel Nasser, você com Egito, contra 2
+ok: o resumo passa a contar as adversárias: Mapa normal, semente 817848, líder Gamal Abdel Nasser, você com Egito, contra 2
 ok: e ainda cabe numa linha
 ok: clicar Pequeno escolhe o mapa pequeno
 ok: trocar de mapa não desmarca quem cabe no teto novo
 ok: a terceira marca enche o mapa pequeno
-ok: e o resumo conta três: Mapa pequeno, semente 999821, líder Gamal Abdel Nasser, você com Egito, contra 3
+ok: e o resumo conta três: Mapa pequeno, semente 817848, líder Gamal Abdel Nasser, você com Egito, contra 3
 ok: com o teto cheio as linhas restantes ficam desabilitadas
 ok: o resumo com três adversárias cabe numa linha
 ok: clicar o campo da semente põe o cursor nele
@@ -606,10 +615,10 @@ ok: sem adversária marcada a partida volta ao rival único (2 dono(s))
 ok: com a abertura automatica desligada a tela de pesquisa nao abre sozinha
 ok: a partida recem-recomecada abre no mapa, nao na tela de pesquisa
 ok: com a abertura automatica ligada a tela de pesquisa abre no primeiro turno
-ok: e o aviso diz que a escolha da pesquisa e do jogador
+ok: e nenhum cartao repete o pedido que a tela ja faz
 ok: a partida nova nasce sem pesquisa escolhida e com tecnologia para escolher
 ok: o primeiro R não recomeça a partida
 ok: o segundo R recomeça a partida e a cena redesenha as unidades
 ok: e o R recomeça no mapa e com a nação e o líder da T17, sem abrir a tela (24x18, egito, rainha_do_rio)
-log provas_ok=600 falhas=0
+log provas_ok=609 falhas=0
 AUTOTEST OK

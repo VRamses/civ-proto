@@ -15,9 +15,11 @@ const TutorialScript := preload("res://scripts/sim/tutorial.gd")
 const DiplomaciaScript := preload("res://scripts/sim/diplomacia.gd")
 const ConstrucaoScript := preload("res://scripts/construcao.gd")
 const ModelosScript := preload("res://scripts/modelos3d.gd")
+const EventosScript := preload("res://scripts/sim/eventos.gd")
 const NevoaScript := preload("res://scripts/nevoa3d.gd")
 const TituloScript := preload("res://scripts/ui/titulo.gd")
 const TemaScript := preload("res://scripts/ui/tema.gd")
+const ConfigScript := preload("res://scripts/ui/config.gd")
 
 # Uma cor por dono, até o teto de seis jogadores (scripts/sim/jogo.gd:32). Com duas cores, os
 # donos 2 a 5 desenhavam todos o mesmo cinza de reserva e no mapa não se sabia de quem era a peça.
@@ -93,6 +95,10 @@ var _lista_veio_do_menu := false
 # main que conhece os eventos que merecem som: ordem aceita, ordem recusada, turno, fundação.
 var _som: Som
 var _som_ligado := true
+# Configurações do jogador (som, tela, gráficos). O objeto nasce no _ready, antes do HUD, porque
+# a tela de Configurações lê dele para desenhar, e é este objeto que sabe gravar em
+# user://config.cfg. O main é o único que aplica: AudioServer, janela, viewport e sol.
+var config = null
 
 var hover_marker: MeshInstance3D
 var select_marker: MeshInstance3D
@@ -139,6 +145,9 @@ var vegetacao = null
 var _tiles_do_cenario := {}
 var vila_na_captura := false
 var selecionada := -1
+# Unidade que já pediu desbandar uma vez: o segundo clique na mesma unidade executa e qualquer
+# outra ordem desarma. Vive aqui e não no HUD porque é estado da partida, não do desenho.
+var _desbandar_armado := -1
 var seed_value := 20261129
 var busy := false
 var eventos_vistos := 0
@@ -202,6 +211,12 @@ var lista_na_captura := false
 # Só serve para a captura: abre a tela de diplomacia antes do quadro.
 var diplomacia_na_captura := false
 var combate_na_captura := false
+# Só serve para a captura: primeiro contato marcado e um turno virado, para as fichas da fita
+# saírem com o feito do outro povo escrito.
+var fichas_na_captura := false
+# Só serve para a captura: mostra o cartão de uma unidade do jogador com as ações da tabela.
+# Vazio é captura sem cartão; o valor é o tipo da unidade ("guerreiro", "colono", "batedor").
+var unidade_na_captura := ""
 # Só serve para a captura: anda com a unidade e funda cidade para a névoa mostrar os três estados.
 var nevoa_na_captura := false
 # Só serve para a captura: abre o painel da casa sobre uma casa comprável.
@@ -271,6 +286,17 @@ func _ready() -> void:
 		elif arg == "--combate":
 			# Só serve para a captura: põe um inimigo ferido ao lado e mostra a prévia.
 			combate_na_captura = true
+		elif arg == "--fichas":
+			# Só serve para a captura: marca o primeiro contato e vira um turno pela porta do
+			# jogador, para a fita sair com as duas fichas e com o feito do outro povo escrito.
+			fichas_na_captura = true
+		elif arg == "--unidade":
+			# Só serve para a captura: o cartão do guerreiro, que é a unidade do jogador com
+			# duas fileiras de ações, o caso mais denso da grade.
+			unidade_na_captura = "guerreiro"
+		elif arg.begins_with("--unidade="):
+			# Só serve para a captura: o cartão do tipo pedido, para o par de imagens por tipo.
+			unidade_na_captura = arg.substr(10)
 		elif arg == "--casa":
 			# Só serve para a captura: abre o painel da casa sobre uma casa comprável.
 			casa_na_captura = true
@@ -293,8 +319,9 @@ func _ready() -> void:
 		elif arg == "--menu":
 			# So serve para a captura: abre o menu inicial antes do quadro.
 			menu_na_captura = true
-		elif arg == "--menu-opcoes":
-			# So serve para a captura: o menu da partida com o cartao de opcoes aberto.
+		elif arg == "--menu-opcoes" or arg == "--config":
+			# So serve para a captura: o menu da partida com a tela de Configuracoes aberta.
+			# O nome antigo continua valendo: as capturas e a doc já citam --menu-opcoes.
 			menu_na_captura = true
 			menu_opcoes_na_captura = true
 		elif arg == "--partida-nova":
@@ -352,6 +379,10 @@ func _ready() -> void:
 			# Só serve para a captura: o título com o painel de créditos aberto.
 			titulo_na_captura = true
 			creditos_na_captura = true
+
+	# Configurações antes de qualquer nó de tela, e depois da resolução pedida pela captura,
+	# que é a única coisa que pode ganhar do arquivo.
+	_carregar_configuracoes()
 
 	if resolucao_pedida != Vector2i.ZERO:
 		DisplayServer.window_set_size(resolucao_pedida)
@@ -611,6 +642,9 @@ func _setup_environment() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 90.0
 	add_child(sun)
+	# A chave "Sombras" do arquivo vale desde o primeiro quadro, e não só depois de a partida
+	# ser montada: a abertura também tem sol.
+	_aplicar_sombras()
 
 
 func _setup_grid(para_abertura := false) -> void:
@@ -1275,6 +1309,9 @@ func _esconder_painel_fim() -> void:
 
 func _setup_hud() -> void:
 	hud = HudScript.new()
+	# O objeto de configurações vai junto antes de montar: a tela de Configurações nasce dentro
+	# de montar() e precisa dele para escrever o valor de cada ajuste.
+	hud.config = config
 	add_child(hud)
 	hud.montar()
 	# A lista de salvamentos é uma camada própria, acima da HUD: a cortina dela barra o clique
@@ -1296,10 +1333,12 @@ func _setup_hud() -> void:
 		hud.pedido_menu_continuar.connect(_menu_continuar)
 	if hud.has_signal("pedido_menu_carregar"):
 		hud.pedido_menu_carregar.connect(_menu_carregar)
-	if hud.has_signal("pedido_menu_tela"):
-		hud.pedido_menu_tela.connect(_menu_tela_cheia)
 	if hud.has_signal("pedido_menu_sair"):
 		hud.pedido_menu_sair.connect(_menu_sair)
+	# A tela de Configurações avisa a chave que mudou e o main aplica e grava. Uma porta só:
+	# se cada ajuste tivesse o seu sinal, o restaurar padrões precisaria de dez.
+	if hud.has_signal("pedido_configuracao"):
+		hud.pedido_configuracao.connect(_ao_mudar_configuracao)
 	# As duas ordens novas do menu: gravar sem sair da partida e voltar para a abertura.
 	if hud.has_signal("pedido_menu_salvar"):
 		hud.pedido_menu_salvar.connect(_menu_salvar)
@@ -1325,19 +1364,24 @@ func _setup_hud() -> void:
 	# clique no mapa: uma regra só, duas portas.
 	if hud.has_signal("pedido_atacar"):
 		hud.pedido_atacar.connect(_atacar_selecionada)
+	# Ordens de postura do cartão (fortificar, dormir, explorar, desbandar): um sinal só, com o
+	# id da tabela de ações, e a simulação julga cada uma.
+	if hud.has_signal("pedido_acao"):
+		hud.pedido_acao.connect(_acao_da_unidade)
 	if hud.has_signal("pedido_comprar_tile"):
 		hud.pedido_comprar_tile.connect(_comprar_casa)
 	if hud.has_signal("pedido_diplomacia"):
 		hud.pedido_diplomacia.connect(_pedir_diplomacia)
-	# Som: os botões das fábricas do HUD pedem o carimbo de clique e o cartão de opções pede
-	# para alternar. Quem toca é o nó de som daqui, e o HUD só espelha o estado no rótulo.
+	# Som: os botões das fábricas do HUD pedem o carimbo de clique. Quem toca é o nó de som
+	# daqui; o volume, o mudo e os dois canais vêm das configurações.
 	if hud.has_signal("pedido_som"):
 		hud.pedido_som.connect(_som_pedido)
-	if hud.has_signal("pedido_menu_som"):
-		hud.pedido_menu_som.connect(_alternar_som)
 	_update_hud()
+	# A porta do boot passa pela mesma régua do turno: era por aqui que todo evento entrava na
+	# pilha sem filtro nenhum, e um deles era o boletim do adversário.
 	for e in jogo.eventos:
-		hud.avisar(String(e.texto))
+		if EventosScript.interessa(e, DONO_HUMANO):
+			hud.avisar(String(e.texto))
 	eventos_vistos = jogo.eventos.size()
 	# Tipografia: uma chamada cobre tudo o que montou() e montar() criaram na HUD e na lista de
 	# salvamentos. É idempotente, então pode repetir a cada partida e antes de cada captura
@@ -1345,19 +1389,114 @@ func _setup_hud() -> void:
 	_aplicar_tema()
 
 
+# ------------------------------------------------------------------ configurações
+
+func _carregar_configuracoes() -> void:
+	# Roda antes de o primeiro nó de tela existir: a janela, o viewport e a escala saem do
+	# arquivo já no primeiro quadro. Sem isso o jogo abriria em 1280x720, aplicaria a leitura
+	# depois e o jogador veria a janela pular na frente dele.
+	config = ConfigScript.new()
+	config.carregar()
+	_som_ligado = not config.obter_booleano("som_mudo")
+	_aplicar_configuracao("")
+
+
+func _ao_mudar_configuracao(chave: String, _valor: Variant) -> void:
+	# Uma porta só: a tela avisa a chave que mudou (ou "" no restaurar padrões), o main aplica
+	# e grava. Sem a gravação o ajuste valeria até fechar o jogo.
+	_aplicar_configuracao(chave)
+	if config != null:
+		config.salvar()
+
+
+func _aplicar_configuracao(chave: String) -> void:
+	if config == null:
+		return
+	var tudo := chave == ""
+	if tudo or chave.begins_with("som_"):
+		_aplicar_som()
+	if tudo or chave.begins_with("tela_") or chave == "graficos_escala":
+		_aplicar_tela()
+	if tudo or chave == "graficos_msaa":
+		_aplicar_msaa()
+	if tudo or chave == "graficos_sombras":
+		_aplicar_sombras()
+
+
+func _aplicar_som() -> void:
+	if config == null:
+		return
+	var volume: int = int(config.obter_numero("som_volume"))
+	var mudo: bool = config.obter_booleano("som_mudo")
+	_som_ligado = not mudo
+	var indice := AudioServer.get_bus_index("Master")
+	if indice >= 0:
+		# O ajuste é linear de 0 a 100: 80 vira -1,9 dB, e não 80 dB, que estouraria o ouvido.
+		# linear_to_db já devolve -inf em zero, que é o silêncio de verdade.
+		AudioServer.set_bus_volume_db(indice, linear_to_db(clampf(float(volume) / 100.0, 0.0, 1.0)))
+	if _som != null:
+		_som.definir_mudo(mudo)
+		_som.definir_canais(
+			config.obter_booleano("som_interface"), config.obter_booleano("som_jogo"))
+
+
+func _aplicar_tela() -> void:
+	if config == null:
+		return
+	# A escala da interface vale até no headless: é propriedade da janela, não do servidor de
+	# vídeo, e é ela que a prova automática mede.
+	get_window().content_scale_factor = float(config.obter_numero("graficos_escala")) / 100.0
+	if DisplayServer.get_name() == "headless":
+		return
+	var modo := String(config.obter("tela_modo"))
+	match modo:
+		"cheia":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		"sem_borda":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+		_:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+	# Resolução só faz sentido em janela: em tela cheia o sistema escolhe o tamanho, e pedir
+	# 1600x900 ali deixaria duas barras pretas.
+	if modo != "cheia":
+		DisplayServer.window_set_size(config.obter_tamanho())
+	var vsync: bool = config.obter_booleano("tela_vsync")
+	DisplayServer.window_set_vsync_mode(
+		DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+
+
+func _aplicar_msaa() -> void:
+	if config == null:
+		return
+	var nivel := Viewport.MSAA_DISABLED
+	match String(config.obter("graficos_msaa")):
+		"2x":
+			nivel = Viewport.MSAA_2X
+		"4x":
+			nivel = Viewport.MSAA_4X
+	get_viewport().msaa_3d = nivel
+
+
+func _aplicar_sombras() -> void:
+	# A chave "Sombras" desliga a sombra do sol, que é a única luz que projeta sombra na cena.
+	if config == null or sun == null:
+		return
+	sun.shadow_enabled = config.obter_booleano("graficos_sombras")
+
+
 # ------------------------------------------------------------------ som
 
 func _setup_som() -> void:
-	# O nó nasce depois do HUD porque escreve o estado inicial no rótulo do cartão de opções.
-	# O pré-aquecimento monta as nove ondas antes do primeiro clique: gerar 200 ms de PCM no
-	# meio de uma ordem de turno apareceria como engasgo na animação.
+	# O nó nasce depois do HUD porque o pré-aquecimento monta as nove ondas antes do primeiro
+	# clique: gerar 200 ms de PCM no meio de uma ordem de turno apareceria como engasgo.
 	_som = Som.new()
 	_som.name = "Som"
 	add_child(_som)
 	_som.preaquecer()
-	_som.definir_mudo(not _som_ligado)
-	if hud != null:
-		hud.mostrar_estado_do_som(_som_ligado)
+	# Volume, mudo e canais vêm do arquivo lido no _ready, e não de um padrão escrito aqui.
+	_aplicar_som()
 
 
 func _tocar(nome: String, volume_db := 0.0) -> void:
@@ -1372,14 +1511,14 @@ func _som_pedido(nome: String) -> void:
 
 
 func _alternar_som() -> void:
-	_som_ligado = not _som_ligado
-	if _som != null:
-		_som.definir_mudo(not _som_ligado)
-	if hud != null:
-		hud.mostrar_estado_do_som(_som_ligado)
-	# O clique do próprio interruptor só sai ao ligar: desligado ele não teria por onde soar, e
-	# o jogador ouviria o silêncio sem saber se o clique pegou. O rótulo é quem confirma.
-	if _som_ligado:
+	# Continua existindo como atalho de código (a prova do autoteste usa), mas o estado agora
+	# mora no ajuste "som_mudo": alternar por aqui grava igual a mexer na tela.
+	if config == null:
+		return
+	var mudo: bool = config.obter_booleano("som_mudo")
+	config.definir("som_mudo", not mudo)
+	_ao_mudar_configuracao("som_mudo", not mudo)
+	if not config.obter_booleano("som_mudo"):
 		_tocar("clique", -7.0)
 
 
@@ -1667,10 +1806,11 @@ func _publicar_avisos() -> void:
 		return
 	while eventos_vistos < jogo.eventos.size():
 		var e: Dictionary = jogo.eventos[eventos_vistos]
-		# 05/12/2026: o dono não quer o boletim do adversário. Movimento de peça rival sai da
-		# fila de avisos; o que ele pediu para ver do outro lado é guerra, paz, capital tomada
-		# e jogador eliminado, que chegam por outros tipos de evento.
-		if String(e.get("tipo", "")) != "rival":
+		# 05/12/2026: o dono não quer saber do crescimento da cidade do outro nem do clique que
+		# caiu fora. A régua mora em scripts/sim/eventos.gd, uma função pura com prova própria;
+		# aqui só se pergunta se o fato é do império dele ou do mundo. A regra antiga, que só
+		# barrava o tipo "rival", deixava passar tudo o mais.
+		if EventosScript.interessa(e, DONO_HUMANO):
 			hud.avisar(String(e.texto))
 		eventos_vistos += 1
 
@@ -1836,7 +1976,9 @@ func _talvez_abrir_pesquisa() -> void:
 		return
 	_tec_confirmacao = ""
 	hud.mostrar_tecnologia(_dados_da_tecnologia())
-	hud.avisar("Escolha o que pesquisar: a escolha é sua.", COR_ESPERA)
+	# A tela aberta é o recado. Até 05/12/2026 ela vinha com um cartão atrás dizendo "escolha
+	# o que pesquisar: a escolha é sua", que é o que a própria tela já pede em letra grande no
+	# meio do quadro. O cartão só servia para o turno 1 abrir com aviso empilhado.
 
 
 func _atualizar_tela_tecnologia() -> void:
@@ -2147,6 +2289,56 @@ func _parar_unidade(unidade_id: int) -> void:
 	_publicar_avisos()
 	_update_hud()
 	hud.avisar("Rota cancelada: a unidade fica onde está.")
+
+
+func _acao_da_unidade(id: String) -> void:
+	# Ordens de postura do cartão: fortificar, dormir, despertar, explorar e desbandar. A
+	# simulação julga o resto; aqui só se recusa cedo quando a partida já acabou ou o turno
+	# está rodando, e se avisa o motivo devolvido em vez de não acontecer nada.
+	if hud == null or jogo == null:
+		return
+	if busy:
+		hud.avisar("O turno está em andamento: aguarde a animação terminar.", COR_ESPERA)
+		return
+	if partida_encerrada:
+		hud.avisar("A partida acabou: a unidade não recebe mais ordens.", COR_RECUSA)
+		return
+	var unidade_id: int = int(hud.unidade_do_cartao())
+	if unidade_id < 0:
+		return
+	# Desbandar apaga a peça e não tem desfazer: o primeiro clique arma, o segundo executa, e
+	# trocar de unidade desarma. O aviso é a única confirmação porque a peça está na tela.
+	if id == "desbandar":
+		if _desbandar_armado != unidade_id:
+			_desbandar_armado = unidade_id
+			hud.avisar("Remover de novo para tirar a unidade do mapa.", COR_ESPERA)
+			return
+		_desbandar_armado = -1
+	else:
+		_desbandar_armado = -1
+	var r: Dictionary = jogo.executar({"tipo": id, "unidade": unidade_id,
+		"jogador": DONO_HUMANO})
+	if not bool(r.get("ok", false)):
+		var motivo := String(r.get("motivo", "")).strip_edges()
+		if motivo == "":
+			motivo = "a simulação não aceitou a ordem"
+		hud.avisar("Ordem recusada: " + _motivo_em_portugues(motivo), COR_RECUSA)
+		_tocar("ordem_recusada")
+		return
+	_tocar("clique")
+	# Desbandar tira a peça do mapa: o cartão que a mostrava não pode continuar aberto.
+	if id == "desbandar":
+		selecionada = -1
+		_limpar_linha_rota()
+	_publicar_avisos()
+	_sincronizar_pecas()
+	_update_hud()
+	_verificar_fim()
+
+
+func _ordem_do_cartao(id: String) -> void:
+	# Atalho de teclado das ordens de postura: a letra faz o mesmo caminho do botão.
+	_acao_da_unidade(id)
 
 
 func _alternar_grade_de_leitura() -> void:
@@ -2584,11 +2776,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_voltar_da_partida_nova()
 		return
 	if hud != null and hud.menu_em_exibicao():
-		# Menu aberto: o mapa nao recebe nada. Enter continua, Esc fecha, F10 reabre. O
-		# cartão de opções responde antes: Esc devolve a coluna em vez de sair da partida.
+		# Menu aberto: o mapa nao recebe nada. Enter continua, Esc fecha, F10 reabre. A tela
+		# de Configurações responde antes: Esc devolve a coluna em vez de sair da partida.
 		if event is InputEventKey and event.pressed and not event.echo:
-			if event.keycode == KEY_ESCAPE and hud.opcoes_do_menu_abertas():
-				hud.fechar_opcoes_do_menu()
+			if event.keycode == KEY_ESCAPE and hud.configuracoes_abertas():
+				hud.fechar_configuracoes()
 				return
 			match event.keycode:
 				KEY_ENTER, KEY_KP_ENTER:
@@ -2682,6 +2874,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_P:
 				# P para a unidade selecionada: é a mesma ordem do botão do cartão.
 				_parar_selecionada()
+			KEY_E:
+				_ordem_do_cartao("explorar")
+			KEY_F:
+				_ordem_do_cartao("fortificar")
+			KEY_Z:
+				_ordem_do_cartao("dormir")
+			KEY_X:
+				_ordem_do_cartao("desbandar")
 			KEY_A:
 				# A ataca o alvo que o cartão já aceitou, igual ao botão do primeiro slot. As
 				# quatro letras do WASD saíram do pan da câmera por isso: atacar não pode
@@ -3038,7 +3238,10 @@ func _reiniciar_partida() -> void:
 	rig.bounds_min = bounds[0]
 	rig.bounds_max = bounds[1]
 	_sincronizar_pecas()
-	eventos_vistos = jogo.eventos.size() - 1
+	# Publicar só o último evento da partida nova, que é a abertura. O piso em zero existe desde
+	# que a abertura deixou de publicar aviso: sem evento nenhum, `size() - 1` virava -1 e a
+	# varredura de `_publicar_avisos` lia a lista pelo índice negativo.
+	eventos_vistos = maxi(jogo.eventos.size() - 1, 0)
 	_publicar_avisos()
 	_centralizar_no_inicio()
 	tutorial = TutorialScript.inicial()
@@ -3481,6 +3684,44 @@ func _perparar_combate_para_captura() -> void:
 	_atualizar_previa()
 
 
+func _perparar_unidade_para_captura(tipo: String) -> void:
+	# Mesma porta do jogador: seleciona a unidade no mapa e o cartão abre com a grade de ações
+	# que a tabela manda para o tipo. Sem nada inventado para a foto.
+	var escolhida := -1
+	for u in jogo.unidades:
+		if int(u.dono) == 0 and String(u.tipo) == tipo:
+			escolhida = int(u.id)
+			break
+	if escolhida < 0:
+		# A partida começa com colono e guerreiro. O tipo que não está no mapa entra só para a
+		# foto, numa casa livre ao lado, porque o batedor é a única unidade que enche as cinco
+		# ações da grade e ela precisa aparecer no cartão.
+		var casa := Vector2i(-999, -999)
+		for u in jogo.unidades:
+			if int(u.dono) != 0:
+				continue
+			for n in jogo.mapa.vizinhos(u.tile):
+				var p: Vector2i = n
+				if not jogo.mapa.passavel(p):
+					continue
+				if not jogo.unidade_no_tile(p).is_empty() or not jogo.cidade_no_tile(p).is_empty():
+					continue
+				casa = p
+				break
+			if casa != Vector2i(-999, -999):
+				break
+		if casa == Vector2i(-999, -999):
+			push_warning("captura sem casa livre para " + tipo)
+			return
+		escolhida = jogo._criar_unidade(0, tipo, casa, 3)
+		_sincronizar_pecas()
+	var unidade: Dictionary = jogo.unidade_por_id(escolhida)
+	if unidade.is_empty():
+		return
+	_center_on(unidade["tile"])
+	_select(escolhida)
+
+
 func _frame_for_shot() -> void:
 	# A captura nao quer dica de ponteiro pendurada no meio da imagem: o texto do Libera ja
 	# aparece na linha do proprio no, entao o HUD desliga a dica enquanto fotografia.
@@ -3524,6 +3765,19 @@ func _frame_for_shot() -> void:
 		_tecla_do_teste(KEY_D)
 	if combate_na_captura:
 		_perparar_combate_para_captura()
+	if fichas_na_captura:
+		# Primeiro contato (senão a ficha do outro povo não existe) e um turno virado pela porta
+		# do jogador, que é o que enche a linha do feito. Duas chamadas, nenhum estado inventado.
+		jogo.marcar_contato(jogo.DONO_RIVAL)
+		hud.atualizar(jogo, {})
+		_next_turn()
+		var nomes: Array[String] = []
+		for f in hud.fichas_do_turno():
+			if f["visivel"]:
+				nomes.append("%s (%s)" % [f["nome"], f["feito"]])
+		print("fichas na captura: %s" % " | ".join(nomes))
+	if unidade_na_captura != "":
+		_perparar_unidade_para_captura(unidade_na_captura)
 	if casa_na_captura:
 		_perparar_casa_para_captura()
 	if linha_na_captura:
@@ -3531,8 +3785,8 @@ func _frame_for_shot() -> void:
 	if menu_na_captura:
 		_abrir_menu()
 		if menu_opcoes_na_captura:
-			# Mesma porta do item "Opções" do menu: o cartão abre por cima da coluna.
-			hud.abrir_opcoes_do_menu()
+			# Mesma porta do item "Configurações" do menu: a tela abre por cima da coluna.
+			hud.abrir_configuracoes()
 	if partida_nova_na_captura or partida_escolhida_na_captura:
 		# Mesma porta do menu: a tela abre com o sorteio da semente, como para o jogador.
 		_abrir_partida_nova()
@@ -3933,31 +4187,61 @@ func _autotest_som() -> void:
 			% [antes, _som.toques()])
 	# A tecla de turno é o som mais audível do jogo: o pedido tem de sair pelo mesmo caminho.
 	_ok_print(_som.pico("turno") > 0.0, "a onda de turno tem amostra não nula")
-	# O interruptor do cartão é a porta do jogador: apertar o botão de verdade chama o main pela
-	# conexão de sinal, e não por uma chamada direta do teste.
-	var botao: Button = hud._btn_opcoes_som
-	_ok_print(botao != null and botao.text == "Alternar som",
-		"o cartão de opções tem o botão de som")
-	if botao != null:
-		botao.pressed.emit()
-		_ok_print(not som_ligado() and _som.esta_mudo(),
-			"o botão do cartão desliga o som e cala o barramento")
-		_ok_print(AudioServer.is_bus_mute(AudioServer.get_bus_index(Som.CANAL_MESTRE)),
-			"o barramento Master fica mudo de verdade")
-		_ok_print(hud.rotulo_do_som() == "Agora: som desligado",
-			"o cartão escreve som desligado, escreveu %s" % hud.rotulo_do_som())
-		var mudos: int = _som.toques()
-		_tocar("turno")
-		_ok_print(_som.toques() == mudos, "com o som desligado o pedido de turno não toca")
-		botao.pressed.emit()
-		_ok_print(som_ligado() and not _som.esta_mudo(), "o mesmo botão religa o som")
-		_ok_print(not AudioServer.is_bus_mute(AudioServer.get_bus_index(Som.CANAL_MESTRE)),
-			"e o barramento Master volta a soar")
-		_ok_print(hud.rotulo_do_som() == "Agora: som ligado",
-			"o cartão volta a escrever som ligado, escreveu %s" % hud.rotulo_do_som())
-		var religados: int = _som.toques()
-		_tocar("turno")
-		_ok_print(_som.toques() > religados, "religado, o mesmo pedido volta a tocar")
+	# A tela de Configurações é a porta do jogador: o botão de verdade chama o main pela conexão
+	# de sinal, e não por uma chamada direta do teste.
+	var tela = hud.tela_de_configuracoes()
+	_ok_print(tela != null, "o menu tem a tela de Configurações")
+	if tela != null:
+		_ok_print(tela.linhas_construidas() == ConfigScript.chaves().size(),
+			"a tela desenha os %d ajustes, desenhou %d"
+				% [ConfigScript.chaves().size(), tela.linhas_construidas()])
+		hud.abrir_configuracoes()
+		_ok_print(hud.configuracoes_abertas(), "o item Configurações abre a tela")
+		var botao: Button = tela.botao_do_valor("som_mudo")
+		_ok_print(botao != null and botao.text == "Desligado",
+			"a linha Silêncio começa desligada, escreveu %s" % tela.texto_de("som_mudo"))
+		if botao != null:
+			botao.pressed.emit()
+			_ok_print(not som_ligado() and _som.esta_mudo(),
+				"o valor da tela desliga o som e cala o barramento")
+			_ok_print(AudioServer.is_bus_mute(AudioServer.get_bus_index(Som.CANAL_MESTRE)),
+				"o barramento Master fica mudo de verdade")
+			_ok_print(tela.texto_de("som_mudo") == "Ligado",
+				"a tela passa a escrever Ligado, escreveu %s" % tela.texto_de("som_mudo"))
+			var mudos: int = _som.toques()
+			_tocar("turno")
+			_ok_print(_som.toques() == mudos, "com o som desligado o pedido de turno não toca")
+			botao.pressed.emit()
+			_ok_print(som_ligado() and not _som.esta_mudo(), "o mesmo valor religa o som")
+			_ok_print(not AudioServer.is_bus_mute(AudioServer.get_bus_index(Som.CANAL_MESTRE)),
+				"e o barramento Master volta a soar")
+			var religados: int = _som.toques()
+			_tocar("turno")
+			_ok_print(_som.toques() > religados, "religado, o mesmo pedido volta a tocar")
+		hud.fechar_configuracoes()
+		_ok_print(not hud.configuracoes_abertas(), "fechar a tela devolve o menu")
+	# Volume em dB: 50% linear não é 50 dB, é -6,02 dB. A prova mede o barramento de verdade e
+	# devolve o ajuste ao valor do arquivo no fim, sem gravar nada.
+	var volume_antes: int = int(config.obter_numero("som_volume"))
+	config.definir("som_volume", 50)
+	_aplicar_configuracao("som_volume")
+	var medido := AudioServer.get_bus_volume_db(AudioServer.get_bus_index(Som.CANAL_MESTRE))
+	_ok_print(absf(medido - linear_to_db(0.5)) < 0.01,
+		"50%% no ajuste vira %.2f dB no barramento" % medido)
+	# Os dois canais: com o som do jogo desligado o turno cala e o clique de interface continua;
+	# é o que separa "silenciei o jogo" de "silenciei a interface".
+	config.definir("som_jogo", false)
+	config.definir("som_interface", true)
+	_aplicar_configuracao("som_jogo")
+	var antes_do_jogo: int = _som.toques()
+	_tocar("turno")
+	_ok_print(_som.toques() == antes_do_jogo, "com o som do jogo desligado o turno não toca")
+	var antes_da_interface: int = _som.toques()
+	_tocar("clique")
+	_ok_print(_som.toques() > antes_da_interface, "e o clique de interface continua soando")
+	config.definir("som_jogo", true)
+	config.definir("som_volume", volume_antes)
+	_aplicar_configuracao("")
 
 
 func _autotest_cidade() -> void:
@@ -4672,6 +4956,20 @@ func _autotest_vitoria() -> void:
 	var btn_fim: Button = hud._btn_nova_partida
 	_ok_print(btn_fim != null, "o painel de fim tem o botão nova partida")
 	if btn_fim != null:
+		# O clique do painel de fim é o caminho do jogador: se alguma camada de cima comer o
+		# evento, a prova falha calada e o botão parece quebrado. Antes de clicar, a prova
+		# confere que o HUD está na tela e que o ponteiro, no centro do botão, encontra ele.
+		_ok_print(not hud.hud_escondido_pelo_menu(),
+			"a prova do painel de fim roda com o HUD na tela")
+		var centro_fim: Vector2 = btn_fim.get_global_rect().get_center()
+		Input.warp_mouse(centro_fim)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var sob_o_ponteiro: Control = get_viewport().gui_get_hovered_control()
+		_ok_print(sob_o_ponteiro == btn_fim,
+			"o ponteiro em %s encontra o botão Nova partida, encontrou %s" % [
+				str(centro_fim),
+				"nada" if sob_o_ponteiro == null else String(sob_o_ponteiro.name)])
 		await _clicar(btn_fim)
 		_ok_print(hud.partida_nova_em_exibicao(),
 			"Nova partida no painel de fim abre a T17, não gera o mapa")
@@ -5235,8 +5533,14 @@ func _autotest_escolha_da_pesquisa() -> void:
 	# 1. Cartao de pesquisa sem escolha: nome e apoio em linhas que nao se sobrepoem.
 	_ok_print(String(hud._lbl_pesq_nome.text) == "Nenhuma pesquisa escolhida",
 		"o cartao de pesquisa sem escolha diz que nao ha pesquisa escolhida")
-	_ok_print(String(hud._lbl_pesq_valor.text).contains("Aperte T"),
-		"e o cartao sem escolha ensina a tecla que abre a tela")
+	# A tecla saiu do texto de apoio e virou botão no próprio cartão: o apoio diz o que falta e
+	# o botão ao lado escreve a tecla que abre a tela. A prova mede o botão que o jogador vê.
+	var btn_pesquisa: Button = hud._btn_pesquisa
+	_ok_print(btn_pesquisa != null and btn_pesquisa.visible
+		and String(btn_pesquisa.text).contains("T")
+		and String(btn_pesquisa.text).to_lower().contains("pesquisa"),
+		"e o cartao sem escolha ensina a tecla que abre a tela (%s)" % (
+			"sem botão" if btn_pesquisa == null else String(btn_pesquisa.text)))
 	var retangulos: Array = hud.retangulos_da_pesquisa()
 	_ok_print(retangulos.size() == 3, "o cartao de pesquisa tem tres textos para conferir")
 	var encostam := false
@@ -5320,8 +5624,8 @@ func _autotest_escolha_da_pesquisa() -> void:
 			"o turno com o acumulado cheio conclui a pesquisa escolhida")
 		_ok_print(hud.tecnologia_em_exibicao(),
 			"a tela da pesquisa abre sozinha quando a pesquisa termina sem proxima escolha")
-		_ok_print(_ultimo_aviso(hud._pilha_avisos).contains("Escolha o que pesquisar"),
-			"e o aviso diz que a proxima escolha e do jogador")
+		_ok_print(not _ultimo_aviso(hud._pilha_avisos).contains("Escolha o que pesquisar"),
+			"e nenhum cartao repete o pedido que a tela ja faz")
 		var reaberta: Array = jogo.tecnologias_disponiveis(DONO_HUMANO)
 		_ok_print(reaberta.size() >= 1 and not reaberta.has(alvo),
 			"a tecnologia concluida sai da lista de disponiveis da tela")
@@ -5691,7 +5995,28 @@ func _autotest_dica_da_barra() -> void:
 	_update_hud()
 	await get_tree().process_frame
 	var barra: Rect2 = hud.retangulo_da_barra()
+	# A dica só aparece com a legenda aberta (F1), e é nesse estado que a caixa dela tem de caber
+	# na barra. Com as fichas na fita ela está escondida e a caixa encolhe até a faixa delas,
+	# estreita demais para as duas linhas: medir a caixa escondida reprovava a barra por uma
+	# caixa que ninguém vê. A prova abre a legenda, mede, e fecha de novo.
+	if not hud.legenda_em_exibicao():
+		hud.alternar_legenda()
+	await get_tree().process_frame
 	var dica: Rect2 = hud.retangulo_da_dica()
+	_ok_print(hud.legenda_em_exibicao(),
+		"a prova da dica mede a caixa com a legenda aberta, o único estado em que ela aparece")
+	_ok_print(barra.size.x > 0.0 and dica.size.x > 0.0,
+		"a barra do topo e a dica da barra existem para a prova de encaixe")
+	_ok_print(dica.position.y >= barra.position.y
+		and dica.position.y + dica.size.y <= barra.position.y + barra.size.y,
+		"a dica cabe no fundo da barra: base em %.0f, fundo da barra em %.0f" % [
+			dica.position.y + dica.size.y, barra.position.y + barra.size.y])
+	# De volta à fita normal: a legenda fecha, as fichas voltam e a caixa da dica encolhe até
+	# elas. É essa caixa escondida que as provas de vizinhança medem daqui para baixo.
+	if hud.legenda_em_exibicao():
+		hud.alternar_legenda()
+	await get_tree().process_frame
+	dica = hud.retangulo_da_dica()
 	# O bloco do outro povo saiu da fita antes do primeiro contato, mas não foi apagado: ele
 	# entra quando o mapa entrega o encontro. A prova desliga e religa o contato na mão, para o
 	# silêncio não passar por bloco removido sem ninguém notar.
@@ -5709,12 +6034,6 @@ func _autotest_dica_da_barra() -> void:
 		jogo.contatos[jogo.DONO_RIVAL] = false
 		hud.atualizar(jogo, {})
 	var rival: Rect2 = hud.retangulo_do_rival()
-	_ok_print(barra.size.x > 0.0 and dica.size.x > 0.0,
-		"a barra do topo e a dica da barra existem para a prova de encaixe")
-	_ok_print(dica.position.y >= barra.position.y
-		and dica.position.y + dica.size.y <= barra.position.y + barra.size.y,
-		"a dica cabe no fundo da barra: base em %.0f, fundo da barra em %.0f" % [
-			dica.position.y + dica.size.y, barra.position.y + barra.size.y])
 	# Sem contato com o outro povo o bloco do rival não aparece (05/12/2026), então o limite da
 	# dica passa a ser a borda direita da fita, não a posição de um bloco invisível.
 	var limite_da_dica: float = rival.position.x
@@ -5813,8 +6132,8 @@ func _autotest_abertura_da_pesquisa() -> void:
 	_next_turn()
 	_ok_print(hud.tecnologia_em_exibicao(),
 		"com a abertura automatica ligada a tela de pesquisa abre no primeiro turno")
-	_ok_print(_ultimo_aviso(hud._pilha_avisos).contains("Escolha o que pesquisar"),
-		"e o aviso diz que a escolha da pesquisa e do jogador")
+	_ok_print(not _ultimo_aviso(hud._pilha_avisos).contains("Escolha o que pesquisar"),
+		"e nenhum cartao repete o pedido que a tela ja faz")
 	var disponiveis: Array = jogo.tecnologias_disponiveis(DONO_HUMANO)
 	_ok_print(disponiveis.size() > 0 and jogo.pesquisa_atual(DONO_HUMANO) == "",
 		"a partida nova nasce sem pesquisa escolhida e com tecnologia para escolher")
@@ -5991,18 +6310,28 @@ func _autotest_diplomacia() -> void:
 	_ok_print(texto_opiniao == opiniao_esperada,
 		"a opinião aparece como número e com a palavra da faixa, não só a cor")
 
-	# 2. As seis ações estão na tela, cada uma com nome e com o motivo escrito.
+	# 2. A placa mostra só a ação que tem o que fazer. Recusar promessa e denunciar tratado
+	# dependem de existir promessa pendente e tratado em pé; sem eles a linha inteira sai da
+	# placa em vez de gastar meia tela dizendo "não há nada" (ver _acao_aparece na HUD, que
+	# estreita a placa de 382 para 278 px). A prova conta as linhas na tela e exige nome e
+	# motivo escrito em cada uma.
 	var nomes_na_tela: Array[String] = []
+	var ocultas: Array[String] = []
 	for acao in DiplomaciaScript.ACOES:
+		if hud.estado_do_botao_diplomacia(acao) == "oculta":
+			ocultas.append(acao)
+			continue
 		var botao: Button = hud.botao_diplomacia(acao)
 		var motivo: String = hud.motivo_do_botao_diplomacia(acao)
 		if botao != null and botao.text != "" and motivo != "":
 			nomes_na_tela.append(acao)
-	_ok_print(nomes_na_tela.size() == DiplomaciaScript.ACOES.size(),
-		"as seis ações aparecem com nome e com motivo escrito")
-	_ok_print(hud.estado_do_botao_diplomacia(DiplomaciaScript.DENUNCIA) == "recusada"
-		and hud.motivo_do_botao_diplomacia(DiplomaciaScript.DENUNCIA).contains("tratado"),
-		"sem tratado, denunciar fica recusado e diz por quê")
+	_ok_print(not nomes_na_tela.is_empty()
+		and nomes_na_tela.size() + ocultas.size() == DiplomaciaScript.ACOES.size()
+		and nomes_na_tela.size() == DiplomaciaScript.ACOES.size() - ocultas.size(),
+		"as %d ações na placa aparecem com nome e com motivo escrito" % nomes_na_tela.size())
+	_ok_print(ocultas.has(DiplomaciaScript.DENUNCIA) and ocultas.has(DiplomaciaScript.RECUSAR),
+		"sem tratado e sem promessa, denunciar e recusar saem da placa: %s ocultas"
+			% str(ocultas))
 
 	# 3. Uma sobreposição por vez: a tela de tecnologia fecha a diplomacia e o painel da
 	# cidade também.

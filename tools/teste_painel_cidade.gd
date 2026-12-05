@@ -6,6 +6,8 @@ extends SceneTree
 # Roda sem tela: Godot --headless --path . --script tools/teste_painel_cidade.gd --quit
 
 const HUD := preload("res://scripts/hud.gd")
+const TEMA := preload("res://scripts/ui/tema.gd")
+const T := preload("res://scripts/ui/tokens.gd")
 
 var provas := 0
 var falhas := 0
@@ -27,6 +29,7 @@ func _rodar() -> void:
 	_conferir_tudo_bloqueado()
 	_conferir_lista_intacta()
 	_conferir_cabecalho_nao_clicavel()
+	_conferir_cabecalho_como_titulo()
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas == 0:
 		print("PAINEL DA CIDADE OK")
@@ -81,6 +84,14 @@ func _texto_do_grupo(no: Node) -> String:
 		if String(neto.get_meta("papel", "")) == "grupo":
 			return String(neto.text)
 	return ""
+
+
+func _label_do_grupo() -> Label:
+	for filho in hud._lista_cidade.get_children():
+		for neto in filho.find_children("*", "Label", true, false):
+			if String(neto.get_meta("papel", "")) == "grupo":
+				return neto as Label
+	return null
 
 
 func _so_linhas(na_tela: Array) -> Array:
@@ -235,3 +246,79 @@ func _conferir_cabecalho_nao_clicavel() -> void:
 			clicaveis += 1
 	_ok(cabecalhos == 2, "os dois cabeçalhos estão na lista, e não %d" % cabecalhos)
 	_ok(clicaveis == 0, "cabeçalho não é botão nem rouba o clique da linha")
+
+
+func _conferir_cabecalho_como_titulo() -> void:
+	# O dono leu "UNIDADES" e "EDIFÍCIOS" como legenda do item seguinte: eram 11 px em tinta
+	# fraca, menores e mais claros que a legenda do topo e que o nome de cada item. Agora o
+	# cabeçalho é H1: 13 px, tinta cheia, peso 600 e 1 px de espaço entre letras. O que a
+	# prova mede é isso, e não "parece melhor".
+	hud.mostrar_cidade(_detalhe([
+		_opcao("batedor", "unidade", 15),
+		_opcao("monumento", "edificio", 20),
+	]))
+	# A prova não aplica o tema por fora: mostrar_cidade() já o aplica depois de desenhar a
+	# lista (hud.gd:2184), porque os rótulos nascem a cada abertura. Se a fonte do H1 não
+	# estivesse valendo pelo caminho do jogo, esta prova falharia.
+	var cabecalho := _label_do_grupo()
+	if not _ok(cabecalho != null, "a lista tem rótulo de cabeçalho"):
+		return
+	var tamanho := cabecalho.get_theme_font_size("font_size")
+	_ok(tamanho == 13, "o cabeçalho é 13 px, veio %d" % tamanho)
+	var tinta: Color = cabecalho.get_theme_color("font_color")
+	_ok(tinta == T.TEXTO, "o cabeçalho usa a tinta cheia TEXTO, veio %s" % str(tinta))
+	_ok(tinta != T.FRACO, "o cabeçalho não está mais na tinta fraca")
+	var fonte := cabecalho.get_theme_font("font")
+	var variacao := fonte as FontVariation
+	if not _ok(variacao != null, "a fonte do cabeçalho é uma variação, veio %s" % str(fonte)):
+		return
+	_ok(variacao.spacing_glyph == 1, "1 px de espaço entre letras, veio %d" % variacao.spacing_glyph)
+	var base := variacao.base_font as FontVariation
+	var peso := 0
+	if base != null:
+		peso = int((base.variation_opentype as Dictionary).get("wght", 0))
+	_ok(peso == TEMA.PESO_FORTE, "o cabeçalho pesa 600, veio %d" % peso)
+
+	# O respiro mudou junto: 14 px de margem lateral alinha o H1 com o texto do painel, e
+	# 3 px embaixo separam o título do primeiro item.
+	var caixa: MarginContainer = hud._lista_cidade.get_child(0) as MarginContainer
+	if not _ok(caixa != null, "o primeiro filho da lista é a caixa do cabeçalho"):
+		return
+	_ok(caixa.get_theme_constant("margin_left") == 14,
+		"margem esquerda de 14 px, veio %d" % caixa.get_theme_constant("margin_left"))
+	_ok(caixa.get_theme_constant("margin_bottom") == 3,
+		"margem de baixo de 3 px, veio %d" % caixa.get_theme_constant("margin_bottom"))
+
+	# Números de contraste sobre o papel da lista: era isso que fazia o bloco sumir.
+	var contraste_do_h1 := _contraste(tinta, T.CARTAO)
+	var contraste_da_legenda_antiga := _contraste(T.FRACO, T.CARTAO)
+	_ok(contraste_do_h1 > contraste_da_legenda_antiga,
+		"o H1 mede mais contraste que a tinta fraca: %.2f contra %.2f"
+			% [contraste_do_h1, contraste_da_legenda_antiga])
+
+	# A legenda do topo continua sendo legenda: nomeia o painel, não um assunto, e por isso
+	# fica em SECUNDARIO. Ela só não pode continuar em FRACO, senão é o texto mais apagado
+	# de um painel que agora tem título no meio.
+	var legenda := _label_com_texto("PRODUÇÃO DISPONÍVEL")
+	if _ok(legenda != null, "a legenda do topo da lista existe"):
+		_ok(legenda.get_theme_color("font_color") == T.TEXTO_SECUNDARIO,
+			"a legenda do topo saiu do FRACO para SECUNDARIO")
+
+
+func _label_com_texto(texto: String) -> Label:
+	for no in hud._painel_cidade.find_children("*", "Label", true, false):
+		var l := no as Label
+		if l != null and l.text == texto:
+			return l
+	return null
+
+
+func _luminancia(c: Color) -> float:
+	return 0.2126 * pow(c.r, 2.2) + 0.7152 * pow(c.g, 2.2) + 0.0722 * pow(c.b, 2.2)
+
+
+func _contraste(a: Color, b: Color) -> float:
+	# Razão de contraste da WCAG, a mesma conta que a suíte de acessibilidade usa.
+	var la := _luminancia(a)
+	var lb := _luminancia(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)

@@ -1152,8 +1152,17 @@ func _conferir_lider_pedido() -> void:
 			"no primeiro turno o jogador ainda não encontrou ninguém, contatos veio \"%s\"" % str(j.contatos))
 		_ok(not _tem_evento(j, "diplomacia", j.nome_do_povo(j.povo_do_dono(1))),
 			"o evento de início não anuncia o outro povo (%s)" % j.nome_do_povo(j.povo_do_dono(1)))
-		_ok(_tem_evento(j, "diplomacia", "ainda não sabe quem é"),
-			"o evento de início diz que há outro povo sem dizer qual")
+		# A abertura não publica aviso de diplomacia nenhum: o "há outro povo no mapa" virou uma
+		# linha do rodapé do cartão do tutorial, que é onde o jogador lê os primeiros passos. A
+		# prova conta os eventos do tipo em vez de procurar um trecho, porque texto ausente por
+		# mudança de redação e texto que nunca existiu dariam o mesmo resultado.
+		var avisos_de_diplomacia := 0
+		for e in j.eventos:
+			var evento: Dictionary = e
+			if String(evento.get("tipo", "")) == "diplomacia":
+				avisos_de_diplomacia += 1
+		_ok(avisos_de_diplomacia == 0,
+			"a abertura não publica aviso de diplomacia, publicou %d" % avisos_de_diplomacia)
 		_ok(String(j.relacao.get("lider", "")) == String(j.lider_atual),
 			"a relação da partida nasce com o outro povo, veio \"%s\"" % String(j.relacao.get("lider", "")))
 		# Pedido de LÍDER: escolhe a nação dele, e é o caminho da tela quando o jogador troca o

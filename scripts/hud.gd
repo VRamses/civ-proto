@@ -21,14 +21,19 @@ signal pedido_parar(unidade: int)
 # Atacar é a ação de classe de quem tem força: o botão do primeiro slot carrega o alvo que a
 # simulação já aceitou, e a tecla A faz o mesmo caminho do clique no mapa.
 signal pedido_atacar(alvo: Vector2i)
+# Ordens de postura do cartão da unidade: uma porta só, com o id da tabela de ações, para o
+# main não ganhar um sinal por verbo (fortificar, dormir, explorar, desbandar).
+signal pedido_acao(id: String)
 signal pedido_diplomacia(acao: String)
 signal pedido_comprar_tile(cidade_id: int, alvo: Vector2i)
 # O item "Nova partida" da coluna foi substituído pela tela de partida nova em 04/12/2026: o
 # sinal e o tratador ficaram sem emissor e saíram junto com a limpeza de código morto.
 signal pedido_menu_continuar
 signal pedido_menu_carregar
-signal pedido_menu_tela
-signal pedido_menu_som
+# Opções e som saíram em 04/12/2026: o cartão de dois interruptores virou a tela de
+# Configurações, que mexe em som, tela e gráficos e grava tudo em user://config.cfg. O HUD
+# desenha e avisa; quem aplica no AudioServer, na janela e no viewport é o main.
+signal pedido_configuracao(chave: String, valor: Variant)
 signal pedido_menu_sair
 # Som de interface: todo botão criado pelas fábricas deste arquivo pede o carimbo de clique ao
 # nó de som, que mora no main. O HUD não sabe tocar nada, só avisa que alguém apertou.
@@ -46,6 +51,9 @@ signal pedido_partida_nova_voltar
 # A meta de cultura vem do módulo de vitória para a barra poder mostrar o placar
 # acumulado contra ela; número solto aqui voltaria a divergir com o tempo.
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
+# A tabela de ações por tipo de unidade mora na simulação: o cartão lê de lá em vez de decidir
+# aqui quais botões nascem, e a prova automática lê a mesma tabela.
+const ACOES := preload("res://scripts/sim/acoes.gd")
 const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
 # Só para ler a tabela de tamanhos de mapa e o nome de cada um: a tabela mora na simulação,
 # e uma segunda cópia aqui divergiria do que o jogo realmente gera.
@@ -63,6 +71,7 @@ const ESCOLHA_DE_PARTIDA := preload("res://scripts/ui/escolha_de_partida.gd")
 # A marca do jogo, a mesma da tela de título: a abertura do jogo mostra o símbolo, nunca o
 # nome escrito.
 const MARCA_SCRIPT := preload("res://scripts/ui/marca.gd")
+const CONFIGURACOES_SCRIPT := preload("res://scripts/ui/configuracoes.gd")
 const ICONES := preload("res://scripts/ui/icones.gd")
 
 const FUNDO := T.FUNDO
@@ -155,6 +164,35 @@ const BARRA_PLACA := 100.0
 const BARRA_ICONE := 15.0
 const BARRA_LEGENDA_Y := 6.0
 const BARRA_VALOR_Y := 20.0
+
+# Fichas do turno, no canto direito da fita: uma por povo, na ordem em que jogam, dizendo o
+# que aquele povo fez no último avanço de turno. A fita dizia de quem era o número do turno
+# (de todos) e quanto o outro povo tinha (quantidade), mas não dizia quem tinha acabado de
+# jogar: o jogador apertava Próximo turno e o Egito movia, atacava e produzia sem que a tela
+# dissesse que aquilo era o Egito jogando. A ficha é 40 px dentro dos 56 da fita, com o glifo
+# de bandeira do povo, o nome em 13 px e o feito em 13 px embaixo, e a ficha de quem age agora
+# ganha o filete de ouro na base.
+#
+# A ficha ocupa a altura inteira da fita, como a placa do turno, e não flutua dentro dela: no
+# primeiro desenho ela era uma placa de 40 px boiando no canto direito, e o filete de ouro
+# ficava 4 px acima da borda de baixo, o que lia como aviso deslizante em vez de ficha presa na
+# fita. Cada uma tem uma régua de 1 px à esquerda, e a de quem age sobe de degrau e ganha 2 px
+# de ouro encostados na borda de baixo da fita.
+const FICHA_ALTURA := BARRA_ALTURA
+const FICHA_TOPO := 0.0
+const FICHA_MARGEM := 10.0
+const FICHA_GLIFO := 12.0
+const FICHA_RECUO := 6.0
+const FICHA_ESPACO := 0.0
+const FICHA_LARGURA_MINIMA := 96.0
+# Nome e feito em duas linhas de 13 px centralizadas na altura da fita: 16 + 16 de linha dão 32,
+# e sobram 12 em cima e 12 embaixo.
+const FICHA_NOME_Y := 11.0
+const FICHA_FEITO_Y := 27.0
+# Seis é o teto de donos que a partida sabe montar (o jogador e cinco oponentes). Ficha sobrando
+# nasce escondida: criar na hora de atualizar deixaria os rótulos dela fora das provas de
+# contraste e de tamanho, que recolhem a árvore uma vez só, na montagem.
+const FICHAS_MAX := 6
 
 # Coluna mínima da dica de teclas na barra do topo: fica depois do pior caso dos grupos
 # (cultura com meta e ganho escritos) e antes do resumo do adversário.
@@ -279,12 +317,19 @@ var _recursos: Array[Label] = []
 var _grupos: Array[Dictionary] = []
 # Legenda e valor do turno, que fica numa placa própria à esquerda da barra.
 var _lbl_turno_legenda: Label
-# Nome do outro povo e o glifo de bandeira que o acompanha.
-var _icone_rival: Control
+# Fichas do turno: uma por povo, com o glifo de bandeira, o nome e o que ele fez no último
+# avanço. Quem manda no conteúdo é atualizar(), e quem manda no lugar é _reflow_da_barra().
+var _fichas: Array[Dictionary] = []
+# Último retrato da partida que escreveu as fichas. Serve para o F1 devolver a fita com o
+# conteúdo do turno corrente quando a legenda fecha, sem esperar o próximo atualizar.
+var _ultimo_jogo = null
 var _lbl_pesq_rotulo: Label
 var _lbl_pesq_nome: Label
 var _lbl_pesq_valor: Label
 var _barra_pesquisa: Panel
+# Trilho do medidor: só existe quando há pesquisa em andamento. Sem escolha, um trilho vazio
+# de 328 px não mede nada e ainda lê como régua solta embaixo do texto.
+var _trilho_pesquisa: Panel
 # Botão do cartão: abre a tela onde o jogador escolhe o que pesquisar.
 var _btn_pesquisa: Button
 var _cartao_unidade: Panel
@@ -313,7 +358,6 @@ var _aviso_rotulo: Label = null
 # Fundo da barra superior: guardado para as provas de encaixe medirem a dica contra ele.
 var _barra_topo: Panel
 var _lbl_dica: Label
-var _lbl_rival: Label
 
 var _cartao_previa: Panel
 var _lbl_prev_alvo: Label
@@ -339,17 +383,13 @@ var _painel_menu: Panel
 var _btn_menu_carregar: Button
 var _btn_menu_salvar: Button
 var _botoes_menu: Array[Button] = []
-# Opções do menu da partida: um cartão sobre a mesma cortina, com o que dá para mudar sem
-# sair da partida. Nasce escondido e é o item "Opções" que abre.
-var _cartao_opcoes_menu: Panel
-var _btn_opcoes_tela: Button
-var _btn_opcoes_som: Button
-var _btn_opcoes_voltar: Button
-var _lbl_opcoes_estado: Label
-var _lbl_opcoes_som: Label
-# Espelho do estado do som: o dono é o main, e o cartão escreve o que ele mandar. Sem isso o
-# botão do som não teria como dizer em que estado está depois de fechar e abrir o cartão.
-var som_ligado := true
+# Opções do menu da partida: a tela de Configurações, de tela inteira, sobre a mesma cortina.
+# Nasce escondida e é o item "Configurações" que abre. O estado dos ajustes não mora aqui: mora
+# no objeto config que o main cria e entrega em definir_config().
+var _tela_config
+# O objeto de configurações, criado pelo main e entregue em definir_config(). O HUD lê e
+# escreve nele; quem grava e aplica é o main.
+var config = null
 # A camada que segura o HUD inteiro (barra, avisos, cartões, botão de turno). Ela some quando o
 # menu abre, para a cortina não deixar o HUD escrito por baixo.
 var _raiz_do_hud: Control
@@ -460,8 +500,11 @@ var _lbl_dip_tratado: Label
 var _lbl_dip_segredo: Label
 var _lbl_dip_aviso: Label
 var _separador_dip: Panel
-var _dica_dip: Label
 var _btn_dip_fechar: Button
+var _placa_dip: Panel
+# Linha de cada ação: o layout precisa esconder e reposicionar a linha inteira, não só o
+# botão, para a placa encolher junto com o que saiu.
+var _linhas_dip := {}
 var _botoes_dip := {}
 var _custos_dip := {}
 var _motivos_dip := {}
@@ -594,24 +637,11 @@ func _barra_superior(raiz: Control) -> void:
 	_lbl_cultura = _grupos[2]["valor"]
 	_lbl_cidades = _grupos[3]["valor"]
 
-	# Resumo do outro povo no canto direito da barra: quantas cidades e quantas unidades ele
-	# tem em campo. O nome sai do estado (jogador 1), nunca de um rótulo fixo.
-	_lbl_rival = _rotulo("", T.TEXTO_1, T.TINTA_SECUNDARIA_DO_TOPO)
-	_lbl_rival.position = Vector2(1308.0, 18.0)
-	_lbl_rival.size = Vector2(276.0, 20.0)
-	# Ancorado na borda direita da barra: 1308 é a posição na base 1600x900
-	# (1600 - 276 - 16), e daqui para frente ele anda com a tela.
-	_ancorar_a_direita(_lbl_rival, T.MARGEM_TELA)
-	_lbl_rival.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_lbl_rival.clip_text = true
-	_lbl_rival.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	barra.add_child(_lbl_rival)
-
-	# Bandeira à esquerda do nome. Ela é reposicionada no reflow, e não aqui, porque depende
-	# da largura do texto, que só existe depois do atualizar.
-	_icone_rival = ICONES.novo("povo", 14.0, T.TINTA_SECUNDARIA_DO_TOPO)
-	_icone_rival.position = Vector2(1286.0, 20.0)
-	barra.add_child(_icone_rival)
+	# Canto direito da barra: só as fichas do turno. O resumo "1 cidade · 1 unidade" morava
+	# aqui e, depois que cada povo ganhou ficha, ele virava uma legenda solta à esquerda da
+	# ficha de quem nem era o dono da conta. O número não se perdeu: ele está na dica de cada
+	# ficha (tooltip) e na tela de diplomacia, onde o assunto é o outro povo.
+	_montar_fichas(barra)
 
 	# Duas linhas porque a barra não comporta tudo numa. A dica anuncia o que não está
 	# escrito em botão nenhum: B, C e N saíram daqui porque Fundar, Fechar e Próximo turno
@@ -643,6 +673,148 @@ func _barra_superior(raiz: Control) -> void:
 	_lbl_dica.visible = legenda_aberta
 	barra.add_child(_lbl_dica)
 	_reflow_da_barra()
+
+
+# Monta as fichas do turno, todas escondidas: quem aparece e o que cada uma diz sai de
+# _atualizar_fichas(), que só roda quando existe partida. A ficha é uma placa da cor da fita um
+# degrau acima, com o filete de baixo marcando quem age agora, o glifo de bandeira do povo, o
+# nome e o feito do último turno.
+func _montar_fichas(barra: Control) -> void:
+	_fichas.clear()
+	for i in FICHAS_MAX:
+		var placa := _painel(FUNDO.lightened(0.06), 0.0, FICHA_TOPO, FICHA_LARGURA_MINIMA,
+			FICHA_ALTURA, 0, T.SEM_BORDA)
+		placa.visible = false
+		placa.mouse_filter = Control.MOUSE_FILTER_PASS
+		barra.add_child(placa)
+		# Régua de 1 px no pé da ficha: é ela que separa um povo do outro. Vai como peça própria
+		# e não como borda da placa, porque o StyleBoxFlat tem uma cor de borda só, e o filete de
+		# ouro de quem age não pode pintar a régua junto.
+		var regua := _painel(_tinta_com_alfa(T.TINTA_FRACA_DO_TOPO, 0.28), 0.0, 0.0, 1.0,
+			FICHA_ALTURA, 0, T.SEM_BORDA)
+		regua.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		placa.add_child(regua)
+		var glifo := ICONES.novo("povo", FICHA_GLIFO, T.TINTA_SECUNDARIA_DO_TOPO)
+		glifo.position = Vector2(FICHA_MARGEM, roundf((FICHA_ALTURA - FICHA_GLIFO) * 0.5))
+		glifo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		placa.add_child(glifo)
+		var texto_x := FICHA_MARGEM + FICHA_GLIFO + FICHA_RECUO
+		var nome := _rotulo("", T.TEXTO_1, T.TINTA_DO_TOPO)
+		nome.position = Vector2(texto_x, FICHA_NOME_Y)
+		nome.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		placa.add_child(nome)
+		var feito := _rotulo("", T.TEXTO_1, T.TINTA_FRACA_DO_TOPO)
+		feito.position = Vector2(texto_x, FICHA_FEITO_Y)
+		feito.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		placa.add_child(feito)
+		_pintar_ficha(placa, false)
+		_fichas.append({"placa": placa, "glifo": glifo, "nome": nome, "feito": feito,
+			"dono": i})
+
+
+# Filete e degrau de fundo da ficha: a que age agora sobe um degrau na fita e ganha 2 px de ouro
+# na base. Duas diferenças, não cinco: o resto do cartão continua igual para a fita não virar
+# semáforo.
+func _pintar_ficha(placa: Panel, ativo: bool) -> void:
+	if placa == null:
+		return
+	var fundo := StyleBoxFlat.new()
+	fundo.bg_color = FUNDO.lightened(0.12 if ativo else 0.04)
+	fundo.border_color = T.OURO_DO_TOPO if ativo else _tinta_com_alfa(T.TINTA_FRACA_DO_TOPO, 0.28)
+	fundo.border_width_bottom = 2 if ativo else 1
+	placa.add_theme_stylebox_override("panel", fundo)
+
+
+# Conteúdo das fichas: nome do povo e o que ele fez no último avanço de turno. Quem age agora é
+# o jogador da vez (dono 0), porque quem fecha a roda é ele: os outros povos jogam dentro do
+# Próximo turno, e o que sobrou deles na fita é o registro do que fizeram, não um estado vivo.
+func _atualizar_fichas(jogo) -> void:
+	if _fichas.is_empty() or jogo == null:
+		return
+	_ultimo_jogo = jogo
+	var total := 1
+	if jogo.jogadores != null:
+		total = mini(int(jogo.jogadores.size()), FICHAS_MAX)
+	for i in _fichas.size():
+		var ficha: Dictionary = _fichas[i]
+		var placa: Panel = ficha["placa"]
+		var dono := int(ficha["dono"])
+		var conhecido := true
+		if dono > 0 and jogo.has_method("conhece"):
+			conhecido = bool(jogo.conhece(dono))
+		placa.visible = i < total and conhecido and not legenda_aberta
+		if not placa.visible:
+			continue
+		var nome: Label = ficha["nome"]
+		var feito: Label = ficha["feito"]
+		nome.text = _nome_do_povo(jogo, dono)
+		var ativo := dono == 0
+		feito.text = "sua vez" if ativo else _feito_do_povo(jogo, dono)
+		_pintar_texto(nome, T.OURO_DO_TOPO if ativo else T.TINTA_DO_TOPO)
+		_pintar_texto(feito, T.TINTA_SECUNDARIA_DO_TOPO if ativo else T.TINTA_FRACA_DO_TOPO)
+		_pintar_ficha(placa, ativo)
+		placa.tooltip_text = _dica_da_ficha(jogo, dono, ativo)
+
+
+func _nome_do_povo(jogo, dono: int) -> String:
+	if jogo == null:
+		return ""
+	var j: Dictionary = jogo.jogador(dono)
+	if j.is_empty():
+		return ""
+	return String(j.get("nome", ""))
+
+
+# Texto do feito: os verbos do turno no particípio, na ordem em que interessam ao jogador
+# (ataque primeiro). Três verbos é o teto da linha: com cinco a ficha passaria de 300 px e
+# comeria a largura que a dica usa quando abre. O que não couber fica na dica da ficha.
+func _feito_do_povo(jogo, dono: int) -> String:
+	if jogo == null or jogo.passos_do_turno == null:
+		return "ainda não agiu"
+	var ultimo := {}
+	for passo in jogo.passos_do_turno:
+		if typeof(passo) == TYPE_DICTIONARY and int(passo.get("dono", -1)) == dono:
+			ultimo = passo
+	if ultimo.is_empty():
+		return "ainda não agiu"
+	var acoes: Dictionary = ultimo.get("acoes", {})
+	var verbos := {"atacar": "atacou", "fundar": "fundou", "produzir": "produziu",
+		"pesquisar": "pesquisou", "mover": "moveu"}
+	var partes := PackedStringArray()
+	for tipo in ["atacar", "fundar", "produzir", "pesquisar", "mover"]:
+		if partes.size() >= 3:
+			break
+		if acoes.has(tipo):
+			partes.append("%s %d" % [String(verbos[tipo]), int(acoes[tipo])])
+	if partes.is_empty():
+		return "não agiu nada"
+	return ", ".join(partes)
+
+
+# Dica da ficha: o que a linha não cabe, com o turno em que aconteceu. O número do turno na
+# dica importa porque a ficha guarda o último avanço até o próximo, e sem ele o jogador não
+# sabe se aquilo foi agora ou três turnos atrás.
+func _dica_da_ficha(jogo, dono: int, ativo: bool) -> String:
+	if ativo:
+		return "Turno %d: é a sua vez. Você age agora e fecha o turno." % int(jogo.turno)
+	var partes := PackedStringArray()
+	var ultimo := {}
+	for passo in jogo.passos_do_turno:
+		if typeof(passo) == TYPE_DICTIONARY and int(passo.get("dono", -1)) == dono:
+			ultimo = passo
+	var acoes: Dictionary = ultimo.get("acoes", {})
+	var verbos := {"atacar": "atacou", "fundar": "fundou", "produzir": "produziu",
+		"pesquisar": "pesquisou", "mover": "moveu"}
+	for tipo in ["atacar", "fundar", "produzir", "pesquisar", "mover"]:
+		if acoes.has(tipo):
+			partes.append("%s %d" % [String(verbos[tipo]), int(acoes[tipo])])
+	var resumo := "nada" if partes.is_empty() else ", ".join(partes)
+	var cidades := _contar_do_dono(jogo.cidades, dono)
+	var unidades := _contar_do_dono(jogo.unidades, dono)
+	return "%s no turno %d: %s. Hoje tem %d %s e %d %s." % [
+		_nome_do_povo(jogo, dono), maxi(int(jogo.turno) - 1, 1), resumo,
+		cidades, _plural(cidades, "cidade", "cidades"),
+		unidades, _plural(unidades, "unidade", "unidades")]
 
 
 # Escreve o par valor + extra de um grupo do topo. O valor é o número grande e colorido; o
@@ -691,21 +863,53 @@ func _reflow_da_barra() -> void:
 		var largura_do_conteudo: float = maxf(_largura_do_texto(legenda),
 			largura_do_valor + float(T.ESPACO_1) + largura_do_extra)
 		x += BARRA_ICONE + float(T.ESPACO_2) + largura_do_conteudo
-	# A bandeira do outro povo anda com o nome: entra à esquerda do texto, e o texto é
-	# alinhado à direita, então a posição sai da largura do próprio nome.
-	if _icone_rival != null and _lbl_rival != null:
-		_icone_rival.position.x = _lbl_rival.position.x + _lbl_rival.size.x \
-			- _largura_do_texto(_lbl_rival) - BARRA_ICONE - float(T.ESPACO_2)
+	# Fichas do turno: entram da esquerda para a direita e a última encosta na borda direita da
+	# fita, do mesmo jeito que a placa do turno encosta na esquerda. A ordem é a dos donos (você
+	# primeiro, depois os outros povos), então a fita lê como uma lista e não como um empilhado
+	# ao contrário. A largura sai do texto maior das duas linhas, então ficha de povo de nome
+	# curto não fica com a mesma caixa da de nome comprido.
+	var larguras: Array[float] = []
+	var total_das_fichas := 0.0
+	for i in _fichas.size():
+		var placa: Panel = _fichas[i]["placa"]
+		if placa == null or not placa.visible:
+			larguras.append(0.0)
+			continue
+		var conteudo: float = maxf(_minimo_do_rotulo(_fichas[i]["nome"]),
+			_minimo_do_rotulo(_fichas[i]["feito"]))
+		var largura: float = float(FICHA_MARGEM) * 2.0 + FICHA_GLIFO + FICHA_RECUO + conteudo
+		largura = maxf(roundf(largura), FICHA_LARGURA_MINIMA)
+		larguras.append(largura)
+		total_das_fichas += largura
+	var cursor: float = largura_da_tela() - total_das_fichas
+	var esquerda_das_fichas: float = cursor
+	var fichas_visiveis := 0
+	for i in _fichas.size():
+		if larguras[i] <= 0.0:
+			continue
+		var placa: Panel = _fichas[i]["placa"]
+		placa.size = Vector2(larguras[i], FICHA_ALTURA)
+		placa.position = Vector2(cursor, FICHA_TOPO)
+		cursor += larguras[i] + FICHA_ESPACO
+		fichas_visiveis += 1
+	if fichas_visiveis > 0:
+		esquerda_das_fichas = largura_da_tela() - total_das_fichas
 	if _lbl_dica == null:
 		return
 	var inicio: float = maxf(DICA_X, x + float(T.ESPACO_2))
 	var limite: float = largura_da_tela() - float(T.ESPACO_4)
-	if _lbl_rival != null:
-		limite = _lbl_rival.position.x - float(T.ESPACO_2)
-	if _lbl_rival != null and not _lbl_rival.visible:
-		limite = largura_da_tela() - float(T.ESPACO_4)
+	# A dica tem a largura que sobra até a peça mais à esquerda do canto direito, que agora só
+	# pode ser a faixa das fichas: antes do primeiro contato a faixa é só a sua, e com a
+	# legenda aberta ela sai de cena (F1 é modo de leitura da fita) e a dica volta a ter a
+	# fita inteira para ela.
+	if fichas_visiveis > 0:
+		limite = esquerda_das_fichas - float(T.ESPACO_2)
 	_lbl_dica.position.x = inicio
 	_lbl_dica.size.x = maxf(limite - inicio, 0.0)
+	# A altura do rótulo segue a quebra do texto, e o Control não encolhe sozinho quando a
+	# largura aumenta: a altura da largura antiga ficava grudada e a caixa passava do fundo da
+	# barra (86 px numa barra de 56). Recalcular depois da largura devolve as duas linhas.
+	_lbl_dica.size.y = _lbl_dica.get_combined_minimum_size().y
 
 
 # Alfa sobre uma cor dos tokens sem inventar cor nova: a régua e a borda de baixo da fita são
@@ -715,6 +919,19 @@ func _tinta_com_alfa(cor: Color, alfa: float) -> Color:
 	var saida := cor
 	saida.a = clampf(alfa, 0.0, 1.0)
 	return saida
+
+
+# Largura mínima que o próprio Label pede para o texto que tem. É a medida que o desenho usa,
+# já com a fonte e o tamanho que o rótulo herdou do tema, então a ficha não precisa repetir a
+# conta de fonte: ela pergunta ao Label quanto ele ocupa. Cai na medida por fonte só quando o
+# Label ainda não tem mínimo (fora da árvore, caso das provas isoladas).
+func _minimo_do_rotulo(rotulo: Label) -> float:
+	if rotulo == null:
+		return 0.0
+	var minimo: float = rotulo.get_minimum_size().x
+	if minimo > 0.0:
+		return minimo
+	return _largura_do_texto(rotulo)
 
 
 # Largura do texto na fonte que o rótulo de fato desenha: a mesma que a prova geométrica da
@@ -778,7 +995,10 @@ func _cartao_pesquisa(raiz: Control) -> void:
 	_lbl_pesq_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	cartao.add_child(_lbl_pesq_nome)
 
-	_lbl_pesq_valor = _rotulo("Aperte T para escolher", T.TEXTO_1, SECUNDARIO)
+	# Sem pesquisa escolhida, o cartão diz duas coisas e oferece uma: o estado ("nenhuma
+	# pesquisa escolhida") e a consequência que o jogador precisa saber ("o turno não acumula
+	# ciência"). A terceira linha antiga, "Aperte T para escolher", repetia o botão logo abaixo.
+	_lbl_pesq_valor = _rotulo("Sem pesquisa, a ciência não se acumula.", T.TEXTO_1, SECUNDARIO)
 	_lbl_pesq_valor.position = Vector2(16.0, 60.0)
 	_lbl_pesq_valor.size = Vector2(328.0, 20.0)
 	cartao.add_child(_lbl_pesq_valor)
@@ -787,11 +1007,15 @@ func _cartao_pesquisa(raiz: Control) -> void:
 	# claro com borda deixa o vazio desenhado e o preenchimento volta a medir 5,96:1.
 	# Seis pixels de altura, não quatro: com 0% de progresso sobrava uma linha de 2 px de
 	# recheio e o trilho lia como régua horizontal, não como medidor vazio.
-	var trilho := _painel(T.CARTAO_ALTO, 16.0, 86.0, 328.0, 6.0, T.RAIO_BARRA, BORDA)
-	cartao.add_child(trilho)
+	_trilho_pesquisa = _painel(T.CARTAO_ALTO, 16.0, 86.0, 328.0, 6.0, T.RAIO_BARRA, BORDA)
+	cartao.add_child(_trilho_pesquisa)
 
 	_barra_pesquisa = _painel(AMBAR, 16.0, 86.0, 0.0, 6.0, T.RAIO_BARRA, T.SEM_BORDA)
 	cartao.add_child(_barra_pesquisa)
+	# A partida nasce sem pesquisa escolhida: o medidor entra escondido e só aparece no
+	# primeiro turno com pesquisa em andamento.
+	_trilho_pesquisa.visible = false
+	_barra_pesquisa.visible = false
 
 	# O cartão também é porta de entrada da escolha: quem nunca apertou T descobre aqui.
 	# O botão é de tinta, não de fundo: preenchido e com a largura do cartão ele lê como
@@ -841,9 +1065,17 @@ const UNIDADE_X := T.MARGEM_TELA
 const UNIDADE_LARGURA := 380.0
 const UNIDADE_INTERNA := UNIDADE_LARGURA - 2.0 * T.MARGEM_CARTAO
 const UNIDADE_LARGURA_DA_ACAO := (UNIDADE_INTERNA - T.ESPACO_3) * 0.5
+# A fileira passou a ser uma grade de três colunas quando cada tipo de unidade ganhou as ações
+# dele: cinco ações (batedor) cabem em duas fileiras de três, sem botão cortado nem cartão
+# mais largo que a coluna do mapa.
+const UNIDADE_COLUNAS_DA_ACAO := 3
+const UNIDADE_LARGURA_DA_GRADE := (UNIDADE_INTERNA - 2.0 * float(T.ESPACO_2)) / 3.0
 const UNIDADE_ALTURA_DA_ACAO := T.ALTURA_ACAO_PADRAO
+# Passo vertical da grade: a fileira de baixo começa uma altura de botão mais o respiro abaixo
+# da de cima, e a ajuda (e o cartão) nascem depois da última fileira que a unidade tem.
+const UNIDADE_PASSO_DA_FILEIRA := T.ALTURA_ACAO_PADRAO + T.ESPACO_2
 const UNIDADE_Y_DAS_ACOES := 78.0
-const UNIDADE_Y_DA_AJUDA := UNIDADE_Y_DAS_ACOES + UNIDADE_ALTURA_DA_ACAO + T.ESPACO_2
+const UNIDADE_Y_DA_AJUDA := UNIDADE_Y_DAS_ACOES + UNIDADE_PASSO_DA_FILEIRA
 const UNIDADE_ALTURA_DA_AJUDA := 20.0
 const UNIDADE_ALTURA := UNIDADE_Y_DA_AJUDA + UNIDADE_ALTURA_DA_AJUDA + T.ESPACO_2
 const UNIDADE_ALTURA_SEM_ACOES := UNIDADE_Y_DAS_ACOES + UNIDADE_ALTURA_DA_AJUDA + T.ESPACO_2
@@ -868,6 +1100,17 @@ var _unidade_motivo_do_fundar := ""
 var _unidade_ataca := false
 var _unidade_funda := false
 var _unidade_classe := ""
+# Tipo da unidade em exibição: a nota da ajuda ("Melhoria de terreno ainda não existe no jogo")
+# é do tipo, não da classe.
+var _unidade_tipo := ""
+# A fileira do cartão é a lista que veio da tabela de ações, com o veredito de cada uma já
+# julgado pela simulação. A tela não recalcula nada: mostra a lista e apaga o que está recusado.
+var _acoes_da_unidade: Array = []
+var _btn_explorar: Button
+var _btn_fortificar: Button
+var _btn_dormir: Button
+var _btn_desbandar: Button
+var _faixa_unidade: Panel
 
 
 func _cartao_da_unidade(raiz: Control) -> void:
@@ -883,7 +1126,7 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	raiz.add_child(_cartao_unidade)
 	# Verde de unidade na lombada: o mesmo gesto de identificação do cartão de pesquisa, para
 	# a família do cartão ser dita pela cor antes do texto.
-	_faixa_do_cartao(_cartao_unidade, VERDE, UNIDADE_ALTURA)
+	_faixa_unidade = _faixa_do_cartao(_cartao_unidade, VERDE, UNIDADE_ALTURA)
 
 	_lbl_unid_nome = _rotulo("Colono", 17, TEXTO)
 	_lbl_unid_nome.position = Vector2(16.0, 10.0)
@@ -912,24 +1155,42 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	_lbl_unid_detalhe.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_unidade.add_child(_lbl_unid_detalhe)
 
-	# Atacar é o primeiro slot de quem tem força. O Fundar do colono ocupa o mesmo slot quando
-	# a classe é civil, então nenhuma unidade carrega os dois e a linha nunca passa de duas
-	# ações. Botão de ação que o modelo recusa nasce desabilitado, nunca invisível.
-	_btn_atacar = _acao("Atacar  A", false)
+	# A grade comporta sete ações: cada botão nasce com o rótulo e a tecla da tabela, sem uma
+	# segunda cópia do texto aqui. Atacar e Fundar são os únicos de classe, então nenhuma unidade
+	# carrega os dois e a grade nunca passa de cinco botões.
+	_btn_atacar = _acao(ACOES.ROTULOS[ACOES.ATACAR], false)
 	_btn_atacar.pressed.connect(_pedir_atacar)
 	_btn_atacar.visible = false
 	_apagar_controle(_btn_atacar, true)
 	_cartao_unidade.add_child(_btn_atacar)
 
-	_btn_fundar = _acao("Fundar cidade  B", true)
+	_btn_fundar = _acao(ACOES.ROTULOS[ACOES.FUNDAR], true)
 	_btn_fundar.pressed.connect(func(): pedido_fundar.emit())
 	_cartao_unidade.add_child(_btn_fundar)
 
 	# Parar a rota é ordem do jogador: o botão só entra na linha quando a unidade tem rota
 	# agendada, porque sem rota não existe o que parar.
-	_btn_parar = _acao("Parar  P", false)
+	_btn_parar = _acao(ACOES.ROTULOS[ACOES.PARAR], false)
 	_btn_parar.pressed.connect(_pedir_parar)
 	_cartao_unidade.add_child(_btn_parar)
+
+	# As ações que cada tipo de unidade tem nascem todas aqui e só aparecem quando a tabela
+	# manda: assim a fileira não depende de quem chegou por último nem de ordem de criação.
+	_btn_explorar = _acao(ACOES.ROTULOS[ACOES.EXPLORAR], false)
+	_btn_explorar.pressed.connect(_pedir_acao.bind(ACOES.EXPLORAR))
+	_cartao_unidade.add_child(_btn_explorar)
+
+	_btn_fortificar = _acao(ACOES.ROTULOS[ACOES.FORTIFICAR], false)
+	_btn_fortificar.pressed.connect(_pedir_acao.bind(ACOES.FORTIFICAR))
+	_cartao_unidade.add_child(_btn_fortificar)
+
+	_btn_dormir = _acao(ACOES.ROTULOS[ACOES.DORMIR], false)
+	_btn_dormir.pressed.connect(_pedir_acao.bind(ACOES.DORMIR))
+	_cartao_unidade.add_child(_btn_dormir)
+
+	_btn_desbandar = _acao(ACOES.ROTULOS[ACOES.DESBANDAR], false)
+	_btn_desbandar.pressed.connect(_pedir_acao.bind(ACOES.DESBANDAR))
+	_cartao_unidade.add_child(_btn_desbandar)
 
 	_lbl_unid_ajuda = _rotulo("Botão direito move", T.TEXTO_NOTA, SECUNDARIO)
 	_lbl_unid_ajuda.position = Vector2(float(T.MARGEM_CARTAO), UNIDADE_Y_DA_AJUDA)
@@ -952,7 +1213,7 @@ func _acao(texto: String, primaria: bool) -> Button:
 			var estilo: StyleBoxFlat = caixa
 			estilo.content_margin_left = float(T.ESPACO_3)
 			estilo.content_margin_right = float(T.ESPACO_3)
-	botao.custom_minimum_size = Vector2(UNIDADE_LARGURA_DA_ACAO, UNIDADE_ALTURA_DA_ACAO)
+	botao.custom_minimum_size = Vector2(UNIDADE_LARGURA_DA_GRADE, UNIDADE_ALTURA_DA_ACAO)
 	botao.size = botao.custom_minimum_size
 	return botao
 
@@ -966,52 +1227,77 @@ func _linha_de_acoes() -> void:
 	# sobe para a linha dos botões com a frase do estado vazio, e o cartão encolhe sem vão.
 	if _cartao_unidade == null:
 		return
+	var botoes := _botoes_das_acoes()
+	for chave in botoes.keys():
+		var escondido: Button = botoes[chave]
+		if escondido != null:
+			escondido.visible = false
 	var acoes := []
-	if _btn_atacar != null:
-		_btn_atacar.visible = _unidade_ataca
-		_apagar_controle(_btn_atacar, not _unidade_pode_atacar)
-		if _btn_atacar.visible:
-			acoes.append(_btn_atacar)
-	# O Fundar apagado não é o colono: a classe civil é a única que funda cidade, então o
-	# botão só existe para ela e o motivo escrito é o do momento (cidade já na casa).
-	if _btn_fundar != null:
-		_btn_fundar.visible = _unidade_funda
-		_apagar_controle(_btn_fundar, not _unidade_pode_fundar)
-		if _btn_fundar.visible:
-			acoes.append(_btn_fundar)
-	if _btn_parar != null:
-		# Botão escondido não recebe foco nem clique: o Godot pula controle invisível na
-		# roda do teclado, então não é preciso mexer no focus_mode.
-		_btn_parar.visible = _unidade_tem_rota
-		if _btn_parar.visible:
-			acoes.append(_btn_parar)
-	var x := float(T.MARGEM_CARTAO)
-	for acao in acoes:
-		var botao: Button = acao
-		botao.position = Vector2(x, UNIDADE_Y_DAS_ACOES)
-		x += botao.size.x + float(T.ESPACO_3)
-	var tem_acao := not acoes.is_empty()
+	for item in _acoes_da_unidade:
+		var botao: Button = botoes.get(String(item.get("id", "")), null)
+		if botao == null:
+			continue
+		botao.visible = true
+		_apagar_controle(botao, not bool(item.get("disponivel", false)))
+		acoes.append(botao)
+	# Grade de três colunas, da esquerda para a direita e de cima para baixo, na ordem da
+	# tabela de ações: cinco ações cabem em duas fileiras e o cartão cresce para cima (ele é
+	# ancorado no rodapé), nunca para fora da tela.
+	var colunas := UNIDADE_COLUNAS_DA_ACAO
+	for i in range(acoes.size()):
+		var botao: Button = acoes[i]
+		var coluna := i % colunas
+		var fileira := int(i / colunas)
+		botao.position = Vector2(
+			float(T.MARGEM_CARTAO) + float(coluna) * (UNIDADE_LARGURA_DA_GRADE + float(T.ESPACO_2)),
+			UNIDADE_Y_DAS_ACOES + float(fileira) * UNIDADE_PASSO_DA_FILEIRA)
+	var fileiras := 0 if acoes.is_empty() else int(ceil(float(acoes.size()) / float(colunas)))
+	var altura_dos_botoes := UNIDADE_Y_DAS_ACOES + float(fileiras) * UNIDADE_PASSO_DA_FILEIRA
+	var altura := altura_dos_botoes + UNIDADE_ALTURA_DA_AJUDA + T.ESPACO_2
 	if _lbl_unid_ajuda != null:
-		_lbl_unid_ajuda.position.y = UNIDADE_Y_DA_AJUDA if tem_acao else UNIDADE_Y_DAS_ACOES
-		_lbl_unid_ajuda.text = _texto_da_ajuda(tem_acao)
+		_lbl_unid_ajuda.position.y = altura_dos_botoes
+		_lbl_unid_ajuda.text = _texto_da_ajuda()
 		# O motivo do botão apagado é leitura neutra: vermelho é de recusa depois que o
 		# jogador agiu, e uma condição normal da classe nunca foi erro dele.
 		_pintar_texto(_lbl_unid_ajuda, SECUNDARIO)
-	_cartao_unidade.size.y = UNIDADE_ALTURA if tem_acao else UNIDADE_ALTURA_SEM_ACOES
+	_cartao_unidade.size.y = altura
+	# Ancorado pelo rodapé: com a segunda fileira o cartão cresce para cima e continua inteiro
+	# dentro da tela. Mexer só na altura deixaria a base 28 px fora do canto inferior direito.
+	_ancorar_a_esquerda_e_embaixo(_cartao_unidade, T.MARGEM_TELA)
+	# A lombada acompanha o cartão: ela é o que fecha a peça visualmente e não pode parar no
+	# meio quando a unidade ganha a segunda fileira de ações.
+	if _faixa_unidade != null:
+		_faixa_unidade.size.y = maxf(altura - 20.0, 8.0)
 
 
-func _texto_da_ajuda(tem_acao: bool) -> String:
-	# Ajuda do cartão: sem ação é a frase do estado vazio, com ação é o motivo do botão
-	# apagado (ou o gesto que já funciona). Nenhuma das frases acusa o jogador.
-	if not tem_acao:
-		if _unidade_classe == "naval":
-			return "Não ataca: força 0 · mover com o botão direito"
-		return "Sem ordem agora · mover com o botão direito"
-	if _btn_atacar != null and _btn_atacar.visible and not _unidade_pode_atacar:
-		return _unidade_motivo_do_ataque
-	if _btn_fundar != null and _btn_fundar.visible and not _unidade_pode_fundar:
-		return _unidade_motivo_do_fundar
+func _texto_da_ajuda() -> String:
+	# Ajuda do cartão: o motivo do primeiro botão apagado, na ordem da fileira, que é a ordem em
+	# que o jogador os vê. Com tudo aceso, a nota do tipo (o que ele ainda não tem) e, para quem
+	# não tem nota, a frase de movimento. Nenhuma das frases acusa o jogador.
+	for item in _acoes_da_unidade:
+		if bool(item.get("disponivel", true)):
+			continue
+		var motivo := String(item.get("motivo", ""))
+		if motivo != "":
+			return motivo
+	var nota := ACOES.nota(_unidade_tipo)
+	if nota != "":
+		return nota
 	return "Botão direito move"
+
+
+func _botoes_das_acoes() -> Dictionary:
+	# O nome de cada ação é o mesmo da tabela da simulação: é o que liga o item julgado ao
+	# botão que já existe, sem o painel guardar uma segunda cópia da lista.
+	return {
+		ACOES.ATACAR: _btn_atacar,
+		ACOES.FUNDAR: _btn_fundar,
+		ACOES.EXPLORAR: _btn_explorar,
+		ACOES.FORTIFICAR: _btn_fortificar,
+		ACOES.DORMIR: _btn_dormir,
+		ACOES.PARAR: _btn_parar,
+		ACOES.DESBANDAR: _btn_desbandar,
+	}
 
 
 func _cartao_da_previa(raiz: Control) -> void:
@@ -1269,7 +1555,10 @@ func _painel_da_cidade(raiz: Control) -> void:
 
 	_painel_cidade.add_child(_painel(BORDA, CIDADE_MARGEM, 160.0, CIDADE_INTERNA, 1.0, 0, T.SEM_BORDA))
 
-	var rotulo_lista := _rotulo("PRODUÇÃO DISPONÍVEL", 12, FRACO)
+	# Legenda do topo do bloco: mais clara que os cabeçalhos de grupo, porque ela nomeia o
+	# painel inteiro e não um assunto dentro dele. 12 px em SECUNDARIO ainda mede contraste
+	# de sobra sobre o papel; o que saiu foi o FRACO, que a deixava sumir antes do H1.
+	var rotulo_lista := _rotulo("PRODUÇÃO DISPONÍVEL", 12, SECUNDARIO)
 	rotulo_lista.position = Vector2(CIDADE_MARGEM, 172.0)
 	_painel_cidade.add_child(rotulo_lista)
 
@@ -1469,28 +1758,26 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 	else:
 		_lbl_ouro.tooltip_text = ""
 		extra_do_ouro.tooltip_text = ""
-	_lbl_rival.text = _texto_do_rival(jogo)
-	# Antes do encontro o bloco do outro povo não aparece: "Povo desconhecido" ocupava o canto
-	# direito da fita para não dizer nada, e o jogador perguntou o que aquilo era. A bandeira
-	# entra junto com o nome, quando o mapa entrega o primeiro contato.
-	var rival_conhecido: bool = not jogo.has_method("conhece") or bool(jogo.conhece(1))
-	_lbl_rival.visible = rival_conhecido
-	if _icone_rival != null:
-		_icone_rival.visible = rival_conhecido
+	# Antes do encontro o outro povo não tem ficha: o nome dele é o que o mapa entrega. A
+	# ficha entra sozinha, sem texto de canto, quando o mapa entrega o primeiro contato.
+	_atualizar_fichas(jogo)
 
 	var p: Dictionary = jogo.estado_pesquisa(0)
 	var atual := String(p.get("atual", ""))
 	_atualizar_dica(jogo)
 	if atual == "":
-		# Sem pesquisa escolhida a decisão é do jogador: o cartão diz o estado vazio e
-		# oferece a tela de escolha em vez de prometer uma escolha automática.
+		# Sem pesquisa escolhida a decisão é do jogador: o cartão diz o estado, diz o preço
+		# de não decidir e oferece a tela de escolha. O medidor some, porque um trilho de
+		# 328 px em 0% não mede nada.
 		_lbl_pesq_rotulo.text = "PESQUISA"
 		_lbl_pesq_nome.text = "Nenhuma pesquisa escolhida"
 		_pintar_texto(_lbl_pesq_nome, TEXTO)
-		_lbl_pesq_valor.text = "Aperte T para escolher"
+		_lbl_pesq_valor.text = "Sem pesquisa, a ciência não se acumula."
 		_pintar_texto(_lbl_pesq_valor, SECUNDARIO)
 		_barra_pesquisa.size.x = 0.0
-		_texto_do_grupo(4, "—", "escolher")
+		_trilho_pesquisa.visible = false
+		_barra_pesquisa.visible = false
+		_texto_do_grupo(4, "", "escolher")
 		if _btn_pesquisa != null:
 			_btn_pesquisa.text = "Escolher pesquisa  T"
 			_ajustar_largura_do_botao(_btn_pesquisa)
@@ -1504,6 +1791,8 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 		_lbl_pesq_valor.text = "%d / %d   ·   %d %s" % [acumulado, custo, p.get("concluidas", []).size(),
 			"pronta" if p.get("concluidas", []).size() == 1 else "prontas"]
 		_pintar_texto(_lbl_pesq_valor, SECUNDARIO)
+		_trilho_pesquisa.visible = true
+		_barra_pesquisa.visible = true
 		if _btn_pesquisa != null:
 			_btn_pesquisa.text = "Trocar pesquisa  T"
 			_ajustar_largura_do_botao(_btn_pesquisa)
@@ -1555,6 +1844,26 @@ func _dados_da_unidade(jogo, u: Dictionary) -> Dictionary:
 	dados["pode_atacar"] = alvos.size() == 1
 	dados["alvo_do_ataque"] = alvos[0] if alvos.size() == 1 else Vector2i(-1, -1)
 	dados["motivo_do_ataque"] = _motivo_do_ataque(jogo, u, alvos)
+	# A fileira do cartão vem pronta da tabela de ações: a mesma lista que a prova automática
+	# confere por tipo. Só a exploração é cara de julgar (busca em largura no mapa), então ela
+	# só é perguntada para quem tem a ação.
+	var tem_escuro := false
+	if tipo == "batedor" or String(dados["classe"]) == "naval":
+		tem_escuro = jogo.exploracao_possivel(u)
+	dados["acoes"] = ACOES.da_unidade({
+		"tipo": tipo,
+		"classe": String(dados["classe"]),
+		"forca": int(dados["forca"]),
+		"movimentos": int(dados["movimentos"]),
+		"pode_atacar": bool(dados["pode_atacar"]),
+		"motivo_do_ataque": String(dados["motivo_do_ataque"]),
+		"pode_fundar": pode_fundar,
+		"motivo_do_fundar": String(dados["motivo_do_fundar"]),
+		"tem_rota": bool(dados["tem_rota"]),
+		"fortificado": bool(u.get("fortificado", false)),
+		"dormindo": bool(u.get("dormindo", false)),
+		"tem_escuro": tem_escuro,
+	})
 	return dados
 
 
@@ -1674,6 +1983,19 @@ func alternar_legenda() -> bool:
 	legenda_aberta = not legenda_aberta
 	if _lbl_dica != null:
 		_lbl_dica.visible = legenda_aberta
+	# As fichas do turno saem enquanto a legenda está aberta: F1 é o modo de ler a fita, e as
+	# duas linhas da dica reaproveitam a faixa que as fichas ocupam. Elas voltam com o mesmo
+	# conteúdo quando a legenda fecha, porque o texto delas não é reescrito aqui.
+	for ficha in _fichas:
+		var placa: Panel = ficha["placa"]
+		if placa != null:
+			placa.visible = false
+	# Fechar o F1 devolve as fichas na hora, com o conteúdo do turno corrente, em vez de deixar
+	# a fita sem elas até o próximo atualizar: quem abre e fecha a legenda duas vezes no mesmo
+	# turno veria o canto direito vazio.
+	if not legenda_aberta and _ultimo_jogo != null:
+		_atualizar_fichas(_ultimo_jogo)
+	_reflow_da_barra()
 	return legenda_aberta
 
 
@@ -1682,23 +2004,71 @@ func legenda_em_exibicao() -> bool:
 
 
 func retangulo_do_rival() -> Rect2:
-	if _barra_topo == null or _lbl_rival == null:
+	# O resumo solto saiu da fita em 05/12/2026: o lugar do outro povo agora é a ficha dele, e
+	# é essa caixa que a prova de sobreposição precisa ver.
+	if _barra_topo == null or _fichas.size() < 2:
 		return Rect2()
-	return Rect2(_barra_topo.position + _lbl_rival.position, _lbl_rival.size)
+	var placa: Panel = _fichas[1]["placa"]
+	if placa == null or not placa.visible:
+		return Rect2()
+	return Rect2(_barra_topo.position + placa.position, placa.size)
+
+
+# Retrato medido das fichas do turno: o que cada uma diz, se aparece, qual filete tem na base e
+# onde está, tudo em coordenadas do HUD. É por aqui que a prova de encaixe mede a fita sem
+# depender de olhar a tela, e é o mesmo dado que a captura do exe confere depois.
+# Quantas fichas a fita constrói: o teto de FICHAS_MAX, não o número de povos em jogo. A prova
+# compara as duas coisas, então o número precisa ter nome.
+func fichas_construidas() -> int:
+	return _fichas.size()
+
+
+func fichas_do_turno() -> Array[Dictionary]:
+	var saida: Array[Dictionary] = []
+	for ficha in _fichas:
+		var placa: Panel = ficha["placa"]
+		if placa == null:
+			continue
+		var nome: Label = ficha["nome"]
+		var feito: Label = ficha["feito"]
+		var fundo := placa.get_theme_stylebox("panel")
+		var filete := 0
+		var cor_do_filete := Color(0, 0, 0, 0)
+		if fundo is StyleBoxFlat:
+			filete = (fundo as StyleBoxFlat).border_width_bottom
+			cor_do_filete = (fundo as StyleBoxFlat).border_color
+		saida.append({
+			"dono": int(ficha["dono"]),
+			"visivel": placa.visible,
+			"nome": String(nome.text),
+			"feito": String(feito.text),
+			"filete": filete,
+			"cor_do_filete": cor_do_filete,
+			"rect": Rect2(placa.position, placa.size),
+		})
+	return saida
 
 
 func rival_em_exibicao() -> bool:
-	# Antes do primeiro contato o bloco não aparece, e aí a dica da barra pode usar a largura
-	# toda: não há resumo de rival para ela respeitar.
-	return _lbl_rival != null and _lbl_rival.visible
+	# Antes do primeiro contato a ficha do outro povo não existe na fita, e aí a dica da barra
+	# pode usar a largura toda: não há ficha de rival para ela respeitar.
+	if _fichas.size() < 2:
+		return false
+	var placa: Panel = _fichas[1]["placa"]
+	return placa != null and placa.visible
 
 
 func texto_do_rival() -> String:
-	# O que a fita diz do outro povo, e vazio enquanto o bloco está escondido: é essa diferença
-	# que a prova do primeiro contato cobra, para o bloco não sumir de vez sem ninguém notar.
+	# O que a fita diz do outro povo: o nome na ficha dele e o que ele fez no último avanço.
+	# Vazio enquanto a ficha está escondida, e é essa diferença que a prova do primeiro contato
+	# cobra, para o outro povo não sumir da fita sem ninguém notar.
 	if not rival_em_exibicao():
 		return ""
-	return String(_lbl_rival.text)
+	var nome := String((_fichas[1]["nome"] as Label).text)
+	var feito := String((_fichas[1]["feito"] as Label).text)
+	if feito == "":
+		return nome
+	return "%s: %s" % [nome, feito]
 
 
 # Texto e medida da dica: quantas linhas o texto pede, quanta altura a fonte exige para
@@ -1724,26 +2094,6 @@ func largura_das_linhas_da_dica() -> PackedFloat32Array:
 	for linha in linhas_da_dica():
 		larguras.append(fonte.get_string_size(linha, HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho).x)
 	return larguras
-
-
-func _texto_do_rival(jogo) -> String:
-	# Leitura do outro lado: qual povo ele é e quanto ainda tem em campo. O HUD só conta o
-	# que a simulação já informa, sem julgar se ele está perto da derrota.
-	# Antes do encontro não há nem nome nem número: saber que existe já é a barra do topo;
-	# saber quem é e quanto tem é o que o mapa entrega quando as duas peças se veem.
-	if jogo.has_method("conhece") and not bool(jogo.conhece(1)):
-		return "Povo desconhecido"
-	var j: Dictionary = jogo.jogador(1)
-	var nome := "Outro povo"
-	if not j.is_empty():
-		nome = String(j.get("nome", "Outro povo"))
-	var cidades := _contar_do_dono(jogo.cidades, 1)
-	var unidades := _contar_do_dono(jogo.unidades, 1)
-	return "%s   ·   %d %s   ·   %d %s" % [
-		nome,
-		cidades, _plural(cidades, "cidade", "cidades"),
-		unidades, _plural(unidades, "unidade", "unidades"),
-	]
 
 
 func _contar_do_dono(lista: Array, dono: int) -> int:
@@ -1894,18 +2244,39 @@ func mostrar_unidade(dados: Dictionary) -> void:
 	_unidade_em_exibicao = id
 
 	# A linha de ações lê o veredito que veio junto do retrato: classe que tem a ação ganha o
-	# botão (apagado ou não), classe que não tem ganha a frase do estado vazio, e quem tem rota
-	# ganha o Parar. Quem não manda veredito é tratado como "não pode", nunca como "pode".
+	# botão (apagado ou não) e classe que não tem não ganha botão nenhum, porque condição normal
+	# da classe não é erro do jogador. Quem não manda veredito é tratado como "não pode", nunca
+	# como "pode".
 	_unidade_tem_rota = bool(dados.get("tem_rota", false))
 	_unidade_ataca = int(dados.get("forca", 0)) > 0
 	_unidade_pode_atacar = bool(dados.get("pode_atacar", false))
 	_unidade_motivo_do_ataque = String(dados.get("motivo_do_ataque", ""))
 	var alvo = dados.get("alvo_do_ataque", Vector2i(-1, -1))
 	_unidade_alvo_do_ataque = alvo if alvo is Vector2i else Vector2i(-1, -1)
+	_unidade_tipo = String(dados.get("tipo", ""))
 	_unidade_classe = String(dados.get("classe", ""))
-	_unidade_funda = String(dados.get("tipo", "")) == "colono"
+	_unidade_funda = _unidade_tipo == "colono"
 	_unidade_pode_fundar = bool(dados.get("pode_fundar", false))
 	_unidade_motivo_do_fundar = String(dados.get("motivo_do_fundar", ""))
+	# A lista vem pronta de `_dados_da_unidade`. Quem monta um retrato à mão (as provas de tela)
+	# não precisa repetir a tabela: o cartão a reconstrói com os campos que recebeu.
+	if dados.has("acoes"):
+		_acoes_da_unidade = dados["acoes"]
+	else:
+		_acoes_da_unidade = ACOES.da_unidade({
+			"tipo": _unidade_tipo,
+			"classe": _unidade_classe,
+			"forca": int(dados.get("forca", 0)),
+			"movimentos": int(dados.get("movimentos", 0)),
+			"pode_atacar": _unidade_pode_atacar,
+			"motivo_do_ataque": _unidade_motivo_do_ataque,
+			"pode_fundar": _unidade_pode_fundar,
+			"motivo_do_fundar": _unidade_motivo_do_fundar,
+			"tem_rota": _unidade_tem_rota,
+			"fortificado": bool(dados.get("fortificado", false)),
+			"dormindo": bool(dados.get("dormindo", false)),
+			"tem_escuro": bool(dados.get("tem_escuro", false)),
+		})
 	_linha_de_acoes()
 
 	_cartao_unidade.visible = true
@@ -1924,6 +2295,8 @@ func esconder_unidade() -> void:
 	_unidade_motivo_do_ataque = ""
 	_unidade_motivo_do_fundar = ""
 	_unidade_alvo_do_ataque = Vector2i(-1, -1)
+	_unidade_tipo = ""
+	_acoes_da_unidade = []
 	_linha_de_acoes()
 	# Sem unidade selecionada não existe ataque para pré-visualizar.
 	esconder_previsao()
@@ -1935,6 +2308,19 @@ func _pedir_atacar() -> void:
 	if _unidade_alvo_do_ataque.x < 0:
 		return
 	pedido_atacar.emit(_unidade_alvo_do_ataque)
+
+
+func _pedir_acao(id: String) -> void:
+	# Uma porta só para as ordens de postura: o cartão manda o id da tabela de ações e a cena
+	# executa. Quem não está exibido não tem ordem para dar.
+	if _unidade_em_exibicao < 0:
+		return
+	pedido_acao.emit(id)
+
+
+func unidade_do_cartao() -> int:
+	# Id da unidade que o cartão está mostrando, para a cena montar a ordem sem adivinhar.
+	return _unidade_em_exibicao
 
 
 func alvo_do_ataque() -> Vector2i:
@@ -2623,10 +3009,12 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 	_cartao_dip.add_child(_lbl_dip_segredo)
 
 	# Placa de ações: o que o jogador pode fazer, separado do retrato para não misturar
-	# leitura com comando. Cooperar em cima, hostilizar embaixo, com um respiro no meio.
-	var placa := _painel(T.CARTAO_ALTO, DIP_ACOES_X, DIP_ACOES_Y, DIP_ACOES_LARGURA,
+	# leitura com comando. A altura nasce no pior caso e é remedida a cada desenho: com
+	# recusar e denunciar escondidas a placa encolhe (ver _layout_das_acoes).
+	_placa_dip = _painel(T.CARTAO_ALTO, DIP_ACOES_X, DIP_ACOES_Y, DIP_ACOES_LARGURA,
 		DIP_ACOES_ALTURA, T.RAIO_CARTAO, T.SEM_BORDA)
-	_cartao_dip.add_child(placa)
+	_cartao_dip.add_child(_placa_dip)
+	var placa := _placa_dip
 
 	var rotulo_acoes := _rotulo("O QUE VOCÊ PODE FAZER", T.TEXTO_1, FRACO)
 	rotulo_acoes.position = Vector2(DIP_PLACA, 12.0)
@@ -2640,7 +3028,9 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 		# Cada ação é uma linha de 52 px: botão de 34, o porquê em 16 e o separador no pé.
 		# O botão fica sozinho dentro da linha para o motivo poder ser lido sem hover.
 		var linha := Control.new()
-		linha.position = Vector2(DIP_PLACA, _y_da_acao(i))
+		# A posição vertical sai do _layout_das_acoes no fim da montagem: aqui a linha só
+		# existe com a largura certa, porque quem sabe quantas ações aparecem é o desenho.
+		linha.position = Vector2(DIP_PLACA, 0.0)
 		linha.size = Vector2(largura_da_acao, DIP_LINHA_DA_ACAO)
 		linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		placa.add_child(linha)
@@ -2652,6 +3042,7 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 		b.pressed.connect(_pedir_diplomacia.bind(acao))
 		linha.add_child(b)
 		_botoes_dip[acao] = b
+		_linhas_dip[acao] = linha
 
 		# O custo divide a faixa do botão com o nome da ação: o preço fica no mesmo olhar,
 		# sem uma linha a mais por ação. A tinta é SECUNDARIO e não FRACO porque FRACO sobre
@@ -2677,6 +3068,10 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 		linha.add_child(_painel(BORDA, 0.0, DIP_LINHA_DA_ACAO - 1.0, largura_da_acao, 1.0, 0,
 			T.SEM_BORDA))
 
+	# Montagem fechada com o pior caso: as seis ações na placa de 382 px. O primeiro desenho
+	# remede com o que a simulação liberou, e é aí que a placa encolhe.
+	_placa_dip.size.y = _layout_das_acoes(_ordem_das_acoes())
+
 	# O rodapé inteiro é reposicionado no desenho por _posicionar_rodape_dip: aqui ele só
 	# nasce com a posição do pior caso para o cartão ter um rodapé válido antes do primeiro
 	# desenho.
@@ -2691,16 +3086,11 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 	_btn_dip_fechar.pressed.connect(_pedir_fechar_diplomacia)
 	_cartao_dip.add_child(_btn_dip_fechar)
 
-	# A dica do rodapé não repete as teclas do fechar: elas estão escritas no próprio botão,
-	# no mesmo formato das outras três telas.
-	_dica_dip = _rotulo("Esc também fecha", T.TEXTO_1, FRACO)
-	_dica_dip.position = Vector2(DIP_MARGEM, DIP_ALTURA - DIP_RODAPE_CONSTRUCAO + 18.0)
-	_dica_dip.size = Vector2(400.0, 16.0)
-	_cartao_dip.add_child(_dica_dip)
-
+	# O rodapé tem duas peças: o Fechar, que já escreve a tecla Esc no próprio rótulo, e o
+	# aviso. A dica "Esc também fecha" saiu em 05/12/2026 por dizer a mesma coisa duas vezes.
 	_lbl_dip_aviso = _rotulo("", T.TEXTO_2, FRACO)
-	_lbl_dip_aviso.position = Vector2(DIP_MARGEM, DIP_ALTURA - DIP_RODAPE_CONSTRUCAO + 36.0)
-	_lbl_dip_aviso.size = Vector2(1000.0, 20.0)
+	_lbl_dip_aviso.position = Vector2(DIP_MARGEM, DIP_ALTURA - DIP_RODAPE_CONSTRUCAO + 18.0)
+	_lbl_dip_aviso.size = Vector2(DIP_INTERNA - LARGURA_DO_FECHAR - 16.0, 20.0)
 	_lbl_dip_aviso.clip_text = true
 	_lbl_dip_aviso.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_dip.add_child(_lbl_dip_aviso)
@@ -2714,12 +3104,39 @@ func _ordem_das_acoes() -> Array:
 		DIPLOMACIA.RECUSAR, DIPLOMACIA.DENUNCIA, DIPLOMACIA.GUERRA]
 
 
-func _y_da_acao(indice: int) -> float:
-	# Quatro linhas de cooperação, DIP_GRUPO de respiro, duas de hostilidade.
-	if indice < 4:
-		return 34.0 + float(indice) * DIP_LINHA_DA_ACAO
-	return (34.0 + 4.0 * DIP_LINHA_DA_ACAO + DIP_GRUPO
-		+ float(indice - 4) * DIP_LINHA_DA_ACAO)
+func _acao_aparece(acao: String, liberado: bool) -> bool:
+	# Recusar promessa e denunciar tratado são respostas a uma coisa que existe: sem promessa
+	# pendente e sem tratado em pé, elas não têm o que fazer e a simulação só sabe explicar
+	# isso negando. Em vez de duas linhas de "não há nada", a linha inteira sai da placa.
+	if acao == DIPLOMACIA.RECUSAR or acao == DIPLOMACIA.DENUNCIA:
+		return liberado
+	return true
+
+
+func _layout_das_acoes(visiveis: Array) -> float:
+	# Posições e altura da placa saem da mesma conta: 34 px de legenda, uma linha de 52 por
+	# ação visível, DIP_GRUPO antes da primeira que hostiliza e DIP_PLACA de respiro embaixo.
+	# Com as seis, a conta fecha nos 382 px de antes; com quatro, 278 px medidos.
+	var y := 34.0
+	var hostilizado := false
+	for i in visiveis.size():
+		var acao := String(visiveis[i])
+		var hostil := acao == DIPLOMACIA.DENUNCIA or acao == DIPLOMACIA.GUERRA
+		if hostil and not hostilizado and i > 0:
+			y += DIP_GRUPO
+		hostilizado = hostilizado or hostil
+		var linha: Control = _linhas_dip.get(acao)
+		if linha != null:
+			linha.position.y = y
+			linha.visible = true
+		y += DIP_LINHA_DA_ACAO
+	for acao in _ordem_das_acoes():
+		if visiveis.has(acao):
+			continue
+		var escondida: Control = _linhas_dip.get(acao)
+		if escondida != null:
+			escondida.visible = false
+	return y + DIP_PLACA
 
 
 func _nome_da_acao(acao: String) -> String:
@@ -2989,14 +3406,14 @@ func _posicionar_rodape_dip() -> void:
 	# O cartão mede o conteúdo, não o contrário: com três motivos a coluna da esquerda
 	# acaba muito antes dos 700 px de antes e sobrava vazio entre o texto e o rodapé. A
 	# altura sai da coluna mais alta (o texto ou a placa de ações) e o rodapé sobe junto.
+	# A placa é lida no tamanho real porque ela encolhe quando recusar e denunciar somem.
 	var fim := maxf(_lbl_dip_segredo.position.y + _lbl_dip_segredo.size.y,
-		DIP_ACOES_Y + DIP_ACOES_ALTURA)
+		DIP_ACOES_Y + _placa_dip.size.y)
 	var rodape := fim + DIP_RODAPE_GAP
 	_separador_dip.position = Vector2(DIP_MARGEM, rodape)
 	_btn_dip_fechar.position = Vector2(DIP_LARGURA - DIP_MARGEM - LARGURA_DO_FECHAR,
 		rodape + 16.0)
-	_dica_dip.position = Vector2(DIP_MARGEM, rodape + 18.0)
-	_lbl_dip_aviso.position = Vector2(DIP_MARGEM, rodape + 36.0)
+	_lbl_dip_aviso.position = Vector2(DIP_MARGEM, rodape + 20.0)
 	# A margem de baixo fecha em 24 px depois da última linha do rodapé, medida de verdade:
 	# a altura de um rótulo não é a que se pede no construtor, é a que a fonte pede.
 	var baixo := maxf(_lbl_dip_aviso.position.y + _lbl_dip_aviso.size.y,
@@ -3018,13 +3435,33 @@ func _altura_do_texto_da_promessa() -> float:
 
 
 func _desenhar_acoes(acoes: Dictionary) -> void:
+	# Primeiro entra quem aparece: recusar promessa e denunciar tratado só existem quando há
+	# o que recusar ou o que denunciar. As outras quatro ficam sempre, porque declarar guerra
+	# é decisão que o jogador precisa ver disponível (ou apagada com o motivo) sempre.
+	var permissoes := {}
+	var visiveis: Array = []
 	for acao in _ordem_das_acoes():
 		var permissao: Dictionary = acoes.get(acao, {"ok": false, "motivo": "Sem resposta.",
 			"custo": 0})
+		permissoes[acao] = permissao
+		if _acao_aparece(acao, bool(permissao.get("ok", false))):
+			visiveis.append(acao)
+	var altura := _layout_das_acoes(visiveis)
+	if _placa_dip != null:
+		_placa_dip.size.y = altura
+
+	for acao in _ordem_das_acoes():
+		var permissao: Dictionary = permissoes.get(acao, {})
 		var botao: Button = _botoes_dip.get(acao)
 		var motivo: Label = _motivos_dip.get(acao)
 		var custo: Label = _custos_dip.get(acao)
 		if botao == null or motivo == null or custo == null:
+			continue
+		if not visiveis.has(acao):
+			# A linha escondida também não é lida: sem estado, o teste e o Tab param de
+			# encontrá-la, e o motivo "não há tratado" some com ela em vez de ficar
+			# ocupando meia placa para dizer que não há nada a fazer.
+			_estados_dip[acao] = "oculta"
 			continue
 		var liberado := bool(permissao.get("ok", false))
 		var preco := int(permissao.get("custo", 0))
@@ -3042,6 +3479,8 @@ func _desenhar_acoes(acoes: Dictionary) -> void:
 			# A frase inteira também cabe no ponteiro: a linha corta em 12 px de fonte.
 			botao.tooltip_text = motivo.text
 			motivo.tooltip_text = motivo.text
+	# O rodapé depende da altura da placa, então é a última coisa depois do desenho.
+	_posicionar_rodape_dip()
 	# O foco abre no próprio cartão: nenhuma ação nasce com o anel de 3 px, que na captura
 	# lia como botão selecionado. O Tab entrega o foco à primeira ação na ordem da tela e
 	# o Esc e o clique continuam valendo sem foco em botão nenhum.
@@ -3145,7 +3584,7 @@ func _painel_do_menu(raiz: Control) -> void:
 		["Continuar", func() -> void: pedido_menu_continuar.emit()],
 		["Salvar", func() -> void: pedido_menu_salvar.emit()],
 		["Carregar jogo salvo", func() -> void: pedido_menu_carregar.emit()],
-		["Opções", func() -> void: abrir_opcoes_do_menu()],
+		["Configurações", func() -> void: abrir_configuracoes()],
 		["Menu principal", func() -> void: pedido_menu_principal.emit()],
 		["Sair", func() -> void: pedido_menu_sair.emit()],
 	]
@@ -3177,117 +3616,69 @@ func _painel_do_menu(raiz: Control) -> void:
 	# decisão que tirou os dois da tela de título. O número continua em texto_da_versao(), que é
 	# o que o relato de defeito precisa saber, sem virar enfeite na abertura do jogo.
 
-	_cartao_de_opcoes_do_menu()
+	_montar_configuracoes(raiz)
 
 
-func _cartao_de_opcoes_do_menu() -> void:
-	# Um cartão sobre a mesma cortina, com o que dá para mudar sem sair da partida. É o
-	# "Opções" do menu, e os interruptores que existem hoje são a tela cheia e o som, que já
-	# era promessa antiga da tela (o cartão escrevia "som e música" sem ter botão nenhum).
-	var cartao := _painel(CARTAO, 0.0, 0.0, 720.0, 304.0, T.RAIO_TELA, BORDA)
-	_ancorar_ao_centro(cartao)
-	cartao.name = "OpcoesDoMenu"
-	cartao.mouse_filter = Control.MOUSE_FILTER_STOP
-	cartao.visible = false
-	_painel_menu.add_child(cartao)
-	_cartao_opcoes_menu = cartao
-
-	var titulo := _rotulo("Opções", T.TEXTO_TITULO, TEXTO)
-	titulo.position = Vector2(T.MARGEM_DIALOGO, T.MARGEM_DIALOGO)
-	cartao.add_child(titulo)
-
-	var linha := _rotulo("O que dá para mudar sem sair da partida.", 15, SECUNDARIO)
-	linha.position = Vector2(T.MARGEM_DIALOGO, T.MARGEM_DIALOGO + 44.0)
-	cartao.add_child(linha)
-
-	_btn_opcoes_tela = _botao_de_menu("Alternar tela cheia")
-	_btn_opcoes_tela.position = Vector2(T.MARGEM_DIALOGO, 116.0)
-	_btn_opcoes_tela.size = Vector2(280.0, T.ALTURA_ACAO_GRANDE)
-	_btn_opcoes_tela.pressed.connect(func() -> void: pedido_menu_tela.emit())
-	cartao.add_child(_btn_opcoes_tela)
-
-	# O estado atual fica escrito ao lado de cada interruptor: "Tela cheia" sem dizer em que
-	# modo a janela está deixa o jogador sem saber se o clique liga ou desliga.
-	_lbl_opcoes_estado = _rotulo("", 15, SECUNDARIO)
-	_lbl_opcoes_estado.position = Vector2(332.0, 130.0)
-	cartao.add_child(_lbl_opcoes_estado)
-
-	_btn_opcoes_som = _botao_de_menu("Alternar som")
-	_btn_opcoes_som.position = Vector2(T.MARGEM_DIALOGO, 176.0)
-	_btn_opcoes_som.size = Vector2(280.0, T.ALTURA_ACAO_GRANDE)
-	_btn_opcoes_som.pressed.connect(func() -> void: pedido_menu_som.emit())
-	cartao.add_child(_btn_opcoes_som)
-
-	_lbl_opcoes_som = _rotulo("", 15, SECUNDARIO)
-	_lbl_opcoes_som.position = Vector2(332.0, 190.0)
-	cartao.add_child(_lbl_opcoes_som)
-
-	_btn_opcoes_voltar = _botao_de_menu("Voltar")
-	_btn_opcoes_voltar.position = Vector2(720.0 - T.MARGEM_DIALOGO - 160.0, 232.0)
-	_btn_opcoes_voltar.size = Vector2(160.0, T.ALTURA_ACAO_GRANDE)
-	_btn_opcoes_voltar.pressed.connect(fechar_opcoes_do_menu)
-	cartao.add_child(_btn_opcoes_voltar)
-
-	_btn_opcoes_tela.focus_neighbor_bottom = _btn_opcoes_tela.get_path_to(_btn_opcoes_som)
-	_btn_opcoes_tela.focus_next = _btn_opcoes_tela.get_path_to(_btn_opcoes_som)
-	_btn_opcoes_som.focus_neighbor_top = _btn_opcoes_som.get_path_to(_btn_opcoes_tela)
-	_btn_opcoes_som.focus_neighbor_bottom = _btn_opcoes_som.get_path_to(_btn_opcoes_voltar)
-	_btn_opcoes_som.focus_next = _btn_opcoes_som.get_path_to(_btn_opcoes_voltar)
-	_btn_opcoes_som.focus_previous = _btn_opcoes_som.get_path_to(_btn_opcoes_tela)
-	_btn_opcoes_voltar.focus_neighbor_top = _btn_opcoes_voltar.get_path_to(_btn_opcoes_som)
-	_btn_opcoes_voltar.focus_previous = _btn_opcoes_voltar.get_path_to(_btn_opcoes_som)
+func _montar_configuracoes(raiz: Control) -> void:
+	# A tela de Configurações cobre a cortina do menu e é a única superfície de ajustes do
+	# jogo: som, tela e gráficos em três colunas, tudo gravado em user://config.cfg. Antes
+	# daqui havia um cartão de dois interruptores, que não era configuração de nada.
+	_tela_config = CONFIGURACOES_SCRIPT.new()
+	_tela_config.name = "Configuracoes"
+	_tela_config.config = config
+	_tela_config.alterado.connect(_ao_alterar_configuracao)
+	_tela_config.pedido_fechar.connect(fechar_configuracoes)
+	raiz.add_child(_tela_config)
+	_tela_config.montar()
 
 
-func abrir_opcoes_do_menu() -> void:
-	if _cartao_opcoes_menu == null:
+# O main é o dono do estado dos ajustes e entrega o objeto pronto antes de a tela nascer. Se a
+# tela já existir, ela se atualiza: o main pode trocar o objeto depois de ler o arquivo.
+func definir_config(novo) -> void:
+	config = novo
+	if _tela_config != null:
+		_tela_config.config = novo
+		_tela_config.atualizar()
+
+
+func _ao_alterar_configuracao(chave: String, valor: Variant) -> void:
+	# O clique soa com o volume novo porque o main aplica antes de tocar: o sinal sai daqui e
+	# volta pelo main, que também grava o arquivo. Chave vazia é o "Restaurar padrões", que
+	# reaplica tudo de uma vez e grava uma vez só.
+	pedido_som.emit("clique")
+	pedido_configuracao.emit(chave, valor)
+
+
+func abrir_configuracoes() -> void:
+	if _tela_config == null:
 		return
-	_cartao_opcoes_menu.visible = true
-	_atualizar_estado_das_opcoes()
-	# A coluna some enquanto o cartão está aberto: dois grupos de botões na mesma tela
-	# deixam o Tab ambíguo e o jogador sem saber onde está.
+	# A coluna do menu some: atrás da tela de configurações ela não precisa existir, e o Tab
+	# não pode ter dois grupos de botões vivos na mesma tela.
 	for botao in _botoes_menu:
 		botao.visible = false
-	if _btn_opcoes_tela != null:
-		_btn_opcoes_tela.grab_focus()
+	_tela_config.abrir()
 
 
-# Texto do estado da janela e do som dentro do cartão de opções. Lê o mesmo sinal que o botão
-# alterna, e por isso continua certo depois de alternar e abrir o cartão de novo.
-func _atualizar_estado_das_opcoes() -> void:
-	if _lbl_opcoes_estado != null:
-		var cheia := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-		_lbl_opcoes_estado.text = "Agora: tela cheia" if cheia else "Agora: janela"
-	if _lbl_opcoes_som != null:
-		_lbl_opcoes_som.text = "Agora: som ligado" if som_ligado else "Agora: som desligado"
-
-
-# O main é o dono do estado do som e escreve aqui depois de alternar, para o rótulo do cartão
-# não ficar dizendo o contrário do que o jogo faz.
-func mostrar_estado_do_som(ligado: bool) -> void:
-	som_ligado = ligado
-	_atualizar_estado_das_opcoes()
-
-
-func rotulo_do_som() -> String:
-	return _lbl_opcoes_som.text if _lbl_opcoes_som != null else ""
-
-
-func fechar_opcoes_do_menu() -> void:
-	if _cartao_opcoes_menu == null:
+func fechar_configuracoes() -> void:
+	if _tela_config == null:
 		return
-	_cartao_opcoes_menu.visible = false
+	_tela_config.visible = false
 	for botao in _botoes_menu:
 		botao.visible = true
-	if _btn_menu_salvar != null:
-		_btn_menu_salvar.grab_focus()
+	# O foco volta para o item que abriu a tela, não para o primeiro da coluna: quem saiu de
+	# Configurações e apertou Esc de novo espera fechar o menu, não pular para "Continuar".
+	for botao in _botoes_menu:
+		if String(botao.text) == "Configurações":
+			botao.grab_focus()
+			return
 
 
-func opcoes_do_menu_abertas() -> bool:
-	return _cartao_opcoes_menu != null and _cartao_opcoes_menu.visible
+func configuracoes_abertas() -> bool:
+	return _tela_config != null and _tela_config.em_exibicao()
 
 
-func cartao_de_opcoes_do_menu() -> Panel:
-	return _cartao_opcoes_menu
+func tela_de_configuracoes():
+	return _tela_config
 
 
 func _botao_de_menu(texto: String) -> Button:
@@ -3360,9 +3751,9 @@ func versao_em_exibicao() -> String:
 func mostrar_menu(tem_salvo: bool) -> void:
 	if _painel_menu == null:
 		return
-	# O menu abre sempre na coluna, nunca no cartão de opções da vez anterior.
-	if _cartao_opcoes_menu != null:
-		_cartao_opcoes_menu.visible = false
+	# O menu abre sempre na coluna, nunca na tela de configurações da vez anterior.
+	if _tela_config != null:
+		_tela_config.visible = false
 	for botao in _botoes_menu:
 		botao.visible = true
 	_painel_menu.visible = true
@@ -3392,8 +3783,8 @@ func mostrar_menu(tem_salvo: bool) -> void:
 func esconder_menu() -> void:
 	if _painel_menu != null:
 		_painel_menu.visible = false
-	if _cartao_opcoes_menu != null:
-		_cartao_opcoes_menu.visible = false
+	if _tela_config != null:
+		_tela_config.visible = false
 	for botao in _botoes_menu:
 		botao.visible = true
 	if _raiz_do_hud != null:
@@ -3614,7 +4005,10 @@ func mostrar_tutorial(dados: Dictionary) -> void:
 	_pintar_texto(_lbl_prog_titulo, AMBAR)
 	_lbl_prog_texto.text = String(dados.get("texto", ""))
 	_pintar_texto(_lbl_prog_texto, TEXTO)
-	_lbl_prog_rodape.text = "F1 esconde esta dica"
+	# O "outro povo" que era um cartão no turno 1 cabe aqui, em uma linha: o tutorial roda nos
+	# primeiros passos, que é exatamente a janela em que o jogador precisa saber que não está
+	# sozinho no mapa. O nome de quem é continua sendo descoberta, não aviso.
+	_lbl_prog_rodape.text = "Outro povo no mapa   ·   F1 esconde a dica"
 	_pintar_texto(_lbl_prog_rodape, SECUNDARIO)
 	_ajustar_cartao_progresso()
 	_painel_prog.visible = not _prog_escondido
@@ -3945,19 +4339,22 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 
 
 func _grupo_da_lista(texto: String) -> MarginContainer:
-	# Cabeçalho discreto: mesmo respiro de 12 px das linhas, letra menor que o título da
-	# lista e um fio até a borda, para o olho separar os blocos sem precisar ler o tipo de
-	# cada linha de novo. Ele não é clicável e não entra na conta das opções.
+	# H1 do painel da cidade: o bloco é título, não legenda do item que vem depois. Ele é
+	# maior e mais escuro que a legenda do topo da lista, tem peso forte com 1 px de espaço
+	# entre letras (tema.fonte_de_grupo) e um fio até a borda, que é o que separa um assunto
+	# do outro. Ele não é clicável e não entra na conta das opções.
 	var caixa := MarginContainer.new()
 	caixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	caixa.add_theme_constant_override("margin_left", 12)
-	caixa.add_theme_constant_override("margin_right", 12)
+	caixa.add_theme_constant_override("margin_left", 14)
+	caixa.add_theme_constant_override("margin_right", 14)
 	caixa.add_theme_constant_override("margin_top", 12)
-	caixa.add_theme_constant_override("margin_bottom", 2)
+	caixa.add_theme_constant_override("margin_bottom", 3)
 	var linha := HBoxContainer.new()
 	linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	linha.add_theme_constant_override("separation", 8)
-	var rotulo := _rotulo(texto, 11, FRACO)
+	# 13 px e o maior passo que ainda cabe em duas linhas de bloco dentro dos 440 px do
+	# rolo: 17 px levava o par de cabeçalhos a 74 px de altura e comia um item da lista.
+	var rotulo := _rotulo(texto, 13, TEXTO)
 	rotulo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rotulo.set_meta("papel", "grupo")
 	linha.add_child(rotulo)
@@ -4197,9 +4594,12 @@ func _painel(cor: Color, x: float, y: float, w: float, h: float, raio: int, bord
 # Faixa de identificação do cartão: 3 px na borda esquerda, 10 px para dentro do topo e do
 # pé para não brigar com o canto arredondado. É ela que diz de que família o cartão é antes de
 # qualquer palavra, e é o mesmo gesto gráfico nas três famílias (pesquisa, unidade, aviso).
-func _faixa_do_cartao(cartao: Panel, cor: Color, altura: float) -> void:
+func _faixa_do_cartao(cartao: Panel, cor: Color, altura: float) -> Panel:
 	var faixa := _painel(cor, 1.0, 10.0, 3.0, maxf(altura - 20.0, 8.0), 0, T.SEM_BORDA)
 	cartao.add_child(faixa)
+	# Devolver a faixa deixa o cartão que muda de altura (o da unidade) esticar a lombada junto
+	# em vez de desenhar uma segunda por cima.
+	return faixa
 
 
 func _rotulo(texto: String, tamanho: int, cor: Color) -> Label:
