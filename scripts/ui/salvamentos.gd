@@ -43,8 +43,15 @@ const ALTURA_DA_ACAO := 40.0
 # Tempo para o segundo toque no Apagar. Passado isso a pergunta se desarma e o botão volta.
 const ESPERA_DA_CONFIRMACAO := 4.0
 
+# A linha de baixo do título diz o que a lista faz antes de o jogador escolher. Com partida em
+# andamento ela passa a avisar que abrir um arquivo troca a partida atual pela do arquivo: quem
+# apertou F9 por engano lê o que perde antes de escolher, e não depois.
+const SUBTITULO_PADRAO := "Os arquivos ficam na pasta do usuário, do mais novo para o mais antigo. F5 grava durante a partida."
+const SUBTITULO_COM_PARTIDA := "Abrir um arquivo troca a partida em andamento pela do arquivo. F5 grava a de agora."
+
 var _aberto := false
 var _pasta := ""
+var _nomes := {}
 var _itens: Array = []
 var _linhas: Array = []
 var _selecionado := -1
@@ -56,6 +63,7 @@ var _cartao: Panel = null
 var _rolo: ScrollContainer = null
 var _caixa: VBoxContainer = null
 var _lbl_detalhe: Label = null
+var _lbl_subtitulo: Label = null
 var _lbl_aviso: Label = null
 var _btn_carregar: Button = null
 var _btn_apagar: Button = null
@@ -84,12 +92,12 @@ func montar() -> void:
 	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cartao.add_child(titulo)
 
-	var sub := _rotulo("Os arquivos ficam na pasta do usuário, do mais novo para o mais antigo. F5 grava durante a partida.",
-			T.TEXTO_NOTA, T.TEXTO_SECUNDARIO)
+	var sub := _rotulo(SUBTITULO_PADRAO, T.TEXTO_NOTA, T.TEXTO_SECUNDARIO)
 	sub.position = Vector2(MARGEM, 54.0)
 	sub.size = Vector2(INTERNA, 20.0)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cartao.add_child(sub)
+	_lbl_subtitulo = sub
 
 	_cartao.add_child(_painel(T.BORDA, MARGEM, 84.0, INTERNA, 1.0, 0, T.SEM_BORDA))
 
@@ -167,10 +175,14 @@ func montar() -> void:
 
 # Abre a lista da pasta recebida. Pasta que não existe abre no estado vazio, que é o que o
 # jogador precisa ver na primeira partida.
-func abrir(pasta: String) -> void:
+func abrir(pasta: String, com_partida := false, nomes := {}) -> void:
 	if _cortina == null:
 		montar()
 	_pasta = pasta
+	_nomes = nomes
+	if _lbl_subtitulo != null:
+		_lbl_subtitulo.text = SUBTITULO_COM_PARTIDA if com_partida else SUBTITULO_PADRAO
+		_pintar(_lbl_subtitulo, T.AMBAR if com_partida else T.TEXTO_SECUNDARIO)
 	_recarregar(0)
 	_avisar("")
 	visible = true
@@ -230,6 +242,10 @@ func texto_do_detalhe() -> String:
 
 func texto_do_aviso() -> String:
 	return "" if _lbl_aviso == null else _lbl_aviso.text
+
+
+func texto_do_subtitulo() -> String:
+	return "" if _lbl_subtitulo == null else _lbl_subtitulo.text
 
 
 func carregar_selecionado() -> void:
@@ -492,8 +508,14 @@ func _texto_do_turno(item: Dictionary) -> String:
 
 
 func _texto_da_civilizacao(item: Dictionary) -> String:
+	# O retrato guarda o id do povo, e é ele que a lista recebia: a coluna escrevia
+	# "estados_unidos" com o sublinhado do id aparecendo na tela. Quem sabe o nome é a simulação,
+	# e ela empresta o dicionário id para nome no aberto. Id que não está no catálogo cai nele
+	# mesmo, para a linha de um save antigo continuar legível em vez de sumir.
 	var civilizacao := String(item.get("civilizacao", ""))
-	return civilizacao if civilizacao != "" else "não registrada"
+	if civilizacao == "":
+		return "não registrada"
+	return String(_nomes.get(civilizacao, civilizacao))
 
 
 func _tamanho_legivel(bytes: int) -> String:

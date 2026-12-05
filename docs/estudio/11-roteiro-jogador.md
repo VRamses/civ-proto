@@ -290,11 +290,13 @@ A conta real usa a diferença de força entre atacante e defensor, a vida do ata
 
 Metade disso caiu em 05/12/2026: o movimento sobrando passou a aparecer na hora em que se perde. Com unidade do jogador ainda com movimento, o botão do turno arma e escreve `Virar mesmo?  2` em vez de virar calado, com o aviso "2 unidades suas ainda têm movimento: clique de novo para virar." (`scripts/main.gd:3207-3227`). A frase do cartão continua sem a conta do dano, que é o que falta desta entrada.
 
-### G21. Salvar e carregar existem só em duas teclas que nenhum texto cita
+### G21. Salvar e carregar aparecem na dica, no menu e na lista de salvamentos
 
-`scripts/main.gd:741-744` liga F5 a salvar e F9 a carregar. A barra de dicas não cita nenhuma das duas (`scripts/hud.gd:142`), e os únicos botões do HUD são o de fundar cidade, o de turno e o de nova partida (`scripts/hud.gd:212`, `scripts/hud.gd:259-267`, `scripts/hud.gd:299`), nenhum deles de salvar. O primeiro texto que fala em salvar só aparece depois de o jogador já ter salvo: "Partida salva no turno %d. F9 carrega." (`scripts/main.gd:944`).
+F5 grava e F9 abre a lista de salvamentos (`scripts/main.gd:3069-3074`). O Esc e o F10 abrem o menu da partida, que tem "Salvar" e "Carregar jogo salvo" na coluna dos outros botões (`scripts/hud.gd:3652-3653`); sem arquivo salvo o botão de carregar fica desligado e a dica dele diz "sem partida salva" (`scripts/hud.gd:3835-3838`), o que a prova de cena confere contra a existência do arquivo (`scripts/main.gd:4818-4819`). A legenda de teclas do F1 escreve as duas teclas junto com as outras (`scripts/hud.gd:2023`), e o aviso do salvamento diz o que F9 faz (`scripts/main.gd:3509`). Os arquivos ficam em `user://partida.json` (`scripts/main.gd:70`).
 
-F9 também não pede confirmação: carregar apaga a partida em andamento, reconstrói o mapa e as peças (`scripts/main.gd:949-981`) e só avisa depois, com "Partida carregada: turno %d." (`scripts/main.gd:980`). O arquivo fica em `user://partida.json` (`scripts/main.gd:32`), endereço que não aparece em nenhuma tela.
+Carregar deixou de ser um toque que apaga a partida em andamento: F9 abre a lista, o arquivo é escolhido na linha, e com a partida viva a linha de baixo do título avisa que abrir um arquivo troca a partida de agora pela do arquivo (`scripts/ui/salvamentos.gd:50`, decidido por `_partida_em_andamento()` em `scripts/main.gd:1785-1789` e passado em `scripts/main.gd:1813`). Fora da partida a mesma linha só explica onde ficam os arquivos, e o aviso sai em âmbar em vez de cinza. Quatro provas de cena cobram a abertura da lista por cima da partida, os dois textos e a volta ao menu (`scripts/main.gd:4837-4856`).
+
+A coluna da civilização passou a escrever o nome do povo e não o id do arquivo: o retrato guarda `estados_unidos`, e a lista recebia esse texto com o sublinhado à mostra. O catálogo é da simulação, então ela empresta o dicionário id para nome em `_nomes_dos_povos()` (`scripts/main.gd:1779-1790`), a lista consulta em `_texto_da_civilizacao` (`scripts/ui/salvamentos.gd:247-257`) e um id fora do catálogo cai nele mesmo, para um save antigo continuar legível. Duas provas cobram os dois casos.
 
 ## 3. Dez verificações manuais
 

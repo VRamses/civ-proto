@@ -1776,6 +1776,25 @@ func _menu_carregar() -> void:
 	_abrir_lista_de_salvamentos(true)
 
 
+func _partida_em_andamento() -> bool:
+	# A lista de salvamentos troca a partida de agora pela do arquivo. Fora do título e com a
+	# partida viva há o que perder, então a linha de baixo do título avisa antes da escolha.
+	return jogo != null and not _no_titulo and not partida_encerrada
+
+
+func _nomes_dos_povos() -> Dictionary:
+	# A lista de salvamentos escreve o nome da civilização, não o id do arquivo. Quem tem o
+	# catálogo é a simulação, então ela empresta o dicionário pronto em vez de a tela carregar
+	# o json por conta própria.
+	var nomes := {}
+	if jogo == null:
+		return nomes
+	for id_bruto in jogo.povos.keys():
+		var p: Dictionary = jogo.povos[id_bruto]
+		nomes[String(id_bruto)] = String(p.get("nome", String(id_bruto)))
+	return nomes
+
+
 func _abrir_lista_de_salvamentos(do_menu: bool, pasta: String = "") -> void:
 	if salvamentos == null:
 		return
@@ -1791,7 +1810,7 @@ func _abrir_lista_de_salvamentos(do_menu: bool, pasta: String = "") -> void:
 		hud.esconder_previsao()
 	_lista_veio_do_menu = do_menu
 	var alvo := CAMINHO_SALVO.get_base_dir() if pasta == "" else pasta
-	salvamentos.abrir(alvo)
+	salvamentos.abrir(alvo, _partida_em_andamento(), _nomes_dos_povos())
 
 
 func _fechar_lista_de_salvamentos() -> void:
@@ -3601,6 +3620,11 @@ func _preparar_salvamentos_para_captura() -> void:
 		var estado: Dictionary = jogo.retrato_para_arquivo()
 		estado["turno"] = int(turnos[i])
 		estado["lider"] = String(lideres[i])
+		# A nação anda junto com o líder: a coluna da lista escreve o povo, e sem trocar o
+		# `povo_jogador` as nove linhas saíam com a mesma nação da partida em andamento.
+		var nacao_da_linha: String = String(jogo.povo_do_lider(String(lideres[i])))
+		if nacao_da_linha != "":
+			estado["povo_jogador"] = nacao_da_linha
 		var envelope := {
 			"versao": SalvarScript.versao(),
 			"gravado_em": String(datas[i]),
@@ -4812,6 +4836,29 @@ func _autotest_menu() -> void:
 	_ok_print(hud.menu_pode_carregar() == _tem_jogo_salvo(),
 		"o botão de carregar segue a existência do arquivo salvo")
 	_ok_print(not hud.cidade_em_exibicao() >= 0, "o menu fecha o painel da cidade")
+
+	# A lista de salvamentos avisa o que se perde antes de o jogador escolher o arquivo: com a
+	# partida viva a linha de baixo do título diz que abrir troca a partida em andamento.
+	var lista_fechada_antes: bool = not salvamentos.aberto()
+	_abrir_lista_de_salvamentos(true)
+	_ok_print(lista_fechada_antes and salvamentos.aberto(),
+		"o menu abre a lista de salvamentos por cima da partida")
+	_ok_print(salvamentos.texto_do_subtitulo().contains("troca a partida em andamento"),
+		"a lista avisa que abrir um arquivo troca a partida em andamento")
+	# O retrato guarda o id do povo, e a coluna da civilização chegou a escrever "estados_unidos"
+	# com o sublinhado do id. A prova cobra o nome escrito e o id desconhecido caindo nele mesmo.
+	var civilizacao_escrita: String = String(salvamentos._texto_da_civilizacao(
+		{"civilizacao": "estados_unidos"}))
+	_ok_print(civilizacao_escrita == "Estados Unidos",
+		"a coluna da civilização escreve o nome do povo, não o id do arquivo (saiu '%s')" % civilizacao_escrita)
+	_ok_print(String(salvamentos._texto_da_civilizacao({"civilizacao": "povo_fora_do_catalogo"})) \
+		== "povo_fora_do_catalogo", "id fora do catálogo continua legível em vez de virar vazio")
+	salvamentos.abrir(CAMINHO_SALVO.get_base_dir(), false)
+	_ok_print(not salvamentos.texto_do_subtitulo().contains("troca a partida"),
+		"sem partida viva a lista volta a explicar só onde ficam os arquivos")
+	salvamentos.fechar()
+	await get_tree().process_frame
+	_ok_print(hud.menu_em_exibicao(), "fechar a lista volta para o menu de onde ela veio")
 
 	var turno_no_menu: int = jogo.turno
 	var tecla_esc := InputEventKey.new()
