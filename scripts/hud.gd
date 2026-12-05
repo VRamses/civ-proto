@@ -3606,6 +3606,10 @@ const GRUPOS_DE_BLOQUEIO := {
 }
 
 
+# Cabeçalho de cada bloco da lista de produção, na ordem em que os blocos aparecem.
+const GRUPOS_DA_LISTA := ["UNIDADES", "EDIFÍCIOS"]
+
+
 func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 	for filho in _lista_cidade.get_children():
 		_lista_cidade.remove_child(filho)
@@ -3618,8 +3622,13 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 	var producao := int(detalhe.get("producao", 0))
 	var bruta = detalhe.get("opcoes", [])
 	var opcoes: Array = bruta if bruta is Array else []
-	var visiveis := 0
 	var ocultos := {}
+	# A simulação entrega uma lista só, ordenada por custo, com unidade e edifício
+	# intercalados: era isso que fazia "Batedor" encostar em "Monumento" sem o jogador ver
+	# onde acabava um assunto e começava o outro. O painel separa em dois blocos, unidade
+	# primeiro, e dentro do bloco mantém a ordem que veio (custo crescente, desempate por id).
+	# O agrupamento é do painel, não da simulação: a IA continua lendo a mesma lista.
+	var blocos := [[], []]
 	for item in opcoes:
 		if not (item is Dictionary):
 			continue
@@ -3630,12 +3639,51 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 			var grupo := _grupo_do_bloqueio(op)
 			ocultos[grupo] = int(ocultos.get(grupo, 0)) + 1
 			continue
-		_lista_cidade.add_child(_linha_da_opcao(op, fila_id, progresso, producao, rival))
-		visiveis += 1
+		var bloco := 0 if String(op.get("tipo", "")) == "unidade" else 1
+		blocos[bloco].append(op)
+	var visiveis := 0
+	for bloco in 2:
+		var lista: Array = blocos[bloco]
+		if lista.is_empty():
+			continue
+		_lista_cidade.add_child(_grupo_da_lista(GRUPOS_DA_LISTA[bloco]))
+		for op in lista:
+			_lista_cidade.add_child(_linha_da_opcao(op, fila_id, progresso, producao, rival))
+			visiveis += 1
 	if visiveis == 0:
 		_lista_cidade.add_child(_nota_da_lista("Nada disponível para produzir agora.", 13, FRACO))
 	if not ocultos.is_empty():
 		_lista_cidade.add_child(_nota_da_lista(_resumo_dos_ocultos(ocultos), 12, FRACO))
+
+
+func _grupo_da_lista(texto: String) -> MarginContainer:
+	# Cabeçalho discreto: mesmo respiro de 12 px das linhas, letra menor que o título da
+	# lista e um fio até a borda, para o olho separar os blocos sem precisar ler o tipo de
+	# cada linha de novo. Ele não é clicável e não entra na conta das opções.
+	var caixa := MarginContainer.new()
+	caixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caixa.add_theme_constant_override("margin_left", 12)
+	caixa.add_theme_constant_override("margin_right", 12)
+	caixa.add_theme_constant_override("margin_top", 12)
+	caixa.add_theme_constant_override("margin_bottom", 2)
+	var linha := HBoxContainer.new()
+	linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	linha.add_theme_constant_override("separation", 8)
+	var rotulo := _rotulo(texto, 11, FRACO)
+	rotulo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rotulo.set_meta("papel", "grupo")
+	linha.add_child(rotulo)
+	var fio := Panel.new()
+	fio.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fio.custom_minimum_size = Vector2(0.0, 1.0)
+	fio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fio.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = BORDA
+	fio.add_theme_stylebox_override("panel", estilo)
+	linha.add_child(fio)
+	caixa.add_child(linha)
+	return caixa
 
 
 func _grupo_do_bloqueio(op: Dictionary) -> String:

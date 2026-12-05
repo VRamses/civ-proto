@@ -3541,8 +3541,9 @@ func _frame_for_shot() -> void:
 	_aplicar_tema()
 	await get_tree().create_timer(1.4).timeout
 	if cidade_na_captura and lista_na_captura and hud._rolo_cidade != null:
-		# A ordem da lista é por custo, então os itens travados ficam no fim: a captura rola
-		# até eles depois do quadro assentado, senão o ScrollContainer ainda não sabe o teto.
+		# A lista vem em blocos (unidades primeiro, edifícios depois) e os itens travados ficam
+		# no resumo do fim: a captura rola até lá depois do quadro assentado, senão o
+		# ScrollContainer ainda não sabe o teto.
 		var rolo: ScrollContainer = hud._rolo_cidade
 		rolo.scroll_vertical = 100000
 		await get_tree().process_frame

@@ -65,9 +65,9 @@ Premissas fixas desta partida: janela de 1600 por 900 pixels (`project.godot:15-
 
 ### Passo 6 (2:30 a 3:30): abrir o painel da cidade
 
-- **Olhar:** o painel que abre na faixa direita da tela, com o nome da cidade, "População 1   ·   +2 produção por turno" e, no lugar da fila, "Nada em produção. Escolha uma unidade ou um edifício." (`scripts/hud.gd:626-630`, `scripts/hud.gd:367`). Abaixo, a lista "PRODUÇÃO DISPONÍVEL" (`scripts/hud.gd:376`).
+- **Olhar:** o painel que abre na faixa direita da tela, com o nome da cidade, "População 1   ·   +2 produção por turno" e, no lugar da fila, "Nada em produção. Escolha uma unidade ou um edifício." (`scripts/hud.gd:626-630`, `scripts/hud.gd:367`). Abaixo, a lista "PRODUÇÃO DISPONÍVEL" (`scripts/hud.gd:1065`), agora em dois blocos com cabeçalho: "UNIDADES" primeiro, "EDIFÍCIOS" depois (`scripts/hud.gd:3610-3684`).
 - **Fazer:** clique com o botão esquerdo no tile da cidade (`scripts/main.gd:776-783`) ou aperte C com o cursor sobre ela (`scripts/main.gd:628-640`).
-- **Deve acontecer:** o painel abre e a lista começa pelo item mais barato: Guerreiro, com custo 15 de produção (`scripts/sim/jogo.gd:226-230`, `data/sim/unidades.json:2`). Com o painel aberto, a pilha de avisos da direita desaparece (`scripts/hud.gd:621-622`).
+- **Deve acontecer:** o painel abre e a lista começa pelo bloco "UNIDADES", na ordem de custo: Batedor e Guerreiro, 15 de produção cada (`scripts/sim/jogo.gd:226-230`, `data/sim/unidades.json:2`). Os edifícios vêm depois do último soldado, no bloco "EDIFÍCIOS" (`scripts/hud.gd:3641-3656`). Com o painel aberto, a pilha de avisos da direita desaparece (`scripts/hud.gd:621-622`).
 - **Se não acontecer:** clicar de novo no mesmo tile fecha o painel, porque o segundo toque alterna (`scripts/main.gd:792-802`). Se C não fizer nada, o cursor não está sobre uma cidade e não há unidade selecionada sobre uma (`scripts/main.gd:634-636`).
 
 ### Passo 7 (3:30 a 4:30): enfileirar o primeiro Guerreiro
