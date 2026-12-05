@@ -1481,6 +1481,10 @@ func largura_das_linhas_da_dica() -> PackedFloat32Array:
 func _texto_do_rival(jogo) -> String:
 	# Leitura do outro lado: qual povo ele é e quanto ainda tem em campo. O HUD só conta o
 	# que a simulação já informa, sem julgar se ele está perto da derrota.
+	# Antes do encontro não há nem nome nem número: saber que existe já é a barra do topo;
+	# saber quem é e quanto tem é o que o mapa entrega quando as duas peças se veem.
+	if jogo.has_method("conhece") and not bool(jogo.conhece(1)):
+		return "Povo desconhecido"
 	var j: Dictionary = jogo.jogador(1)
 	var nome := "Outro povo"
 	if not j.is_empty():

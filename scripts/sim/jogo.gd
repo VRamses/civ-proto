@@ -126,6 +126,17 @@ var relacao := {}
 # campo `relacao`, e isso é de propósito: a tela e os testes mexem em `relacao` direto, e a
 # mudança precisa aparecer na relação por dono sem cópia nenhuma para sincronizar.
 var relacoes := {}
+# Donos que o jogador já encontrou no mapa: {dono: true}. Enquanto o dono não está aqui, o
+# HUD não escreve nem o povo nem o líder dele, e a tela de diplomacia não abre: descobrir
+# quem são os outros povos é parte da partida, e o nome não pode sair no primeiro turno.
+var contatos := {}
+# Passo a passo do último `avancar_turno`: um item por dono da IA, na ordem em que jogaram,
+# com o que cada um fez. É o que o HUD usa para mostrar de quem é a vez. Nasce vazio e é
+# reescrito a cada turno; não vai para o arquivo, porque é leitura do turno, não estado.
+var passos_do_turno := []
+# Silêncio dos encontros durante a carga de partida: o save pode revelar contato que o
+# jogador já tinha, e reapresentar o povo a cada F9 seria mentira.
+var _mudo := false
 # Pedidos da tela de partida nova: o líder, o povo do jogador e os oponentes. Vazio quer dizer
 # sorteio pela semente, que é o comportamento antigo e o dos testes de três argumentos.
 var lider_pedido := ""
@@ -251,18 +262,12 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 	_escolher_lider()
 	_nomear_os_povos()
 	_abrir_relacoes()
-	if not lider_atual == "":
-		var perfil := lider()
-		_avisar("diplomacia", "O outro povo é %s: %s." % [
-			nome_do_povo(povo_do_dono(DONO_RIVAL)), String(perfil.get("titulo", "sem líder"))])
-		# Da terceira nação em diante a partida não é mais de dois: cada uma se apresenta, em
-		# evento próprio, para a barra do topo não precisar adivinhar quem está no mapa.
-		for i in range(2, jogadores.size()):
-			var outro := lider_do_dono(i)
-			if outro == "":
-				continue
-			_avisar("diplomacia", "Também nesta partida: %s: %s." % [
-				nome_do_povo(povo_do_dono(i)), String(lideres.get(outro, {}).get("titulo", "sem líder"))])
+	# Ninguém se apresenta de saída: os outros povos existem, mas quem são só se descobre
+	# encontrando. O aviso diz que há gente no mapa sem dizer o nome de ninguém.
+	contatos = {}
+	passos_do_turno = []
+	if jogadores.size() > 1:
+		_avisar("diplomacia", "Há outro povo neste mundo. Você ainda não sabe quem é.")
 
 	var inicios := _inicios(mini(total, ALVOS_DOS_INICIOS.size()))
 	for i in range(inicios.size()):
@@ -2234,17 +2239,24 @@ func _jogar_ia(dono: int) -> Array:
 			aplicados.append(pedido)
 		else:
 			recusados += 1
+	var tipos := {}
+	for cmd in aplicados:
+		tipos[String(cmd.get("tipo", ""))] = int(tipos.get(String(cmd.get("tipo", "")), 0)) + 1
+	# O passo entra na lista do turno antes de qualquer texto: é daqui que o HUD tira de quem
+	# é a vez e o que aquele povo fez, sem o HUD ter de reinterpretar o plano da IA.
+	passos_do_turno.append({
+		"dono": int(dono), "acoes": tipos.duplicate(), "recusadas": recusados,
+		"guerra": em_guerra_com(int(dono)),
+	})
 	if not aplicados.is_empty():
-		var tipos := {}
-		for cmd in aplicados:
-			tipos[String(cmd.get("tipo", ""))] = int(tipos.get(String(cmd.get("tipo", "")), 0)) + 1
 		var partes := PackedStringArray()
 		for t in ["fundar", "produzir", "mover", "atacar", "pesquisar"]:
 			if tipos.has(t):
 				partes.append("%s %d" % [t, int(tipos[t])])
 		# O dono 1 é "o rival" de sempre; os outros se apresentam pelo nome do povo, senão a
-		# linha da tela não diria de quem foi a ordem em partida de seis.
-		var texto := "O rival agiu: " if dono == DONO_RIVAL else "%s agiu: " % nome_do_dono(dono)
+		# linha da tela não diria de quem foi a ordem em partida de seis. Povo que o jogador
+		# ainda não encontrou não ganha nome nem aqui: o aviso diz que alguém agiu, não quem.
+		var texto := "O rival agiu: " if dono == DONO_RIVAL else "%s agiu: " % rotulo_do_dono(dono)
 		texto += ", ".join(partes) + "."
 		if recusados > 0:
 			# Visível de propósito: ordem recusada é sintoma de IA desalinhada com a regra.
@@ -2257,6 +2269,8 @@ func _jogar_ia(dono: int) -> Array:
 
 func avancar_turno() -> Dictionary:
 	var avisos := []
+	# Passo a passo deste avanço, na ordem em que cada povo jogou: o HUD mostra um por um.
+	passos_do_turno = []
 	# Registro das cidades que bateram neste avanço, na ordem em que bateram: é a prova de que
 	# a defesa da cidade aconteceu e de quanto ela tirou. Quem só quer jogar não precisa dele.
 	var ataques: Array = []
@@ -2360,10 +2374,14 @@ func avancar_turno() -> Dictionary:
 
 	turno += 1
 	# Visão de novo no fim do turno: peça que morreu, cidade que caiu e fronteira que cresceu
-	# mudaram o que o jogador enxerga.
+	# mudaram o que o jogador enxerga. É aqui também que o povo que apareceu no campo de visão
+	# se apresenta pela primeira vez.
 	_recalcular_visao()
+	# O jogador fecha a roda: a ficha dele é a última da sequência, e o que ele fez no turno
+	# fica registrado como o dos outros. Sem ordem nova: guerra não troca a vez de ninguém.
+	passos_do_turno.append({"dono": DONO_DA_VEZ, "acoes": {}, "recusadas": 0, "guerra": false})
 	return {"ok": true, "motivo": "", "eventos": avisos, "fase": String(fim.fase),
-		"ataques_de_cidade": ataques}
+		"ataques_de_cidade": ataques, "passos": passos_do_turno.duplicate(true)}
 
 
 # Ataque da cidade do dono, no começo do turno dele. Fórmula do dano, que é a defesa que a
@@ -3068,8 +3086,40 @@ func nome_do_dono(dono: int) -> String:
 	return String(j.get("nome", ""))
 
 
+# O que o jogador já pode ler sobre um dono. Enquanto não houve encontro, o povo é
+# "desconhecido" e nenhum texto do jogo escreve o nome dele: nem a barra do topo, nem o
+# aviso da IA, nem a ficha do turno.
+func rotulo_do_dono(dono: int) -> String:
+	if not conhece(int(dono)):
+		return "Povo desconhecido"
+	return nome_do_dono(int(dono))
+
+
+# Encontro feito? O jogador conhece a si mesmo; dos outros, só quem ele já viu.
+func conhece(dono: int) -> bool:
+	if int(dono) == DONO_DA_VEZ:
+		return true
+	return bool(contatos.get(int(dono), false))
+
+
+# Marca o encontro sem escrever aviso nenhum: serve para a carga de partida e para as provas
+# que precisam da tela de diplomacia aberta sem passar pelo mapa.
+func marcar_contato(dono: int) -> bool:
+	var d := int(dono)
+	if d <= DONO_DA_VEZ or d >= jogadores.size():
+		return false
+	if bool(contatos.get(d, false)):
+		return false
+	contatos[d] = true
+	return true
+
+
+func em_guerra_com(dono: int) -> bool:
+	return bool(relacao_com(int(dono)).get("guerra", false))
+
+
 # Título completo do líder de um dono ("Hatshepsut, a Rainha do Nilo"), que é o texto que a
-# tela de diplomacia e a barra do topo mostram.
+# tela de diplomacia e a barra do topo mostram. Vazio é povo ainda não encontrado.
 func titulo_do_dono(dono: int) -> String:
 	var id := lider_do_dono(int(dono))
 	return String(lideres.get(id, {}).get("titulo", ""))
@@ -3137,6 +3187,36 @@ func _recalcular_visao() -> void:
 	visivel_do_jogador = _so_casas_do_mapa(VISAO.visivel(origens))
 	explorado_do_jogador = _so_casas_do_mapa(VISAO.fundir(explorado_do_jogador,
 		visivel_do_jogador))
+	_atualizar_contatos()
+
+
+# Encontro é ver: unidade ou cidade do outro povo numa casa que o jogador enxerga agora. Sai
+# um aviso por dono, só na primeira vez, com o povo e o título do líder, que é o que a tela de
+# diplomacia passa a mostrar. Chamado de dentro de _recalcular_visao, então vale para mover,
+# fundar, atacar, fim de turno e carga de partida, sem porta nova: onde a visão muda o
+# encontro pode acontecer, e é exatamente onde o jogador olha.
+func _atualizar_contatos() -> void:
+	for dono in range(DONO_RIVAL, numero_de_donos()):
+		if bool(contatos.get(dono, false)) or not _avista_o_dono(dono):
+			continue
+		contatos[dono] = true
+		if _mudo:
+			continue
+		var titulo := String(lideres.get(lider_do_dono(dono), {}).get("titulo", ""))
+		var texto := "Encontramos %s" % nome_do_povo(povo_do_dono(dono))
+		if titulo != "":
+			texto += ": %s" % titulo
+		_avisar("diplomacia", texto + ".")
+
+
+func _avista_o_dono(dono: int) -> bool:
+	for u in unidades:
+		if int(u.dono) == dono and visivel_do_jogador.has(u.tile):
+			return true
+	for c in cidades:
+		if int(c.dono) == dono and visivel_do_jogador.has(c.tile):
+			return true
+	return false
 
 
 # O módulo de visão não conhece a grade: o alcance de uma peça na borda cai fora do mapa.
@@ -3314,6 +3394,9 @@ func retrato() -> Dictionary:
 		# Uma relação por dono da IA, com chave inteira na memória (o arquivo vira texto, e o
 		# carregamento converte de volta).
 		"relacoes": _relacoes_do_retrato(),
+		# Quem o jogador já encontrou. Sem isto no arquivo, o save volta sabendo o nome de
+		# todo mundo, que é o que o jogo fazia antes dos encontros.
+		"contatos": contatos.duplicate(),
 		# Memória do mapa. O visível de agora não entra: ele é consequência da posição das
 		# peças, e sai de graça quando o retrato volta pelo _recalcular_visao.
 		"explorado": tiles_explorados(),
@@ -3365,6 +3448,12 @@ func retrato_para_arquivo() -> Dictionary:
 	for dono in relacoes_memoria.keys():
 		relacoes_do_arquivo[str(int(dono))] = relacoes_memoria[dono]
 	r["relacoes"] = relacoes_do_arquivo
+	# Encontros: chave inteira na memória, texto no arquivo, como as relações.
+	var contatos_do_arquivo := {}
+	var contatos_memoria: Dictionary = r.get("contatos", {})
+	for dono in contatos_memoria.keys():
+		contatos_do_arquivo[str(int(dono))] = bool(contatos_memoria[dono])
+	r["contatos"] = contatos_do_arquivo
 	return r
 
 
@@ -3550,7 +3639,23 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	for vista_bruta in novo.get("explorado", []):
 		explorado_do_jogador[_dict_para_tile(vista_bruta)] = true
 	explorado_do_jogador = _so_casas_do_mapa(explorado_do_jogador)
+	# Encontros: o arquivo novo traz quem o jogador já viu; o antigo não trazia nada e volta
+	# com todo mundo conhecido, que é o que aquela partida sabia. Mudo para o encontro já
+	# registrado não se apresentar de novo a cada carga.
+	contatos = {}
+	if novo.has("contatos"):
+		var contatos_salvos: Dictionary = novo.get("contatos", {})
+		for chave in contatos_salvos.keys():
+			var dono_do_contato := int(str(chave))
+			if bool(contatos_salvos[chave]) and dono_do_contato > DONO_DA_VEZ \
+					and dono_do_contato < jogadores.size():
+				contatos[dono_do_contato] = true
+	else:
+		for dono_antigo in range(DONO_RIVAL, jogadores.size()):
+			contatos[dono_antigo] = true
+	_mudo = true
 	_recalcular_visao()
+	_mudo = false
 
 	# Chave de dicionário vira texto no JSON, e a simulação procura por inteiro.
 	pesquisa = {}

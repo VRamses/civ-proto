@@ -2181,6 +2181,11 @@ func _alternar_diplomacia() -> void:
 	if hud.diplomacia_em_exibicao():
 		_fechar_diplomacia()
 		return
+	# Sem encontro não há com quem negociar: a tela fica fechada e o aviso não entrega nome
+	# nem título de quem o jogador ainda não viu.
+	if not jogo.conhece(jogo.DONO_RIVAL):
+		hud.avisar("O outro povo ainda não apareceu: explore o mapa.", COR_RECUSA)
+		return
 	hud.mostrar_diplomacia(_dados_da_diplomacia())
 
 
@@ -3508,7 +3513,9 @@ func _frame_for_shot() -> void:
 		_tecla_do_teste(KEY_T)
 	if diplomacia_na_captura:
 		# Mesma porta do jogador (D). A captura mostra o retrato de abertura: opinião
-		# neutra, sem memória, com a proposta de promessa e as ações que já cabem.
+		# neutra, sem memória, com a proposta de promessa e as ações que já cabem. O encontro
+		# entra marcado porque a captura é da tela aberta, não do aviso de povo desconhecido.
+		jogo.marcar_contato(jogo.DONO_RIVAL)
 		_tecla_do_teste(KEY_D)
 	if combate_na_captura:
 		_perparar_combate_para_captura()
@@ -5923,6 +5930,9 @@ func _autotest_diplomacia() -> void:
 
 	# 1. D abre a tela com o líder desta partida: nome, título, opinião com número e a
 	# palavra da faixa (quem não distingue cor lê a mesma informação).
+	# A prova começa do encontro feito, que é o estado normal da tela: sem encontro, D só
+	# avisa que o outro povo ainda não apareceu, e é essa recusa que se prova primeiro.
+	jogo.marcar_contato(jogo.DONO_RIVAL)
 	_tecla_do_teste(KEY_D)
 	await get_tree().process_frame
 	_ok_print(hud.diplomacia_em_exibicao(), "D abre a tela de diplomacia")

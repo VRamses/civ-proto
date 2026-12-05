@@ -1146,10 +1146,14 @@ func _conferir_lider_pedido() -> void:
 		_ok(j.titulo_do_dono(0) != "" and j.titulo_do_dono(0) == String(do_lider.get("titulo", "")),
 			"o título do dono 0 é o do líder %s, veio \"%s\"" % [
 				String(j.lider_jogador), j.titulo_do_dono(0)])
-		# A escolha precisa chegar na diplomacia, não só no campo: o evento de início anuncia
-		# o outro povo, que é com quem o jogador negocia.
-		_ok(_tem_evento(j, "diplomacia", j.nome_do_povo(j.povo_do_dono(1))),
-			"o evento de início anuncia o outro povo (%s)" % j.nome_do_povo(j.povo_do_dono(1)))
+		# A escolha chega na diplomacia pelo estado, não pelo texto do primeiro turno: quem é o
+		# outro povo é descoberta do mapa, e o evento de início não pode entregar o nome.
+		_ok(j.contatos.is_empty(),
+			"no primeiro turno o jogador ainda não encontrou ninguém, contatos veio \"%s\"" % str(j.contatos))
+		_ok(not _tem_evento(j, "diplomacia", j.nome_do_povo(j.povo_do_dono(1))),
+			"o evento de início não anuncia o outro povo (%s)" % j.nome_do_povo(j.povo_do_dono(1)))
+		_ok(_tem_evento(j, "diplomacia", "ainda não sabe quem é"),
+			"o evento de início diz que há outro povo sem dizer qual")
 		_ok(String(j.relacao.get("lider", "")) == String(j.lider_atual),
 			"a relação da partida nasce com o outro povo, veio \"%s\"" % String(j.relacao.get("lider", "")))
 		# Pedido de LÍDER: escolhe a nação dele, e é o caminho da tela quando o jogador troca o
