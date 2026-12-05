@@ -173,6 +173,8 @@ var _previa_chave := ""
 var _escala_barras := 0.0
 # Quando o R foi armado pela primeira vez; zero quer dizer desarmado.
 var _recomeco_armado_em := 0.0
+# Quando o botão do turno foi armado por haver unidade sem ordem; zero quer dizer desarmado.
+var _turno_armado_em := 0.0
 # Tecnologia que espera o segundo clique para trocar a pesquisa e zerar o acumulado.
 var _tec_confirmacao := ""
 # Ligada só no jogo normal: a tela de pesquisa abre sozinha quando não há pesquisa
@@ -211,6 +213,7 @@ var lista_na_captura := false
 # Só serve para a captura: deixa o Cancelar do painel da cidade no estado armado, que é o
 # primeiro dos dois cliques.
 var cancelar_na_captura := false
+var turno_na_captura := false
 # Só serve para a captura: abre a tela de diplomacia antes do quadro.
 var diplomacia_na_captura := false
 var combate_na_captura := false
@@ -316,6 +319,10 @@ func _ready() -> void:
 			# de confirmação do botão. Sem isso a imagem do botão armado só existe por clique.
 			cancelar_na_captura = true
 			cidade_na_captura = true
+		elif arg == "--virar-armado":
+			# Só serve para a captura: arma o botão do turno com unidade sem ordem, que é o
+			# estado de confirmação do rodapé. A captura do rodapé limpo já existe em todas.
+			turno_na_captura = true
 		elif arg == "--diplomacia":
 			# Só serve para a captura: abre a tela de diplomacia antes do quadro.
 			diplomacia_na_captura = true
@@ -1329,7 +1336,7 @@ func _setup_hud() -> void:
 	salvamentos.montar()
 	salvamentos.pedido_carregar.connect(_carregar_da_lista)
 	salvamentos.pedido_fechar.connect(_fechar_lista_de_salvamentos)
-	hud.pedido_turno.connect(_next_turn)
+	hud.pedido_turno.connect(_virar_turno_do_botao)
 	hud.pedido_fundar.connect(_found_city)
 	hud.pedido_produzir.connect(_produzir)
 	# O sinal é do HUD novo; a checagem só evita quebrar a cena enquanto ele é escrito.
@@ -2496,6 +2503,7 @@ func _process(delta: float) -> void:
 	_atualizar_previa()
 	_ajustar_barras()
 	_handle_camera(delta)
+	_desarmar_turno_vencido()
 
 
 func _handle_camera(delta: float) -> void:
@@ -3192,6 +3200,64 @@ func _next_turn() -> void:
 	_talvez_abrir_pesquisa()
 
 
+# O botão do turno é o clique mais repetido da tela e o único que gasta o turno inteiro: com
+# unidade do jogador ainda com movimento ele arma e espera o segundo clique, como o Cancelar da
+# fila. A tecla N continua virando direto, porque apertar a tecla é decisão e clique perdido no
+# rodapé não é. Nada aqui toca na simulação: desistir do clique não custa nada.
+func _virar_turno_do_botao() -> void:
+	if busy or partida_encerrada:
+		_next_turn()
+		return
+	var sem_ordem := _unidades_sem_ordem()
+	var agora := Time.get_ticks_msec() / 1000.0
+	if _turno_armado_em > 0.0 and agora - _turno_armado_em <= 4.0:
+		_turno_armado_em = 0.0
+		hud.desarmar_turno()
+		_next_turn()
+		return
+	if sem_ordem <= 0:
+		hud.desarmar_turno()
+		_next_turn()
+		return
+	_turno_armado_em = agora
+	hud.armar_turno(sem_ordem)
+	hud.avisar("%s: clique de novo para virar." % _texto_das_sem_ordem(sem_ordem), COR_ESPERA)
+
+
+# Quantas unidades do jogador podem agir agora. Quem fortificou ou dormiu fica com zero de
+# movimento na simulação, então não entra na conta: sem isso o aviso apareceria todo turno para
+# uma guarnição parada, e aviso que aparece sempre é aviso que se aprende a ignorar.
+func _unidades_sem_ordem() -> int:
+	if jogo == null:
+		return 0
+	var quantas := 0
+	for u in jogo.unidades:
+		if int(u.get("dono", -1)) != DONO_HUMANO:
+			continue
+		if int(u.get("movimentos", 0)) <= 0:
+			continue
+		quantas += 1
+	return quantas
+
+
+func _texto_das_sem_ordem(quantas: int) -> String:
+	if quantas == 1:
+		return "1 unidade sua ainda tem movimento"
+	return "%d unidades suas ainda têm movimento" % quantas
+
+
+# O aviso do rodapé vale para o clique que o abriu: passados quatro segundos sem o segundo
+# clique, o botão volta a ser "Próximo turno", para o jogador não achar que está travado.
+func _desarmar_turno_vencido() -> void:
+	if _turno_armado_em <= 0.0:
+		return
+	if Time.get_ticks_msec() / 1000.0 - _turno_armado_em <= 4.0:
+		return
+	_turno_armado_em = 0.0
+	if hud != null:
+		hud.desarmar_turno()
+
+
 func _nova_partida() -> void:
 	# Pedido do painel de fim: também passa pela tela de partida nova, que é o único caminho
 	# para começar um mapa do zero. O painel já se fechou no próprio botão.
@@ -3840,6 +3906,18 @@ func _frame_for_shot() -> void:
 			await get_tree().process_frame
 			rolo.scroll_vertical = 100000
 			await get_tree().process_frame
+	if turno_na_captura and hud != null:
+		# O primeiro dos dois cliques do botão do turno, pela função que o botão chama. A
+		# unidade com movimento é forçada porque a captura também roda perto do fim do turno.
+		for unid_captura in jogo.unidades:
+			if int(unid_captura.get("dono", -1)) == DONO_HUMANO:
+				unid_captura["movimentos"] = int(unid_captura.get("movimentos_max", 2))
+				break
+		_virar_turno_do_botao()
+		await get_tree().process_frame
+		print("turno na captura: armado=%s texto=%s largura=%.0f unidades=%d" % [
+			str(hud.turno_armado()), hud.texto_do_turno(),
+			hud._btn_turno.size.x, _unidades_sem_ordem()])
 	if cancelar_na_captura:
 		# O primeiro dos dois cliques, pela mesma função que o botão chama. Depois do quadro
 		# assentado, porque o botão só ganha a largura armada quando o painel já foi medido.
@@ -4089,6 +4167,38 @@ func _autotest() -> void:
 		_alternar_cidade()
 		_ok_print(_ultimo_aviso(hud._pilha_avisos).contains("Nenhuma cidade em foco"),
 			"C sem cidade em foco mostra um aviso na tela")
+	# O botão do turno com unidade sem ordem: o clique mais repetido da tela não pode gastar o
+	# turno inteiro por engano. A prova chama a função do botão, que é onde a guarda mora; a
+	# tecla N continua no caminho direto de _next_turn, porque tecla apertada é decisão.
+	var unidade_da_guarda: Dictionary = {}
+	for unid_guarda in jogo.unidades:
+		if int(unid_guarda.get("dono", -1)) == DONO_HUMANO:
+			unidade_da_guarda = unid_guarda
+			break
+	if not unidade_da_guarda.is_empty():
+		unidade_da_guarda["movimentos"] = int(unidade_da_guarda.get("movimentos_max", 2))
+		var turno_da_guarda := int(jogo.turno)
+		_virar_turno_do_botao()
+		_ok_print(int(jogo.turno) == turno_da_guarda and hud.turno_armado()
+			and hud.texto_do_turno().begins_with("Virar mesmo?"),
+			"o primeiro clique no botão do turno arma e escreve quantas unidades esperam ordem: "
+			+ hud.texto_do_turno())
+		_ok_print(_ultimo_aviso(hud._pilha_avisos).contains("clique de novo"),
+			"o botão armado explica o segundo clique no aviso")
+		_virar_turno_do_botao()
+		_ok_print(int(jogo.turno) == turno_da_guarda + 1 and not hud.turno_armado()
+			and hud.texto_do_turno().begins_with("Próximo turno"),
+			"o segundo clique vira o turno e devolve o rótulo do botão")
+	else:
+		_ok_print(false, "há unidade do jogador para a prova do botão do turno")
+	# Sem unidade com movimento, um clique basta: a guarda não pode virar pedágio.
+	for unid_parada in jogo.unidades:
+		if int(unid_parada.get("dono", -1)) == DONO_HUMANO:
+			unid_parada["movimentos"] = 0
+	var turno_direto := int(jogo.turno)
+	_virar_turno_do_botao()
+	_ok_print(int(jogo.turno) == turno_direto + 1 and not hud.turno_armado(),
+		"com todas as unidades sem movimento o botão vira o turno num clique só")
 	# Guarnição do adversário não pode virar seleção do jogador.
 	var cidade_rival := Vector2i(-1, -1)
 	for c in jogo.cidades:

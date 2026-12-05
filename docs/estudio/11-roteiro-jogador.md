@@ -282,6 +282,8 @@ Quem fecha o painel e segue jogando não tem como ver, sem clicar cidade por cid
 
 A conta real usa a diferença de força entre atacante e defensor, a vida do atacante e um teto de 100 de dano (`scripts/sim/combate.gd:6-15`), e cada ataque custa 1 movimento (`scripts/sim/jogo.gd:561`). Quem tem força 0 não ataca e a tela só explica isso quando o ataque é recusado (`scripts/sim/jogo.gd:507-508`).
 
+Metade disso caiu em 05/12/2026: o movimento sobrando passou a aparecer na hora em que se perde. Com unidade do jogador ainda com movimento, o botão do turno arma e escreve `Virar mesmo?  2` em vez de virar calado, com o aviso "2 unidades suas ainda têm movimento: clique de novo para virar." (`scripts/main.gd:3207-3227`). A frase do cartão continua sem a conta do dano, que é o que falta desta entrada.
+
 ### G21. Salvar e carregar existem só em duas teclas que nenhum texto cita
 
 `scripts/main.gd:741-744` liga F5 a salvar e F9 a carregar. A barra de dicas não cita nenhuma das duas (`scripts/hud.gd:142`), e os únicos botões do HUD são o de fundar cidade, o de turno e o de nova partida (`scripts/hud.gd:212`, `scripts/hud.gd:259-267`, `scripts/hud.gd:299`), nenhum deles de salvar. O primeiro texto que fala em salvar só aparece depois de o jogador já ter salvo: "Partida salva no turno %d. F9 carrega." (`scripts/main.gd:944`).

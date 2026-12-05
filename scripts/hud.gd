@@ -351,6 +351,7 @@ var _btn_parar: Button
 # Linha de ajuda do cartão: é ela que diz o motivo do botão apagado e a frase do estado vazio.
 var _lbl_unid_ajuda: Label
 var _btn_turno: Button
+var _turno_armado := false
 var _pilha_avisos: VBoxContainer
 # Memória do aviso do topo: o mesmo texto repetido não vira cartão novo, ele reescreve o
 # cartão que já está lá com a contagem. Sem isso, apertar B quatro vezes sem cidade livre
@@ -1380,6 +1381,55 @@ func _botao_turno(raiz: Control) -> void:
 	_btn_turno.add_child(seta)
 	_btn_turno.pressed.connect(func(): pedido_turno.emit())
 	raiz.add_child(_btn_turno)
+
+
+# O botão do turno é o clique mais repetido da tela e o único que gasta o turno inteiro. Com
+# unidade ainda com movimento ele arma em vez de virar: o rótulo diz quantas esperam ordem e a
+# tinta do âmbar desce para o tom escuro, que é o mesmo estado do botão pressionado. A letra
+# não troca de cor porque sobre o âmbar o vermelho media 2,1:1, e o tamanho não muda, então a
+# seta e o rodapé ficam parados no lugar.
+func armar_turno(quantas: int) -> void:
+	if _btn_turno == null:
+		return
+	_turno_armado = true
+	_btn_turno.text = "Virar mesmo?  %d" % maxi(quantas, 1)
+	_pintar_turno(true)
+
+
+func desarmar_turno() -> void:
+	if _btn_turno == null:
+		return
+	_turno_armado = false
+	_btn_turno.text = "Próximo turno  N"
+	_pintar_turno(false)
+
+
+func turno_armado() -> bool:
+	return _turno_armado
+
+
+func texto_do_turno() -> String:
+	return String(_btn_turno.text) if _btn_turno != null else ""
+
+
+# Três tons de âmbar, nunca uma cor nova: cheio é "o clique vira o turno", escuro é "o clique
+# pede confirmação". Os recheios de 36 e 20 px vêm da roupa que já estava no botão, então a
+# seta da esquerda não anda quando o tom muda.
+func _pintar_turno(armado: bool) -> void:
+	if _btn_turno == null:
+		return
+	var tons := {
+		"normal": AMBAR.darkened(0.30) if armado else AMBAR,
+		"hover": AMBAR.darkened(0.24) if armado else AMBAR.lightened(0.05),
+		"pressed": AMBAR.darkened(0.38) if armado else AMBAR.darkened(0.14),
+	}
+	for estado in tons.keys():
+		var estilo := _btn_turno.get_theme_stylebox(estado)
+		if estilo is StyleBoxFlat:
+			var roupa: StyleBoxFlat = estilo.duplicate()
+			roupa.bg_color = tons[estado]
+			roupa.border_color = T.TINTA_SOBRE_COR
+			_btn_turno.add_theme_stylebox_override(estado, roupa)
 
 
 # Sombra dura embaixo de um botão, do mesmo jeito que nos cartões: o controle pousa na tela

@@ -188,6 +188,26 @@ para 19 dos 20 tipos, o que transforma uma condição normal da classe em erro d
 - O kit não tem nada para mundo 3D: anel de foco, cortina de diálogo e aviso flutuante seguem a
   lógica do kit, mas nascem nos nossos 1600 x 900 fixos.
 
+### 2.7 O clique que gasta o turno pede o segundo
+
+`Próximo turno  N` é o clique mais repetido da tela e o único que gasta o turno inteiro, com as
+unidades que ainda tinham movimento dentro. Até 05/12/2026 ele virava o turno sempre, inclusive
+com duas unidades sem ordem na tela. Agora ele arma como o Cancelar da fila: o primeiro clique não
+toca na simulação, escreve `Virar mesmo?  2` no lugar de `Próximo turno  N` e publica o aviso
+"2 unidades suas ainda têm movimento: clique de novo para virar."; o segundo clique, dentro
+de 4 s, vira o turno. Passados os 4 s sem o segundo clique, o botão volta ao rótulo de repouso,
+porque botão armado para sempre é botão que parece travado.
+
+O que conta como unidade sem ordem é `movimentos > 0` no dono humano (`scripts/main.gd:3230-3241`):
+quem fortificou ou dormiu zera os movimentos na simulação (`scripts/sim/jogo.gd:1335`), então a
+guarnição parada não gera aviso todo turno. A tecla N continua no caminho direto de `_next_turn`
+(`scripts/main.gd:3183`), sem guarda: apertar a tecla é decisão, clique perdido no rodapé não é.
+
+A cor não muda, só a profundidade do âmbar: `AMBAR` cheio em repouso, `AMBAR.darkened(0.30)` armado,
+`0.24` no cursor e `0.38` pressionado, sempre com a tinta creme e o mesmo recheio de 36 px à
+esquerda, então a seta não anda (`scripts/hud.gd:1387-1433`). Vermelho ficou de fora porque, sobre o
+âmbar, a tinta `VERMELHO` mede 2,1:1, e a regra de §2.2 é que não existe botão vermelho cheio.
+
 ## 3. Consistência entre telas
 
 ### 3.1 Uma ação primária por tela
