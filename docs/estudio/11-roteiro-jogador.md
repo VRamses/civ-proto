@@ -156,7 +156,7 @@ Premissas fixas desta partida: janela de 1600 por 900 pixels (`project.godot:15-
 
 ### Depois dos 15 minutos
 
-Duas funções existem e nenhum texto da tela as apresenta: F5 salva a partida e F9 carrega (`scripts/main.gd:741-744`, gravação em `scripts/main.gd:940-946`, leitura em `scripts/main.gd:949-981`). A barra de dicas não cita nenhuma das duas (`scripts/hud.gd:142`) e o único aviso que ensina a tecla F9 só aparece depois de o jogador já ter apertado F5 (`scripts/main.gd:944`). Ver a lacuna G21.
+Duas funções existem e nenhum texto da tela as apresenta: F5 salva a partida e F9 carrega (`scripts/main.gd:741-744`, gravação em `scripts/main.gd:940-946`, leitura em `scripts/main.gd:949-981`). A barra de dicas não cita nenhuma das duas (`scripts/hud.gd:142`) e o único aviso que ensina a tecla F9 só aparece depois de o jogador já ter apertado F5 (`scripts/main.gd:944`). Ver a lacuna G22.
 
 ## 2. Onde a tela não ensina
 
@@ -292,7 +292,19 @@ O movimento caiu primeiro, em 05/12/2026: com unidade do jogador ainda com movim
 
 O dano caiu em 05/12/2026, na mesma entrega da lista de salvamentos. A linha de detalhe do cartão passou a escrever "Força  8   ·   dano 50   ·   2 de 2 movimentos" (`scripts/hud.gd:2308-2325`): o número sai de `dano_de_referencia` (`scripts/sim/jogo.gd:427-436`), que faz a mesma conta do combate contra um alvo de força igual, então a vida baixa aparece no ataque antes de o jogador escolher o alvo. Guerreiro com a vida cheia marca 50; com 40 de vida, 35. O par de coordenadas que fechava a linha saiu para a dica do cartão, porque com o dano escrito ele empurrava o texto para fora dos 348 pixels. Duas provas de cena cobram o número escrito e a queda por vida baixa (`scripts/main.gd:7769-7783`).
 
-### G21. Salvar e carregar aparecem na dica, no menu e na lista de salvamentos
+### G21. O cabeçalho do grupo era a menor letra do painel, e a lombada existia em três cartões de nove
+
+Três defeitos medidos no mesmo punhado de pixels, todos de hierarquia: o que o jogador precisa ler primeiro era o que estava menor.
+
+O primeiro veio do dono, sobre a lista de produção da cidade: os títulos "UNIDADES" e "EDIFÍCIOS" não liam como título de bloco, liam como legenda do item seguinte. Estavam em 13 px de tinta fraca, e o nome do item logo abaixo em 15 px de tinta cheia: o cabeçalho era a menor letra do painel. Resolvido em 05/12/2026 com a medida `TEXTO_CORPO` da escala (17 px), tinta cheia, peso 600, 1 px de espaço entre letras e fio de 1 px fechando o bloco (`scripts/hud.gd:4527-4560`). As margens caíram de 12/3 para 7/2 para o par de cabeçalhos não comer um item da lista, e o ganho é medido no build: a tinta do cabeçalho mede 13 px de altura contra 11 px do nome do item em `capturas/cidade-grupos.png`, contra 9 px contra 11 px antes. A mesma medida foi para o cabeçalho de coluna de Configurações (`scripts/ui/configuracoes.gd:148-157`), que é o mesmo cromo: o jogador não pode aprender duas gramáticas para a mesma função.
+
+O segundo é o cartão do tutorial e da vitória: era a única superfície solta sobre o mapa sem sombra dura, então flutuava ao lado de três cartões que pousam. A sombra entrou em `scripts/hud.gd:1491-1500` e agora mede 3 px de 29,32,36 sob o papel, igual à pesquisa e à unidade. O painel da cidade recebeu a mesma sombra (`scripts/hud.gd:1536-1543`).
+
+O terceiro é a lombada de 3 px, que diz de que família o cartão é antes de qualquer palavra: ela existia em três cartões e não nos outros seis, e a leitura óbvia era dar a quarta cor ao tutorial. Foi descartada com número: não há quinta cor livre na paleta, porque o azul já é ciência e o roxo já é cultura na lista de renda da casa (`scripts/hud.gd:2581`), e o tom que sobra fica a ΔE76 14,8 do azul, abaixo do piso de 20 que o projeto usa para duas cores se distinguirem (`scripts/fronteira3d.gd:39`). A regra escrita passou a ter três famílias e não quatro (`docs/estudio/02-arte.md:362`, `docs/estudio/08-componentes.md:94`), e o cartão que não pede decisão se identifica por sombra e texto, não por cor: o tutorial não tem botão nenhum e troca de cor conforme o modo, então lombada fixa mentiria em um dos dois.
+
+A prova que fecha os três é estrutural e olha a árvore inteira do HUD, não uma tela: `tools/teste_painel_cidade.gd:331-401` percorre todos os painéis, conta as lombadas, exige que as três cores sejam exatamente âmbar, verde e vermelho, que todo cartão com lombada tenha sombra dura de 1 px deslocada 3 px, e que o cartão do tutorial e o painel da cidade não tenham lombada. Tirar o `true` da sombra do painel da cidade reprova duas provas, e foi assim que a prova foi conferida.
+
+### G22. Salvar e carregar aparecem na dica, no menu e na lista de salvamentos
 
 F5 grava e F9 abre a lista de salvamentos (`scripts/main.gd:3069-3074`). O Esc e o F10 abrem o menu da partida, que tem "Salvar" e "Carregar jogo salvo" na coluna dos outros botões (`scripts/hud.gd:3652-3653`); sem arquivo salvo o botão de carregar fica desligado e a dica dele diz "sem partida salva" (`scripts/hud.gd:3835-3838`), o que a prova de cena confere contra a existência do arquivo (`scripts/main.gd:4818-4819`). A legenda de teclas do F1 escreve as duas teclas junto com as outras (`scripts/hud.gd:2023`), e o aviso do salvamento diz o que F9 faz (`scripts/main.gd:3509`). Os arquivos ficam em `user://partida.json` (`scripts/main.gd:70`).
 

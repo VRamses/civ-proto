@@ -30,6 +30,7 @@ func _rodar() -> void:
 	_conferir_lista_intacta()
 	_conferir_cabecalho_nao_clicavel()
 	_conferir_cabecalho_como_titulo()
+	_conferir_lombada_e_sombra()
 	_conferir_cancelar_em_dois_cliques()
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas == 0:
@@ -263,8 +264,8 @@ func _conferir_cabecalho_nao_clicavel() -> void:
 func _conferir_cabecalho_como_titulo() -> void:
 	# O dono leu "UNIDADES" e "EDIFÍCIOS" como legenda do item seguinte: eram 11 px em tinta
 	# fraca, menores e mais claros que a legenda do topo e que o nome de cada item. Agora o
-	# cabeçalho é H1: 13 px, tinta cheia, peso 600 e 1 px de espaço entre letras. O que a
-	# prova mede é isso, e não "parece melhor".
+	# cabeçalho é H1 numa medida da própria escala (TEXTO_CORPO, 17 px), tinta cheia, peso
+	# 600 e 1 px de espaço entre letras. O que a prova mede é isso, e não "parece melhor".
 	hud.mostrar_cidade(_detalhe([
 		_opcao("batedor", "unidade", 15),
 		_opcao("monumento", "edificio", 20),
@@ -276,7 +277,15 @@ func _conferir_cabecalho_como_titulo() -> void:
 	if not _ok(cabecalho != null, "a lista tem rótulo de cabeçalho"):
 		return
 	var tamanho := cabecalho.get_theme_font_size("font_size")
-	_ok(tamanho == 13, "o cabeçalho é 13 px, veio %d" % tamanho)
+	_ok(tamanho == T.TEXTO_CORPO,
+		"o cabeçalho usa a medida TEXTO_CORPO da escala (%d px), veio %d" % [T.TEXTO_CORPO, tamanho])
+	# O título vence o nome do item por tamanho, e não só por peso: em 13 px o cabeçalho era
+	# 9 px de tinta contra 11 px do nome logo abaixo, e o bloco voltava a ser legenda.
+	var nome_do_item := _label_com_texto("Batedor")
+	if _ok(nome_do_item != null, "o nome do primeiro item está na lista"):
+		var tamanho_do_item := nome_do_item.get_theme_font_size("font_size")
+		_ok(tamanho > tamanho_do_item,
+			"o cabeçalho é maior que o nome do item: %d contra %d" % [tamanho, tamanho_do_item])
 	var tinta: Color = cabecalho.get_theme_color("font_color")
 	_ok(tinta == T.TEXTO, "o cabeçalho usa a tinta cheia TEXTO, veio %s" % str(tinta))
 	_ok(tinta != T.FRACO, "o cabeçalho não está mais na tinta fraca")
@@ -291,15 +300,18 @@ func _conferir_cabecalho_como_titulo() -> void:
 		peso = int((base.variation_opentype as Dictionary).get("wght", 0))
 	_ok(peso == TEMA.PESO_FORTE, "o cabeçalho pesa 600, veio %d" % peso)
 
-	# O respiro mudou junto: 14 px de margem lateral alinha o H1 com o texto do painel, e
-	# 3 px embaixo separam o título do primeiro item.
+	# O respiro mudou junto: 14 px de margem lateral alinha o H1 com o texto do painel, e as
+	# margens de cima e de baixo caíram para 7 e 2 px, que é o que paga o cabeçalho maior sem
+	# tirar um item da lista.
 	var caixa: MarginContainer = hud._lista_cidade.get_child(0) as MarginContainer
 	if not _ok(caixa != null, "o primeiro filho da lista é a caixa do cabeçalho"):
 		return
 	_ok(caixa.get_theme_constant("margin_left") == 14,
 		"margem esquerda de 14 px, veio %d" % caixa.get_theme_constant("margin_left"))
-	_ok(caixa.get_theme_constant("margin_bottom") == 3,
-		"margem de baixo de 3 px, veio %d" % caixa.get_theme_constant("margin_bottom"))
+	_ok(caixa.get_theme_constant("margin_top") == 7,
+		"margem de cima de 7 px, veio %d" % caixa.get_theme_constant("margin_top"))
+	_ok(caixa.get_theme_constant("margin_bottom") == 2,
+		"margem de baixo de 2 px, veio %d" % caixa.get_theme_constant("margin_bottom"))
 
 	# Números de contraste sobre o papel da lista: era isso que fazia o bloco sumir.
 	var contraste_do_h1 := _contraste(tinta, T.CARTAO)
@@ -315,6 +327,78 @@ func _conferir_cabecalho_como_titulo() -> void:
 	if _ok(legenda != null, "a legenda do topo da lista existe"):
 		_ok(legenda.get_theme_color("font_color") == T.TEXTO_SECUNDARIO,
 			"a legenda do topo saiu do FRACO para SECUNDARIO")
+
+
+# A lombada é o gesto que diz de que família o cartão é, e a sombra dura é o que faz o papel
+# pousar sobre o mapa. As duas são invisíveis para quem lê o código e foi assim que o cartão do
+# tutorial ficou anos sem sombra ao lado de três cartões com sombra: ninguém olhava. Esta prova
+# olha a árvore inteira do HUD, e não uma tela, então qualquer superfície nova entra na conta.
+func _conferir_lombada_e_sombra() -> void:
+	var paineis: Array = []
+	_juntar_paineis(hud, paineis)
+	var familias := {}
+	var com_lombada := 0
+	for painel in paineis:
+		var faixa := _lombada_de(painel)
+		if faixa == null:
+			continue
+		com_lombada += 1
+		familias[_cor_do_fundo(faixa).to_html()] = true
+		# Cartão de família é papel solto sobre o mapa: ou tem sombra dura, ou flutua.
+		_conferir_sombra_dura(painel, "o cartão com lombada %s" % _cor_do_fundo(faixa).to_html())
+	_ok(com_lombada == 3, "existem três cartões com lombada na tela, vieram %d" % com_lombada)
+	_ok(familias.has(T.AMBAR.to_html()), "a pesquisa tem lombada âmbar")
+	_ok(familias.has(T.VERDE.to_html()), "a unidade tem lombada verde")
+	_ok(familias.has(T.VERMELHO.to_html()), "a prévia de combate tem lombada vermelha")
+	_ok(familias.size() == 3,
+		"não existe quarta família de lombada, vieram %d cores" % familias.size())
+
+	# As duas superfícies que não são família: sem lombada, e com a mesma sombra das outras.
+	for par in [[hud._painel_prog, "o cartão do tutorial e da vitória"],
+			[hud._painel_cidade, "o painel da cidade"]]:
+		var painel = par[0]
+		var quem: String = par[1]
+		if not _ok(painel is Panel, "%s existe" % quem):
+			continue
+		_ok(_lombada_de(painel) == null, "%s não tem lombada" % quem)
+		_conferir_sombra_dura(painel, quem)
+
+
+func _juntar_paineis(no: Node, achados: Array) -> void:
+	for filho in no.get_children():
+		if filho is Panel:
+			achados.append(filho)
+		_juntar_paineis(filho, achados)
+
+
+## A lombada de um cartão é o filho de 3 px de largura que encosta na borda esquerda. Cartão sem
+## lombada devolve null; é a diferença que a prova usa para contar famílias.
+func _lombada_de(cartao: Node) -> Panel:
+	for filho in cartao.get_children():
+		if filho is Panel and is_equal_approx((filho as Panel).size.x, 3.0) \
+				and is_equal_approx((filho as Panel).position.x, 1.0):
+			return filho as Panel
+	return null
+
+
+func _cor_do_fundo(painel: Panel) -> Color:
+	var estilo := painel.get_theme_stylebox("panel")
+	if estilo is StyleBoxFlat:
+		return (estilo as StyleBoxFlat).bg_color
+	return Color(0.0, 0.0, 0.0, 0.0)
+
+
+## A sombra dura é deslocamento sem desfoque: 1 px de expansão e 3 px para baixo. Sombra difusa
+# (size grande) é o que a direção de arte proíbe, então a prova a reprova pelo número.
+func _conferir_sombra_dura(painel: Panel, quem: String) -> void:
+	var estilo := painel.get_theme_stylebox("panel")
+	if not _ok(estilo is StyleBoxFlat, "%s tem estilo próprio" % quem):
+		return
+	var caixa := estilo as StyleBoxFlat
+	_ok(caixa.shadow_size == 1, "%s tem sombra dura de 1 px, veio %d" % [quem, caixa.shadow_size])
+	_ok(is_equal_approx(caixa.shadow_offset.y, 3.0),
+		"%s projeta a sombra 3 px para baixo, veio %.1f" % [quem, caixa.shadow_offset.y])
+	_ok(caixa.shadow_color.a > 0.0, "%s tem sombra visível" % quem)
 
 
 # Cancelar joga fora o acumulado para sempre, e era um clique só. A prova cobre os dois

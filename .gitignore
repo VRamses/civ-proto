@@ -23,6 +23,10 @@ docs/estudio/balance-progresso-*.txt
 # Saída de erro do lote de balance: só serve quando ele falha
 docs/estudio/balance-saida-erro.txt
 parse-*.log
+# Saida do autotest completo: rolando a cada rodada, nao e resultado
+/_autotest.log
+# Mensagem de commit escrita em arquivo: temporaria
+/_msg.txt
 
 # Cache do Python das ferramentas de Blender: gerado, nao versionado
 __pycache__/

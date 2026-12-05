@@ -145,16 +145,18 @@ func _centralizar() -> void:
 
 
 func _montar_coluna(grupo: String, x: float) -> void:
-	var cabecalho := _rotulo(grupo.to_upper(), T.TEXTO_2, T.TEXTO_SECUNDARIO)
+	var cabecalho := _rotulo(grupo.to_upper(), T.TEXTO_CORPO, T.TEXTO_SECUNDARIO)
 	cabecalho.position = Vector2(x, TOPO_DAS_COLUNAS)
-	cabecalho.size = Vector2(LARGURA_DA_COLUNA, 16.0)
-	# Fonte de grupo com 1 px entre letras: mesmo peso do título de bloco da lista de produção,
-	# e é o que separa "SOM" do nome do ajuste logo abaixo sem aumentar o tamanho.
+	cabecalho.size = Vector2(LARGURA_DA_COLUNA, 22.0)
+	# Fonte de grupo com 1 px entre letras, na mesma medida do título de bloco da lista de
+	# produção (TEXTO_CORPO, 17 px): o mesmo cromo não pode ter dois tamanhos em duas telas, senão
+	# o jogador aprende duas gramáticas para a mesma função. O respiro de baixo cresceu de 22 para
+	# 24 para a tinta maior não encostar no fio.
 	cabecalho.set_meta("papel", "grupo")
 	_carta.add_child(cabecalho)
 
 	var regua := Panel.new()
-	regua.position = Vector2(x, TOPO_DAS_COLUNAS + 22.0)
+	regua.position = Vector2(x, TOPO_DAS_COLUNAS + 24.0)
 	regua.size = Vector2(LARGURA_DA_COLUNA, T.SEPARADOR_DE_GRUPO)
 	var tinta := StyleBoxFlat.new()
 	tinta.bg_color = T.BORDA

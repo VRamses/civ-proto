@@ -1489,7 +1489,11 @@ func _painel_do_fim(raiz: Control) -> void:
 func _painel_do_progresso(raiz: Control) -> void:
 	# Um cartão só para as duas leituras do canto inferior esquerdo: o passo do tutorial
 	# enquanto ele corre e, depois dele, o caminho da vitória com os números da partida.
-	_painel_prog = _painel(CARTAO, PROG_X, PROG_Y, PROG_LARGURA, PROG_ALTURA, T.RAIO_CARTAO, BORDA)
+	# Ele é papel solto sobre o mapa como as três fichas da coluna, então leva a mesma sombra
+	# dura: sem ela era a única superfície da tela que flutuava, e a falta de contato lia como
+	# cartão inacabado ao lado dos outros (medido em capturas/fichas.png: as fichas medem 3 px
+	# de 29,32,37 sob o papel e este ia da borda direto ao mapa).
+	_painel_prog = _painel(CARTAO, PROG_X, PROG_Y, PROG_LARGURA, PROG_ALTURA, T.RAIO_CARTAO, BORDA, true)
 	_painel_prog.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_painel_prog.visible = false
 	raiz.add_child(_painel_prog)
@@ -1530,7 +1534,12 @@ func _ajustar_cartao_progresso() -> void:
 
 
 func _painel_da_cidade(raiz: Control) -> void:
-	_painel_cidade = _painel(CARTAO, CIDADE_X, CIDADE_Y, LARGURA_CIDADE, CIDADE_ALTURA, T.RAIO_CARTAO, BORDA)
+	# A cidade é papel solto sobre o mapa como as fichas, então leva a mesma sombra dura. Ela
+	# não leva lombada: são 680 px de altura, 5,2 vezes a maior lombada de hoje (130 px), o que
+	# viraria régua em vez de marca; quem diz "isto é uma folha" aqui é o título de 17 px mais
+	# o fio de 1 px de cada seção.
+	_painel_cidade = _painel(CARTAO, CIDADE_X, CIDADE_Y, LARGURA_CIDADE, CIDADE_ALTURA,
+		T.RAIO_CARTAO, BORDA, true)
 	# Sobreposição da direita: ancorada na borda, ela encosta no canto em qualquer largura.
 	_ancorar_a_direita(_painel_cidade, T.MARGEM_TELA)
 	# O painel consome o clique para o mapa não reagir atrás dele.
@@ -4517,21 +4526,24 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 
 func _grupo_da_lista(texto: String) -> MarginContainer:
 	# H1 do painel da cidade: o bloco é título, não legenda do item que vem depois. Ele é
-	# maior e mais escuro que a legenda do topo da lista, tem peso forte com 1 px de espaço
-	# entre letras (tema.fonte_de_grupo) e um fio até a borda, que é o que separa um assunto
-	# do outro. Ele não é clicável e não entra na conta das opções.
+	# maior que o nome do item, mais escuro que a legenda do topo da lista, tem peso forte
+	# com 1 px de espaço entre letras (tema.fonte_de_grupo) e um fio até a borda, que é o que
+	# separa um assunto do outro. Ele não é clicável e não entra na conta das opções.
 	var caixa := MarginContainer.new()
 	caixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	caixa.add_theme_constant_override("margin_left", 14)
 	caixa.add_theme_constant_override("margin_right", 14)
-	caixa.add_theme_constant_override("margin_top", 12)
-	caixa.add_theme_constant_override("margin_bottom", 3)
+	caixa.add_theme_constant_override("margin_top", 7)
+	caixa.add_theme_constant_override("margin_bottom", 2)
 	var linha := HBoxContainer.new()
 	linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	linha.add_theme_constant_override("separation", 8)
-	# 13 px e o maior passo que ainda cabe em duas linhas de bloco dentro dos 440 px do
-	# rolo: 17 px levava o par de cabeçalhos a 74 px de altura e comia um item da lista.
-	var rotulo := _rotulo(texto, 13, TEXTO)
+	# T.TEXTO_CORPO (17 px) da escala: a tinta do cabeçalho mede 13 px de altura contra 11 px
+	# do nome do item, então o título vence por tamanho, peso e espaço. Em 13 px ele media
+	# 9 px, menos que o nome do item logo abaixo, e o bloco voltava a ser lido como legenda.
+	# As margens caíram de 12/3 para 7/2 para o par de cabeçalhos não crescer e não comer um
+	# item da lista.
+	var rotulo := _rotulo(texto, T.TEXTO_CORPO, TEXTO)
 	rotulo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rotulo.set_meta("papel", "grupo")
 	linha.add_child(rotulo)
@@ -4770,7 +4782,11 @@ func _painel(cor: Color, x: float, y: float, w: float, h: float, raio: int, bord
 
 # Faixa de identificação do cartão: 3 px na borda esquerda, 10 px para dentro do topo e do
 # pé para não brigar com o canto arredondado. É ela que diz de que família o cartão é antes de
-# qualquer palavra, e é o mesmo gesto gráfico nas três famílias (pesquisa, unidade, aviso).
+# qualquer palavra, e é o mesmo gesto gráfico nas três famílias que existem: pesquisa (âmbar),
+# unidade (verde) e prévia de combate (vermelho). Recados, tutorial, vitória e painel da cidade
+# não são família de lombada: os recados levam a cor do próprio aviso numa faixa montada por
+# eles, e o tutorial, a vitória e a cidade se identificam por sombra dura e texto. Não existe
+# quinta cor livre na paleta para inventar uma quarta família.
 func _faixa_do_cartao(cartao: Panel, cor: Color, altura: float) -> Panel:
 	var faixa := _painel(cor, 1.0, 10.0, 3.0, maxf(altura - 20.0, 8.0), 0, T.SEM_BORDA)
 	cartao.add_child(faixa)

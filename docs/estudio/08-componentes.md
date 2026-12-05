@@ -91,7 +91,7 @@ Os tamanhos de fonte não são uma lista de conveniências: `tema.gd` escolhe a 
 
 **Teclado:** não recebe foco por si; os botões dentro dele recebem.
 
-**Não faça:** cartão que cobre o centro do mapa; dois cartões abertos no mesmo canto; texto de mais de três linhas dentro do cartão; cartão sem lombada ao lado de cartão com lombada.
+**Não faça:** cartão que cobre o centro do mapa; dois cartões abertos no mesmo canto; texto de mais de três linhas dentro do cartão; lombada de família em cartão que não pede decisão. As três famílias de lombada são pesquisa, unidade e prévia de ataque, e fora delas só os recados levam faixa, na cor do próprio aviso. O cartão do tutorial e da vitória e o painel da cidade não levam lombada: o cartão se identifica por sombra dura mais texto e o painel por título de 17 px mais fio de 1 px por seção, então a lombada ali seria uma quarta família sem cor livre na paleta.
 
 ### 3. Aba
 
