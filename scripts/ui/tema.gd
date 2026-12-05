@@ -24,12 +24,12 @@ extends RefCounted
 # As telas que nascem sob demanda (diplomacia, tecnologia, menu, salvamentos) nao existem no
 # primeiro quadro, e e por isso que a chamada da captura vem depois de todas elas abrirem.
 #
-# Carga da fonte: por FontFile.data, lendo o .ttf do projeto, e nao por preload. O projeto
-# tem os dois arquivos em assets/ui/fontes mas nunca os importou (nao existe .ttf.import),
-# entao preload("res://...ttf") falha com "no resource loaders" e derrubaria o main.gd
-# inteiro. Ler o arquivo em tempo de execucao nao depende do sistema de importacao e mede o
-# mesmo: Inter 876.576 bytes, Source Serif 4 1.209.508 bytes, os dois com nome lido do
-# proprio arquivo (Inter, Source Serif 4).
+# Carga da fonte: por FontFile.data, lendo os bytes do .ttf, e nao por preload. A fonte
+# variavel precisa dos bytes para montar cada peso pelo eixo wght, e o caminho cru tambem
+# mede o arquivo: Inter 876.576 bytes, Source Serif 4 1.209.508 bytes, os dois com nome lido
+# do proprio arquivo (Inter, Source Serif 4). No .exe o .ttf cru so viaja com o
+# include_filter do export_presets.cfg; sem ele o FileAccess volta vazio e a carga cai no
+# recurso importado, que e a mesma familia, em vez de cair na fonte padrao do motor.
 
 const T := preload("res://scripts/ui/tokens.gd")
 
@@ -69,13 +69,21 @@ static func _base(caminho: String) -> Font:
 	if _cache.has(chave):
 		return _cache[chave]
 	var bytes := FileAccess.get_file_as_bytes(caminho)
-	if bytes.is_empty():
-		push_error("tema: nao consegui ler a fonte " + caminho)
-		return null
-	var ff := FontFile.new()
-	ff.data = bytes
-	_cache[chave] = ff
-	return ff
+	if not bytes.is_empty():
+		var ff := FontFile.new()
+		ff.data = bytes
+		_cache[chave] = ff
+		return ff
+	# No .exe exportado o .ttf bruto nao esta no pacote quando ele so aparece pelo .import:
+	# o caminho original volta vazio e a fonte fica em res://.godot/imported/*.fontdata.
+	# Carregar o recurso importado entrega a mesma familia, em vez de cair na fonte padrao
+	# do motor sem ninguem ver o painel mudar de letra.
+	var importada := load(caminho)
+	if importada is Font:
+		_cache[chave] = importada
+		return importada
+	push_error("tema: nao consegui ler a fonte " + caminho)
+	return null
 
 
 static func _instancia(caminho: String, peso: int) -> Font:

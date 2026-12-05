@@ -31,6 +31,10 @@ Para exportar é preciso ter os templates de exportação do 4.7.2 em `%APPDATA%
 
 O número da versão e o do build aparecem no rodapé do menu, lidos de `application/config/version` e `application/config/build` no `project.godot`. Relato de defeito deve citar os dois.
 
+### Fontes no pacote
+
+`scripts/ui/tema.gd` lê o `.ttf` cru com `FileAccess`, e não por `preload`, porque a fonte variável precisa dos bytes para montar cada peso por eixo. No `.exe` isso só funciona com os arquivos dentro do pacote: o preset traz `include_filter="*.ttf, assets/ui/fontes/LICENCA-*.txt"`, porque o `.ttf` importado é guardado só como `.fontdata` e o caminho original volta vazio. Sem o filtro o jogo inteiro cai na fonte padrão do motor, sem erro na tela, e a única pista é `ERROR: tema: nao consegui ler a fonte` no `stderr`; a conferência é rodar o `.exe` com `--shot=` e comparar o quadro com o do editor, que tem de dar diferença zero.
+
 ### Ícone
 
 O `.exe` carrega a marca da tela de título: o hexágono de contorno duplo cortado pelo eixo vertical de `scripts/ui/marca.gd`, rasterizado em `icone/CivProto.ico` (372.526 B) e guardado em seis tamanhos, 16, 32, 48, 64, 128 e 256 px, todos em DIB de 32 bits. O `project.godot` usa `icone/CivProto.png` (256 px, 19.081 B) como `config/icon`, e o `export_presets.cfg` aponta `application/icon` para o `.ico` com `application/modify_resources=true`, que é o que faz o Windows trocar o ícone padrão do Godot.
