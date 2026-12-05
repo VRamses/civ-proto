@@ -1141,14 +1141,14 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	# a família do cartão ser dita pela cor antes do texto.
 	_faixa_unidade = _faixa_do_cartao(_cartao_unidade, VERDE, UNIDADE_ALTURA)
 
-	_lbl_unid_nome = _rotulo("Colono", 17, TEXTO)
+	_lbl_unid_nome = _rotulo("Colono", T.TEXTO_CORPO, TEXTO)
 	_lbl_unid_nome.position = Vector2(16.0, 10.0)
 	_lbl_unid_nome.size = Vector2(200.0, 24.0)
 	_lbl_unid_nome.clip_text = true
 	_lbl_unid_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_unidade.add_child(_lbl_unid_nome)
 
-	_lbl_unid_vida = _rotulo("", 13, SECUNDARIO)
+	_lbl_unid_vida = _rotulo("", T.TEXTO_1, SECUNDARIO)
 	_lbl_unid_vida.position = Vector2(216.0, 13.0)
 	_lbl_unid_vida.size = Vector2(148.0, 20.0)
 	_lbl_unid_vida.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1161,7 +1161,7 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	_barra_unidade = _painel(VERDE, 16.0, 40.0, 0.0, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
 	_cartao_unidade.add_child(_barra_unidade)
 
-	_lbl_unid_detalhe = _rotulo("", 13, SECUNDARIO)
+	_lbl_unid_detalhe = _rotulo("", T.TEXTO_1, SECUNDARIO)
 	_lbl_unid_detalhe.position = Vector2(16.0, 52.0)
 	_lbl_unid_detalhe.size = Vector2(348.0, 20.0)
 	_lbl_unid_detalhe.clip_text = true
@@ -1326,28 +1326,28 @@ func _cartao_da_previa(raiz: Control) -> void:
 	# que anuncia consequência antes de o jogador clicar.
 	_faixa_do_cartao(_cartao_previa, VERMELHO, 150.0)
 
-	var rotulo := _rotulo("PRÉVIA DO ATAQUE", 12, FRACO)
+	var rotulo := _rotulo("PRÉVIA DO ATAQUE", T.TEXTO_1, FRACO)
 	rotulo.position = Vector2(16.0, 10.0)
 	_cartao_previa.add_child(rotulo)
 
-	_lbl_prev_mata = _rotulo("mata", 12, VERMELHO)
+	_lbl_prev_mata = _rotulo("mata", T.TEXTO_1, VERMELHO)
 	_lbl_prev_mata.position = Vector2(304.0, 10.0)
 	_lbl_prev_mata.size = Vector2(60.0, 18.0)
 	_lbl_prev_mata.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_cartao_previa.add_child(_lbl_prev_mata)
 
-	_lbl_prev_alvo = _rotulo("", 15, TEXTO)
+	_lbl_prev_alvo = _rotulo("", T.TEXTO_2, TEXTO)
 	_lbl_prev_alvo.position = Vector2(16.0, 32.0)
 	_lbl_prev_alvo.size = Vector2(348.0, 22.0)
 	_cartao_previa.add_child(_lbl_prev_alvo)
 
-	_lbl_prev_volta = _rotulo("", 13, SECUNDARIO)
+	_lbl_prev_volta = _rotulo("", T.TEXTO_1, SECUNDARIO)
 	_lbl_prev_volta.position = Vector2(16.0, 58.0)
 	_lbl_prev_volta.size = Vector2(348.0, 20.0)
 	_cartao_previa.add_child(_lbl_prev_volta)
 
 	# Com a previsão recusada, o motivo ocupa o lugar dos números, em texto apagado.
-	_lbl_prev_motivo = _rotulo("", 13, FRACO)
+	_lbl_prev_motivo = _rotulo("", T.TEXTO_1, FRACO)
 	_lbl_prev_motivo.position = Vector2(16.0, 32.0)
 	_lbl_prev_motivo.size = Vector2(348.0, 76.0)
 	_lbl_prev_motivo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1466,13 +1466,13 @@ func _painel_do_fim(raiz: Control) -> void:
 	cartao.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_fim.add_child(cartao)
 
-	_lbl_fim_titulo = _rotulo("", 22, TEXTO)
+	_lbl_fim_titulo = _rotulo("", T.TEXTO_5, TEXTO)
 	_lbl_fim_titulo.position = Vector2(24.0, 24.0)
 	_lbl_fim_titulo.size = Vector2(FIM_LARGURA - 48.0, 30.0)
 	_lbl_fim_titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cartao.add_child(_lbl_fim_titulo)
 
-	_lbl_fim_motivo = _rotulo("", 15, SECUNDARIO)
+	_lbl_fim_motivo = _rotulo("", T.TEXTO_2, SECUNDARIO)
 	_lbl_fim_motivo.position = Vector2(32.0, 78.0)
 	_lbl_fim_motivo.size = Vector2(FIM_LARGURA - 64.0, 148.0)
 	_lbl_fim_motivo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1498,18 +1498,21 @@ func _painel_do_progresso(raiz: Control) -> void:
 	_painel_prog.visible = false
 	raiz.add_child(_painel_prog)
 
-	_lbl_prog_titulo = _rotulo("", 12, FRACO)
+	# Legenda e rodapé na menor medida da escala (TEXTO_1, 13 px), não em 12 px soltos: os dois
+	# são a mesma voz das legendas de grupo do resto da tela, e o degrau de fora da escala era
+	# o único texto de 12 px que sobrou no HUD.
+	_lbl_prog_titulo = _rotulo("", T.TEXTO_1, FRACO)
 	_lbl_prog_titulo.position = Vector2(16.0, 10.0)
 	_lbl_prog_titulo.size = Vector2(PROG_LARGURA - 32.0, 16.0)
 	_painel_prog.add_child(_lbl_prog_titulo)
 
-	_lbl_prog_texto = _rotulo("", 13, TEXTO)
+	_lbl_prog_texto = _rotulo("", T.TEXTO_1, TEXTO)
 	_lbl_prog_texto.position = Vector2(16.0, 30.0)
 	_lbl_prog_texto.size = Vector2(PROG_LARGURA - 32.0, PROG_ALTURA - 60.0)
 	_lbl_prog_texto.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_painel_prog.add_child(_lbl_prog_texto)
 
-	_lbl_prog_rodape = _rotulo("", 12, SECUNDARIO)
+	_lbl_prog_rodape = _rotulo("", T.TEXTO_1, SECUNDARIO)
 	_lbl_prog_rodape.position = Vector2(16.0, PROG_ALTURA - 26.0)
 	_lbl_prog_rodape.size = Vector2(PROG_LARGURA - 32.0, 16.0)
 	_painel_prog.add_child(_lbl_prog_rodape)
@@ -1547,7 +1550,7 @@ func _painel_da_cidade(raiz: Control) -> void:
 	_painel_cidade.visible = false
 	raiz.add_child(_painel_cidade)
 
-	_lbl_cid_nome = _rotulo("Cidade", 17, TEXTO)
+	_lbl_cid_nome = _rotulo("Cidade", T.TEXTO_CORPO, TEXTO)
 	_lbl_cid_nome.position = Vector2(CIDADE_MARGEM, 10.0)
 	_lbl_cid_nome.size = Vector2(244.0, 24.0)
 	_lbl_cid_nome.clip_text = true
@@ -1559,7 +1562,7 @@ func _painel_da_cidade(raiz: Control) -> void:
 
 	# Enquanto o nome é editado, esta linha deixa de mostrar população e felicidade e
 	# passa a explicar a recusa, sem fechar o painel nem perder o que foi digitado.
-	_lbl_cid_aviso = _rotulo("", 13, VERMELHO)
+	_lbl_cid_aviso = _rotulo("", T.TEXTO_1, VERMELHO)
 	_lbl_cid_aviso.position = Vector2(CIDADE_MARGEM, 38.0)
 	_lbl_cid_aviso.size = Vector2(CIDADE_INTERNA, 20.0)
 	_lbl_cid_aviso.clip_text = true
@@ -1567,7 +1570,7 @@ func _painel_da_cidade(raiz: Control) -> void:
 	_lbl_cid_aviso.visible = false
 	_painel_cidade.add_child(_lbl_cid_aviso)
 
-	_lbl_cid_info = _rotulo("", 13, SECUNDARIO)
+	_lbl_cid_info = _rotulo("", T.TEXTO_1, SECUNDARIO)
 	_lbl_cid_info.position = Vector2(CIDADE_MARGEM, 38.0)
 	_lbl_cid_info.size = Vector2(CIDADE_INTERNA, 20.0)
 	_lbl_cid_info.clip_text = true
@@ -1576,18 +1579,18 @@ func _painel_da_cidade(raiz: Control) -> void:
 
 	_painel_cidade.add_child(_painel(BORDA, CIDADE_MARGEM, 64.0, CIDADE_INTERNA, 1.0, 0, T.SEM_BORDA))
 
-	_lbl_cid_fila_rotulo = _rotulo("EM PRODUÇÃO", 12, FRACO)
+	_lbl_cid_fila_rotulo = _rotulo("EM PRODUÇÃO", T.TEXTO_1, FRACO)
 	_lbl_cid_fila_rotulo.position = Vector2(CIDADE_MARGEM, 76.0)
 	_painel_cidade.add_child(_lbl_cid_fila_rotulo)
 
-	_lbl_cid_fila_nome = _rotulo("", 16, TEXTO)
+	_lbl_cid_fila_nome = _rotulo("", T.TEXTO_CORPO, TEXTO)
 	_lbl_cid_fila_nome.position = Vector2(CIDADE_MARGEM, 94.0)
 	_lbl_cid_fila_nome.size = Vector2(200.0, 22.0)
 	_lbl_cid_fila_nome.clip_text = true
 	_lbl_cid_fila_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_painel_cidade.add_child(_lbl_cid_fila_nome)
 
-	_lbl_cid_fila_turnos = _rotulo("", 15, AMBAR)
+	_lbl_cid_fila_turnos = _rotulo("", T.TEXTO_2, AMBAR)
 	_lbl_cid_fila_turnos.position = Vector2(CIDADE_MARGEM + 200.0, 95.0)
 	_lbl_cid_fila_turnos.size = Vector2(CIDADE_INTERNA - 200.0, 22.0)
 	_lbl_cid_fila_turnos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1603,21 +1606,21 @@ func _painel_da_cidade(raiz: Control) -> void:
 	# A conta da produção fica sozinha na linha do acumulado: quando o aviso do acumulado
 	# dividia essa linha, o número ficava por baixo do texto do aviso e ninguém lia quanto
 	# já tinha. O aviso subiu para a linha do título, alinhado à direita.
-	_lbl_cid_fila_progresso = _rotulo("", 12, FRACO)
+	_lbl_cid_fila_progresso = _rotulo("", T.TEXTO_1, FRACO)
 	_lbl_cid_fila_progresso.position = Vector2(CIDADE_MARGEM, 132.0)
 	_lbl_cid_fila_progresso.size = Vector2(CIDADE_INTERNA, 18.0)
 	_lbl_cid_fila_progresso.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_painel_cidade.add_child(_lbl_cid_fila_progresso)
 
 	# O aviso de perder o acumulado aparece uma vez só, aqui, e não em toda linha da lista.
-	_lbl_cid_dica_fila = _rotulo("Trocar a fila perde o acumulado", 12, FRACO)
+	_lbl_cid_dica_fila = _rotulo("Trocar a fila perde o acumulado", T.TEXTO_1, FRACO)
 	_lbl_cid_dica_fila.position = Vector2(CIDADE_MARGEM + 116.0, 76.0)
 	_lbl_cid_dica_fila.size = Vector2(CIDADE_INTERNA - 116.0, 18.0)
 	_lbl_cid_dica_fila.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_lbl_cid_dica_fila.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_painel_cidade.add_child(_lbl_cid_dica_fila)
 
-	_lbl_cid_vazio = _rotulo("Nada em produção. Escolha uma unidade ou um edifício.", 13, AMBAR)
+	_lbl_cid_vazio = _rotulo("Nada em produção. Escolha uma unidade ou um edifício.", T.TEXTO_1, AMBAR)
 	_lbl_cid_vazio.position = Vector2(CIDADE_MARGEM, 96.0)
 	_lbl_cid_vazio.size = Vector2(CIDADE_INTERNA, 40.0)
 	_lbl_cid_vazio.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1629,7 +1632,7 @@ func _painel_da_cidade(raiz: Control) -> void:
 	# Legenda do topo do bloco: mais clara que os cabeçalhos de grupo, porque ela nomeia o
 	# painel inteiro e não um assunto dentro dele. 12 px em SECUNDARIO ainda mede contraste
 	# de sobra sobre o papel; o que saiu foi o FRACO, que a deixava sumir antes do H1.
-	var rotulo_lista := _rotulo("PRODUÇÃO DISPONÍVEL", 12, SECUNDARIO)
+	var rotulo_lista := _rotulo("PRODUÇÃO DISPONÍVEL", T.TEXTO_1, SECUNDARIO)
 	rotulo_lista.position = Vector2(CIDADE_MARGEM, 172.0)
 	_painel_cidade.add_child(rotulo_lista)
 
@@ -2563,7 +2566,7 @@ func _painel_da_casa(raiz: Control) -> void:
 	_painel_casa.visible = false
 	raiz.add_child(_painel_casa)
 
-	_lbl_casa_titulo = _rotulo("Casa", 17, TEXTO)
+	_lbl_casa_titulo = _rotulo("Casa", T.TEXTO_CORPO, TEXTO)
 	_lbl_casa_titulo.position = Vector2(CASA_MARGEM, 10.0)
 	_lbl_casa_titulo.size = Vector2(200.0, 24.0)
 	_lbl_casa_titulo.clip_text = true
@@ -2573,14 +2576,14 @@ func _painel_da_casa(raiz: Control) -> void:
 	# O fechar da casa mora no rodapé, junto do Comprar: 128 x 36, com a tecla escrita. Era
 	# 84 x 32 no topo, sem tecla, e um segundo caminho para a mesma tela.
 
-	_lbl_casa_terreno = _rotulo("", 15, AMBAR)
+	_lbl_casa_terreno = _rotulo("", T.TEXTO_2, AMBAR)
 	_lbl_casa_terreno.position = Vector2(CASA_MARGEM, 40.0)
 	_lbl_casa_terreno.size = Vector2(CASA_INTERNA, 22.0)
 	_painel_casa.add_child(_lbl_casa_terreno)
 
 	_painel_casa.add_child(_painel(BORDA, CASA_MARGEM, 68.0, CASA_INTERNA, 1.0, 0, T.SEM_BORDA))
 
-	var rotulo_renda := _rotulo("RENDIMENTO DA CASA", 12, FRACO)
+	var rotulo_renda := _rotulo("RENDIMENTO DA CASA", T.TEXTO_1, FRACO)
 	rotulo_renda.position = Vector2(CASA_MARGEM, 78.0)
 	_painel_casa.add_child(rotulo_renda)
 
@@ -2589,11 +2592,11 @@ func _painel_da_casa(raiz: Control) -> void:
 	var nomes := ["Comida", "Produção", "Ouro", "Ciência", "Cultura"]
 	var cores := [VERDE, AMBAR, AMBAR, T.AZUL, T.ROXO]
 	for i in range(5):
-		var nome := _rotulo(nomes[i], 14, cores[i])
+		var nome := _rotulo(nomes[i], T.TEXTO_2, cores[i])
 		nome.position = Vector2(CASA_MARGEM, 98.0 + CASA_LINHA * float(i))
 		nome.size = Vector2(CASA_INTERNA - 60.0, 20.0)
 		_painel_casa.add_child(nome)
-		var valor := _rotulo("+0", 14, TEXTO)
+		var valor := _rotulo("+0", T.TEXTO_2, TEXTO)
 		valor.position = Vector2(CASA_MARGEM + CASA_INTERNA - 60.0, 98.0 + CASA_LINHA * float(i))
 		valor.size = Vector2(60.0, 20.0)
 		valor.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -2602,11 +2605,11 @@ func _painel_da_casa(raiz: Control) -> void:
 
 	_painel_casa.add_child(_painel(BORDA, CASA_MARGEM, 224.0, CASA_INTERNA, 1.0, 0, T.SEM_BORDA))
 
-	var rotulo_dono := _rotulo("DONO", 12, FRACO)
+	var rotulo_dono := _rotulo("DONO", T.TEXTO_1, FRACO)
 	rotulo_dono.position = Vector2(CASA_MARGEM, 234.0)
 	_painel_casa.add_child(rotulo_dono)
 
-	_lbl_casa_dono = _rotulo("Sem dono", 14, SECUNDARIO)
+	_lbl_casa_dono = _rotulo("Sem dono", T.TEXTO_2, SECUNDARIO)
 	_lbl_casa_dono.position = Vector2(CASA_MARGEM, 252.0)
 	_lbl_casa_dono.size = Vector2(CASA_INTERNA, 40.0)
 	_lbl_casa_dono.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2631,7 +2634,7 @@ func _painel_da_casa(raiz: Control) -> void:
 
 	# O motivo fica no lugar do preço quando a compra não passa: esconder o botão faria
 	# o jogador achar que a casa não é comprável nunca.
-	_lbl_casa_motivo = _rotulo("", 12, FRACO)
+	_lbl_casa_motivo = _rotulo("", T.TEXTO_1, FRACO)
 	_lbl_casa_motivo.position = Vector2(CASA_MARGEM, 354.0)
 	_lbl_casa_motivo.size = Vector2(CASA_INTERNA, 22.0)
 	_lbl_casa_motivo.clip_text = true
@@ -2752,11 +2755,11 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	_cartao_tec.mouse_filter = Control.MOUSE_FILTER_STOP
 	_painel_tec.add_child(_cartao_tec)
 
-	_lbl_tec_titulo = _rotulo("Tecnologia", 22, TEXTO)
+	_lbl_tec_titulo = _rotulo("Tecnologia", T.TEXTO_5, TEXTO)
 	_lbl_tec_titulo.position = Vector2(TEC_MARGEM, 14.0)
 	_cartao_tec.add_child(_lbl_tec_titulo)
 
-	_lbl_tec_status = _rotulo("", 13, SECUNDARIO)
+	_lbl_tec_status = _rotulo("", T.TEXTO_1, SECUNDARIO)
 	_lbl_tec_status.position = Vector2(TEC_MARGEM, 46.0)
 	_lbl_tec_status.size = Vector2(TEC_LARGURA - 2.0 * TEC_MARGEM, 20.0)
 	_lbl_tec_status.clip_text = true
@@ -2765,7 +2768,7 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 
 	# Cópia do último aviso: a pilha de avisos nasce atrás deste cartão, e a resposta
 	# de um clique precisa aparecer na tela que recebeu o clique.
-	_lbl_tec_aviso = _rotulo("", 12, FRACO)
+	_lbl_tec_aviso = _rotulo("", T.TEXTO_1, FRACO)
 	_lbl_tec_aviso.position = Vector2(TEC_MARGEM, 66.0)
 	_lbl_tec_aviso.size = Vector2(TEC_LARGURA - 2.0 * TEC_MARGEM, 18.0)
 	_lbl_tec_aviso.clip_text = true
@@ -2815,7 +2818,7 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	_lbl_tec_teclas.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_tec.add_child(_lbl_tec_teclas)
 
-	_lbl_tec_rodape = _rotulo("", 12, SECUNDARIO)
+	_lbl_tec_rodape = _rotulo("", T.TEXTO_1, SECUNDARIO)
 	_lbl_tec_rodape.position = Vector2(teclas_ate, TEC_RODAPE_Y + 9.0)
 	_lbl_tec_rodape.size = Vector2(320.0, 18.0)
 	_lbl_tec_rodape.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -4519,9 +4522,9 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 			_lista_cidade.add_child(_linha_da_opcao(op, fila_id, progresso, producao, rival))
 			visiveis += 1
 	if visiveis == 0:
-		_lista_cidade.add_child(_nota_da_lista("Nada disponível para produzir agora.", 13, FRACO))
+		_lista_cidade.add_child(_nota_da_lista("Nada disponível para produzir agora.", T.TEXTO_1, FRACO))
 	if not ocultos.is_empty():
-		_lista_cidade.add_child(_nota_da_lista(_resumo_dos_ocultos(ocultos), 12, FRACO))
+		_lista_cidade.add_child(_nota_da_lista(_resumo_dos_ocultos(ocultos), T.TEXTO_1, FRACO))
 
 
 func _grupo_da_lista(texto: String) -> MarginContainer:
@@ -4636,7 +4639,7 @@ func _linha_da_opcao(op: Dictionary, fila_id: String, progresso: int,
 	_apagar_controle(b, rival)
 	_nomes_opcoes[item_id] = String(op.get("nome", item_id))
 
-	var nome := _rotulo(String(op.get("nome", item_id)), 15, FRACO if rival else TEXTO)
+	var nome := _rotulo(String(op.get("nome", item_id)), T.TEXTO_2, FRACO if rival else TEXTO)
 	nome.position = Vector2(12.0, 7.0)
 	nome.size = Vector2(CIDADE_INTERNA - 24.0, 20.0)
 	nome.clip_text = true
@@ -4661,7 +4664,7 @@ func _linha_da_opcao(op: Dictionary, fila_id: String, progresso: int,
 
 	var preco := int(op.get("preco_ouro", 0))
 	var tem_compra := not rival and preco > 0
-	var d := _rotulo(detalhe, 12, AMBAR if na_fila else FRACO)
+	var d := _rotulo(detalhe, T.TEXTO_1, AMBAR if na_fila else FRACO)
 	d.position = Vector2(12.0, 29.0)
 	d.size = Vector2(CIDADE_INTERNA - 24.0 - (112.0 if tem_compra else 0.0), 18.0)
 	d.clip_text = true
@@ -4674,7 +4677,7 @@ func _linha_da_opcao(op: Dictionary, fila_id: String, progresso: int,
 		# botão nasce. O botão pequeno não rouba o clique da linha.
 		var id_da_cidade := _cidade_id
 		var comprar := _botao("Comprar %d" % preco, false)
-		comprar.add_theme_font_size_override("font_size", 12)
+		comprar.add_theme_font_size_override("font_size", T.TEXTO_1)
 		comprar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 		comprar.offset_left = -104.0
 		comprar.offset_right = -8.0

@@ -5054,8 +5054,8 @@ func _autotest_partida_nova() -> void:
 		"a coluna das adversárias fica limpa antes da contagem")
 	var uma: Button = hud.botao_da_adversaria(0)
 	var outra: Button = hud.botao_da_adversaria(2)
-	await _clicar(uma)
-	await _clicar(outra)
+	await _marcar_adversaria(uma, 1)
+	await _marcar_adversaria(outra, 2)
 	var marcadas: Array = hud.oponentes_da_partida_nova()
 	_ok_print(marcadas.size() == 2,
 		"clicar duas linhas marca duas adversárias, achou %d" % marcadas.size())
@@ -5073,7 +5073,7 @@ func _autotest_partida_nova() -> void:
 	_ok_print(hud.tamanho_da_partida_nova() == "pequeno", "clicar Pequeno escolhe o mapa pequeno")
 	_ok_print(hud.oponentes_da_partida_nova().size() == 2,
 		"trocar de mapa não desmarca quem cabe no teto novo")
-	await _clicar(hud.botao_da_adversaria(3))
+	await _marcar_adversaria(hud.botao_da_adversaria(3), 3)
 	_ok_print(hud.oponentes_da_partida_nova().size() == 3,
 		"a terceira marca enche o mapa pequeno")
 	_ok_print(hud.resumo_da_partida_nova().ends_with("contra 3"),
@@ -5236,6 +5236,19 @@ func _clicar(botao: Control) -> void:
 	# estar montada antes da conferência da prova.
 	await get_tree().process_frame
 	await get_tree().process_frame
+
+
+# A linha de adversária pode estar fora da vista e o `_clicar` acerta o centro do controle
+# antes de a rolagem trazê-la para dentro: o clique então não chega e a contagem fica uma
+# abaixo (aconteceu em duas rodadas de 05/12/2026, sempre na terceira linha). Repete o toque
+# só quando a contagem não andou, e espera até seis quadros entre um e outro.
+func _marcar_adversaria(botao: Button, quantos: int) -> void:
+	for _tentativa in 2:
+		await _clicar(botao)
+		for _q in range(6):
+			if hud.oponentes_da_partida_nova().size() == quantos:
+				return
+			await get_tree().process_frame
 
 
 func _apertar_tecla(codigo: int) -> void:
@@ -8035,6 +8048,13 @@ func _autotest_linha_e_arrasto() -> void:
 	# Sentido: arrastar para a direita leva o mapa para a direita, então o alvo anda para a
 	# esquerda do mundo, no mesmo tanto que o cursor andou no plano do chão.
 	_ok_print(rig.target.x < antes_alvo.x, "o alvo da camera anda no sentido do arrasto")
+	# A forma do cursor é do gesto, mas quem a escreve é o quadro seguinte ao evento: em
+	# máquina ocupada o evento chega no meio do quadro e a prova lia a seta anterior. Espera
+	# até 8 quadros antes de reprovar, como a prova da linha já faz com o `_arrastando`.
+	for _q in range(8):
+		if Input.get_current_cursor_shape() == Input.CURSOR_DRAG:
+			break
+		await get_tree().process_frame
 	_ok_print(Input.get_current_cursor_shape() == Input.CURSOR_DRAG,
 		"o cursor vira mao durante o arrasto")
 	_mouse_solto(tela + Vector2(200.0, 0.0))
