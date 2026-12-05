@@ -60,6 +60,11 @@ const COR_VIDA_CHEIA := Color(0.36, 0.74, 0.32)
 const COR_VIDA_MEDIA := Color(0.86, 0.68, 0.24)
 const COR_VIDA_BAIXA := Color(0.80, 0.24, 0.18)
 const COR_FUNDO_BARRA := Color(0.05, 0.06, 0.07, 0.9)
+# A marca de cidade ociosa é da mesma família da barra: um quadrado de 6 px na tela em cima da
+# cidade do jogador que está sem fila. Sem ela, quem fecha o painel só descobre a cidade parada
+# clicando cidade por cidade (G19 do roteiro do jogador).
+const LADO_DA_MARCA := 0.098
+const BORDA_DA_MARCA := 0.031
 const COR_ALVO := Color(0.86, 0.26, 0.20, 0.38)
 # Partida salva em user:// porque o build é só leitura e o jogador não tem pasta de dados.
 const CAMINHO_SALVO := "user://partida.json"
@@ -136,6 +141,7 @@ var unidades_view := {}
 var cidades_view := {}
 var cidades_assinatura := {}
 var barras_vida := {}
+var marcas_de_cidade := {}
 var construcao := ConstrucaoScript.new()
 var modelos := ModelosScript.new()
 var cenario_raiz: Node3D = null
@@ -214,6 +220,8 @@ var lista_na_captura := false
 # primeiro dos dois cliques.
 var cancelar_na_captura := false
 var turno_na_captura := false
+# Só serve para a captura: funda a cidade do colono e mede a marca de cidade sem fila.
+var ociosa_na_captura := false
 # Só serve para a captura: abre a tela de diplomacia antes do quadro.
 var diplomacia_na_captura := false
 var combate_na_captura := false
@@ -359,6 +367,9 @@ func _ready() -> void:
 		elif arg == "--aviso-removido":
 			# Só serve para a captura: remove o primeiro de dois avisos pelo clique direito.
 			aviso_removido_na_captura = true
+		elif arg == "--ociosa":
+			# Só serve para a captura: funda a cidade do colono e fotografa a marca de cidade ociosa.
+			ociosa_na_captura = true
 		elif arg == "--so-construcao":
 			# Roda só as provas de cena da cidade e sai: serve para quem mexe em construcao.gd.
 			so_construcao = true
@@ -895,14 +906,19 @@ func _sincronizar_pecas() -> void:
 		if not cidades_view.has(id) or cidades_assinatura.get(id, "") != assinatura:
 			if cidades_view.has(id):
 				cidades_view[id].queue_free()
+				# A marca mora fora da peça: quando a cidade cresce, sai da cena aqui e nasce de
+				# novo na altura da peça nova.
+				_apagar_marca_de_cidade(id)
 			cidades_view[id] = _criar_cidade_view(c)
 			cidades_assinatura[id] = assinatura
 		cidades_view[id].visible = _peca_visivel(int(c.dono), c.tile)
+		_atualizar_marca_de_cidade(id, c)
 	for id in cidades_view.keys():
 		if not cidades_vivas.has(id):
 			cidades_view[id].queue_free()
 			cidades_view.erase(id)
 			cidades_assinatura.erase(id)
+			_apagar_marca_de_cidade(id)
 
 	if selecionada >= 0 and jogo.unidade_por_id(selecionada).is_empty():
 		selecionada = -1
@@ -1116,6 +1132,134 @@ func _material_barra(cor: Color) -> StandardMaterial3D:
 	return mat
 
 
+# ------------------------------------------------------------------ marca de cidade ociosa
+
+func _criar_marca_de_cidade() -> Node3D:
+	# Mesma receita da barra de vida: quadrado virado para a câmera fixa, fundo escuro de borda e
+	# o âmbar de espera por cima. O âmbar é o mesmo token dos avisos (`COR_ESPERA`), então a marca
+	# no mapa e o cartão de aviso falam a mesma língua.
+	var raiz := Node3D.new()
+	raiz.name = "MarcaCidadeOciosa"
+	raiz.rotation_degrees = Vector3(rig.pitch_deg, rig.yaw_deg, 0.0)
+	var malha := _build_barra_mesh()
+	var lado := LADO_DA_MARCA + 2.0 * BORDA_DA_MARCA
+
+	var fundo := MeshInstance3D.new()
+	fundo.mesh = malha
+	fundo.material_override = _material_barra(COR_FUNDO_BARRA)
+	fundo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fundo.scale = Vector3(lado, lado, 1.0)
+	fundo.position = Vector3(-lado * 0.5, -lado * 0.5, 0.0)
+	raiz.add_child(fundo)
+
+	var cheio := MeshInstance3D.new()
+	cheio.mesh = malha
+	cheio.material_override = _material_barra(COR_ESPERA)
+	cheio.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cheio.scale = Vector3(LADO_DA_MARCA, LADO_DA_MARCA, 1.0)
+	cheio.position = Vector3(-LADO_DA_MARCA * 0.5, -LADO_DA_MARCA * 0.5, 0.01)
+	raiz.add_child(cheio)
+
+	if _escala_barras > 0.0:
+		raiz.scale = Vector3.ONE * _escala_barras
+	return raiz
+
+
+func _apagar_marca_de_cidade(id: int) -> void:
+	var marca: Node3D = marcas_de_cidade.get(id, null)
+	marcas_de_cidade.erase(id)
+	if marca != null and is_instance_valid(marca):
+		marca.queue_free()
+
+
+func _apagar_marcas_de_cidade() -> void:
+	for id in marcas_de_cidade.keys():
+		var marca: Node3D = marcas_de_cidade[id]
+		if marca != null and is_instance_valid(marca):
+			marca.queue_free()
+	marcas_de_cidade.clear()
+
+
+func _malhas_da_peca(no: Node, xf: Transform3D) -> Array[AABB]:
+	# Toda malha debaixo do nó, em caixas já no espaço pedido. A cidade cresce com população e
+	# edifícios, então as caixas são medidas a cada sincronização em vez de virarem constante da
+	# cidade inicial.
+	var caixas: Array[AABB] = []
+	for filho in no.get_children():
+		if not (filho is Node3D):
+			continue
+		var aqui: Transform3D = xf * (filho as Node3D).transform
+		if filho is MeshInstance3D and (filho as MeshInstance3D).mesh != null:
+			caixas.append(aqui * (filho as MeshInstance3D).get_aabb())
+		caixas.append_array(_malhas_da_peca(filho, aqui))
+	return caixas
+
+
+func _topo_da_cidade(no: Node) -> Dictionary:
+	# O telhado mais alto e o centro dele, no espaço do nó da cidade: a marca fica em cima do
+	# prédio mais alto. A média de todos os telhados não serve, porque a praça é grande e um
+	# poste de canto puxa essa média para fora da construção, com a marca aparecendo ao lado.
+	var melhor := AABB()
+	var achou := false
+	for caixa in _malhas_da_peca(no, Transform3D.IDENTITY):
+		if not achou or caixa.end.y > melhor.end.y:
+			melhor = caixa
+			achou = true
+	if not achou:
+		return {"altura": 0.0, "centro": Vector3.ZERO}
+	return {"altura": melhor.end.y,
+		"centro": Vector3((melhor.position.x + melhor.end.x) * 0.5, 0.0,
+			(melhor.position.z + melhor.end.z) * 0.5)}
+
+
+func _medir_marca_da_cidade() -> Dictionary:
+	# Medida em pixels da tela, pelo mesmo caminho da câmera que o jogador vê: é o número que
+	# decide se a marca de 6 px lê no mapa ou vira poeira.
+	for c in jogo.cidades:
+		if int(c.get("dono", -1)) != DONO_HUMANO:
+			continue
+		var id := int(c.id)
+		var marca: Node3D = marcas_de_cidade.get(id, null)
+		if marca == null or not is_instance_valid(marca):
+			return {"cidade": id, "existe": false, "visivel": false, "px": 0.0, "altura": 0.0}
+		var meio := marca.global_position
+		var eixo: Vector3 = marca.global_transform.basis.x.normalized()
+		var meia := LADO_DA_MARCA * marca.global_transform.basis.x.length() * 0.5
+		var px: float = rig.cam.unproject_position(meio - eixo * meia).distance_to(
+			rig.cam.unproject_position(meio + eixo * meia))
+		return {"cidade": id, "existe": true, "visivel": marca.visible, "px": px,
+			"altura": marca.position.y}
+	return {}
+
+
+func _atualizar_marca_de_cidade(id: int, c: Dictionary) -> void:
+	# Só a cidade do jogador sem fila ganha marca: cidade do rival com fila vazia é problema dele,
+	# e marca em tudo é marca que ninguém olha. A marca mora na cena, fora do nó da cidade: a
+	# peça da cidade continua sendo praça mais prédios, e a névoa que esconde a cidade esconde a
+	# marca junto, pela mesma conta de visão que já decide a peça.
+	var no: Node3D = cidades_view.get(id, null)
+	if no == null or not is_instance_valid(no):
+		return
+	var visivel := int(c.get("dono", -1)) == DONO_HUMANO \
+		and String(c.get("fila", "")) == "" and no.visible
+	var marca: Node3D = marcas_de_cidade.get(id, null)
+	if marca != null and not is_instance_valid(marca):
+		marcas_de_cidade.erase(id)
+		marca = null
+	if marca == null:
+		if not visivel:
+			return
+		marca = _criar_marca_de_cidade()
+		var topo := _topo_da_cidade(no)
+		var centro: Vector3 = topo.get("centro", Vector3.ZERO)
+		marca.position = no.position + no.scale * Vector3(centro.x,
+			float(topo.get("altura", 0.0)) + 0.20, centro.z)
+		add_child(marca)
+		marcas_de_cidade[id] = marca
+	marca.visible = visivel
+
+
+
 func _atualizar_barra_vida(id: int, vida: int) -> void:
 	var dados: Dictionary = barras_vida.get(id, {})
 	if dados.is_empty():
@@ -1149,6 +1293,10 @@ func _ajustar_barras() -> void:
 		var raiz: Node3D = dados.raiz
 		if raiz != null and is_instance_valid(raiz):
 			raiz.scale = Vector3(fator, fator, fator)
+	for id in marcas_de_cidade.keys():
+		var marca: Node3D = marcas_de_cidade[id]
+		if marca != null and is_instance_valid(marca):
+			marca.scale = Vector3(fator, fator, fator)
 
 
 # ------------------------------------------------------------------ ataque
@@ -3341,6 +3489,7 @@ func _destruir_pecas() -> void:
 	for id in cidades_view.keys():
 		cidades_view[id].queue_free()
 	cidades_view.clear()
+	_apagar_marcas_de_cidade()
 	select_marker.visible = false
 	_marcar_alvo(Vector2i(-999, -999))
 
@@ -3858,6 +4007,18 @@ func _frame_for_shot() -> void:
 		_perparar_unidade_para_captura(unidade_na_captura)
 	if casa_na_captura:
 		_perparar_casa_para_captura()
+	if ociosa_na_captura:
+		# A marca só nasce quando existe cidade do jogador: a captura funda a cidade do colono
+		# selecionado e mede a marca na tela, com o painel fechado, como o jogador a vê.
+		_found_city()
+		await get_tree().process_frame
+		var medida := _medir_marca_da_cidade()
+		if medida.is_empty():
+			print("marca na captura: nenhuma cidade do jogador")
+		else:
+			print("marca na captura: cidade=%d existe=%s visivel=%s px=%.1f altura=%.2f" % [
+				int(medida["cidade"]), str(medida["existe"]), str(medida["visivel"]),
+				float(medida["px"]), float(medida["altura"])])
 	if linha_na_captura:
 		_perparar_linha_para_captura()
 	if menu_na_captura:
@@ -4199,6 +4360,53 @@ func _autotest() -> void:
 	_virar_turno_do_botao()
 	_ok_print(int(jogo.turno) == turno_direto + 1 and not hud.turno_armado(),
 		"com todas as unidades sem movimento o botão vira o turno num clique só")
+	# Marca de cidade ociosa: quem fecha o painel precisa ver no mapa qual cidade parou de
+	# produzir (G19 do roteiro do jogador). A marca é só da cidade do jogador, só sem fila.
+	var cidade_da_marca: Dictionary = {}
+	for cid_marca in jogo.cidades:
+		if int(cid_marca.get("dono", -1)) == DONO_HUMANO:
+			cidade_da_marca = cid_marca
+			break
+	if not cidade_da_marca.is_empty():
+		cidade_da_marca["fila"] = ""
+		cidade_da_marca["progresso"] = 0
+		_sincronizar_pecas()
+		var medida_ociosa := _medir_marca_da_cidade()
+		var px_ociosa := float(medida_ociosa.get("px", 0.0))
+		_ok_print(bool(medida_ociosa.get("existe", false))
+			and bool(medida_ociosa.get("visivel", false)) and px_ociosa >= 4.0,
+			"a cidade do jogador sem fila ganha marca no mapa: %.1f px de lado" % px_ociosa)
+		_ok_print(float(medida_ociosa.get("altura", 0.0)) > 0.2,
+			"a marca flutua acima do telhado, em y=%.2f acima do chão"
+			% float(medida_ociosa.get("altura", 0.0)))
+		var item_da_marca := ""
+		for opcao in jogo.opcoes_producao(DONO_HUMANO):
+			if String(opcao.get("bloqueio", "")) == "":
+				item_da_marca = String(opcao.get("id", ""))
+				break
+		var escolha_da_marca: Dictionary = jogo.executar({"tipo": "produzir",
+			"cidade": int(cidade_da_marca.id), "item": item_da_marca})
+		_sincronizar_pecas()
+		_ok_print(String(cidade_da_marca.get("fila", "")) == item_da_marca
+			and bool(_medir_marca_da_cidade().get("visivel", true)) == false,
+			"com fila escolhida a marca some do mapa (%s em %s)"
+			% [item_da_marca, String(escolha_da_marca.get("motivo", "aceito"))])
+		# Cidade do rival sem fila não ganha marca: a conta é do jogador, e marca em tudo é
+		# marca que ninguém olha.
+		var cidade_rival_marca: Dictionary = {}
+		for cid_rival_marca in jogo.cidades:
+			if int(cid_rival_marca.get("dono", -1)) != DONO_HUMANO:
+				cidade_rival_marca = cid_rival_marca
+				break
+		if not cidade_rival_marca.is_empty():
+			cidade_rival_marca["fila"] = ""
+			_sincronizar_pecas()
+			_ok_print(not marcas_de_cidade.has(int(cidade_rival_marca.id)),
+				"cidade do rival sem fila não ganha marca no mapa")
+		else:
+			_ok_print(false, "há cidade do rival para a prova da marca")
+	else:
+		_ok_print(false, "há cidade do jogador para a prova da marca ociosa")
 	# Guarnição do adversário não pode virar seleção do jogador.
 	var cidade_rival := Vector2i(-1, -1)
 	for c in jogo.cidades:
@@ -4783,6 +4991,20 @@ func _autotest_partida_nova() -> void:
 	if propria != null:
 		_ok_print(_texto_de(propria, "Caixa") == "eu",
 			"e ela mostra eu no lugar da caixa de marcar (%s)" % _texto_de(propria, "Caixa"))
+	# A tela já abre com uma adversária sorteada pela semente. Quando o sorteio caía na linha que
+	# a prova clica, o clique desmarcava em vez de marcar e a contagem saía 1 (aconteceu com a
+	# semente 698898 em 05/12/2026). A coluna é limpa antes de contar clique a clique.
+	var sorteadas_antes: Array[Button] = []
+	for i in 12:
+		var linha_adv: Button = hud.botao_da_adversaria(i)
+		if linha_adv == null:
+			break
+		if not linha_adv.disabled and _texto_de(linha_adv, "Caixa") == "[x]":
+			sorteadas_antes.append(linha_adv)
+	for linha_sorteada in sorteadas_antes:
+		await _clicar(linha_sorteada)
+	_ok_print(hud.oponentes_da_partida_nova().is_empty(),
+		"a coluna das adversárias fica limpa antes da contagem")
 	var uma: Button = hud.botao_da_adversaria(0)
 	var outra: Button = hud.botao_da_adversaria(2)
 	await _clicar(uma)

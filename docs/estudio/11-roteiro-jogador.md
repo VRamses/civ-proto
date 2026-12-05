@@ -276,6 +276,12 @@ O jogador recebe um relatório técnico sem tradução, e a palavra "recusada" s
 
 Quem fecha o painel e segue jogando não tem como ver, sem clicar cidade por cidade, qual delas parou de produzir.
 
+Resolvido em 05/12/2026. A cidade do jogador com a fila vazia ganha uma marca âmbar acima do telhado mais alto (`scripts/main.gd:1137-1166`, `scripts/main.gd:1235-1253`), feita da mesma malha e do mesmo âmbar dos avisos (`COR_ESPERA`), então a marca do mapa e o cartão de aviso falam a mesma língua. A altura e o centro saem das caixas medidas das malhas da cidade (`scripts/main.gd:1183-1213`): a marca fica em cima do prédio mais alto e sobe quando a cidade cresce, em vez de ficar numa constante que só serve para a cidade inicial e num centro de praça que a jogava para o lado do telhado.
+
+A marca mora na cena, fora do nó da cidade, e herda a visão da peça: cidade fora de visão esconde a marca junto, e a peça da cidade continua sendo praça e prédios, sem ganhar um terceiro filho. Cidade do rival sem fila não recebe marca, porque a fila do rival não é conta do jogador.
+
+A prova de cena mede o lado em pixels pelo `unproject_position` da câmera real e reprova abaixo de 4 px, que é o tamanho em que a marca deixa de ler: a marca geométrica mede 7,5 px de lado em 1600x900, e no PNG do exe, contando pixel, o preenchimento âmbar ocupa 6 por 5 px e a borda escura fecha a peça em 11 por 9 px. Duas provas vizinhas escolhem produção e conferem que a marca some no mesmo quadro, e que a cidade do rival sem fila nunca ganha marca.
+
 ### G20. Força e movimentos aparecem sem consequência
 
 `scripts/hud.gd:526-534` mostra "Força  8" e "2 de 2 movimentos" sem dizer o que a força muda no dano.
