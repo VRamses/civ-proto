@@ -13,6 +13,7 @@ extends Control
 signal escolhida(id: String)
 
 const T := preload("res://scripts/ui/tokens.gd")
+const TemaScript := preload("res://scripts/ui/tema.gd")
 
 # Medidas. O cartão da tecnologia tem 1440 de largura por 780 de altura; a faixa do grafo
 # começa em 88, logo abaixo do separador do cabeçalho, e termina antes da linha do rodapé.
@@ -54,6 +55,7 @@ var _caixas: Dictionary = {}
 var _anel: StyleBoxFlat = null
 var _concluidas := 0
 var _total := 0
+var _marca_medida := 0.0
 
 
 func _init() -> void:
@@ -162,15 +164,22 @@ func _montar_no(no: Dictionary, coluna: int, linha: int, largura: float) -> void
 	# é o que o leitor de tela anuncia junto com o nome do nó. Ela divide a linha do custo
 	# em vez da linha do nome, para o nome do nó ficar com os 224 px inteiros da coluna: o
 	# nome mais longo do catálogo tem 18 letras e não pode virar reticências.
+	# A marca é alinhada à direita dentro da coluna da marca. Sem `clip_text` o Label não corta
+	# nada: o texto que passa dos MARCA_LARGURA é desenhado a partir da borda esquerda do
+	# retângulo e vaza para a direita, atravessando a borda do cartão. Era isso que fazia
+	# "disponível" e "em pesquisa" saírem da caixa em toda coluna, e pior quanto menor a
+	# janela, porque a coluna encolhe e o texto não.
+	var largura_da_marca := _largura_da_marca(largura)
 	var rotulo_marca := _rotulo(_marca_do_estado(estado), T.TEXTO_LEGENDA, T.FRACO)
-	rotulo_marca.position = Vector2(largura - TEXTO_MARGEM - MARCA_LARGURA, 31.0)
-	rotulo_marca.size = Vector2(MARCA_LARGURA, 18.0)
+	rotulo_marca.position = Vector2(largura - TEXTO_MARGEM - largura_da_marca, 31.0)
+	rotulo_marca.size = Vector2(largura_da_marca, 18.0)
 	rotulo_marca.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	rotulo_marca.clip_text = true
 	botao.add_child(rotulo_marca)
 
 	var rotulo_custo := _rotulo("Custo %d" % int(no.get("custo", 0)), T.TEXTO_LEGENDA, T.FRACO)
 	rotulo_custo.position = Vector2(TEXTO_MARGEM, 31.0)
-	rotulo_custo.size = Vector2(largura - TEXTO_MARGEM * 2.0 - MARCA_LARGURA, 18.0)
+	rotulo_custo.size = Vector2(largura - TEXTO_MARGEM * 2.0 - largura_da_marca, 18.0)
 	rotulo_custo.clip_text = true
 	rotulo_custo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	botao.add_child(rotulo_custo)
@@ -245,6 +254,20 @@ func _rotulo(texto: String, tamanho: int, cor: Color) -> Label:
 	rotulo.add_theme_font_size_override("font_size", tamanho)
 	rotulo.add_theme_color_override("font_color", cor)
 	return rotulo
+
+
+func _largura_da_marca(largura: float) -> float:
+	# A coluna da marca é a largura medida do texto mais longo que ela escreve, não um número
+	# redondo: 72 px era menos que "em pesquisa" e "disponível" em Inter 13, e o Label sem
+	# corte vazava pela direita. O teto de metade da coluna protege a linha do custo quando a
+	# coluna encolhe no piso de 200.
+	if _marca_medida <= 0.0:
+		var fonte := TemaScript.fonte_para(T.TEXTO_LEGENDA)
+		for texto in ["concluída", "em pesquisa", "bloqueada", "disponível"]:
+			_marca_medida = maxf(_marca_medida, fonte.get_string_size(texto,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, T.TEXTO_LEGENDA).x)
+		_marca_medida = maxf(ceilf(_marca_medida) + 2.0, MARCA_LARGURA)
+	return minf(_marca_medida, largura * 0.5)
 
 
 func _texto_da_era(nome: String, feitas: int, total: int) -> String:

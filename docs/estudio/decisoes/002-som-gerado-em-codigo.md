@@ -24,9 +24,31 @@ A rota de arquivo (banco CC0 de efeitos) traria três custos que não se pagam n
 
 ## Como o som é feito
 
-Cada receita é uma curva de frequência e uma duração. O gerador monta a onda somando uma fundamental e dois harmônicos com decaimento exponencial, aplica um envelope de ataque de 4 ms e saída de 8 ms para não estalar, normaliza o pico e devolve um `AudioStreamWAV` em memória. O nó mantém as quatro vozes prontas e o cache das nove receitas, montado em `preaquecer()` durante a subida da cena: gerar 200 ms de PCM no meio de uma ordem de turno apareceria como engasgo na animação.
+Cada receita é uma curva de frequência e uma duração. O gerador monta a onda somando uma fundamental e uma oitava a 0,32 de amplitude, aplica um envelope de ataque de 4 ms e saída de 8 ms para não estalar e devolve um `AudioStreamWAV` em memória. Não há normalização: o pico do evento é o `ganho` da receita vezes a soma da fundamental com a oitava, e é por isso que a tabela de receitas é a única coisa que decide o volume de cada som. O nó mantém as quatro vozes prontas e o cache das nove receitas, montado em `preaquecer()` durante a subida da cena: gerar 200 ms de PCM no meio de uma ordem de turno apareceria como engasgo na animação.
 
 O `clique` sai a -7 dB quando vem de botão de interface, porque ele se repete muito; os sons de jogo saem no volume da receita.
+
+## Revisão de timbre, 05/12/2026
+
+O autor ouviu a primeira versão e resumiu: "os efeitos sonoros são bem irritantes". O relato está certo e o motivo é medível na tabela: o clique era **880 Hz por 55 ms a 0,30 de ganho**, e nessa faixa o ouvido cansa em três repetições, porque é a mesma região do bipe de forno de micro-ondas. O `aviso` era um pio duplo em 1174 Hz, que soa como alarme de incêndio, e o `mover` era uma glissanda de 494 para 587 Hz em 130 ms: subir de tom é gesto de recompensa, e andar uma casa não é recompensa.
+
+A revisão fez três coisas em todas as nove receitas, e nenhuma delas muda a decisão de gerar em código:
+
+1. **Desceu a fundamental para a faixa da fala.** Clique 880 -> 494 Hz; aviso 1174 -> 587 Hz; turno 392/523 -> 349/466 Hz. Nenhum evento passa de 880 Hz, contra três que passavam.
+2. **Encurtou para o som não encostar no próximo.** Clique 55 -> 40 ms; mover 130 -> 80 ms. O piso é 40 ms porque `tools/teste_som.gd` exige duração entre 40 e 450 ms: abaixo disso o evento deixa de ser percebido como som e vira estalo.
+3. **Cortou o pico e trocou bipe por toque.** Onde era fundamental com oitava entrou `rasca` (fração de ruído somada à onda): 0,55 no clique, 0,28 no mover. Ruído curto o ouvido lê como toque de madeira ou papel; senoide curta ele lê como apito.
+
+Pico medido por `SOM.pico()` antes e depois, na mesma receita de geração:
+
+| Evento | Antes | Depois | Queda |
+|---|---|---|---|
+| clique | 0,277 | 0,126 | -6,8 dB |
+| mover | 0,314 | 0,145 | -6,7 dB |
+| aviso | 0,185 | 0,118 | -3,9 dB |
+| turno | 0,278 | 0,178 | -3,9 dB |
+| combate | 0,345 | 0,240 | -3,2 dB |
+
+O clique de interface continua saindo a -7 dB por cima disso, então o que o jogador ouve num botão é 0,126 x 0,446 = **0,056 de pico**, contra 0,124 antes: 2,2 vezes mais baixo. A prova disso é `tools/teste_som.gd`, que mede pico, envelope e duração de todos os nove eventos e continua exigindo pico de 0,10 para cima, para a correção não virar silêncio.
 
 ## Consequências
 

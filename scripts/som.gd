@@ -19,42 +19,50 @@ const CANAL_MESTRE := "Master"
 
 # Uma receita por evento. `freq_fim` ausente mantém a frequência; `silencio` é pausa em segundos;
 # `rasca` é a fração de ruído somada à senoide (percussão), `ganho` é o pico antes do envelope.
+#
+# O autor achou os efeitos irritantes em 05/12/2026, e o motivo era o timbre: senoide pura em
+# 880 Hz por 55 ms é bipe de forno, não clique de interface, e o "aviso" era um pio duplo em
+# 1174 Hz que soa como alarme. A revisão fez três coisas em todas as receitas: baixou a
+# fundamental para a faixa da fala (a 880 Hz o ouvido cansa em três cliques), encurtou a duração
+# para o som não encostar no próximo (clique de 55 ms para 40 ms, mover de 130 ms para 80 ms) e
+# cortou o pico quase pela metade (clique de 0,30 para 0,15). Onde havia bipe puro entrou um
+# transiente de ruído curto, que o ouvido lê como toque de madeira ou papel em vez de apito.
 const RECEITAS := {
 	"clique": [
-		{"freq": 880.0, "dur": 0.055, "ganho": 0.30},
+		{"freq": 494.0, "freq_fim": 392.0, "dur": 0.040, "rasca": 0.55, "ganho": 0.15},
 	],
 	"mover": [
-		{"freq": 494.0, "freq_fim": 587.0, "dur": 0.13, "ganho": 0.30},
+		{"freq": 261.63, "freq_fim": 220.0, "dur": 0.080, "rasca": 0.28, "ganho": 0.17},
 	],
 	"ordem_recusada": [
-		{"freq": 330.0, "freq_fim": 262.0, "dur": 0.07, "ganho": 0.26},
+		{"freq": 311.13, "freq_fim": 246.94, "dur": 0.060, "ganho": 0.15},
 		{"silencio": 0.02},
-		{"freq": 262.0, "freq_fim": 208.0, "dur": 0.09, "ganho": 0.26},
+		{"freq": 246.94, "freq_fim": 196.0, "dur": 0.080, "ganho": 0.15},
 	],
 	"turno": [
-		{"freq": 392.0, "dur": 0.09, "ganho": 0.24},
-		{"freq": 523.25, "dur": 0.16, "ganho": 0.26},
+		{"freq": 349.23, "dur": 0.080, "ganho": 0.16},
+		{"freq": 466.16, "dur": 0.140, "ganho": 0.17},
 	],
 	"fundar": [
-		{"freq": 523.25, "dur": 0.10, "ganho": 0.24},
-		{"freq": 659.25, "dur": 0.10, "ganho": 0.24},
-		{"freq": 783.99, "dur": 0.18, "ganho": 0.26},
+		{"freq": 392.0, "dur": 0.090, "ganho": 0.16},
+		{"freq": 493.88, "dur": 0.090, "ganho": 0.16},
+		{"freq": 587.33, "dur": 0.150, "ganho": 0.17},
 	],
 	"producao": [
-		{"freq": 698.46, "freq_fim": 880.0, "dur": 0.15, "ganho": 0.26},
+		{"freq": 523.25, "freq_fim": 659.25, "dur": 0.120, "ganho": 0.17},
 	],
 	"pesquisa": [
-		{"freq": 783.99, "dur": 0.08, "ganho": 0.22},
-		{"freq": 1174.66, "dur": 0.20, "ganho": 0.24},
+		{"freq": 587.33, "dur": 0.070, "ganho": 0.15},
+		{"freq": 880.0, "dur": 0.150, "ganho": 0.16},
 	],
 	"combate": [
-		{"freq": 147.0, "freq_fim": 110.0, "dur": 0.10, "rasca": 0.55, "ganho": 0.34},
-		{"freq": 110.0, "dur": 0.12, "rasca": 0.30, "ganho": 0.28},
+		{"freq": 147.0, "freq_fim": 110.0, "dur": 0.090, "rasca": 0.55, "ganho": 0.24},
+		{"freq": 110.0, "dur": 0.110, "rasca": 0.30, "ganho": 0.20},
 	],
 	"aviso": [
-		{"freq": 1174.66, "dur": 0.05, "ganho": 0.20},
-		{"silencio": 0.03},
-		{"freq": 1174.66, "dur": 0.05, "ganho": 0.20},
+		{"freq": 587.33, "dur": 0.050, "ganho": 0.13},
+		{"silencio": 0.04},
+		{"freq": 587.33, "dur": 0.050, "ganho": 0.13},
 	],
 }
 

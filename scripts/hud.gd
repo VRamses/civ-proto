@@ -63,6 +63,7 @@ const ESCOLHA_DE_PARTIDA := preload("res://scripts/ui/escolha_de_partida.gd")
 # A marca do jogo, a mesma da tela de título: a abertura do jogo mostra o símbolo, nunca o
 # nome escrito.
 const MARCA_SCRIPT := preload("res://scripts/ui/marca.gd")
+const ICONES := preload("res://scripts/ui/icones.gd")
 
 const FUNDO := T.FUNDO
 const CARTAO := T.CARTAO
@@ -144,8 +145,19 @@ func _ancorar_ao_centro(c: Control) -> void:
 # Teto da barra de vida: a vida máxima que o contrato de combate fixa em 100.
 const VIDA_CHEIA := 100
 
-# Coluna mínima da dica de teclas na barra do topo: fica depois do pior caso dos números
-# do turno (ouro com manutenção escrita) e antes do resumo do adversário.
+# Medidas da barra do topo. A placa do turno tem largura própria e a fita tem altura própria
+# porque as duas coisas deixam de ser texto solto e passam a ser peça: a placa é o pulso da
+# partida e os quatro grupos são o mostrador do jogador. BARRA_LEGENDA_Y e BARRA_VALOR_Y são
+# o topo das duas linhas de cada grupo (13 px em cima, 19 px embaixo), e o valor desce mais
+# 5 px no extra para o "+6" assentar na linha de base do número grande.
+const BARRA_ALTURA := 56.0
+const BARRA_PLACA := 100.0
+const BARRA_ICONE := 15.0
+const BARRA_LEGENDA_Y := 6.0
+const BARRA_VALOR_Y := 20.0
+
+# Coluna mínima da dica de teclas na barra do topo: fica depois do pior caso dos grupos
+# (cultura com meta e ganho escritos) e antes do resumo do adversário.
 const DICA_X := 780.0
 
 # Painel da cidade: sobreposição lateral direita, abaixo da barra superior e acima
@@ -260,6 +272,15 @@ var _lbl_cultura: Label
 var _lbl_cidades: Label
 # Os cinco números do topo na ordem em que aparecem, para a barra os posicionar em fluxo.
 var _recursos: Array[Label] = []
+# Cada número do topo é um grupo, não uma frase: glifo, legenda e valor. A legenda é o que
+# nomeia ("OURO") e o valor é o que muda a cada turno ("20"). Enquanto os dois eram o mesmo
+# texto ("Ouro  20   (+6)") a barra não tinha hierarquia nenhuma: tudo no mesmo corpo, tudo
+# na mesma tinta, cinco frases correndo para a direita.
+var _grupos: Array[Dictionary] = []
+# Legenda e valor do turno, que fica numa placa própria à esquerda da barra.
+var _lbl_turno_legenda: Label
+# Nome do outro povo e o glifo de bandeira que o acompanha.
+var _icone_rival: Control
 var _lbl_pesq_rotulo: Label
 var _lbl_pesq_nome: Label
 var _lbl_pesq_valor: Label
@@ -488,7 +509,15 @@ func montar() -> void:
 # ------------------------------------------------------------------ montagem
 
 func _barra_superior(raiz: Control) -> void:
-	var barra := _painel(FUNDO, 0.0, 0.0, largura_da_tela(), 56.0, 0, T.BORDA_DO_TOPO)
+	var barra := _painel(FUNDO, 0.0, 0.0, largura_da_tela(), BARRA_ALTURA, 0, T.SEM_BORDA)
+	# A fita tem a borda de baixo marcada e nada nas outras três: é essa linha de 1 px que
+	# separa o HUD do mapa. Antes a barra tinha contorno nos quatro lados, então ela flutuava
+	# como uma caixa em vez de encostar no topo da tela.
+	var fita := StyleBoxFlat.new()
+	fita.bg_color = FUNDO
+	fita.border_color = _tinta_com_alfa(T.TINTA_FRACA_DO_TOPO, 0.28)
+	fita.border_width_bottom = 1
+	barra.add_theme_stylebox_override("panel", fita)
 	# A barra cobre a largura inteira, e não os 1600 da base: em 3166x1323 a largura lógica é
 	# 2153, e a barra de 1600 deixava 553 unidades de mapa sem barra em cima, com o resumo do
 	# adversário parado no meio da tela em vez de no canto.
@@ -497,39 +526,92 @@ func _barra_superior(raiz: Control) -> void:
 	raiz.add_child(barra)
 	_barra_topo = barra
 
-	# Os cinco números do topo ficam em fluxo, não em x fixo. O rótulo do ouro cresce
-	# quando a manutenção entra na conta ("manutenção 4, sobra -3") e, com x fixo, ele
-	# passava por baixo da ciência e da cultura: o jogador via dois números sobrepostos.
-	# Agora cada rótulo começa onde o anterior terminou, medido na fonte do tema.
-	_lbl_turno = _rotulo("Turno 1", T.TEXTO_DESTAQUE, T.TINTA_DO_TOPO)
-	_lbl_ouro = _rotulo("Ouro 0", T.TEXTO_CORPO, T.OURO_DO_TOPO)
-	_lbl_ciencia = _rotulo("Ciência 0", T.TEXTO_CORPO, T.CIENCIA_DO_TOPO)
-	_lbl_cultura = _rotulo("Cultura 0", T.TEXTO_CORPO, T.CULTURA_DO_TOPO)
-	_lbl_cidades = _rotulo("Cidades 0", T.TEXTO_CORPO, T.TINTA_SECUNDARIA_DO_TOPO)
-	_recursos = [_lbl_turno, _lbl_ouro, _lbl_ciencia, _lbl_cultura, _lbl_cidades]
-	for rotulo in _recursos:
-		barra.add_child(rotulo)
-	# O turno é o número que organiza a partida: fica maior e um pouco acima dos outros.
-	_lbl_turno.position.y = 16.0
-	_lbl_ouro.position.y = 18.0
-	_lbl_ciencia.position.y = 18.0
-	_lbl_cultura.position.y = 18.0
-	_lbl_cidades.position.y = 18.0
+	# Placa do turno: um degrau de fundo acima da fita e uma borda só à direita. O turno vale
+	# para todo mundo; os quatro números ao lado são do jogador. A placa diz essa diferença
+	# sem gastar uma palavra, e é o primeiro lugar da tela onde o olho pousa.
+	var placa := _painel(FUNDO.lightened(0.09), 0.0, 0.0, BARRA_PLACA, BARRA_ALTURA, 0, T.SEM_BORDA)
+	var placa_fundo := StyleBoxFlat.new()
+	placa_fundo.bg_color = FUNDO.lightened(0.09)
+	placa_fundo.border_color = _tinta_com_alfa(T.TINTA_FRACA_DO_TOPO, 0.28)
+	placa_fundo.border_width_right = 1
+	placa.add_theme_stylebox_override("panel", placa_fundo)
+	barra.add_child(placa)
 
-	# Resumo do adversário no canto direito da barra: quantas cidades e quantas unidades ele
-	# ainda tem em campo, sem repetir o que já está nos cartões do canto inferior.
+	_lbl_turno_legenda = _rotulo("TURNO", T.TEXTO_1, T.TINTA_FRACA_DO_TOPO)
+	_lbl_turno_legenda.position = Vector2(T.MARGEM_CARTAO, 5.0)
+	placa.add_child(_lbl_turno_legenda)
+
+	# O número do turno é o único texto em serifa da barra (o tema escolhe Source Serif 4 a
+	# partir de TEXTO_TITULO). Ele marca o pulso da partida, e a serifa diz "documento" onde
+	# os outros quatro números dizem "medidor".
+	_lbl_turno = _rotulo("1", T.TEXTO_5, T.TINTA_DO_TOPO)
+	_lbl_turno.position = Vector2(T.MARGEM_CARTAO, 18.0)
+	placa.add_child(_lbl_turno)
+
+	# Os quatro números do topo ficam em fluxo, não em x fixo. Cada um é um grupo de três
+	# peças (glifo, legenda, valor) e a largura do grupo é a da peça mais larga, medida na
+	# fonte do tema: o valor do ouro cresce quando ele vira dívida e, com x fixo, passava por
+	# baixo da ciência. O que muda de tamanho agora é o grupo, não o texto solto.
+	#
+	# O quinto grupo é a pesquisa em curso: percentual grande e nome pequeno. Ela é o número
+	# que o jogador confere a cada turno em qualquer 4X, e é o que impede a fita de virar uma
+	# frase curta seguida de mil pixels de nada. A tinta é a de leitura, não uma quinta cor:
+	# pesquisa já é ciência, e duas cores iguais na mesma régua viram engano.
+	var especificacoes := [
+		{"glifo": "moeda", "legenda": "OURO", "tinta": T.OURO_DO_TOPO},
+		{"glifo": "ciencia", "legenda": "CIÊNCIA", "tinta": T.CIENCIA_DO_TOPO},
+		{"glifo": "cultura", "legenda": "CULTURA", "tinta": T.CULTURA_DO_TOPO},
+		{"glifo": "cidade", "legenda": "CIDADES", "tinta": T.TINTA_SECUNDARIA_DO_TOPO},
+		{"glifo": "ciencia", "legenda": "PESQUISA", "tinta": T.TINTA_DO_TOPO},
+	]
+	_grupos.clear()
+	_recursos = []
+	for espec in especificacoes:
+		var icone := ICONES.novo(String(espec["glifo"]), BARRA_ICONE, espec["tinta"])
+		barra.add_child(icone)
+		var legenda := _rotulo(String(espec["legenda"]), T.TEXTO_1, T.TINTA_FRACA_DO_TOPO)
+		legenda.position.y = BARRA_LEGENDA_Y
+		barra.add_child(legenda)
+		var valor := _rotulo("0", T.TEXTO_4, espec["tinta"])
+		valor.position.y = BARRA_VALOR_Y
+		barra.add_child(valor)
+		var extra := _rotulo("", T.TEXTO_1, T.TINTA_FRACA_DO_TOPO)
+		extra.position.y = BARRA_VALOR_Y + 5.0
+		barra.add_child(extra)
+		# Régua entre grupos: 1 x 26 na tinta fraca. É o que faz quatro grupos parecerem
+		# quatro colunas de um mesmo mostrador em vez de uma frase comprida.
+		var risco := _painel(_tinta_com_alfa(T.TINTA_FRACA_DO_TOPO, 0.22),
+			0.0, 15.0, 1.0, 26.0, 0, T.SEM_BORDA)
+		risco.visible = false
+		barra.add_child(risco)
+		_grupos.append({"icone": icone, "legenda": legenda, "valor": valor,
+			"extra": extra, "risco": risco, "tinta": espec["tinta"]})
+		_recursos.append(valor)
+	# Os quatro atalhos de sempre continuam existindo: são eles que o resto da HUD lê para
+	# pintar e para responder "quanto de cultura a barra mostra" (texto_da_cultura).
+	_lbl_ouro = _grupos[0]["valor"]
+	_lbl_ciencia = _grupos[1]["valor"]
+	_lbl_cultura = _grupos[2]["valor"]
+	_lbl_cidades = _grupos[3]["valor"]
+
 	# Resumo do outro povo no canto direito da barra: quantas cidades e quantas unidades ele
 	# tem em campo. O nome sai do estado (jogador 1), nunca de um rótulo fixo.
-	_lbl_rival = _rotulo("", T.TEXTO_LEGENDA, T.TINTA_SECUNDARIA_DO_TOPO)
-	_lbl_rival.position = Vector2(1290.0, 20.0)
-	_lbl_rival.size = Vector2(294.0, 20.0)
-	# Ancorado na borda direita da barra: 1290 é a posição na base 1600x900 (1600 - 294 - 16),
-	# e daqui para frente ele anda com a tela.
+	_lbl_rival = _rotulo("", T.TEXTO_1, T.TINTA_SECUNDARIA_DO_TOPO)
+	_lbl_rival.position = Vector2(1308.0, 18.0)
+	_lbl_rival.size = Vector2(276.0, 20.0)
+	# Ancorado na borda direita da barra: 1308 é a posição na base 1600x900
+	# (1600 - 276 - 16), e daqui para frente ele anda com a tela.
 	_ancorar_a_direita(_lbl_rival, T.MARGEM_TELA)
 	_lbl_rival.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_lbl_rival.clip_text = true
 	_lbl_rival.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	barra.add_child(_lbl_rival)
+
+	# Bandeira à esquerda do nome. Ela é reposicionada no reflow, e não aqui, porque depende
+	# da largura do texto, que só existe depois do atualizar.
+	_icone_rival = ICONES.novo("povo", 14.0, T.TINTA_SECUNDARIA_DO_TOPO)
+	_icone_rival.position = Vector2(1286.0, 20.0)
+	barra.add_child(_icone_rival)
 
 	# Duas linhas porque a barra não comporta tudo numa. A dica anuncia o que não está
 	# escrito em botão nenhum: B, C e N saíram daqui porque Fundar, Fechar e Próximo turno
@@ -563,25 +645,76 @@ func _barra_superior(raiz: Control) -> void:
 	_reflow_da_barra()
 
 
-# Onde cada número e a dica começam, medido depois que o texto do turno foi escrito: o
-# texto muda de largura a cada turno e a barra não pode deixar um rótulo invadir o outro.
-func _reflow_da_barra() -> void:
-	if _barra_topo == null or _recursos.is_empty():
+# Escreve o par valor + extra de um grupo do topo. O valor é o número grande e colorido; o
+# extra é a conta miúda na mesma linha (o "+6" do ouro, o "/turno" da ciência). Antes os dois
+# eram a mesma frase, então o número que o jogador lê de relance tinha o mesmo peso da
+# prestação de contas que ninguém lê.
+func _texto_do_grupo(indice: int, valor: String, extra: String) -> void:
+	if indice < 0 or indice >= _grupos.size():
 		return
-	var x := float(T.ESPACO_5)
-	for rotulo in _recursos:
-		if rotulo == null:
-			continue
-		rotulo.position.x = x
-		x += _largura_do_texto(rotulo) + float(T.ESPACO_5)
+	var rotulo: Label = _grupos[indice]["valor"]
+	if rotulo.text != valor:
+		rotulo.text = valor
+	var miudo: Label = _grupos[indice]["extra"]
+	if miudo.text != extra:
+		miudo.text = extra
+
+
+# Posição de cada grupo do topo, medida depois que o texto foi escrito: o valor muda de
+# largura a cada turno e um grupo não pode invadir o outro. A régua de cada grupo é o que se
+# move, e a largura do grupo é a da peça mais larga entre a legenda e o par valor + extra.
+func _reflow_da_barra() -> void:
+	if _barra_topo == null or _grupos.is_empty():
+		return
+	var x := BARRA_PLACA
+	var primeiro := true
+	for grupo in _grupos:
+		var icone: Control = grupo["icone"]
+		var legenda: Label = grupo["legenda"]
+		var valor: Label = grupo["valor"]
+		var extra: Label = grupo["extra"]
+		var risco: Panel = grupo["risco"]
+		x += float(T.ESPACO_4)
+		# Régua entre grupos: some na primeira, porque quem já separa o primeiro grupo do
+		# turno é a borda direita da placa.
+		risco.visible = not primeiro
+		if not primeiro:
+			risco.position.x = x - float(T.ESPACO_4) * 0.5
+		primeiro = false
+		var texto_x := x + BARRA_ICONE + float(T.ESPACO_2)
+		icone.position = Vector2(x, roundf((BARRA_ALTURA - BARRA_ICONE) * 0.5))
+		legenda.position.x = texto_x
+		valor.position.x = texto_x
+		var largura_do_valor := _largura_do_texto(valor)
+		var largura_do_extra := _largura_do_texto(extra)
+		extra.position.x = texto_x + largura_do_valor + float(T.ESPACO_1)
+		var largura_do_conteudo: float = maxf(_largura_do_texto(legenda),
+			largura_do_valor + float(T.ESPACO_1) + largura_do_extra)
+		x += BARRA_ICONE + float(T.ESPACO_2) + largura_do_conteudo
+	# A bandeira do outro povo anda com o nome: entra à esquerda do texto, e o texto é
+	# alinhado à direita, então a posição sai da largura do próprio nome.
+	if _icone_rival != null and _lbl_rival != null:
+		_icone_rival.position.x = _lbl_rival.position.x + _lbl_rival.size.x \
+			- _largura_do_texto(_lbl_rival) - BARRA_ICONE - float(T.ESPACO_2)
 	if _lbl_dica == null:
 		return
 	var inicio: float = maxf(DICA_X, x + float(T.ESPACO_2))
 	var limite: float = largura_da_tela() - float(T.ESPACO_4)
 	if _lbl_rival != null:
 		limite = _lbl_rival.position.x - float(T.ESPACO_2)
+	if _lbl_rival != null and not _lbl_rival.visible:
+		limite = largura_da_tela() - float(T.ESPACO_4)
 	_lbl_dica.position.x = inicio
 	_lbl_dica.size.x = maxf(limite - inicio, 0.0)
+
+
+# Alfa sobre uma cor dos tokens sem inventar cor nova: a régua e a borda de baixo da fita são
+# a mesma tinta fraca, só que translúcida. Guardar o alfa aqui evita que cada chamada invente
+# o seu "cinza para risco", que é como uma paleta de quatro cores vira oito.
+func _tinta_com_alfa(cor: Color, alfa: float) -> Color:
+	var saida := cor
+	saida.a = clampf(alfa, 0.0, 1.0)
+	return saida
 
 
 # Largura do texto na fonte que o rótulo de fato desenha: a mesma que a prova geométrica da
@@ -600,43 +733,73 @@ func _largura_do_texto(rotulo: Label) -> float:
 	return fonte.get_string_size(String(rotulo.text), HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho).x
 
 
+# Largura de um botão pela largura do próprio rótulo: o botão de tinta do cartão de pesquisa
+# não é uma caixa de largura fixa. Com 176 px para um texto de 130 o retângulo sobrava à
+# direita e lia como campo de formulário, que é o defeito que fazia o cartão parecer página
+# web. Medido na fonte do tema, ele passa a ter a largura do texto mais o recheio dos dois
+# lados, e continua crescendo quando o rótulo muda de "Escolher" para "Trocar".
+func _ajustar_largura_do_botao(botao: Button) -> void:
+	if botao == null:
+		return
+	var fonte: Font = botao.get_theme_font("font")
+	var tamanho: int = botao.get_theme_font_size("font_size")
+	if fonte == null or fonte == ThemeDB.fallback_font:
+		fonte = TemaScript.fonte_para(tamanho)
+		if fonte == null:
+			return
+	botao.size.x = roundf(fonte.get_string_size(String(botao.text), HORIZONTAL_ALIGNMENT_LEFT,
+		-1, tamanho).x + 2.0 * float(T.PADDING_ACAO))
+
+
 func _cartao_pesquisa(raiz: Control) -> void:
 	# A altura cresceu junto com as folgas: o Label impõe altura mínima pela fonte, então
 	# as três linhas precisam de mais espaço do que o texto ocupa para não encostarem.
-	var cartao := _painel(CARTAO, 16.0, 72.0, 360.0, 148.0, T.RAIO_CARTAO, BORDA)
+	var cartao := _painel(CARTAO, 16.0, 72.0, 360.0, 140.0, T.RAIO_CARTAO, BORDA, true)
 	raiz.add_child(cartao)
+	# Faixa âmbar na lombada: o cartão se identifica como pesquisa pela cor antes de a
+	# legenda ser lida. A legenda continua existindo porque cor nunca vai sozinha.
+	_faixa_do_cartao(cartao, AMBAR, 140.0)
 
-	_lbl_pesq_rotulo = _rotulo("PESQUISA", 12, FRACO)
-	_lbl_pesq_rotulo.position = Vector2(16.0, 12.0)
-	_lbl_pesq_rotulo.size = Vector2(328.0, 20.0)
+	var glifo := ICONES.novo("ciencia", BARRA_ICONE, AMBAR)
+	glifo.position = Vector2(16.0, 9.0)
+	cartao.add_child(glifo)
+
+	_lbl_pesq_rotulo = _rotulo("PESQUISA", T.TEXTO_1, FRACO)
+	_lbl_pesq_rotulo.position = Vector2(39.0, 8.0)
+	_lbl_pesq_rotulo.size = Vector2(305.0, 20.0)
 	cartao.add_child(_lbl_pesq_rotulo)
 
 	# Nome e conta em duas linhas próprias: antes o nome sem largura crescia por cima da
 	# conta alinhada à direita e os dois textos se sobrepunham.
-	_lbl_pesq_nome = _rotulo("Nenhuma pesquisa escolhida", 16, TEXTO)
-	_lbl_pesq_nome.position = Vector2(16.0, 40.0)
-	_lbl_pesq_nome.size = Vector2(328.0, 24.0)
+	_lbl_pesq_nome = _rotulo("Nenhuma pesquisa escolhida", T.TEXTO_DESTAQUE, TEXTO)
+	_lbl_pesq_nome.position = Vector2(16.0, 32.0)
+	_lbl_pesq_nome.size = Vector2(328.0, 26.0)
 	_lbl_pesq_nome.clip_text = true
 	_lbl_pesq_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	cartao.add_child(_lbl_pesq_nome)
 
-	_lbl_pesq_valor = _rotulo("Aperte T para escolher", 12, SECUNDARIO)
-	_lbl_pesq_valor.position = Vector2(16.0, 68.0)
-	_lbl_pesq_valor.size = Vector2(328.0, 22.0)
+	_lbl_pesq_valor = _rotulo("Aperte T para escolher", T.TEXTO_1, SECUNDARIO)
+	_lbl_pesq_valor.position = Vector2(16.0, 60.0)
+	_lbl_pesq_valor.size = Vector2(328.0, 20.0)
 	cartao.add_child(_lbl_pesq_valor)
 
 	# O trilho tan sumia no papel (1,60:1) e o âmbar sobre ele media 1,81:1. O trilho
 	# claro com borda deixa o vazio desenhado e o preenchimento volta a medir 5,96:1.
-	var trilho := _painel(T.CARTAO_ALTO, 16.0, 98.0, 328.0, 4.0, T.RAIO_BARRA, BORDA)
+	# Seis pixels de altura, não quatro: com 0% de progresso sobrava uma linha de 2 px de
+	# recheio e o trilho lia como régua horizontal, não como medidor vazio.
+	var trilho := _painel(T.CARTAO_ALTO, 16.0, 86.0, 328.0, 6.0, T.RAIO_BARRA, BORDA)
 	cartao.add_child(trilho)
 
-	_barra_pesquisa = _painel(AMBAR, 16.0, 98.0, 0.0, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
+	_barra_pesquisa = _painel(AMBAR, 16.0, 86.0, 0.0, 6.0, T.RAIO_BARRA, T.SEM_BORDA)
 	cartao.add_child(_barra_pesquisa)
 
 	# O cartão também é porta de entrada da escolha: quem nunca apertou T descobre aqui.
-	_btn_pesquisa = _botao("Escolher pesquisa  T", true)
-	_btn_pesquisa.position = Vector2(16.0, 106.0)
-	_btn_pesquisa.size = Vector2(328.0, 32.0)
+	# O botão é de tinta, não de fundo: preenchido e com a largura do cartão ele lê como
+	# barra de formulário, que é o que fazia a tela parecer página web em vez de jogo.
+	_btn_pesquisa = _botao_fantasma("Escolher pesquisa  T", AMBAR)
+	_btn_pesquisa.position = Vector2(16.0, 98.0)
+	_btn_pesquisa.size = Vector2(176.0, 32.0)
+	_ajustar_largura_do_botao(_btn_pesquisa)
 	_btn_pesquisa.pressed.connect(func() -> void: pedido_abrir_tecnologia.emit())
 	cartao.add_child(_btn_pesquisa)
 
@@ -656,12 +819,16 @@ func retangulos_da_pesquisa() -> Array[Rect2]:
 
 func _area_avisos(raiz: Control) -> void:
 	_pilha_avisos = VBoxContainer.new()
-	_pilha_avisos.position = Vector2(1040.0, 72.0)
-	_pilha_avisos.size = Vector2(544.0, 300.0)
-	# Aviso nasce no canto superior direito da tela, não da base: 1040 é 1600 - 544 - 16.
+	# 360 de largura, não 544: o aviso é uma nota, não uma faixa de sistema. Nessa largura
+	# ele cabe numa linha ou duas sem virar um bloco que cobre meio mapa, e a coluna encosta
+	# na mesma margem do canto de baixo (o botão do turno e o cartão de pesquisa também têm
+	# 360). 1224 é 1600 - 360 - 16.
+	_pilha_avisos.position = Vector2(1224.0, 72.0)
+	_pilha_avisos.size = Vector2(360.0, 300.0)
+	# Aviso nasce no canto superior direito da tela, não da base.
 	_ancorar_a_direita(_pilha_avisos, T.MARGEM_TELA)
 	_pilha_avisos.alignment = BoxContainer.ALIGNMENT_BEGIN
-	_pilha_avisos.add_theme_constant_override("separation", 6)
+	_pilha_avisos.add_theme_constant_override("separation", 8)
 	_pilha_avisos.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	raiz.add_child(_pilha_avisos)
 
@@ -708,12 +875,15 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	# linha de ações fica no fluxo abaixo delas, e a ajuda fecha o cartão. Cartão sem ação
 	# encolhe até a ajuda, em vez de guardar um vão vazio no rodapé.
 	_cartao_unidade = _painel(CARTAO, UNIDADE_X, UNIDADE_Y, UNIDADE_LARGURA, UNIDADE_ALTURA,
-		T.RAIO_CARTAO, BORDA)
+		T.RAIO_CARTAO, BORDA, true)
 	# Preso no rodapé esquerdo: em tela mais alta que 16:9 (1280x960 dá 1200 de altura lógica)
 	# o cartão desce junto com o canto em vez de ficar boiando 300 unidades acima dele.
 	_ancorar_a_esquerda_e_embaixo(_cartao_unidade, T.MARGEM_TELA)
 	_cartao_unidade.visible = false
 	raiz.add_child(_cartao_unidade)
+	# Verde de unidade na lombada: o mesmo gesto de identificação do cartão de pesquisa, para
+	# a família do cartão ser dita pela cor antes do texto.
+	_faixa_do_cartao(_cartao_unidade, VERDE, UNIDADE_ALTURA)
 
 	_lbl_unid_nome = _rotulo("Colono", 17, TEXTO)
 	_lbl_unid_nome.position = Vector2(16.0, 10.0)
@@ -847,12 +1017,15 @@ func _texto_da_ajuda(tem_acao: bool) -> String:
 func _cartao_da_previa(raiz: Control) -> void:
 	# Fica ao lado do cartão da unidade, na mesma linha de base: prévia e unidade se leem
 	# juntas, sem empilhar dois cartões no mesmo canto nem cobrir o mapa.
-	_cartao_previa = _painel(CARTAO, 412.0, 734.0, 380.0, 150.0, T.RAIO_CARTAO, BORDA)
+	_cartao_previa = _painel(CARTAO, 412.0, 734.0, 380.0, 150.0, T.RAIO_CARTAO, BORDA, true)
 	# Mesmo rodapé do cartão da unidade: 734 é 900 - 16 - 150 na base, e a âncora mantém a
 	# linha de base dos dois cartões juntos em qualquer altura.
 	_ancorar_a_esquerda_e_embaixo(_cartao_previa, T.MARGEM_TELA)
 	_cartao_previa.visible = false
 	raiz.add_child(_cartao_previa)
+	# Vermelho na lombada: prévia de ataque é a família do combate, e é a única cor da tela
+	# que anuncia consequência antes de o jogador clicar.
+	_faixa_do_cartao(_cartao_previa, VERMELHO, 150.0)
 
 	var rotulo := _rotulo("PRÉVIA DO ATAQUE", 12, FRACO)
 	rotulo.position = Vector2(16.0, 10.0)
@@ -885,12 +1058,46 @@ func _cartao_da_previa(raiz: Control) -> void:
 func _botao_turno(raiz: Control) -> void:
 	_btn_turno = _botao("Próximo turno  N", true)
 	_btn_turno.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_btn_turno.offset_left = -236.0
-	_btn_turno.offset_top = -68.0
-	_btn_turno.offset_right = -16.0
+	# 204x52 em vez de 220x48: o botão do turno é o controle mais apertado do jogo, e o
+	# tamanho sozinho não fazia dele o mais importante. O que faz é a seta à esquerda e a
+	# sombra dura embaixo, que o descola do mapa.
+	_btn_turno.offset_left = -224.0
+	_btn_turno.offset_top = -72.0
+	_btn_turno.offset_right = -20.0
 	_btn_turno.offset_bottom = -20.0
+	var caixa := _btn_turno.get_theme_stylebox("normal")
+	if caixa is StyleBoxFlat:
+		# O rótulo começa depois da seta: 36 px de recheio à esquerda abrem o espaço dela, e
+		# os quatro estados recebem o mesmo recheio para o texto não pular no cursor.
+		for estado in ["normal", "hover", "pressed"]:
+			var estilo := _btn_turno.get_theme_stylebox(estado)
+			if estilo is StyleBoxFlat:
+				var roupa: StyleBoxFlat = estilo.duplicate()
+				roupa.content_margin_left = 36.0
+				roupa.content_margin_right = 20.0
+				_btn_turno.add_theme_stylebox_override(estado, roupa)
+	_sombra_dura(_btn_turno, 3.0)
+	var seta := ICONES.novo("avancar", 15.0, T.TINTA_SOBRE_COR)
+	seta.position = Vector2(14.0, 18.0)
+	_btn_turno.add_child(seta)
 	_btn_turno.pressed.connect(func(): pedido_turno.emit())
 	raiz.add_child(_btn_turno)
+
+
+# Sombra dura embaixo de um botão, do mesmo jeito que nos cartões: o controle pousa na tela
+# em vez de ser impresso nela. Só o contorno de baixo aparece, então o botão não vira um
+# retângulo com halo, que é a sombra difusa de interface web.
+func _sombra_dura(botao: Button, dy: float) -> void:
+	# O anel de foco fica de fora: ele já é um contorno expandido, e sombra nele viraria uma
+	# segunda sombra solta em volta do botão.
+	for estado in ["normal", "hover", "pressed"]:
+		var caixa := botao.get_theme_stylebox(estado)
+		if caixa is StyleBoxFlat:
+			var copia: StyleBoxFlat = caixa.duplicate()
+			copia.shadow_color = _tinta_com_alfa(Color(0.0, 0.0, 0.0), 0.35)
+			copia.shadow_size = 1
+			copia.shadow_offset = Vector2(0.0, dy)
+			botao.add_theme_stylebox_override(estado, copia)
 
 
 func _painel_do_fim(raiz: Control) -> void:
@@ -1229,35 +1436,51 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 	_jogo = jogo
 	var j: Dictionary = jogo.jogador(0)
 	var r: Dictionary = jogo.rendimento(0)
-	_lbl_turno.text = "Turno %d" % int(jogo.turno)
+	_lbl_turno.text = str(int(jogo.turno))
 	# O ouro da barra é o que sobra depois da manutenção, não o rendimento bruto: é esse
-	# número que o jogador gasta. Em dívida o rótulo fica vermelho e diz quanto não coube.
+	# número que o jogador gasta. Em dívida o valor fica vermelho e o extra mostra o saldo
+	# negativo, que antes vinha dentro de um parêntese do tamanho do número.
 	var manutencao: int = int(jogo.manutencao_do_dono(0))
 	var liquido: int = int(r.ouro) - manutencao
 	var sinal := "+" if liquido >= 0 else ""
-	if manutencao > 0 and liquido < 0:
-		_lbl_ouro.text = "Ouro  %d   (manutenção %d, sobra %s%d)" % [int(j.get("ouro", 0)), manutencao, sinal, liquido]
-		_pintar_texto(_lbl_ouro, VERMELHO)
-	elif manutencao > 0:
-		_lbl_ouro.text = "Ouro  %d   (%s%d, manutenção %d)" % [int(j.get("ouro", 0)), sinal, liquido, manutencao]
-		_pintar_texto(_lbl_ouro, AMBAR)
-	else:
-		_lbl_ouro.text = "Ouro  %d   (%s%d)" % [int(j.get("ouro", 0)), sinal, liquido]
-		_pintar_texto(_lbl_ouro, AMBAR)
-	_lbl_ciencia.text = "Ciência  %d/turno" % int(r.ciencia)
+	_texto_do_grupo(0, str(int(j.get("ouro", 0))), sinal + str(liquido))
+	_texto_do_grupo(1, str(int(r.ciencia)), "/turno")
 	# A barra mostra o placar acumulado contra a meta, porque é ele que fecha a vitória
 	# cultural; o (+n) à direita é o que o turno rende. O saldo do jogador não aparece
 	# porque a expansão de território o gasta e ele não serve de progresso.
 	var placar_cultura := int(j.get("cultura_total", j.get("cultura", 0)))
-	_lbl_cultura.text = "Cultura  %d/%d   (+%d)" % [placar_cultura, int(VITORIA.CULTURA_PARA_VITORIA), int(r.cultura)]
-	_lbl_cidades.text = "Cidades  %d" % _contar_do_dono(jogo.cidades, 0)
+	_texto_do_grupo(2, str(placar_cultura),
+		"/%d  +%d" % [int(VITORIA.CULTURA_PARA_VITORIA), int(r.cultura)])
+	_texto_do_grupo(3, str(_contar_do_dono(jogo.cidades, 0)), "")
+	# A manutenção só aparece na barra quando ela morde: o extra do ouro vira a conta inteira
+	# e o número fica vermelho, porque um ouro que não sobe é a informação que importa.
+	var ouro_em_divida := liquido < 0
+	_pintar_texto(_lbl_ouro, VERMELHO if ouro_em_divida else T.OURO_DO_TOPO)
+	var extra_do_ouro: Label = _grupos[0]["extra"]
+	_pintar_texto(extra_do_ouro, VERMELHO if ouro_em_divida else T.TINTA_FRACA_DO_TOPO)
+	if ouro_em_divida:
+		extra_do_ouro.text = "%s%d  man. %d" % [sinal, liquido, manutencao]
+		# A frase inteira não cabe em 13 px ao lado do número, então a conta por extenso mora
+		# na dica do grupo: "man. 20" sozinho é abreviação, e abreviação sem explicação é o
+		# mesmo que esconder. Antes de 05/12/2026 a barra era só texto e a frase cabia nela.
+		var explicacao := "Manutenção de %d por turno: sobram %d de ouro." % [manutencao, liquido]
+		_lbl_ouro.tooltip_text = explicacao
+		extra_do_ouro.tooltip_text = explicacao
+	else:
+		_lbl_ouro.tooltip_text = ""
+		extra_do_ouro.tooltip_text = ""
 	_lbl_rival.text = _texto_do_rival(jogo)
+	# Antes do encontro o bloco do outro povo não aparece: "Povo desconhecido" ocupava o canto
+	# direito da fita para não dizer nada, e o jogador perguntou o que aquilo era. A bandeira
+	# entra junto com o nome, quando o mapa entrega o primeiro contato.
+	var rival_conhecido: bool = not jogo.has_method("conhece") or bool(jogo.conhece(1))
+	_lbl_rival.visible = rival_conhecido
+	if _icone_rival != null:
+		_icone_rival.visible = rival_conhecido
 
 	var p: Dictionary = jogo.estado_pesquisa(0)
 	var atual := String(p.get("atual", ""))
 	_atualizar_dica(jogo)
-	# Os números do turno já têm o texto novo: a barra se reposiciona agora, não na montagem.
-	_reflow_da_barra()
 	if atual == "":
 		# Sem pesquisa escolhida a decisão é do jogador: o cartão diz o estado vazio e
 		# oferece a tela de escolha em vez de prometer uma escolha automática.
@@ -1267,8 +1490,10 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 		_lbl_pesq_valor.text = "Aperte T para escolher"
 		_pintar_texto(_lbl_pesq_valor, SECUNDARIO)
 		_barra_pesquisa.size.x = 0.0
+		_texto_do_grupo(4, "—", "escolher")
 		if _btn_pesquisa != null:
 			_btn_pesquisa.text = "Escolher pesquisa  T"
+			_ajustar_largura_do_botao(_btn_pesquisa)
 	else:
 		var tec: Dictionary = jogo.tecnologias.get(atual, {})
 		var custo: int = jogo.custo_pesquisa(atual)
@@ -1281,8 +1506,14 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 		_pintar_texto(_lbl_pesq_valor, SECUNDARIO)
 		if _btn_pesquisa != null:
 			_btn_pesquisa.text = "Trocar pesquisa  T"
+			_ajustar_largura_do_botao(_btn_pesquisa)
 		var pct := 0.0 if custo <= 0 else clampf(float(acumulado) / float(custo), 0.0, 1.0)
 		_barra_pesquisa.size.x = roundf(328.0 * pct)
+		_texto_do_grupo(4, "%d%%" % int(roundf(pct * 100.0)), String(tec.get("nome", atual)))
+	# A barra se reposiciona depois de todos os textos do turno estarem escritos, inclusive o
+	# percentual da pesquisa: com o reflow antes, o grupo novo entrava com a largura do turno
+	# anterior e a régua do vizinho mudava de lugar um turno depois.
+	_reflow_da_barra()
 
 	if selecionada.is_empty():
 		esconder_unidade()
@@ -1306,7 +1537,10 @@ func _dados_da_unidade(jogo, u: Dictionary) -> Dictionary:
 		"id": id,
 		"tipo": tipo,
 		"classe": String(catalogo.get("classe", "")),
-		"nome": "%s %d" % [tipo.capitalize(), id],
+		# O número do id saiu do cartão: "Guerreiro 2" não diz nada ao jogador (o "2" é o
+		# índice interno da unidade, não o segundo guerreiro de um exército) e poluía o
+		# título. O id continua no dicionário, que é de onde o cartão tira as ordens.
+		"nome": tipo.capitalize(),
 		"vida": int(u.get("vida", 0)),
 		"forca": int(u.get("forca", 0)),
 		"movimentos": int(u.get("movimentos", 0)),
@@ -1453,6 +1687,20 @@ func retangulo_do_rival() -> Rect2:
 	return Rect2(_barra_topo.position + _lbl_rival.position, _lbl_rival.size)
 
 
+func rival_em_exibicao() -> bool:
+	# Antes do primeiro contato o bloco não aparece, e aí a dica da barra pode usar a largura
+	# toda: não há resumo de rival para ela respeitar.
+	return _lbl_rival != null and _lbl_rival.visible
+
+
+func texto_do_rival() -> String:
+	# O que a fita diz do outro povo, e vazio enquanto o bloco está escondido: é essa diferença
+	# que a prova do primeiro contato cobra, para o bloco não sumir de vez sem ninguém notar.
+	if not rival_em_exibicao():
+		return ""
+	return String(_lbl_rival.text)
+
+
 # Texto e medida da dica: quantas linhas o texto pede, quanta altura a fonte exige para
 # desenhá-las e a largura de cada linha na fonte do tema.
 func linhas_da_dica() -> PackedStringArray:
@@ -1529,14 +1777,22 @@ func avisar(texto: String, cor := TEXTO) -> void:
 		_aviso_repeticoes += 1
 		texto = "%s (%dx)" % [_aviso_repetido, _aviso_repeticoes]
 		_aviso_rotulo.text = texto
-		_pintar_texto(_aviso_rotulo, cor)
+		_pintar_texto(_aviso_rotulo, TEXTO)
 	else:
 		var cartao := PanelContainer.new()
 		var estilo := StyleBoxFlat.new()
 		estilo.bg_color = CARTAO
-		estilo.border_color = BORDA
-		estilo.set_border_width_all(1)
-		estilo.set_corner_radius_all(T.RAIO_CARTAO)
+		# A barra de 3 px na borda esquerda é o que diz o tom do aviso, e é o mesmo gesto
+		# gráfico da lombada do cartão de pesquisa. O texto fica em tinta de leitura: antes
+		# ele vinha na cor do aviso, então uma frase inteira em vermelho gritava com o mesmo
+		# peso em toda linha e não havia hierarquia nenhuma dentro da nota.
+		estilo.border_color = cor
+		estilo.border_width_left = 3
+		estilo.set_corner_radius_all(T.RAIO_CONTROLE)
+		# Sombra dura, como nos cartões: a nota pousa sobre o mapa em vez de flutuar nele.
+		estilo.shadow_color = _tinta_com_alfa(Color(0.0, 0.0, 0.0), 0.30)
+		estilo.shadow_size = 1
+		estilo.shadow_offset = Vector2(0.0, 2.0)
 		estilo.content_margin_left = T.ESPACO_3
 		estilo.content_margin_right = T.ESPACO_3
 		estilo.content_margin_top = T.ESPACO_2
@@ -1547,7 +1803,7 @@ func avisar(texto: String, cor := TEXTO) -> void:
 		cartao.mouse_filter = Control.MOUSE_FILTER_STOP
 		cartao.gui_input.connect(_ao_clicar_aviso.bind(cartao))
 
-		var l: Label = _rotulo(texto, T.TEXTO_NOTA, cor)
+		var l: Label = _rotulo(texto, T.TEXTO_NOTA, TEXTO)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cartao.add_child(l)
 
@@ -3365,7 +3621,10 @@ func mostrar_tutorial(dados: Dictionary) -> void:
 
 
 func mostrar_meta(dados: Dictionary) -> void:
-	# Três condições, na ordem em que a simulação decide: dominação, ciência, cultura.
+	# O cartão "RUMO À VITÓRIA" saiu da tela em 05/12/2026 a pedido do dono: a fita do topo já
+	# mostra a cultura contra a meta, e o cartão repetia a mesma conta em três linhas no canto em
+	# que o mapa importa. O texto continua sendo escrito porque é dele que sai o rodapé de legado
+	# que a prova do tutorial confere; o que não acontece mais é ele aparecer.
 	if _painel_prog == null:
 		return
 	_prog_modo = "meta"
@@ -3386,7 +3645,7 @@ func mostrar_meta(dados: Dictionary) -> void:
 		int(dados.get("legado", 0)), int(dados.get("legado_rival", 0))]
 	_pintar_texto(_lbl_prog_rodape, SECUNDARIO)
 	_ajustar_cartao_progresso()
-	_painel_prog.visible = not _prog_escondido
+	_painel_prog.visible = false
 
 
 func esconder_progresso() -> void:
@@ -3404,7 +3663,8 @@ func alternar_progresso() -> bool:
 	# F1 liga e desliga o cartão; o estado fica no HUD para a cena não precisar guardar.
 	_prog_escondido = not _prog_escondido
 	if _painel_prog != null:
-		_painel_prog.visible = not _prog_escondido and _prog_modo != ""
+		# F1 continua valendo para o cartão do tutorial, que é o único que ainda aparece.
+		_painel_prog.visible = not _prog_escondido and _prog_modo != "" and _prog_modo != "meta"
 	return not _prog_escondido
 
 
@@ -3526,7 +3786,31 @@ func titulo_do_progresso() -> String:
 # Texto da barra de cultura, para a suíte provar que o placar acumulado aparece contra a
 # meta: é o número que fecha a vitória cultural e ele não pode viver só no painel do fim.
 func texto_da_cultura() -> String:
-	return "" if _lbl_cultura == null else _lbl_cultura.text
+	# A barra separa o placar do que o acompanha em dois rótulos (valor grande e nota
+	# pequena), mas quem lê o estado da barra lê a linha inteira: a prova de acessibilidade
+	# cobra "/900" e "900/900" juntos, então a leitura junta os dois pedaços na mesma ordem em
+	# que aparecem na tela.
+	if _lbl_cultura == null:
+		return ""
+	var extra := ""
+	if _grupos.size() > 2 and _grupos[2].has("extra") and _grupos[2]["extra"] != null:
+		extra = String(_grupos[2]["extra"].text)
+	return String(_lbl_cultura.text) + extra
+
+
+func texto_do_ouro() -> String:
+	# Mesma razão da cultura: o grupo do ouro é um par (saldo em corpo, conta do turno em
+	# letra miúda) e a prova precisa da linha inteira, na ordem em que o jogador lê.
+	if _lbl_ouro == null:
+		return ""
+	var extra := ""
+	if not _grupos.is_empty() and _grupos[0].has("extra") and _grupos[0]["extra"] != null:
+		extra = String(_grupos[0]["extra"].text)
+	return (String(_lbl_ouro.text) + " " + extra).strip_edges()
+
+
+func dica_do_ouro() -> String:
+	return "" if _lbl_ouro == null else String(_lbl_ouro.tooltip_text)
 
 
 func rodape_do_progresso() -> String:
@@ -3886,7 +4170,8 @@ func _pintar_barra(barra: Panel, cor: Color) -> void:
 
 # ------------------------------------------------------------------ peças
 
-func _painel(cor: Color, x: float, y: float, w: float, h: float, raio: int, borda: Color) -> Panel:
+func _painel(cor: Color, x: float, y: float, w: float, h: float, raio: int, borda: Color,
+		sombra := false) -> Panel:
 	var p := Panel.new()
 	p.position = Vector2(x, y)
 	p.size = Vector2(w, h)
@@ -3897,8 +4182,24 @@ func _painel(cor: Color, x: float, y: float, w: float, h: float, raio: int, bord
 	if borda.a > 0.0:
 		estilo.set_border_width_all(1)
 	estilo.set_corner_radius_all(raio)
+	if sombra:
+		# Sombra dura: deslocamento sem desfoque. Papel sobre tabuleiro não projeta sombra
+		# difusa, projeta a borda escura da própria espessura. É isso que dá contato ao
+		# cartão; sem sombra nenhuma o papel flutua sobre o 3D e a tela inteira parece
+		# colagem, que é o defeito que o dono leu como "jogo mobile de baixo custo".
+		estilo.shadow_color = _tinta_com_alfa(Color(0.0, 0.0, 0.0), 0.30)
+		estilo.shadow_size = 1
+		estilo.shadow_offset = Vector2(0.0, 3.0)
 	p.add_theme_stylebox_override("panel", estilo)
 	return p
+
+
+# Faixa de identificação do cartão: 3 px na borda esquerda, 10 px para dentro do topo e do
+# pé para não brigar com o canto arredondado. É ela que diz de que família o cartão é antes de
+# qualquer palavra, e é o mesmo gesto gráfico nas três famílias (pesquisa, unidade, aviso).
+func _faixa_do_cartao(cartao: Panel, cor: Color, altura: float) -> void:
+	var faixa := _painel(cor, 1.0, 10.0, 3.0, maxf(altura - 20.0, 8.0), 0, T.SEM_BORDA)
+	cartao.add_child(faixa)
 
 
 func _rotulo(texto: String, tamanho: int, cor: Color) -> Label:
@@ -4007,9 +4308,13 @@ func _botao(texto: String, primario: bool, perigo := false) -> Button:
 		pressionado.border_color = VERMELHO
 
 	var desabilitado := base.duplicate()
-	desabilitado.bg_color = T.CARTAO_ALTO
-	desabilitado.border_color = T.SEM_BORDA
-	desabilitado.set_border_width_all(0)
+	# O desabilitado tem que apagar em cima de papel claro e em cima da cortina escura, e o
+	# CARTAO_ALTO cheio fazia o contrário no menu: um retângulo quase branco no meio de barras
+	# marrons, que o olho lia como a ação principal da tela. Tinta de texto a 6% com contorno
+	# a 18% some nas duas superfícies sem trocar de cor.
+	desabilitado.bg_color = _tinta_com_alfa(T.TEXTO, 0.06)
+	desabilitado.border_color = _tinta_com_alfa(T.TEXTO, 0.18)
+	desabilitado.set_border_width_all(1)
 
 	# O foco de teclado tem que ser visível: anel de ANEL_DE_FOCO (3 px) desenhado com margem
 	# de expansão, para o anel aparecer fora do retângulo em vez de encostar na borda. A tinta
@@ -4028,6 +4333,33 @@ func _botao(texto: String, primario: bool, perigo := false) -> Button:
 	b.add_theme_stylebox_override("disabled", desabilitado)
 	b.add_theme_stylebox_override("focus", foco)
 	b.pressed.connect(func() -> void: pedido_som.emit("clique"))
+	return b
+
+
+func _botao_fantasma(texto: String, cor: Color) -> Button:
+	# Ação de tinta: fundo transparente, borda de 1 px na cor e o rótulo na mesma cor. Sobre
+	# papel isso lê como carimbo; um botão de fundo cheio ocupando a largura do cartão lê como
+	# barra de formulário, e era exatamente o que o cartão de pesquisa parecia. O anel de
+	# foco continua sendo o do _botao, porque foco de teclado não é decoração.
+	var b := _botao(texto, false)
+	b.add_theme_color_override("font_color", cor)
+	b.add_theme_color_override("font_hover_color", cor)
+	b.add_theme_color_override("font_pressed_color", cor)
+	b.add_theme_color_override("font_focus_color", cor)
+	var base := StyleBoxFlat.new()
+	base.bg_color = T.SEM_FUNDO
+	base.border_color = cor
+	base.set_border_width_all(1)
+	base.set_corner_radius_all(T.RAIO_ACAO)
+	base.content_margin_left = T.PADDING_ACAO
+	base.content_margin_right = T.PADDING_ACAO
+	var sobre := base.duplicate()
+	sobre.bg_color = _tinta_com_alfa(cor, 0.10)
+	var pressionado := base.duplicate()
+	pressionado.bg_color = _tinta_com_alfa(cor, 0.18)
+	b.add_theme_stylebox_override("normal", base)
+	b.add_theme_stylebox_override("hover", sobre)
+	b.add_theme_stylebox_override("pressed", pressionado)
 	return b
 
 

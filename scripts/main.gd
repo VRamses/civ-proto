@@ -1667,7 +1667,11 @@ func _publicar_avisos() -> void:
 		return
 	while eventos_vistos < jogo.eventos.size():
 		var e: Dictionary = jogo.eventos[eventos_vistos]
-		hud.avisar(String(e.texto))
+		# 05/12/2026: o dono não quer o boletim do adversário. Movimento de peça rival sai da
+		# fila de avisos; o que ele pediu para ver do outro lado é guerra, paz, capital tomada
+		# e jogador eliminado, que chegam por outros tipos de evento.
+		if String(e.get("tipo", "")) != "rival":
+			hud.avisar(String(e.texto))
 		eventos_vistos += 1
 
 
@@ -2752,8 +2756,9 @@ func _click_select() -> void:
 			# Fechar o painel já é resposta visível: avisar aqui seria dizer que o
 			# clique errou quando ele acertou o alvo que o jogador queria.
 			hud.esconder_cidade()
-		elif hud != null:
-			hud.avisar("O clique ficou fora do mapa: clique numa casa do mapa.", COR_ESPERA)
+		# Sem painel aberto o clique no vazio não avisa nada (05/12/2026): o dono não quer
+		# saber que errou o alvo, e o aviso repetia a cada clique perdido, até virar pilha.
+		_select(-1)
 		return
 	# Casa ainda coberta não responde como peça: clicar no escuro não pode abrir painel de
 	# cidade do adversário nem avisar que existe unidade dele ali. Para o jogador é chão vazio.
@@ -2842,8 +2847,8 @@ func _click_move() -> void:
 		hud.avisar("Selecione uma unidade antes de dar ordem de movimento.", COR_ESPERA)
 		return
 	if not grid.has_tile(hovered):
-		# Fora do mapa ou sobre o HUD não existe casa para receber a ordem.
-		hud.avisar("O alvo ficou fora do mapa: clique numa casa do mapa.", COR_ESPERA)
+		# Fora do mapa ou sobre o HUD não existe casa para receber a ordem, e o dono pediu para
+		# não avisar clique perdido (05/12/2026): a ordem simplesmente não acontece.
 		return
 	if _tem_inimigo_em(hovered):
 		# Sobre inimigo o botão direito vira ataque; sem prévia válida, avisa o motivo
@@ -4152,6 +4157,12 @@ func _autotest_modelos() -> void:
 func _autotest_menu() -> void:
 	# O menu cobre a tela antes da partida e barra o mapa. As provas abrem e fecham pelo
 	# mesmo caminho do jogador (tecla de verdade) e conferem o que fica na tela.
+	# Desde 05/12/2026 o cartão da vitória não aparece mais, então "o menu esconde o cartão"
+	# passaria comparando dois vazios. A prova monta antes um cartão de tutorial conhecido e
+	# cobra o sumiço e a volta dele, que é o comportamento que o jogador vê.
+	hud.mostrar_tutorial({"progresso": "1 de 5", "texto": "prova do menu"})
+	var cartao_antes: String = hud.progresso_em_exibicao()
+	_ok_print(cartao_antes == "tutorial", "há um cartão no canto antes de abrir o menu")
 	_abrir_menu()
 	_ok_print(hud.menu_em_exibicao(), "o menu inicial abre")
 	_ok_print(hud.progresso_em_exibicao() == "", "o menu esconde o cartão do tutorial")
@@ -4167,7 +4178,13 @@ func _autotest_menu() -> void:
 	await get_tree().process_frame
 	_ok_print(not hud.menu_em_exibicao(), "Esc fecha o menu")
 	_ok_print(jogo.turno == turno_no_menu, "fechar o menu não mexe na partida")
-	_ok_print(hud.progresso_em_exibicao() != "", "fechar o menu devolve o cartão do canto")
+	# Fechar o menu chama _atualizar_tutorial(), e é ele que decide o canto: cartão de tutorial
+	# enquanto o tutorial corre, e nada depois dele, porque o cartão da vitória saiu em
+	# 05/12/2026. A prova cobra essa decisão nos dois ramos em vez de "voltou alguma coisa".
+	var tutorial_completo: bool = TutorialScript.concluido(tutorial)
+	_ok_print(hud.progresso_em_exibicao() == ("" if tutorial_completo else "tutorial"),
+		"fechar o menu devolve o canto ao que o tutorial manda (concluído: %s, antes: %s)" % [
+			str(tutorial_completo), cartao_antes])
 
 	var tecla_f10 := InputEventKey.new()
 	tecla_f10.keycode = KEY_F10
@@ -4619,17 +4636,16 @@ func _autotest_vitoria() -> void:
 			_avancar_tutorial_ate("")
 			_ok_print(TutorialScript.concluido(tutorial), "virar o turno fecha o tutorial")
 			_atualizar_tutorial()
-			_ok_print(hud.progresso_em_exibicao() == "meta", "o cartão troca para o caminho da vitória")
-			_ok_print(hud.titulo_do_progresso().contains("VITÓRIA"), "o título do cartão anuncia a vitória")
-			var meta: String = hud.texto_do_progresso()
-			_ok_print(meta.contains("Dominação"), "o cartão mostra a condição de dominação")
-			_ok_print(meta.contains("Ciência"), "o cartão mostra a condição de ciência")
-			_ok_print(meta.contains("Cultura"), "o cartão mostra a condição de cultura")
-			_ok_print(hud.rodape_do_progresso().contains("Legado"), "o rodapé mostra o Legado")
-			_ok_print(hud.alternar_progresso() == false, "F1 esconde o cartão")
-			_ok_print(hud.progresso_em_exibicao() == "", "escondido, o cartão não está em exibição")
-			_ok_print(hud.alternar_progresso() == true, "F1 de novo mostra o cartão")
-			_ok_print(hud.progresso_em_exibicao() == "meta", "e ele volta no modo da vitória")
+			# 05/12/2026: o cartão "RUMO À VITÓRIA" saiu da tela a pedido do dono, porque a fita
+			# do topo já mostra a cultura contra a meta. O que se confere agora é a ausência do
+			# cartão e a conta do legado, que continua sendo calculada para o painel de fim.
+			_ok_print(hud.progresso_em_exibicao() == "",
+				"o cartão da vitória não ocupa mais o canto do mapa")
+			_ok_print(hud.rodape_do_progresso().contains("Legado"),
+				"o caminho da vitória continua calculado para o painel de fim")
+			hud.alternar_progresso()
+			_ok_print(hud.progresso_em_exibicao() == "", "F1 não traz o cartão da vitória de volta")
+			hud.alternar_progresso()
 
 	# Vitória por cultura pelo caminho da cena: a simulação decide, o painel desenha.
 	var cultura_antes := int(jogo.jogadores[0].get("cultura_total", 0))
@@ -4691,19 +4707,22 @@ func _autotest_entrada() -> void:
 		return
 	var casa_da_unidade: Vector2i = jogo.unidade_por_id(unidade_prova).tile
 
-	# 1. Clique esquerdo fora do mapa.
-	_select(-1)
+	# 1. Clique esquerdo fora do mapa: fecha o que estiver aberto e não avisa nada (o dono não
+	# quer saber que errou o alvo, 05/12/2026).
+	_select(unidade_prova)
+	var aviso_antes_do_vazio: String = _ultimo_aviso(pilha)
 	hovered = Vector2i(-999, -999)
 	_click_select()
-	_ok_print(_ultimo_aviso(pilha).contains("fora do mapa"),
-		"clique esquerdo fora do mapa avisa que o clique ficou fora")
+	_ok_print(selecionada < 0, "clique esquerdo fora do mapa limpa a seleção")
+	_ok_print(_ultimo_aviso(pilha) == aviso_antes_do_vazio,
+		"clique esquerdo fora do mapa não enche a pilha de aviso")
 
-	# 2. Clique direito fora do mapa com unidade selecionada.
+	# 2. Clique direito fora do mapa com unidade selecionada: também calado.
 	_select(unidade_prova)
 	hovered = Vector2i(-999, -999)
 	_click_move()
-	_ok_print(_ultimo_aviso(pilha).contains("fora do mapa"),
-		"clique direito fora do mapa avisa que o alvo ficou fora")
+	_ok_print(_ultimo_aviso(pilha) == aviso_antes_do_vazio,
+		"clique direito fora do mapa não avisa que o alvo ficou fora")
 
 	# 3. Clique direito durante a animação do turno.
 	busy = true
@@ -5673,6 +5692,22 @@ func _autotest_dica_da_barra() -> void:
 	await get_tree().process_frame
 	var barra: Rect2 = hud.retangulo_da_barra()
 	var dica: Rect2 = hud.retangulo_da_dica()
+	# O bloco do outro povo saiu da fita antes do primeiro contato, mas não foi apagado: ele
+	# entra quando o mapa entrega o encontro. A prova desliga e religa o contato na mão, para o
+	# silêncio não passar por bloco removido sem ninguém notar.
+	var contato_antes: bool = jogo.conhece(jogo.DONO_RIVAL)
+	jogo.contatos[jogo.DONO_RIVAL] = false
+	hud.atualizar(jogo, {})
+	_ok_print(not hud.rival_em_exibicao() and hud.texto_do_rival() == "",
+		"sem contato a fita não mostra nada do outro povo")
+	jogo.marcar_contato(jogo.DONO_RIVAL)
+	hud.atualizar(jogo, {})
+	_ok_print(hud.rival_em_exibicao() and hud.texto_do_rival() != ""
+		and not hud.texto_do_rival().to_lower().contains("desconhecido"),
+		"o primeiro contato devolve o bloco do outro povo na fita (%s)" % hud.texto_do_rival())
+	if not contato_antes:
+		jogo.contatos[jogo.DONO_RIVAL] = false
+		hud.atualizar(jogo, {})
 	var rival: Rect2 = hud.retangulo_do_rival()
 	_ok_print(barra.size.x > 0.0 and dica.size.x > 0.0,
 		"a barra do topo e a dica da barra existem para a prova de encaixe")
@@ -5680,10 +5715,15 @@ func _autotest_dica_da_barra() -> void:
 		and dica.position.y + dica.size.y <= barra.position.y + barra.size.y,
 		"a dica cabe no fundo da barra: base em %.0f, fundo da barra em %.0f" % [
 			dica.position.y + dica.size.y, barra.position.y + barra.size.y])
-	_ok_print(dica.end.x <= rival.position.x,
+	# Sem contato com o outro povo o bloco do rival não aparece (05/12/2026), então o limite da
+	# dica passa a ser a borda direita da fita, não a posição de um bloco invisível.
+	var limite_da_dica: float = rival.position.x
+	if not hud.rival_em_exibicao():
+		limite_da_dica = barra.end.x
+	_ok_print(dica.end.x <= limite_da_dica,
 		"a dica termina em x=%.0f, antes do resumo do rival em x=%.0f" % [
-			dica.end.x, rival.position.x])
-	_ok_print(not dica.intersects(rival),
+			dica.end.x, limite_da_dica])
+	_ok_print(not hud.rival_em_exibicao() or not dica.intersects(rival),
 		"o retangulo da dica nao cruza o do resumo do rival")
 	var linhas: PackedStringArray = hud.linhas_da_dica()
 	_ok_print(linhas.size() == 2,
@@ -7561,7 +7601,7 @@ func _autotest_economia() -> void:
 	# jogador não recebe.
 	hud.atualizar(jogo, {})
 	_ok_print(int(jogo.manutencao_do_dono(DONO_HUMANO)) == 0
-		and not hud._lbl_ouro.text.contains("manutenção"),
+		and not hud.texto_do_ouro().contains("man."),
 		"sem manutenção a barra mostra só o ouro do turno")
 	var unidades_antes: Array = jogo.unidades.duplicate()
 	var casa_da_tropa: Vector2i = cidade.tile
@@ -7570,11 +7610,21 @@ func _autotest_economia() -> void:
 	hud.atualizar(jogo, {})
 	_ok_print(int(jogo.divida_do_dono(DONO_HUMANO)) > 0,
 		"com dez soldados acima da isenção o dono entra em dívida")
-	_ok_print(hud._lbl_ouro.text.contains("manutenção") and hud._lbl_ouro.text.contains("sobra"),
+	# A barra é um par de rótulos desde 05/12/2026: o saldo em corpo e a conta do turno em
+	# letra miúda. A prova lê os dois juntos, como o jogador lê, e cobra a frase por extenso
+	# na dica do grupo, que é onde ela cabe.
+	_ok_print(hud.texto_do_ouro().contains("man.") and hud.texto_do_ouro().contains("-"),
 		"em dívida a barra avisa a manutenção e o que sobra")
+	# A frase começa com maiúscula ("Manutenção de 20 por turno: sobram -12 de ouro"), então a
+	# prova compara em minúsculas e cobra o número junto: sem o número ela passaria com a dica
+	# de qualquer outro turno.
+	var dica_do_ouro: String = hud.dica_do_ouro().to_lower()
+	_ok_print(dica_do_ouro.contains("manutenção") and dica_do_ouro.contains("sobram")
+		and dica_do_ouro.contains(str(int(jogo.manutencao_do_dono(DONO_HUMANO)))),
+		"a dica do ouro explica a manutenção por extenso")
 	jogo.unidades = unidades_antes
 	hud.atualizar(jogo, {})
-	_ok_print(not hud._lbl_ouro.text.contains("manutenção"),
+	_ok_print(not hud.texto_do_ouro().contains("man."),
 		"sem o exército a barra volta a mostrar só o saldo")
 
 

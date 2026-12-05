@@ -1,0 +1,309 @@
+--- teste_acessibilidade
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+provas: 438 | falhas: 0
+ACESSIBILIDADE OK
+--- teste_cidade
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste da cidade ==
+  motivo_travada real: "Sem casa livre para a unidade"
+  compra em (30, 15): total 16 -> 18, ouro 2 -> 0 (a casa de agua sai das melhores)
+  terreno: campo producao 2 contra planicie producao 1; planicie comida 2 contra campo comida 1
+  terreno: agua ouro 1 contra planicie ouro 0; planicie comida 2 contra agua comida 1
+  edificio: casas 9, celeiro +1, oficina +3, producao do turno 13
+
+provas: 279 | falhas: 0
+TESTE DA CIDADE OK
+--- teste_combate
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste do combate ==
+
+provas: 63 | falhas: 0
+TESTE DO COMBATE OK
+--- teste_construcao
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste da vista de cidade ==
+
+provas: 104 | falhas: 0
+TESTE DA VISTA DE CIDADE OK
+--- teste_conteudo
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste do conteudo integrado ==
+ok: os tres arquivos em uso abrem
+ok: a proposta continua com 12, 12, 6 e 12 itens
+ok: edificios.json tem 24 itens
+ok: unidades.json tem 20 itens
+ok: tecnologias.json tem 30 itens
+ok: os 12 edificios novos estao nos dados com os campos da proposta
+ok: os edificios novos de era nao antiga carregam o requer_tecnologia da proposta, e os antigos nao
+ok: as 12 unidades novas estao nos dados com os campos da proposta
+ok: os 12 edificios e as 8 unidades originais continuam nos dados
+ok: nenhum custo antigo mudou
+ok: todo edificio novo aparece em um desbloqueia
+ok: nenhum edificio novo aparece em mais de um desbloqueia
+ok: cada edificio novo esta no desbloqueia da tecnologia que declara
+ok: o edificio novo e o ultimo item do desbloqueia da sua tecnologia
+ok: unidade sem requer_tecnologia nao ganhou tecnologia inventada
+ok: 12 tecnologias ganharam item novo, nem mais nem menos
+ok: nenhuma tecnologia passa de 3 itens em desbloqueia
+ok: desbloqueia so aponta id que existe em edificios ou unidades
+ok: maravilhas e recursos da proposta ficaram fora dos dados em uso
+ok: o contrato permite 3 itens em desbloqueia
+ok: os quatro custos ajustados estao no valor aprovado
+ok: nenhum arquivo de dados tem BOM
+ok: todo edificio tem defesa e manutencao no dado
+ok: so muralha (3) e quartel (2) defendem
+ok: edificio acima de custo 100 custa 1 de manutencao e o resto custa 0
+ok: toda unidade tem manutencao no dado
+ok: unidade civil custa 0 e militar ou naval custa 1
+ok: o contrato v2 exige defesa e manutencao no edificio
+ok: o contrato v1 continua sem os campos da economia, porque versao antiga nao muda
+ok: todo requer_tecnologia de edificio aponta para id existente em tecnologias
+ok: todo edificio de era nao antiga tem requer_tecnologia
+ok: nenhum edificio de era antiga tem requer_tecnologia
+ok: cada edificio nao antigo exige a tecnologia prevista, com o Banco em banca
+ok: o Banco depende do comercio, porque banca exige comercio
+ok: todo edificio com requisito esta no desbloqueia da tecnologia que declara
+ok: toda unidade naval (3) tem precisa_costa verdadeiro
+ok: nenhuma unidade terrestre tem precisa_costa
+ok: o conferidor acusa chave repetida num objeto
+ok: o conferidor aceita a mesma chave em objetos distintos e dois pontos dentro de texto
+ok: o conferidor varre os cinco json conhecidos de data/sim
+ok: nenhum json de data/sim tem chave duplicada em objeto
+ok: o esquema declara requer_tecnologia opcional de texto no edificio
+ok: o esquema declara precisa_costa opcional logico na unidade
+ok: o esquema nao afrouxou os campos obrigatorios de edificio e unidade
+ok: o conjunto de edificios liberados no inicio nao e vazio e e exatamente o da era antiga
+
+provas: 45 | falhas: 0
+CONTEUDO OK
+--- teste_diplomacia
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste da diplomacia ==
+
+provas: 1123 | falhas: 0
+TESTE DA DIPLOMACIA OK
+--- teste_economia
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste da economia ==
+
+provas: 78 | falhas: 0
+TESTE DA ECONOMIA OK
+--- teste_escolha
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+provas: 278 | falhas: 0
+--- teste_exclusivas
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste das unidades exclusivas ==
+
+provas: 146 | falhas: 0
+TESTE DAS UNIDADES EXCLUSIVAS OK
+--- teste_fronteira
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste da fronteira ==
+
+provas: 60 | falhas: 0
+TESTE DA FRONTEIRA OK
+--- teste_ia
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste da IA rival ==
+
+provas: 114 | falhas: 0
+TESTE DA IA RIVAL OK
+--- teste_modelos
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste das peças de modelo ==
+aviso: peca ausente em res://assets/modelos/peca_que_nao_existe.glb, a unidade fica sem desenho
+
+provas: 65 | falhas: 0
+TESTE DAS PEÇAS OK
+--- teste_painel_cidade
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+provas: 16 | falhas: 0
+PAINEL DA CIDADE OK
+--- teste_partida
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste da partida ==
+mapa pequeno 24x18: 60 turnos, enfileirou 28, entregou 22, avancos 38, producao minima 3, fase jogando, rival cidades 4 pico 4, unidades pico 16 fim 16, turnos com movimento 49
+mapa grande 44x30: 60 turnos, enfileirou 20, entregou 12, avancos 48, producao minima 2, fase jogando, rival cidades 4 pico 4, unidades pico 16 fim 16, turnos com movimento 59
+
+provas: 177 | falhas: 0
+TESTE DA PARTIDA OK
+--- teste_salvar
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste do salvar ==
+
+provas: 332 | falhas: 0
+TESTE DO SALVAR OK
+--- teste_sim
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste da simulação ==
+rotas conferidas no mapa grande: 383, com custo 3 ou mais: 330
+
+provas: 862 | falhas: 0
+TESTE DA SIMULAÇÃO OK
+--- teste_som
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste do som ==
+FALHOU: todo evento dura entre 40 e 450 ms: clique (0.030 s)
+
+provas: 35 | falhas: 1
+TESTE DO SOM FALHOU
+SUITE som FALHOU: a suite imprimiu prova com falha
+--- teste_tecnologias
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste das tecnologias ==
+ok: carregar devolve um dicionario com nos
+ok: a arvore tem 30 nos
+ok: o json traz 30 objetos
+ok: todo objeto do json virou no
+ok: a chave de cada no e o proprio id
+ok: todo no tem nome
+ok: todo no tem era
+ok: todo custo carregado e positivo
+ok: requer e desbloqueia carregam como arrays
+ok: todo custo no json e inteiro
+ok: todo custo no json e positivo
+ok: carregar caminho inexistente devolve vazio
+ok: carregar caminho vazio devolve vazio
+ok: carregar caminho de diretorio devolve vazio
+ok: a arvore tem 5 eras
+ok: eras na ordem da primeira aparicao no json
+ok: eras de dicionario vazio e vazio
+ok: eras nao se repetem
+ok: toda era tem pelo menos um no
+ok: nenhum requer aponta para id inexistente
+ok: nenhum no repete id no caminho ate ele
+ok: o caminho ate um no termina nele mesmo
+ok: pre-requisito aparece antes de quem o exige
+ok: caminho cobre toda a cadeia de pre-requisitos
+ok: tecnologia raiz nao deve pre-requisito
+ok: escrita deve ceramica no inicio
+ok: escrita nada deve depois de ceramica
+ok: navegacao deve so alvenaria
+ok: id inexistente nao tem requisito faltando
+ok: arvore tem uma chave por era
+ok: chaves da arvore na ordem cronologica
+ok: arvore de dicionario vazio e vazia
+ok: arvore cobre todos os ids
+ok: arvore cobre cada id exatamente uma vez
+ok: dentro da era os ids vem por custo crescente
+ok: custo minimo de cada era maior que o da anterior
+ok: disponivel falsa com pre-requisito faltando
+ok: disponivel verdadeira com todas concluidas
+ok: disponivel verdadeira para tecnologia raiz
+ok: disponivel falsa para tecnologia ja concluida
+ok: disponivel falsa para id inexistente
+ok: com todas concluidas nenhuma fica disponivel
+ok: com todo o resto concluido a tecnologia fica disponivel
+ok: nenhuma tecnologia com pre-requisito nasce disponivel
+ok: caminho de agricultura e so ela mesma
+ok: caminho de escrita na ordem
+ok: caminho de id inexistente e vazio
+ok: nenhum caminho repete id
+ok: todo caminho contem o proprio no
+ok: custo total de agricultura e o custo dela
+ok: custo total de id inexistente e zero
+ok: custo total e a soma do caminho sem repetir id
+ok: pre-requisito compartilhado aparece uma vez no caminho
+ok: custo total nao soma pre-requisito compartilhado duas vezes
+ok: agricultura libera celeiro, colono e granja
+ok: matematica nao libera nada
+ok: destrava de id inexistente e vazio
+ok: todo id em desbloqueia existe em edificios ou unidades
+ok: destrava nao repete o mesmo alvo
+ok: a arvore libera algum edificio ou unidade
+ok: a partida inicia para a prova de escolha
+ok: a partida nasce sem tecnologia escolhida
+ok: sem escolha o acumulado comeca em zero
+ok: ha tecnologias disponiveis na largada, veio 3
+ok: tecnologias_disponiveis segue a ordem do arquivo e os pre-requisitos, veio ["agricultura", "mineracao", "pastoreio"]
+ok: agricultura esta na lista da largada
+ok: escrita nao esta na lista da largada
+ok: turno sem escolha nao acumula ciencia
+ok: tecnologia desconhecida e recusada como inexistente, veio tecnologia inexistente
+ok: existe tecnologia fora da lista da largada, veio ceramica
+ok: tecnologia sem pre-requisito cumprido e recusada, veio pré-requisito não cumprido
+ok: pesquisar tecnologia disponivel e aceito: 
+ok: pesquisa_atual devolve a escolha, veio agricultura
+ok: com escolha o turno acumula ciencia, veio 3
+ok: re-escolher a mesma tecnologia preserva o acumulado, veio 3 e antes 3
+ok: a lista tem uma segunda tecnologia para trocar, veio mineracao
+ok: trocar de tecnologia zera o acumulado, veio 0
+ok: a escolha trocada fica em pesquisa_atual
+ok: a partida inicia para a prova de conclusao
+ok: a tecnologia barata conclui em menos de 60 turnos, veio 8
+ok: a tecnologia escolhida entra em concluidas
+ok: ao concluir, a escolha volta a ser vazia
+ok: ao concluir, o acumulado volta a zero
+ok: a conclusao avisa no canal tecnologia, com o nome da tecnologia
+ok: concluir abre a lista de novo
+ok: tecnologia ja concluida e recusada como ja pesquisada, veio tecnologia já pesquisada
+ok: duas partidas com a mesma semente iniciam
+ok: sem escolha, a mesma semente da a mesma assinatura
+ok: a escolha de pesquisa entra na assinatura do jogo
+ok: a escolha continua valendo depois de um turno inteiro
+ok: o retrato da partida com escolha carrega
+ok: a escolha de pesquisa sobrevive ao save
+ok: o retrato carregado devolve a mesma assinatura
+
+provas: 93 | falhas: 0
+TESTE DAS TECNOLOGIAS OK
+--- teste_territorio
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste do territorio ==
+
+provas: 76 | falhas: 0
+TESTE DO TERRITORIO OK
+--- teste_textura
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste da textura do terreno ==
+
+provas: 104 | falhas: 0
+TESTE DA TEXTURA OK
+--- teste_titulo
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+provas: 234 | falhas: 0
+--- teste_tutorial
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste do tutorial ==
+
+provas: 113 | falhas: 0
+TESTE DO TUTORIAL OK
+--- teste_visao
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste da visao ==
+
+provas: 150 | falhas: 0
+TESTE DA VISAO OK
+--- teste_vitoria
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== teste da vitoria ==
+
+provas: 204 | falhas: 0
+TESTE DA VITORIA OK
+
+suites com falha: 1

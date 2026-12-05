@@ -355,14 +355,16 @@ Três regras valem para qualquer asset:
 
 ## Consistência entre telas
 
-Toda tela, do mapa ao menu de salvar, obedece a estas cinco regras. A revisão de arte reprova a tela que violar qualquer uma:
+Toda tela, do mapa ao menu de salvar, obedece a estas oito regras. A revisão de arte reprova a tela que violar qualquer uma:
 
-1. Mesma paleta de interface (cinza escuro `#1B1F24`, cartão `#242A31`, destaque `#D9A441`).
-2. Mesmo raio de canto e mesma sombra.
-3. Mesmo par tipográfico com os mesmos três tamanhos.
-4. Ícones com traço de 2 px, sempre monocromáticos, coloridos só por estado.
-5. Nenhuma tela usa imagem de fundo diferente do padrão do jogo.
-6. Nenhum modelo entra com material próprio: todo asset recebe o shader do estúdio, mesmo que perca detalhe na conversão. É o que faz um kit genérico parecer do jogo.
+1. **Mesma paleta, e ela vem de um lugar só.** Os valores moram em `scripts/ui/tokens.gd`, gerado por `build/paletas.py` na direção "PAPEL" com 21 provas de contraste: fundo `#1C1711`, cartão `#F5EEE0`, borda `#CFC3A8`, destaque de ação `#84550F`, perda `#A42112`, ganho `#316528`, e a tinta da barra do topo em `#F3EEE6` sobre `#1C1711`. Nenhuma tela escreve hexadecimal à mão; a revisão reprova constante de cor solta em `hud.gd`, `main.gd` ou `.tscn`.
+2. **Três degraus de tipo, e é a diferença entre eles que separa legenda de título.** 13 px Inter 400 para legenda, 19 px Inter 500 para destaque, 23 px Source Serif 600 para título (`tema.gd`, `fonte_para`). Tela em que tudo fica entre 14 e 16 px não tem hierarquia, por melhor que seja a paleta, e é o defeito que a barra do topo tinha até 05/12/2026.
+3. **Um gesto gráfico por família de cartão: a lombada de 3 px na borda esquerda.** Âmbar na pesquisa, verde na unidade, vermelho na prévia de ataque, na cor do aviso nos recados (`_faixa_do_cartao`). É o que faz quatro cartões de tamanhos diferentes parecerem um sistema em vez de quatro invenções.
+4. **Papel pousa sobre o tabuleiro.** Todo cartão leva sombra dura, deslocamento de 2 a 3 px e sem desfoque, porque o mapa é 3D iluminado e papel sem sombra flutua sobre ele. Sombra difusa e escura demais viraria sombra de app; dura e curta lê como recorte apoiado.
+5. **Mesmos raios em toda parte:** 2 px em barra, 4 px em controle e nota, 6 px em cartão, 8 px em tela cheia.
+6. **Ícone desenhado em código, nunca pacote de terceiro** (`scripts/ui/icones.gd`), traço de 1,5 na grade de 16 (cerca de 2 px num ícone de 20), monocromático e colorido só por estado. É a mesma regra que já valia para emblema, marca e retrato.
+7. **Nenhum modelo entra com material próprio:** todo asset recebe o shader do estúdio, mesmo que perca detalhe na conversão. É o que faz um kit genérico parecer do jogo.
+8. **Nenhuma tela usa imagem de fundo diferente do padrão do jogo.**
 
 ## Teste de leitura
 

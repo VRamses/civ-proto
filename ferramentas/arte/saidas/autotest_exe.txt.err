@@ -1,0 +1,4 @@
+ERROR: Can't save PNG at path: 'build/grao_com.png'.
+   at: save_image (drivers/png/resource_saver_png.cpp:56)
+ERROR: Can't save PNG at path: 'build/grao_sem.png'.
+   at: save_image (drivers/png/resource_saver_png.cpp:56)

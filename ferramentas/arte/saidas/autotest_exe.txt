@@ -1,0 +1,615 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 7600
+
+unidades no início: 4 cidades: 0
+assinatura inicial: 2914063132
+ok: o terreno da cena usa material de shader
+ok: o terreno da cena usa o shader de textura
+ok: a força da textura está no material da cena
+ok: a malha da cena carrega UV2 em todo vértice
+ok: o mapa da cena tem pelo menos três biomas
+ok: todo bioma do mapa da cena chega ao shader pelo UV2
+ok: a prova da textura esconde o que fica em cima do terreno (escondidos 7 nós)
+textura no quadro: pixels diferentes=0.76110884631064 diferenca media=0.02565459429305 variacao fina=1.48679207206677
+ok: a textura muda a cor de boa parte da faixa de terreno
+ok: o terreno com textura tem mais variação fina que o mesmo terreno chapado
+ok: a prova devolve a textura que a partida usa
+ok: a prova da textura devolve o cenário à tela
+ponteiro: 816 casas no mapa, 275 dentro da tela, desvio do topo 2.72, tapadas pelo relevo 3
+ok: há casas na tela para conferir o ponteiro
+ok: clique no centro acerta a própria casa em 275 casas
+ok: clique no alto aparente ainda cai na mesma casa em 275 casas
+ok: o relevo tapa menos de cinco por cento das casas na tela, veio 3 de 275
+ok: o ponteiro tem unidade selecionada para mover
+ok: há casa vizinha livre para o clique mover
+ok: clique direito move a unidade pela função do mouse
+ok: tecla N encerra o turno pelo caminho do teclado
+ok: há unidade selecionada
+teste caminho: [(19, 11)]
+após mover: tile=(19, 11)
+ok: o jogador tem colono
+ok: tecla B funda cidade pelo caminho do teclado
+após fundar: cidades=2 unidades=2
+ok: clique na cidade abre o painel
+ok: segundo clique na cidade fecha o painel
+ok: terceiro clique abre de novo
+ok: o painel da cidade tem opção de produção para escolher
+ok: escolher a produção pela cidade entra na fila
+ok: o botão Cancelar do painel limpa a fila e o progresso
+ok: a cidade travada entrega o motivo para o painel
+ok: o painel escreve Travada no lugar dos turnos restantes
+ok: ha controlador da linha da rota montado na cena
+ok: arrasto de 200 px anda com o alvo da camera: 3.67
+ok: o arrasto mantem a inclinacao da camera em -52.0
+ok: o arrasto mantem o giro da camera em 0.0
+ok: o arrasto mantem o zoom da camera em 24.0
+ok: o alvo da camera anda no sentido do arrasto
+ok: o cursor vira mao durante o arrasto
+ok: o cursor volta ao normal ao soltar o botao
+ok: ha unidade do jogador livre para as provas do clique
+ok: arrasto de 3 px nao move a camera
+ok: arrasto de 3 px ainda seleciona a unidade
+ok: o aperto do meio nao arma o clique do esquerdo
+ok: arrasto de 2 px com o meio ja anda, sem limiar: 0.0367
+ok: o alvo da camera anda no sentido do arrasto do meio
+ok: o arrasto do meio mantem inclinacao, giro e zoom
+ok: o cursor vira mao durante o arrasto do meio
+ok: o cursor volta ao normal ao soltar o botao do meio
+ok: o arrasto do meio nao mexe na unidade selecionada
+ok: o arrasto do meio nao apaga a linha da rota
+ok: o arrasto do meio nao muda a partida
+ok: ha cidade do jogador para a prova do arrasto que cancela o clique
+ok: arrasto acima do limiar nao seleciona unidade
+ok: arrasto acima do limiar nao abre o painel da cidade
+ok: arrasto acima do limiar nao muda a partida
+ok: arrasto de 5000 px anda com o alvo da camera
+ok: arrasto de 5000 px mantem o alvo dentro do mapa: -1.73,18.00
+ok: ha casa vizinha explorada para a prova da linha vazia
+ok: com o ponteiro na casa vizinha e sem rota agendada a linha fica vazia
+ok: ha destino de rota longa para a prova da linha
+ok: a linha aparece quando a unidade tem rota agendada
+ok: a linha desenha a rota agendada inteira: 3 pontos para 2 passos
+ok: o primeiro ponto da linha e o centro da casa da unidade
+ok: a ponta da linha e o destino guardado na rota
+ok: cada ponto fica acima do tampo da casa e abaixo de 0,30
+ok: a linha separa o trecho do turno do resto da rota
+ok: o trecho do turno tem traco claro
+ok: o resto da rota tem traco apagado
+ok: rota parada nao reconstroi a malha da linha em 10 quadros
+ok: ha outra casa alcancavel para a prova do ponteiro sem previa
+ok: mover o ponteiro nao troca a linha da rota agendada
+ok: e a ponta continua no destino da rota, nao na casa do ponteiro
+ok: ha casa desconhecida alcancavel para a prova da nevoa
+ok: com rota no escuro a linha so cobre casa explorada: 3 pontos
+ok: com rota no escuro nenhum ponto chega a casa desconhecida
+ok: a linha esta visivel antes das provas de sumico
+ok: sem unidade selecionada a linha some
+ok: ao selecionar de novo a linha da rota volta
+ok: comecar o arrasto apaga a linha da rota
+ok: ao soltar o arrasto a linha volta
+ok: sem rota agendada o ponteiro no destino nao desenha previa
+ok: ha destino de primeiro passo caro para a prova da animacao
+ok: a unidade nao anda quando o primeiro passo custa mais que o turno
+ok: e o clique direito deixa a rota agendada para os proximos turnos
+ok: e a linha da rota aparece depois do clique direito, sem previa de ponteiro
+ok: a peca fica na casa em que a unidade parou, nao na casa clicada
+ok: F5 grava a partida em arquivo
+ok: virar turno muda a partida em memória
+ok: F9 lê o arquivo salvo
+ok: a partida volta para a simulação
+ok: a assinatura da simulação é a mesma da salva
+ok: o turno volta ao valor salvo
+ok: as cidades voltam na mesma quantidade
+ok: a casa da unidade volta como Vector2i
+ok: a cena redesenha as unidades carregadas
+ok: há cidade do jogador para as provas de edifício
+ok: o Monumento soma 2 de cultura no rendimento do turno
+ok: a Muralha soma 3 de defesa na cidade
+turno final: 14 | ouro=58 | pesquisa= | concluídas=0
+ok: o jogador tem guerreiro para o teste de combate
+ok: o cartão entrega à tecla o inimigo ao lado: (19, 12)
+ok: a tecla A ataca o alvo do cartão e fere o inimigo
+ok: a tecla A não move a câmera: o alvo saiu de 40.83 para 40.83 em x
+ok: o ataque pela cena mata o inimigo ferido
+ok: a cena removeu a peça morta
+ok: a casa do morto ficou livre
+ok: o atacante continua com vida válida
+assinatura final: 141974044
+ok: o aviso aparece fora da área do painel da cidade em vez de sumir
+ok: C sem cidade em foco mostra um aviso na tela
+ok: clique na guarnição do rival abre a cidade sem selecionar a unidade dele
+ok: a pilha de avisos do HUD existe para as provas de entrada
+ok: ha unidade do jogador para as provas de entrada
+ok: clique esquerdo fora do mapa limpa a seleção
+ok: clique esquerdo fora do mapa não enche a pilha de aviso
+ok: clique direito fora do mapa não avisa que o alvo ficou fora
+ok: clique direito durante a animacao avisa em vez de calar
+ok: tecla N durante a animacao avisa e nao vira o turno
+ok: botao Proximo turno durante a animacao avisa em vez de calar
+ok: tecla B com unidade morta avisa que ela nao existe mais
+ok: tecla C com detalhe vazio avisa que a cidade nao abriu
+ok: ha guerreiro do jogador para a prova do clique no inimigo
+ok: a previa do ataque vale antes do clique bloqueado
+ok: clique esquerdo em inimigo durante a animacao avisa e nao ataca
+ok: N, B, C, F5 e F9 com a partida encerrada avisam e nao mexem no jogo
+ok: R com a partida encerrada continua armando o recomeco
+ok: Esc continua fechando o painel da cidade
+ok: ha unidade que nao e colono para a prova do cartao
+ok: o Fundar sai da linha em vez de virar botao apagado para quem nao e colono
+ok: o Atacar entra no primeiro slot da unidade com forca
+ok: o cartao escreve o motivo quando o Atacar nasce apagado
+ok: o motivo do Atacar e texto secundario, nao vermelho de recusa: Botão direito move
+ok: o cartao nao acusa a condicao de classe do colono
+ok: o motivo cru da simulacao nao chega a tela: Botão direito move
+ok: a previa de combate escreve mata em vez de MATA
+ok: a linha visível escreve tipo, custo e turnos: UNIDADES Lanceiro Unidade · 15 produção · 8 turnos 2 ocultos: 1 já construído, 1 sem tecnologia 
+ok: a lista desenha 1 das 3 opções e não cria botão para as 2 bloqueadas
+ok: o resumo dos ocultos agrupa e ordena os motivos: UNIDADES Lanceiro Unidade · 15 produção · 8 turnos 2 ocultos: 1 já construído, 1 sem tecnologia 
+ok: sem preco_ouro a linha não inventa botão de compra
+ok: o item na fila mostra o restante e os turnos que faltam
+ok: sem opção visível a lista escreve o vazio e ainda conta o oculto: Nada disponível para produzir agora. 1 oculto: 1 sem tecnologia 
+ok: o resumo concorda o rótulo com o número e ordena do maior para o menor: Nada disponível para produzir agora. 3 ocultos: 2 já construídos, 1 sem tecnologia 
+ok: produção zero escreve sem produção em vez de dividir por zero
+ok: preco_ouro 7 cria Comprar 7 e o clique emite cidade e item
+ok: cidade rival esconde o construído e não oferece compra
+ok: clique fora com o painel aberto fecha sem acusar clique errado
+ok: clique direito com unidade que sumiu avisa que ela nao existe mais
+ok: a pilha de avisos existe para as provas da tela de tecnologia
+ok: a tecla T abre a tela de tecnologia
+ok: a tecla T fecha a tela de tecnologia
+ok: Esc fecha a tela de tecnologia antes de limpar a selecao
+ok: a tela desenha um no para cada uma das 30 tecnologias do arquivo
+ok: a tela desenha as 5 eras do arquivo em vez de um numero fixo
+ok: o no da tecnologia escreve o que ela destrava
+ok: o rodape mostra as concluidas sobre o total de tecnologias
+ok: abrir a tela de tecnologia fecha o painel da cidade
+ok: abrir o painel da cidade fecha a tela de tecnologia
+ok: ha tecnologia concluida para a prova do no
+ok: o no da tecnologia concluida escreve o estado de concluida
+ok: ha tecnologia bloqueada por pre-requisito para a prova
+ok: o no bloqueado escreve o pre-requisito que falta
+ok: o clique do no bloqueado sai por algum caminho
+ok: clicar no no bloqueado nao manda ordem de pesquisa
+ok: o clique no no bloqueado explica o motivo na propria tela (caminho mouse)
+ok: ha tecnologia disponivel para a prova do clique
+ok: o clique na tecnologia disponivel alcanca o no pela coordenada de verdade
+ok: clicar no no disponivel escolhe a pesquisa na simulacao
+ok: a escolha fecha a tela e devolve o mapa
+ok: o cartao de pesquisa passa a mostrar o nome da tecnologia escolhida
+ok: ha outra tecnologia disponivel para a prova da troca
+ok: trocar com acumulado pede confirmacao em vez de zerar calado
+ok: o no da troca pendente avisa que falta um segundo clique
+ok: o segundo clique troca a pesquisa e zera o acumulado
+ok: clique com o turno em andamento avisa e nao muda a pesquisa
+ok: clique com a partida encerrada avisa e nao muda a pesquisa
+ok: Esc fecha a tela de tecnologia na partida encerrada
+ok: T abre a tela de tecnologia na partida encerrada
+ok: ha cidade do jogador para a lista de construcoes
+ok: o painel da cidade abre para as provas da lista
+ok: ha edificio bloqueado por tecnologia para a prova da lista
+ok: a simulacao recusa o edificio sem a tecnologia: exige a tecnologia Banca
+ok: a lista esconde o edificio bloqueado e resume o motivo no fim
+ok: a linha bloqueada nem existe para o clique enfileirar alguma coisa
+ok: e nao ha botao bloqueado para explicar motivo na tela
+ok: com a tecnologia concluida o edificio fica disponivel
+ok: e a linha do edificio volta a existir com o nome visivel
+ok: o clique na linha liberada enfileira o edificio
+ok: o mapa tem casa de terra com e sem agua vizinha para a prova da costa
+ok: cidade sem costa nao oferece o Trirreme
+ok: o resumo escreve o motivo da costa sem oferecer o Trirreme como linha: UNIDADES Batedor Unidade · 15 produção · 2 turnos Guerreiro Unidade · 15 produção · 2 turnos Fundibulário Unidade · 25 produção · 4 turnos Trabalhador Unidade · 25 produção · 4 turnos Arqueiro Unidade · 40 produção · 5 turnos Colono Unidade · 40 produção · 5 turnos Lanceiro Unidade · 55 produção · 7 turnos Cavalaria Leve Unidade · 60 produção · 8 turnos Espadachim Unidade · 65 produção · 9 turnos Piqueiro Unidade · 75 produção · 10 turnos Besteiro Unidade · 80 produção · 10 turnos Catapulta Unidade · 90 produção · 12 turnos Cavaleiro Unidade · 120 produção · 15 turnos Fuzileiro Unidade · 148 produção · 19 turnos Bombarda Unidade · 150 produção · 19 turnos Hussardo Unidade · 200 produção · 25 turnos Artilharia Unidade · 240 produção · 30 turnos EDIFÍCIOS Granja Edifício · 30 produção · 4 turnos Celeiro Edifício · 40 produção · 5 turnos Olaria Edifício · 40 produção · 5 turnos Biblioteca Edifício · 45 produção · 6 turnos Escola de Escribas Edifício · 50 produção · 7 turnos Mina de Ouro Edifício · 50 produção · 7 turnos 21 ocultos: 16 sem tecnologia, 3 sem costa, 2 já construídos 
+ok: a ordem de produzir navio em cidade sem costa e recusada pela simulacao
+ok: e nao existe linha do navio bloqueado para o clique enfileirar
+ok: cidade costeira oferece o Trirreme
+ok: e o clique na linha do Trirreme enfileira o navio
+ok: ha cidade do jogador para as provas do renomeio
+ok: o painel da cidade abre para as provas do renomeio
+ok: o campo de nome nasce fechado no painel da cidade
+ok: o botao Renomear abre o campo de nome
+ok: o campo abre com o nome atual da cidade
+ok: e o campo ja esta com o foco para digitar
+ok: com o campo aberto os botoes do rodape saem da frente
+ok: as teclas escrevem o nome novo no campo
+ok: Enter confirma o nome na simulacao
+ok: e o campo fecha depois de confirmar
+ok: o nome novo aparece no titulo do painel da cidade
+ok: o nome novo aparece tambem onde o nome da cidade e desenhado na casa
+ok: o nome novo esta no retrato que o jogo salva
+ok: nome vazio nao fecha o campo de nome
+ok: e o nome da cidade continua o de antes
+ok: a linha do painel escreve o motivo da recusa do nome vazio
+ok: depois da recusa o campo ainda aceita teclas: 25 letras, uma acima do limite
+ok: nome acima do limite e recusado sem mexer no nome
+ok: e a linha do painel escreve o motivo do nome longo
+ok: Esc cancela o campo e o painel da cidade continua aberto
+ok: o cancelamento nao mexe no nome da cidade
+ok: o nome original volta pela ordem de renomear
+ok: ha unidade do jogador para as provas da rota
+ok: ordem para longe com um movimento deixa rota agendada para os proximos turnos
+ok: o cartao da unidade mostra o controle Parar com rota marcada
+ok: o clique no Parar do cartao zera a rota na simulacao
+ok: e o controle some porque nao ha mais rota para parar
+ok: e o aviso diz que a rota foi cancelada
+ok: a rota marcada pela prova acende o controle Parar
+ok: a tecla P zera a rota da unidade selecionada
+ok: e o cartao perde o controle junto com o aviso da rota cancelada
+ok: arrastar o mapa nao dispara a ordem de parar nem muda a rota
+ok: P com a unidade parada avisa que nao ha rota marcada
+ok: P sem unidade selecionada avisa que falta escolher a unidade
+ok: sem contato a fita não mostra nada do outro povo
+ok: o primeiro contato devolve o bloco do outro povo na fita (Egito   ·   2 cidades   ·   3 unidades)
+ok: a barra do topo e a dica da barra existem para a prova de encaixe
+ok: a dica cabe no fundo da barra: base em 48, fundo da barra em 56
+ok: a dica termina em x=1300, antes do resumo do rival em x=1308
+ok: o retangulo da dica nao cruza o do resumo do rival
+ok: a dica e pedida em duas linhas, nao em tres (linhas=2)
+ok: as linhas que a fonte exige (37) cabem na altura reservada (39)
+ok: cada linha da dica cabe nos 520 px reservados, com folga
+ok: a dica da barra anuncia T pesquisa
+ok: a dica da barra anuncia F2 renomeia
+ok: a dica da barra anuncia G grade
+ok: a dica da barra anuncia Esc fecha
+ok: a dica nao repete a tecla P, que ja mora no botao Parar
+ok: a grade de leitura nasce desligada, sem malha de linhas
+ok: a tecla G liga a grade de leitura
+ok: com G a malha de linhas passa a ter superficie desenhada
+ok: e o aviso diz que a grade ficou ligada
+ok: G de novo desliga a grade e a malha de linhas some
+ok: e o aviso diz que a grade ficou desligada
+ok: arrastar o mapa nao dispara a tecla G nem liga a grade
+ok: e a dica da barra anuncia a tecla G
+ok: o cartao de pesquisa sem escolha diz que nao ha pesquisa escolhida
+ok: e o cartao sem escolha ensina a tecla que abre a tela
+ok: o cartao de pesquisa tem tres textos para conferir
+ok: os tres textos do cartao de pesquisa nao se sobrepoem, com os retangulos do HUD
+ok: a tecla T abre a tela da escolha da pesquisa
+ok: a tela oferece exatamente as 3 tecnologias que a simulacao lista
+ok: o topo da tela diz quantas tecnologias estao disponiveis agora
+ok: todo no que a simulacao oferece esta desenhado como disponivel
+ok: a tela desenha no que a simulacao nao oferece agora
+ok: clicar no no fora da lista nao manda ordem de pesquisa
+ok: e o aviso explica por que aquele no nao responde
+ok: a tela sem pesquisa escolhida ensina que o clique escolhe
+ok: o clique na tecnologia disponivel manda a ordem de pesquisa
+ok: a escolha fecha a tela: o jogador volta a ver o mapa
+ok: o cartao de pesquisa passa a mostrar a escolha em andamento
+ok: o turno com o acumulado cheio conclui a pesquisa escolhida
+ok: a tela da pesquisa abre sozinha quando a pesquisa termina sem proxima escolha
+ok: e o aviso diz que a proxima escolha e do jogador
+ok: a tecnologia concluida sai da lista de disponiveis da tela
+ok: D abre a tela de diplomacia
+ok: a tela mostra o nome e o título do líder
+ok: a opinião aparece como número e com a palavra da faixa, não só a cor
+ok: as seis ações aparecem com nome e com motivo escrito
+ok: sem tratado, denunciar fica recusado e diz por quê
+ok: abrir a tela de tecnologia fecha a diplomacia
+ok: abrir a diplomacia fecha a tela de tecnologia
+ok: abrir o painel da cidade fecha a diplomacia
+ok: a tela escreve a promessa que ele propõe
+ok: com a relação limpa e ouro, propor tratado fica liberado
+ok: o clique em propor tratado assina o tratado na simulação
+ok: o tratado cobra o custo em ouro
+ok: a resposta do clique aparece no aviso da própria tela
+ok: a tela passa a dizer que o tratado está em vigor
+ok: com tratado, denunciar fica liberado
+ok: e propor tratado de novo fica recusado
+ok: pagar tributo fica liberado com ouro no bolso
+ok: o tributo vira motivo na memória, escrito com o turno
+ok: e o tributo sai do ouro do jogador
+ok: sem ouro, o tributo fica recusado e o motivo na tela fala em ouro
+ok: clique com o turno em andamento avisa e não aceita a promessa
+ok: Esc fecha a diplomacia
+ok: D abre a diplomacia na partida encerrada
+ok: clique com a partida encerrada avisa e não age
+ok: há cidade do jogador para o painel da casa
+ok: I abre o painel da casa sob o ponteiro
+ok: o painel escreve a casa aberta no título
+ok: as cinco linhas do painel são o rendimento da casa
+ok: o painel diz de que cidade é a casa
+ok: I de novo fecha o painel da casa
+ok: Esc fecha o painel da casa
+ok: há casa livre encostada na cidade para a prova de compra
+ok: o painel mostra o botão de compra com o preço da casa
+ok: o botão do painel compra a casa pela simulação
+ok: a compra pelo painel cobra o preço do ouro
+ok: o painel repinta a casa já com o nome da cidade depois da compra
+ok: casa comprada não oferece mais o botão de compra
+ok: casa sem cidade encostada mantém o botão na tela com o motivo
+ok: abrir a cidade fecha o painel da casa
+ok: abrir o painel da casa fecha o painel da cidade
+ok: a faixa contente escreve o ganho de produção por extenso
+ok: a faixa infeliz escreve a perda de produção por extenso
+ok: a faixa neutra não promete ganho nem perda
+ok: cidade sem faixa calculada não escreve parênteses vazio
+ok: há cidade do jogador para a prova da felicidade
+ok: o painel da cidade mostra a felicidade
+ok: o painel da cidade mostra a faixa de felicidade junto do número
+ok: o painel da cidade entrega as duas linhas da fila
+ok: o aviso do acumulado fica em outra linha, acima da conta da produção
+ok: a conta da produção e o aviso do acumulado não se sobrepõem
+ok: sem manutenção a barra mostra só o ouro do turno
+ok: com dez soldados acima da isenção o dono entra em dívida
+ok: em dívida a barra avisa a manutenção e o que sobra
+ok: a dica do ouro explica a manutenção por extenso
+ok: sem o exército a barra volta a mostrar só o saldo
+ok: há cidade do jogador para a prova da vista
+ok: a cidade do jogador tem peça na cena
+ok: a peça da cidade assenta no tampo do hexágono, sem flutuar
+ok: a cidade é desenhada maior que a casa, com escala uniforme
+ok: a peça da cidade tem a praça e o nó dos prédios
+ok: a cidade tem a praça hexagonal no chão
+ok: a praça hexagonal custa dezoito triângulos
+ok: a praça usa o mesmo material único da cidade
+ok: a cidade desenha um prédio para cada item da vista
+ok: toda a cidade sai com um material só, a cor viaja no vértice
+ok: nenhum prédio afunda abaixo do piso da praça
+ok: a cidade inteira cabe no teto de triângulo da vista
+ok: o triângulo contado na cena é o mesmo que a vista promete
+ok: a assinatura da cidade muda quando muda o dono
+ok: a assinatura da cidade muda quando a população cresce
+ok: a vista de uma cidade maior segue a mesma regra de contagem
+ok: unidade guerreiro desenha entre 6 e 160 triângulos (medido 152)
+ok: unidade guerreiro tem arquétipo com altura medível (guerreiro, 0.79)
+ok: unidade guerreiro usa o material único do mapa
+ok: unidade guerreiro assenta no tampo do hexágono (0.120 contra 0.120)
+ok: a barra de vida de guerreiro fica acima do topo da peça
+ok: unidade guerreiro desenha entre 6 e 160 triângulos (medido 152)
+ok: unidade guerreiro tem arquétipo com altura medível (guerreiro, 0.79)
+ok: unidade guerreiro usa o material único do mapa
+ok: unidade guerreiro assenta no tampo do hexágono (0.120 contra 0.120)
+ok: a barra de vida de guerreiro fica acima do topo da peça
+ok: unidade guerreiro desenha entre 6 e 160 triângulos (medido 152)
+ok: unidade guerreiro tem arquétipo com altura medível (guerreiro, 0.79)
+ok: unidade guerreiro usa o material único do mapa
+ok: unidade guerreiro assenta no tampo do hexágono (1.470 contra 1.470)
+ok: a barra de vida de guerreiro fica acima do topo da peça
+ok: unidade guerreiro desenha entre 6 e 160 triângulos (medido 152)
+ok: unidade guerreiro tem arquétipo com altura medível (guerreiro, 0.79)
+ok: unidade guerreiro usa o material único do mapa
+ok: unidade guerreiro assenta no tampo do hexágono (0.120 contra 0.120)
+ok: a barra de vida de guerreiro fica acima do topo da peça
+ok: a cena abre com as duas unidades do jogador desenhadas (contadas 4)
+ok: todo id do catálogo tem peça com triângulo
+ok: os vinte ids cabem em sete arquétipos (contados 7)
+ok: todo arquétipo de unidade cabe no teto de 160 triângulos
+ok: peça de cenário arvore cabe no teto de 60 triângulos (medido 50)
+ok: peça de cenário rocha cabe no teto de 60 triângulos (medido 36)
+ok: o cenário foi montado com ao menos uma malha
+ok: o mapa abre com cenário espalhado (contadas 325 peças)
+ok: árvore só nasce em floresta e pedra só em colina ou montanha (fora 0)
+ok: peça de cenário pousa no tampo do próprio tile (fora 0)
+ok: toda malha de cenário usa o material único do mapa (fora 0)
+ok: cenário não nasce no tile de uma unidade (ocupados 0)
+ok: cada casa de floresta com mata tem ao menos 4 árvores (mínimo contado 4 em 72 casas)
+ok: nenhuma casa de floresta passa do teto de árvores (máximo contado 7, teto 7)
+ok: a mata tem casa cheia, não só beirada (contadas 57 casas com 6 ou mais árvores)
+ok: a vegetação entrega árvore e pedra (409 árvores, 179 pedras)
+ok: a vegetação conta os próprios triângulos (13882)
+ok: há aresta de fronteira entre casas de donos diferentes
+ok: a malha da fronteira tem superfície para desenhar
+ok: cada aresta da fronteira gasta seis vértices
+ok: a malha desenha uma aresta por aresta de fronteira
+ok: a prova de fronteira consegue comprar uma casa
+ok: comprar uma casa reconstrói a malha da fronteira
+ok: sem mudança de posse a fronteira não é reconstruída
+ok: sem território a fronteira some do mapa
+ok: com o território de volta a fronteira reaparece
+ok: a névoa não monta nó nenhum na cena: não existe tinta flutuando
+ok: o terreno tem material de shader para a névoa pintar
+ok: o material do terreno recebe a imagem de estado da névoa
+ok: a imagem de estado tem o tamanho do mapa e o shader recebe o mesmo tamanho
+ok: com a névoa ligada o shader do terreno pinta a casa
+ok: o shader recebe as três tintas, o raio do miolo e o tom de nevoa3d.gd, sem número repetido
+ok: toda casa do mapa tem um estado de névoa
+ok: a casa em visão não recebe tinta
+ok: a tinta escura cobre o já visto que não está em visão
+ok: a tinta de cobertura cobre o resto do mapa
+ok: boa parte do mapa começa desconhecida
+ok: o já explorado contém tudo que está em visão
+ok: a imagem de névoa diz o mesmo que a regra da visão em toda casa
+ok: o estado lido por casa vem da mesma imagem, e não de uma segunda conta
+ok: o tom da casa coberta é determinístico, pequeno e diferente do da vizinha
+ok: o canal G da imagem guarda o tom da casa, que é o que o shader usa para diferenciar vizinhas
+ok: a casa desconhecida leva a tinta do corpo e a casa em visão fica sem tinta
+ok: toda peça na tela segue a regra da visão
+ok: a peça do jogador nunca some por causa da névoa
+ok: há peça do rival escondida pela névoa
+névoa: rival escondido=3 na tela=2 jogador=2
+ok: andar com a unidade refaz a névoa na hora
+ok: o mapa já visto nunca encolhe depois de andar
+ok: a tinta escura acompanha a casa que saiu de visão
+ok: há guerreiro do jogador para a prova do clique na névoa
+ok: há casa livre a cinco casas para o clique da prova
+ok: o clique direito andou mais de uma casa na prova da névoa
+ok: a casa da unidade sai de coberta no mesmo quadro do clique
+ok: a névoa em volta da unidade abre no mesmo quadro do clique
+ok: há casa não explorada para a prova do que ela esconde
+ok: casa não explorada não é mostrável
+ok: I em casa não explorada avisa em vez de mostrar o terreno
+ok: clique em casa não explorada não abre painel nem seleciona peça escondida
+ok: o realce do ponteiro não acende a casa que o jogador ainda não explorou
+ok: o realce do ponteiro acende a casa já explorada, mesmo fora de visão agora
+ok: o realce do ponteiro acende a casa visível
+ok: o disco da unidade selecionada acende na casa da peça do jogador
+ok: o disco de seleção não acende em peça que a névoa esconde
+ok: a casa do alvo continua desconhecida com a artilharia a três casas
+ok: a simulação aceita o ataque a três casas, então o vazamento tinha caso real
+ok: o disco de alvo não acende na casa que o jogador ainda não explorou
+ok: e o cartão de prévia não conta o inimigo que a névoa esconde
+ok: com a casa em visão o disco de alvo acende
+ok: e o cartão de prévia volta a contar o ataque
+ok: o desmonte da prova tira o disco de alvo e as peças criadas
+ok: vegetação só nasce em casa que o jogador pode ver (35 postos)
+ok: e a mata da casa já vista continua desenhada fora de visão (11 postos), de propósito
+ok: a grade de leitura desenha as 6 arestas das 816 casas do mapa, inclusive as desconhecidas: limite registrado
+ok: fronteira só desenha casa já explorada
+ok: sem o filtro da névoa a fronteira cobriria o mapa inteiro
+ok: sem mudança de visão a névoa não é reconstruída
+ok: com a névoa desligada nenhuma casa fica coberta
+ok: com a névoa desligada o shader do terreno não pinta nada
+ok: religar a névoa cobre o mapa de novo
+ok: religar a névoa volta a mandar o shader pintar
+ok: o nó de som existe dentro da cena
+ok: o nó de som montou quatro vozes, montou 4
+ok: o pré-aquecimento deixou as ondas prontas antes do primeiro pedido
+ok: há unidade do jogador para a prova do clique
+ok: o clique na unidade do jogador seleciona a peça
+ok: e esse clique toca, toques 47 para 48
+ok: a onda de turno tem amostra não nula
+ok: o cartão de opções tem o botão de som
+ok: o botão do cartão desliga o som e cala o barramento
+ok: o barramento Master fica mudo de verdade
+ok: o cartão escreve som desligado, escreveu Agora: som desligado
+ok: com o som desligado o pedido de turno não toca
+ok: o mesmo botão religa o som
+ok: e o barramento Master volta a soar
+ok: o cartão volta a escrever som ligado, escreveu Agora: som ligado
+ok: religado, o mesmo pedido volta a tocar
+ok: o cartão do canto começa no tutorial
+ok: o tutorial começa em 0 de 5
+ok: o cartão mostra a frase do passo
+ok: a frase do passo não usa travessão
+ok: há unidade do jogador para o passo do colono
+ok: selecionar a unidade leva o tutorial a fundar
+ok: a cidade fundada leva o tutorial a abrir a cidade
+ok: há cidade do jogador para o passo de abrir
+ok: o painel da cidade está aberto para o passo
+ok: abrir a cidade leva o tutorial a escolher produção
+ok: escolher a produção leva o tutorial a virar o turno
+ok: virar o turno fecha o tutorial
+ok: o cartão da vitória não ocupa mais o canto do mapa
+ok: o caminho da vitória continua calculado para o painel de fim
+ok: F1 não traz o cartão da vitória de volta
+ok: cultura na meta fecha a partida na cena
+ok: o painel de fim abre na vitória
+ok: o título do painel é Vitória
+ok: o painel diz que a vitória veio da cultura
+ok: o motivo chama o jogador de Você, não de Jogador (Você venceu por cultura: chegou a 900 de cultura acumulada.)
+ok: o motivo não deixa o nome interno Jogador na tela
+ok: o painel lista o Legado dos dois lados
+ok: o painel lista as tecnologias da partida
+ok: o cartão do canto sai quando o painel de fim abre
+ok: o painel de fim reabre a partir do estado guardado da partida
+ok: o painel de fim tem o botão nova partida
+ok: Nova partida no painel de fim abre a T17, não gera o mapa
+ok: e o painel de fim se fecha
+ok: Voltar da T17 devolve o menu com a partida encerrada de pé
+ok: e a partida encerrada não foi reiniciada pelo caminho do painel de fim
+ok: a prova fecha o painel para o R continuar valendo
+ok: há um cartão no canto antes de abrir o menu
+ok: o menu inicial abre
+ok: o menu esconde o cartão do tutorial
+ok: o botão de carregar segue a existência do arquivo salvo
+ok: o menu fecha o painel da cidade
+ok: Esc fecha o menu
+ok: fechar o menu não mexe na partida
+ok: fechar o menu devolve o canto ao que o tutorial manda (concluído: true, antes: tutorial)
+ok: F10 reabre o menu durante a partida
+ok: Enter continua a partida do ponto em que ela estava
+ok: continuar não recomeça a partida
+ok: o menu barra o clique no mapa
+ok: e continua aberto depois do clique
+ok: o menu da partida não tem item nova partida, que agora é Menu principal
+ok: e tem o Menu principal, que é o caminho de volta ao título
+ok: a tela de partida nova abre
+ok: e o menu se fecha atrás dela
+ok: a tela abre com o mapa normal escolhido
+ok: e sem nação escolhida, porque o sorteio manda
+ok: sem nação escolhida não há líder escolhido
+ok: e nenhuma adversária marcada
+ok: e o foco começa no mapa normal ([x] Normal 34x24)
+ok: a tela abre com semente sorteada (999821)
+ok: o campo da semente mostra o número escolhido
+ok: o resumo abre no formato do contrato: Mapa normal, semente 999821, nação e adversária sorteadas
+ok: e o resumo não usa a palavra interna rival: Mapa normal, semente 999821, nação e adversária sorteadas
+ok: e o resumo cabe numa linha só do cartão
+ok: a tela tem cortina própria
+ok: a cortina cobre o quadro inteiro ([P: (0.0, 0.0), S: (1600.0, 900.0)])
+ok: e é opaca (alfa 1.00)
+ok: a tela recebe as oito nações da simulação, achou 8
+ok: a coluna das nações abre com a linha do sorteio
+ok: e ela é o sorteio pela semente, sem id de nação
+ok: a coluna das nações acaba na oitava, sem linha a mais
+ok: sem nação escolhida a coluna dos líderes fica sem cartão
+ok: a nação escolhida tem dois líderes (egito, 2)
+ok: a tela tem a linha da segunda nação da lista
+ok: clicar a linha escolhe a nação (egito)
+ok: e a linha da nação escolhida fica marcada ([x] Egito)
+ok: com o nome da nação (Egito)
+ok: e a unidade exclusiva dela embaixo (Carro de guerra)
+ok: escolher a nação não marca adversária sozinha
+ok: a coluna dos líderes passa a mostrar os dois da nação
+ok: e nenhum cartão além dos dois
+ok: escolher a nação já marca o primeiro líder dela
+ok: e o cartão do primeiro líder fica marcado
+ok: enquanto o do segundo não fica
+ok: clicar o segundo cartão escolhe o líder dele (senhor_do_canal)
+ok: e a marca passa para o cartão clicado
+ok: e sai do primeiro
+ok: o cartão mostra o epíteto do líder (o Senhor do Canal)
+ok: e o eixo de personalidade dele (expansão)
+ok: o resumo nomeia a nação do jogador: Mapa normal, semente 999821, líder Gamal Abdel Nasser, você com Egito, adversária sorteada
+ok: e o líder escolhido (Mapa normal, semente 999821, líder Gamal Abdel Nasser, você com Egito, adversária sorteada)
+ok: o resumo com nação e líder ainda cabe numa linha
+ok: a linha da nação do jogador fica desabilitada na coluna das adversárias
+ok: e ela mostra eu no lugar da caixa de marcar (eu)
+ok: clicar duas linhas marca duas adversárias, achou 2
+ok: e são as duas nações clicadas
+ok: a linha marcada mostra a caixa cheia ([x])
+ok: o resumo passa a contar as adversárias: Mapa normal, semente 999821, líder Gamal Abdel Nasser, você com Egito, contra 2
+ok: e ainda cabe numa linha
+ok: clicar Pequeno escolhe o mapa pequeno
+ok: trocar de mapa não desmarca quem cabe no teto novo
+ok: a terceira marca enche o mapa pequeno
+ok: e o resumo conta três: Mapa pequeno, semente 999821, líder Gamal Abdel Nasser, você com Egito, contra 3
+ok: com o teto cheio as linhas restantes ficam desabilitadas
+ok: o resumo com três adversárias cabe numa linha
+ok: clicar o campo da semente põe o cursor nele
+ok: Backspace limpa a semente escrita
+ok: e o campo vazio vale semente zero
+ok: quatro teclas escrevem a semente 1234, o campo tem 1234
+ok: e a tela passa a valer a semente digitada
+ok: o resumo acompanha a semente digitada: Mapa pequeno, semente 1234, líder Gamal Abdel Nasser, você com Egito, contra 3
+ok: Enter no campo leva o foco ao Começar (foi para Começar)
+ok: e não começa a partida: a tela segue aberta com a semente 1234
+ok: Começar fecha a tela de partida nova
+ok: o mapa nasce no tamanho escolhido, 24x18, veio 24x18
+ok: e com a semente do campo (1234), veio 1234
+ok: e a nação escolhida é a do jogador (egito), veio egito
+ok: e o líder escolhido é o do jogador (senhor_do_canal), veio senhor_do_canal
+ok: a partida tem as três adversárias marcadas, achou 3
+ok: e são exatamente as três nações clicadas
+ok: quatro donos no mapa: o jogador e três adversárias, achou 4
+ok: a partida começa no turno 1
+ok: e a escolha fica guardada para o R recomeçar com ela
+ok: recomeçar mantém nação e líder escolhidos (egito, senhor_do_canal)
+ok: e as três adversárias, com quatro donos (4 donos)
+ok: e a semente 1234 no turno 1 (semente 1234, turno 1)
+ok: a tela abre de novo depois de a partida já ter começado
+ok: Voltar fecha a tela de partida nova
+ok: e devolve o menu principal
+ok: Voltar não mexe na partida em andamento (turno 1, semente 1234)
+ok: a tela reabre no mapa normal e sem nação escolhida
+ok: Tab sai do mapa normal para o grande, na ordem das linhas (foi para [ ] Grande 44x30)
+ok: e outro Tab chega na linha do sorteio, que vem marcada ([x] Sortear pela semente)
+ok: e mais um desce para a primeira nação, ainda sem escolher ([ ] Brasil)
+ok: Enter escolhe a nação que está com foco (brasil)
+ok: e a linha com foco passa a marcada ([x] Brasil)
+ok: Esc na tela volta ao menu sem começar partida
+ok: e o Esc não mexeu no turno
+ok: a partida fecha por cultura para a prova do painel de fim
+ok: o painel do fim abre com a partida encerrada e o menu fechado
+ok: Nova partida no painel do fim abre a tela e fecha o painel
+ok: Começar deixa o fim da partida para trás, sem o painel do fim reaparecer
+ok: e a partida nova começa do turno 1 no mapa escolhido (24x18, turno 1)
+ok: e com a nação escolhida agora no lugar da nação da partida encerrada (egito)
+ok: sem adversária marcada a partida volta ao rival único (2 dono(s))
+ok: com a abertura automatica desligada a tela de pesquisa nao abre sozinha
+ok: a partida recem-recomecada abre no mapa, nao na tela de pesquisa
+ok: com a abertura automatica ligada a tela de pesquisa abre no primeiro turno
+ok: e o aviso diz que a escolha da pesquisa e do jogador
+ok: a partida nova nasce sem pesquisa escolhida e com tecnologia para escolher
+ok: o primeiro R não recomeça a partida
+ok: o segundo R recomeça a partida e a cena redesenha as unidades
+ok: e o R recomeça no mapa e com a nação e o líder da T17, sem abrir a tela (24x18, egito, rainha_do_rio)
+log provas_ok=600 falhas=0
+AUTOTEST OK

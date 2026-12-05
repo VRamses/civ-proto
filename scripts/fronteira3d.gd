@@ -47,6 +47,9 @@ const CORES_DONO := [
 	Color(0.38, 0.76, 0.74),
 ]
 const COR_NEUTRA := Color(0.72, 0.72, 0.72)
+# Papel da interface (scripts/ui/tokens.gd, CINZA_2). Serve para baixar a saturação da faixa
+# na variante de tinta, sem inventar uma cor nova no projeto.
+const COR_DO_PAPEL := Color(0.9608, 0.9333, 0.8784)
 
 var _malha: MeshInstance3D
 var _material: StandardMaterial3D
@@ -135,6 +138,28 @@ func cor_do_dono(dono: int) -> Color:
 	return COR_NEUTRA
 
 
+# R3 de docs/estudio/31-sistema-de-arte.md. A variante de tinta não inventa paleta nova: ela
+# escurece a cor que já existe, para a faixa cair entre 60 e 75 de valor, a mesma faixa da
+# peça. Liga só pela linha de comando, com --tinta, para o antes e depois sair da mesma
+# captura; o jogo que o jogador recebe continua com o material sem luz até a direção ser
+# aprovada.
+static func estilo_de_tinta() -> bool:
+	for arg in OS.get_cmdline_args():
+		if arg == "--tinta":
+			return true
+	return false
+
+
+func cor_da_faixa(dono: int) -> Color:
+	var cor := cor_do_dono(dono)
+	if estilo_de_tinta():
+		# A faixa de hoje é a cor crua do dono, com saturação 122: a coisa mais gritante do
+		# mapa. Lavar 45% de papel derruba a saturação para a casa de 70 e deixa a faixa
+		# abaixo do cartão de papel em valor, sem escurecer até virar vala.
+		cor = cor.lerp(COR_DO_PAPEL, 0.45)
+	return cor
+
+
 # --- parte 3D ---------------------------------------------------------------
 
 func construir(pai: Node3D, grade = null, jogo = null) -> void:
@@ -153,7 +178,16 @@ func construir(pai: Node3D, grade = null, jogo = null) -> void:
 		pai.add_child(_malha)
 	if _material == null:
 		_material = StandardMaterial3D.new()
-		_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		if estilo_de_tinta():
+			# R3 de docs/estudio/31-sistema-de-arte.md: a faixa recebe o mesmo sol do
+			# tabuleiro. Material sem luz vira fonte de luz própria e passa na frente do
+			# que ela delimita; com luz, ela desce para a faixa de valor da peça.
+			_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+			_material.roughness = 1.0
+			_material.metallic = 0.0
+			_material.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
+		else:
+			_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_material.vertex_color_use_as_albedo = true
 		# Sem descarte de face: a faixa é visível de qualquer ângulo da câmera fixa.
 		_material.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -213,7 +247,7 @@ func atualizar(jogo, grade = null, conhecidas = null) -> void:
 		var meio := u * (LARGURA_FAIXA * 0.5)
 		var a := _canto(centro, lado)
 		var b := _canto(centro, lado + 1)
-		var cor: Color = cor_do_dono(dono).srgb_to_linear()
+		var cor: Color = cor_da_faixa(dono).srgb_to_linear()
 		# Dois triângulos no sentido que o Godot aceita para face virada para cima,
 		# com normal +Y explícita em todos os vértices.
 		_vertice(st, Vector3(a.x - meio.x, altura, a.z - meio.z), cor)
