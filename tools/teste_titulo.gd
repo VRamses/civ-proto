@@ -26,6 +26,7 @@ extends SceneTree
 
 const TITULO := preload("res://scripts/ui/titulo.gd")
 const T := preload("res://scripts/ui/tokens.gd")
+const CFG := preload("res://scripts/ui/config.gd")
 const MARCA := preload("res://scripts/ui/marca.gd")
 const EMBLEMA := preload("res://scripts/ui/emblema.gd")
 const MAIN := preload("res://scripts/main.gd")
@@ -431,21 +432,55 @@ func _conferir_tela() -> void:
 	tela._unhandled_input(_tecla(KEY_ESCAPE))
 	_ok(not tela.creditos_em_exibicao(), "Esc fecha os creditos e volta ao menu")
 
-	# Opções: a tela cheia existente e o que ficou de fora, escrito.
+	# Opções: a tela de Configurações de verdade, a mesma que a partida abre. Até 06/12/2026 aqui
+	# havia um cartão com um botão de tela cheia e um parágrafo listando o que faltava, e o dono
+	# do projeto leu isso como promessa não cumprida: som e gráfico não existiam no título.
+	var ajustes_pedidos := []
+	var sons_pedidos := []
+	tela.pedido_configuracao.connect(func(chave: String, valor: Variant) -> void:
+		ajustes_pedidos.append([chave, valor]))
+	tela.pedido_som.connect(func(evento: String) -> void: sons_pedidos.append(evento))
 	tela.mostrar_opcoes()
-	_ok(tela.opcoes_em_exibicao(), "Opcoes abre em painel proprio")
-	var opcoes := tela.texto_das_opcoes()
-	_ok(opcoes.contains("Tela cheia"), "as opcoes anunciam a tela cheia")
-	_ok(opcoes.contains("Ficaram de fora"), "as opcoes escrevem o que ficou de fora")
+	_ok(tela.opcoes_em_exibicao(), "Opcoes abre a tela de configuracoes")
 	_ok(not tela.creditos_em_exibicao(), "abrir Opcoes fecha os Creditos")
-	tela.atualizar_tela_cheia(true)
-	var painel_opcoes := tela.find_child("Opcoes", true, false)
-	var alternar := painel_opcoes.find_child("Alternar", true, false) as Button
-	_ok(alternar != null and String(alternar.text) == "Alternar tela cheia",
-			"o botao de tela cheia tem rotulo proprio")
+	var opcoes = tela.tela_de_configuracoes()
+	_ok(opcoes != null, "a tela de opcoes e uma tela propria, nao um cartao de um botao")
+	_ok(opcoes.linhas_construidas() == CFG.ajustes().size(),
+			"a tela desenha uma linha por ajuste da tabela (%d linhas, %d ajustes)"
+			% [opcoes.linhas_construidas(), CFG.ajustes().size()])
+	_ok(opcoes.chaves_da_tela() == CFG.chaves(),
+			"as chaves da tela sao as da tabela unica de ajustes")
+	var grupos_na_tabela := {}
+	for item in CFG.ajustes():
+		grupos_na_tabela[String(item["grupo"])] = true
+	for grupo in CFG.GRUPOS:
+		_ok(grupos_na_tabela.has(String(grupo)), "a tabela tem ajuste no grupo %s" % String(grupo))
+	_ok(opcoes.texto_de("tela_modo") != "", "a tela cheia continua na tela, como linha do grupo Tela")
+	_ok(opcoes.texto_de("som_volume") != "", "o volume geral tem linha propria")
+	_ok(opcoes.texto_de("graficos_msaa") != "", "o antisserrilhado tem linha propria")
+	# O clique de verdade, no mesmo alvo que o jogador clica: o valor anda, a tela redesenha e o
+	# titulo pede ao main que aplique e grave.
+	var volume_antes: String = opcoes.texto_de("som_volume")
+	var passo_deu_certo: bool = opcoes.passo("som_volume", -1)
+	_ok(passo_deu_certo and opcoes.texto_de("som_volume") != volume_antes,
+			"o passo do volume muda o valor mostrado (%s para %s)"
+			% [volume_antes, opcoes.texto_de("som_volume")])
+	_ok(ajustes_pedidos.size() == 1 and String(ajustes_pedidos[0][0]) == "som_volume",
+			"mudar um ajuste pede ao main para aplicar a chave que mudou")
+	_ok(sons_pedidos.size() == 1 and String(sons_pedidos[0]) == "clique",
+			"mudar um ajuste soa o clique, depois de o main aplicar o volume novo")
+	opcoes.restaurar_padroes()
+	_ok(ajustes_pedidos.size() == 2 and String(ajustes_pedidos[1][0]) == "",
+			"restaurar padroes pede uma reaplicacao so, com chave vazia")
+	_ok(int(opcoes.config.quantos_fora_do_padrao()) == 0,
+			"depois de restaurar, nenhum ajuste fica fora do padrao")
+	var carta: Panel = opcoes._carta
+	_ok(_perto(carta.position.x, 254.0) and _perto(carta.position.y, 252.0)
+			and _perto(carta.size.x, 1092.0) and _perto(carta.size.y, 396.0),
+			"a carta de configuracoes mede 1092 por 396 px, em 254, 252")
 	tela._unhandled_input(_tecla(KEY_ESCAPE))
 	_ok(not tela.opcoes_em_exibicao(), "Esc fecha as opcoes")
-	_ok(tela.botao_do_menu_com_foco() == "Nova partida", "ao fechar o painel o foco volta ao menu")
+	_ok(tela.botao_do_menu_com_foco() == "Opções", "ao fechar as opcoes o foco volta ao item Opcoes")
 
 	# No título, Esc não abre nada nem fecha a tela: quem sai é o item "Sair".
 	tela._unhandled_input(_tecla(KEY_ESCAPE))
@@ -492,7 +527,7 @@ func _conferir_tela() -> void:
 	var painel: Rect2 = painel_do_layout["painel"]
 	_ok(_perto(painel.position.x, 320.0) and _perto(painel.position.y, 120.0)
 			and _perto(painel.size.x, 960.0) and _perto(painel.size.y, 660.0),
-			"os paineis de creditos e opcoes medem 960 por 660 px, em 320, 120")
+			"o painel de creditos mede 960 por 660 px, em 320, 120")
 
 	camada.free()
 

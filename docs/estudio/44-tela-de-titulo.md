@@ -232,7 +232,7 @@ dentro do botão.
 |---|---|---|
 | Nova partida | emite `pedido_nova`, e a cena monta a partida no meio da cortina | a suíte clica pelo sinal e mede que `jogo` só existe no oitavo quadro |
 | Continuar | emite `pedido_continuar` e carrega `CAMINHO_SALVO` | com save o item habilita e o foco cai nele |
-| Opções | abre painel próprio com a tela cheia e o que ficou de fora | `texto_das_opcoes()` contém "Tela cheia" e "Ficaram de fora" |
+| Opções | abre a tela de Configurações do jogo, a mesma da partida, com os dez ajustes | `linhas_construidas()` igual a `CFG.chaves()`, e o passo do volume muda valor, aplica e grava |
 | Créditos | abre painel com o texto dos créditos em RichTextLabel próprio | `texto_dos_creditos()` contém as quatro licenças e a data 03/12/2026 |
 | Sair | emite `pedido_sair`, que a cena liga em `_menu_sair` | o sinal existe e está conectado em `main.gd:435` |
 
@@ -254,6 +254,40 @@ repositório, que é documento de licença, e não no painel. O teste
 confere que o texto da tela e o `CREDITOS.md` do repositório contam a mesma história, com Inter
 4.001, Source Serif 4 4.004, SIL OFL 1.1, o link `github.com/google/fonts/tree/main/ofl/inter` e a
 linha de 03/12/2026, e confere que nenhum dos dois tem travessão.
+
+## Opções, que agora são as Configurações do jogo
+
+Até 06/12/2026 o item **Opções** abria um painel de 960 por 660 px com um único botão, "Alternar
+tela cheia", e um parágrafo que listava o que não existia: som e música, idioma, remapeamento de
+teclas, escala de texto e qualidade gráfica. O dono do projeto leu o parágrafo pelo que ele era, uma
+promessa não cumprida ("Lembro de ter te pedido para que Opções tivessem configurações reais como som
+e gráfico"), e o texto ainda argumentava contra si mesmo: opção que não faz nada é pior do que opção
+que não existe, então listar as cinco era o pior dos três arranjos.
+
+O que existia de verdade estava do outro lado do jogo: a tela de **Configurações** da partida
+(`scripts/ui/configuracoes.gd`, 483 linhas) lê a tabela única de ajustes (`scripts/ui/config.gd`,
+dez linhas em três grupos), aplica pelo `main.gd` e grava em `user://config.cfg`. O título agora monta
+**essa** tela, e não uma segunda parecida. A prova de que é a mesma é a contagem: `linhas_construidas()`
+devolve 10 nos dois lugares, e `chaves_da_tela()` devolve exatamente `CFG.chaves()`.
+
+| o que o jogador faz no título | o que acontece por baixo |
+|---|---|
+| abre Opções | `titulo.gd` monta `configuracoes.gd`, `main.gd` entrega o objeto `config` em `definir_config()` antes de `montar()` |
+| aperta o + ou o − de uma linha | `configuracoes.gd:passo()` muda o valor, redesenha a linha e emite `alterado(chave, valor)` |
+| o título recebe `alterado` | emite `pedido_configuracao(chave, valor)` e depois `pedido_som("clique")`, nesta ordem, para o clique soar no volume novo |
+| o main recebe o pedido | `_ao_mudar_configuracao()`, que já era o da partida, aplica a chave, salva o arquivo inteiro e toca o som |
+| fecha com Esc, com o Voltar da tela ou clicando fora | `fechar_opcoes()` esconde a tela, devolve a coluna do menu e põe o foco de volta em Opções |
+
+A carta mede 1092 por 396 px e fica em 254, 252 (metade de 1600 e de 900 menos metade da carta, com
+arredondamento), medida na prova e não no olho. As três colunas são Som, Tela e Gráficos, com 46 px
+de passo de linha e alvos de 32 px de altura, acima do mínimo de 32 px que a suíte de acessibilidade
+recusa. A tela cheia deixou de ser um botão solto e virou a linha `tela_modo`, com três valores:
+janela, cheia e sem borda.
+
+Nada de novo foi inventado para o título. O painel antigo perdeu o `TEXTO_DAS_OPCOES`, o
+`texto_das_opcoes()`, o `atualizar_tela_cheia()` e o sinal `pedido_tela_cheia()`, e o `main.gd`
+perdeu o `_titulo_tela_cheia()` e o `_menu_tela_cheia()`, que só existiam para ele. Onde havia um
+botão com estado que só o título conhecia, passou a existir uma linha lida do arquivo.
 
 ## O rodapé e a dica, que saíram
 
@@ -319,11 +353,11 @@ para (`main.gd:2167-2170`). O menu da HUD não para o mapa: ele só tira a entra
 | `main.gd:330-341` | a escolha entre abrir no título e abrir na partida, com o relógio parado na captura |
 | `main.gd:357-374` | `_montar_partida(automatica)`, que antes era o corpo do `_ready` |
 | `main.gd:377-400` | montar e limpar o mundo de abertura |
-| `main.gd:413-439` | `_montar_tela_de_titulo()` |
+| `main.gd:413-439` | `_montar_tela_de_titulo()`, com `definir_config(config)` antes de `montar()` e as ligações de `pedido_configuracao` e `pedido_som` |
 | `main.gd:442-447` | os pedidos de nova partida e de continuar |
 | `main.gd:450-462` | `_transicao_para_a_partida()` |
 | `main.gd:465-474` | `_fechar_tela_de_titulo()` |
-| `main.gd:477-483` | `_titulo_tela_cheia()`, que reaproveita `_menu_tela_cheia()` |
+| `main.gd:477-483` | `definir_config()` e as portas de sinal do título, que reaproveitam `_ao_mudar_configuracao()` e `_som_pedido()` |
 | `main.gd:486-507` | a deriva da abertura, com o congelamento na captura, e `deriva_em()` |
 | `main.gd:582-599` | o parâmetro `para_abertura` de `_setup_grid()` |
 | `main.gd:2163-2170` | as saídas de `_process` no título e com a lista de salvamentos aberta |
@@ -342,10 +376,8 @@ igual, e a bateria inteira passa por cima dela.
 
 | ficou de fora | por quê |
 |---|---|
-| som e música | não existe sistema de áudio no projeto; a opção está escrita no painel de opções em vez de virar botão que não faz nada |
 | idioma | a interface é uma só, em português; traduzir é trabalho de conteúdo, não desta rodada |
 | remapeamento de teclas | mexe no `_unhandled_input` inteiro e na suíte de acessibilidade, que fixa as teclas de hoje |
-| escala de texto e qualidade gráfica | `escala.gd` e o rig estão fora do escopo desta tarefa, e as duas opções mexem neles |
 | carregar outro save pelo título | o título tem só "Continuar", que abre `CAMINHO_SALVO`; a lista de salvamentos continua sendo F9 dentro da partida |
 | créditos no menu da HUD | o menu da HUD é o de partida, com seis itens e nenhum de créditos; crédito é texto de abertura e fica na tela de título |
 | versão e build no executável | saiu da tela em 04/12/2026 junto com o rodapé; o `project.godot` continua com 1.0.0 e 2026.12.02, e o número só é devolvido por `texto_da_versao()` (`hud.gd:3059-3064`), que também não o escreve |
@@ -355,11 +387,11 @@ igual, e a bateria inteira passa por cima dela.
 
 | prova | comando | total |
 |---|---|---|
-| suíte da tela de título | `Godot --headless --path . --script res://tools/teste_titulo.gd --quit` | **250 provas, 0 falhas** |
-| autoteste com janela | `Godot --path . --autotest` | **553 provas, 0 falhas, "AUTOTEST OK"** |
-| bateria inteira | `cmd /c rodar_testes.cmd` | **22 suítes, 0 falhas**; a contagem de cada suíte sai na linha `provas:` da própria suíte |
+| suíte da tela de título | `Godot --headless --path . --script res://tools/teste_titulo.gd --quit` | **252 provas, 0 falhas** |
+| autoteste com janela | `Godot --path . --autotest` | **673 provas, 0 falhas, "AUTOTEST OK"** |
+| bateria inteira | `cmd /c rodar_testes.cmd` | **27 suítes, 0 falhas**; a contagem de cada suíte sai na linha `provas:` da própria suíte |
 
-A suíte tem 250 provas e roda inteira dentro de um quadro, como as outras vinte: o `--quit` do
+A suíte tem 252 provas e roda inteira dentro de um quadro, como as outras vinte e seis: o `--quit` do
 Godot sai depois da primeira iteração, então nada que dependa de tempo real sobreviveria. O que
 precisaria de tempo é medido em chamada direta: a transição avança por `avancar_transicao()`, a
 deriva por `deriva_em()`, e a montagem da partida acontece na callback do meio da cortina.
@@ -397,3 +429,8 @@ revisão, `build/titulo-logo.png` e `build/titulo-frio-{1,2}.png` (pasta gerada,
 versionamento), deram **0 pixel de diferença**, delta máximo 0 e o mesmo sha256,
 `cc31448b790f987a23ff1be1b3eff59c0efdeef0fffb766dceffabaca792a951`, com 719.025 bytes cada. É esse
 o arquivo de `capturas/titulo.png`, que é o que está no repositório.
+
+A tela de Configurações aberta pelo título tem captura própria: `--opcoes --shot=capturas/opcoes-do-titulo.png`
+imprime `captura: capturas/opcoes-do-titulo.png erro=0 tamanho=1600x900`, e o arquivo do repositório
+tem 134.813 bytes, com a carta em 254, 252 medindo 1092 por 396 e as dez linhas em três colunas.
+

@@ -25,10 +25,15 @@ extends Control
 signal pedido_nova
 signal pedido_continuar
 signal pedido_sair
-signal pedido_tela_cheia
+# A tela de Opções é a mesma tela de Configurações da partida, então ela fala as duas línguas
+# do HUD: a chave que mudou (o main aplica e grava) e o som do clique.
+signal pedido_configuracao(chave: String, valor: Variant)
+signal pedido_som(evento: String)
 
 const MARCA := preload("res://scripts/ui/marca.gd")
 const T := preload("res://scripts/ui/tokens.gd")
+const CONFIGURACOES := preload("res://scripts/ui/configuracoes.gd")
+const CONFIG := preload("res://scripts/ui/config.gd")
 
 const MODO_TITULO := "titulo"
 
@@ -93,7 +98,12 @@ As duas estão no repositório, com o texto da licença ao lado, e ainda não s�
 04/12/2026   Blender 5.3.0, construções da cidade
 """
 
-const TEXTO_DAS_OPCOES := "Tela cheia alterna entre janela e tela cheia, e é a única opção desta tela. Ficaram de fora, por enquanto: som e música, idioma, remapeamento de teclas, escala de texto e qualidade gráfica. Cada uma delas mexe em sistema que esta entrega não toca, e opção que não faz nada é pior do que opção que não existe."
+# Até 06/12/2026 "Opções" era um cartão com um botão de tela cheia e um parágrafo listando o que
+# não existia: som, idioma, teclas, escala de texto, qualidade gráfica. O texto confessava o
+# buraco em vez de tapá-lo, e quem abria a tela do título não achava volume nem gráfico em lugar
+# nenhum, porque os ajustes de verdade só moravam dentro da partida. Agora o item abre a mesma
+# tela de Configurações da partida (scripts/ui/configuracoes.gd), com a mesma tabela de ajustes,
+# o mesmo arquivo em user://config.cfg e as mesmas dez linhas: som, tela e gráficos.
 
 var modo := MODO_TITULO
 var tem_salvo := false
@@ -109,7 +119,11 @@ var _marca: Control
 var _marca_pequena: Control
 var _botoes: Array = []
 var _creditos: Dictionary = {}
-var _opcoes: Dictionary = {}
+# O objeto de configurações, entregue pelo main em definir_config() antes de montar. Se ninguém
+# entregar, a tela cria o dela: ConfigScript.new() já lê o arquivo, então o valor que aparece é
+# o salvo de qualquer jeito, e a prova headless roda sem o main.
+var config = null
+var _tela_config = null
 var _cortina: ColorRect
 var _pintar_fundo := true
 var _transicao: Dictionary = {}
@@ -153,7 +167,7 @@ func _montar_titulo() -> void:
 		_botoes.append(botao)
 
 	_montar_creditos()
-	_montar_opcoes()
+	_montar_configuracoes()
 
 	# A cortina fica fora do _conteudo: ela precisa continuar desenhando quando o conteúdo já
 	# saiu, na segunda metade da transição, com a partida atrás.
@@ -215,40 +229,28 @@ func _montar_creditos() -> void:
 	painel.visible = false
 
 
-func _montar_opcoes() -> void:
-	var painel := Panel.new()
-	painel.name = "Opcoes"
-	painel.add_theme_stylebox_override("panel", _estilo_cartao())
-	_conteudo.add_child(painel)
+func _montar_configuracoes() -> void:
+	# Uma superfície de ajustes só no jogo inteiro: a tela da partida e a do título são o mesmo
+	# nó, montado por este mesmo script. Ela entra como filha do título, e não do _conteudo,
+	# porque tem cortina própria de tela cheia e precisa continuar de pé durante a transição.
+	# O nó nasce fora do _conteudo, então some no fechar() e no fechar_paineis() como os outros.
+	_tela_config = CONFIGURACOES.new()
+	_tela_config.name = "Configuracoes"
+	_tela_config.config = config if config != null else CONFIG.new()
+	_tela_config.alterado.connect(_ao_alterar_configuracao)
+	_tela_config.pedido_fechar.connect(fechar_opcoes)
+	add_child(_tela_config)
+	# Só depois de entrar na árvore: o tema tipográfico não se aplica a nó fora dela.
+	_tela_config.montar()
 
-	var titulo := _rotulo("Opções", T.TEXTO_5, T.TEXTO)
-	painel.add_child(titulo)
 
-	var corpo := _rotulo(TEXTO_DAS_OPCOES, T.TEXTO_3, T.TEXTO_SECUNDARIO)
-	corpo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	corpo.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	painel.add_child(corpo)
-
-	var situacao := _rotulo("Agora: janela", T.TEXTO_2, T.FRACO)
-	painel.add_child(situacao)
-
-	var alternar := _criar_botao("Alternar tela cheia", "Alternar tela cheia", true)
-	alternar.name = "Alternar"
-	painel.add_child(alternar)
-
-	var voltar := _criar_botao("Voltar", "Voltar", true)
-	voltar.name = "Voltar"
-	painel.add_child(voltar)
-
-	_opcoes = {
-		"painel": painel,
-		"titulo": titulo,
-		"corpo": corpo,
-		"situacao": situacao,
-		"alternar": alternar,
-		"voltar": voltar,
-	}
-	painel.visible = false
+# O main é o dono do estado dos ajustes e entrega o objeto pronto antes de a tela nascer, para
+# que a tela do título e a da partida leiam o mesmo arquivo e o mesmo valor.
+func definir_config(novo) -> void:
+	config = novo
+	if _tela_config != null:
+		_tela_config.config = novo
+		_tela_config.atualizar()
 
 
 # ------------------------------------------------------------------ peças
@@ -409,11 +411,36 @@ func mostrar_creditos() -> void:
 
 
 func mostrar_opcoes() -> void:
+	# "Opções" abre a tela de Configurações de verdade: som, tela e gráficos. A coluna do menu
+	# some atrás dela para não ficar dois grupos de botões vivos no mesmo Tab.
+	if _tela_config == null:
+		return
 	fechar_paineis()
-	if not _opcoes.is_empty():
-		_opcoes["painel"].visible = true
-		(_opcoes["alternar"] as Button).grab_focus()
-		_mostrar_a_coluna(false)
+	_mostrar_a_coluna(false)
+	_tela_config.abrir()
+
+
+func fechar_opcoes() -> void:
+	if _tela_config == null:
+		return
+	_tela_config.visible = false
+	_mostrar_a_coluna(true)
+	# O foco volta para o item que abriu a tela: quem fechou Opções e aperta Esc de novo espera
+	# sair do menu, não pular para "Nova partida".
+	var opcoes := botao_por_texto("Opções")
+	if opcoes != null:
+		opcoes.grab_focus()
+
+
+func tela_de_configuracoes():
+	return _tela_config
+
+
+func _ao_alterar_configuracao(chave: String, valor: Variant) -> void:
+	# A ordem importa: o main aplica o ajuste (e grava o arquivo) antes de o clique soar, senão
+	# o jogador ouve o volume antigo justamente no clique que muda o volume.
+	pedido_configuracao.emit(chave, valor)
+	pedido_som.emit("clique")
 
 
 # Painel aberto esconde a coluna de itens e a marca: quem manda no quadro é o diálogo. Sem isto
@@ -432,8 +459,8 @@ func _mostrar_a_coluna(visivel: bool) -> void:
 func fechar_paineis() -> void:
 	if not _creditos.is_empty():
 		_creditos["painel"].visible = false
-	if not _opcoes.is_empty():
-		_opcoes["painel"].visible = false
+	if _tela_config != null:
+		_tela_config.visible = false
 	_mostrar_a_coluna(true)
 
 
@@ -442,20 +469,11 @@ func creditos_em_exibicao() -> bool:
 
 
 func opcoes_em_exibicao() -> bool:
-	return not _opcoes.is_empty() and bool(_opcoes["painel"].visible)
+	return _tela_config != null and _tela_config.em_exibicao()
 
 
 func texto_dos_creditos() -> String:
 	return CREDITOS_TEXTO
-
-
-func texto_das_opcoes() -> String:
-	return TEXTO_DAS_OPCOES
-
-
-func atualizar_tela_cheia(cheia: bool) -> void:
-	if not _opcoes.is_empty():
-		(_opcoes["situacao"] as Label).text = "Agora: tela cheia" if cheia else "Agora: janela"
 
 
 func _religar_foco() -> void:
@@ -501,8 +519,6 @@ func _ao_pressionar(item: String) -> void:
 			mostrar_opcoes()
 		"Créditos":
 			mostrar_creditos()
-		"Alternar tela cheia":
-			pedido_tela_cheia.emit()
 		"Voltar":
 			fechar_paineis()
 			focar_primeiro()
@@ -520,7 +536,11 @@ func _unhandled_input(evento: InputEvent) -> void:
 		return
 	if tecla.keycode != KEY_ESCAPE:
 		return
-	if creditos_em_exibicao() or opcoes_em_exibicao():
+	if opcoes_em_exibicao():
+		# A tela de Configurações trata o Esc dela e devolve o foco ao item que a abriu. Este
+		# caminho é a rede de segurança para o evento que chega aqui sem passar por lá.
+		fechar_opcoes()
+	elif creditos_em_exibicao():
 		fechar_paineis()
 		focar_primeiro()
 	else:
@@ -644,28 +664,19 @@ func _posicionar_paineis(tela: Vector2) -> void:
 	# menos a origem do painel: sem essa subtração o conteúdo andava a margem duas vezes e o
 	# parágrafo das opções vazava pela direita do cartão, que é o defeito de 04/12/2026.
 	var origem: Vector2 = partes["painel"].position
-	for chave in [_creditos, _opcoes]:
-		if chave.is_empty():
-			continue
-		(chave["painel"] as Panel).position = partes["painel"].position
-		(chave["painel"] as Panel).size = partes["painel"].size
-		(chave["titulo"] as Label).position = partes["titulo"].position - origem
-		(chave["titulo"] as Label).size = partes["titulo"].size
-		(chave["voltar"] as Button).position = partes["voltar"].position - origem
-		(chave["voltar"] as Button).size = partes["voltar"].size
 	if not _creditos.is_empty():
+		(_creditos["painel"] as Panel).position = partes["painel"].position
+		(_creditos["painel"] as Panel).size = partes["painel"].size
+		(_creditos["titulo"] as Label).position = partes["titulo"].position - origem
+		(_creditos["titulo"] as Label).size = partes["titulo"].size
+		(_creditos["voltar"] as Button).position = partes["voltar"].position - origem
+		(_creditos["voltar"] as Button).size = partes["voltar"].size
 		(_creditos["marca"] as Control).position = partes["marca"].position - origem
 		(_creditos["marca"] as Control).size = partes["marca"].size
 		(_creditos["rolagem"] as ScrollContainer).position = partes["corpo"].position - origem
 		(_creditos["rolagem"] as ScrollContainer).size = partes["corpo"].size
-	if not _opcoes.is_empty():
-		var corpo := Rect2(partes["corpo"].position - origem, partes["corpo"].size)
-		(_opcoes["corpo"] as Label).position = corpo.position
-		(_opcoes["corpo"] as Label).size = Vector2(corpo.size.x, minf(corpo.size.y - 100.0, 140.0))
-		(_opcoes["situacao"] as Label).position = corpo.position + Vector2(0.0, 150.0)
-		(_opcoes["situacao"] as Label).size = Vector2(corpo.size.x, 20.0)
-		(_opcoes["alternar"] as Button).position = Vector2(corpo.position.x, corpo.position.y + 180.0)
-		(_opcoes["alternar"] as Button).size = Vector2(minf(corpo.size.x, 260.0), T.ALTURA_ACAO_GRANDE)
+	# A tela de Configurações não entra aqui: ela é ancorada em tela cheia e centraliza a própria
+	# carta em 1600x900 por conta própria (scripts/ui/configuracoes.gd:74-78).
 
 
 # Medidas da tela em função do tamanho lógico do viewport. Nada aqui usa 1600 fixo: a largura e

@@ -538,6 +538,9 @@ func _montar_tela_de_titulo() -> void:
 	camada.layer = 6
 	add_child(camada)
 	camada.add_child(tela_de_titulo)
+	# O objeto de configurações vai junto antes de montar: a tela de Opções do título é a mesma
+	# tela de Configurações da partida, e ela lê os valores salvos ao nascer.
+	tela_de_titulo.definir_config(config)
 	tela_de_titulo.montar()
 	if titulo_na_captura:
 		# A captura não depende de haver save nesta máquina: ela mostra o motivo escrito.
@@ -551,7 +554,10 @@ func _montar_tela_de_titulo() -> void:
 	tela_de_titulo.pedido_nova.connect(_pedido_nova_partida)
 	tela_de_titulo.pedido_continuar.connect(_pedido_continuar_partida)
 	tela_de_titulo.pedido_sair.connect(_menu_sair)
-	tela_de_titulo.pedido_tela_cheia.connect(_titulo_tela_cheia)
+	# Som e ajustes do título passam pelas mesmas portas da partida: uma definição de volume, de
+	# tela e de gráfico no jogo inteiro, e um arquivo só (user://config.cfg).
+	tela_de_titulo.pedido_configuracao.connect(_ao_mudar_configuracao)
+	tela_de_titulo.pedido_som.connect(_som_pedido)
 	# Tipografia: a tela de título nasce inteira dentro de montar(), então este é o ponto em que
 	# os rótulos dela existem para receber a família. Idempotente (scripts/ui/tema.gd:103-141).
 	_aplicar_tema()
@@ -590,15 +596,6 @@ func _fechar_tela_de_titulo() -> void:
 	tela_de_titulo = null
 	if camada != null:
 		camada.queue_free()
-
-
-func _titulo_tela_cheia() -> void:
-	# Opções da tela de título reaproveitam a mesma porta da HUD, para existir uma só definição
-	# de tela cheia no jogo.
-	_menu_tela_cheia()
-	if tela_de_titulo != null:
-		tela_de_titulo.atualizar_tela_cheia(
-			DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
 func _deriva_da_abertura(delta: float) -> void:
@@ -1932,15 +1929,6 @@ func _carregar_da_lista(caminho: String) -> void:
 	_atualizar_tutorial()
 	# O save pode ter voltado sem pesquisa escolhida, então a tela abre aqui também.
 	_talvez_abrir_pesquisa()
-
-
-func _menu_tela_cheia() -> void:
-	# Opção de tela do menu: alterna janela e tela cheia sem sair da partida.
-	var cheia := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-	DisplayServer.window_set_mode(
-		DisplayServer.WINDOW_MODE_WINDOWED if cheia else DisplayServer.WINDOW_MODE_FULLSCREEN)
-	if hud != null:
-		hud.avisar("Tela cheia" if not cheia else "Janela", COR_ESPERA)
 
 
 func _menu_sair() -> void:
@@ -4786,6 +4774,9 @@ func _autotest() -> void:
 	# Som: o nó dentro da cena, o clique do jogador que toca de verdade, o interruptor do cartão
 	# de opções que cala tudo e o rótulo que diz em que estado o jogo está.
 	await _autotest_som()
+	# Opções do título: o item que era um cartão de um botão abre a mesma tela de Configurações
+	# da partida, aplica o ajuste e grava no arquivo. É a queixa de 06/12/2026, provada.
+	await _autotest_opcoes_do_titulo()
 	# Tutorial e vitória: o cartão do canto conta os cinco passos e depois passa a mostrar
 	# o caminho da vitória; o painel de fim traz motivo, Legado e as três condições.
 	await _autotest_vitoria()
@@ -4916,6 +4907,75 @@ func _autotest_som() -> void:
 	config.definir("som_jogo", true)
 	config.definir("som_volume", volume_antes)
 	_aplicar_configuracao("")
+
+
+func _autotest_opcoes_do_titulo() -> void:
+	# A queixa de 06/12/2026, com o print na mão: "Opções" do menu principal abria um cartão com
+	# um botão de tela cheia e um parágrafo listando o que faltava. O jogador via a lista do que
+	# não existia e nenhum volume para ajustar. Agora o item monta a mesma tela de Configurações
+	# da partida, com a tabela de dez ajustes, e o ajuste feito ali é aplicado e vai para o
+	# arquivo. Aqui o título é montado como o jogo monta, num CanvasLayer da raiz, e o clique é o
+	# mesmo alvo que o jogador aperta.
+	var camada := CanvasLayer.new()
+	camada.name = "TituloDaProvaDeOpcoes"
+	camada.layer = 6
+	add_child(camada)
+	var tela = TituloScript.new()
+	tela.modo = TituloScript.MODO_TITULO
+	camada.add_child(tela)
+	tela.definir_config(config)
+	tela.montar()
+	# Os sinais são os do jogo: o título não aplica nada por conta própria, ele pede ao main.
+	tela.pedido_configuracao.connect(_ao_mudar_configuracao)
+	tela.pedido_som.connect(_som_pedido)
+	tela.mostrar_opcoes()
+	_ok_print(tela.opcoes_em_exibicao(), "Opções do título abre a tela de Configurações")
+	var opcoes = tela.tela_de_configuracoes()
+	_ok_print(opcoes != null and opcoes.linhas_construidas() == ConfigScript.chaves().size(),
+		"a tela do título desenha os %d ajustes, desenhou %d"
+			% [ConfigScript.chaves().size(), 0 if opcoes == null else opcoes.linhas_construidas()])
+	if opcoes == null:
+		camada.queue_free()
+		return
+	# O arquivo do jogador é backup e volta como estava no fim: a prova grava de verdade, para
+	# provar que grava, sem deixar o volume dele mexido.
+	var tinha_arquivo := FileAccess.file_exists(ConfigScript.CAMINHO)
+	var arquivo_antes := ""
+	if tinha_arquivo:
+		var original := FileAccess.open(ConfigScript.CAMINHO, FileAccess.READ)
+		if original != null:
+			arquivo_antes = original.get_as_text()
+			original.close()
+	var volume_antes: int = int(config.obter_numero("som_volume"))
+	var direcao := -1 if volume_antes > 0 else 1
+	var alvo: Button = opcoes.botao_de("som_volume", direcao)
+	_ok_print(alvo != null, "a linha do volume tem alvo de clique")
+	if alvo != null:
+		alvo.pressed.emit()
+		_ok_print(int(config.obter_numero("som_volume")) != volume_antes,
+			"o clique no título muda o ajuste de verdade (%d para %d)"
+				% [volume_antes, int(config.obter_numero("som_volume"))])
+		var relido := ConfigFile.new()
+		var leu := relido.load(ConfigScript.CAMINHO) == OK
+		var gravado: int = int(relido.get_value("som", "som_volume", -1))
+		_ok_print(leu and gravado == int(config.obter_numero("som_volume")),
+			"e o ajuste feito no título fica gravado em user://config.cfg (arquivo diz %d)" % gravado)
+	# Devolve o estado e o arquivo do jogador.
+	config.definir("som_volume", volume_antes)
+	_aplicar_configuracao("som_volume")
+	if tinha_arquivo:
+		var volta := FileAccess.open(ConfigScript.CAMINHO, FileAccess.WRITE)
+		if volta != null:
+			volta.store_string(arquivo_antes)
+			volta.close()
+	elif FileAccess.file_exists(ConfigScript.CAMINHO):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(ConfigScript.CAMINHO))
+	_ok_print(int(config.obter_numero("som_volume")) == volume_antes,
+		"o ajuste volta ao valor do jogador no fim da prova")
+	tela.fechar_opcoes()
+	_ok_print(not tela.opcoes_em_exibicao(), "fechar a tela devolve o menu do título")
+	_ok_print(tela.botao_do_menu_com_foco() == "Opções", "e o foco volta ao item Opções")
+	camada.queue_free()
 
 
 func _autotest_cidade() -> void:
