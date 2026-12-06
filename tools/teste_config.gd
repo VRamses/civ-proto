@@ -21,6 +21,12 @@ extends SceneTree
 const CFG := preload("res://scripts/ui/config.gd")
 const TELA := preload("res://scripts/ui/configuracoes.gd")
 
+# Total esperado de provas: o N é um contrato, não um acidente da máquina.
+# Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do
+# argumento do _ok, por exemplo) não soma em provas nem em falhas, então só
+# o total entrega o aborto. Ver _rodar.
+const TOTAL_ESPERADO := 112
+
 var provas := 0
 var falhas := 0
 
@@ -51,6 +57,10 @@ func _rodar() -> void:
 	_conferir_restauracao()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
+	if provas != TOTAL_ESPERADO:
+		print("TESTE DE CONFIG FALHOU: contou %d provas, esperava %d"
+			% [provas, TOTAL_ESPERADO])
+		quit(1)
 	if falhas > 0:
 		print("TESTE DE CONFIG FALHOU")
 		quit(1)
@@ -391,7 +401,7 @@ func _conferir_tela() -> void:
 	_mesmo(tela.texto_de("som_volume"), "80%",
 		"a tela escreve 80% no volume padrão")
 	_ok(tela.passo("som_volume", 1)
-		and String(c.obter("som_volume")) == "90"
+		and str(c.obter("som_volume")) == "90"
 		and tela.texto_de("som_volume") == "90%",
 		"o passo pela tela muda o estado e o texto juntos")
 	_ok(tela.botao_do_valor("som_volume") != null,
@@ -419,11 +429,16 @@ func _conferir_tela() -> void:
 
 
 func _conferir_restauracao() -> void:
-	if _tinha_arquivo:
-		_ok(FileAccess.file_exists(CFG.CAMINHO),
-			"o arquivo que existia antes continua existindo depois da suíte")
-		_mesmo(FileAccess.get_file_as_string(CFG.CAMINHO), _conteudo_antes,
-			"o arquivo de antes volta com o mesmo conteúdo")
-	else:
-		_ok(not FileAccess.file_exists(CFG.CAMINHO),
-			"não havia arquivo antes e não há arquivo depois da suíte")
+	# O N não pode depender de a máquina ter um user://config.cfg antes da
+	# suíte: antes, este bloco contava 1 prova sem arquivo e 2 com arquivo,
+	# então a mesma suíte imprimia 103 aqui e 104 na máquina do Victor.
+	# Agora são sempre 2 provas: a existência tem de bater com o antes, e o
+	# conteúdo só é conferido quando havia arquivo — a segunda prova passa
+	# por vacuidade quando não havia.
+	_ok(FileAccess.file_exists(CFG.CAMINHO) == _tinha_arquivo,
+		"o arquivo depois existe só se existia antes",
+		"tinha arquivo antes: %s, existe depois: %s" % [
+			str(_tinha_arquivo), str(FileAccess.file_exists(CFG.CAMINHO))])
+	_ok(not _tinha_arquivo
+			or FileAccess.get_file_as_string(CFG.CAMINHO) == _conteudo_antes,
+		"o arquivo de antes volta com o mesmo conteúdo, quando havia arquivo")

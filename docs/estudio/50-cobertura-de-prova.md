@@ -31,19 +31,19 @@ números medidos aqui, não os da tarefa.
 
 | Sistema | Arquivo | Linhas | Provas antes | Provas depois | Provas por 100 linhas antes | Provas por 100 linhas depois |
 |---|---|---|---|---|---|---|
-| Configurações | `scripts/ui/config.gd` (277) e `scripts/ui/configuracoes.gd` (483) | 760 | 0 | 103 | 0,0 | 13,6 |
+| Configurações | `scripts/ui/config.gd` (277) e `scripts/ui/configuracoes.gd` (483) | 760 | 0 | 112 | 0,0 | 14,7 |
 | Pesquisa | `scripts/ui/fluxo_pesquisa.gd` | 783 | 7 | 100 | 0,9 | 12,8 |
 | Retrato do líder | `scripts/ui/retrato.gd` | 791 | 0 | 54 | 0,0 | 6,8 |
-| **Alvo somado** | os quatro arquivos | **2.334** | **7** | **257** | **0,3** | **11,0** |
-| **Projeto** | `scripts/` inteiro, 36 arquivos | **30.944** | **6.158** | **6.408** | **19,9** | **20,7** |
+| **Alvo somado** | os quatro arquivos | **2.334** | **7** | **266** | **0,3** | **11,4** |
+| **Projeto** | `scripts/` inteiro, 36 arquivos | **30.944** | **6.158** | **6.417** | **19,9** | **20,7** |
 
-O total de provas do projeto subiu de **6.158 para 6.408** (+250: 103 da
+O total de provas do projeto subiu de **6.158 para 6.417** (+259: 112 da
 config, 93 da pesquisa, 54 do retrato), acima do piso de 6.400 da tarefa.
 O `rodar_testes.cmd` passou de 27 para **29 suítes**.
 
 ## 3. O que cada suíte prova
 
-### `tools/teste_config.gd` — 103 provas, `TESTE DE CONFIG OK`
+### `tools/teste_config.gd` — 112 provas, `TESTE DE CONFIG OK`
 
 A tabela de ajustes (`CAMINHO` é `user://config.cfg`, 10 ajustes em 3
 grupos), o padrão de cada campo antes de existir arquivo, o `salvar()`
@@ -58,6 +58,8 @@ padrão, dois `salvar()` seguidos sem corromper, o passo com volta nas
 pontas, o texto de cada valor e a tela com dez linhas, passo e restauração
 de padrões. A suíte guarda o `user://config.cfg` que existia antes e o
 reescreve no fim; nesta máquina não havia arquivo antes e não há depois.
+O total de 112 provas não depende mais disso: ver a seção 5, sobre o verde
+falso que a primeira versão da suíte imprimiu.
 
 Dois ruídos do motor são esperados e não são falha: quando um campo falta
 no arquivo, o `carregar()` lê com `get_value` sem padrão e o motor
@@ -106,7 +108,7 @@ linha `provas:` e `falhas: 0`, então nada depende da linha antiga.
 ## 4. Verificação final
 
 As 29 suítes rodadas após as mudanças, todas com código de saída 0 e
-`falhas: 0`, em 62 s:
+`falhas: 0`, em 63 s:
 
 ```
 acessibilidade 696 | acoes 171 | cidade 559 | combate 63 | construcao 104
@@ -114,8 +116,8 @@ conteudo 45 | diplomacia 1183 | economia 78 | escolha 278 | eventos 95
 exclusivas 146 | fronteira 60 | ia 114 | modelos 65 | painel_cidade 91
 pesquisa 100 | partida 182 | salvar 332 | sim 862 | som 35
 tecnologias 93 | territorio 76 | textura 104 | titulo 252 | tutorial 113
-visao 150 | vitoria 204 | config 103 | retrato 54
-TOTAL_PROVAS=6408
+visao 150 | vitoria 204 | config 112 | retrato 54
+TOTAL_PROVAS=6417
 ```
 
 `TESTE DA ECONOMIA OK` continua saindo como saía (`provas: 78 | falhas: 0`).
@@ -123,7 +125,52 @@ O `balance.gd` de 20 partidas também foi rodado após as mudanças, em 436 s,
 e continua saindo `BALANCE OK`: 10 vitórias do jogador e 10 do rival,
 nenhuma partida sem fim.
 
-## 5. O que continua sem prova
+## 5. O verde falso: a prova que abortava sem contar
+
+Antes do merge, a primeira versão da suíte de config imprimia
+`provas: 103 | falhas: 0` e `TESTE DE CONFIG OK`, com um `SCRIPT ERROR` no
+log. Era verde falso, por dois defeitos somados.
+
+**O aborto.** Em `tools/teste_config.gd:394`, a prova do passo pela tela
+chamava `String(c.obter("som_volume"))`. O volume é inteiro, e não existe
+construtor `String()` sobre inteiro em GDScript — o certo é `str(...)`.
+O erro acontecia na avaliação do argumento do `_ok`, antes de o `_ok`
+entrar, então aquela prova não somava em `provas` nem em `falhas`, e a
+`_conferir_tela()` parava ali. Aquela prova e as 7 seguintes nunca
+contaram (112 − 104 = 8, na máquina do Victor): botão de valor do volume,
+botão de valor para os dez ajustes, alvo de clique 28x32, restaurar
+padrões pela tela, `texto_de()` de chave desconhecida, `abrir()` e
+`fechar()`. O `_rodar`
+ainda chegava ao fim e imprimia `OK`, porque nada tinha falhado — só
+faltado. A correção é a troca por `str(...)` na linha 394.
+
+**O N que dependia da máquina.** A primeira versão imprimia 103 aqui e
+104 na máquina do Victor, com o mesmo código e o mesmo defeito. A causa
+era a `_conferir_restauracao()`: ela contava 1 prova quando não havia
+`user://config.cfg` antes da suíte e 2 quando havia. Aqui não havia
+arquivo antes; lá havia. Ou seja, o `N` media o estado da máquina, não o
+código. Só trocar `String` por `str` não bastava: sem arquivo, o total
+corrigido seria 111 aqui e 112 lá. A `_conferir_restauracao()` agora
+conta sempre 2 provas — a existência do arquivo depois tem de bater com
+a de antes, e o conteúdo só é conferido quando havia arquivo, passando
+por vacuidade quando não havia — e o total passa a ser 112 nas duas
+máquinas. A contagem estática das chamadas `_ok`/`_mesmo` da suíte
+também dá 112.
+
+**A guarda.** Para o aborto não voltar a passar como verde, a suíte
+agora tem `TOTAL_ESPERADO := 112` e o `_rodar` falha com
+`TESTE DE CONFIG FALHOU` se o total contado for diferente, antes de
+olhar `falhas`. A lição registrada: `falhas: 0` com código de saída 0
+não prova que todas as provas rodaram; só o total contado contra um
+total esperado prova. Verificação: a suíte foi rodada duas vezes, sem
+arquivo antes e com um arquivo pré-existente (`[som] som_volume=30`,
+restaurado byte a byte no fim), e deu `112 | falhas: 0`, sem
+`SCRIPT ERROR`, nas duas. As 29 suítes foram rodadas de novo depois da
+correção: total `6.417`, todas com `falhas: 0`, sem `SCRIPT ERROR` em
+nenhum log. As outras 28 suítes continuam sem guarda de total; o mesmo
+modo de falha nelas ainda passaria como verde.
+
+## 6. O que continua sem prova
 
 - **Retrato por semente.** Não existe semente em `scripts/ui/retrato.gd` e
   nenhum líder em `data/sim/lideres.json` tem campo de semente. A entrada
