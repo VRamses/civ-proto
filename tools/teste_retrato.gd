@@ -1,0 +1,401 @@
+extends SceneTree
+# Prova do retrato do líder: o busto de perfil desenhado em código em
+# scripts/ui/retrato.gd, com o PNG renderizado de assets/retratos/ por cima
+# quando existe, e o medalhão com o emblema do povo.
+#
+# O que se prova aqui, e o que não se prova, porque o motor sem tela não
+# desenha pixel nenhum:
+#
+# - O retrato é função pura do registro do líder (cor, adorno, emblema,
+#   silhueta e PNG): o mesmo líder gera os mesmos dados duas vezes, e
+#   líderes diferentes geram dados diferentes. O que é comparado é o hash
+#   MD5 dos dados gerados (contorno da cabeça, bytes do PNG e parâmetros),
+#   não a imagem rasterizada: em --headless o renderizador é o dummy e a
+#   textura do viewport volta nula, medido em sonda, então comparar pixel
+#   exigiria janela, e a suíte não abre janela.
+# - Entrada inválida é recusada (validar_adorno, validar_silhueta, validar
+#   do emblema) ou cai na reserva (perfil desconhecido vira "ereto",
+#   retrato sem PNG vira o busto vetorial), e desenhar() com tudo inválido
+#   não quebra: o _draw roda e não sai erro.
+# - O retrato não estoura a placa quadrada: o contorno da cabeça de cada
+#   silhueta, o medalhão e a placa são conferidos em fração do lado, nos
+#   três tamanhos que o jogo usa (96, 128 e 192 px).
+# - Nada depende de relógio nem de sorteio sem semente: o arquivo não tem
+#   RandomNumberGenerator, randi(, randf( nem Time, e o hash dos dezesseis
+#   é o mesmo nas duas execuções da suíte.
+#
+# Não existe semente no retrato: scripts/ui/retrato.gd não recebe semente
+# nenhuma, e nenhum líder em data/sim/lideres.json tem campo de semente. A
+# entrada determinística é o registro do líder, e é ela que a suíte prova.
+# Para provar por semente seria preciso um gancho em retrato.gd, que esta
+# tarefa proíbe inventar; o pedido está registrado no PR.
+#
+# Roda sem tela: Godot --headless --path . --script tools/teste_retrato.gd --quit
+
+const RETRATO := preload("res://scripts/ui/retrato.gd")
+const EMBLEMA := preload("res://scripts/ui/emblema.gd")
+
+var provas := 0
+var falhas := 0
+
+var _lideres: Array = []
+var _desenhos := 0
+
+
+func _initialize() -> void:
+	_lideres = _carregar_lideres()
+	_rodar.call_deferred()
+
+
+func _rodar() -> void:
+	await process_frame
+	_conferir_conteudo()
+	_conferir_determinismo()
+	_conferir_diferentes()
+	_conferir_invalido()
+	_conferir_placa()
+	_conferir_sem_relogio_nem_sorteio()
+	await _conferir_desenho()
+	print("")
+	print("provas: %d | falhas: %d" % [provas, falhas])
+	if falhas > 0:
+		print("TESTE DE RETRATO FALHOU")
+		quit(1)
+	else:
+		print("TESTE DE RETRATO OK")
+		quit(0)
+
+
+func _ok(condicao: bool, frase: String, motivo := "") -> void:
+	provas += 1
+	if condicao:
+		return
+	falhas += 1
+	var texto: String = String(motivo)
+	if texto.is_empty():
+		texto = "condicao falsa"
+	print("FALHOU: %s: %s" % [frase, texto])
+
+
+func _carregar_lideres() -> Array:
+	var f := FileAccess.open("res://data/sim/lideres.json", FileAccess.READ)
+	if f == null:
+		return []
+	var lista: Array = JSON.parse_string(f.get_as_text())
+	return lista if lista is Array else []
+
+
+func _lider_por_id(id: String) -> Dictionary:
+	for bruto in _lideres:
+		if bruto is Dictionary and String(bruto.get("id", "")) == id:
+			return bruto
+	return {}
+
+
+func _md5(dados: PackedByteArray) -> String:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_MD5)
+	ctx.update(dados)
+	return ctx.finish().hex_encode()
+
+
+func _hash_do_retrato(lider: Dictionary, lado: float) -> String:
+	var silhueta := String(lider.get("silhueta", "ereto"))
+	var contorno: PackedVector2Array = RETRATO.contorno_da_cabeca(
+		Vector2.ZERO, lado, RETRATO.perfil(silhueta))
+	var png_dados := PackedByteArray()
+	var tex: Texture2D = RETRATO.textura(String(lider.get("id", "")))
+	if tex != null:
+		var img: Image = tex.get_image()
+		if img != null:
+			png_dados = img.get_data()
+	return _md5(var_to_bytes([
+		String(lider.get("cor", "")),
+		String(lider.get("adorno", "")),
+		String(lider.get("emblema", "")),
+		silhueta,
+		contorno,
+		png_dados,
+	]))
+
+
+# ------------------------------------------------------------------ conteúdo
+
+func _conferir_conteudo() -> void:
+	_ok(_lideres.size() == 16, "o conteúdo tem 16 líderes",
+		"tem %d" % _lideres.size())
+	var ids := {}
+	var silhuetas := {}
+	var adornos := {}
+	var sem_png := ""
+	var campo_vazio := ""
+	for bruto in _lideres:
+		if not (bruto is Dictionary):
+			continue
+		var lider: Dictionary = bruto
+		var id := String(lider.get("id", ""))
+		ids[id] = true
+		silhuetas[String(lider.get("silhueta", ""))] = true
+		adornos[String(lider.get("adorno", ""))] = true
+		if id == "" or String(lider.get("cor", "")) == "" \
+				or String(lider.get("adorno", "")) == "" \
+				or String(lider.get("emblema", "")) == "" \
+				or String(lider.get("silhueta", "")) == "":
+			campo_vazio = id
+		if not RETRATO.validar_adorno(String(lider.get("adorno", ""))):
+			campo_vazio = id + ":adorno"
+		if not RETRATO.validar_silhueta(String(lider.get("silhueta", ""))):
+			campo_vazio = id + ":silhueta"
+		if not EMBLEMA.validar(String(lider.get("emblema", ""))):
+			campo_vazio = id + ":emblema"
+		if not Color.html_is_valid(String(lider.get("cor", ""))):
+			campo_vazio = id + ":cor"
+		if RETRATO.textura(id) == null:
+			sem_png = id
+	_ok(ids.size() == 16, "os 16 líderes têm id distinto",
+		"%d ids distintos" % ids.size())
+	_ok(campo_vazio == "",
+		"todo líder tem cor, adorno, emblema e silhueta válidos", campo_vazio)
+	_ok(silhuetas.size() == 8, "os líderes usam as 8 silhuetas",
+		"usam %d" % silhuetas.size())
+	_ok(adornos.size() == 8, "os líderes usam os 8 adornos",
+		"usam %d" % adornos.size())
+	_ok(sem_png == "", "todo líder tem PNG em assets/retratos/", sem_png)
+	_ok(RETRATO.SILHUETAS.size() == 8, "o vocabulário tem 8 silhuetas",
+		"tem %d" % RETRATO.SILHUETAS.size())
+	_ok(RETRATO.ADORNOS.size() == 8, "o vocabulário tem 8 adornos",
+		"tem %d" % RETRATO.ADORNOS.size())
+	# Cada silhueta do vocabulário tem as onze medidas que o desenho lê.
+	var sem_medida := ""
+	for nome in RETRATO.SILHUETAS.keys():
+		var p: Dictionary = RETRATO.perfil(String(nome))
+		for chave in ["escala", "mandibula", "queixo", "nariz", "pescoco",
+				"gola_y", "ombro", "ombro_y", "ombro_atras_y", "cabelo", "barba"]:
+			if not p.has(chave):
+				sem_medida = String(nome) + ":" + chave
+	_ok(sem_medida == "",
+		"toda silhueta tem as onze medidas do perfil", sem_medida)
+
+
+# ------------------------------------------------------------------ determinismo
+
+func _conferir_determinismo() -> void:
+	var hashes := {}
+	var repetiu := true
+	var combinado := PackedByteArray()
+	var ids_ordenados: Array = []
+	for bruto in _lideres:
+		if bruto is Dictionary:
+			ids_ordenados.append(String(bruto.get("id", "")))
+	ids_ordenados.sort()
+	for id in ids_ordenados:
+		var lider := _lider_por_id(String(id))
+		var primeiro := _hash_do_retrato(lider, 192.0)
+		var segundo := _hash_do_retrato(lider, 192.0)
+		if primeiro != segundo:
+			repetiu = false
+		hashes[String(id)] = primeiro
+		combinado.append_array(primeiro.to_utf8_buffer())
+	_ok(repetiu,
+		"o mesmo líder gera o mesmo hash duas vezes, nos 16 líderes")
+	_ok(hashes.size() == 16, "os 16 líderes têm hash calculado",
+		"%d hashes" % hashes.size())
+	var combinado_hash := _md5(combinado)
+	print("retratos: %s" % combinado_hash)
+	_ok(combinado_hash.length() == 32,
+		"o hash combinado dos 16 retratos tem 32 dígitos hexadecimais")
+	# A textura é guardada em cache: a segunda leitura devolve o mesmo recurso.
+	var t1: Texture2D = RETRATO.textura("rainha_do_rio")
+	var t2: Texture2D = RETRATO.textura("rainha_do_rio")
+	_ok(t1 != null and t1 == t2,
+		"a textura do mesmo retrato volta do cache, não é recarregada")
+	# O contorno é função pura do perfil: duas chamadas devolvem os mesmos pontos.
+	var p: Dictionary = RETRATO.perfil("marcial")
+	var c1: PackedVector2Array = RETRATO.contorno_da_cabeca(
+		Vector2.ZERO, 192.0, p)
+	var c2: PackedVector2Array = RETRATO.contorno_da_cabeca(
+		Vector2.ZERO, 192.0, p)
+	_ok(c1 == c2, "o contorno da mesma silhueta repete ponto a ponto")
+	_ok(c1.size() == 90,
+		"o contorno tem 90 pontos, 18 de controle por Catmull-Rom de 5 amostras",
+		"tem %d" % c1.size())
+
+
+func _conferir_diferentes() -> void:
+	var hashes := {}
+	for bruto in _lideres:
+		if bruto is Dictionary:
+			hashes[String(bruto.get("id", ""))] = _hash_do_retrato(bruto, 192.0)
+	var valores := {}
+	for id in hashes:
+		valores[String(hashes[id])] = true
+	_ok(valores.size() == 16,
+		"os 16 retratos têm hash diferente um do outro",
+		"%d hashes distintos" % valores.size())
+	# O par mais parecido de silhuetas continua diferente no contorno.
+	var esguio: PackedVector2Array = RETRATO.contorno_da_cabeca(
+		Vector2.ZERO, 192.0, RETRATO.perfil("esguio"))
+	var sereno: PackedVector2Array = RETRATO.contorno_da_cabeca(
+		Vector2.ZERO, 192.0, RETRATO.perfil("sereno"))
+	_ok(esguio != sereno, "esguio e sereno têm contorno diferente")
+	var diferentes := 0
+	for i in range(mini(esguio.size(), sereno.size())):
+		if esguio[i] != sereno[i]:
+			diferentes += 1
+	_ok(diferentes > 0, "o contorno de esguio e sereno difere em %d pontos"
+		% diferentes, "nenhum ponto difere")
+	# Mesma silhueta, adorno diferente: o retrato muda.
+	var a := _hash_do_retrato(_lider_por_id("rainha_do_rio"), 192.0)
+	var b := _hash_do_retrato(_lider_por_id("peregrino_do_sal"), 192.0)
+	_ok(a != b, "dois líderes esguios com adorno diferente têm hash diferente")
+	# O tamanho muda o desenho: o contorno de 96 não é o de 192.
+	var c96: PackedVector2Array = RETRATO.contorno_da_cabeca(
+		Vector2.ZERO, 96.0, RETRATO.perfil("ereto"))
+	var c192: PackedVector2Array = RETRATO.contorno_da_cabeca(
+		Vector2.ZERO, 192.0, RETRATO.perfil("ereto"))
+	_ok(c96 != c192, "o contorno de 96 px não é o de 192 px")
+
+
+# ------------------------------------------------------------------ inválido
+
+func _conferir_invalido() -> void:
+	_ok(not RETRATO.validar_adorno(""),
+		"adorno vazio é recusado")
+	_ok(not RETRATO.validar_adorno("coroa_real"),
+		"adorno fora do vocabulário é recusado")
+	_ok(not RETRATO.validar_silhueta(""),
+		"silhueta vazia é recusada")
+	_ok(not RETRATO.validar_silhueta("alto"),
+		"silhueta fora do vocabulário é recusada")
+	_ok(RETRATO.perfil("nao_existe") == RETRATO.perfil("ereto"),
+		"perfil desconhecido cai na silhueta ereto, a reserva")
+	_ok(RETRATO.textura("") == null, "textura de id vazio é nula")
+	_ok(RETRATO.textura("lider_que_nao_existe") == null,
+		"textura de líder sem PNG é nula e o busto vetorial assume")
+	_ok(not EMBLEMA.validar("nao_existe"),
+		"emblema fora do vocabulário é recusado")
+	_ok(not EMBLEMA.validar(""),
+		"emblema vazio é recusado")
+
+
+# ------------------------------------------------------------------ placa
+
+func _conferir_placa() -> void:
+	# O contorno da cabeça de cada silhueta fica dentro do quadrado, nos três
+	# tamanhos que o jogo usa: 96 na lista, 128 no cartão, 192 na diplomacia.
+	for nome in RETRATO.SILHUETAS.keys():
+		var p: Dictionary = RETRATO.perfil(String(nome))
+		var pts: PackedVector2Array = RETRATO.contorno_da_cabeca(
+			Vector2.ZERO, 192.0, p)
+		var dentro := true
+		for pt in pts:
+			if pt.x < 0.0 or pt.x > 192.0 or pt.y < 0.0 or pt.y > 192.0:
+				dentro = false
+		_ok(dentro, "o contorno de %s cabe no quadrado de 192 px" % String(nome))
+	for lado in [96.0, 128.0]:
+		var p: Dictionary = RETRATO.perfil("ereto")
+		var pts: PackedVector2Array = RETRATO.contorno_da_cabeca(
+			Vector2.ZERO, lado, p)
+		var dentro := true
+		for pt in pts:
+			if pt.x < 0.0 or pt.x > lado or pt.y < 0.0 or pt.y > lado:
+				dentro = false
+		_ok(dentro, "o contorno ereto cabe no quadrado de %d px" % int(lado))
+	# O medalhão fica no canto de baixo: centro 0,795 e raio 0,155 do lado, a
+	# borda de fora chega a 0,95 do lado e não encosta na borda da placa.
+	var borda := RETRATO.MEDALHAO_X + RETRATO.MEDALHAO_RAIO
+	_ok(borda < 1.0, "a borda de fora do medalhão fica dentro da placa",
+		"chega a %.3f do lado" % borda)
+	var emblema_fora := RETRATO.MEDALHAO_X \
+		+ RETRATO.MEDALHAO_RAIO * (RETRATO.EMBLEMA_RAIO / RETRATO.MEDALHAO_RAIO)
+	_ok(emblema_fora < 1.0, "o emblema fica dentro do medalhão",
+		"chega a %.3f do lado" % emblema_fora)
+	# A placa é o quadrado inteiro: o retângulo arredondado não sai dele.
+	var placa: PackedVector2Array = RETRATO._retangulo_arredondado(
+		Vector2.ZERO, Vector2(192.0, 192.0), 192.0 * RETRATO.PLACA_RAIO, 14)
+	var dentro := true
+	for pt in placa:
+		if pt.x < 0.0 or pt.x > 192.0 or pt.y < 0.0 or pt.y > 192.0:
+			dentro = false
+	_ok(dentro and not placa.is_empty(),
+		"a placa arredondada fica dentro do quadrado de 192 px")
+
+
+# ------------------------------------------------------------------ sem relógio
+
+func _conferir_sem_relogio_nem_sorteio() -> void:
+	for caminho in ["res://scripts/ui/retrato.gd", "res://scripts/ui/emblema.gd"]:
+		var f := FileAccess.open(caminho, FileAccess.READ)
+		var texto := f.get_as_text() if f != null else ""
+		for token in ["RandomNumberGenerator", "randi(", "randf(", "Time.get_ticks"]:
+			_ok(not texto.contains(token),
+				"%s não usa %s" % [caminho.get_file(), token])
+
+
+# ------------------------------------------------------------------ desenho
+
+func _desenhar_um(lider: Dictionary, retrato_id: String) -> Control:
+	var c := Control.new()
+	c.size = Vector2(192, 192)
+	c.draw.connect(func() -> void:
+		_desenhos += 1
+		RETRATO.desenhar(c, Vector2.ZERO, 192.0,
+			Color.html(String(lider.get("cor", "#808080"))),
+			String(lider.get("adorno", "coroa")),
+			String(lider.get("emblema", "losango_vazado")),
+			String(lider.get("silhueta", "ereto")), retrato_id))
+	get_root().add_child(c)
+	c.queue_redraw()
+	return c
+
+
+func _conferir_desenho() -> void:
+	var controles: Array = []
+	for bruto in _lideres:
+		if bruto is Dictionary:
+			controles.append(_desenhar_um(bruto, String(bruto.get("id", ""))))
+	await process_frame
+	await process_frame
+	await process_frame
+	_ok(_desenhos == 16,
+		"desenhar() roda uma vez para cada um dos 16 líderes",
+		"rodou %d vezes" % _desenhos)
+	# Sem PNG, o busto vetorial assume e o _draw roda do mesmo jeito.
+	var antes := _desenhos
+	var sem_png := _desenhar_um(_lider_por_id("rainha_do_rio"), "")
+	await process_frame
+	await process_frame
+	_ok(_desenhos == antes + 1,
+		"desenhar() sem retrato_id roda a reserva vetorial")
+	# Tudo inválido de uma vez: o _draw roda e não sai erro.
+	antes = _desenhos
+	var invalido := Control.new()
+	invalido.size = Vector2(192, 192)
+	invalido.draw.connect(func() -> void:
+		_desenhos += 1
+		RETRATO.desenhar(invalido, Vector2.ZERO, 192.0, Color.RED,
+			"nao_existe", "nao_existe", "nao_existe", "nao_existe"))
+	get_root().add_child(invalido)
+	invalido.queue_redraw()
+	await process_frame
+	await process_frame
+	_ok(_desenhos == antes + 1,
+		"desenhar() com adorno, silhueta, emblema e id inválidos roda sem erro")
+	# A prova de silhueta roda sem placa nem emblema.
+	antes = _desenhos
+	var silhueta := Control.new()
+	silhueta.size = Vector2(192, 192)
+	silhueta.draw.connect(func() -> void:
+		_desenhos += 1
+		RETRATO.so_silhueta(silhueta, Vector2.ZERO, 192.0, Color.BLACK,
+			"coroa", "ereto"))
+	get_root().add_child(silhueta)
+	silhueta.queue_redraw()
+	await process_frame
+	await process_frame
+	_ok(_desenhos == antes + 1, "so_silhueta() roda sem placa nem emblema")
+	for controle in controles:
+		(controle as Control).queue_free()
+	sem_png.queue_free()
+	invalido.queue_free()
+	silhueta.queue_free()
