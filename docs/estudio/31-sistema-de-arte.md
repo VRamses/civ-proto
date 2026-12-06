@@ -158,7 +158,7 @@ Cada passo muda o que aparece na tela e tem prova própria. Nenhum passo depende
 4. **Uma tabela de dono só** (3 h). `build/paletas.py` passa a emitir as seis cores de dono, e as três camadas leem dela. Prova: `prancha_donos.py` com ΔE zero nas três fileiras.
 5. **Tokens do tabuleiro no gerador** (3 h). Biomas, tinta e papel de luz saem de `build/paletas.py` junto com a interface, com teste de ΔE na captura.
 6. **A árvore ilustrada** (1 dia). Um glifo por tecnologia, grade com linhas de tinta, era como faixa.
-7. **As placas** (feito em 06/12/2026). As dezesseis no registro travado, aplicadas no painel de diplomacia como placa de papel ao lado do dossiê, com o povo escrito em caixa alta embaixo do retrato. A saturação medida na tela fica entre 40,0 e 58,3, dentro dos 40 a 60 do R9. O que resta é o desenho de cada rosto (treze studies pintados continuam fora do jogo, em `ferramentas/retratos/saidas`), não o registro nem a aplicação.
+7. **As placas** (feito em 06/12/2026). As dezesseis no registro travado, aplicadas no painel de diplomacia como placa de papel ao lado do dossiê, com o povo escrito em caixa alta embaixo do retrato. A saturação medida na tela fica entre 40,0 e 58,3, dentro dos 40 a 60 do R9. O que resta é o desenho de cada rosto (três studies pintados continuam fora do jogo, em `ferramentas/retratos/saidas`: `hatshepsut.png`, `nasser.png` e `pakal.png`, mais um recusado), não o registro nem a aplicação. O teto deste pipeline está medido em `42-identidade-dos-lideres.md` §12.
 
 Os passos 1 a 4 cabem em um dia de trabalho e são os que o jogador vê de imediato: a tela de mapa do turno 1 passa a ter uma hierarquia só.
 

@@ -54,6 +54,25 @@ DIRETORIO_BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "base"
 ARQUIVO_CABECA = os.path.join(DIRETORIO_BASE, "cabeca-base.blend")
 CABECA_REAL = None
 
+# Ficha do rosto por lider, carregada com --rosto. A cabeca de escultura e uma so para os
+# dezesseis, entao sem esta ficha o que muda de um lider para o outro e cabelo, barba, adorno e
+# cor de pele; o nariz, a testa e a mandibula sao os mesmos. Os valores sao multiplicadores em
+# volta de 1.0, e o lider que nao aparece aqui sai exatamente como saia antes.
+ROSTOS = {}
+
+PADRAO_DO_ROSTO = {
+    "nariz": 1.0,      # comprimento e projecao da ponta
+    "arco": 1.0,       # dorso do nariz, o convexo do perfil aquilino
+    "asas": 1.0,       # largura das asas do nariz
+    "testa": 1.0,      # arco superciliar
+    "macas": 1.0,      # maca do rosto para a frente
+    "mandibula": 1.0,  # largura do angulo da mandibula
+    "queixo": 1.0,     # projecao do queixo
+    "labios": 1.0,     # volume da boca
+    "olhos": 1.0,      # fundura da orbita
+    "idade": 1.0,      # sulco nasogeniano e bochecha funda
+}
+
 # --------------------------------------------------------------- o registro da imagem
 #
 # O retrato e lido a 62 px dentro de um cartao de papel, ao lado de tipografia serifada e de
@@ -1375,6 +1394,55 @@ def carregar_cabeca_real(material_pele):
     return cabeca
 
 
+def deformar_rosto(cabeca, rosto):
+    """Muda o rosto da cabeca de escultura conforme a ficha daquele lider.
+
+    Cada feicao e um campo gaussiano em coordenada de cabeca, empurrado na direcao da normal do
+    vertice: e o mesmo principio de _relevo_do_rosto, so que aplicado sobre uma malha que ja tem
+    anatomia. A mascara "quanto este ponto olha para a frente" evita que o campo caia no cranio.
+    """
+    p = dict(PADRAO_DO_ROSTO)
+    for chave, valor in rosto.items():
+        if chave in p:
+            p[chave] = float(valor)
+    if all(abs(v - 1.0) < 1e-6 for v in p.values()):
+        return cabeca
+    for vertice in cabeca.data.vertices:
+        x, z = vertice.co.x, vertice.co.z
+        frente = max(0.0, -vertice.normal.y)
+        deslocamento = 0.0
+        if frente > 0.02:
+            # Ponta do nariz, dorso e asas.
+            deslocamento += 0.050 * (p["nariz"] - 1.0) * gauss(z, 0.385, 0.045) * gauss(x, 0.0, 0.060)
+            deslocamento += 0.032 * (p["arco"] - 1.0) * gauss(z, 0.468, 0.042) * gauss(x, 0.0, 0.048)
+            deslocamento += 0.016 * (p["asas"] - 1.0) * gauss(z, 0.352, 0.032) * (
+                gauss(x, 0.060, 0.026) + gauss(x, -0.060, 0.026))
+            # Arco superciliar.
+            deslocamento += 0.022 * (p["testa"] - 1.0) * gauss(z, 0.604, 0.048) * gauss(x, 0.0, 0.155)
+            # Maca do rosto.
+            deslocamento += 0.024 * (p["macas"] - 1.0) * gauss(z, 0.512, 0.058) * (
+                gauss(x, 0.210, 0.078) + gauss(x, -0.210, 0.078))
+            # Queixo e boca.
+            deslocamento += 0.026 * (p["queixo"] - 1.0) * gauss(z, 0.130, 0.048) * gauss(x, 0.0, 0.100)
+            deslocamento += 0.016 * (p["labios"] - 1.0) * gauss(z, 0.222, 0.026) * gauss(x, 0.0, 0.085)
+            # Orbita mais funda.
+            deslocamento -= 0.018 * (p["olhos"] - 1.0) * gauss(z, 0.600, 0.050) * (
+                gauss(x, 0.150, 0.072) + gauss(x, -0.150, 0.072))
+            # Sulco nasogeniano e bochecha funda.
+            deslocamento -= 0.012 * (p["idade"] - 1.0) * gauss(z, 0.300, 0.042) * (
+                gauss(x, 0.108, 0.028) + gauss(x, -0.108, 0.028))
+            deslocamento -= 0.014 * (p["idade"] - 1.0) * gauss(z, 0.408, 0.062) * (
+                gauss(x, 0.228, 0.062) + gauss(x, -0.228, 0.062))
+        if abs(deslocamento) > 1e-7:
+            vertice.co += vertice.normal * (deslocamento * frente)
+        if abs(p["mandibula"] - 1.0) > 1e-6 and 0.10 < z < 0.44:
+            vertice.co.x *= 1.0 + (p["mandibula"] - 1.0) * suave_entre(0.44, 0.14, z)
+    for face in cabeca.data.polygons:
+        face.use_smooth = True
+    bpy.context.view_layer.update()
+    return cabeca
+
+
 def montar_lider(ficha, amostras=96, resolucao=512, destino=None, so_inventario=False):
     limpar_cena()
     silhueta = SILHUETAS.get(ficha.get("silhueta", "ereto"), SILHUETAS["ereto"])
@@ -1403,8 +1471,11 @@ def montar_lider(ficha, amostras=96, resolucao=512, destino=None, so_inventario=
     gema = criar_material("Gema", (0.20, 0.012, 0.028, 1.0), rugosidade=0.08, metalico=0.10)
 
     cabeca = None
+    rosto = ROSTOS.get(ficha["id"], {})
     if real:
         cabeca = carregar_cabeca_real(pele)
+        if rosto:
+            deformar_rosto(cabeca, rosto)
         if not SELO:
             # No selo nao existe olho desenhado: em perfil o globo ocular encosta na silhueta e
             # sai como um risco solto na frente do rosto.
@@ -1480,7 +1551,8 @@ def argumentos():
     argv = sys.argv
     argv = argv[argv.index("--") + 1:] if "--" in argv else []
     opcoes = {"lider": None, "todos": False, "amostras": 96, "resolucao": 512,
-              "inventario": False, "diag": False, "saida": None, "cabeca": None}
+              "inventario": False, "diag": False, "saida": None, "cabeca": None,
+              "rosto": None, "registro": None, "faixas": None}
     i = 0
     while i < len(argv):
         if argv[i] == "--todos":
@@ -1489,9 +1561,18 @@ def argumentos():
             opcoes["diag"] = True
         elif argv[i] == "--inventario":
             opcoes["inventario"] = True
+        elif argv[i] == "--registro":
+            i += 1
+            opcoes["registro"] = argv[i]
+        elif argv[i] == "--faixas":
+            i += 1
+            opcoes["faixas"] = argv[i]
         elif argv[i] == "--saida":
             i += 1
             opcoes["saida"] = argv[i]
+        elif argv[i] == "--rosto":
+            i += 1
+            opcoes["rosto"] = argv[i]
         elif argv[i] == "--cabeca":
             i += 1
             opcoes["cabeca"] = argv[i]
@@ -1509,9 +1590,22 @@ def argumentos():
 
 
 def principal():
-    global DIAGNOSTICO
+    global DIAGNOSTICO, ROSTOS, SELO, CHAPADO, PINTADO, FAIXAS
     opcoes = argumentos()
     DIAGNOSTICO = opcoes["diag"]
+    if opcoes["registro"]:
+        # Um registro por vez: os tres sao excludentes, e o selo e o que esta no jogo.
+        registro = opcoes["registro"].lower()
+        if registro not in ("selo", "chapado", "pintado"):
+            raise SystemExit("registro desconhecido: %s" % registro)
+        SELO = registro == "selo"
+        CHAPADO = registro == "chapado"
+        PINTADO = registro == "pintado"
+    if opcoes["faixas"]:
+        FAIXAS = int(opcoes["faixas"])
+    if opcoes["rosto"]:
+        with open(opcoes["rosto"], "r", encoding="utf-8") as arquivo:
+            ROSTOS = json.load(arquivo)
     ficha = {linha["id"]: linha for linha in ler_ficha()}
     if opcoes["todos"]:
         alvos = list(ficha.values())

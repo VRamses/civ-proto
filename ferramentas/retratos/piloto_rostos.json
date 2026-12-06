@@ -1,0 +1,36 @@
+{
+  "_leia": "Piloto de rosto por lider para ferramentas/retratos/gerar.py --rosto. Cada valor e um multiplicador em volta de 1.0: 1.0 e o rosto que ja esta no jogo. Nada aqui muda assets/retratos/ ate o Ramses julgar a prancha.",
+  "patrono_das_artes": {
+    "nariz": 1.10,
+    "arco": 1.20,
+    "testa": 1.30,
+    "macas": 1.15,
+    "mandibula": 1.05,
+    "queixo": 1.20,
+    "olhos": 1.25,
+    "idade": 1.45
+  },
+  "general_de_ferro": {
+    "nariz": 1.05,
+    "arco": 1.55,
+    "testa": 1.15,
+    "macas": 1.40,
+    "mandibula": 0.88,
+    "queixo": 0.95,
+    "labios": 0.85,
+    "olhos": 1.30,
+    "idade": 1.20
+  },
+  "senhor_do_canal": {
+    "nariz": 1.20,
+    "arco": 0.75,
+    "asas": 1.35,
+    "testa": 0.85,
+    "macas": 1.10,
+    "mandibula": 0.92,
+    "queixo": 1.35,
+    "labios": 1.35,
+    "olhos": 1.10,
+    "idade": 0.75
+  }
+}

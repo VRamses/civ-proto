@@ -541,3 +541,47 @@ da cena, `scripts/main.gd` desenha o mesmo dossiê duas vezes trocando só o cam
 DELA", "POR QUE ELA PENSA ISSO", "O QUE ELA PEDE", "Ela pede:" no feminino e as quatro formas
 masculinas na outra metade.
 
+## 12. O rosto de cada líder, e o teto deste pipeline
+
+Depois da placa, a pergunta que sobrava era se cada rosto podia ganhar desenho próprio pelo mesmo
+caminho, sem artista e sem cara de IA. Em 06/12/2026 o caminho foi medido até o fim: dois registros
+novos, uma ficha de rosto por líder, e três provas de que o que está no jogo continua saindo igual.
+
+**Os três registros.** `gerar.py` ganhou `--registro selo|chapado|pintado` (mais `--faixas`), que
+escolhe como a mesma malha vira imagem. O mesmo líder, `general_de_ferro`, 512 px, 96 amostras:
+
+| registro | o que a imagem mostra | saturação | veredito |
+|---|---|---|---|
+| `selo` | massa de tinta de dois tons, só silhueta, sem olho nem boca | 34,9 | é o que está no jogo |
+| `chapado` | 5 degraus de cor e contorno de tinta, olho de botão, túnica vermelha chapada | 44,2 | manequim de vitrine |
+| `pintado` | busto iluminado em fundo preto | 36,9 | busto de cera |
+
+A conclusão não é de paleta, e é isso que a torna definitiva: os dois registros novos **cabem** na
+faixa 28 a 68 do jogo, ao contrário dos retratos pintados por difusão, recusados em 104 a 131. Eles
+perdem por outra razão: a malha base não tem expressão, então com luz o rosto lê como cera e os
+olhos colados leem como botão. O selo não é economia de trabalho, é a única forma que essa malha
+sustenta. Prancha: `ferramentas/retratos/saidas/piloto/prancha_registros.png`.
+
+**A ficha de rosto.** `--rosto arquivo.json` e `deformar_rosto()` empurram a frente da cabeça de
+escultura por campo gaussiano (nariz, arco, asas, testa, maçã do rosto, mandíbula, queixo, lábios,
+órbita, idade). `ferramentas/retratos/piloto_rostos.json` traz três líderes com fichas diferentes
+de propósito: `patrono_das_artes` envelhecido e de nariz cheio, `general_de_ferro` aquilino e de
+mandíbula estreita, `senhor_do_canal` de nariz longo, boca cheia e queixo forte.
+
+Funciona: a silhueta muda, e muda na direção pedida. Mas o número diz o tamanho do ganho: a 168 px,
+o tamanho em que a placa aparece no painel, a silhueta muda em **114, 109 e 119 px de 28.224**, ou
+0,4 %, nos três líderes. Abaixo do que um jogador lê. Deformar uma cabeça que já é quase a mesma em
+onze dos dezesseis não dá rosto a ninguém: dá o mesmo rosto com o nariz um pouco maior.
+
+**A prova de que nada no jogo mudou.** Renderizar `patrono_das_artes` sem `--rosto` e sem
+`--registro` continua produzindo a placa publicada: **0 pixels de diferença** contra
+`assets/retratos/patrono_das_artes.png`. As dezesseis placas seguem reproduzíveis byte a byte pela
+ficha `ficha.json`, e o piloto vive em `saidas/piloto/`, fora do jogo.
+
+**O teto, dito sem rodeio.** Este pipeline chega ao selo. Rosto individual exige desenhar cada um
+(os olhos, a boca, o plano da maçã do rosto), que é trabalho de ilustrador, ou aceitar o retrato
+pintado, recusado por saturação em 31-sistema-de-arte.md §9. O que os dezesseis têm hoje de
+identidade é silhueta de ombro, cabelo, barba, adorno e cor de pele, e é o que o painel de
+diplomacia mostra de fato.
+
+
