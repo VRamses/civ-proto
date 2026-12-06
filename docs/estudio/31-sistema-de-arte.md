@@ -144,7 +144,9 @@ Cada regra tem um teste. Regra sem teste é opinião.
 | Papel e cartões | R8 | gerado, 21 pares provados | 0 |
 | Barra do topo e menu | R2, R8 | valor 13, capa da mesma caixa | 0 |
 | Árvore de tecnologia | R8 | 30 cartões de texto, zero glifo | 1 dia |
-| Retratos | R9 | registro decidido, não aplicado | 13 imagens |
+| Retratos | R9 | aplicado em 06/12/2026: 16 placas no painel de diplomacia, medidas na tela entre 40,0 e 58,3 de saturação | 0 |
+
+A placa do líder se mede **na tela**, com o retrato composto sobre o papel do cartão, que é como o jogador a vê. Medir o PNG solto engana: o arquivo tem alfa, e o pixel transparente lido como preto derruba o valor para 8 a 22 e a saturação para 11 a 17, número que já fez a placa parecer fora do registro sem estar. A receita é a de `medir_placas.py`: recortar o quadrado de 168 px do retrato na captura de 1600x900 e medir a saturação média em 0 a 255. Em 06/12/2026 as dezesseis placas ficaram entre 40,0 (`general_de_ferro`) e 58,3 (`rainha_do_rio`), com o papel do cartão medindo 21,0 no mesmo instrumento.
 
 ## 9. Ordem de execução
 
@@ -156,7 +158,7 @@ Cada passo muda o que aparece na tela e tem prova própria. Nenhum passo depende
 4. **Uma tabela de dono só** (3 h). `build/paletas.py` passa a emitir as seis cores de dono, e as três camadas leem dela. Prova: `prancha_donos.py` com ΔE zero nas três fileiras.
 5. **Tokens do tabuleiro no gerador** (3 h). Biomas, tinta e papel de luz saem de `build/paletas.py` junto com a interface, com teste de ΔE na captura.
 6. **A árvore ilustrada** (1 dia). Um glifo por tecnologia, grade com linhas de tinta, era como faixa.
-7. **As placas** (2 dias). As 13 restantes no registro de iluminura travada, aplicadas no painel de diplomacia.
+7. **As placas** (feito em 06/12/2026). As dezesseis no registro travado, aplicadas no painel de diplomacia como placa de papel ao lado do dossiê, com o povo escrito em caixa alta embaixo do retrato. A saturação medida na tela fica entre 40,0 e 58,3, dentro dos 40 a 60 do R9. O que resta é o desenho de cada rosto (treze studies pintados continuam fora do jogo, em `ferramentas/retratos/saidas`), não o registro nem a aplicação.
 
 Os passos 1 a 4 cabem em um dia de trabalho e são os que o jogador vê de imediato: a tela de mapa do turno 1 passa a ter uma hierarquia só.
 

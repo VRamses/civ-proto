@@ -2687,14 +2687,33 @@ func _dados_da_diplomacia() -> Dictionary:
 	# A simulação já entrega a tela pronta: nome, título, opinião com faixa, motivos
 	# com turno e frase, promessa, tratado e a permissão de cada uma das seis ações.
 	var visao: Dictionary = jogo.visao_diplomacia()
+	# A placa do líder é a única coisa da tela que não vem da visão da relação: a identidade
+	# do outro povo (cor, adorno, silhueta, emblema e o retrato) mora no contrato de líderes e
+	# viaja junto para a HUD desenhar quem fala, do mesmo jeito que a escolha de partida faz.
+	visao["lider"] = _identidade_do_lider(jogo.lider())
 	if not bool(visao.get("ok", false)):
 		return {
 			"nome": "Rival", "titulo": "", "opiniao": 50, "faixa": "neutro",
 			"motivos": [], "promessa": {}, "promessa_proposta": "", "segredo": "",
 			"segredo_revelado": false, "tratado_ativo": false, "tratado_desde": 0,
 			"trava_ate": 0, "guerra": false, "turno": int(jogo.turno), "acoes": {},
+			"lider": visao["lider"],
 		}
 	return visao
+
+
+func _identidade_do_lider(lider: Dictionary) -> Dictionary:
+	# Só os seis campos que o retrato usa. Copiar o líder inteiro levaria eixos, promessa e
+	# segredo para dentro da HUD, e o segredo do outro povo não pode chegar na tela antes de
+	# ser revelado.
+	return {
+		"id": String(lider.get("id", "")),
+		"nome": String(lider.get("nome", "")),
+		"cor": String(lider.get("cor", "")),
+		"emblema": String(lider.get("emblema", "")),
+		"adorno": String(lider.get("adorno", "")),
+		"silhueta": String(lider.get("silhueta", "")),
+	}
 
 
 func _pedir_diplomacia(acao: String) -> void:
@@ -7029,6 +7048,52 @@ func _autotest_diplomacia() -> void:
 	_ok_print(nome_do_lider != "" and texto_lider.contains(nome_do_lider)
 		and texto_lider.contains(String(lider.get("titulo", ""))),
 		"a tela mostra o nome e o título do líder")
+
+	# 1b. A placa do líder: o dossiê era a única tela de personagem sem cara do jogo. A prova
+	# lê o que a placa escreveu e desenhou (povo em caixa alta, PNG achado) e mede a geometria
+	# contra o cartão, que é o que pode quebrar sem ninguém ver: placa por cima do dossiê ou
+	# solta no meio da cortina.
+	var placa: Dictionary = hud.placa_do_lider()
+	_ok_print(bool(placa.get("visivel", false)), "a placa do líder aparece ao lado do dossiê")
+	_ok_print(String(placa.get("povo_na_placa", "")) == String(lider.get("povo", "")).to_upper(),
+		"a placa escreve o povo em caixa alta: \"%s\"" % String(placa.get("povo_na_placa", "")))
+	_ok_print(bool(placa.get("tem_png", false)),
+		"o retrato do líder %s tem PNG em assets/retratos" % String(lider.get("id", "")))
+	# A placa recebe identidade visual, não a ficha do líder: segredo e eixos não atravessam o
+	# contrato da tela, senão o retrato viraria placa de leitura do que ele esconde.
+	_ok_print(not placa.has("segredo") and not placa.has("eixos") and not placa.has("promessa"),
+		"a identidade que chega à placa não leva segredo, eixos nem promessa")
+	var placa_no: Control = hud._cartao_do_lider
+	var cartao_do_dossie: Control = hud._cartao_dip
+	_ok_print(is_equal_approx(placa_no.position.y, cartao_do_dossie.position.y),
+		"a placa encosta no topo do cartão: %.0f e %.0f" % [
+			placa_no.position.y, cartao_do_dossie.position.y])
+	var vao := cartao_do_dossie.position.x - (placa_no.position.x + placa_no.size.x)
+	_ok_print(is_equal_approx(vao, hud.DIP_LIDER_GAP),
+		"a placa para %.0f px antes do cartão, o vão pedido é %.0f" % [vao, hud.DIP_LIDER_GAP])
+	_ok_print(placa_no.position.x >= 0.0
+		and placa_no.position.x + placa_no.size.x <= hud.largura_da_tela(),
+		"a placa cabe na tela: começa em %.0f e termina em %.0f de %.0f" % [
+			placa_no.position.x, placa_no.position.x + placa_no.size.x, hud.largura_da_tela()])
+	# A legenda dos dezesseis povos, não só a do povo desta partida: um nome comprido cortado no
+	# rodapé da placa é o defeito que só aparece com o outro povo na tela.
+	var mais_largo := ""
+	var largura_do_mais_largo := 0.0
+	var cabem := 0
+	var povos_da_placa := 0
+	for nacao in jogo.lideres_para_escolha():
+		for perfil in nacao.get("lideres", []):
+			var nome_do_povo := String(perfil.get("povo", nacao.get("nome", "")))
+			povos_da_placa += 1
+			var largura: float = hud.largura_na_legenda(nome_do_povo)
+			if largura > largura_do_mais_largo:
+				largura_do_mais_largo = largura
+				mais_largo = nome_do_povo
+			if hud.nome_cabe_na_placa(nome_do_povo):
+				cabem += 1
+	_ok_print(cabem == povos_da_placa and povos_da_placa == 16,
+		"os %d povos cabem na legenda da placa; o mais largo é \"%s\" com %.0f px em %.0f" % [
+			povos_da_placa, mais_largo, largura_do_mais_largo, hud._lbl_do_lider.size.x])
 	# A opinião que a tela mostra é a avaliada pela simulação, não o campo cru da relação:
 	# a prova confere contra a mesma visão que a tela recebeu.
 	var visao: Dictionary = jogo.visao_diplomacia()

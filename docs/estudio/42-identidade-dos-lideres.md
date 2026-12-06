@@ -445,8 +445,9 @@ seção (y 604) fica vazia.
 - Não consertei `tools/teste_diplomacia.gd` (linha 12), fora do escopo, e por isso a suíte
   termina com 8 falhas de `campos exatos do lider`. O conserto é acrescentar os cinco nomes na
   constante `CAMPOS_DO_LIDER`.
-- Não liguei o retrato no cartão de diplomacia: `scripts/hud.gd` e `scripts/ui/tokens.gd`
-  estavam sendo editados por outro agente nesta rodada, e a instrução era não tocar neles.
+- **Não liguei o retrato no cartão de diplomacia** nesta rodada: `scripts/hud.gd` e
+  `scripts/ui/tokens.gd` estavam sendo editados por outro agente. A ligação foi feita depois e está
+  na seção 11.
 - Não ensinei `scripts/sim/jogo.gd` a carregar os campos novos: `_carregar_lideres()` (linhas
   2343 a 2370) copia só os campos que conhece e `lideres_para_escolha()` (linhas 2394 a 2403)
   devolve só `id`, `nome` e `titulo`. Para a HUD desenhar cor e emblema, essas duas funções
@@ -454,3 +455,41 @@ seção (y 604) fica vazia.
 - Não testei o retrato dentro da linha da lista de verdade, só no bloco de tamanhos da vitrine.
 - Não mexi em `docs/estudio/02-arte.md`, que já fixa a regra de valor e a paleta segura para
   daltonismo, nem nos outros documentos numerados.
+
+## 11. A placa na tela de diplomacia
+
+O dossiê era a única tela de personagem sem cara: o painel abria com o nome do povo em texto e
+nada de quem fala. Desde 06/12/2026 ele abre com uma **placa de papel ao lado do cartão**, do lado
+da cortina que sobra, com o retrato de 168 px, o emblema do povo em tinta no canto de baixo e o
+nome do povo em caixa alta embaixo.
+
+As decisões, e o que cada uma recusa:
+
+- **A placa é irmã do cartão, não filha.** Ela nasceu filha e a prova de acessibilidade recusou:
+  o cartão fica centralizado, então a placa herdava um `x` local negativo (`-192`) e caía fora do
+  "todo painel cabe na tela lógica". Como irmã, ancorada no centro com o mesmo recuo, ela mede
+  `x` 8 a 192 na tela de 1600, com os 8 px de vão que a constante pede, e o topo acompanha o topo
+  do cartão.
+- **O PNG entra cru.** A primeira versão passou pelo `RETRATO.desenhar`, que é o desenho pequeno:
+  o medalhão escuro de 176 px cobria metade do rosto e a placa tingida com a cor do povo virava um
+  halo verde atrás do retrato. A placa usa `draw_texture_rect_region` com o recorte de 6% na
+  esquerda e 86% de largura, sem tint e sem medalhão.
+- **Nada de campo colorido atrás.** Um `draw_rect` com a cor do povo misturada no papel foi medido
+  em 67,1 de saturação (contra 40 a 60 do R9) e lia como negativo de foto. A placa é só papel, e a
+  cor do povo aparece na régua de 2 px e no nome.
+- **A legenda diz o povo, não o líder.** O título do cartão já escreve "Egito" e o subtítulo já
+  escreve o nome do líder, então a legenda da placa repete o povo de propósito: numa tela com oito
+  povos, o rosto serve para reconhecer o povo, e o nome do líder está a 200 px de distância. A
+  prova mede os dezesseis nomes com a fonte da legenda: o mais largo, "Estados Unidos", ocupa
+  115 px dos 149 px disponíveis.
+
+A saturação medida na tela, com o retrato composto sobre o papel, fica entre **40,0 e 58,3** nas
+dezesseis placas, dentro dos 40 a 60 do R9. A armadilha está registrada em
+`31-sistema-de-arte.md` §8: medir o PNG solto, com o alfa lido como preto, dá 11 a 17 e faz a
+placa parecer fora do registro sem estar.
+
+O que a prova automática confere (`scripts/main.gd`, bloco 1b do autoteste de diplomacia): a placa
+aparece, escreve o povo em caixa alta, acha o PNG do líder, encosta no topo do cartão, para 8 px
+antes dele, cabe na tela e não recebe `segredo`, `eixos` nem `promessa` na identidade. O que ela
+não prova é gosto: os dezesseis retratos continuam sendo estênceis de dois tons, e o desenho do
+rosto de cada um é trabalho de arte, não de layout.

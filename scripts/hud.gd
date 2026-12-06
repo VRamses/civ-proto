@@ -71,6 +71,8 @@ const ESCOLHA_DE_PARTIDA := preload("res://scripts/ui/escolha_de_partida.gd")
 # A marca do jogo, a mesma da tela de título: a abertura do jogo mostra o símbolo, nunca o
 # nome escrito.
 const MARCA_SCRIPT := preload("res://scripts/ui/marca.gd")
+const RETRATO := preload("res://scripts/ui/retrato.gd")
+const EMBLEMA_SCRIPT := preload("res://scripts/ui/emblema.gd")
 const CONFIGURACOES_SCRIPT := preload("res://scripts/ui/configuracoes.gd")
 const ICONES := preload("res://scripts/ui/icones.gd")
 
@@ -307,6 +309,31 @@ const DIP_RODAPE_GAP := 24.0
 const DIP_RODAPE_MARGEM := 24.0
 const DIP_RODAPE_CONSTRUCAO := 80.0
 
+# A placa do líder: o retrato do outro povo em papel, encostado à esquerda do dossiê. A
+# diplomacia era a única tela de personagem sem cara: o nome do povo escrito e nada de quem
+# fala. A largura é a margem que sobra fora do cartão na tela de 1600 (200 px antes da
+# borda), e a placa é irmã do cartão, ancorada no mesmo centro, para andar junto quando ele
+# é centrado pela altura do conteúdo. A legenda embaixo é a única repetição aceita: placa de
+# retrato sem nome é quadro solto na cortina, e o nome mais largo dos dezesseis povos
+# ("Estados Unidos") mede 115 px nos 149 px da legenda.
+const DIP_LIDER_LARGURA := 184.0
+const DIP_LIDER_RECUO := 8.0
+const DIP_LIDER_GAP := 8.0
+const DIP_LIDER_TOPO := 0.0
+const DIP_LIDER_RETRATO := 168.0
+const DIP_LIDER_FAIXA_Y := 190.0
+const DIP_LIDER_FAIXA_A := 2.0
+const DIP_LIDER_NOME_Y := 197.0
+const DIP_LIDER_EMBLEMA := 13.0
+const DIP_LIDER_NOME_X := 27.0
+const DIP_LIDER_ALTURA := 226.0
+# O PNG do retrato é 512x512 com margem de papel em volta do busto. A placa mostra o recorte
+# do rosto, não a folha inteira: sem ele o retrato entrega 3/4 de ar e 1/4 de cara numa tela
+# que já é quase toda papel. O recorte é o mesmo em todos os 16 PNGs (mesma diagramação).
+const DIP_LIDER_RECORTE_X := 0.06
+const DIP_LIDER_RECORTE_Y := 0.0
+const DIP_LIDER_RECORTE := 0.86
+
 var _lbl_turno: Label
 # O teto de turnos da partida, escrito miúdo ao lado do número. Sem ele a placa dizia "1" e
 # nenhum lugar da tela dizia que a partida termina: quem joga não sabia contra o que corre.
@@ -522,6 +549,14 @@ var _lbl_dip_aviso: Label
 var _separador_dip: Panel
 var _btn_dip_fechar: Button
 var _placa_dip: Panel
+# A placa do líder: papel, retrato, faixa e nome do povo. `_lider_dip` guarda a identidade
+# que veio junto da visão de diplomacia, para a prova de tela responder o que está desenhado
+# sem perguntar de novo à simulação.
+var _cartao_do_lider: Panel
+var _tela_do_lider: Control
+var _faixa_do_lider: Panel
+var _lbl_do_lider: Label
+var _lider_dip := {}
 # Linha de cada ação: o layout precisa esconder e reposicionar a linha inteira, não só o
 # botão, para a placa encolher junto com o que saiu.
 var _linhas_dip := {}
@@ -3053,6 +3088,44 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 	_cartao_dip.focus_mode = Control.FOCUS_ALL
 	_painel_dip.add_child(_cartao_dip)
 
+	# A placa do líder nasce antes do texto do dossiê: ela ocupa a cortina à esquerda do
+	# cartão e não empurra nenhuma linha de dentro dele. Sombra dura porque papel sobre o
+	# tabuleiro projeta a borda da própria espessura, não desfoque.
+	# Ela é irmã do cartão, não filha: o teste de acessibilidade exige que todo painel caiba
+	# na tela lendo a posição local, e filha com x negativo (à esquerda do cartão) reprovava
+	# essa prova por um painel que está visível na tela. O y segue o cartão em
+	# _posicionar_rodape_dip, que é onde o cartão se centra pela altura que o texto pediu.
+	_cartao_do_lider = _painel(CARTAO, 0.0, DIP_Y,
+		DIP_LIDER_LARGURA, DIP_LIDER_ALTURA, T.RAIO_CARTAO, BORDA, true)
+	_cartao_do_lider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cartao_do_lider.visible = false
+	# Ancorada à esquerda do cartão pelo centro da tela, não por um x fixo: em tela mais
+	# larga que 1600 o cartão continua centrado e a placa continua encostada nele.
+	_cartao_do_lider.anchor_left = 0.5
+	_cartao_do_lider.anchor_right = 0.5
+	_cartao_do_lider.offset_left = -(DIP_LARGURA * 0.5 + DIP_LIDER_GAP + DIP_LIDER_LARGURA)
+	_cartao_do_lider.offset_right = -(DIP_LARGURA * 0.5 + DIP_LIDER_GAP)
+	_painel_dip.add_child(_cartao_do_lider)
+
+	# Um só controle desenha o retrato e o emblema da base: são duas coisas de tinta na mesma
+	# folha e separá-las em dois nós só criaria dois donos do mesmo desenho.
+	_tela_do_lider = Control.new()
+	_tela_do_lider.size = Vector2(DIP_LIDER_LARGURA, DIP_LIDER_ALTURA)
+	_tela_do_lider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tela_do_lider.draw.connect(_pintar_placa_do_lider)
+	_cartao_do_lider.add_child(_tela_do_lider)
+
+	_faixa_do_lider = _painel(TEXTO, DIP_LIDER_RECUO, DIP_LIDER_FAIXA_Y,
+		DIP_LIDER_RETRATO, DIP_LIDER_FAIXA_A, 2, T.SEM_BORDA)
+	_cartao_do_lider.add_child(_faixa_do_lider)
+
+	_lbl_do_lider = _rotulo("", T.TEXTO_1, TEXTO)
+	_lbl_do_lider.position = Vector2(DIP_LIDER_NOME_X, DIP_LIDER_NOME_Y)
+	_lbl_do_lider.size = Vector2(DIP_LIDER_RETRATO - DIP_LIDER_NOME_X + DIP_LIDER_RECUO, 18.0)
+	_lbl_do_lider.clip_text = true
+	_lbl_do_lider.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_cartao_do_lider.add_child(_lbl_do_lider)
+
 	# ------------------------------------------------------------------- quem ele é
 	_lbl_dip_titulo = _rotulo("DIPLOMACIA", T.TEXTO_1, FRACO)
 	_lbl_dip_titulo.position = Vector2(DIP_MARGEM, 22.0)
@@ -3396,9 +3469,98 @@ func _desenhar_diplomacia(dados: Dictionary) -> void:
 	_desenhar_motivos(dados.get("motivos", []))
 	_desenhar_promessa(dados)
 	_desenhar_tratado(dados)
+	_preencher_placa_do_lider(dados)
 	# Só depois de todos os textos escritos é que a coluna sabe onde cada bloco começa.
 	_posicionar_blocos_dip()
 	_desenhar_acoes(dados.get("acoes", {}))
+
+
+# A placa do líder: quem fala, com a cor, o adorno, a silhueta e o emblema do povo. A
+# identidade chega em `dados["lider"]`, montada na cena a partir do líder da partida; sem ela
+# a placa cai na silhueta vetorial e o nome fica em branco, em vez de a tela abrir com um
+# retângulo de papel vazio.
+func _preencher_placa_do_lider(dados: Dictionary) -> void:
+	if _cartao_do_lider == null:
+		return
+	var lider: Dictionary = dados.get("lider", {})
+	_lider_dip = lider
+	_pintar_barra(_faixa_do_lider, _cor_do_lider(lider.get("cor", "")))
+	_lbl_do_lider.text = String(dados.get("nome", "")).to_upper()
+	# Sem nome não há quem retratar: a placa some em vez de ficar um retângulo de papel em
+	# branco ao lado do dossiê.
+	_cartao_do_lider.visible = _lbl_do_lider.text != ""
+	_tela_do_lider.queue_redraw()
+
+
+func _cor_do_lider(bruto: Variant) -> Color:
+	# A cor do povo vem do contrato como "#RRGGBB". Sem cor, a faixa usa o cinza de controle
+	# em vez de inventar uma cor fora da paleta.
+	var texto := String(bruto)
+	if texto == "":
+		return T.CONTROLE
+	return Color.from_string(texto, T.CONTROLE)
+
+
+func _pintar_placa_do_lider() -> void:
+	# Papel impresso, não miniatura de ícone: o retrato entra cru, sem a placa tingida e sem o
+	# medalhão redondo do componente pequeno. A 176 px o medalhão cobria metade do rosto e o
+	# tinte atrás do PNG virava um halo verde que não existe na paleta do papel. O emblema do
+	# povo desce para a base, em tinta, do tamanho de um símbolo de impressão.
+	if _tela_do_lider == null:
+		return
+	var dentro := Rect2(DIP_LIDER_RECUO, DIP_LIDER_RECUO, DIP_LIDER_RETRATO, DIP_LIDER_RETRATO)
+	var textura: Texture2D = RETRATO.textura(String(_lider_dip.get("id", "")))
+	if textura != null:
+		var fonte := textura.get_size()
+		var recorte := Rect2(fonte * Vector2(DIP_LIDER_RECORTE_X, DIP_LIDER_RECORTE_Y),
+			fonte * DIP_LIDER_RECORTE)
+		# Sem campo de cor atrás do busto: o campo tingido transformava o estêncil num
+		# negativo de foto, com a massa escura lendo como buraco no papel. A placa é a folha,
+		# e a cor do povo fica na faixa e no emblema da base.
+		_tela_do_lider.draw_texture_rect_region(textura, dentro, recorte)
+	else:
+		RETRATO.so_silhueta(_tela_do_lider, dentro.position, DIP_LIDER_RETRATO, TEXTO,
+			String(_lider_dip.get("adorno", "diadema")),
+			String(_lider_dip.get("silhueta", "ereto")))
+	var emblema := String(_lider_dip.get("emblema", ""))
+	if EMBLEMA_SCRIPT.validar(emblema):
+		var centro := Vector2(DIP_LIDER_RECUO + DIP_LIDER_EMBLEMA * 0.5,
+			DIP_LIDER_NOME_Y + 9.0)
+		EMBLEMA_SCRIPT.desenhar(_tela_do_lider, emblema, centro, DIP_LIDER_EMBLEMA * 0.36,
+			TEXTO, 1.4)
+
+
+## O que a placa do líder desenhou, do jeito que a prova de tela lê: o nome do povo escrito
+## embaixo do retrato, a identidade que o retrato recebeu e se ele achou o PNG do líder.
+func placa_do_lider() -> Dictionary:
+	if _lbl_do_lider == null:
+		return {}
+	var saida := _lider_dip.duplicate(true)
+	saida["povo_na_placa"] = _lbl_do_lider.text
+	saida["visivel"] = _cartao_do_lider != null and _cartao_do_lider.visible
+	saida["tem_png"] = RETRATO.textura(String(_lider_dip.get("id", ""))) != null
+	saida["lado_do_retrato"] = DIP_LIDER_RETRATO
+	saida["nome_cabe"] = nome_cabe_na_placa(_lbl_do_lider.text)
+	return saida
+
+
+## Se o nome do povo cabe na legenda da placa, escrito do jeito que ela escreve (caixa alta).
+## A prova usa isto para medir os dezesseis povos de uma vez, e não só o da partida aberta:
+## um nome comprido demais sairia cortado no rodapé da placa e ninguém veria de quem é o rosto.
+func nome_cabe_na_placa(nome: String) -> bool:
+	if _lbl_do_lider == null:
+		return false
+	return largura_na_legenda(nome) <= _lbl_do_lider.size.x
+
+
+## A largura que o nome ocupa na legenda da placa, em px. Separada da comparação para a prova
+## poder imprimir o número em vez de só dizer que coube.
+func largura_na_legenda(nome: String) -> float:
+	if _lbl_do_lider == null:
+		return 0.0
+	var fonte: Font = _lbl_do_lider.get_theme_font("font")
+	var tamanho: int = _lbl_do_lider.get_theme_font_size("font_size")
+	return fonte.get_string_size(nome.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1.0, tamanho).x
 
 
 func _desenhar_motivos(brutos: Array) -> void:
@@ -3582,6 +3744,9 @@ func _posicionar_rodape_dip() -> void:
 	# Cartão alto é cartão centrado: preso no topo, o dossiê de três motivos deixava 250 px
 	# de tela vazia embaixo e parecia ter sido cortado. O topo nunca sobe acima de DIP_Y.
 	_cartao_dip.position.y = maxf(DIP_Y, (altura_da_tela() - altura) * 0.5)
+	# A placa não tem altura própria para centrar: ela encosta no topo do cartão seja qual
+	# for a altura que o conteúdo pediu, e o x vem da âncora de centro.
+	_cartao_do_lider.position.y = _cartao_dip.position.y + DIP_LIDER_TOPO
 
 func _altura_do_texto_da_promessa() -> float:
 	# A proposta é a única frase da coluna que quebra em vez de cortar: o tratado começa
