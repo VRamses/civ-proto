@@ -161,6 +161,12 @@ func _conferir_dano() -> void:
 	_ok(int(previa.dano_no_alvo) == 50, "guerreiro contra guerreiro faz 50, veio %d" % int(previa.dano_no_alvo))
 	_ok(int(previa.dano_no_atacante) == 50, "a retaliacao devolve 50, veio %d" % int(previa.dano_no_atacante))
 	_ok(not bool(previa.mata), "50 de dano nao mata quem tem 100")
+	# O cartao de previa escreve "custa 1 de 2 movimentos": o custo e os movimentos vem da
+	# mesma previa, para o numero da tela nao ser uma segunda conta escrita no HUD.
+	_ok(int(previa.get("custo", 0)) == JOGO.CUSTO_DO_ATAQUE,
+		"a previa traz o custo do ataque, veio %d" % int(previa.get("custo", 0)))
+	_ok(int(previa.get("movimentos", -1)) == 2,
+		"a previa traz os movimentos do atacante, veio %d" % int(previa.get("movimentos", -1)))
 
 	var antes := j.assinatura()
 	var r: Dictionary = j.executar({"tipo": "atacar", "unidade": atacante, "alvo": b})
@@ -173,7 +179,19 @@ func _conferir_dano() -> void:
 	var at: Dictionary = j.unidade_por_id(atacante)
 	_ok(int(d.vida) == 50, "o defensor ficou com 50 de vida, veio %d" % int(d.vida))
 	_ok(int(at.vida) == 50, "o atacante ficou com 50 de vida, veio %d" % int(at.vida))
-	_ok(int(at.movimentos) == 1, "atacar custa um movimento, sobraram %d" % int(at.movimentos))
+	_ok(int(at.movimentos) == 2 - int(previa.custo),
+		"atacar custa o que a previa anuncia: %d de 2, sobraram %d" % [
+			int(previa.custo), int(at.movimentos)])
+
+	# Gasto o movimento todo, a previa recusa com o motivo que a tela traduz como
+	# "Sem movimento neste turno", e continua trazendo os movimentos zerados.
+	at.movimentos = 0
+	var sem_gas: Dictionary = j.previsao_ataque(atacante, b)
+	_ok(not bool(sem_gas.get("ok", false)), "sem movimento a previa do ataque e recusada")
+	_ok(String(sem_gas.get("motivo", "")) == "sem movimento",
+		"o motivo da recusa e o que a tela traduz: '%s'" % String(sem_gas.get("motivo", "")))
+	_ok(int(sem_gas.get("movimentos", -1)) == 0,
+		"a previa recusada tambem traz os movimentos, veio %d" % int(sem_gas.get("movimentos", -1)))
 
 
 func _conferir_morte() -> void:

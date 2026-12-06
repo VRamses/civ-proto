@@ -228,6 +228,9 @@ var ociosa_na_captura := false
 # Só serve para a captura: abre a tela de diplomacia antes do quadro.
 var diplomacia_na_captura := false
 var combate_na_captura := false
+# Só serve para a captura: a prévia do combate com o ponteiro fora do inimigo, para o quadro
+# mostrar o cartão que agora fica aberto pelo alvo único do cartão da unidade.
+var previa_longe_na_captura := false
 # Só serve para a captura: primeiro contato marcado e um turno virado, para as fichas da fita
 # saírem com o feito do outro povo escrito.
 var fichas_na_captura := false
@@ -304,6 +307,11 @@ func _ready() -> void:
 		elif arg == "--combate":
 			# Só serve para a captura: põe um inimigo ferido ao lado e mostra a prévia.
 			combate_na_captura = true
+		elif arg == "--previa-longe":
+			# Só serve para a captura: a prévia do alvo único com o ponteiro longe do inimigo,
+			# que é o caso em que o cartão sumia no meio da leitura.
+			combate_na_captura = true
+			previa_longe_na_captura = true
 		elif arg == "--fichas":
 			# Só serve para a captura: marca o primeiro contato e vira um turno pela porta do
 			# jogador, para a fita sair com as duas fichas e com o feito do outro povo escrito.
@@ -1415,6 +1423,17 @@ func _atualizar_previa() -> void:
 		previa = _previa_de_ataque(hovered)
 		if bool(previa.get("ok", false)):
 			alvo = hovered
+	# Com o ponteiro longe do inimigo, a prévia do alvo único continua na tela: é o mesmo alvo
+	# que o cartão já entrega à tecla A, lido dele, para a prévia não ter uma segunda regra de
+	# escolha. O cartão some no meio da leitura se o jogador tira o mouse do inimigo, e é
+	# justamente aí que ele quer comparar o dano antes de apertar.
+	if previa.is_empty() and not partida_encerrada and selecionada >= 0 and hud != null:
+		var solitario: Vector2i = hud.alvo_do_ataque()
+		if grid.has_tile(solitario) and _casa_mostravel(solitario) and _tem_inimigo_em(solitario):
+			var sozinho := _previa_de_ataque(solitario)
+			if bool(sozinho.get("ok", false)):
+				previa = sozinho
+				alvo = solitario
 	var chave := "%d,%d|%d|%s" % [hovered.x, hovered.y, selecionada, str(previa)]
 	if chave == _previa_chave:
 		return
@@ -1985,6 +2004,10 @@ func _update_hud() -> void:
 	if selecionada >= 0:
 		sel = jogo.unidade_por_id(selecionada)
 	hud.atualizar(jogo, sel)
+	# O botão do turno é o único controle que gasta o turno inteiro: ele diz de antemão
+	# quantas unidades do jogador ainda esperam ordem, senão a unidade parada só aparece
+	# depois do clique e custa uma rodada inteira.
+	hud.mostrar_pendentes(_unidades_sem_ordem())
 	_atualizar_tutorial()
 	# O cartão da unidade sai do hud.atualizar, numa chamada só: a cena não repete
 	# mostrar_unidade depois, senão a segunda chamada apagaria o veredito que a primeira
@@ -4099,7 +4122,7 @@ func _perparar_linha_para_captura() -> void:
 		_linha_rota.divisao(), extensao])
 
 
-func _perparar_combate_para_captura() -> void:
+func _perparar_combate_para_captura(ponteiro_longe := false) -> void:
 	# Monta uma cena de combate só para o quadro: inimigo ferido ao lado do guerreiro do jogador.
 
 	var guerreiro := -1
@@ -4132,8 +4155,13 @@ func _perparar_combate_para_captura() -> void:
 	_sincronizar_pecas()
 	_center_on(mim.tile)
 	_select(guerreiro)
-	hovered = casa
+	# Ponteiro longe é o caso novo da captura: o cartão tem de ficar aberto pelo alvo único.
+	hovered = Vector2i(-999, -999) if ponteiro_longe else casa
+	_previa_chave = ""
 	_atualizar_previa()
+	print("previa na captura: ponteiro=%s cartao=%s custo='%s'" % [
+		"longe" if ponteiro_longe else str(hovered),
+		str(hud._cartao_previa.visible), String(hud._lbl_prev_custo.text)])
 
 
 func _perparar_unidade_para_captura(tipo: String) -> void:
@@ -4209,6 +4237,25 @@ func _frame_for_shot() -> void:
 	if tecnologia_na_captura:
 		# Mesma porta do jogador (T) e o mesmo estado que a tela recebe em partida.
 		_tecla_do_teste(KEY_T)
+		await get_tree().process_frame
+		# O ponteiro parado num nó disponível: a captura mostra a borda acesa, que o clique por
+		# tecla não acende. O estado entra pelo mesmo caminho do mouse_entered do botão do nó.
+		var fluxo_tec: Control = hud._fluxo_tec
+		if fluxo_tec != null:
+			for tec_id in fluxo_tec._por_id.keys():
+				if str(fluxo_tec._estados.get(tec_id, "")) == "disponivel":
+					fluxo_tec._ao_entrar(tec_id)
+					break
+			await get_tree().process_frame
+			var no_aceso := str(fluxo_tec._sob_o_ponteiro)
+			if no_aceso != "":
+				var estado_aceso := str(fluxo_tec._estados.get(no_aceso, ""))
+				var aceso: StyleBoxFlat = fluxo_tec._caixa(estado_aceso, true)
+				var repouso: StyleBoxFlat = fluxo_tec._caixa(estado_aceso, false)
+				print("ponteiro na tecnologia: no=%s estado=%s repouso=%s %dpx aceso=%s %dpx" % [
+					no_aceso, estado_aceso, repouso.border_color.to_html(false),
+					repouso.border_width_top, aceso.border_color.to_html(false),
+					aceso.border_width_top])
 	if diplomacia_na_captura:
 		# Mesma porta do jogador (D). A captura mostra o retrato de abertura: opinião
 		# neutra, sem memória, com a proposta de promessa e as ações que já cabem. O encontro
@@ -4216,7 +4263,7 @@ func _frame_for_shot() -> void:
 		jogo.marcar_contato(jogo.DONO_RIVAL)
 		_tecla_do_teste(KEY_D)
 	if combate_na_captura:
-		_perparar_combate_para_captura()
+		_perparar_combate_para_captura(previa_longe_na_captura)
 	if fichas_na_captura:
 		# Primeiro contato (senão a ficha do outro povo não existe) e um turno virado pela porta
 		# do jogador, que é o que enche a linha do feito. Duas chamadas, nenhum estado inventado.
@@ -4574,9 +4621,15 @@ func _autotest() -> void:
 		_ok_print(_ultimo_aviso(hud._pilha_avisos).contains("clique de novo"),
 			"o botão armado explica o segundo clique no aviso")
 		_virar_turno_do_botao()
+		# O turno novo devolve o movimento, então o rótulo de repouso volta já com o aviso de
+		# quantas unidades esperam ordem (ou só a ação, quando nenhuma tem movimento).
+		var pendentes_novos := _unidades_sem_ordem()
+		var repouso_esperado := "Próximo turno  N"
+		if pendentes_novos > 0:
+			repouso_esperado = "%d sem ordem  ·  Próximo turno  N" % pendentes_novos
 		_ok_print(int(jogo.turno) == turno_da_guarda + 1 and not hud.turno_armado()
-			and hud.texto_do_turno().begins_with("Próximo turno"),
-			"o segundo clique vira o turno e devolve o rótulo do botão")
+			and hud.texto_do_turno() == repouso_esperado,
+			"o segundo clique vira o turno e devolve o rótulo de repouso: " + hud.texto_do_turno())
 	else:
 		_ok_print(false, "há unidade do jogador para a prova do botão do turno")
 	# Sem unidade com movimento, um clique basta: a guarda não pode virar pedágio.
@@ -7996,6 +8049,19 @@ func _autotest_combate() -> void:
 	await get_tree().process_frame
 	_ok_print(hud.alvo_do_ataque() == casa,
 		"o cartão entrega à tecla o inimigo ao lado: %s" % str(hud.alvo_do_ataque()))
+	# Com um alvo só, o cartão da prévia não depende do ponteiro: ele é o mesmo alvo que a tecla
+	# A usa, então fica aberto enquanto o jogador lê o dano, e o disco marca de quem se fala.
+	hovered = Vector2i(-999, -999)
+	_previa_chave = ""
+	_atualizar_previa()
+	_ok_print(hud._cartao_previa.visible,
+		"a prévia fica aberta com o ponteiro longe do alvo único")
+	_ok_print(String(hud._lbl_prev_custo.text) == "Custa 1 de 2 movimentos",
+		"e escreve o preço do ataque em movimento: '%s'" % String(hud._lbl_prev_custo.text))
+	var mundo_do_alvo: Vector3 = grid.tile_to_world(casa.x, casa.y)
+	_ok_print(alvo_marker.visible and absf(alvo_marker.position.x - mundo_do_alvo.x) < 0.01 \
+		and absf(alvo_marker.position.z - mundo_do_alvo.z) < 0.01,
+		"o disco de alvo aceso sem ponteiro fica na casa do alvo do cartão")
 	# Força sem consequência é número solto: o cartão passou a escrever ao lado dela o dano que a
 	# unidade faria num alvo de força igual, tirado da mesma conta do combate.
 	var dano_do_cartao: int = jogo.dano_de_referencia(guerreiro)
@@ -8691,6 +8757,26 @@ func _autotest_anel_de_gasto() -> void:
 	await get_tree().process_frame
 	_ok_print(int(jogo.unidade_por_id(gasta).movimentos) > 0 and not _anel_visivel(gasta),
 		"o turno novo devolve o movimento e apaga o anel")
+	# A placa do turno acompanha a simulação e mostra o teto da partida: sem isso o jogador
+	# não sabia que a partida termina, e o número podia ficar parado num erro de atualização.
+	_ok_print(String(hud._lbl_turno.text) == str(int(jogo.turno)),
+		"a placa do turno escreve o turno da simulação: '%s' com jogo em %d" % [
+			String(hud._lbl_turno.text), int(jogo.turno)])
+	_ok_print(hud != null and String(hud._lbl_turno_limite.text) == "/%d" % int(jogo.TURNO_LIMITE),
+		"e o teto da partida ao lado do número: '%s'" % String(hud._lbl_turno_limite.text))
+	# O botão do turno diz quantas unidades ainda esperam ordem antes do clique. No turno novo
+	# todas têm movimento, então o número é o de unidades do jogador; sem nenhuma, some.
+	var pendentes_do_turno := _unidades_sem_ordem()
+	_ok_print(pendentes_do_turno > 0 and String(hud.texto_do_turno()).begins_with("%d sem ordem" % pendentes_do_turno),
+		"o botao do turno avisa as %d unidades sem ordem: '%s'" % [pendentes_do_turno, hud.texto_do_turno()])
+	_ok_print(String(hud.texto_do_turno()).contains("Próximo turno  N"),
+		"e nao engole a acao nem a tecla: '%s'" % hud.texto_do_turno())
+	for unidade in jogo.unidades:
+		if int(unidade.dono) == DONO_HUMANO:
+			unidade["movimentos"] = 0
+	_update_hud()
+	_ok_print(String(hud.texto_do_turno()) == "Próximo turno  N",
+		"sem unidade pendente o botao volta a dizer so a acao: '%s'" % hud.texto_do_turno())
 	# Anel em peça de outro povo diria ao jogador que a unidade alheia já andou, e a tela não
 	# entrega isso: nenhuma peça que não é do jogador entra no registro de anéis.
 	var alheias := 0

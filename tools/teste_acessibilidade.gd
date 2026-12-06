@@ -19,6 +19,7 @@ const VITORIA := preload("res://scripts/sim/vitoria.gd")
 const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
 const T := preload("res://scripts/ui/tokens.gd")
 const CONFIG := preload("res://scripts/ui/config.gd")
+const TEMA := preload("res://scripts/ui/tema.gd")
 
 const TELA := Vector2(1600.0, 900.0)
 const TEXTO_MINIMO := 12
@@ -66,6 +67,10 @@ func _rodar() -> void:
 	_conferir_barra_de_cultura()
 	_conferir_avisos_repetidos()
 	_conferir_cartao_de_pesquisa()
+	_conferir_arvore_sob_o_ponteiro()
+	_conferir_custo_da_previa()
+	_conferir_limite_do_turno()
+	_conferir_aviso_no_botao_do_turno()
 	_conferir_estados_do_botao()
 	_conferir_fechares()
 	_conferir_perigo()
@@ -898,6 +903,175 @@ func _conferir_cartao_de_pesquisa() -> void:
 		_ok(hud._barra_pesquisa.visible, "e o preenchimento do medidor volta com ele")
 		_ok(hud._lbl_pesq_valor.text.contains("/"),
 			"e a linha passa a mostrar a conta de acumulado por custo: %s" % hud._lbl_pesq_valor.text)
+
+
+func _conferir_arvore_sob_o_ponteiro() -> void:
+	# Item do juiz: passar o ponteiro num nó da árvore trocava o fundo da caixa pelo fundo de
+	# controle, e o âmbar do custo caía para 1,81:1 e o verde da concluída para 1,97:1. A prova
+	# mede a caixa de verdade do grafo, no estado de repouso e sob o ponteiro, nos três grupos.
+	_preparar()
+	var fluxo = hud._fluxo_tec
+	_ok(fluxo != null, "o grafo da árvore de tecnologia existe para a prova do ponteiro")
+	if fluxo == null:
+		return
+	var dados := {
+		"ciencia": 3,
+		"disponiveis": ["alvo"],
+		"eras": [{"nome": "Antiguidade", "tecnologias": [
+			{"id": "raiz", "nome": "Raiz", "estado": "concluida", "custo": 10, "turnos": 0},
+			{"id": "alvo", "nome": "Alvo", "estado": "disponivel", "custo": 20, "turnos": 7},
+			{"id": "futuro", "nome": "Futuro", "estado": "bloqueada", "custo": 40,
+				"turnos": 14, "motivo": "Requer Alvo"},
+		]}],
+	}
+	var catalogo := {"alvo": {"requer": ["raiz"]}, "futuro": {"requer": ["alvo"]}}
+	fluxo.definir_tecnologias(dados, catalogo)
+	_ok(fluxo.total_de_nos() == 3, "o grafo da prova montou os três nós: %d" % fluxo.total_de_nos())
+	for estado in ["concluida", "disponivel", "bloqueada"]:
+		var repouso: StyleBoxFlat = fluxo._caixa(estado, false)
+		var aceso: StyleBoxFlat = fluxo._caixa(estado, true)
+		var fundo: Color = repouso.bg_color
+		_ok(aceso.bg_color == fundo,
+			"o ponteiro não mexe no fundo do nó %s: repouso %s, aceso %s" % [
+				estado, fundo.to_html(false), aceso.bg_color.to_html(false)])
+		_ok(aceso.border_color != repouso.border_color,
+			"o ponteiro muda a cor da borda do nó %s: %s para %s" % [
+				estado, repouso.border_color.to_html(false), aceso.border_color.to_html(false)])
+		# A borda acesa é a do estado um degrau mais escura, não a tinta de texto: em tinta o
+		# nó disponível perdia o âmbar e ficava igual ao nó com o anel de foco.
+		if estado == "bloqueada":
+			_ok(aceso.border_color == T.TEXTO,
+				"o nó bloqueado acende na tinta, porque a borda fraca não chega a 3:1")
+		else:
+			_ok(aceso.border_color != T.TEXTO,
+				"o nó %s aceso guarda a cor do estado em vez de virar tinta" % estado)
+		_ok(aceso.border_width_top > repouso.border_width_top,
+			"e a borda acesa do nó %s engorda de %d para %d px" % [
+				estado, repouso.border_width_top, aceso.border_width_top])
+		var contraste := _contraste(_sobre(aceso.border_color, fundo), fundo)
+		_ok(contraste >= CONTRASTE_GRAFICO,
+			"a borda acesa do nó %s mede %.2f:1 contra o fundo, piso %.1f" % [
+				estado, contraste, CONTRASTE_GRAFICO])
+	# O nó bloqueado é o único com borda fraca: os textos dele sobre o fundo do cartão têm de
+	# continuar legíveis, então o piso é o de texto, não o de gráfico.
+	for par in [
+		[T.TEXTO, "TEXTO"], [T.TEXTO_SECUNDARIO, "TEXTO_SECUNDARIO"],
+		[T.AMBAR, "AMBAR"], [T.VERDE, "VERDE"], [T.FRACO, "FRACO"],
+	]:
+		var cor: Color = par[0]
+		var sobre_o_cartao := _contraste(_sobre(cor, T.CARTAO), T.CARTAO)
+		_ok(sobre_o_cartao >= CONTRASTE_TEXTO,
+			"o nó aceso mantém %s em %.2f:1 sobre o cartão" % [par[1], sobre_o_cartao])
+	# A aresta que chega a um nó bloqueado é a futura, e ela tem de ser vista como linha.
+	var futura := _sobre(Color(T.AMBAR, fluxo.ALFA_DA_ARESTA_FUTURA), T.CARTAO)
+	var contraste_futura := _contraste(futura, T.CARTAO)
+	_ok(contraste_futura >= CONTRASTE_GRAFICO,
+		"a aresta futura mede %.2f:1 sobre o cartão, piso %.1f" % [
+			contraste_futura, CONTRASTE_GRAFICO])
+	_ok(fluxo.ALFA_DA_ARESTA_FUTURA > T.APAGADO,
+		"o alfa da aresta futura é maior que o alfa de recuo dos tokens: %.2f contra %.2f" % [
+			fluxo.ALFA_DA_ARESTA_FUTURA, T.APAGADO])
+	hud.esconder_tecnologia()
+
+
+func _conferir_custo_da_previa() -> void:
+	# O cartão da prévia do ataque passou a escrever o preço em movimento. A prova usa o cartão
+	# de verdade do HUD, com o dicionário que a simulação entrega, e mede o texto e o contraste
+	# da linha nova contra o fundo do cartão.
+	_preparar()
+	var cartao: Control = hud._cartao_previa
+	_ok(cartao != null, "o cartão da prévia existe para a prova do custo")
+	if cartao == null:
+		return
+	hud.mostrar_previsao({
+		"ok": true, "motivo": "", "dano_no_alvo": 34, "dano_no_atacante": 12,
+		"mata": false, "movimentos": 2, "custo": 1,
+	})
+	_ok(cartao.visible, "a prévia aceita abre o cartão")
+	_ok(String(hud._lbl_prev_custo.text) == "Custa 1 de 2 movimentos",
+		"a prévia escreve o preço do ataque: '%s'" % String(hud._lbl_prev_custo.text))
+	_ok(hud._lbl_prev_custo.visible, "a linha do custo aparece junto com os números")
+	var cor_do_custo: Color = hud._lbl_prev_custo.get_theme_color("font_color")
+	var contraste := _contraste(_sobre(cor_do_custo, T.CARTAO), T.CARTAO)
+	_ok(contraste >= CONTRASTE_TEXTO,
+		"a linha do custo mede %.2f:1 sobre o cartão, piso %.1f" % [contraste, CONTRASTE_TEXTO])
+	# Um movimento só: o texto continua dizendo quantos são, sem inventar plural trocado.
+	hud.mostrar_previsao({
+		"ok": true, "motivo": "", "dano_no_alvo": 34, "dano_no_atacante": 12,
+		"mata": false, "movimentos": 1, "custo": 1,
+	})
+	_ok(String(hud._lbl_prev_custo.text) == "Custa 1 de 1 movimento",
+		"com um movimento o texto vai para o singular: '%s'" % String(hud._lbl_prev_custo.text))
+	# Recusada por falta de movimento: o motivo ocupa o cartão e a linha do custo sai.
+	hud.mostrar_previsao({"ok": false, "motivo": "sem movimento", "movimentos": 0, "custo": 1})
+	_ok(hud._lbl_prev_motivo.visible and String(hud._lbl_prev_motivo.text) == "Sem movimento neste turno",
+		"a prévia sem movimento escreve o motivo traduzido: '%s'" % String(hud._lbl_prev_motivo.text))
+	_ok(not hud._lbl_prev_custo.visible and String(hud._lbl_prev_custo.text) == "",
+		"a prévia recusada não deixa preço escrito no cartão")
+	hud.esconder_previsao()
+
+
+func _conferir_limite_do_turno() -> void:
+	# A placa do turno passou a dizer contra o que o jogador corre. A prova usa a partida de
+	# verdade, lê o número e o teto da placa e mede o encaixe dos dois dentro da placa, no
+	# pior caso (o turno do teto, com três dígitos).
+	var jogo = JOGO.new()
+	_ok(jogo.iniciar(20261206, 34, 24), "a partida da prova do limite de turnos começou")
+	hud.atualizar(jogo, {})
+	_ok(String(hud._lbl_turno.text) == str(int(jogo.turno)),
+		"a placa escreve o turno da simulação: '%s'" % String(hud._lbl_turno.text))
+	_ok(String(hud._lbl_turno_limite.text) == "/%d" % int(JOGO.TURNO_LIMITE),
+		"a placa escreve o teto da partida: '%s'" % String(hud._lbl_turno_limite.text))
+	var largura_do_numero: float = hud._largura_do_texto(hud._lbl_turno)
+	_ok(hud._lbl_turno_limite.position.x >= hud._lbl_turno.position.x + largura_do_numero,
+		"o sufixo começa depois do número: %.0f px contra %.0f px de número" % [
+			hud._lbl_turno_limite.position.x, hud._lbl_turno.position.x + largura_do_numero])
+	jogo.turno = JOGO.TURNO_LIMITE
+	hud.atualizar(jogo, {})
+	var fim: float = hud._lbl_turno_limite.position.x + hud._largura_do_texto(hud._lbl_turno_limite)
+	_ok(fim <= hud.BARRA_PLACA,
+		"no turno do teto o sufixo termina em %.0f px, dentro dos %.0f px da placa" % [
+			fim, hud.BARRA_PLACA])
+	# O contraste é medido no fundo real da placa, não no palpite de quem escreveu.
+	var fundo: Color = _fundo_da_arvore(hud._lbl_turno_limite)
+	var cor: Color = hud._lbl_turno_limite.get_theme_color("font_color")
+	var c := _contraste(_sobre(cor, fundo), fundo)
+	_ok(c >= CONTRASTE_TEXTO, "o teto do turno mede %.2f:1 sobre a placa, piso %.1f" % [c, CONTRASTE_TEXTO])
+
+
+func _conferir_aviso_no_botao_do_turno() -> void:
+	# O botão do turno gasta o turno inteiro, então ele diz antes do clique quantas unidades
+	# do jogador ainda esperam ordem. A prova mede o texto na fonte de ação contra o espaço
+	# que o botão reserva, porque 19 px não cabiam em 204 de largura.
+	hud.mostrar_pendentes(0)
+	_ok(hud.texto_do_turno() == "Próximo turno  N",
+		"sem unidade pendente o botão diz só a ação: '%s'" % hud.texto_do_turno())
+	hud.mostrar_pendentes(2)
+	var com_pendentes: String = String(hud.texto_do_turno())
+	_ok(com_pendentes == "2 sem ordem  ·  Próximo turno  N",
+		"com duas unidades o botão avisa antes do clique: '%s'" % com_pendentes)
+	_ok(hud.texto_do_turno().contains("N"),
+		"o aviso não engole a tecla do atalho: '%s'" % com_pendentes)
+	var fonte: Font = hud._btn_turno.get_theme_font("font")
+	var px: int = hud._btn_turno.get_theme_font_size("font_size")
+	if fonte == null or fonte == ThemeDB.fallback_font:
+		fonte = TEMA.fonte_para(px)
+	var medida: float = fonte.get_string_size(com_pendentes, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var roupa := hud._btn_turno.get_theme_stylebox("normal") as StyleBoxFlat
+	var livre: float = hud._btn_turno.offset_right - hud._btn_turno.offset_left - roupa.content_margin_left - roupa.content_margin_right
+	_ok(medida <= livre, "o rótulo com aviso mede %.0f px e cabe nos %.0f px do botão" % [medida, livre])
+	# Cancelar o "Virar mesmo?" devolve o rótulo com o mesmo aviso, não o texto antigo.
+	hud.armar_turno(2)
+	_ok(hud.texto_do_turno().begins_with("Virar mesmo?"),
+		"armado, o botão pede confirmação: '%s'" % hud.texto_do_turno())
+	hud.desarmar_turno()
+	_ok(hud.texto_do_turno() == com_pendentes,
+		"desarmar devolve o aviso com as duas unidades: '%s'" % hud.texto_do_turno())
+	var cor: Color = hud._btn_turno.get_theme_color("font_color")
+	var fundo: Color = roupa.bg_color
+	var c := _contraste(_sobre(cor, fundo), fundo)
+	_ok(c >= CONTRASTE_TEXTO, "o rótulo do turno mede %.2f:1 sobre o âmbar, piso %.1f" % [c, CONTRASTE_TEXTO])
+	hud.mostrar_pendentes(0)
 
 
 func _conferir_avisos_repetidos() -> void:

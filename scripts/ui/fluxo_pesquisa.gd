@@ -15,6 +15,11 @@ signal escolhida(id: String)
 const T := preload("res://scripts/ui/tokens.gd")
 const TemaScript := preload("res://scripts/ui/tema.gd")
 
+# Aresta que chega a um nó ainda bloqueado é a futura: âmbar com alfa. No alfa de recuo dos
+# tokens ela ficava em 1,4:1 sobre o cartão, praticamente invisível; em 0,75 dá 3,4:1 e
+# continua mais fraca que a aresta aberta, que é âmbar cheio e 2 px.
+const ALFA_DA_ARESTA_FUTURA := 0.75
+
 # Medidas. O cartão da tecnologia tem 1440 de largura por 780 de altura; a faixa do grafo
 # começa em 88, logo abaixo do separador do cabeçalho, e termina antes da linha do rodapé.
 # Com 5 eras e no máximo 6 nós por era o grafo inteiro mede 598 de altura e cabe em 1600x900
@@ -327,23 +332,30 @@ func _cores(estado: String) -> Dictionary:
 	match estado:
 		"concluida":
 			cores = {"borda": T.VERDE, "fundo": T.CARTAO, "grossura": 1, "nome": T.VERDE,
-				"custo": T.VERDE, "detalhe": T.VERDE, "marca": T.VERDE}
+				"custo": T.VERDE, "detalhe": T.VERDE, "marca": T.VERDE,
+				"borda_acesa": T.VERDE.darkened(0.40)}
 		"em_pesquisa":
 			cores = {"borda": T.AMBAR, "fundo": T.CARTAO_ALTO, "grossura": 2, "nome": T.AMBAR,
-				"custo": T.AMBAR, "detalhe": T.AMBAR, "marca": T.AMBAR}
+				"custo": T.AMBAR, "detalhe": T.AMBAR, "marca": T.AMBAR,
+				"borda_acesa": T.AMBAR.darkened(0.34)}
 		"confirmar":
 			cores = {"borda": T.AMBAR, "fundo": T.CARTAO_ALTO, "grossura": 2, "nome": T.AMBAR,
-				"custo": T.AMBAR, "detalhe": T.AMBAR, "marca": T.AMBAR}
+				"custo": T.AMBAR, "detalhe": T.AMBAR, "marca": T.AMBAR,
+				"borda_acesa": T.AMBAR.darkened(0.34)}
 		"disponivel":
 			cores = {"borda": T.AMBAR, "fundo": T.CARTAO_ALTO, "grossura": 2, "nome": T.TEXTO,
-				"custo": T.AMBAR, "detalhe": T.TEXTO_SECUNDARIO, "marca": T.AMBAR}
+				"custo": T.AMBAR, "detalhe": T.TEXTO_SECUNDARIO, "marca": T.AMBAR,
+				"borda_acesa": T.AMBAR.darkened(0.34)}
 		"bloqueada":
+			# A borda fraca não escurece até o piso de 3,0:1 para forma. O nó bloqueado acende
+			# na tinta de texto, que é o que separa a caixa do fundo do cartão.
 			cores = {"borda": T.BORDA, "fundo": T.CARTAO, "grossura": 1,
 				"nome": T.TEXTO_SECUNDARIO, "custo": T.FRACO, "detalhe": T.VERMELHO,
-				"marca": T.FRACO}
+				"marca": T.FRACO, "borda_acesa": T.TEXTO}
 		_:
 			cores = {"borda": T.BORDA, "fundo": T.CARTAO, "grossura": 1, "nome": T.FRACO,
-				"custo": T.FRACO, "detalhe": T.FRACO, "marca": T.FRACO}
+				"custo": T.FRACO, "detalhe": T.FRACO, "marca": T.FRACO,
+				"borda_acesa": T.TEXTO}
 	_paleta[estado] = cores
 	return cores
 
@@ -368,14 +380,20 @@ func _caixa(estado: String, sob_o_ponteiro: bool) -> StyleBoxFlat:
 	# Três pesos de caixa, um por grupo de estado: a concluída tem borda verde fina, a que
 	# aceita ordem tem borda âmbar de 2 px e fundo mais alto, e a bloqueada fica chapada no
 	# fundo do cartão com a borda fraca, sem brilho de alvo.
+	#
+	# O ponteiro muda só a borda, nunca o fundo: com o fundo de controle o âmbar do custo caía
+	# para 1,81:1 e o verde concluída para 1,97:1 sobre a própria caixa que ele acabou de
+	# acender. A borda acesa é a do próprio estado, um degrau mais escura, e não a tinta de
+	# texto: em tinta escura o nó disponível perdia o âmbar que diz "dá para escolher" e ficava
+	# igual ao nó com o anel de foco.
 	var chave := ("sob|" if sob_o_ponteiro else "") + estado
 	if _caixas.has(chave):
 		return _caixas[chave]
 	var cores := _cores(estado)
 	var caixa := StyleBoxFlat.new()
-	caixa.bg_color = T.CONTROLE if sob_o_ponteiro else cores["fundo"]
-	caixa.border_color = cores["borda"]
-	caixa.set_border_width_all(int(cores["grossura"]))
+	caixa.bg_color = cores["fundo"]
+	caixa.border_color = cores["borda_acesa"] if sob_o_ponteiro else cores["borda"]
+	caixa.set_border_width_all(int(cores["grossura"]) + (1 if sob_o_ponteiro else 0))
 	caixa.set_corner_radius_all(T.RAIO_CARTAO)
 	_caixas[chave] = caixa
 	return caixa
@@ -535,7 +553,7 @@ func _draw() -> void:
 	for i in range(_arestas.size() - 1, -1, -1):
 		var aresta: Dictionary = _arestas[i]
 		var futuro := _dividir_em >= 0 and i >= _dividir_em
-		var cor: Color = Color(T.AMBAR, T.APAGADO) if futuro else T.AMBAR
+		var cor: Color = Color(T.AMBAR, ALFA_DA_ARESTA_FUTURA) if futuro else T.AMBAR
 		var grossura := 1.0 if futuro else 2.0
 		draw_polyline(aresta["pontos"], cor, grossura, true)
 	for chave in _por_id:

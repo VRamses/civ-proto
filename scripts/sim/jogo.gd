@@ -49,6 +49,9 @@ const OURO_BASE := 2
 const CIENCIA_BASE := 2
 const CULTURA_BASE := 1
 const MOVIMENTOS_PADRAO := 2
+# Quanto custa um ataque em movimento. A prévia do ataque escreve este número na tela e
+# _resolver_ataque desconta o mesmo: um valor só, para o texto não divergir do que acontece.
+const CUSTO_DO_ATAQUE := 1
 # Teto de custo da rota agendada. A ordem de movimento vale para qualquer destino do mapa, e não
 # só para o que cabe no movimento do turno, então a busca de rota não pode usar o movimento como
 # alcance. O número é folgado de propósito: quem limita o passo do turno é o movimento da unidade.
@@ -1930,10 +1933,12 @@ func _motivo_do_ataque(u: Dictionary, alvo_tile: Vector2i) -> String:
 
 func previsao_ataque(unidade_id: int, alvo_tile: Vector2i) -> Dictionary:
 	# Mesma função que aplica o ataque: o número mostrado antes do clique não pode divergir do resultado.
-	var vazio := {"ok": false, "motivo": "unidade inexistente", "dano_no_alvo": 0, "dano_no_atacante": 0, "mata": false}
+	var vazio := {"ok": false, "motivo": "unidade inexistente", "dano_no_alvo": 0, "dano_no_atacante": 0, "mata": false,
+		"movimentos": 0, "custo": CUSTO_DO_ATAQUE}
 	var u := unidade_por_id(unidade_id)
 	if u.is_empty():
 		return vazio
+	vazio["movimentos"] = int(u.get("movimentos", 0))
 	var motivo := _motivo_do_ataque(u, alvo_tile)
 	if motivo != "":
 		vazio.motivo = motivo
@@ -1956,6 +1961,7 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 	var saida := {
 		"ok": true, "motivo": "", "dano_no_alvo": 0, "dano_no_atacante": 0,
 		"mata": false, "capturou": false, "eventos": [],
+		"movimentos": int(u.get("movimentos", 0)), "custo": CUSTO_DO_ATAQUE,
 	}
 	if alvo.is_empty():
 		saida.ok = false
@@ -1984,7 +1990,7 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 	_registrar_guerra_do_ataque(int(u.dono), int(d.get("dono", -1)))
 
 	u.vida = maxi(0, int(u.vida) - int(r.dano_no_atacante))
-	u.movimentos = maxi(0, int(u.movimentos) - 1)
+	u.movimentos = maxi(0, int(u.movimentos) - CUSTO_DO_ATAQUE)
 	var quem := String(jogador(int(u.dono)).get("nome", "?"))
 	var avisos: Array = saida.eventos
 

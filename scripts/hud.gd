@@ -308,6 +308,9 @@ const DIP_RODAPE_MARGEM := 24.0
 const DIP_RODAPE_CONSTRUCAO := 80.0
 
 var _lbl_turno: Label
+# O teto de turnos da partida, escrito miúdo ao lado do número. Sem ele a placa dizia "1" e
+# nenhum lugar da tela dizia que a partida termina: quem joga não sabia contra o que corre.
+var _lbl_turno_limite: Label
 var _lbl_ouro: Label
 var _lbl_ciencia: Label
 var _lbl_cultura: Label
@@ -352,6 +355,9 @@ var _btn_parar: Button
 var _lbl_unid_ajuda: Label
 var _btn_turno: Button
 var _turno_armado := false
+# Unidades do jogador ainda com movimento, guardadas para o rótulo de repouso voltar certo
+# depois de um "Virar mesmo?" cancelado.
+var _pendentes := 0
 var _pilha_avisos: VBoxContainer
 # Memória do aviso do topo: o mesmo texto repetido não vira cartão novo, ele reescreve o
 # cartão que já está lá com a contagem. Sem isso, apertar B quatro vezes sem cidade livre
@@ -368,6 +374,7 @@ var _cartao_previa: Panel
 var _lbl_prev_alvo: Label
 var _lbl_prev_volta: Label
 var _lbl_prev_mata: Label
+var _lbl_prev_custo: Label
 var _lbl_prev_motivo: Label
 
 var _painel_fim: Panel
@@ -603,6 +610,13 @@ func _barra_superior(raiz: Control) -> void:
 	_lbl_turno = _rotulo("1", T.TEXTO_5, T.TINTA_DO_TOPO)
 	_lbl_turno.position = Vector2(T.MARGEM_CARTAO, 18.0)
 	placa.add_child(_lbl_turno)
+
+	# O teto da partida na mesma placa, no pé da linha do número e em tinta fraca: o número
+	# grande é o turno de agora, e o teto é a régua contra a qual ele corre. A posição x sai da
+	# largura medida do próprio número, senão "9 /300" encostava e "120 /300" vazava da placa.
+	_lbl_turno_limite = _rotulo("", T.TEXTO_1, T.TINTA_FRACA_DO_TOPO)
+	_lbl_turno_limite.position = Vector2(T.MARGEM_CARTAO, 33.0)
+	placa.add_child(_lbl_turno_limite)
 
 	# Os quatro números do topo ficam em fluxo, não em x fixo. Cada um é um grupo de três
 	# peças (glifo, legenda, valor) e a largura do grupo é a da peça mais larga, medida na
@@ -1346,6 +1360,13 @@ func _cartao_da_previa(raiz: Control) -> void:
 	_lbl_prev_volta.size = Vector2(348.0, 20.0)
 	_cartao_previa.add_child(_lbl_prev_volta)
 
+	# O preço do ataque em movimento, na mesma linguagem do cartão da unidade: o número que
+	# o combate desconta aparece antes do clique, e não só depois, quando já não há volta.
+	_lbl_prev_custo = _rotulo("", T.TEXTO_1, FRACO)
+	_lbl_prev_custo.position = Vector2(16.0, 82.0)
+	_lbl_prev_custo.size = Vector2(348.0, 20.0)
+	_cartao_previa.add_child(_lbl_prev_custo)
+
 	# Com a previsão recusada, o motivo ocupa o lugar dos números, em texto apagado.
 	_lbl_prev_motivo = _rotulo("", T.TEXTO_1, FRACO)
 	_lbl_prev_motivo.position = Vector2(16.0, 32.0)
@@ -1357,10 +1378,10 @@ func _cartao_da_previa(raiz: Control) -> void:
 func _botao_turno(raiz: Control) -> void:
 	_btn_turno = _botao("Próximo turno  N", true)
 	_btn_turno.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	# 204x52 em vez de 220x48: o botão do turno é o controle mais apertado do jogo, e o
-	# tamanho sozinho não fazia dele o mais importante. O que faz é a seta à esquerda e a
-	# sombra dura embaixo, que o descola do mapa.
-	_btn_turno.offset_left = -224.0
+	# 280x52 em vez dos 204 de antes: o rótulo de repouso ganhou o aviso de quantas unidades
+	# ainda esperam ordem, e "2 sem ordem  ·  Próximo turno  N" mede 218 px na fonte de ação.
+	# Com 36 px de recheio à esquerda (a seta) e 20 à direita, 280 deixa 224 px de texto.
+	_btn_turno.offset_left = -300.0
 	_btn_turno.offset_top = -72.0
 	_btn_turno.offset_right = -20.0
 	_btn_turno.offset_bottom = -20.0
@@ -1400,8 +1421,24 @@ func desarmar_turno() -> void:
 	if _btn_turno == null:
 		return
 	_turno_armado = false
-	_btn_turno.text = "Próximo turno  N"
+	_btn_turno.text = _texto_de_repouso()
 	_pintar_turno(false)
+
+
+# Quantas unidades do jogador ainda têm movimento. O botão do turno é o único controle que
+# gasta o turno inteiro, e descobrir depois de clicar que uma unidade ficou parada custa uma
+# rodada: o número vai no rótulo de repouso, antes do clique, e não só no rótulo de confirmação.
+func mostrar_pendentes(quantas: int) -> void:
+	_pendentes = maxi(quantas, 0)
+	if _btn_turno == null or _turno_armado:
+		return
+	_btn_turno.text = _texto_de_repouso()
+
+
+func _texto_de_repouso() -> String:
+	if _pendentes <= 0:
+		return "Próximo turno  N"
+	return "%d sem ordem  ·  Próximo turno  N" % _pendentes
 
 
 func turno_armado() -> bool:
@@ -1801,6 +1838,10 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 	var j: Dictionary = jogo.jogador(0)
 	var r: Dictionary = jogo.rendimento(0)
 	_lbl_turno.text = str(int(jogo.turno))
+	# O teto vem da simulação, não de uma cópia na tela: mudar TURNO_LIMITE muda a placa junto.
+	# O x anda com a largura do número para o sufixo não encostar nele em turno de dois dígitos.
+	_lbl_turno_limite.text = "/%d" % int(jogo.TURNO_LIMITE)
+	_lbl_turno_limite.position.x = T.MARGEM_CARTAO + _largura_do_texto(_lbl_turno) + 3.0
 	# O ouro da barra é o que sobra depois da manutenção, não o rendimento bruto: é esse
 	# número que o jogador gasta. Em dívida o valor fica vermelho e o extra mostra o saldo
 	# negativo, que antes vinha dentro de um parêntese do tamanho do número.
@@ -2458,6 +2499,7 @@ func mostrar_previsao(dados: Dictionary) -> void:
 	_lbl_prev_alvo.visible = ok
 	_lbl_prev_volta.visible = ok
 	_lbl_prev_mata.visible = ok and mata
+	_lbl_prev_custo.visible = ok
 	_lbl_prev_motivo.visible = not ok
 
 	if not ok:
@@ -2469,11 +2511,25 @@ func mostrar_previsao(dados: Dictionary) -> void:
 		_lbl_prev_motivo.text = motivo
 		_lbl_prev_alvo.text = ""
 		_lbl_prev_volta.text = ""
+		_lbl_prev_custo.text = ""
 		return
 
 	var dano_alvo: int = int(dados.get("dano_no_alvo", 0))
 	var dano_volta: int = int(dados.get("dano_no_atacante", 0))
 	_lbl_prev_alvo.text = "Alvo perde %d de vida" % dano_alvo
+	# O custo vem da simulação junto com o resto da prévia: "1 de 2 movimentos" é o mesmo
+	# número que o ataque desconta e o mesmo que o cartão da unidade mostra por extenso.
+	var custo: int = int(dados.get("custo", 1))
+	var movimentos: int = int(dados.get("movimentos", 0))
+	if custo > 0 and movimentos > 0:
+		# Um movimento no total pede singular: "Custa 1 de 1 movimento" é o que cabe na boca,
+		# e a linha já aparece com a unidade certa desde o primeiro turno.
+		var unidade := "movimento" if movimentos == 1 else "movimentos"
+		_lbl_prev_custo.text = "Custa %d de %d %s" % [custo, movimentos, unidade]
+		_lbl_prev_custo.visible = true
+	else:
+		_lbl_prev_custo.text = ""
+		_lbl_prev_custo.visible = false
 	if dano_volta > 0:
 		_lbl_prev_volta.text = "Sua unidade perde %d de vida" % dano_volta
 		_lbl_prev_volta.add_theme_color_override("font_color", VERMELHO)
