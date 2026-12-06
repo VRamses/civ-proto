@@ -8,6 +8,11 @@ if not exist "%GODOT%" (
 set "FALHAS=0"
 set "LOG=%TEMP%\civproto-suites"
 if not exist "%LOG%" mkdir "%LOG%"
+rem Clone fresco nao tem a pasta .godot, e sem o cache de classes globais toda suite morre
+rem antes da primeira prova com "Could not find type Som" em scripts/main.gd: o motor so
+rem escreve esse cache na importacao. Roda sempre porque, com o cache pronto, a importacao
+rem leva segundos e nao muda nada.
+"%GODOT%" --headless --path "%~dp0." --import > "%LOG%\importacao.txt" 2>&1
 for %%F in (acessibilidade acoes cidade combate construcao conteudo diplomacia economia escolha eventos exclusivas fronteira ia modelos painel_cidade pesquisa partida salvar sim som tecnologias territorio textura titulo tutorial visao vitoria) do (
   echo --- teste_%%F
   rem --quit-after e nao --quit: --quit mata o motor no primeiro quadro e a suite que espera
