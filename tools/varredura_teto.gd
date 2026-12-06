@@ -29,9 +29,13 @@ extends SceneTree
 # lado), tecnologias (média por lado) e quantas partidas terminaram no teto por lado.
 # Termina com `BALANCE OK` quando nenhuma partida falha, como o balance.gd.
 #
-# Diferenças para o balance.gd, registradas para não haver surpresa: esta ferramenta
-# não grava arquivo de progresso em docs/estudio/ — a saída vai para o console e o
-# log da rodada é o que fica — e não reescreve o 21-relatorio-balance.md.
+# Diferença para o balance.gd, registrada para não haver surpresa: esta ferramenta
+# grava o progresso em docs/estudio/varredura-progresso-<apelido>.txt, como o
+# balance.gd grava o dele — a saída do console fica presa no buffer do pipe e não
+# serve para acompanhar um lote de sete minutos, nem para distinguir rodada lenta
+# de rodada travada na hora de aplicar o limite de 30 minutos. O arquivo é
+# ignorado pelo git, como o do balance.gd. A ferramenta não reescreve o
+# 21-relatorio-balance.md.
 #
 # A saída é ASCII para caber no console do Windows; o arquivo em docs/estudio leva acento.
 
@@ -61,6 +65,7 @@ func _initialize() -> void:
 	_ler_argumentos()
 	print("varredura: %d partidas, semente base %d" % [partidas, SEMENTE_BASE])
 	print("configuracao: %s" % _texto_da_configuracao())
+	_gravar_progresso("inicio com %d partidas" % partidas)
 	var inicio := Time.get_ticks_msec()
 	for i in range(partidas):
 		var semente := SEMENTE_BASE + i * 7
@@ -71,15 +76,18 @@ func _initialize() -> void:
 		if r.is_empty():
 			falhas += 1
 			print("FALHOU: partida %d (semente %d) nao comecou" % [i + 1, semente])
+			_gravar_progresso("partida %d falhou" % (i + 1))
 			continue
 		linhas.append(r)
 		var gasto_partida := Time.get_ticks_msec() - antes
 		print(_linha_de_texto(r))
 		print("  partida %d de %d em %d ms" % [i + 1, partidas, gasto_partida])
+		_gravar_progresso("%s | %d ms" % [_linha_de_texto(r), gasto_partida])
 	var gasto := Time.get_ticks_msec() - inicio
 	_resumo(gasto)
 	if falhas == 0:
 		print("BALANCE OK")
+	_gravar_progresso("fim: %d partidas em %d ms" % [partidas, gasto])
 	quit(0 if falhas == 0 else 1)
 
 
@@ -165,6 +173,46 @@ func _texto_do_multiplicador(valor: float, eh_padrao: bool) -> String:
 	return texto + (" (padrao)" if eh_padrao else "")
 
 
+func _apelido_da_configuracao() -> String:
+	# Só o que foi mexido entra no apelido: a leva padrão se chama `padrao`, e as outras
+	# dizem em uma palavra o que mudaram.
+	var pedacos := []
+	if teto >= 0:
+		pedacos.append("teto%d" % teto)
+	if teto_cidade >= 0:
+		pedacos.append("cid%d" % teto_cidade)
+	if meta >= 0:
+		pedacos.append("meta%d" % meta)
+	if ciencia > 0.0:
+		pedacos.append("cie" + _texto_do_multiplicador(ciencia, false).replace(".", ""))
+	if legado_imediato == 1:
+		pedacos.append("legado")
+	elif legado_imediato == 0:
+		pedacos.append("semlegado")
+	if pedacos.is_empty():
+		return "padrao"
+	return "-".join(pedacos)
+
+
+func _gravar_progresso(texto: String) -> void:
+	# Arquivo de progresso: a saída do console fica presa no buffer do pipe e não serve
+	# para acompanhar um lote de meia hora. Um arquivo por leva, porque o lote roda em
+	# vários processos ao mesmo tempo, um por faixa de sementes.
+	var arquivo := FileAccess.open(_arquivo_de_progresso(), FileAccess.READ_WRITE if FileAccess.file_exists(_arquivo_de_progresso()) else FileAccess.WRITE)
+	if arquivo == null:
+		return
+	if arquivo.get_length() > 0:
+		arquivo.seek_end()
+	arquivo.store_line(texto)
+	arquivo.close()
+
+
+func _arquivo_de_progresso() -> String:
+	if sementes.is_empty():
+		return "res://docs/estudio/varredura-progresso-%s.txt" % _apelido_da_configuracao()
+	return "res://docs/estudio/varredura-progresso-%s-%d.txt" % [_apelido_da_configuracao(), int(sementes[0])]
+
+
 func _jogar(semente: int) -> Dictionary:
 	var jogo := JOGO.new()
 	# Alavanca em -1 não encosta no padrão do jogo.
@@ -185,6 +233,8 @@ func _jogar(semente: int) -> Dictionary:
 	while turnos <= TURNO_LIMITE:
 		# O jogador humano joga com a mesma IA do rival: a conta de balance mede a regra,
 		# não a habilidade de quem está do teclado.
+		if turnos % 20 == 0:
+			_gravar_progresso("  semente %d turno %d" % [semente, turnos])
 		_aplicar(jogo, 0)
 		jogo.avancar_turno()
 		turnos += 1
