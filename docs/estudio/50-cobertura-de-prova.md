@@ -143,33 +143,38 @@ desconhecida, `abrir()` e `fechar()`. O `_rodar` ainda chegava ao fim e
 imprimia `OK`, porque nada tinha falhado — só faltado. A correção é a
 troca por `str(...)` na linha 394.
 
-**O 103: hipótese, não causa.** A primeira versão imprimia 103 aqui e
-104 na máquina do Victor, com o mesmo código e o mesmo defeito. A
-primeira explicação escrita neste documento — que a diferença era a
-`_conferir_restauracao()`, que contava 1 prova sem `user://config.cfg`
-antes da suíte e 2 com arquivo — está errada como causa, e a contra-prova
-é do Victor: com o código antigo, com e sem `config.cfg` semeado, deu
-104 nos dois casos. Se o ramo da restauração explicasse o 103, o caso
-"sem arquivo" dele teria de dar 103.
+**O 103: a restauração, provada.** A primeira versão imprimia 103 aqui e
+104 na máquina do Victor, com o mesmo código e o mesmo defeito. A causa é
+a `_conferir_restauracao()`, que contava 1 prova sem `user://config.cfg`
+antes da suíte e 2 com arquivo — a explicação que este documento trazia
+desde o começo.
 
-O que foi medido aqui, com o código antigo e uma sonda com prints: sem
-arquivo, 103; com arquivo, 104; e a sonda mostrou que a
+A medição do Victor que parecia contrariar a causa estava errada: ele
+apagava `%APPDATA%\Godot\app_userdata\civ-proto\config.cfg`, mas o projeto
+se chama "Civ Proto" e o arquivo real ficava em
+`...\app_userdata\Civ Proto\config.cfg`, intocado — então toda rodada dele
+era "com arquivo" e dava 104 nas duas. Refeita direito, com o código
+antigo (`7128939`), apagando e conferindo o caminho certo: sem
+`user://config.cfg`, `provas: 103 | falhas: 0`, com `SCRIPT ERROR`; com
+`config.cfg` semeado (`[som] som_volume=30`), `provas: 104 | falhas: 0`.
+E com uma sonda no começo da `_conferir_restauracao`, a entrada sai com
+`provas = 102` nos dois casos, uma com `tinha_arquivo` falso e outra com
+verdadeiro. Ou seja, a restauração roda depois do aborto e é ela que soma
+1 ou 2: o ramo da restauração explica a diferença de 1.
+
+A medição daqui, com o código antigo e uma sonda com prints, diz o mesmo:
+sem arquivo, 103; com arquivo, 104; e a sonda mostrou que a
 `_conferir_restauracao()` roda, sim, depois do aborto — `antes_tela`
 com 99 provas, `depois_tela` com 102, restauração entrando em seguida.
 Ou seja, o erro aborta a `_conferir_tela()`, mas o `await` no `_rodar`
-não aborta junto: o `_rodar` continua e a restauração roda. Nessa
-medição, o ramo da restauração explica a diferença de 1 entre 103 e
-104. Mas ela não fecha com a medição do Victor, que deu 104 nos dois
-casos. As duas medições não se reconciliam no caso "sem arquivo", e o
-103 continua sem causa provada. Hipóteses não provadas: no caso "sem"
-dele o arquivo ainda estava presente quando a suíte leu
-`_tinha_arquivo` (caminho errado na hora de apagar, resto de uma rodada
-anterior, ou arquivo criado por uma suíte anterior na bateria — aqui,
-nenhuma suíte anterior à config cria o arquivo), ou o comportamento do
-`await` com erro difere no Windows. Enquanto não houver prova, fica
-como hipótese.
+não aborta junto: o `_rodar` continua e a restauração roda.
 
-O que está provado, e não depende dessa disputa: com a correção — o
+A cautela que fica é outra: o N da primeira versão dependia do estado da
+máquina — existir ou não um `user://config.cfg` antes da suíte — e não do
+código. Com a correção, isso acabou: a restauração conta sempre 2 provas
+e o total é 112 com e sem arquivo.
+
+O que está provado: com a correção — o
 `str(...)`, a restauração contando sempre 2 provas e a guarda de total —
 o total é 112 nas duas máquinas, com e sem arquivo pré-existente,
 medido aqui e pelo Victor rodando o `47f1c6e`. A
