@@ -18,8 +18,9 @@ const ARQUIVO_POVOS := "res://data/sim/povos.json"
 const CAMPOS_DO_LIDER := ["id", "nome", "povo", "titulo", "genero", "cor", "papel_cor", "emblema",
 	"adorno", "silhueta", "eixos", "promessa", "prazo_promessa", "segredo"]
 # Campos da nacao. A unidade exclusiva mora no arquivo de povos: e a nacao que a tem, e nao
-# o lider, porque trocar de lider nao pode trocar a peca que o povo constroi.
-const CAMPOS_DO_POVO := ["id", "nome", "cor", "papel_cor", "emblema", "unidade_exclusiva", "resumo"]
+# o lider, porque trocar de lider nao pode trocar a peca que o povo constroi. Os nomes das
+# cidades tambem sao da nacao: e por eles que a cidade do Brasil nao se chama Roma.
+const CAMPOS_DO_POVO := ["id", "nome", "cor", "papel_cor", "emblema", "unidade_exclusiva", "cidades", "resumo"]
 const PAPEIS_DA_COR := ["texto", "marca"]
 const CINCO_FAIXAS := ["hostil", "cauteloso", "neutro", "cordial", "aliado"]
 

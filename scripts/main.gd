@@ -214,6 +214,8 @@ var _centro_da_deriva := Vector3.ZERO
 
 var shot_path := ""
 var cidade_na_captura := false
+# Só serve para a captura: a nação do jogador, em vez da que a semente sorteia.
+var povo_na_captura := ""
 # Só serve para a captura: abre a tela de tecnologia antes do quadro.
 var tecnologia_na_captura := false
 # Só serve para a captura: rola a lista de produção da cidade até os itens travados, para a
@@ -323,6 +325,10 @@ func _ready() -> void:
 		elif arg.begins_with("--unidade="):
 			# Só serve para a captura: o cartão do tipo pedido, para o par de imagens por tipo.
 			unidade_na_captura = arg.substr(10)
+		elif arg.begins_with("--povo="):
+			# Só serve para a captura: joga com a nação pedida em vez de sortear pela semente,
+			# para a imagem sair com o povo certo (o painel da cidade do Brasil, por exemplo).
+			povo_na_captura = arg.substr(7)
 		elif arg == "--casa":
 			# Só serve para a captura: abre o painel da casa sobre uma casa comprável.
 			casa_na_captura = true
@@ -466,7 +472,12 @@ func _montar_partida(automatica := false) -> void:
 	if _mundo_de_abertura:
 		_limpar_mundo_de_abertura()
 	jogo = JogoScript.new()
-	if not jogo.iniciar(seed_value, 34, 24):
+	# A captura pode pedir a nação do jogador: sem isso a semente sorteia e a imagem do painel
+	# da cidade sai com uma nação qualquer. Sem o pedido, a partida nasce como sempre nasceu.
+	var config_inicial: Dictionary = {}
+	if povo_na_captura != "":
+		config_inicial["povo_jogador"] = povo_na_captura
+	if not jogo.iniciar(seed_value, 34, 24, config_inicial):
 		push_error("não consegui iniciar a simulação")
 		return
 	_setup_grid()

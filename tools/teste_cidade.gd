@@ -34,6 +34,7 @@ func _initialize() -> void:
 	_conferir_ataque_da_cidade()
 	_conferir_renomear()
 	_conferir_nome_de_cidade_unico()
+	_conferir_nomes_por_povo()
 	_conferir_fundar_so_colono()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
@@ -1400,3 +1401,90 @@ func _conferir_fundar_so_colono() -> void:
 		var fundou: Dictionary = j.executar({"tipo": "fundar", "unidade": colono})
 		_ok(bool(fundou.ok) and j.cidades.size() == cidades_antes + 1,
 			"o colono funda cidade e a lista cresce, veio \"%s\"" % String(fundou.motivo))
+
+
+# Cada povo batiza as cidades com nomes da própria história, e a lista do arquivo é a fonte.
+# Antes havia uma lista única de doze cidades da Antiguidade, e o Brasil fundava Roma. A prova lê
+# o arquivo, funda cidades de dois povos diferentes e confere a ordem, a capital no primeiro nome
+# e o que acontece quando a lista acaba.
+func _conferir_nomes_por_povo() -> void:
+	var bruto := FileAccess.get_file_as_string(JOGO.ARQUIVO_POVOS)
+	_ok(bruto != "", "o arquivo de povos abre para a prova dos nomes de cidade")
+	if bruto == "":
+		return
+	var lido: Variant = JSON.parse_string(bruto)
+	_ok(typeof(lido) == TYPE_ARRAY, "o arquivo de povos é uma lista")
+	if typeof(lido) != TYPE_ARRAY:
+		return
+	var lista_dos_povos: Array = lido
+	_ok(lista_dos_povos.size() == 8, "o arquivo de povos traz as oito nações, veio %d" % lista_dos_povos.size())
+	var nomes_por_povo := {}
+	for bruto_povo in lista_dos_povos:
+		var povo: Dictionary = bruto_povo
+		var id := String(povo.get("id", ""))
+		var cidades: Variant = povo.get("cidades", null)
+		_ok(typeof(cidades) == TYPE_ARRAY, "o povo %s tem lista de cidades" % id)
+		if typeof(cidades) != TYPE_ARRAY:
+			continue
+		var nomes: Array = cidades
+		_ok(nomes.size() >= 8, "o povo %s tem pelo menos oito nomes de cidade, veio %d" % [id, nomes.size()])
+		var vistos := {}
+		for bruto_nome in nomes:
+			var nome := String(bruto_nome).strip_edges()
+			_ok(nome != "", "o povo %s não tem nome de cidade vazio" % id)
+			_ok(not vistos.has(nome.to_lower()), "o povo %s não repete o nome %s" % [id, nome])
+			vistos[nome.to_lower()] = true
+		nomes_por_povo[id] = vistos
+	# Nome de cidade de um povo não aparece no de outro: é o que impede o Brasil de fundar Roma
+	# mesmo quando todas as cidades dele já foram fundadas.
+	for id_a in nomes_por_povo:
+		for id_b in nomes_por_povo:
+			if String(id_a) == String(id_b):
+				continue
+			var comuns := []
+			for nome in nomes_por_povo[id_a]:
+				if nomes_por_povo[id_b].has(nome):
+					comuns.append(nome)
+			_ok(comuns.is_empty(), "os povos %s e %s não dividem nome de cidade, veio %s" % [
+				String(id_a), String(id_b), str(comuns)])
+
+	# A partida de verdade: Brasil contra Roma e Egito, fundando na ordem em que nascem.
+	var j = JOGO.new()
+	var ok: bool = j.iniciar(SEMENTE, 34, 24, {"povo_jogador": "brasil", "oponentes": ["roma", "egito"]})
+	_ok(ok, "iniciar uma partida de Brasil contra Roma e Egito")
+	if not ok:
+		return
+	var capital := _fundar(j, 0)
+	_ok(capital > 0, "o Brasil funda a primeira cidade, veio %d" % capital)
+	if capital <= 0:
+		return
+	_ok(String(j.cidade_por_id(capital).nome) == "Rio de Janeiro",
+		"a primeira cidade do Brasil é Rio de Janeiro, veio \"%s\"" % String(j.cidade_por_id(capital).nome))
+	var segunda := _fundar_extra(j, 0)
+	_ok(String(j.cidade_por_id(segunda).nome) == "São Paulo",
+		"a segunda cidade do Brasil é São Paulo, veio \"%s\"" % String(j.cidade_por_id(segunda).nome))
+	var romana := _fundar(j, 1)
+	_ok(String(j.cidade_por_id(romana).nome) == "Roma",
+		"a primeira cidade de Roma é Roma, veio \"%s\"" % String(j.cidade_por_id(romana).nome))
+	var egipcia := _fundar(j, 2)
+	_ok(String(j.cidade_por_id(egipcia).nome) == "Mênfis",
+		"a primeira cidade do Egito é Mênfis, veio \"%s\"" % String(j.cidade_por_id(egipcia).nome))
+	var nomes_romanos: Dictionary = nomes_por_povo.get("roma", {})
+	var do_brasil := []
+	for c in j.cidades:
+		if int(c.dono) != 0:
+			continue
+		do_brasil.append(String(c.nome))
+		_ok(not nomes_romanos.has(String(c.nome).to_lower()),
+			"a cidade %s do Brasil não tem nome romano" % String(c.nome))
+	_ok(not do_brasil.has("Roma"), "o Brasil não funda Roma, as cidades dele são %s" % str(do_brasil))
+	_ok(j.nomes_do_povo("egito").size() >= 8, "o Egito responde a lista dele pelo catálogo de povos")
+
+	# Lista esgotada: nome neutro, nunca emprestado de outra cultura.
+	j.povos["brasil"]["cidades"] = ["Rio de Janeiro", "São Paulo"]
+	var sem_lista: String = j._proximo_nome(0)
+	_ok(sem_lista.begins_with("Cidade "), "com a lista do povo esgotada o nome é neutro, veio \"%s\"" % sem_lista)
+	_ok(not nomes_romanos.has(sem_lista.to_lower()), "o nome neutro não é romano, veio \"%s\"" % sem_lista)
+	# Dado antigo, sem lista nenhuma: cai na reserva de sempre em vez de ficar sem nome.
+	j.povos["antigo"] = {"nome": "Antigo"}
+	_ok(j.nomes_do_povo("antigo") == JOGO.NOMES, "povo sem lista no arquivo usa a reserva antiga")

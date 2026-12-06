@@ -209,3 +209,79 @@ O que a tela faz com isso está medido em `tools/teste_escolha.gd` (180 provas, 
 adversárias com o nome escrito e medido contra a largura do rótulo. A partida aceita de 2 a 6 donos:
 `SIM.maximo_de_donos` devolve 5 adversárias no mapa normal e no grande, e 3 no pequeno. O líder da
 adversária não é escolhido: a coluna das adversárias é por nação, e o líder dela sai do dado.
+
+## 11. O nome de cada cidade é do povo, em 06/12/2026
+
+Em 06/12/2026 o autor abriu o painel de cidade numa partida de Brasil e leu "Roma" no título: "Os
+nomes das cidades devem ser por nação. Não faz sentido o Brasil ter Roma como capital." A queixa
+estava certa e a causa era uma só lista: `scripts/sim/jogo.gd` tinha doze nomes da Antiguidade
+(`Roma`, `Ur`, `Atenas`, `Tebas`, `Cartago`, `Mênfis`, `Babilônia`, `Nínive`, `Esparta`, `Corinto`,
+`Tiro`, `Susa`) e `_proximo_nome(dono)` só perguntava se o nome já estava em uso no mundo. O `dono`
+entrava na assinatura e não era lido. Quem fundava primeiro ficava com Roma, e como o Egito tinha
+Mênfis e Tebas na mesma lista, o Brasil também fundava cidade egípcia.
+
+Cada povo do `data/sim/povos.json` passou a ter o campo `cidades`: doze nomes na ordem em que
+nascem, e o **primeiro é o da capital**, porque a primeira cidade fundada é a capital (é a regra que
+já existia em `_comando_fundar`). Nenhum nome aparece em duas nações, então a partida de Brasil
+sorteia só da lista do Brasil.
+
+| Povo | Capital | Os outros onze nomes |
+|---|---|---|
+| Egito | Mênfis | Tebas, Alexandria, Gizé, Abidos, Sais, Elefantina, Amarna, Heliópolis, Edfu, Bubástis, Assuã |
+| Roma | Roma | Óstia, Ravena, Neápolis, Mediolano, Aquileia, Lugduno, Trier, Verona, Brundísio, Siracusa, Cartago |
+| Maias | Tikal | Calakmul, Palenque, Copán, Chichén Itzá, Uxmal, Yaxchilán, Toniná, Bonampak, Piedras Negras, Cobá, Dos Pilas |
+| Estados Unidos | Washington | Nova York, Filadélfia, Boston, Chicago, São Francisco, Nova Orleans, Detroit, Seattle, Denver, Atlanta, Santa Fé |
+| Portugal | Lisboa | Porto, Coimbra, Évora, Braga, Guimarães, Santarém, Setúbal, Funchal, Angra, Aveiro, Viseu |
+| Índia | Pataliputra | Varanasi, Ujjain, Taxila, Kanauj, Madurai, Tanjore, Delhi, Agra, Calcutá, Bombaim, Mysore |
+| Inglaterra | Londres | Cantuária, Winchester, Coventry, Bristol, Norwich, Lincoln, Newcastle, York, Oxford, Cambridge, Dover |
+| Brasil | Rio de Janeiro | São Paulo, Salvador, Recife, Ouro Preto, São Luís, Belém, Porto Alegre, Cuiabá, Fortaleza, Curitiba, Manaus |
+
+As regras que ficaram no código e nas provas:
+
+- **A lista é da nação, não do líder.** Trocar de líder não troca o nome das cidades, do mesmo jeito
+  que não troca a unidade exclusiva. `nomes_do_povo(id_da_nacao)` é a única porta de leitura.
+- **O primeiro nome é a capital**, e a capital do Brasil é Rio de Janeiro, a de Roma é Roma, a do
+  Egito é Mênfis, a dos Estados Unidos é Washington, a de Portugal é Lisboa, a da Índia é
+  Pataliputra, a da Inglaterra é Londres e a dos Maias é Tikal.
+- **Nome já usado no mundo é pulado**, mesma regra de antes, aplicada agora dentro da lista do povo:
+  duas cidades da mesma partida nunca repetem nome.
+- **Lista esgotada vira `Cidade N`**, nome neutro. Antes, com a lista única, a décima terceira
+  cidade caía em `Cidade N` também; a diferença é que agora não há como emprestar nome de outra
+  cultura no caminho.
+- **Arquivo ausente não quebra partida antiga.** Sem `povos.json` o jogo monta um povo por líder,
+  sem lista, e aí `nomes_do_povo` devolve a reserva antiga. É o único caminho em que os doze nomes
+  da Antiguidade ainda aparecem.
+
+| Arquivo | Mudança |
+|---|---|
+| `data/sim/povos.json` | campo `cidades` nas 8 nações, 12 nomes cada, capital primeiro |
+| `data/schema/v2.json` | `entidades.povo.campos.cidades` como `lista_texto`, `max_itens` 16 |
+| `scripts/sim/jogo.gd` | `_carregar_povos` lê a lista, `nomes_do_povo` responde por nação e `_proximo_nome(dono)` usa a do dono, com `Cidade N` no fim |
+| `scripts/main.gd` | `--povo=<id>` nas capturas, para a imagem do painel sair com a nação pedida em vez da que a semente sorteia |
+| `tools/teste_cidade.gd` | `_conferir_nomes_por_povo`, 280 provas novas |
+| `tools/teste_diplomacia.gd` | `cidades` entra na lista de campos exatos da nação |
+| `docs/estudio/34-povos-reais.md` | esta seção |
+
+Verificação em 06/12/2026:
+
+- `cmd /c rodar_testes.cmd`: as 27 suítes headless fecharam com `suites com falha: 0`, **6.146
+  provas** e nenhuma falha (eram 5.866 antes desta mudança, com `teste_cidade` em 279 provas).
+- `teste_cidade`: 559 provas (eram 279), entre elas a partida de Brasil contra Roma e Egito fundando
+  Rio de Janeiro, São Paulo, Roma e Mênfis nessa ordem, a varredura das 8 listas (tamanho, nome
+  vazio, repetido dentro do povo e dividido entre povos) e a lista esgotada caindo em `Cidade N`.
+- `Godot --path . --autotest` (sem `--headless`): 665 provas de cena, `falhas=0`, `AUTOTEST OK`.
+- A imagem da prova é `capturas/cidade-brasil.png`, 1600x900, tirada do `build\CivProto.exe` com
+  `--shot --cidade --povo=brasil`: o título do painel diz "Rio de Janeiro" e o canto diz "Brasil".
+
+O que fica frágil:
+
+- **Doze nomes por povo é o que o mapa pede hoje.** Uma partida normal funda entre 3 e 8 cidades por
+  dono, então sobra folga; mas uma partida longa com expansão alta pode esgotar a lista e cair no
+  `Cidade N`. A solução é acrescentar nomes ao arquivo, que já aceita até 16.
+- **Cartago está na lista de Roma** porque foi refundada como colônia romana, e não porque Roma a
+  fundou: é a única entrada que um historiador discutiria. Se o autor preferir, é uma linha do
+  arquivo.
+- **A escolha da ordem é editorial.** A lista do Egito vai de Mênfis a Assuã e a do Brasil começa no
+  Rio, que foi capital do país antes de Brasília; nenhuma delas é uma cronologia rigorosa.
+- **Nome de cidade continua livre para renomear**, inclusive para o nome de outra nação: a regra
+  vale para o batismo automático, não para o que o jogador digita em `Renomear`.

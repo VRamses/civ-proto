@@ -138,6 +138,12 @@
           "padrao": "^[a-z][a-z0-9_]*$",
           "description": "Id de uma unidade de data/sim/unidades-exclusivas.json, a unidade que so este povo constroi. O vinculo e conferido por tools/teste_exclusivas.gd: o arquivo das exclusivas nao e uma entidade deste contrato, entao aqui o campo fica so no padrao do id."
         },
+        "cidades": {
+          "tipo": "lista_texto",
+          "obrigatorio": true,
+          "max_itens": 16,
+          "description": "Nomes das cidades deste povo, na ordem em que nascem: o primeiro e a capital. Cada povo batiza as suas com nomes da propria historia, e nenhum nome se repete entre povos, que e o que impede o Brasil de fundar Roma. O minimo de nomes e conferido por tools/teste_cidade.gd, porque o tamanho depende de quantas cidades a partida chega a fundar."
+        },
         "resumo": {
           "tipo": "texto",
           "obrigatorio": true,

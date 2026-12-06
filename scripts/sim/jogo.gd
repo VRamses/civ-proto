@@ -88,6 +88,9 @@ const FELICIDADE_POR_POPULACAO := 3
 const MULTIPLICADOR_CONTENTE := 1.25
 const MULTIPLICADOR_INFELIZ := 0.75
 
+# Nomes de cidade de emergência, para um povo sem lista no arquivo: antes esta era a única
+# lista, e o resultado era o Brasil fundar Roma. Hoje cada povo tem a sua em povos.json, na
+# ordem em que nascem as cidades, e é ela que manda.
 const NOMES := [
 	"Roma", "Ur", "Atenas", "Tebas", "Cartago", "Mênfis",
 	"Babilônia", "Nínive", "Esparta", "Corinto", "Tiro", "Susa",
@@ -1765,10 +1768,24 @@ func _proximo_nome(dono: int) -> String:
 	var usados := {}
 	for c in cidades:
 		usados[c.nome] = true
-	for i in range(NOMES.size()):
-		if not usados.has(NOMES[i]):
-			return NOMES[i]
+	# Cada povo batiza as cidades com nomes da própria história, na ordem do arquivo: a
+	# primeira da lista é a capital. Antes havia uma lista única de doze cidades da
+	# Antiguidade, então o Brasil fundava Roma, o que não quer dizer nada.
+	for nome in nomes_do_povo(povo_do_dono(dono)):
+		if not usados.has(nome):
+			return nome
+	# Lista do povo esgotada: nome neutro, nunca um nome emprestado de outra cultura.
 	return "Cidade %d" % (_proximo_id)
+
+
+# Nomes de cidade de um povo, na ordem em que nascem. A lista vazia só acontece em dado antigo,
+# sem povos.json: aí o nome sai da lista de emergência, que é o comportamento de antes.
+func nomes_do_povo(id_da_nacao: String) -> Array:
+	var povo: Dictionary = povos.get(id_da_nacao, {})
+	var lista: Array = povo.get("cidades", [])
+	if not lista.is_empty():
+		return lista
+	return NOMES
 
 
 func _comando_renomear(comando: Dictionary) -> Dictionary:
@@ -3116,6 +3133,7 @@ func _carregar_povos() -> bool:
 				"papel_cor": String(l.get("papel_cor", "texto")),
 				"emblema": String(l.get("emblema", "")),
 				"resumo": "",
+				"cidades": [],
 				"exclusiva": "",
 				"substitui": "",
 				"lideres": [sozinho],
@@ -3128,6 +3146,15 @@ func _carregar_povos() -> bool:
 		if id == "":
 			continue
 		var meus := _lideres_da_nacao_no_dado(id)
+		# Nomes das cidades do povo, na ordem do arquivo: é a lista que dá nome a cada cidade
+		# fundada, então o primeiro nome é o da capital e nenhum povo usa nome de outro.
+		var nomes_de_cidade: Array = []
+		var brutos: Variant = item.get("cidades", [])
+		if typeof(brutos) == TYPE_ARRAY:
+			for nome_bruto in brutos:
+				var nome_de_cidade := String(nome_bruto).strip_edges()
+				if nome_de_cidade != "":
+					nomes_de_cidade.append(nome_de_cidade)
 		povos[id] = {
 			"id": id,
 			"nome": String(item.get("nome", id)),
@@ -3135,6 +3162,7 @@ func _carregar_povos() -> bool:
 			"papel_cor": String(item.get("papel_cor", "marca")),
 			"emblema": String(item.get("emblema", "")),
 			"resumo": String(item.get("resumo", "")),
+			"cidades": nomes_de_cidade,
 			# A exclusiva é preenchida por _carregar_exclusivas, que é quem lê o arquivo
 			# delas; aqui só fica a promessa do arquivo de povos, que serve de reserva.
 			"exclusiva": String(item.get("unidade_exclusiva", "")),

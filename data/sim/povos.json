@@ -6,6 +6,20 @@
     "papel_cor": "texto",
     "emblema": "triangulo_duplo",
     "unidade_exclusiva": "carro_de_guerra",
+    "cidades": [
+      "Mênfis",
+      "Tebas",
+      "Alexandria",
+      "Gizé",
+      "Abidos",
+      "Sais",
+      "Elefantina",
+      "Amarna",
+      "Heliópolis",
+      "Edfu",
+      "Bubástis",
+      "Assuã"
+    ],
     "resumo": "Civilização do Nilo que viveu da cheia do rio, do trigo e do comércio de incenso, pedra e ouro com o resto do mundo antigo."
   },
   {
@@ -15,6 +29,20 @@
     "papel_cor": "marca",
     "emblema": "chevron_duplo",
     "unidade_exclusiva": "legiao",
+    "cidades": [
+      "Roma",
+      "Óstia",
+      "Ravena",
+      "Neápolis",
+      "Mediolano",
+      "Aquileia",
+      "Lugduno",
+      "Trier",
+      "Verona",
+      "Brundísio",
+      "Siracusa",
+      "Cartago"
+    ],
     "resumo": "Cidade-Estado que virou império de estradas e legiões, e governou três continentes com direito, engenharia e exército."
   },
   {
@@ -24,6 +52,20 @@
     "papel_cor": "texto",
     "emblema": "barra_e_ponto",
     "unidade_exclusiva": "arqueiro_de_pluma",
+    "cidades": [
+      "Tikal",
+      "Calakmul",
+      "Palenque",
+      "Copán",
+      "Chichén Itzá",
+      "Uxmal",
+      "Yaxchilán",
+      "Toniná",
+      "Bonampak",
+      "Piedras Negras",
+      "Cobá",
+      "Dos Pilas"
+    ],
     "resumo": "Cidades de pedra dentro da selva da Mesoamérica, com escrita, calendário e astronomia próprios, e a floresta como base de tudo."
   },
   {
@@ -33,6 +75,20 @@
     "papel_cor": "texto",
     "emblema": "estrela_de_quatro",
     "unidade_exclusiva": "fuzileiro",
+    "cidades": [
+      "Washington",
+      "Nova York",
+      "Filadélfia",
+      "Boston",
+      "Chicago",
+      "São Francisco",
+      "Nova Orleans",
+      "Detroit",
+      "Seattle",
+      "Denver",
+      "Atlanta",
+      "Santa Fé"
+    ],
     "resumo": "República nascida de colônias em 1776, que cresceu para o oeste por compra, trilha e ferrovia até virar potência industrial."
   },
   {
@@ -42,6 +98,20 @@
     "papel_cor": "texto",
     "emblema": "circulo_cortado",
     "unidade_exclusiva": "nau",
+    "cidades": [
+      "Lisboa",
+      "Porto",
+      "Coimbra",
+      "Évora",
+      "Braga",
+      "Guimarães",
+      "Santarém",
+      "Setúbal",
+      "Funchal",
+      "Angra",
+      "Aveiro",
+      "Viseu"
+    ],
     "resumo": "Reino da costa atlântica que juntou cartografia, estaleiro e comércio para abrir a rota marítima às Índias e ao Brasil."
   },
   {
@@ -51,6 +121,20 @@
     "papel_cor": "texto",
     "emblema": "roda_de_quatro",
     "unidade_exclusiva": "elefante_de_guerra",
+    "cidades": [
+      "Pataliputra",
+      "Varanasi",
+      "Ujjain",
+      "Taxila",
+      "Kanauj",
+      "Madurai",
+      "Tanjore",
+      "Delhi",
+      "Agra",
+      "Calcutá",
+      "Bombaim",
+      "Mysore"
+    ],
     "resumo": "Subcontinente do Indo e do Ganges, berço de religiões e de impérios que trocaram a conquista pela lei e pela coluna de pedra."
   },
   {
@@ -60,6 +144,20 @@
     "papel_cor": "marca",
     "emblema": "cruz_grega",
     "unidade_exclusiva": "arqueiro_longo",
+    "cidades": [
+      "Londres",
+      "Cantuária",
+      "Winchester",
+      "Coventry",
+      "Bristol",
+      "Norwich",
+      "Lincoln",
+      "Newcastle",
+      "York",
+      "Oxford",
+      "Cambridge",
+      "Dover"
+    ],
     "resumo": "Ilha que virou oficina do mundo no século XIX, com carvão, ferro, ferrovia e a marinha que escoltava o comércio."
   },
   {
@@ -69,6 +167,20 @@
     "papel_cor": "texto",
     "emblema": "losango_vazado",
     "unidade_exclusiva": "guarda_imperial",
+    "cidades": [
+      "Rio de Janeiro",
+      "São Paulo",
+      "Salvador",
+      "Recife",
+      "Ouro Preto",
+      "São Luís",
+      "Belém",
+      "Porto Alegre",
+      "Cuiabá",
+      "Fortaleza",
+      "Curitiba",
+      "Manaus"
+    ],
     "resumo": "Colônia portuguesa que virou império e depois república, com a corte no Rio, o café no litoral e a indústria no Sudeste."
   }
 ]
