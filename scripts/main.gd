@@ -141,6 +141,9 @@ var unidades_view := {}
 var cidades_view := {}
 var cidades_assinatura := {}
 var barras_vida := {}
+# Anel de base da unidade que já gastou os movimentos do turno. Fica fora da peça? Não: mora
+# dentro dela, na altura do chão, e só muda de visibilidade.
+var aneis_gasto := {}
 var marcas_de_cidade := {}
 var construcao := ConstrucaoScript.new()
 var modelos := ModelosScript.new()
@@ -235,6 +238,7 @@ var unidade_na_captura := ""
 var nevoa_na_captura := false
 # Só serve para a captura: abre o painel da casa sobre uma casa comprável.
 var casa_na_captura := false
+var gasto_na_captura := false
 # So serve para a captura: abre o menu inicial antes do quadro.
 var menu_na_captura := false
 # Só serve para a captura: com o menu aberto, abre o cartão de opções dele, para o quadro
@@ -314,6 +318,10 @@ func _ready() -> void:
 		elif arg == "--casa":
 			# Só serve para a captura: abre o painel da casa sobre uma casa comprável.
 			casa_na_captura = true
+		elif arg == "--gasto":
+			# Só serve para a captura: uma unidade sem movimento ao lado de outra inteira, para
+			# o anel de unidade gasta aparecer contra a peça que ainda pode andar.
+			gasto_na_captura = true
 		elif arg == "--tecnologia":
 			# Só serve para a captura: abre a tela de tecnologia antes do quadro.
 			tecnologia_na_captura = true
@@ -876,6 +884,28 @@ func _build_disc_mesh(scale_factor: float) -> ArrayMesh:
 	return st.commit()
 
 
+func _build_ring_mesh(raio_fora: float, raio_dentro: float) -> ArrayMesh:
+	# Anel hexagonal no chão, do mesmo feitio do disco do ponteiro: seis trapézios, sem curva,
+	# para o anel acompanhar a casa e não brigar com a borda reta do tabuleiro.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(6):
+		var a0 := deg_to_rad(60.0 * i - 30.0)
+		var a1 := deg_to_rad(60.0 * (i + 1) - 30.0)
+		var fora0 := Vector3(cos(a0), 0.0, sin(a0)) * raio_fora
+		var fora1 := Vector3(cos(a1), 0.0, sin(a1)) * raio_fora
+		var dentro0 := Vector3(cos(a0), 0.0, sin(a0)) * raio_dentro
+		var dentro1 := Vector3(cos(a1), 0.0, sin(a1)) * raio_dentro
+		st.add_vertex(dentro0)
+		st.add_vertex(fora0)
+		st.add_vertex(fora1)
+		st.add_vertex(dentro0)
+		st.add_vertex(fora1)
+		st.add_vertex(dentro1)
+	st.generate_normals()
+	return st.commit()
+
+
 # ------------------------------------------------------------------ peças 3D
 
 func _sincronizar_pecas() -> void:
@@ -890,11 +920,13 @@ func _sincronizar_pecas() -> void:
 		# Peça do adversário fora de visão some da tela, com a barra de vida que é filha dela.
 		unidades_view[id].visible = _peca_visivel(int(u.dono), u.tile)
 		_atualizar_barra_vida(id, int(u.vida))
+		_atualizar_anel_gasto(id, int(u.movimentos))
 	for id in unidades_view.keys():
 		if not vivos.has(id):
 			unidades_view[id].queue_free()
 			unidades_view.erase(id)
 			barras_vida.erase(id)
+			aneis_gasto.erase(id)
 
 	var cidades_vivas := {}
 	for c in jogo.cidades:
@@ -953,6 +985,13 @@ func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 		barra.raiz.position = Vector3(0.0, modelos.altura(arquetipo) * ESCALA_DA_UNIDADE + 0.10, 0.0)
 		mi.add_child(barra.raiz)
 		barras_vida[int(u.id)] = barra
+		# Só a peça do jogador ganha anel: anel em peça alheia contaria ao jogador que a unidade
+		# do outro povo já andou, que é informação que a tela não dá.
+		if int(u.dono) == DONO_HUMANO:
+			var anel := _criar_anel_gasto(_cor_do_dono(int(u.dono)))
+			mi.add_child(anel)
+			aneis_gasto[int(u.id)] = anel
+			_atualizar_anel_gasto(int(u.id), int(u.movimentos))
 		return mi
 	# Peça ausente: a cápsula antiga fica como rede de segurança. Unidade invisível seria pior que
 	# unidade sem silhueta, e o aviso da peça faltando já saiu no log.
@@ -970,7 +1009,43 @@ func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 	var barra_capsula := _criar_barra_vida()
 	mi.add_child(barra_capsula.raiz)
 	barras_vida[int(u.id)] = barra_capsula
+	if int(u.dono) == DONO_HUMANO:
+		var anel_capsula := _criar_anel_gasto(_cor_do_dono(int(u.dono)))
+		anel_capsula.position = Vector3(0.0, -corpo.height * 0.5 + 0.07, 0.0)
+		mi.add_child(anel_capsula)
+		aneis_gasto[int(u.id)] = anel_capsula
+		_atualizar_anel_gasto(int(u.id), int(u.movimentos))
 	return mi
+
+
+func _criar_anel_gasto(cor: Color) -> MeshInstance3D:
+	# O anel diz "esta unidade já andou neste turno" sem escrever nada e sem cor nova: é a cor
+	# do dono escurecida. A peça de quem ainda tem movimento fica sem anel, então a diferença
+	# entre as duas aparece de longe, sem clicar em cada uma.
+	var mi := MeshInstance3D.new()
+	mi.mesh = _build_ring_mesh(0.66, 0.56)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# Cor do dono escurecida, não cor nova: no valor cheio o anel verde sumia no capim verde e
+	# no alfa de recuo ele não aparecia de jeito nenhum. Escuro e quase opaco, ele lê em capim,
+	# areia e floresta e continua dizendo de quem é a peça.
+	mat.albedo_color = Color(cor.r * 0.45, cor.g * 0.45, cor.b * 0.45, 0.9)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = mat
+	mi.position = Vector3(0.0, 0.07, 0.0)
+	mi.visible = false
+	return mi
+
+
+func _atualizar_anel_gasto(id: int, movimentos: int) -> void:
+	var anel = aneis_gasto.get(id)
+	if anel == null:
+		return
+	var gasto: bool = movimentos <= 0
+	# Peça fora de visão some inteira, e o anel vai junto: não existe anel solto no mapa.
+	if anel.visible != gasto:
+		anel.visible = gasto
 
 
 func _povoar_cenario() -> void:
@@ -2684,17 +2759,37 @@ func _handle_camera(delta: float) -> void:
 	# escutava as letras o mapa andava de lado junto com o comando. A letra A foi a que doeu,
 	# porque virou a tecla de Atacar; tirar só ela deixaria o grupo torto, com D andando e A
 	# atacando, então saíram as quatro. Quem quiser o gesto tem a seta e o arrasto.
-	if Input.is_key_pressed(KEY_UP):
-		move.z -= 1.0
-	if Input.is_key_pressed(KEY_DOWN):
-		move.z += 1.0
-	if Input.is_key_pressed(KEY_LEFT):
-		move.x -= 1.0
-	if Input.is_key_pressed(KEY_RIGHT):
-		move.x += 1.0
+	# As setas têm dois donos: dentro de um painel elas escolhem item, linha ou nó, e fora dele
+	# andam o mapa. Sem esta guarda, apertar Direita no grafo de pesquisa movia o cursor e a
+	# câmera juntos, e o mapa andava atrás do painel. O painel aberto é a regra, e não o foco do
+	# teclado, porque o foco some sozinho quando a linha é recriada e a câmera voltaria a andar
+	# por baixo do que o jogador está lendo.
+	if not _painel_usa_as_setas():
+		if Input.is_key_pressed(KEY_UP):
+			move.z -= 1.0
+		if Input.is_key_pressed(KEY_DOWN):
+			move.z += 1.0
+		if Input.is_key_pressed(KEY_LEFT):
+			move.x -= 1.0
+		if Input.is_key_pressed(KEY_RIGHT):
+			move.x += 1.0
 	if move != Vector3.ZERO:
 		rig.target += move.normalized() * speed * 60.0 * delta
 		rig.clamp_target()
+
+
+func _painel_usa_as_setas() -> bool:
+	# Quem consome seta hoje: o grafo da tecnologia, a lista da cidade (com o campo de renomear),
+	# a lista de salvamentos, a partida nova, a diplomacia e as configurações.
+	if hud == null:
+		return false
+	if salvamentos != null and salvamentos.aberto():
+		return true
+	if hud.tecnologia_em_exibicao() or hud.diplomacia_em_exibicao():
+		return true
+	if hud.configuracoes_abertas() or hud.partida_nova_em_exibicao():
+		return true
+	return hud.cidade_em_exibicao() != -1
 
 
 func _update_hover() -> void:
@@ -3827,6 +3922,112 @@ func _perparar_casa_para_captura() -> void:
 	hud.mostrar_casa(jogo.dados_da_casa(alvo, DONO_HUMANO))
 
 
+func _perparar_gasto_para_captura() -> void:
+	# Captura do anel: a unidade gasta anda até zerar os movimentos pela mesma ordem do mouse,
+	# e a vizinha fica com movimento para a diferença caber num quadro só. Nenhum estado é
+	# inventado: o anel lê o campo que a ordem acabou de mexer.
+	_cancelar_arrasto()
+	var par: Array = _par_para_a_captura_do_gasto()
+	if par.is_empty():
+		print("gasto na captura: nenhum par de unidades do jogador")
+		return
+	var gasta: int = int(par[0])
+	var inteira: int = int(par[1])
+	for _ordem in range(3):
+		var u: Dictionary = jogo.unidade_por_id(gasta)
+		if u.is_empty() or int(u.movimentos) <= 0:
+			break
+		var destino := _vizinho_livre_para_ordem(u)
+		if destino.x < 0:
+			break
+		_select(gasta)
+		hovered = destino
+		await _mover_selecionada(destino)
+	if jogo.unidade_no_tile(Vector2i(jogo.unidade_por_id(gasta).tile)).is_empty():
+		return
+	var casa_gasta := Vector2i(jogo.unidade_por_id(gasta).tile)
+	# A segunda unidade dá um passo para encostar na primeira, e só aceita destino que deixe
+	# pelo menos 1 de movimento: sem isso o quadro sairia com dois anéis e não com um.
+	if jogo._distancia_hex(Vector2i(jogo.unidade_por_id(inteira).tile), casa_gasta) > 1:
+		var b: Dictionary = jogo.unidade_por_id(inteira)
+		var casa_b := Vector2i(b.tile)
+		var passo := Vector2i(-1, -1)
+		for vizinha_bruta in jogo.mapa.vizinhos(casa_gasta):
+			var vizinha: Vector2i = vizinha_bruta
+			if not jogo.mapa.passavel(vizinha):
+				continue
+			if not jogo.unidade_no_tile(vizinha).is_empty() or not jogo.cidade_no_tile(vizinha).is_empty():
+				continue
+			# Uma casa só: o destino tem de encostar também na unidade inteira, senão a ordem
+			# vira rota de dois passos e gasta os dois movimentos dela.
+			if jogo._distancia_hex(vizinha, casa_b) > 1:
+				continue
+			if jogo.mapa.custo_movimento(vizinha) >= int(b.movimentos):
+				continue
+			passo = vizinha
+			break
+		if passo.x >= 0:
+			_select(inteira)
+			hovered = passo
+			await _mover_selecionada(passo)
+	_select(-1)
+	_sincronizar_pecas()
+	_center_on(casa_gasta)
+	_atualizar_fronteira(true)
+	print("gasto na captura: gasta=%d movimentos=%d anel=%s | inteira=%d movimentos=%d anel=%s" % [
+		gasta, int(jogo.unidade_por_id(gasta).get("movimentos", -1)),
+		str(_anel_visivel(gasta)), inteira,
+		int(jogo.unidade_por_id(inteira).get("movimentos", -1)), str(_anel_visivel(inteira))])
+
+
+func _par_para_a_captura_do_gasto() -> Array:
+	# Duas unidades do jogador a até duas casas uma da outra: perto o bastante para o passo de
+	# encosto caber numa ordem só e para as duas aparecerem no mesmo quadro.
+	var candidatas: Array[int] = []
+	for u in jogo.unidades:
+		if int(u.dono) != DONO_HUMANO:
+			continue
+		candidatas.append(int(u.id))
+	for i in range(candidatas.size()):
+		for j in range(i + 1, candidatas.size()):
+			var a := Vector2i(jogo.unidade_por_id(candidatas[i]).tile)
+			var b := Vector2i(jogo.unidade_por_id(candidatas[j]).tile)
+			if jogo._distancia_hex(a, b) > 2:
+				continue
+			# O colono fica como a unidade inteira: quem ganha o anel é a peça de guerra, que é
+			# onde o movimento acaba no jogo de verdade.
+			if String(jogo.unidade_por_id(candidatas[i]).tipo) == "colono":
+				return [candidatas[j], candidatas[i]]
+			return [candidatas[i], candidatas[j]]
+	if candidatas.size() >= 2:
+		print("gasto na captura: o par mais perto está a %d casas" % jogo._distancia_hex(
+			Vector2i(jogo.unidade_por_id(candidatas[0]).tile),
+			Vector2i(jogo.unidade_por_id(candidatas[1]).tile)))
+	else:
+		print("gasto na captura: só %d unidade do jogador na partida" % candidatas.size())
+	return []
+
+
+func _vizinho_livre_para_ordem(u: Dictionary) -> Vector2i:
+	for vizinha_bruta in jogo.mapa.vizinhos(u.tile):
+		var vizinha: Vector2i = vizinha_bruta
+		if not jogo.mapa.passavel(vizinha):
+			continue
+		if not jogo.unidade_no_tile(vizinha).is_empty() or not jogo.cidade_no_tile(vizinha).is_empty():
+			continue
+		if jogo.mapa.custo_movimento(vizinha) > int(u.movimentos):
+			continue
+		return vizinha
+	return Vector2i(-1, -1)
+
+
+func _anel_visivel(id: int) -> bool:
+	var anel = aneis_gasto.get(id)
+	if anel == null:
+		return false
+	return bool(anel.visible)
+
+
 func _perparar_linha_para_captura() -> void:
 	# Captura da linha da rota: unidade do jogador selecionada, câmera nela e clique direito
 	# num destino explorado que custa mais do que o turno paga, para a rota ficar agendada.
@@ -4031,6 +4232,8 @@ func _frame_for_shot() -> void:
 		_perparar_unidade_para_captura(unidade_na_captura)
 	if casa_na_captura:
 		_perparar_casa_para_captura()
+	if gasto_na_captura:
+		await _perparar_gasto_para_captura()
 	if ociosa_na_captura:
 		# A marca só nasce quando existe cidade do jogador: a captura funda a cidade do colono
 		# selecionado e mede a marca na tela, com o painel fechado, como o jogador a vê.
@@ -4529,6 +4732,9 @@ func _autotest() -> void:
 		and String(jogo.povo_jogador) == povo_do_r and String(jogo.lider_jogador) == lider_do_r,
 		"e o R recomeça no mapa e com a nação e o líder da T17, sem abrir a tela (%dx%d, %s, %s)"
 			% [largura_do_r, altura_do_r, povo_do_r, lider_do_r])
+	# O anel da unidade gasta: a peça que já andou neste turno passa a se distinguir da que
+	# ainda tem movimento, sem clique. Fica por último porque anda uma unidade e vira o turno.
+	await _autotest_anel_de_gasto()
 	print("log provas_ok=", autotest_oks, " falhas=", autotest_falhas)
 	if autotest_falhas > 0:
 		print("AUTOTEST FALHOU: ", autotest_falhas, " prova(s)")
@@ -5271,6 +5477,17 @@ func _apertar_tecla(codigo: int) -> void:
 		solta.unicode = codigo
 	Input.parse_input_event(solta)
 	await get_tree().process_frame
+
+
+func _segurar_seta(codigo: int, apertada: bool) -> void:
+	# A câmera lê o estado da tecla e não o evento, então a prova precisa deixar a seta
+	# apertada entre quadros. `Input.parse_input_event` atualiza o mesmo estado que o teclado
+	# de verdade atualiza, e é por isso que a seta "segura" anda enquanto os quadros passam.
+	var ev := InputEventKey.new()
+	ev.keycode = codigo
+	ev.physical_keycode = codigo
+	ev.pressed = apertada
+	Input.parse_input_event(ev)
 
 
 func _cidade_do_jogador() -> Dictionary:
@@ -8125,6 +8342,55 @@ func _autotest_linha_e_arrasto() -> void:
 		_ok_print(_linha_chave == chave_da_linha, "o arrasto do meio nao apaga a linha da rota")
 		_ok_print(jogo.assinatura().hash() == hash_meio, "o arrasto do meio nao muda a partida")
 
+	# A seta tem dois donos: fora de painel ela anda o mapa, dentro de painel ela escolhe item,
+	# linha ou nó. A prova segura a tecla de verdade, porque a câmera lê o estado e não o evento,
+	# e confere os dois lados: primeiro que a seta anda o mapa com tudo fechado, senão o segundo
+	# lado passaria sem testar nada.
+	var alvo_da_seta: Vector3 = rig.target
+	_segurar_seta(KEY_LEFT, true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var andou_da_seta: float = (rig.target - alvo_da_seta).length()
+	_segurar_seta(KEY_LEFT, false)
+	await get_tree().process_frame
+	_ok_print(andou_da_seta > 0.01,
+		"com os paineis fechados a seta esquerda anda o mapa: %.4f" % andou_da_seta)
+
+	var alvo_com_tecnologia: Vector3 = rig.target
+	await _apertar_tecla(KEY_T)
+	_ok_print(hud.tecnologia_em_exibicao() and _painel_usa_as_setas(),
+		"a tela de tecnologia aberta toma as setas para si")
+	_segurar_seta(KEY_LEFT, true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_segurar_seta(KEY_LEFT, false)
+	await get_tree().process_frame
+	_ok_print((rig.target - alvo_com_tecnologia).length() < 0.001,
+		"com a tecnologia aberta a seta nao anda o mapa atras do painel: %.4f px" % [
+			(rig.target - alvo_com_tecnologia).length()])
+	await _apertar_tecla(KEY_T)
+
+	var cidade_da_seta := -1
+	for c_da_seta in jogo.cidades:
+		if int(c_da_seta.dono) == DONO_HUMANO:
+			cidade_da_seta = int(c_da_seta.id)
+			break
+	if cidade_da_seta >= 0:
+		var alvo_com_cidade: Vector3 = rig.target
+		hud.mostrar_cidade(jogo.cidade_detalhe(cidade_da_seta))
+		_ok_print(_painel_usa_as_setas(), "o painel da cidade aberto toma as setas para si")
+		_segurar_seta(KEY_RIGHT, true)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_segurar_seta(KEY_RIGHT, false)
+		await get_tree().process_frame
+		_ok_print((rig.target - alvo_com_cidade).length() < 0.001,
+			"com o painel da cidade aberto a seta nao anda o mapa: %.4f px" % [
+				(rig.target - alvo_com_cidade).length()])
+		hud.esconder_cidade()
+		await get_tree().process_frame
+		_ok_print(not _painel_usa_as_setas(), "fechado o painel, as setas voltam para o mapa")
+
 	# Arrasto acima do limiar com o ponteiro em cima de uma cidade: nenhuma seleção entra e o
 	# painel da cidade não abre, porque o clique foi cancelado.
 	var cidade_prova := -1
@@ -8382,6 +8648,62 @@ func _terra_livre_perto(origem: Vector2i) -> Vector2i:
 				return n
 			fila.append(n)
 	return origem
+
+func _autotest_anel_de_gasto() -> void:
+	# A unidade gasta anda até zerar os movimentos pela mesma ordem do mouse e a cena tem de
+	# desenhar o anel sem ninguém pedir. O outro lado também entra: quem tem movimento não
+	# desenha anel, senão o anel não diria nada.
+	var gasta := -1
+	for unidade in jogo.unidades:
+		if int(unidade.dono) != DONO_HUMANO or String(unidade.tipo) == "colono":
+			continue
+		gasta = int(unidade.id)
+		break
+	_ok_print(gasta >= 0, "há unidade do jogador para a prova do anel de gasto")
+	if gasta < 0:
+		return
+	_ok_print(not _anel_visivel(gasta), "a unidade com movimento começa sem anel")
+	var ordens := 0
+	while int(jogo.unidade_por_id(gasta).movimentos) > 0 and ordens < 4:
+		var destino := _vizinho_livre_para_ordem(jogo.unidade_por_id(gasta))
+		if destino.x < 0:
+			break
+		_select(gasta)
+		hovered = destino
+		await _mover_selecionada(destino)
+		ordens += 1
+	_ok_print(int(jogo.unidade_por_id(gasta).movimentos) == 0,
+		"a ordem do mouse gastou os movimentos em %d passo(s), sobraram %d" % [
+			ordens, int(jogo.unidade_por_id(gasta).movimentos)])
+	_ok_print(_anel_visivel(gasta), "a peça que gastou os movimentos desenha o anel")
+	var inteira := -1
+	for unidade in jogo.unidades:
+		if int(unidade.dono) != DONO_HUMANO or int(unidade.id) == gasta:
+			continue
+		if int(unidade.movimentos) > 0:
+			inteira = int(unidade.id)
+			break
+	if inteira >= 0:
+		_ok_print(not _anel_visivel(inteira),
+			"a unidade com %d de movimento fica sem anel" % int(jogo.unidade_por_id(inteira).movimentos))
+	_select(-1)
+	_next_turn()
+	await get_tree().process_frame
+	_ok_print(int(jogo.unidade_por_id(gasta).movimentos) > 0 and not _anel_visivel(gasta),
+		"o turno novo devolve o movimento e apaga o anel")
+	# Anel em peça de outro povo diria ao jogador que a unidade alheia já andou, e a tela não
+	# entrega isso: nenhuma peça que não é do jogador entra no registro de anéis.
+	var alheias := 0
+	var com_anel := 0
+	for unidade in jogo.unidades:
+		if int(unidade.dono) == DONO_HUMANO:
+			continue
+		alheias += 1
+		if aneis_gasto.has(int(unidade.id)):
+			com_anel += 1
+	_ok_print(alheias > 0 and com_anel == 0,
+		"as %d peças de outro povo ficam sem anel, com anel: %d" % [alheias, com_anel])
+
 
 func _autotest_economia() -> void:
 	# Prova o que a fase 11 acrescentou na tela: a faixa de felicidade no painel da cidade,

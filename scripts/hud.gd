@@ -4482,6 +4482,20 @@ const GRUPOS_DA_LISTA := ["UNIDADES", "EDIFÍCIOS"]
 
 
 func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
+	# A lista é refeita a cada ordem: Produzir e Cancelar remontam o painel, e sem guardar estas
+	# duas coisas o foco do teclado e a rolagem voltavam para o topo no meio da escolha. O
+	# jogador que estava na linha 15 de 20 era jogado de volta para a primeira linha.
+	var rolagem_antes: int = _rolo_cidade.scroll_vertical if _rolo_cidade != null else 0
+	var foco_item := ""
+	var foco_papel := ""
+	var focado := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if focado != null and _lista_cidade.is_ancestor_of(focado):
+		var alvo: Node = focado
+		foco_papel = String(focado.get_meta("papel", ""))
+		while alvo != null and not alvo.has_meta("item_id"):
+			alvo = alvo.get_parent()
+		if alvo != null:
+			foco_item = String(alvo.get_meta("item_id"))
 	for filho in _lista_cidade.get_children():
 		_lista_cidade.remove_child(filho)
 		filho.queue_free()
@@ -4525,6 +4539,39 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 		_lista_cidade.add_child(_nota_da_lista("Nada disponível para produzir agora.", T.TEXTO_1, FRACO))
 	if not ocultos.is_empty():
 		_lista_cidade.add_child(_nota_da_lista(_resumo_dos_ocultos(ocultos), T.TEXTO_1, FRACO))
+	# Devolve a rolagem e o foco para onde estavam. O foco era o que morria de verdade a cada
+	# ordem, porque a linha antiga ia embora com o foco dentro. A rolagem costuma sobreviver
+	# sozinha, já que a lista nova tem a mesma altura, mas repor é o que segura o caso de a
+	# lista encolher. A rolagem vai adiada porque o tamanho do conteúdo só fecha no fim do quadro.
+	if rolagem_antes > 0:
+		_rolar_a_lista.call_deferred(rolagem_antes)
+	if foco_item != "":
+		_repor_foco_da_lista(foco_item, foco_papel)
+
+
+func _rolar_a_lista(valor: int) -> void:
+	if _rolo_cidade == null or not is_instance_valid(_rolo_cidade):
+		return
+	_rolo_cidade.scroll_vertical = valor
+
+
+func _repor_foco_da_lista(item_id: String, papel: String) -> void:
+	# A linha é procurada pelo id que ela já carrega, e o foco volta para o mesmo lugar: a linha
+	# inteira, ou o Comprar dela quando era o Comprar que estava focado.
+	for filho in _lista_cidade.get_children():
+		if not (filho is Button):
+			continue
+		var botao := filho as Button
+		if String(botao.get_meta("item_id", "")) != item_id:
+			continue
+		if papel == "comprar":
+			for neto in botao.get_children():
+				if neto is Button and String((neto as Button).get_meta("papel", "")) == "comprar":
+					(neto as Button).grab_focus()
+					return
+		if botao.focus_mode != Control.FOCUS_NONE and botao.is_visible_in_tree():
+			botao.grab_focus()
+		return
 
 
 func _grupo_da_lista(texto: String) -> MarginContainer:

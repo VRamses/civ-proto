@@ -32,6 +32,7 @@ func _rodar() -> void:
 	_conferir_cabecalho_como_titulo()
 	_conferir_lombada_e_sombra()
 	_conferir_cancelar_em_dois_cliques()
+	await _conferir_rolagem_e_foco()
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas == 0:
 		print("PAINEL DA CIDADE OK")
@@ -484,6 +485,56 @@ func _conferir_cancelar_em_dois_cliques() -> void:
 	_ok(not hud.cancelar_armado(), "painel redesenhado desarma o cancelamento")
 	_ok(hud.texto_do_cancelar() == "Cancelar", "e o rótulo volta ao repouso")
 	_ok(cancelamentos[0] == antes_do_redesenho, "nenhum cancelamento extra saiu do redesenho")
+
+
+func _conferir_rolagem_e_foco() -> void:
+	# O painel é remontado a cada ordem de produção. O que morria a cada remontagem era o foco
+	# do teclado: a linha focada era destruída e o foco voltava para lugar nenhum, então quem
+	# estava na linha 15 de 20 tinha de tabular tudo de novo. A rolagem costuma sobreviver
+	# sozinha e fica aqui como guarda, para o caso de a lista encolher.
+	var opcoes: Array = []
+	for i in range(20):
+		opcoes.append(_opcao("extra_%02d" % i, "unidade", 10 + i))
+	hud.mostrar_cidade(_detalhe(opcoes))
+	await process_frame
+	await process_frame
+	var linhas := _so_linhas(_na_tela())
+	_ok(linhas.size() >= 16, "a lista da prova tem linhas para rolar, tem %d" % linhas.size())
+	if linhas.size() < 16:
+		return
+	hud._rolo_cidade.scroll_vertical = 300
+	await process_frame
+	var rolagem_antes: int = hud._rolo_cidade.scroll_vertical
+	_ok(rolagem_antes > 0, "a lista rolou até %d px antes da ordem" % rolagem_antes)
+	var alvo := _linha_da_lista("extra_14")
+	_ok(alvo != null, "a linha 15 da lista existe")
+	if alvo == null:
+		return
+	alvo.grab_focus()
+	await process_frame
+	_ok(get_root().gui_get_focus_owner() == alvo,
+		"o foco do teclado está na linha 15 antes da ordem")
+	# A ordem de verdade: o jogador escolhe outra produção e o painel se remonta.
+	hud.mostrar_cidade(_detalhe(opcoes, "extra_03"))
+	await process_frame
+	await process_frame
+	_ok(hud._rolo_cidade.scroll_vertical == rolagem_antes,
+		"a rolagem ficou nos %d px depois da ordem, ficou em %d"
+			% [rolagem_antes, hud._rolo_cidade.scroll_vertical])
+	var focado := get_root().gui_get_focus_owner()
+	var id_focado := String(focado.get_meta("item_id", "")) if focado != null else ""
+	_ok(id_focado == "extra_14", "o foco do teclado voltou para a linha 15, voltou para %s"
+		% (id_focado if id_focado != "" else "nenhuma"))
+
+
+func _linha_da_lista(item_id: String) -> Button:
+	for filho in hud._lista_cidade.get_children():
+		if not (filho is Button):
+			continue
+		var botao := filho as Button
+		if String(botao.get_meta("item_id", "")) == item_id:
+			return botao
+	return null
 
 
 func _label_com_texto(texto: String) -> Label:

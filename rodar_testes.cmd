@@ -10,7 +10,11 @@ set "LOG=%TEMP%\civproto-suites"
 if not exist "%LOG%" mkdir "%LOG%"
 for %%F in (acessibilidade acoes cidade combate construcao conteudo diplomacia economia escolha eventos exclusivas fronteira ia modelos painel_cidade pesquisa partida salvar sim som tecnologias territorio textura titulo tutorial visao vitoria) do (
   echo --- teste_%%F
-  "%GODOT%" --headless --path "%~dp0." --script res://tools/teste_%%F.gd --quit > "%LOG%\teste_%%F.txt" 2>&1
+  rem --quit-after e nao --quit: --quit mata o motor no primeiro quadro e a suite que espera
+  rem mais de um quadro nunca imprime "provas:", o que aparecia como suite que nao rodou. O
+  rem teto de 900 quadros mantem a trava contra suite que trava, e suite que nao compila
+  rem continua saindo sem imprimir prova nenhuma.
+  "%GODOT%" --headless --path "%~dp0." --script res://tools/teste_%%F.gd --quit-after 900 > "%LOG%\teste_%%F.txt" 2>&1
   set "ESTADO=0"
   if errorlevel 1 set "ESTADO=1"
   type "%LOG%\teste_%%F.txt"
