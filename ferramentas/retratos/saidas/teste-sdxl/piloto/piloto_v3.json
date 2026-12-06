@@ -1,0 +1,37 @@
+{
+ "lideres": {
+  "rainha_do_rio": {
+   "arquivo": "C:/Users/victo/Documents/Projetos/CivProto/ferramentas/retratos/saidas/teste-sdxl/piloto/bruto_gravura_rainha_do_rio.png",
+   "sha256": "1e13d54056aec40d171ed4cb81fbb6bff40575092ab57673906d7da46cd2975c",
+   "semente": 4301,
+   "segundos": 78.2,
+   "assunto": "strict side profile facing left, head and shoulders, tall Egyptian headdress with a uraeus cobra and a translucent veil over braided black hair, worn by Hatshepsut, pharaoh queen, 45 years old, warm light brown skin, gold collar necklace, pale linen dress",
+   "saturacao_bruta": 69.2,
+   "saturacao_travada": 47.6,
+   "acima_de_25_bruta": 36.5,
+   "acima_de_25_travada": 21.3
+  },
+  "general_de_ferro": {
+   "arquivo": "C:/Users/victo/Documents/Projetos/CivProto/ferramentas/retratos/saidas/teste-sdxl/piloto/bruto_gravura_general_de_ferro.png",
+   "sha256": "d9555e2a84e6a375a0b13eb5314d0d88a9f03ff02b7d2928d2fed418a67b6294",
+   "semente": 4302,
+   "segundos": 79.6,
+   "assunto": "strict side profile facing left, head and shoulders, a golden laurel wreath on the head of Julius Caesar, Roman general, 50 years old, lean severe face, receding grey hair, deep red embroidered wool toga, gold clasp",
+   "saturacao_bruta": 76.2,
+   "saturacao_travada": 47.8,
+   "acima_de_25_bruta": 37.7,
+   "acima_de_25_travada": 25.0
+  },
+  "pai_dos_pobres": {
+   "arquivo": "C:/Users/victo/Documents/Projetos/CivProto/ferramentas/retratos/saidas/teste-sdxl/piloto/bruto_gravura_pai_dos_pobres.png",
+   "sha256": "11aa36cb27a0061b3466d10f572424d8281468e951ffab11adfa1d2c14813bb7",
+   "semente": 4303,
+   "segundos": 90.1,
+   "assunto": "strict side profile facing left, head and shoulders, a dark felt fedora with a wide brim on the head of Getulio Vargas, Brazilian statesman, 55 years old, full round face, light brown skin, thin moustache, dark wool suit, white shirt collar, gold tie pin",
+   "saturacao_bruta": 74.2,
+   "saturacao_travada": 47.6,
+   "acima_de_25_bruta": 39.5,
+   "acima_de_25_travada": 24.3
+  }
+ }
+}

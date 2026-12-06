@@ -1,0 +1,40 @@
+{
+ "variantes": {
+  "rainha_v2": {
+   "arquivo": "C:/Users/victo/Documents/Projetos/CivProto/ferramentas/retratos/saidas/teste-sdxl/piloto/bruto_rainha_v2.png",
+   "sha256": "00cf564cbeebf9232a08ee4791c8ad36fbc091872f96221e1b8b6210910c0fcb",
+   "semente": 4201,
+   "segundos": 73.1,
+   "assunto": "a translucent linen veil with small gold beads over braided black hair, worn by Hatshepsut, ancient Egyptian pharaoh queen, 45 years old, slender face, warm light brown skin, dark brown eyes, pale linen dress, gold ornaments, calm and severe expression",
+   "gravura": false,
+   "saturacao_bruta": 110.3,
+   "saturacao_travada": 47.5,
+   "acima_de_25_bruta": 89.5,
+   "acima_de_25_travada": 23.2
+  },
+  "general_v2": {
+   "arquivo": "C:/Users/victo/Documents/Projetos/CivProto/ferramentas/retratos/saidas/teste-sdxl/piloto/bruto_general_v2.png",
+   "sha256": "06141a2a31e9e86b3503d23fa6b9a801c55eaf08359782804875dd51c91aa739",
+   "semente": 4202,
+   "segundos": 72.7,
+   "assunto": "a golden laurel wreath on the head of Julius Caesar, Roman general, 50 years old, lean and severe face, receding grey hair, pale tan skin, dark brown eyes, deep red embroidered wool toga, gold clasp, thin mouth",
+   "gravura": false,
+   "saturacao_bruta": 111.4,
+   "saturacao_travada": 47.5,
+   "acima_de_25_bruta": 78.9,
+   "acima_de_25_travada": 25.7
+  },
+  "general_gravura": {
+   "arquivo": "C:/Users/victo/Documents/Projetos/CivProto/ferramentas/retratos/saidas/teste-sdxl/piloto/bruto_general_gravura.png",
+   "sha256": "a4092fc19dc7d4318a30477b006148fe16e6287d6327a61c7fe73d0f1b7cb7f4",
+   "semente": 4202,
+   "segundos": 103.0,
+   "assunto": "a golden laurel wreath on the head of Julius Caesar, Roman general, 50 years old, lean and severe face, receding grey hair, deep red embroidered wool toga, thin mouth",
+   "gravura": true,
+   "saturacao_bruta": 68.7,
+   "saturacao_travada": 47.5,
+   "acima_de_25_bruta": 26.4,
+   "acima_de_25_travada": 19.0
+  }
+ }
+}

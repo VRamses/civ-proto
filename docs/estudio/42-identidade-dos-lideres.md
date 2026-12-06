@@ -579,9 +579,84 @@ onze dos dezesseis não dá rosto a ninguém: dá o mesmo rosto com o nariz um p
 ficha `ficha.json`, e o piloto vive em `saidas/piloto/`, fora do jogo.
 
 **O teto, dito sem rodeio.** Este pipeline chega ao selo. Rosto individual exige desenhar cada um
-(os olhos, a boca, o plano da maçã do rosto), que é trabalho de ilustrador, ou aceitar o retrato
-pintado, recusado por saturação em 31-sistema-de-arte.md §9. O que os dezesseis têm hoje de
-identidade é silhueta de ombro, cabelo, barba, adorno e cor de pele, e é o que o painel de
-diplomacia mostra de fato.
+(os olhos, a boca, o plano da maçã do rosto), ou sair da malha e gerar a imagem por difusão. O que
+os dezesseis têm hoje de identidade é silhueta de ombro, cabelo, barba, adorno e cor de pele, e é o
+que o painel de diplomacia mostra de fato.
+
+**O que este parágrafo errou, e o §13 corrige.** Dizer que rosto individual era trabalho de
+ilustrador foi impreciso em dois pontos. Primeiro, a alternativa já existia nesta máquina: o SDXL
+do `sd-cpp` roda na GPU do dono e gerou os três estudos pintados que aparecem recusados acima.
+Segundo, a recusa foi um único número, a saturação de 104 a 131 medida na saída crua, e número de
+cor se corrige depois da geração, sem gerar de novo. O §13 mede isso e muda o veredito de lugar.
+
+## 13. O rosto gerado por difusão, medido em placa quadrada
+
+Em 06/12/2026 a rota foi reaberta com uma pergunta diferente da do §12. Não era mais se a cor cabia,
+porque cor se trava; era se a identidade do líder sobrevive ao tamanho em que a placa aparece,
+168 px, e se o desenho conversa com a placa de hoje.
+
+**A receita, para poder ser repetida.** `D:\IA\sd-cpp\sd-cli.exe` com
+`D:\IA\models\juggernaut-xl-v9-Q8_0.gguf` (4,05 GB), 832 por 1216, 30 passos, cfg 6,0, semente fixa
+por líder, `--backend diffusion=vulkan0`, na GPU da máquina. Uma imagem leva de 73 a 103 segundos. O
+assunto sai do título do líder em `data/sim/lideres.json` mais a ficha visual em `ficha.json`, e
+nunca de imagem de entrada: a referência histórica orienta o texto, não entra como img2img. Os
+pedidos, as sementes, o sha256 e as medidas de cada imagem estão em
+`ferramentas/retratos/saidas/teste-sdxl/piloto/piloto_v3.json`; os roteiros são
+`travar_sdxl.py`, `piloto_sdxl.py`, `piloto_sdxl_v2.py`, `piloto_sdxl_v3.py` e
+`quadrado_gravura.py`.
+
+**A trava de cor.** `travar_sdxl.py` multiplica a saturação do recorte de 176 por 272 até a média
+chegar a 48, dentro da faixa 28 a 68 de `31-sistema-de-arte.md` §9, e mede também a área com
+saturação acima de 25 %, que é o que faz a imagem parecer colorida demais.
+
+**Primeira passagem, óleo.** Recorte de 176 por 272, o mesmo do painel:
+
+| líder | saturação crua | travada | área acima de 25 % | segundos | o que a imagem mostrou |
+|---|---|---|---|---|---|
+| `rainha_do_rio` | 122,0 | 47,6 | 94 % para 14 % | 73,5 | mulher de tranças, sem o véu da ficha |
+| `general_de_ferro` | 113,7 | 47,4 | 85 % para 22 % | 73,7 | senador velho, sem a coroa de louros |
+| `pai_dos_pobres` | 95,9 | 47,9 | 85 % para 23 % | 74,1 | chapéu de feltro, bigode e terno, o mais próximo |
+
+A cor deixou de ser objeção: os três entraram na faixa e o óleo continuou lendo como óleo. O
+problema mudou de lugar: quem identifica o líder na placa pequena não é o rosto, é o adorno, e o
+modelo descartou o adorno em dois dos três.
+
+**Segunda passagem, adorno na frente do pedido.** Abrir a frase pelo adorno não resolveu: o véu
+virou turbante com ornamento (`rainha_v2`, 110,3 travada em 47,5) e a coroa de louros desceu para a
+roupa (`general_v2`, 111,4 travada em 47,5). O terceiro teste, trocando óleo por gravura a buril,
+foi o primeiro que segurou o adorno na cabeça (`general_gravura`, crua em 68,7, travada em 47,5).
+
+**Terceira passagem, gravura de perfil.** Com o adorno abrindo o pedido e o estilo em gravura:
+
+| líder | saturação crua | travada | segundos | o que a imagem mostrou |
+|---|---|---|---|---|
+| `rainha_do_rio` | 69,2 | 47,6 | 78,2 | tocado alto com uraeus e véu, reconhecível a 168 px |
+| `general_de_ferro` | 76,2 | 47,8 | 79,6 | perfil com coroa de louros, o desenho clássico |
+| `pai_dos_pobres` | 74,2 | 47,6 | 90,1 | chapéu de aba, bigode fino, terno |
+
+O número que explica por que a gravura é a rota: ela nasce em 69 a 76 de saturação, contra 96 a 122
+do óleo, então a trava quase não tem o que corrigir e não briga com o desenho. E a linguagem combina
+com a placa de hoje, que é traço de tinta em duas cores.
+
+**A placa é quadrada, e isso muda o arquivo.** `retrato.gd` linha 137 desenha lado por lado, com
+recuo de 2 % e o medalhão do emblema por cima do canto. O PNG do jogo é 512 por 512, não 2 por 3,
+então `quadrado_gravura.py` corta o render de 832 por 1216 em quadrado, trava a cor e reduz a 512.
+
+**A prova na tela de verdade.** Troquei os três PNGs em `assets/retratos`, rodei
+`Godot --headless --path . --import` (sem o reimport o Godot serve a textura velha do cache) e
+capturei `--diplomacia` em 1600 por 900: `capturas/diplomacia-gravura.png`, `erro=0`. A placa da
+Hatshepsut aparece com o tocado, o medalhão por cima do canto e o texto do painel intacto. Depois
+`git checkout -- assets/retratos` mais `--import`, e a recaptura voltou byte a byte a placa
+publicada, sha256 `764ef15`, ou seja, o jogo continua com o selo.
+
+**O custo dos dezesseis.** Oitenta segundos por imagem em média, cerca de 21 minutos de GPU, mais
+dezesseis pedidos escritos à mão a partir do título e da ficha de cada um. A GPU não é o gargalo; o
+gargalo é escrever o pedido e conferir o adorno em cada placa, porque o modelo erra justamente o
+adorno quando ele não abre a frase.
+
+**O que fica em aberto.** A escolha é de gosto e é do dono: trocar dezesseis selos por dezesseis
+gravuras geradas, ou manter o selo. Duas ressalvas honestas antes da escolha: os líderes do jogo
+têm nome histórico real, então a gravura vira semelhança de pessoa real, e a consistência de estilo
+entre dezesseis imagens geradas uma a uma só se prova gerando as dezesseis.
 
 

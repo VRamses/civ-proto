@@ -1,0 +1,61 @@
+{
+ "lideres": {
+  "rainha_do_rio": {
+   "arquivo": "C:/Users/victo/Documents/Projetos/CivProto/ferramentas/retratos/saidas/teste-sdxl/piloto/bruto_rainha_do_rio.png",
+   "sha256": "7abe1a747122cf0d12f5fd53dd8afd68dbcffbda502d081e1ff29b51eb5a9d28",
+   "modelo": "juggernaut-xl-v9-Q8_0.gguf",
+   "passos": 30,
+   "cfg": 6.0,
+   "tamanho": [
+    832,
+    1216
+   ],
+   "semente": 4101,
+   "segundos": 73.5,
+   "assunto": "Hatshepsut, ancient Egyptian pharaoh queen, 45 years old, slender face, warm light brown skin, black straight hair pulled back, dark brown eyes, translucent linen veil over Egyptian braids with small gold beads, pale linen dress, gold ornaments, calm and severe expression",
+   "saturacao_bruta": 122.0,
+   "saturacao_travada": 47.6,
+   "acima_de_25_bruta": 94.0,
+   "acima_de_25_travada": 13.7,
+   "alvo_da_trava": 48.0
+  },
+  "general_de_ferro": {
+   "arquivo": "C:/Users/victo/Documents/Projetos/CivProto/ferramentas/retratos/saidas/teste-sdxl/piloto/bruto_general_de_ferro.png",
+   "sha256": "092d68b1ba5294c97590f3b62b09a14cb8dcfbe09722bf0c5eef1980abaffb16",
+   "modelo": "juggernaut-xl-v9-Q8_0.gguf",
+   "passos": 30,
+   "cfg": 6.0,
+   "tamanho": [
+    832,
+    1216
+   ],
+   "semente": 4102,
+   "segundos": 73.7,
+   "assunto": "Julius Caesar, Roman general, 55 years old, lean and severe face, balding with grey hair at the sides, pale tan skin, dark brown eyes, golden laurel wreath on the forehead, deep red embroidered wool toga, gold clasp, thin mouth",
+   "saturacao_bruta": 113.7,
+   "saturacao_travada": 47.4,
+   "acima_de_25_bruta": 85.4,
+   "acima_de_25_travada": 21.9,
+   "alvo_da_trava": 48.0
+  },
+  "pai_dos_pobres": {
+   "arquivo": "C:/Users/victo/Documents/Projetos/CivProto/ferramentas/retratos/saidas/teste-sdxl/piloto/bruto_pai_dos_pobres.png",
+   "sha256": "643b870ede758868dedd8d5ebaeae3a727dc2ae16dccc0e31037f08f6d6f2842",
+   "modelo": "juggernaut-xl-v9-Q8_0.gguf",
+   "passos": 30,
+   "cfg": 6.0,
+   "tamanho": [
+    832,
+    1216
+   ],
+   "semente": 4103,
+   "segundos": 74.1,
+   "assunto": "Getulio Vargas, Brazilian statesman, 55 years old, full round face, light brown skin, short wavy dark hair, thin moustache, dark brown eyes, dark felt fedora with a wide brim, dark wool suit, white shirt collar, gold tie pin",
+   "saturacao_bruta": 95.9,
+   "saturacao_travada": 47.9,
+   "acima_de_25_bruta": 85.3,
+   "acima_de_25_travada": 22.6,
+   "alvo_da_trava": 48.0
+  }
+ }
+}
