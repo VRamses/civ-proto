@@ -20,9 +20,11 @@ extends SceneTree
 #
 # A linha de cada partida é a do balance.gd, byte a byte até o Legado, com dois campos
 # a mais no fim: o ouro final (`ouro 0/1`) e a marca de teto (`teto 0`, `teto 1`,
-# `teto 0+1` ou `teto -`). Um lado está no teto quando termina com unidades iguais ao
-# teto dele — `teto_de_unidades(dono)` — e o teto é maior que zero. Com o teto
-# desligado (`--teto-cidade=0`), a marca é sempre `-`: sem teto, ninguém bate nele.
+# `teto 0+1` ou `teto -`). Um lado está no teto quando termina com unidades maiores
+# ou iguais ao teto dele — `teto_de_unidades(dono)` — e o teto é maior que zero.
+# É >=, não ==: o lado pode terminar acima do teto porque perde cidade depois de
+# treinar. Com o teto desligado (`--teto-cidade=0`), a marca é sempre `-`: sem teto,
+# ninguém bate nele.
 #
 # O resumo é o do balance.gd, com os agregados da varredura no fim: unidades somadas
 # (média e maior por partida), cidades por lado (média e maior), ouro final (média por
@@ -287,10 +289,16 @@ func _jogar(semente: int) -> Dictionary:
 func _no_teto(jogo, dono: int, unidades: int) -> bool:
 	# O teto que vale é o do jogo, lido no fim da partida: com `--teto=` é o teto por
 	# população, com `--teto-cidade=` é o teto por cidade, e desligado ele volta 0.
+	# É >=, não ==: o teto é teto_por_cidade * max(1, cidades) e o lado pode terminar
+	# ACIMA dele, porque perde cidade depois de treinar — na semente 20261327 o lado 0
+	# termina com 2 cidades e 9 unidades, teto 8. O == marcaria esse lado com "-",
+	# que é dizer "não encostou no teto" sobre um lado que passou dele. Com teto 2 o
+	# estouro fica mais frequente, então o erro do == cresce exatamente onde a
+	# varredura importa.
 	var teto_do_lado := int(jogo.teto_de_unidades(dono))
 	if teto_do_lado <= 0:
 		return false
-	return unidades == teto_do_lado
+	return unidades >= teto_do_lado
 
 
 func _aplicar(jogo, dono: int) -> void:
