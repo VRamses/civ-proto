@@ -137,38 +137,68 @@ construtor `String()` sobre inteiro em GDScript — o certo é `str(...)`.
 O erro acontecia na avaliação do argumento do `_ok`, antes de o `_ok`
 entrar, então aquela prova não somava em `provas` nem em `falhas`, e a
 `_conferir_tela()` parava ali. Aquela prova e as 7 seguintes nunca
-contaram (112 − 104 = 8, na máquina do Victor): botão de valor do volume,
-botão de valor para os dez ajustes, alvo de clique 28x32, restaurar
-padrões pela tela, `texto_de()` de chave desconhecida, `abrir()` e
-`fechar()`. O `_rodar`
-ainda chegava ao fim e imprimia `OK`, porque nada tinha falhado — só
-faltado. A correção é a troca por `str(...)` na linha 394.
+contaram: botão de valor do volume, botão de valor para os dez ajustes,
+alvo de clique 28x32, restaurar padrões pela tela, `texto_de()` de chave
+desconhecida, `abrir()` e `fechar()`. O `_rodar` ainda chegava ao fim e
+imprimia `OK`, porque nada tinha falhado — só faltado. A correção é a
+troca por `str(...)` na linha 394.
 
-**O N que dependia da máquina.** A primeira versão imprimia 103 aqui e
-104 na máquina do Victor, com o mesmo código e o mesmo defeito. A causa
-era a `_conferir_restauracao()`: ela contava 1 prova quando não havia
-`user://config.cfg` antes da suíte e 2 quando havia. Aqui não havia
-arquivo antes; lá havia. Ou seja, o `N` media o estado da máquina, não o
-código. Só trocar `String` por `str` não bastava: sem arquivo, o total
-corrigido seria 111 aqui e 112 lá. A `_conferir_restauracao()` agora
-conta sempre 2 provas — a existência do arquivo depois tem de bater com
-a de antes, e o conteúdo só é conferido quando havia arquivo, passando
-por vacuidade quando não havia — e o total passa a ser 112 nas duas
-máquinas. A contagem estática das chamadas `_ok`/`_mesmo` da suíte
-também dá 112.
+**O 103: hipótese, não causa.** A primeira versão imprimia 103 aqui e
+104 na máquina do Victor, com o mesmo código e o mesmo defeito. A
+primeira explicação escrita neste documento — que a diferença era a
+`_conferir_restauracao()`, que contava 1 prova sem `user://config.cfg`
+antes da suíte e 2 com arquivo — está errada como causa, e a contra-prova
+é do Victor: com o código antigo, com e sem `config.cfg` semeado, deu
+104 nos dois casos. Se o ramo da restauração explicasse o 103, o caso
+"sem arquivo" dele teria de dar 103.
+
+O que foi medido aqui, com o código antigo e uma sonda com prints: sem
+arquivo, 103; com arquivo, 104; e a sonda mostrou que a
+`_conferir_restauracao()` roda, sim, depois do aborto — `antes_tela`
+com 99 provas, `depois_tela` com 102, restauração entrando em seguida.
+Ou seja, o erro aborta a `_conferir_tela()`, mas o `await` no `_rodar`
+não aborta junto: o `_rodar` continua e a restauração roda. Nessa
+medição, o ramo da restauração explica a diferença de 1 entre 103 e
+104. Mas ela não fecha com a medição do Victor, que deu 104 nos dois
+casos. As duas medições não se reconciliam no caso "sem arquivo", e o
+103 continua sem causa provada. Hipóteses não provadas: no caso "sem"
+dele o arquivo ainda estava presente quando a suíte leu
+`_tinha_arquivo` (caminho errado na hora de apagar, resto de uma rodada
+anterior, ou arquivo criado por uma suíte anterior na bateria — aqui,
+nenhuma suíte anterior à config cria o arquivo), ou o comportamento do
+`await` com erro difere no Windows. Enquanto não houver prova, fica
+como hipótese.
+
+O que está provado, e não depende dessa disputa: com a correção — o
+`str(...)`, a restauração contando sempre 2 provas e a guarda de total —
+o total é 112 nas duas máquinas, com e sem arquivo pré-existente,
+medido aqui e pelo Victor rodando o `47f1c6e`. A
+`_conferir_restauracao()` agora conta sempre 2 provas — a existência do
+arquivo depois tem de bater com a de antes, e o conteúdo só é conferido
+quando havia arquivo, passando por vacuidade quando não havia. A
+contagem estática das chamadas `_ok`/`_mesmo` da suíte também dá 112.
 
 **A guarda.** Para o aborto não voltar a passar como verde, a suíte
-agora tem `TOTAL_ESPERADO := 112` e o `_rodar` falha com
-`TESTE DE CONFIG FALHOU` se o total contado for diferente, antes de
-olhar `falhas`. A lição registrada: `falhas: 0` com código de saída 0
-não prova que todas as provas rodaram; só o total contado contra um
-total esperado prova. Verificação: a suíte foi rodada duas vezes, sem
-arquivo antes e com um arquivo pré-existente (`[som] som_volume=30`,
-restaurado byte a byte no fim), e deu `112 | falhas: 0`, sem
-`SCRIPT ERROR`, nas duas. As 29 suítes foram rodadas de novo depois da
-correção: total `6.417`, todas com `falhas: 0`, sem `SCRIPT ERROR` em
-nenhum log. As outras 28 suítes continuam sem guarda de total; o mesmo
-modo de falha nelas ainda passaria como verde.
+agora tem `TOTAL_ESPERADO := 112` e o `_rodar` soma a diferença em
+`falhas` antes de imprimir a linha `provas:`, e só então o
+`if falhas > 0` imprime `TESTE DE CONFIG FALHOU` e sai com 1. A
+primeira versão da guarda, no `47f1c6e`, fazia `quit(1)` direto: não
+funcionava, porque `quit()` não aborta a função e o último `quit`
+vence — o `quit(0)` do `OK` abaixo engolia o `quit(1)`, e a bateria
+fechava com `suites com falha: 0`. A guarda foi provada sabotando o
+total para 111: saiu `TESTE DE CONFIG FALHOU: contou 112 provas,
+esperava 111`, depois `provas: 112 | falhas: 1` e `TESTE DE CONFIG
+FALHOU`, sem nenhum `TESTE DE CONFIG OK`, com saída 1 — o que o
+`rodar_testes.cmd` conta como `suites com falha: 1`. A lição registrada:
+`falhas: 0` com código de saída 0 não prova que todas as provas
+rodaram; só o total contado contra um total esperado prova. Verificação:
+a suíte foi rodada duas vezes, sem arquivo antes e com um arquivo
+pré-existente (`[som] som_volume=30`, restaurado byte a byte no fim),
+e deu `112 | falhas: 0`, sem `SCRIPT ERROR`, nas duas. As 29 suítes
+foram rodadas de novo depois da correção: total `6.417`, todas com
+`falhas: 0`, sem `SCRIPT ERROR` em nenhum log. As outras 28 suítes
+continuam sem guarda de total; o mesmo modo de falha nelas ainda
+passaria como verde.
 
 ## 6. O que continua sem prova
 

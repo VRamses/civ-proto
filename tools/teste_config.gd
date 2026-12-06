@@ -55,12 +55,17 @@ func _rodar() -> void:
 	_restaurar_arquivo()
 	await _conferir_tela()
 	_conferir_restauracao()
-	print("")
-	print("provas: %d | falhas: %d" % [provas, falhas])
+	# A diferença do total entra como falha, não como quit(1) avulso:
+	# quit() não aborta a função e o último quit vence, então o quit(1)
+	# da guarda era engolido pelo quit(0) do OK abaixo. Com falhas += 1
+	# antes do print, a linha sai "provas: 112 | falhas: 1", o findstr do
+	# rodar_testes.cmd pega, e o OK não sai.
 	if provas != TOTAL_ESPERADO:
 		print("TESTE DE CONFIG FALHOU: contou %d provas, esperava %d"
 			% [provas, TOTAL_ESPERADO])
-		quit(1)
+		falhas += 1
+	print("")
+	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
 		print("TESTE DE CONFIG FALHOU")
 		quit(1)
@@ -430,8 +435,7 @@ func _conferir_tela() -> void:
 
 func _conferir_restauracao() -> void:
 	# O N não pode depender de a máquina ter um user://config.cfg antes da
-	# suíte: antes, este bloco contava 1 prova sem arquivo e 2 com arquivo,
-	# então a mesma suíte imprimia 103 aqui e 104 na máquina do Victor.
+	# suíte: antes, este bloco contava 1 prova sem arquivo e 2 com arquivo.
 	# Agora são sempre 2 provas: a existência tem de bater com o antes, e o
 	# conteúdo só é conferido quando havia arquivo — a segunda prova passa
 	# por vacuidade quando não havia.
