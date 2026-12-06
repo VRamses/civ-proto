@@ -1,17 +1,46 @@
 extends SceneTree
-# Prova de que o nó da árvore de pesquisa escreve custo e tempo, não só custo. "Custo 22"
-# não responde a pergunta que o jogador faz ao escolher entre dois nós: quanto tempo cada um
-# leva no ritmo de ciência do império. A prova cobre o plural, o singular, o caso sem
-# rendimento conhecido, o nó já concluído e a largura do rótulo no pior caso do catálogo.
+# Prova do fluxo de pesquisa: escolher tecnologia, o custo que falta, trocar
+# no meio do caminho, cancelar, nó já pesquisado, tecnologia sem
+# pré-requisito e fim de era.
+#
+# Duas camadas, como o jogo separa: a simulação (scripts/sim/jogo.gd, com a
+# ordem "pesquisar") e a tela (scripts/hud.gd com o fluxograma de
+# scripts/ui/fluxo_pesquisa.gd, que só desenha o que a simulação oferece).
+#
+# Três coisas que o pedido nomeia e o código não tem, provadas pelo que
+# existe em volta e registradas no PR como gancho:
+# - Não há desconto por pré-requisito em jogo.gd: custo_pesquisa() devolve o
+#   custo do catálogo, com ou sem pré-requisito cumprido. O que existe é o
+#   desconto do acumulado no que falta: o cabeçalho escreve "X de Y
+#   acumulados" e os turnos que faltam são ceil((custo - acumulado) / ciência).
+#   É isso que _conferir_custo_restante prova, nos dois lados.
+# - Não há ordem de cancelar a pesquisa em jogo.gd: a escolha só sai por
+#   troca (que zera o acumulado) ou por conclusão. O que existe é o clique
+#   que não vira ordem (nó fora da lista, na tela) e o segundo clique na
+#   mesma tecnologia, que não zera o acumulado. É isso que
+#   _conferir_cancelar prova.
+# - Não há evento de fim de era na simulação: a era é só o agrupamento do
+#   catálogo. O que existe é concluir a última tecnologia da era e ver as
+#   da era seguinte entrarem na lista de disponíveis, com o cabeçalho da era
+#   marcando "6 de 6". É isso que _conferir_fim_de_era prova.
+#
+# As 7 provas originais continuam iguais. A linha final mudou de
+# "PESQUISA OK" para "TESTE DE PESQUISA OK", no formato das outras suítes.
 # Roda sem tela: Godot --headless --path . --script tools/teste_pesquisa.gd --quit
 
 const HUD := preload("res://scripts/hud.gd")
 const T := preload("res://scripts/ui/tokens.gd")
 const TEMA := preload("res://scripts/ui/tema.gd")
+const JOGO := preload("res://scripts/sim/jogo.gd")
+const TEC := preload("res://scripts/sim/tecnologias.gd")
+
+const SEMENTE := 20261201
 
 var provas := 0
 var falhas := 0
 var hud: CanvasLayer
+var _pedidos: Array = []
+var _escolhas: Array = []
 
 
 func _initialize() -> void:
@@ -24,16 +53,24 @@ func _rodar() -> void:
 	hud = HUD.new()
 	get_root().add_child(hud)
 	hud.montar()
+	hud.pedido_pesquisar.connect(func(tec_id: String) -> void: _pedidos.append(tec_id))
+	hud._fluxo_tec.escolhida.connect(func(tec_id: String) -> void: _escolhas.append(tec_id))
 	_conferir_tempo_do_no()
 	_conferir_sem_rendimento()
 	_conferir_concluida()
 	_conferir_largura_do_rotulo()
+	_conferir_escolha_na_simulacao()
+	_conferir_custo_restante()
+	_conferir_estados_do_fluxo()
+	_conferir_selecao_e_navegacao()
+	_conferir_fim_de_era()
+	_conferir_cancelar()
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas == 0:
-		print("PESQUISA OK")
+		print("TESTE DE PESQUISA OK")
 		quit(0)
 	else:
-		print("PESQUISA FALHOU")
+		print("TESTE DE PESQUISA FALHOU")
 		quit(1)
 
 
@@ -52,6 +89,14 @@ func _no(id: String, custo: int, estado: String = "disponivel") -> Dictionary:
 	return {
 		"id": id, "nome": id.capitalize(), "custo": custo, "estado": estado,
 		"detalhe": "", "libera": "",
+	}
+
+
+func _no_completo(id: String, nome: String, custo: int, estado: String,
+		detalhe: String, libera: String = "") -> Dictionary:
+	return {
+		"id": id, "nome": nome, "custo": custo, "estado": estado,
+		"detalhe": detalhe, "libera": libera,
 	}
 
 
@@ -79,9 +124,27 @@ func _abrir_com_cinco_eras(ciencia: int, custo: int) -> void:
 	})
 
 
+func _abrir_com_atual(atual: Dictionary, disponiveis: Array, eras: Array,
+		ciencia: int) -> void:
+	hud.mostrar_tecnologia({
+		"atual": atual,
+		"eras": eras,
+		"disponiveis": disponiveis,
+		"ciencia": ciencia,
+	})
+
+
 func _custo_de(tec_id: String) -> String:
 	var textos: Dictionary = hud._fluxo_tec.custos()
 	return String(textos.get(tec_id, ""))
+
+
+func _cabecalho(era_maiuscula: String) -> String:
+	for filho in hud._fluxo_tec.get_children():
+		var rotulo := filho as Label
+		if rotulo != null and String(rotulo.text).begins_with(era_maiuscula):
+			return String(rotulo.text)
+	return ""
 
 
 func _largura_do_texto(texto: String) -> float:
@@ -89,7 +152,14 @@ func _largura_do_texto(texto: String) -> float:
 	return fonte.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, T.TEXTO_LEGENDA).x
 
 
-# ------------------------------------------------------------------ provas
+func _jogo_novo() -> RefCounted:
+	var j = JOGO.new()
+	if not bool(j.iniciar(SEMENTE, 34, 24)):
+		_ok(false, "a partida inicia para a prova de pesquisa")
+	return j
+
+
+# ------------------------------------------------------------------ provas originais
 
 func _conferir_tempo_do_no() -> void:
 	# 22 de ciência a 5 por turno são 5 turnos; 3 de ciência a 5 por turno é 1 turno, e o
@@ -136,3 +206,395 @@ func _conferir_largura_do_rotulo() -> void:
 			% [medido, rotulo.size.x])
 	print("rótulo mais largo: %s = %.0f px em %.0f px de coluna"
 		% [texto, medido, rotulo.size.x])
+
+
+# ------------------------------------------------------------------ simulação
+
+func _conferir_escolha_na_simulacao() -> void:
+	var j = _jogo_novo()
+	_ok(String(j.pesquisa_atual(0)) == "",
+		"a partida nasce sem tecnologia escolhida")
+	_ok(int(j.estado_pesquisa(0).get("acumulado", -1)) == 0,
+		"sem escolha o acumulado começa em zero")
+	_ok(j.tecnologias_concluidas(0).is_empty(),
+		"a partida nasce sem tecnologia concluída")
+	_ok(int(j.rendimento(0).get("ciencia", 0)) == 3,
+		"a ciência por turno na largada é 3, a base das contas de falta")
+	_ok(str(j.tecnologias_disponiveis(0)) == str(["agricultura", "mineracao", "pastoreio"]),
+		"na largada só as três sem pré-requisito estão disponíveis: %s"
+			% str(j.tecnologias_disponiveis(0)))
+	_ok(j.custo_pesquisa("agricultura") == 22, "agricultura custa 22")
+	_ok(j.custo_pesquisa("mineracao") == 25, "mineração custa 25")
+	_ok(j.custo_pesquisa("pastoreio") == 28, "pastoreio custa 28")
+	_ok(j.custo_pesquisa("nao_existe") == 0,
+		"tecnologia inexistente custa 0, não quebra a conta")
+	# Escolher tecnologia: a ordem vale e a escolha fica guardada.
+	var r: Dictionary = j.executar({"tipo": "pesquisar",
+		"tecnologia": "agricultura", "jogador": 0})
+	_ok(bool(r.get("ok", false)), "escolher agricultura devolve ok")
+	_ok(j.pesquisa_atual(0) == "agricultura",
+		"depois de escolher, a pesquisa atual é agricultura")
+	_ok(int(j.estado_pesquisa(0).get("acumulado", -1)) == 0,
+		"escolher não acumula nada no mesmo turno")
+	# Tecnologia sem pré-requisito é recusada, e a escolha não muda.
+	r = j.executar({"tipo": "pesquisar", "tecnologia": "escrita", "jogador": 0})
+	_ok(not bool(r.get("ok", true))
+		and String(r.get("motivo", "")) == "pré-requisito não cumprido",
+		"escrita sem cerâmica é recusada por pré-requisito: %s"
+			% String(r.get("motivo", "")))
+	_ok(j.pesquisa_atual(0) == "agricultura",
+		"a recusa não muda a pesquisa atual")
+	r = j.executar({"tipo": "pesquisar", "tecnologia": "ceramica", "jogador": 0})
+	_ok(not bool(r.get("ok", true))
+		and String(r.get("motivo", "")) == "pré-requisito não cumprido",
+		"cerâmica sem agricultura é recusada por pré-requisito")
+	r = j.executar({"tipo": "pesquisar", "tecnologia": "nao_existe", "jogador": 0})
+	_ok(not bool(r.get("ok", true))
+		and String(r.get("motivo", "")) == "tecnologia inexistente",
+		"tecnologia inexistente é recusada com o motivo certo")
+	_ok(j.pesquisa_atual(0) == "agricultura",
+		"a recusa de tecnologia inexistente não muda a pesquisa atual")
+	# Repetir a escolha não joga fora o acumulado.
+	j.estado_pesquisa(0)["acumulado"] = 10
+	r = j.executar({"tipo": "pesquisar", "tecnologia": "agricultura", "jogador": 0})
+	_ok(bool(r.get("ok", false))
+		and int(j.estado_pesquisa(0).get("acumulado", -1)) == 10,
+		"escolher de novo a mesma tecnologia mantém os 10 acumulados")
+	# Troca de pesquisa no meio do caminho: a escolha muda e o acumulado zera.
+	r = j.executar({"tipo": "pesquisar", "tecnologia": "mineracao", "jogador": 0})
+	_ok(bool(r.get("ok", false)) and j.pesquisa_atual(0) == "mineracao"
+		and int(j.estado_pesquisa(0).get("acumulado", -1)) == 0,
+		"trocar para mineração zera o acumulado e muda a pesquisa atual")
+	j.estado_pesquisa(0)["acumulado"] = 15
+	r = j.executar({"tipo": "pesquisar", "tecnologia": "pastoreio", "jogador": 0})
+	_ok(bool(r.get("ok", false)) and j.pesquisa_atual(0) == "pastoreio"
+		and int(j.estado_pesquisa(0).get("acumulado", -1)) == 0,
+		"trocar com 15 acumulados também zera e muda para pastoreio")
+	# Concluir: com 20 de 22 e 3 por turno, um turno basta.
+	r = j.executar({"tipo": "pesquisar", "tecnologia": "agricultura", "jogador": 0})
+	_ok(bool(r.get("ok", false)), "voltar para agricultura devolve ok")
+	j.estado_pesquisa(0)["acumulado"] = 20
+	j.avancar_turno()
+	_ok(j.tecnologias_concluidas(0).has("agricultura"),
+		"o turno com o acumulado cheio conclui agricultura")
+	_ok(j.pesquisa_atual(0) == "",
+		"a pesquisa concluída deixa a atual vazia, sem próxima escolhida")
+	_ok(int(j.estado_pesquisa(0).get("acumulado", -1)) == 0,
+		"a conclusão zera o acumulado, a sobra não vira crédito")
+	# Nó já pesquisado não se repete: a ordem é recusada e a lista não o traz de volta.
+	r = j.executar({"tipo": "pesquisar", "tecnologia": "agricultura", "jogador": 0})
+	_ok(not bool(r.get("ok", true))
+		and String(r.get("motivo", "")) == "tecnologia já pesquisada",
+		"agricultura concluída é recusada com o motivo certo")
+	_ok(not j.tecnologias_disponiveis(0).has("agricultura"),
+		"agricultura concluída sai da lista de disponíveis")
+	_ok(j.tecnologias_disponiveis(0).has("ceramica"),
+		"com agricultura concluída, cerâmica entra na lista de disponíveis")
+	_ok(not j.tecnologias_disponiveis(0).has("escrita"),
+		"escrita continua fora da lista: ainda falta cerâmica")
+	_ok(str(j.tecnologias_disponiveis(0).slice(0, 3))
+		== str(["mineracao", "pastoreio", "ceramica"]),
+		"a lista continua na ordem do arquivo: %s"
+			% str(j.tecnologias_disponiveis(0).slice(0, 3)))
+	# Sem escolha, o turno passa e a ciência não vira pesquisa.
+	var concluidas_antes: int = j.tecnologias_concluidas(0).size()
+	j.avancar_turno()
+	_ok(int(j.estado_pesquisa(0).get("acumulado", -1)) == 0,
+		"sem pesquisa escolhida o acumulado fica em zero depois do turno")
+	_ok(j.tecnologias_concluidas(0).size() == concluidas_antes,
+		"sem pesquisa escolhida nada é concluído no turno")
+	# O resto que falta é a conta de turnos: 24 de 28 a 3 por turno não fecha
+	# em um turno e fecha em dois.
+	var k = _jogo_novo()
+	k.executar({"tipo": "pesquisar", "tecnologia": "pastoreio", "jogador": 0})
+	k.estado_pesquisa(0)["acumulado"] = 24
+	k.avancar_turno()
+	_ok(k.pesquisa_atual(0) == "pastoreio"
+		and not k.tecnologias_concluidas(0).has("pastoreio"),
+		"24 de 28 a 3 por turno não conclui pastoreio em um turno")
+	k.avancar_turno()
+	_ok(k.tecnologias_concluidas(0).has("pastoreio"),
+		"24 de 28 a 3 por turno conclui pastoreio em dois turnos")
+
+
+# ------------------------------------------------------------------ custo que falta
+
+func _conferir_custo_restante() -> void:
+	# O cabeçalho desconta o acumulado do custo: 30 de 45 com 3 turnos
+	# restantes, não 9 turnos do custo cheio.
+	_abrir_com_atual(
+		{"id": "escrita", "nome": "Escrita", "acumulado": 30, "custo": 45, "turnos": 3},
+		[], [{"nome": "Antiguidade", "tecnologias": [_no("escrita", 45, "em_pesquisa")]}], 5)
+	_ok(String(hud._lbl_tec_status.text)
+		== "Em pesquisa: Escrita   ·   30 de 45 acumulados   ·   faltam 3 turnos",
+		"o cabeçalho escreve 30 de 45 e faltam 3 turnos: %s"
+			% String(hud._lbl_tec_status.text))
+	_abrir_com_atual(
+		{"id": "escrita", "nome": "Escrita", "acumulado": 44, "custo": 45, "turnos": 1},
+		[], [{"nome": "Antiguidade", "tecnologias": [_no("escrita", 45, "em_pesquisa")]}], 5)
+	_ok(String(hud._lbl_tec_status.text).contains("falta 1 turno"),
+		"com 44 de 45 falta 1 turno, no singular: %s"
+			% String(hud._lbl_tec_status.text))
+	_abrir_com_atual(
+		{"id": "escrita", "nome": "Escrita", "acumulado": 45, "custo": 45, "turnos": 0},
+		[], [{"nome": "Antiguidade", "tecnologias": [_no("escrita", 45, "em_pesquisa")]}], 5)
+	_ok(String(hud._lbl_tec_status.text).contains("conclui neste turno"),
+		"com 45 de 45 o cabeçalho diz que conclui neste turno: %s"
+			% String(hud._lbl_tec_status.text))
+	_abrir_com_atual(
+		{"id": "", "nome": "", "acumulado": 0, "custo": 0, "turnos": 0},
+		["agricultura", "mineracao"],
+		[{"nome": "Antiguidade", "tecnologias": [_no("agricultura", 22)]}], 5)
+	_ok(String(hud._lbl_tec_status.text)
+		== "Nenhuma pesquisa escolhida   ·   2 disponíveis para escolher: clique numa",
+		"sem pesquisa o cabeçalho conta os disponíveis: %s"
+			% String(hud._lbl_tec_status.text))
+	# O nó escreve o custo cheio e o tempo dele: o desconto do acumulado é
+	# do cabeçalho, não do nó.
+	_abrir(5, [_no("escrita", 45, "em_pesquisa")])
+	_ok(_custo_de("escrita") == "Custo 45 · 9 turnos",
+		"o nó em pesquisa escreve o custo cheio, 45 a 5 por turno: %s"
+			% _custo_de("escrita"))
+	# E na simulação o pré-requisito não dá desconto no custo: cerâmica
+	# custa 35 antes e depois de concluir agricultura.
+	var j = _jogo_novo()
+	_ok(j.custo_pesquisa("ceramica") == 35,
+		"cerâmica custa 35 sem o pré-requisito")
+	j.executar({"tipo": "pesquisar", "tecnologia": "agricultura", "jogador": 0})
+	j.estado_pesquisa(0)["acumulado"] = 21
+	j.avancar_turno()
+	_ok(j.custo_pesquisa("ceramica") == 35,
+		"cerâmica continua custando 35 com agricultura concluída")
+
+
+# ------------------------------------------------------------------ estados do fluxo
+
+func _conferir_estados_do_fluxo() -> void:
+	_abrir_com_atual(
+		{"id": "ceramica", "nome": "Cerâmica", "acumulado": 10, "custo": 35, "turnos": 5},
+		["agricultura"],
+		[
+			{"nome": "Antiguidade", "tecnologias": [
+				_no_completo("escrita", "Escrita", 22, "concluida", "Concluída"),
+				_no_completo("ceramica", "Cerâmica", 35, "em_pesquisa", "Em pesquisa"),
+				_no_completo("agricultura", "Agricultura", 22, "disponivel",
+					"Clique para pesquisar", "Libera: Celeiro, Colono"),
+			]},
+			{"nome": "Clássica", "tecnologias": [
+				_no_completo("filosofia", "Filosofia", 125, "bloqueada", "Falta Escrita"),
+				_no_completo("matematica", "Matemática", 140, "fora_de_alcance", "Outra era"),
+			]},
+		], 5)
+	var estados: Dictionary = hud._fluxo_tec.estados()
+	_ok(String(estados.get("escrita", "")) == "concluida",
+		"o nó concluído tem estado concluída")
+	_ok(String(estados.get("ceramica", "")) == "em_pesquisa",
+		"o nó em andamento tem estado em pesquisa")
+	_ok(String(estados.get("agricultura", "")) == "disponivel",
+		"o nó que dá para escolher tem estado disponível")
+	_ok(String(estados.get("filosofia", "")) == "bloqueada",
+		"o nó com pré-requisito pendente tem estado bloqueada")
+	_ok(String(estados.get("matematica", "")) == "fora_de_alcance",
+		"o nó de outra era tem estado fora de alcance")
+	_ok(hud.estado_do_no("escrita") == "concluida",
+		"o HUD lê o estado concluída do nó")
+	_ok(hud.texto_do_no("escrita").contains("concluída"),
+		"o nó concluído escreve a marca concluída: %s" % hud.texto_do_no("escrita"))
+	_ok(hud.texto_do_no("ceramica").contains("em pesquisa"),
+		"o nó em pesquisa escreve a marca em pesquisa")
+	_ok(hud.texto_do_no("agricultura").contains("disponível"),
+		"o nó disponível escreve a marca disponível")
+	_ok(hud.texto_do_no("filosofia").contains("bloqueada"),
+		"o nó bloqueado escreve a marca bloqueada")
+	_ok(hud.texto_do_no("filosofia").contains("Falta Escrita"),
+		"o nó bloqueado escreve o pré-requisito que falta")
+	_ok(hud.texto_do_no("agricultura").contains("Libera: Celeiro, Colono"),
+		"o nó escreve o que a tecnologia libera")
+	_ok(hud.tecnologia_escolhivel("agricultura")
+		and not hud.tecnologia_escolhivel("filosofia")
+		and not hud.tecnologia_escolhivel("escrita"),
+		"só o nó da lista da simulação é escolhível")
+	_ok(hud._fluxo_tec.colunas() == 2, "o grafo tem 2 colunas de era")
+	_ok(hud._fluxo_tec.total_de_nos() == 5, "o grafo tem 5 nós")
+	_ok(hud._fluxo_tec.concluidas() == 1, "o grafo conta 1 concluída")
+	_ok(_cabecalho("ANTIGUIDADE") == "ANTIGUIDADE   1 de 3",
+		"o cabeçalho da era conta 1 de 3: %s" % _cabecalho("ANTIGUIDADE"))
+	_ok(_cabecalho("CLÁSSICA") == "CLÁSSICA   0 de 2",
+		"o cabeçalho da era seguinte conta 0 de 2: %s" % _cabecalho("CLÁSSICA"))
+	_ok(String(hud._lbl_tec_rodape.text) == "1 de 5 concluídas",
+		"o rodapé conta 1 de 5 concluídas: %s" % String(hud._lbl_tec_rodape.text))
+	_ok(_custo_de("filosofia") == "Custo 125 · 25 turnos",
+		"o nó bloqueado também escreve custo e tempo: %s" % _custo_de("filosofia"))
+
+
+# ------------------------------------------------------------------ seleção e navegação
+
+func _conferir_selecao_e_navegacao() -> void:
+	var catalogo := {
+		"agricultura": {"requer": []},
+		"mineracao": {"requer": []},
+		"ceramica": {"requer": ["agricultura"]},
+		"alvenaria": {"requer": ["mineracao"]},
+	}
+	var defs := {
+		"atual": {"id": "", "nome": "", "acumulado": 0, "custo": 0, "turnos": 0},
+		"eras": [
+			{"nome": "Antiguidade", "tecnologias": [
+				_no("agricultura", 22), _no("mineracao", 25)]},
+			{"nome": "Clássica", "tecnologias": [
+				_no("ceramica", 35), _no("alvenaria", 55)]},
+		],
+		"disponiveis": ["agricultura", "mineracao", "ceramica", "alvenaria"],
+		"ciencia": 5,
+	}
+	hud.mostrar_tecnologia(defs)
+	hud._fluxo_tec.definir_tecnologias(defs, catalogo)
+	var fluxo = hud._fluxo_tec
+	_escolhas.clear()
+	fluxo.focar_primeira()
+	_ok(fluxo.selecionado() == "agricultura",
+		"abrir a tela deixa a seleção no primeiro escolhível, agricultura")
+	fluxo._ao_apertar("ceramica")
+	_ok(fluxo.selecionado() == "ceramica",
+		"clicar no nó muda a seleção para cerâmica")
+	_ok(_escolhas.has("ceramica"),
+		"clicar no nó emite a escolha de cerâmica")
+	fluxo._passar_para(-1, 0)
+	_ok(fluxo.selecionado() == "agricultura",
+		"a seta para a esquerda segue a aresta de volta para agricultura")
+	fluxo._passar_para(1, 0)
+	_ok(fluxo.selecionado() == "ceramica",
+		"a seta para a direita segue a aresta para cerâmica")
+	fluxo._passar_para(-1, 0)
+	fluxo._passar_para(0, 1)
+	_ok(fluxo.selecionado() == "mineracao",
+		"a seta para baixo desce para mineração na mesma coluna")
+	fluxo._passar_para(0, -1)
+	_ok(fluxo.selecionado() == "agricultura",
+		"a seta para cima volta para agricultura")
+	fluxo._passar_para(0, 1)
+	fluxo._passar_para(0, 1)
+	_ok(fluxo.selecionado() == "mineracao",
+		"a seta para baixo no último nó da coluna não sai do lugar")
+	# O definir_tecnologias direto deixou as cópias do HUD com os botões
+	# antigos: reabrir pela tela repõe as cópias, com os mesmos nós, e a
+	# pintura passa a ser lida pelo HUD.
+	hud.mostrar_tecnologia(defs)
+	fluxo.marcar_estado("agricultura", "concluida")
+	_ok(String(fluxo.estados().get("agricultura", "")) == "concluida",
+		"marcar_estado troca o estado do nó sem reconstruir o grafo")
+	_ok(hud.texto_do_no("agricultura").contains("concluída"),
+		"marcar_estado repinta a marca do nó")
+	_ok(fluxo.concluidas() == 0,
+		"marcar_estado não muda a contagem de concluídas, só a pintura")
+	fluxo._selecionar("nao_existe")
+	_ok(fluxo.selecionado() == "mineracao",
+		"selecionar id desconhecido não muda a seleção, que fica em mineração")
+
+
+# ------------------------------------------------------------------ fim de era
+
+func _conferir_fim_de_era() -> void:
+	var j = _jogo_novo()
+	var antiga := ["agricultura", "mineracao", "pastoreio", "ceramica",
+		"escrita", "alvenaria"]
+	var concluidas: Array = j.estado_pesquisa(0)["concluidas"]
+	for tec_id in antiga:
+		concluidas.append(tec_id)
+	_ok(j.tecnologias_disponiveis(0).has("arco_e_flecha"),
+		"com a era antiga inteira, arco e flecha entra na lista")
+	_ok(j.tecnologias_disponiveis(0).has("metalurgia"),
+		"com a era antiga inteira, metalurgia entra na lista")
+	_ok(j.tecnologias_disponiveis(0).has("comercio"),
+		"com a era antiga inteira, comércio entra na lista")
+	_ok(j.tecnologias_disponiveis(0).has("filosofia"),
+		"com a era antiga inteira, filosofia entra na lista")
+	var sobrou_antiga := false
+	for tec_id in antiga:
+		if j.tecnologias_disponiveis(0).has(tec_id):
+			sobrou_antiga = true
+	_ok(not sobrou_antiga, "nenhuma tecnologia antiga fica na lista de disponíveis")
+	# O grafo com o catálogo de verdade: 5 eras, 30 nós, antiga 6 de 6.
+	var tecno: Dictionary = TEC.carregar("res://data/sim/tecnologias.json")
+	var eras: Array = TEC.eras(tecno)
+	var arvore: Dictionary = TEC.arvore(tecno)
+	var lista: Array = []
+	for era in eras:
+		var nos: Array = []
+		for bruto_id in arvore.get(String(era), []):
+			var tec_id := String(bruto_id)
+			var estado := "concluida" if concluidas.has(tec_id) else (
+				"disponivel" if j.tecnologias_disponiveis(0).has(tec_id) else "bloqueada")
+			nos.append(_no(tec_id, int(tecno[tec_id].get("custo", 0)), estado))
+		lista.append({"nome": String(era), "tecnologias": nos})
+	_abrir_com_atual(
+		{"id": "", "nome": "", "acumulado": 0, "custo": 0, "turnos": 0},
+		j.tecnologias_disponiveis(0), lista, 3)
+	_ok(hud._fluxo_tec.colunas() == 5, "o grafo do catálogo tem 5 eras")
+	_ok(hud._fluxo_tec.total_de_nos() == 30, "o grafo do catálogo tem 30 nós")
+	_ok(hud._fluxo_tec.concluidas() == 6, "o grafo conta 6 concluídas")
+	_ok(_cabecalho("ANTIGA") == "ANTIGA   6 de 6",
+		"o cabeçalho da era antiga marca 6 de 6: %s" % _cabecalho("ANTIGA"))
+	_ok(_cabecalho("CLASSICA") == "CLASSICA   0 de 6",
+		"o cabeçalho da era clássica marca 0 de 6: %s" % _cabecalho("CLASSICA"))
+	_ok(String(hud._lbl_tec_rodape.text) == "6 de 30 concluídas",
+		"o rodapé conta 6 de 30 concluídas: %s" % String(hud._lbl_tec_rodape.text))
+	# A última da era, concluída de verdade: falta só alvenaria, com 54 de
+	# 55 e 3 por turno, um turno basta e a clássica abre.
+	var k = _jogo_novo()
+	var concluidas_k: Array = k.estado_pesquisa(0)["concluidas"]
+	for tec_id in ["agricultura", "mineracao", "pastoreio", "ceramica", "escrita"]:
+		concluidas_k.append(tec_id)
+	_ok(not k.tecnologias_disponiveis(0).has("metalurgia"),
+		"sem alvenaria, metalurgia continua fora da lista")
+	k.executar({"tipo": "pesquisar", "tecnologia": "alvenaria", "jogador": 0})
+	k.estado_pesquisa(0)["acumulado"] = 54
+	k.avancar_turno()
+	_ok(k.tecnologias_concluidas(0).has("alvenaria"),
+		"o turno conclui alvenaria, a última da era antiga")
+	_ok(k.tecnologias_disponiveis(0).has("metalurgia"),
+		"com alvenaria concluída, metalurgia entra na lista")
+	_ok(k.tecnologias_disponiveis(0).has("arco_e_flecha"),
+		"com a era antiga fechada, arco e flecha também entra na lista")
+
+
+# ------------------------------------------------------------------ cancelar
+
+func _conferir_cancelar() -> void:
+	# Não há ordem de cancelar a pesquisa: o que a tela faz é não mandar
+	# ordem quando o nó não está na lista da simulação.
+	_abrir_com_atual(
+		{"id": "agricultura", "nome": "Agricultura", "acumulado": 0, "custo": 22, "turnos": 8},
+		["agricultura"],
+		[
+			{"nome": "Antiguidade", "tecnologias": [
+				_no_completo("agricultura", "Agricultura", 22, "em_pesquisa", "Em pesquisa"),
+				_no_completo("escrita", "Escrita", 45, "bloqueada", "Falta Cerâmica"),
+			]},
+		], 3)
+	_pedidos.clear()
+	_escolhas.clear()
+	hud._fluxo_tec._ao_apertar("escrita")
+	_ok(_escolhas.has("escrita"),
+		"o clique no nó bloqueado chega ao grafo e emite a escolha")
+	_ok(_pedidos.is_empty(),
+		"o clique no nó bloqueado não vira pedido de pesquisa")
+	_ok(String(hud._lbl_tec_aviso.text).contains("não está disponível"),
+		"o clique no nó bloqueado explica na tela: %s"
+			% String(hud._lbl_tec_aviso.text))
+	hud._fluxo_tec._ao_apertar("agricultura")
+	_ok(_pedidos.has("agricultura"),
+		"o clique no nó disponível vira pedido de pesquisa")
+	# Na simulação, o segundo clique na mesma tecnologia não cancela nada:
+	# a escolha continua e o acumulado fica onde estava.
+	var j = _jogo_novo()
+	j.executar({"tipo": "pesquisar", "tecnologia": "agricultura", "jogador": 0})
+	j.estado_pesquisa(0)["acumulado"] = 10
+	var r: Dictionary = j.executar({"tipo": "pesquisar",
+		"tecnologia": "agricultura", "jogador": 0})
+	_ok(bool(r.get("ok", false)) and j.pesquisa_atual(0) == "agricultura"
+		and int(j.estado_pesquisa(0).get("acumulado", -1)) == 10,
+		"o segundo clique na mesma tecnologia não cancela e não zera o acumulado")
+	# Fechar a tela também não cancela a pesquisa em andamento.
+	_ok(j.pesquisa_atual(0) == "agricultura",
+		"a pesquisa continua escolhida depois dos cliques, sem ordem de cancelar")
