@@ -9,6 +9,7 @@
     "emblema": "triangulo_duplo",
     "adorno": "veu",
     "silhueta": "esguio",
+    "genero": "f",
     "eixos": {
       "expansao": 5,
       "militar": 2,
@@ -33,6 +34,7 @@
     "emblema": "chevron_duplo",
     "adorno": "coroa_de_louros",
     "silhueta": "marcial",
+    "genero": "m",
     "eixos": {
       "expansao": 4,
       "militar": 9,
@@ -57,6 +59,7 @@
     "emblema": "barra_e_ponto",
     "adorno": "penacho",
     "silhueta": "compacto",
+    "genero": "m",
     "eixos": {
       "expansao": 2,
       "militar": 2,
@@ -81,6 +84,7 @@
     "emblema": "estrela_de_quatro",
     "adorno": "gorro",
     "silhueta": "ereto",
+    "genero": "m",
     "eixos": {
       "expansao": 9,
       "militar": 3,
@@ -105,6 +109,7 @@
     "emblema": "circulo_cortado",
     "adorno": "chapeu_de_aba",
     "silhueta": "curvado",
+    "genero": "m",
     "eixos": {
       "expansao": 4,
       "militar": 3,
@@ -129,6 +134,7 @@
     "emblema": "roda_de_quatro",
     "adorno": "turbante",
     "silhueta": "sereno",
+    "genero": "m",
     "eixos": {
       "expansao": 3,
       "militar": 2,
@@ -153,6 +159,7 @@
     "emblema": "cruz_grega",
     "adorno": "diadema",
     "silhueta": "robusto",
+    "genero": "f",
     "eixos": {
       "expansao": 4,
       "militar": 6,
@@ -177,6 +184,7 @@
     "emblema": "losango_vazado",
     "adorno": "coroa",
     "silhueta": "barbado",
+    "genero": "m",
     "eixos": {
       "expansao": 3,
       "militar": 1,
@@ -201,6 +209,7 @@
     "emblema": "chevron_duplo",
     "adorno": "gorro",
     "silhueta": "marcial",
+    "genero": "m",
     "eixos": {
       "expansao": 9,
       "militar": 6,
@@ -225,6 +234,7 @@
     "emblema": "barra_e_ponto",
     "adorno": "diadema",
     "silhueta": "robusto",
+    "genero": "m",
     "eixos": {
       "expansao": 5,
       "militar": 6,
@@ -249,6 +259,7 @@
     "emblema": "estrela_de_quatro",
     "adorno": "turbante",
     "silhueta": "sereno",
+    "genero": "f",
     "eixos": {
       "expansao": 3,
       "militar": 4,
@@ -273,6 +284,7 @@
     "emblema": "circulo_cortado",
     "adorno": "chapeu_de_aba",
     "silhueta": "esguio",
+    "genero": "m",
     "eixos": {
       "expansao": 6,
       "militar": 5,
@@ -297,6 +309,7 @@
     "emblema": "roda_de_quatro",
     "adorno": "coroa",
     "silhueta": "ereto",
+    "genero": "m",
     "eixos": {
       "expansao": 3,
       "militar": 4,
@@ -321,6 +334,7 @@
     "emblema": "cruz_grega",
     "adorno": "gorro",
     "silhueta": "esguio",
+    "genero": "m",
     "eixos": {
       "expansao": 2,
       "militar": 1,
@@ -345,6 +359,7 @@
     "emblema": "losango_vazado",
     "adorno": "chapeu_de_aba",
     "silhueta": "compacto",
+    "genero": "m",
     "eixos": {
       "expansao": 5,
       "militar": 9,
@@ -369,6 +384,7 @@
     "emblema": "triangulo_duplo",
     "adorno": "chapeu_de_aba",
     "silhueta": "robusto",
+    "genero": "m",
     "eixos": {
       "expansao": 2,
       "militar": 4,

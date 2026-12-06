@@ -2703,12 +2703,14 @@ func _dados_da_diplomacia() -> Dictionary:
 
 
 func _identidade_do_lider(lider: Dictionary) -> Dictionary:
-	# Só os seis campos que o retrato usa. Copiar o líder inteiro levaria eixos, promessa e
-	# segredo para dentro da HUD, e o segredo do outro povo não pode chegar na tela antes de
-	# ser revelado.
+	# Só os sete campos que o retrato e o texto do dossiê usam. Copiar o líder inteiro levaria
+	# eixos, promessa e segredo para dentro da HUD, e o segredo do outro povo não pode chegar
+	# na tela antes de ser revelado. `genero` entra porque o dossiê fala do líder em terceira
+	# pessoa e a Rainha Hatshepsut não é "ele".
 	return {
 		"id": String(lider.get("id", "")),
 		"nome": String(lider.get("nome", "")),
+		"genero": String(lider.get("genero", "m")),
 		"cor": String(lider.get("cor", "")),
 		"emblema": String(lider.get("emblema", "")),
 		"adorno": String(lider.get("adorno", "")),
@@ -5685,6 +5687,15 @@ func _autotest_vitoria() -> void:
 			"a prova do painel de fim roda com o HUD na tela")
 		var centro_fim: Vector2 = btn_fim.get_global_rect().get_center()
 		Input.warp_mouse(centro_fim)
+		# O ponteiro do sistema só conta se a janela estiver na frente: com outra janela por
+		# cima, o warp move o cursor e a janela do jogo não recebe o movimento, e a prova
+		# acusava "nada" sem nada na frente do botão. O evento sintético entra pela mesma
+		# porta do movimento real, então a prova mede o que quer medir (a camada de cima) e
+		# não o foco do sistema.
+		var movimento_do_ponteiro := InputEventMouseMotion.new()
+		movimento_do_ponteiro.position = centro_fim
+		movimento_do_ponteiro.global_position = centro_fim
+		Input.parse_input_event(movimento_do_ponteiro)
 		await get_tree().process_frame
 		await get_tree().process_frame
 		var sob_o_ponteiro: Control = get_viewport().gui_get_hovered_control()
@@ -7014,6 +7025,18 @@ func _clicar_na_linha_da_cidade(cidade_id: int, item_id: String) -> String:
 	return "sinal"
 
 
+# Desenha o dossiê da partida trocando só o gênero do líder e devolve as frases que falam dele.
+# A prova de gênero usa o mesmo retrato, a mesma relação e o mesmo pedido, para a única variável
+# ser o campo: "Ela pede:" e "Ela ainda guarda um segredo." no feminino, "Ele..." no masculino.
+func _dossie_com_genero(visao: Dictionary, genero: String) -> String:
+	var copia: Dictionary = visao.duplicate(true)
+	var lider: Dictionary = _identidade_do_lider(jogo.lider())
+	lider["genero"] = genero
+	copia["lider"] = lider
+	hud.mostrar_diplomacia(copia)
+	return " ".join([hud.texto_da_promessa(), hud.texto_do_tratado(), hud.texto_da_guerra()])
+
+
 func _autotest_diplomacia() -> void:
 	# Prova a tela pela mesma porta do jogador: tecla de verdade, clique de verdade e o
 	# aviso que aparece na pilha. Guarda ouro e relação no começo e devolve no fim, para
@@ -7099,7 +7122,7 @@ func _autotest_diplomacia() -> void:
 	var visao: Dictionary = jogo.visao_diplomacia()
 	var texto_opiniao: String = hud.texto_da_opiniao()
 	var opiniao_esperada := "Opinião: %d de 100 (%s)" % [int(visao.get("opiniao", 0)),
-		String(visao.get("faixa", ""))]
+		hud.maiuscula_inicial(String(visao.get("faixa", "")))]
 	_ok_print(texto_opiniao == opiniao_esperada,
 		"a opinião aparece como número e com a palavra da faixa, não só a cor")
 
@@ -7144,11 +7167,45 @@ func _autotest_diplomacia() -> void:
 	_tecla_do_teste(KEY_D)
 	await get_tree().process_frame
 
-	# 4. A promessa proposta aparece escrita, para o botão de aceitar ter contexto.
-	_ok_print(hud.texto_da_promessa().contains("Ele pede:"),
-		"a tela escreve a promessa que ele propõe")
+	# 4. A promessa proposta aparece escrita, para o botão de aceitar ter contexto. O pronome
+	# acompanha o gênero do líder da partida, que mora no catálogo e não na visão da relação.
+	var rival_feminino := DiplomaciaScript.genero_de(jogo.lider()) == "f"
+	_ok_print(hud.texto_da_promessa().contains("%s pede:" % ("Ela" if rival_feminino else "Ele")),
+		"a tela escreve a promessa que %s propõe" % ("ela" if rival_feminino else "ele"))
 
-	# 5. Propor tratado passa pela simulação: o tratado fica ativo, o ouro cai o custo e
+	# 5. O dossiê fala do líder no gênero que o dado diz, e não no masculino de sempre: os três
+	# títulos e as frases do pedido, do tratado e do segredo acompanham. O id não serve de
+	# pista (`senhora_das_estradas` é o Thomas Jefferson), então a prova desenha o mesmo dossiê
+	# com o campo trocado e exige os dois lados. O preço e a faixa são valores soltos no começo
+	# de uma frase curta: abrem com maiúscula.
+	var dossie_fem: String = _dossie_com_genero(visao, "f")
+	var titulos_fem: Array[String] = hud.titulos_da_diplomacia()
+	_ok_print(titulos_fem.size() == 3 and titulos_fem[0].contains("DELA")
+		and titulos_fem[1].contains("ELA") and titulos_fem[2].contains("ELA")
+		and dossie_fem.contains("Ela pede:") and dossie_fem.contains("Ela ainda guarda um segredo.")
+		and not dossie_fem.contains("Ele") and not dossie_fem.contains(" dele"),
+		"o dossiê de uma rainha escreve %s e trata a líder no feminino: %s" % [
+			str(titulos_fem), dossie_fem])
+	var dossie_masc: String = _dossie_com_genero(visao, "m")
+	var titulos_masc: Array[String] = hud.titulos_da_diplomacia()
+	_ok_print(titulos_masc.size() == 3 and titulos_masc[0].contains("DELE")
+		and titulos_masc[1].contains("ELE") and titulos_masc[2].contains("ELE")
+		and dossie_masc.contains("Ele pede:") and dossie_masc.contains("Ele ainda guarda um segredo."),
+		"o dossiê de um rei continua no masculino: %s" % str(titulos_masc))
+	var custo_na_tela: String = hud.custo_do_botao_diplomacia(DiplomaciaScript.TRATADO)
+	_ok_print(custo_na_tela.begins_with("Custa ") and custo_na_tela.ends_with(" de ouro"),
+		"o preço da ação abre com maiúscula: \"%s\"" % custo_na_tela)
+	_ok_print(hud.custo_do_botao_diplomacia(DiplomaciaScript.GUERRA) == "Sem custo",
+		"a ação sem preço escreve \"Sem custo\", e não \"sem custo\"")
+	# O dossiê volta ao líder da partida, com a identidade que a cena monta, para as provas
+	# seguintes rodarem sobre o mesmo painel que o jogador vê.
+	_dossie_com_genero(visao, DiplomaciaScript.genero_de(jogo.lider()))
+	var titulos_do_rival: Array[String] = hud.titulos_da_diplomacia()
+	_ok_print(titulos_do_rival.size() == 3
+		and titulos_do_rival[0].contains("DELA" if rival_feminino else "DELE"),
+		"o dossiê volta ao líder da partida no gênero dele: %s" % str(titulos_do_rival))
+
+	# 6. Propor tratado passa pela simulação: o tratado fica ativo, o ouro cai o custo e
 	# o aviso sai na tela da própria sobreposição.
 	var custo_tratado := int(DiplomaciaScript.CUSTO_DO_TRATADO)
 	var ouro_do_tratado := int(jogo.jogadores[DONO_HUMANO].get("ouro", 0))

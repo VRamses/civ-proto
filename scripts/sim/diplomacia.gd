@@ -63,6 +63,29 @@ const PROMETER := "prometer"
 const RECUSAR := "recusar"
 const ACOES: Array[String] = [TRATADO, TRIBUTO, PROMETER, RECUSAR, DENUNCIA, GUERRA]
 
+# ---------------------------------------------------------------- genero
+
+# O lider em terceira pessoa. O genero e dado do personagem, e nao do id: `senhora_das_estradas`
+# e o Thomas Jefferson e `forjador_do_vale` e a Rainha Vitoria, entao o id engana nos dois
+# sentidos. O padrao masculino e o que o arquivo antigo, sem o campo, ja escrevia: nenhum dos
+# dezesseis lideres muda de texto por causa desta funcao.
+static func feminino(genero: String) -> bool:
+	return genero.to_lower().begins_with("f")
+
+static func genero_de(lider: Dictionary) -> String:
+	# Sempre "m" ou "f", e nao o texto cru do arquivo: o dossie escolhe as palavras por
+	# `feminino`, entao "F" ou "feminino" nao podem virar um terceiro caso pela porta dos fundos.
+	return "f" if feminino(String(lider.get("genero", "m"))) else "m"
+
+static func ele(genero: String) -> String:
+	return "Ela" if feminino(genero) else "Ele"
+
+static func o_ele(genero: String) -> String:
+	return "ela" if feminino(genero) else "ele"
+
+static func dele(genero: String) -> String:
+	return "dela" if feminino(genero) else "dele"
+
 # Tipos de promessa. O eixo dominante do lider decide o que ele cobra, e a verificacao
 # le a memoria: cada ato do jogador ja entra la com tipo e turno.
 const PROMESSA_FRONTEIRA := "fronteira"
@@ -242,10 +265,10 @@ static func _leitura(eixo: String, v: float, texto: String) -> Dictionary:
 	return {"eixo": eixo, "v": clampf(v, -1.0, 1.0), "texto": texto}
 
 
-static func _comparar(nome_nosso: String, nosso: int, dele: int, escala: float, gosta_de_estar_acima: bool) -> Dictionary:
+static func _comparar(nome_nosso: String, nosso: int, dele: int, escala: float, gosta_de_estar_acima: bool, genero := "m") -> Dictionary:
 	var diferenca := float(nosso - dele) if gosta_de_estar_acima else float(dele - nosso)
 	var v := clampf(diferenca / escala, -1.0, 1.0)
-	var texto := "%s: você tem %d e ele tem %d." % [nome_nosso, nosso, dele]
+	var texto := "%s: você tem %d e %s tem %d." % [nome_nosso, nosso, o_ele(genero), dele]
 	return {"v": v, "texto": texto}
 
 
@@ -253,22 +276,24 @@ static func _comparar(nome_nosso: String, nosso: int, dele: int, escala: float, 
 # O jogador e sempre o dono 0; o outro lado e `dono_do_lider`, que e 1 quando a partida tem
 # dois donos e passa a ser 2, 3... quando a mesa cresce. A conta nao muda com o numero: o
 # perfil compara os fatos do jogador com os fatos do dono da relacao.
-static func leituras(retrato: Dictionary, relacao: Dictionary, dono_do_lider := 1) -> Dictionary:
+static func leituras(retrato: Dictionary, relacao: Dictionary, dono_do_lider := 1, genero := "m") -> Dictionary:
 	var meus: Dictionary = fatos(retrato, 0)
-	var dele: Dictionary = fatos(retrato, int(dono_do_lider))
+	# `alheios` e nao `dele`: o pronome virou funcao deste arquivo, e um local com o mesmo
+	# nome esconde a funcao em toda a funcao.
+	var alheios: Dictionary = fatos(retrato, int(dono_do_lider))
 	var guerra := bool(relacao.get("guerra", false))
 	var tratado: Dictionary = relacao.get("tratado", {})
 	var com_tratado := bool(tratado.get("ativo", false))
 	var tem_tributo := int(relacao.get("ultimo_tributo", 0)) > 0
 	var saida := {}
 
-	var cidades := _comparar("Cidades", int(meus["cidades"]), int(dele["cidades"]), 3.0, false)
+	var cidades := _comparar("Cidades", int(meus["cidades"]), int(alheios["cidades"]), 3.0, false, genero)
 	saida["expansao"] = _leitura("expansao", float(cidades["v"]), String(cidades["texto"]))
-	var militares := _comparar("Unidades militares", int(meus["militares"]), int(dele["militares"]), 4.0, false)
+	var militares := _comparar("Unidades militares", int(meus["militares"]), int(alheios["militares"]), 4.0, false, genero)
 	saida["militar"] = _leitura("militar", float(militares["v"]), String(militares["texto"]))
-	var tecnologias := _comparar("Tecnologias", int(meus["tecnologias"]), int(dele["tecnologias"]), 3.0, true)
+	var tecnologias := _comparar("Tecnologias", int(meus["tecnologias"]), int(alheios["tecnologias"]), 3.0, true, genero)
 	saida["ciencia"] = _leitura("ciencia", float(tecnologias["v"]), String(tecnologias["texto"]))
-	var populacao := _comparar("População", int(meus["populacao"]), int(dele["populacao"]), 6.0, true)
+	var populacao := _comparar("População", int(meus["populacao"]), int(alheios["populacao"]), 6.0, true, genero)
 	saida["industria"] = _leitura("industria", float(populacao["v"]), String(populacao["texto"]))
 
 	var cultura := int(meus["cultura"])
@@ -276,8 +301,9 @@ static func leituras(retrato: Dictionary, relacao: Dictionary, dono_do_lider := 
 		"Cultura acumulada sua: %d." % cultura)
 
 	saida["fe"] = _leitura("fe", -1.0 if guerra else (0.6 if com_tratado else 0.0),
-		"Ele reza pela paz: %s." % ("você está em guerra com ele" if guerra
-			else ("há tratado em vigor" if com_tratado else "nem tratado, nem guerra")))
+		"%s reza pela paz: %s." % [ele(genero),
+			("você está em guerra com " + o_ele(genero)) if guerra
+			else ("há tratado em vigor" if com_tratado else "nem tratado, nem guerra")])
 
 	saida["comercio"] = _leitura("comercio",
 		1.0 if com_tratado else (0.2 if tem_tributo else -0.3),
@@ -286,14 +312,14 @@ static func leituras(retrato: Dictionary, relacao: Dictionary, dono_do_lider := 
 
 	var excesso := maxi(0, int(meus["cidades"]) - 3)
 	saida["ecologia"] = _leitura("ecologia", 1.0 - float(excesso) / 2.0,
-		"Cidades suas: %d, e para ele cada cidade além da terceira pesa no território." % int(meus["cidades"]))
+		"Cidades suas: %d; a partir da quarta o território pesa." % int(meus["cidades"]))
 	return saida
 
 
 # Traco: soma ponderada das oito leituras pelo perfil do lider. Cada eixo rende no maximo
 # 5 pontos, entao o perfil inteiro rende de -40 a +40.
-static func traco(retrato: Dictionary, relacao: Dictionary, eixos: Dictionary, dono_do_lider := 1) -> Dictionary:
-	var leituras_do_jogador: Dictionary = leituras(retrato, relacao, dono_do_lider)
+static func traco(retrato: Dictionary, relacao: Dictionary, eixos: Dictionary, dono_do_lider := 1, genero := "m") -> Dictionary:
+	var leituras_do_jogador: Dictionary = leituras(retrato, relacao, dono_do_lider, genero)
 	var linhas := []
 	var total := 0
 	for eixo in EIXOS:
@@ -314,7 +340,7 @@ static func traco(retrato: Dictionary, relacao: Dictionary, eixos: Dictionary, d
 
 
 # Estado politico: o que ja existe entre os dois, sem depender de ato nenhum.
-static func politica(relacao: Dictionary) -> Dictionary:
+static func politica(relacao: Dictionary, genero := "m") -> Dictionary:
 	var linhas := []
 	var total := 0
 	if bool(relacao.get("guerra", false)):
@@ -326,7 +352,7 @@ static func politica(relacao: Dictionary) -> Dictionary:
 		total += PESO_TRATADO
 	var trava := int(tratado.get("trava_ate", 0))
 	if trava > 0:
-		linhas.append({"delta": -6, "texto": "Ele não assina tratado novo até o turno %d." % trava})
+		linhas.append({"delta": -6, "texto": "%s não assina tratado novo até o turno %d." % [ele(genero), trava]})
 		total -= 6
 	if int(relacao.get("ultimo_tributo", 0)) > 0:
 		linhas.append({"delta": PESO_TRIBUTO, "texto": "Você pagou tributo no turno %d." % int(relacao.get("ultimo_tributo", 0))})
@@ -339,8 +365,9 @@ static func politica(relacao: Dictionary) -> Dictionary:
 # donos identica a de antes.
 static func avaliar(retrato: Dictionary, relacao: Dictionary, lider: Dictionary, turno_atual: int, dono_do_lider := 1) -> Dictionary:
 	var eixos: Dictionary = lider.get("eixos", {})
-	var perfil: Dictionary = traco(retrato, relacao, eixos, dono_do_lider)
-	var estado: Dictionary = politica(relacao)
+	var genero := genero_de(lider)
+	var perfil: Dictionary = traco(retrato, relacao, eixos, dono_do_lider, genero)
+	var estado: Dictionary = politica(relacao, genero)
 	var da_memoria := total_da_memoria(relacao, turno_atual)
 	var opiniao := clampi(OPINIAO_INICIAL + int(perfil["total"]) + int(estado["total"]) + da_memoria,
 		OPINIAO_MIN, OPINIAO_MAX)
@@ -424,11 +451,14 @@ static func fechar_promessas(relacao: Dictionary, lider: Dictionary, turno_atual
 	if promessa.is_empty():
 		return eventos
 	var estado := String(promessa.get("estado", ""))
+	# O aviso fala da relação, e não do personagem: o sujeito aqui é o nome da nação
+	# ("Roma", "Os Estados Unidos", "Egito"), que tem gênero e número próprios e não caberia
+	# num adjetivo que só sabe escolher entre "satisfeito" e "satisfeita".
 	if estado == "cumprida" and not bool(relacao.get("promessa_fechada", false)):
 		relacao["promessa_fechada"] = true
 		registrar(relacao, "promessa_cumprida", PESO_PROMESSA_CUMPRIDA, turno_atual,
 			"Você cumpriu a promessa feita a %s." % String(lider.get("nome", "ele")))
-		eventos.append("Você cumpriu a promessa: %s ficou satisfeito." % String(lider.get("nome", "ele")))
+		eventos.append("Você cumpriu a promessa: a opinião de %s subiu." % String(lider.get("nome", "ele")))
 	elif estado == "quebrada" and not bool(relacao.get("promessa_fechada", false)):
 		relacao["promessa_fechada"] = true
 		registrar(relacao, "promessa_quebrada", PESO_PROMESSA_QUEBRADA, turno_atual,
@@ -438,7 +468,7 @@ static func fechar_promessas(relacao: Dictionary, lider: Dictionary, turno_atual
 		tratado["trava_ate"] = turno_atual + TRAVA_DE_TRATADO
 		relacao["tratado"] = tratado
 		relacao["segredo_revelado"] = true
-		eventos.append("Você quebrou a promessa: %s ficou furioso e revelou o que escondia." % String(lider.get("nome", "ele")))
+		eventos.append("Você quebrou a promessa: a opinião de %s caiu e o segredo foi revelado." % String(lider.get("nome", "ele")))
 	return eventos
 
 
@@ -461,17 +491,18 @@ static func aceitaria(retrato: Dictionary, relacao: Dictionary, lider: Dictionar
 	var com_tratado := bool(tratado.get("ativo", false))
 	var guerra := bool(relacao.get("guerra", false))
 	var trava := int(tratado.get("trava_ate", 0))
+	var genero := genero_de(lider)
 	match acao:
 		TRATADO:
 			if com_tratado:
 				return {"ok": false, "motivo": "O tratado com %s já está em vigor." % String(lider.get("nome", "ele"))}
 			if guerra:
-				return {"ok": false, "motivo": "Ele não assina tratado em guerra. Faça a paz primeiro."}
+				return {"ok": false, "motivo": "%s não assina tratado em guerra. Faça a paz primeiro." % ele(genero)}
 			if trava > turno_atual:
-				return {"ok": false, "motivo": "Ele não assina tratado até o turno %d, porque você quebrou uma promessa." % trava}
+				return {"ok": false, "motivo": "%s não assina tratado até o turno %d, porque você quebrou uma promessa." % [ele(genero), trava]}
 			if opiniao < 40:
-				return {"ok": false, "motivo": "Ele recusa tratado: a opinião dele sobre você é %d (%s)." % [opiniao, faixa(opiniao)]}
-			return {"ok": true, "motivo": "Ele aceita o tratado.", "custo": CUSTO_DO_TRATADO}
+				return {"ok": false, "motivo": "%s recusa tratado: a opinião %s sobre você é %d (%s)." % [ele(genero), dele(genero), opiniao, faixa(opiniao)]}
+			return {"ok": true, "motivo": "%s aceita o tratado." % ele(genero), "custo": CUSTO_DO_TRATADO}
 		TRIBUTO:
 			# Um tributo por turno: sem isso o jogador compraria opinião pagando 15 de ouro
 			# quantas vezes quisesse dentro do mesmo turno.
@@ -480,12 +511,12 @@ static func aceitaria(retrato: Dictionary, relacao: Dictionary, lider: Dictionar
 			# O ouro do jogador mora no retrato por jogador, não na raiz do retrato.
 			if int(fatos(retrato, 0).get("ouro", 0)) <= 0:
 				return {"ok": false, "motivo": "Você não tem ouro para o tributo."}
-			return {"ok": true, "motivo": "Ele aceita o tributo.", "custo": CUSTO_DO_TRIBUTO}
+			return {"ok": true, "motivo": "%s aceita o tributo." % ele(genero), "custo": CUSTO_DO_TRIBUTO}
 		PROMETER:
 			var promessa: Dictionary = verificar_promessa(relacao, turno_atual)
 			if not promessa.is_empty() and String(promessa.get("estado", "")) == "correndo":
-				return {"ok": false, "motivo": "Já existe uma promessa correndo com ele."}
-			return {"ok": true, "motivo": "Ele aceita a promessa.", "custo": 0}
+				return {"ok": false, "motivo": "Já existe uma promessa correndo com %s." % o_ele(genero)}
+			return {"ok": true, "motivo": "%s aceita a promessa." % ele(genero), "custo": 0}
 		RECUSAR:
 			var pendente: Dictionary = verificar_promessa(relacao, turno_atual)
 			if pendente.is_empty() or String(pendente.get("estado", "")) != "correndo":
@@ -497,7 +528,7 @@ static func aceitaria(retrato: Dictionary, relacao: Dictionary, lider: Dictionar
 			return {"ok": true, "motivo": "Você denuncia o tratado.", "custo": 0}
 		GUERRA:
 			if guerra:
-				return {"ok": false, "motivo": "Você já está em guerra com ele."}
+				return {"ok": false, "motivo": "Você já está em guerra com %s." % o_ele(genero)}
 			return {"ok": true, "motivo": "Você declara guerra.", "custo": 0}
 	return {"ok": false, "motivo": "Ação desconhecida."}
 
@@ -570,18 +601,18 @@ static func registrar_cidade_fundada(relacao: Dictionary, lider: Dictionary, tur
 	if not perto:
 		return false
 	return registrar(relacao, "cidade_perto", PESO_CIDADE_PERTO, turno_atual,
-		"Você fundou %s perto da fronteira dele." % nome_da_cidade)
+		"Você fundou %s perto da fronteira %s." % [nome_da_cidade, dele(genero_de(lider))])
 
 
 static func registrar_tropa_na_fronteira(relacao: Dictionary, lider: Dictionary, turno_atual: int) -> bool:
 	return registrar(relacao, "tropa_na_fronteira", PESO_CIDADE_PERTO, turno_atual,
-		"Há unidade sua dentro da fronteira dele.")
+		"Há unidade sua dentro da fronteira %s." % dele(genero_de(lider)))
 
 
 static func registrar_cidade_capturada(relacao: Dictionary, lider: Dictionary, turno_atual: int, nome_da_cidade: String) -> void:
 	relacao["guerra"] = true
 	registrar(relacao, "cidade_capturada", PESO_CIDADE_CAPTURADA, turno_atual,
-		"Você tomou %s dele." % nome_da_cidade)
+		"Você tomou %s %s." % [nome_da_cidade, dele(genero_de(lider))])
 
 
 # O que a tela de diplomacia desenha. Sem estado escondido: o texto de cada motivo ja vem

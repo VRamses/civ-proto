@@ -538,6 +538,11 @@ var _opiniao_dip := 50
 var _faixa_dip := ""
 var _trilho_dip: Panel
 var _barra_dip: Panel
+# Os três títulos do dossiê falam do líder em terceira pessoa, então o texto deles depende do
+# gênero do personagem: "POR QUE ELE PENSA ISSO" na Roma e "POR QUE ELA PENSA ISSO" no Egito.
+# Nascem no masculino, que é o padrão do dado antigo, e são reescritos a cada abertura.
+var _lbl_dip_opiniao: Label
+var _lbl_dip_motivos: Label
 var _lbl_dip_pede: Label
 var _lbl_dip_promessa: Label
 var _lbl_dip_promessa_rotulo: Label
@@ -3148,10 +3153,10 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 	_lbl_dip_lider.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_dip.add_child(_lbl_dip_lider)
 
-	var rotulo_opiniao := _rotulo("OPINIÃO DELE SOBRE VOCÊ", T.TEXTO_1, FRACO)
-	rotulo_opiniao.position = Vector2(DIP_MARGEM, 100.0)
-	rotulo_opiniao.size = Vector2(DIP_COLUNA, 16.0)
-	_cartao_dip.add_child(rotulo_opiniao)
+	_lbl_dip_opiniao = _rotulo("OPINIÃO DELE SOBRE VOCÊ", T.TEXTO_1, FRACO)
+	_lbl_dip_opiniao.position = Vector2(DIP_MARGEM, 100.0)
+	_lbl_dip_opiniao.size = Vector2(DIP_COLUNA, 16.0)
+	_cartao_dip.add_child(_lbl_dip_opiniao)
 
 	# Número grande, "/100" pequeno e a palavra da faixa à direita: o número é o dado, a
 	# palavra é a leitura, e as duas ficam na mesma linha porque uma explica a outra.
@@ -3187,10 +3192,10 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 
 	_cartao_dip.add_child(_painel(BORDA, DIP_MARGEM, 180.0, DIP_COLUNA, 1.0, 0, T.SEM_BORDA))
 
-	var titulo_motivos := _rotulo("POR QUE ELE PENSA ISSO", T.TEXTO_1, FRACO)
-	titulo_motivos.position = Vector2(DIP_MARGEM, 194.0)
-	titulo_motivos.size = Vector2(DIP_COLUNA, 16.0)
-	_cartao_dip.add_child(titulo_motivos)
+	_lbl_dip_motivos = _rotulo("POR QUE ELE PENSA ISSO", T.TEXTO_1, FRACO)
+	_lbl_dip_motivos.position = Vector2(DIP_MARGEM, 194.0)
+	_lbl_dip_motivos.size = Vector2(DIP_COLUNA, 16.0)
+	_cartao_dip.add_child(_lbl_dip_motivos)
 
 	# Os motivos ficam num Control próprio: redesenhar a tela troca a lista inteira
 	# sem tocar no resto do cartão.
@@ -3445,7 +3450,43 @@ func diplomacia_em_exibicao() -> bool:
 	return _dip_aberto
 
 
+# O líder em terceira pessoa, para os títulos e as frases do dossiê. O gênero é dado do
+# personagem e não do id: `senhora_das_estradas` é o Thomas Jefferson e `forjador_do_vale` é
+# a Rainha Vitória, então o id engana nos dois sentidos. Sem o campo, fica o masculino, que é
+# o que a tela escrevia antes de ele existir.
+func _dip_feminino() -> bool:
+	return String(_lider_dip.get("genero", "m")).to_lower().begins_with("f")
+
+
+# "Ele" no começo da frase, "ele" no meio dela.
+func _dip_ele(maiusculo := true) -> String:
+	if _dip_feminino():
+		return "Ela" if maiusculo else "ela"
+	return "Ele" if maiusculo else "ele"
+
+
+# Valor solto que a tela põe no começo de uma frase curta: "Neutro", "Custa 20 de ouro". A
+# palavra vem do dado em minúscula, que é a forma que a simulação compara, e a tela capitaliza
+# na hora de escrever em vez de guardar uma segunda cópia da palavra.
+func maiuscula_inicial(texto: String) -> String:
+	if texto.is_empty():
+		return texto
+	return texto.substr(0, 1).to_upper() + texto.substr(1)
+
+
 func _desenhar_diplomacia(dados: Dictionary) -> void:
+	# A identidade do líder chega como dicionário montado pela cena. A visão crua da simulação
+	# usa a mesma chave `lider` para o id do líder, que é uma String: a HUD só aceita o
+	# dicionário e cai na silhueta vetorial quando vem outra coisa, em vez de estourar no meio
+	# do desenho e deixar o cartão pela metade.
+	var identidade: Variant = dados.get("lider", {})
+	_lider_dip = identidade if typeof(identidade) == TYPE_DICTIONARY else {}
+	# O título de cada bloco fala do líder, então ele se reescreve com o gênero da vez: um
+	# dossiê da Rainha Hatshepsut não pode abrir com "OPINIÃO DELE SOBRE VOCÊ".
+	var fem := _dip_feminino()
+	_lbl_dip_opiniao.text = "OPINIÃO %s SOBRE VOCÊ" % ("DELA" if fem else "DELE")
+	_lbl_dip_motivos.text = "POR QUE %s PENSA ISSO" % ("ELA" if fem else "ELE")
+	_lbl_dip_pede.text = "O QUE %s PEDE" % ("ELA" if fem else "ELE")
 	_lbl_dip_nome.text = String(dados.get("nome", "Outro povo"))
 	_lbl_dip_lider.text = String(dados.get("titulo", ""))
 
@@ -3461,7 +3502,7 @@ func _desenhar_diplomacia(dados: Dictionary) -> void:
 	var largura_do_numero := fonte.get_string_size(str(opiniao), HORIZONTAL_ALIGNMENT_LEFT,
 		-1, tamanho).x
 	_lbl_dip_nota_de.position.x = DIP_MARGEM + largura_do_numero + 3.0
-	_lbl_dip_faixa.text = faixa
+	_lbl_dip_faixa.text = maiuscula_inicial(faixa)
 	_pintar_texto(_lbl_dip_faixa, _cor_da_faixa(faixa))
 	_barra_dip.size.x = roundf(DIP_COLUNA * float(opiniao) / 100.0)
 	_pintar_barra(_barra_dip, _cor_da_faixa(faixa))
@@ -3482,8 +3523,8 @@ func _desenhar_diplomacia(dados: Dictionary) -> void:
 func _preencher_placa_do_lider(dados: Dictionary) -> void:
 	if _cartao_do_lider == null:
 		return
-	var lider: Dictionary = dados.get("lider", {})
-	_lider_dip = lider
+	# A identidade já veio filtrada no começo do desenho: aqui só se usa o que é dicionário.
+	var lider: Dictionary = _lider_dip
 	_pintar_barra(_faixa_do_lider, _cor_do_lider(lider.get("cor", "")))
 	_lbl_do_lider.text = String(dados.get("nome", "")).to_upper()
 	# Sem nome não há quem retratar: a placa some em vez de ficar um retângulo de papel em
@@ -3645,7 +3686,7 @@ func _encolher_texto(texto: String, fonte: Font, tamanho: int, largura: float) -
 
 func _desenhar_promessa(dados: Dictionary) -> void:
 	var proposta := String(dados.get("promessa_proposta", "")).strip_edges()
-	_lbl_dip_promessa.text = "" if proposta == "" else "Ele pede: " + proposta
+	_lbl_dip_promessa.text = "" if proposta == "" else "%s pede: %s" % [_dip_ele(), proposta]
 	_pintar_texto(_lbl_dip_promessa, TEXTO)
 
 	var promessa: Dictionary = dados.get("promessa", {})
@@ -3658,7 +3699,7 @@ func _desenhar_promessa(dados: Dictionary) -> void:
 				int(promessa.get("faltam", 0)), int(promessa.get("fim", 0))]
 			cor = AMBAR
 		"cumprida":
-			texto = "Promessa cumprida: ele guardou a palavra dada."
+			texto = "Promessa cumprida: %s guardou a palavra dada." % _dip_ele(false)
 			cor = VERDE
 		"quebrada":
 			texto = "Promessa quebrada no turno %d." % int(promessa.get("quebrada_em", 0))
@@ -3676,17 +3717,18 @@ func _desenhar_tratado(dados: Dictionary) -> void:
 		_lbl_dip_tratado.text = "Tratado em vigor desde o turno %d." % int(dados.get("tratado_desde", 0))
 		_pintar_texto(_lbl_dip_tratado, VERDE)
 	elif trava > turno:
-		_lbl_dip_tratado.text = "Sem tratado: ele não assina nada até o turno %d." % trava
+		_lbl_dip_tratado.text = "Sem tratado: %s não assina nada até o turno %d." % [
+			_dip_ele(false), trava]
 		_pintar_texto(_lbl_dip_tratado, AMBAR)
 	else:
-		_lbl_dip_tratado.text = "Sem tratado com ele."
+		_lbl_dip_tratado.text = "Sem tratado com %s." % _dip_ele(false)
 		_pintar_texto(_lbl_dip_tratado, TEXTO)
 
 	var partes := ["Em guerra." if bool(dados.get("guerra", false)) else "Em paz."]
 	if bool(dados.get("segredo_revelado", false)):
 		partes.append("Segredo revelado: " + String(dados.get("segredo", "")))
 	else:
-		partes.append("Ele ainda guarda um segredo.")
+		partes.append("%s ainda guarda um segredo." % _dip_ele())
 	_lbl_dip_segredo.text = "   ".join(partes)
 
 
@@ -3796,7 +3838,7 @@ func _desenhar_acoes(acoes: Dictionary) -> void:
 		if not liberado:
 			custo.text = ""
 		else:
-			custo.text = "custa %d de ouro" % preco if preco > 0 else "sem custo"
+			custo.text = "Custa %d de ouro" % preco if preco > 0 else "Sem custo"
 		motivo.text = String(permissao.get("motivo", ""))
 		_pintar_texto(motivo, FRACO)
 		if not captura:
@@ -3816,7 +3858,7 @@ func _desenhar_acoes(acoes: Dictionary) -> void:
 func texto_da_opiniao() -> String:
 	# A tela desenha o número, o "/100" e a palavra da faixa em três pedaços; a leitura
 	# devolve a frase inteira, que é o contrato da cena e do teste.
-	return "Opinião: %d de 100 (%s)" % [_opiniao_dip, _faixa_dip]
+	return "Opinião: %d de 100 (%s)" % [_opiniao_dip, maiuscula_inicial(_faixa_dip)]
 
 
 func texto_do_lider() -> String:
@@ -3837,6 +3879,14 @@ func texto_do_tratado() -> String:
 
 func texto_da_guerra() -> String:
 	return _lbl_dip_segredo.text if _lbl_dip_segredo != null else ""
+
+
+# Os três títulos do dossiê, na ordem em que a tela os desenha. A prova da cena confere por
+# eles se o texto acompanhou o gênero do líder, em vez de ficar no masculino de sempre.
+func titulos_da_diplomacia() -> Array[String]:
+	if _lbl_dip_opiniao == null or _lbl_dip_motivos == null or _lbl_dip_pede == null:
+		return []
+	return [_lbl_dip_opiniao.text, _lbl_dip_motivos.text, _lbl_dip_pede.text]
 
 
 func motivos_na_tela() -> int:
@@ -3861,6 +3911,11 @@ func texto_do_botao_diplomacia(acao: String) -> String:
 func motivo_do_botao_diplomacia(acao: String) -> String:
 	var motivo: Label = _motivos_dip.get(acao)
 	return motivo.text if motivo != null else ""
+
+
+func custo_do_botao_diplomacia(acao: String) -> String:
+	var custo: Label = _custos_dip.get(acao)
+	return custo.text if custo != null else ""
 
 
 func botao_diplomacia(acao: String) -> Button:

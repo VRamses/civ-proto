@@ -15,8 +15,8 @@ const ARQUIVO_POVOS := "res://data/sim/povos.json"
 # o eixo: a tela le daqui em vez de inventar, e o lider sem identidade visual fica sem
 # como aparecer no cartao. O campo `povo` e o que prende o lider a nacao dele: sao duas
 # escolhas na tela de partida nova, e sem esta chave o lider nao teria de quem ser.
-const CAMPOS_DO_LIDER := ["id", "nome", "povo", "titulo", "cor", "papel_cor", "emblema", "adorno",
-	"silhueta", "eixos", "promessa", "prazo_promessa", "segredo"]
+const CAMPOS_DO_LIDER := ["id", "nome", "povo", "titulo", "genero", "cor", "papel_cor", "emblema",
+	"adorno", "silhueta", "eixos", "promessa", "prazo_promessa", "segredo"]
 # Campos da nacao. A unidade exclusiva mora no arquivo de povos: e a nacao que a tem, e nao
 # o lider, porque trocar de lider nao pode trocar a peca que o povo constroi.
 const CAMPOS_DO_POVO := ["id", "nome", "cor", "papel_cor", "emblema", "unidade_exclusiva", "resumo"]
@@ -44,6 +44,7 @@ func _initialize() -> void:
 	_conferir_promessa()
 	_conferir_acoes()
 	_conferir_resumo()
+	_conferir_generos()
 	_conferir_partida()
 	_conferir_salvar()
 	print("")
@@ -958,6 +959,90 @@ func _conferir_acoes() -> void:
 		if String(bruto["tipo"]) == "cidade_perto" and int(bruto["turno"]) == 13:
 			no_turno_13 += 1
 	_igual(1, no_turno_13, "so um registro de cidade perto no turno 13")
+
+
+# ------------------------------------------------------------------ 16: genero
+
+# O lider pode ser rainha, e o dossie fala dele em terceira pessoa. O campo `genero` e o dado
+# que decide isso; o id nao serve de pista, porque engana nos dois sentidos: `senhora_das_estradas`
+# e o Thomas Jefferson e `forjador_do_vale` e a Rainha Vitoria.
+const LIDERES_FEMININAS := ["forjador_do_vale", "rainha_do_rio", "voz_das_aldeias"]
+
+
+func _conferir_generos() -> void:
+	var femininas: Array[String] = []
+	for lider in lideres_do_arquivo:
+		var do_arquivo := String(lider.get("id", ""))
+		var genero := String(lider.get("genero", ""))
+		_ok(genero == "m" or genero == "f",
+			"o lider %s tem genero m ou f, veio \"%s\"" % [do_arquivo, genero])
+		if genero == "f":
+			femininas.append(do_arquivo)
+	femininas.sort()
+	var esperadas: Array[String] = []
+	for do_nome in LIDERES_FEMININAS:
+		esperadas.append(String(do_nome))
+	esperadas.sort()
+	_igual(esperadas, femininas, "as tres rainhas do catalogo")
+	# A prosa do segredo ja concordava antes de o campo existir: e a contraprova de que o dado
+	# novo descreve a mesma pessoa que o texto ja descrevia.
+	for lider in lideres_do_arquivo:
+		var do_arquivo := String(lider.get("id", ""))
+		var segredo := String(lider.get("segredo", ""))
+		var esperado := "Ela " if String(lider.get("genero", "m")) == "f" else "Ele "
+		_ok(segredo.begins_with(esperado), "o segredo de %s comeca com \"%s\", veio \"%s\"" % [
+			do_arquivo, esperado, segredo.substr(0, 12)])
+
+	# As quatro palavras do pronome, nas duas vozes, e o que acontece sem o campo.
+	_igual("Ela", DIPLOMACIA.ele("f"), "feminino no comeco da frase")
+	_igual("ela", DIPLOMACIA.o_ele("f"), "feminino no meio da frase")
+	_igual("dela", DIPLOMACIA.dele("f"), "posse no feminino")
+	_igual("Ele", DIPLOMACIA.ele("m"), "masculino no comeco da frase")
+	_igual("ele", DIPLOMACIA.o_ele("m"), "masculino no meio da frase")
+	_igual("dele", DIPLOMACIA.dele("m"), "posse no masculino")
+	_igual("m", DIPLOMACIA.genero_de({}), "lider sem o campo cai no masculino")
+	_igual("f", DIPLOMACIA.genero_de({"genero": "F"}), "o campo aceita maiuscula")
+
+	# O dossie inteiro, nos dezesseis e em tres relacoes diferentes: nenhuma frase que fala do
+	# lider troca de pronome. As relacoes cobrem paz, guerra com trava de tratado e opiniao
+	# baixa o bastante para a recusa do tratado aparecer escrita.
+	var do_masculino := RegEx.new()
+	do_masculino.compile("\\b(Ele|ele|dele)\\b")
+	var do_feminino := RegEx.new()
+	do_feminino.compile("\\b(Ela|ela|dela)\\b")
+	# A busca precisa morder, senao a varredura abaixo passaria por nao achar nada. E precisa
+	# ser por palavra inteira, para "tabela" e "aquela" nao passarem por "ela".
+	_ok(do_masculino.search("Ele ainda guarda um segredo.") != null, "a busca acha \"Ele\"")
+	_ok(do_feminino.search("Ela pede: paz.") != null, "a busca acha \"Ela\"")
+	_igual(null, do_feminino.search("tabela e aquela"), "a busca nao le \"ela\" dentro de outra palavra")
+	for lider in lideres_do_arquivo:
+		var do_arquivo := String(lider.get("id", ""))
+		var da_rainha := String(lider.get("genero", "m")) == "f"
+		var proibido := do_masculino if da_rainha else do_feminino
+		var erradas: Array[String] = []
+		for cenario in _relacoes_de_prova(do_arquivo):
+			var resumo: Dictionary = DIPLOMACIA.resumo(_retrato_base(), cenario, lider, 10)
+			var frases: Array[String] = []
+			for bruto in resumo.get("motivos", []):
+				frases.append(String((bruto as Dictionary).get("texto", "")))
+			for acao in DIPLOMACIA.ACOES:
+				frases.append(String(((resumo["acoes"] as Dictionary)[acao] as Dictionary).get("motivo", "")))
+			for frase in frases:
+				if proibido.search(frase) != null and not erradas.has(frase):
+					erradas.append(frase)
+		_ok(erradas.is_empty(), "o dossie de %s nao troca o pronome: %s" % [
+			do_arquivo, str(erradas)])
+
+
+func _relacoes_de_prova(do_lider: String) -> Array:
+	var em_paz: Dictionary = DIPLOMACIA.nova_relacao(do_lider, 10)
+	var em_guerra: Dictionary = DIPLOMACIA.nova_relacao(do_lider, 10)
+	em_guerra["guerra"] = true
+	em_guerra["tratado"] = {"ativo": false, "desde": 0, "trava_ate": 20}
+	var magoada: Dictionary = DIPLOMACIA.nova_relacao(do_lider, 10)
+	for turno in [6, 7, 8]:
+		DIPLOMACIA.registrar(magoada, "ataque", DIPLOMACIA.PESO_ATAQUE, turno, "Você atacou.")
+	return [em_paz, em_guerra, magoada]
 
 
 # ------------------------------------------------------------------ 13: resumo da tela

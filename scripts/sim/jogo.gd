@@ -3074,6 +3074,11 @@ func _carregar_lideres() -> bool:
 			# essa linha que faz um lideres.json sem o campo continuar valendo um líder por
 			# partida, do jeito que era antes de o povo virar dado separado.
 			"povo": String(item.get("povo", "")),
+			# Gênero do personagem, para a tela falar dele em terceira pessoa sem errar:
+			# "opinião dela sobre você" na Rainha Vitória e "dele" no Kennedy. O id não
+			# serve de pista (`senhora_das_estradas` é o Jefferson), então é dado, e o
+			# padrão "m" mantém o arquivo antigo abrindo com o texto que ele já tinha.
+			"genero": "f" if String(item.get("genero", "m")).to_lower().begins_with("f") else "m",
 		}
 		# Os campos visuais ficam no perfil do líder porque é a tela de identidade que os
 		# desenha, e ela lê daqui em vez de recortar o json outra vez.

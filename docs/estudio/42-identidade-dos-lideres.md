@@ -493,3 +493,51 @@ aparece, escreve o povo em caixa alta, acha o PNG do líder, encosta no topo do 
 antes dele, cabe na tela e não recebe `segredo`, `eixos` nem `promessa` na identidade. O que ela
 não prova é gosto: os dezesseis retratos continuam sendo estênceis de dois tons, e o desenho do
 rosto de cada um é trabalho de arte, não de layout.
+
+### O gênero do líder, e a conta de quem fala
+
+O dossiê fala do líder em terceira pessoa, e o catálogo tem três rainhas. Até 06/12/2026 a tela
+escrevia "OPINIÃO DELE SOBRE VOCÊ", "Ele pede:" e "Ele ainda guarda um segredo." para as dezesseis,
+inclusive para Hatshepsut, que aparece no cartão com o título "Rainha do Nilo". O retrato e o texto
+se contradiziam na mesma tela.
+
+O campo `genero` entrou em `data/sim/lideres.json` com duas letras, `m` ou `f`, declarado em
+`data/schema/v2.json` como lista fechada. **O id não serve de pista**, e é isso que torna o campo
+necessário: `senhora_das_estradas` é o Thomas Jefferson e `forjador_do_vale` é a Rainha Vitória, de
+modo que qualquer heurística pelo id erraria nos dois sentidos. A prosa do segredo já concordava
+antes do campo existir ("Ela esconde ... dela"), então o dado novo descreve a mesma pessoa que o
+texto já descrevia, e a prova confere isso nos dezesseis.
+
+Quem lê o campo é `scripts/sim/diplomacia.gd`, em quatro funções puras:
+
+| função | devolve | onde entra |
+|---|---|---|
+| `ele(genero)` | "Ele" / "Ela" | começo de frase: "Ela ainda guarda um segredo." |
+| `o_ele(genero)` | "ele" / "ela" | meio de frase: "Você já está em guerra com ela." |
+| `dele(genero)` | "dele" / "dela" | posse: "perto da fronteira dela" |
+| `genero_de(lider)` | "m" / "f" | lê o campo e cai no masculino quando ele falta |
+
+A HUD não carrega tabela de pronome nenhuma: `_dip_feminino()` lê `_lider_dip["genero"]` e os três
+títulos do dossiê, o pedido, o tratado e o segredo saem das mesmas três funções. O parâmetro
+`genero := "m"` é opcional em todas elas, então save antigo, sem o campo, abre exatamente como
+antes.
+
+Duas decisões de texto que acompanham:
+
+- **A faixa e o preço abrem com maiúscula na tela.** `faixa()` continua devolvendo
+  `hostil/cauteloso/neutro/cordial/aliado` em minúscula, porque esse valor é chave de save, de
+  `CINCO_FAIXAS` e das provas da simulação. Quem sobe a inicial é a tela, por
+  `maiuscula_inicial()`, e `texto_da_opiniao()` usa o mesmo caminho, para a frase falada e a
+  escrita não divergirem. O mesmo vale para "Sem custo" e "Custa 20 de ouro".
+- **O evento da promessa não concorda com o nome do povo.** "A opinião de Roma subiu" funciona,
+  mas o adjetivo concordando com o nome da nação quebraria em "Os Estados Unidos ficou satisfeito".
+  A frase é impessoal de propósito: "Você cumpriu a promessa: a opinião de Roma subiu."
+
+A prova de gênero não confia em uma amostra: `tools/teste_diplomacia.gd` roda o dossiê dos
+dezesseis líderes em três relações (paz, guerra com trava de tratado e opinião baixa o bastante
+para a recusa aparecer escrita) e falha se qualquer frase que fala do líder usar o pronome do outro
+gênero, com busca por palavra inteira para "tabela" e "aquela" não passarem por "ela". No autoteste
+da cena, `scripts/main.gd` desenha o mesmo dossiê duas vezes trocando só o campo, e exige "OPINIÃO
+DELA", "POR QUE ELA PENSA ISSO", "O QUE ELA PEDE", "Ela pede:" no feminino e as quatro formas
+masculinas na outra metade.
+
