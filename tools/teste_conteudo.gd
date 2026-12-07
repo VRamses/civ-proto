@@ -336,6 +336,11 @@ func _conferir_tecnologias() -> void:
 	var fora_do_fim: Array[String] = []
 	for novo: Dictionary in _lista_da_proposta("edificios"):
 		var ident: String = String(novo.get("id", ""))
+		# A proposta lista Celeiro, Granja e Muralha entre os 12 novos, mas o dono decidiu no
+		# turno 52 que os quatro de era antiga continuam de largada, e no turno 53 mandou tirar
+		# da carta quem já se ergue no turno 1. Edifício de largada não é entrega de pesquisa.
+		if EDIFICIOS_DE_LARGADA.has(ident):
+			continue
 		var tech: String = String(novo.get("requer_tecnologia", ""))
 		var quantos: int = int(contagem_do_alvo.get(ident, 0))
 		if quantos == 0:
@@ -387,7 +392,23 @@ func _conferir_tecnologias() -> void:
 		var ident: String = String(tech.get("id", ""))
 		if _tech_tem_novo(tech):
 			ganharam.append(ident)
-	_ok(ganharam.size() == 12, "12 tecnologias ganharam item novo, nem mais nem menos", _j(ganharam))
+	# A conta certa não é um número fixo: é a lista das tecnologias que o próprio
+	# "requer_tecnologia" da proposta aponta, sem contar os edifícios de largada. Assim a prova
+	# continua valendo se alguém mover um presente de tecnologia, e não vira um 12 decorado que
+	# quebra quando o dono tira uma carta (Agricultura e Alvenaria perderam a delas porque
+	# Celeiro, Granja e Muralha já nascem construíveis).
+	var esperadas: Array[String] = []
+	for novo: Dictionary in _lista_da_proposta("edificios"):
+		var ident_novo: String = String(novo.get("id", ""))
+		if EDIFICIOS_DE_LARGADA.has(ident_novo):
+			continue
+		var tech_esperada: String = String(novo.get("requer_tecnologia", ""))
+		if tech_esperada != "" and not esperadas.has(tech_esperada):
+			esperadas.append(tech_esperada)
+	esperadas.sort()
+	ganharam.sort()
+	_ok(ganharam == esperadas,
+		"as tecnologias que ganharam item novo sao as do requer_tecnologia da proposta, veio %s" % _j(ganharam))
 
 	var acima_do_teto: Array[String] = []
 	var alvo_sem_dono: Array[String] = []

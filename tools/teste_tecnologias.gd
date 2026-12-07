@@ -347,7 +347,11 @@ func _conferir_custo() -> void:
 # ------------------------------------------------------------------ destrava
 
 func _conferir_destrava() -> void:
-	_mesmo(TEC.destrava(tecno, "agricultura"), ["celeiro", "granja"], "agricultura libera celeiro e granja")
+	# Esta prova dizia que a Agricultura libera Celeiro e Granja. O dono mudou a regra no turno 53:
+	# os dois já se erguem no turno 1, então a carta da pesquisa prometia o que ele já podia
+	# construir. Agora a prova garante o contrário, e é assim que a carta vazia fica registrada.
+	_mesmo(TEC.destrava(tecno, "agricultura"), [], "agricultura nao promete o que ja nasce construivel")
+	_mesmo(TEC.destrava(tecno, "alvenaria"), [], "alvenaria nao promete a muralha que ja nasce construivel")
 	_mesmo(TEC.destrava(tecno, "matematica"), ["nave"], "matematica libera a nave")
 	# A prova citava cartografia como tecnologia que nao libera nada. Ela passou a liberar a
 	# caravela quando as unidades ganharam tecnologia, e fixar outro id teria o mesmo destino na

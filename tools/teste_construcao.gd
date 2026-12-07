@@ -527,26 +527,33 @@ func _conferir_desbloqueio_e_costa() -> void:
 	_ok(not bool(banco_erguido.pode) and String(banco_erguido.motivo) == "já construído",
 		"edificio ja erguido e recusado como ja construido, veio \"%s\"" % String(banco_erguido.motivo))
 
-	# A regra lê o campo do edifício, não a lista da tecnologia. Por isso Celeiro, Granja,
-	# Muralha e Monumento continuam de largada mesmo aparecendo em "desbloqueia"; e os quatro
-	# que o dono gateou no turno 52 (Mina de Ouro, Olaria, Escola de Escribas, Biblioteca),
-	# mesmo sendo de era antiga, passam a esperar a tecnologia que já os listava.
-	var antigos: Array = []
+	# A regra lê o campo do edifício, não a lista da tecnologia. Este trecho provava o contrário
+	# do que o dono decidiu depois: a Cerâmica listava o Monumento, que já nasce construível, e
+	# a carta da pesquisa prometia o que ele podia erguer no turno 1. Com o Monumento fora do
+	# desbloqueia, a prova certa é dupla: os quatro de largada são exatamente os que não têm
+	# tecnologia no campo, e nenhum deles aparece em "desbloqueia". Os quatro que o dono gateou
+	# no turno 52 (Mina de Ouro, Olaria, Escola de Escribas, Biblioteca), mesmo de era antiga,
+	# esperam a tecnologia que já os listava.
+	var livres: Array = []
 	for chave in j.catalogo_edificios.keys():
 		var edificio: Dictionary = j.catalogo_edificios[chave]
-		var ed_id := String(edificio.id)
 		if String(edificio.get("requer_tecnologia", "")) != "":
 			continue
-		if _listado_em_desbloqueia(j, ed_id):
-			antigos.append(ed_id)
-	antigos.sort()
-	_ok(antigos == ["celeiro", "granja", "monumento", "muralha"],
-		"os edificios livres que aparecem em desbloqueia sao os quatro de largada, veio %s" % str(antigos))
+		livres.append(String(edificio.id))
+	livres.sort()
+	_ok(livres == ["celeiro", "granja", "monumento", "muralha"],
+		"os edificios sem tecnologia no campo sao os quatro de largada, veio %s" % str(livres))
+	var prometidos: Array = []
+	for ed_id in livres:
+		if _listado_em_desbloqueia(j, String(ed_id)):
+			prometidos.append(ed_id)
+	_ok(prometidos.is_empty(),
+		"nenhum edificio de largada aparece em desbloqueia: a carta nao promete o que ja se ergue no turno 1, veio %s" % str(prometidos))
 	var todos_livres := true
-	for ed_id in antigos:
+	for ed_id in livres:
 		if not bool(j.disponibilidade(cid_interior, String(ed_id)).pode):
 			todos_livres = false
-	_ok(todos_livres, "todo edificio livre listado em desbloqueia continua liberado na largada")
+	_ok(todos_livres, "todo edificio de largada pode ser construido no turno 1")
 	_ok(bool(j.disponibilidade(cid_interior, "celeiro").pode), "o celeiro pode ser construido na largada")
 	_ok(j.tecnologias_concluidas(0).has("banca") and not j.tecnologias_concluidas(0).has("agricultura"),
 		"o celeiro pode sem agricultura concluida, porque a regra le o campo do edificio")
