@@ -427,6 +427,11 @@ func _conferir_partida_no_tamanho(nome: String, largura: int, altura: int, turno
 
 	# Produção até o fim: quando a fila está vazia, ou travada por teto de unidade, o teste
 	# repõe a fila com o item mais barato que a cidade aceita, e o turno roda por `executar`.
+	# A prova também pesquisa, como um jogador faria: sem tecnologia nenhuma, a cidade que bate
+	# no teto de unidades ergue os quatro edifícios de largada, fica sem o que produzir e o
+	# teste acusava "sem opcao de producao" por causa do cenário, não do jogo. Decisão do turno
+	# 52: a era antiga tem quatro edifícios gateados, então quem não pesquisa não constrói.
+	_pesquisar_o_mais_barato(j)
 	var enfileirou := 0
 	var concluiu := 0
 	var avancos := 0
@@ -468,6 +473,7 @@ func _conferir_partida_no_tamanho(nome: String, largura: int, altura: int, turno
 		var turno_feito: Dictionary = j.executar({"tipo": "turno"})
 		if not bool(turno_feito.get("ok", false)):
 			erro_producao = "turno %d recusado: %s" % [i + 1, String(turno_feito.get("motivo", ""))]
+		_pesquisar_o_mais_barato(j)
 		if fila_antes != "" and String(cidade.get("fila", "")) != fila_antes:
 			concluiu += 1
 		elif fila_antes != "" and int(cidade.get("progresso", 0)) > progresso_antes:
@@ -542,6 +548,25 @@ func _conferir_partida_no_tamanho(nome: String, largura: int, altura: int, turno
 
 # Item mais barato que a cidade aceita agora. Com a fila travada por teto de unidade, unidade
 # não anda, então o teste pede edifício, que é o que o painel da cidade oferece.
+# Mantém o jogador pesquisando, como um jogador de verdade faz: sempre que a pesquisa fica
+# livre, escolhe a tecnologia disponível mais barata. Sem isso a partida headless acumulava
+# ciência sem gastar, e a cidade que batia no teto de unidades erguia os quatro edifícios de
+# largada e ficava sem o que construir, porque os outros oito da era antiga e clássica pedem
+# tecnologia.
+func _pesquisar_o_mais_barato(j) -> void:
+	if String(j.pesquisa_atual(0)) != "":
+		return
+	var escolhida := ""
+	var menor := 1 << 30
+	for tec_id: String in j.tecnologias_disponiveis(0):
+		var custo := int(j.tecnologias.get(tec_id, {}).get("custo", 0))
+		if custo < menor:
+			menor = custo
+			escolhida = tec_id
+	if escolhida != "":
+		j.executar({"tipo": "pesquisar", "tecnologia": escolhida})
+
+
 func _escolha_de_producao(j, cidade: Dictionary) -> Dictionary:
 	var quer_predio := bool(cidade.get("travada", false)) \
 		and String(cidade.get("motivo_travada", "")) == "teto"

@@ -89,7 +89,10 @@ relatório e no save.
 
 Edifício com `requer_tecnologia` só entra na lista de construção quando o jogador tem a tecnologia.
 Unidade com `precisa_costa` só entra na lista da cidade que tem casa de água vizinha. A lista de
-construção passa a mostrar o motivo da ausência: falta tecnologia ou falta costa.
+construção passa a mostrar o motivo da ausência: falta tecnologia ou falta costa. Desde 07/12/2026
+(turno 52) o campo é usado por quatro edifícios da era antiga: `mina_ouro` com `mineracao`, `olaria`
+com `ceramica`, `escola_escribas` e `biblioteca` com `escrita`; os outros quatro da era antiga
+(`monumento`, `celeiro`, `granja`, `muralha`) continuam sem tecnologia.
 
 ### 4.6 API que ficou de pé (para a fase 18 não redescobrir)
 
@@ -118,7 +121,7 @@ Modelo (cidade): cidade ataca hostil adjacente e o dano bate com a conta; cidade
 nada; cidade do rival também ataca; cidade com edifício de defesa bate mais forte; renomear aceita
 nome bom e recusa vazio, espaço e nome longo; nome sobrevive ao save.
 
-Conteúdo: todo requisito aponta para tecnologia existente; Banco tem requisito; era antiga não tem;
+Conteúdo: todo requisito aponta para tecnologia existente; Banco tem requisito; na era antiga só os quatro do turno 52 têm;
 naval tem costa e terrestre não; nenhum JSON de `data/sim` com chave duplicada; esquema declara os
 campos novos.
 

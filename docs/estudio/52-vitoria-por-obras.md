@@ -36,7 +36,7 @@ peça única e cara que fecha a partida.
 
 | Obra | Produção | Era | Tecnologia | Ciência por turno |
 |---|---|---|---|---|
-| Biblioteca | 45 | antiga | nenhuma | 2 |
+| Biblioteca | 45 | antiga | escrita | 2 |
 | Academia | 140 | medieval | filosofia | 3 |
 | Nave | 400 | industrial | matemática, com Biblioteca e Academia erguidas | nenhuma |
 

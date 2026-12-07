@@ -78,6 +78,18 @@ const CUSTOS_AJUSTADOS: Dictionary = {
 # deixa produzível no turno 1. A lista é fechada de propósito: se a linha de uma tecnologia for
 # apagada por engano, a prova abaixo acusa em vez de a unidade cair de graça na produção.
 const UNIDADES_DE_LARGADA: Array[String] = ["batedor", "colono", "guerreiro"]
+# Decisão do dono no turno 52 (07/12/2026): quatro edifícios de era antiga que nasciam liberados
+# passam a exigir a tecnologia que já os listava. A regra antiga ("era antiga não tem requisito")
+# virava mentira no painel de pesquisa, que prometia liberar Mina de Ouro, Olaria, Escola de
+# Escribas e Biblioteca no turno 1. O resto da era antiga continua de largada.
+const ANTIGOS_GATEADOS: Dictionary = {
+	"mina_ouro": "mineracao",
+	"olaria": "ceramica",
+	"escola_escribas": "escrita",
+	"biblioteca": "escrita",
+}
+# Edifícios que o jogador pode construir no turno 1, sem tecnologia nenhuma.
+const EDIFICIOS_DE_LARGADA: Array[String] = ["monumento", "celeiro", "granja", "muralha"]
 
 var provas: int = 0
 var falhas: int = 0
@@ -246,10 +258,12 @@ func _conferir_edificios_novos() -> void:
 	_ok(divergentes.is_empty(), "os 12 edificios novos estao nos dados com os campos da proposta", _j(divergentes))
 
 	# A proposta é a origem do conteúdo: os oito edifícios novos de era não antiga têm de
-	# carregar o mesmo requer_tecnologia que ela declara, e os quatro de era antiga não têm
-	# o campo, porque eles nascem liberados.
+	# carregar o mesmo requer_tecnologia que ela declara. Os quatro de era antiga nasciam
+	# liberados; o turno 52 mandou quatro deles para trás da tecnologia que já os listava,
+	# então a era antiga passou a ter requisito exatamente nos nomes de ANTIGOS_GATEADOS.
 	var com_requisito_divergente: Array[String] = []
 	var antigo_com_requisito: Array[String] = []
+	var gateado_sem_requisito: Array[String] = []
 	for novo: Dictionary in _lista_da_proposta("edificios"):
 		var ident: String = String(novo.get("id", ""))
 		var na_base: Dictionary = _item_por_id(edificios, ident)
@@ -258,15 +272,19 @@ func _conferir_edificios_novos() -> void:
 		var tech_da_proposta: String = String(novo.get("requer_tecnologia", ""))
 		var tech_na_base: String = String(na_base.get("requer_tecnologia", ""))
 		if String(novo.get("era", "")) == "antiga":
-			if not tech_na_base.is_empty():
+			if ANTIGOS_GATEADOS.has(ident):
+				if tech_na_base != String(ANTIGOS_GATEADOS[ident]):
+					gateado_sem_requisito.append("%s->%s" % [ident, tech_na_base])
+			elif not tech_na_base.is_empty():
 				antigo_com_requisito.append(ident)
 		elif tech_da_proposta != tech_na_base:
 			com_requisito_divergente.append("%s->%s" % [ident, tech_na_base])
 	var motivo_novos: Array[String] = []
 	motivo_novos.append_array(com_requisito_divergente)
 	motivo_novos.append_array(antigo_com_requisito)
-	_ok(com_requisito_divergente.is_empty() and antigo_com_requisito.is_empty(),
-		"os edificios novos de era nao antiga carregam o requer_tecnologia da proposta, e os antigos nao",
+	motivo_novos.append_array(gateado_sem_requisito)
+	_ok(com_requisito_divergente.is_empty() and antigo_com_requisito.is_empty() and gateado_sem_requisito.is_empty(),
+		"os edificios novos de era nao antiga carregam o requer_tecnologia da proposta, e na antiga so os quatro gateados",
 		_j(motivo_novos))
 
 
@@ -528,7 +546,8 @@ func _conferir_economia() -> void:
 
 # A regra do modelo (fase 17) só vai olhar o campo; aqui se prova que o dado está pronto para
 # ela: o id existe no arquivo de tecnologias, todo edifício fora da era antiga tem requisito,
-# a era antiga continua livre no início e o requisito é o mesmo que a tecnologia já declara.
+# e na era antiga o requisito aparece só nos quatro que o turno 52 gateou, apontando para a
+# tecnologia que já os listava.
 func _conferir_requisitos() -> void:
 	var techs: Array[String] = _ids(tecnologias)
 	var fora: Array[String] = []
@@ -543,15 +562,31 @@ func _conferir_requisitos() -> void:
 
 	var sem_requisito: Array[String] = []
 	var antigo_com_requisito: Array[String] = []
+	var antigo_da_decisao_errada: Array[String] = []
 	for item: Dictionary in edificios:
 		var ident: String = String(item.get("id", ""))
 		if String(item.get("era", "")) == "antiga":
 			if item.has("requer_tecnologia"):
 				antigo_com_requisito.append(ident)
+				if ANTIGOS_GATEADOS.has(ident):
+					if String(item.get("requer_tecnologia", "")) != String(ANTIGOS_GATEADOS[ident]):
+						antigo_da_decisao_errada.append("%s->%s" % [ident, String(item.get("requer_tecnologia", ""))])
+				else:
+					antigo_da_decisao_errada.append(ident + "/sem decisao")
 		elif not item.has("requer_tecnologia"):
 			sem_requisito.append(ident)
 	_ok(sem_requisito.is_empty(), "todo edificio de era nao antiga tem requer_tecnologia", _j(sem_requisito))
-	_ok(antigo_com_requisito.is_empty(), "nenhum edificio de era antiga tem requer_tecnologia", _j(antigo_com_requisito))
+	antigo_com_requisito.sort()
+	var esperados: Array[String] = []
+	for ident_variante: Variant in ANTIGOS_GATEADOS.keys():
+		esperados.append(String(ident_variante))
+	esperados.sort()
+	_ok(antigo_com_requisito == esperados,
+		"na era antiga, so os quatro edificios da decisao do turno 52 tem requer_tecnologia",
+		"veio=%s esperado=%s" % [_j(antigo_com_requisito), _j(esperados)])
+	_ok(antigo_da_decisao_errada.is_empty(),
+		"cada edificio antigo gateado aponta para a tecnologia que o listava",
+		_j(antigo_da_decisao_errada))
 
 	var unicas: Array[String] = []
 	var sem_marca: Array[String] = []
@@ -820,25 +855,25 @@ func _conferir_esquema_novo() -> void:
 
 # ------------------------------------------------------------------ o que nasce liberado
 
-# A regra é "ausência de requer_tecnologia significa liberado desde o início". Se o campo
-# vazasse para a era antiga, o começo da partida ficaria sem construção nenhuma.
+# A regra é "ausência de requer_tecnologia significa liberado desde o início". Até o turno 52
+# isso coincidia com a era antiga inteira; agora a era antiga tem quatro gateados e o conjunto
+# de largada é uma lista fechada, para que apagar uma linha por engano acuse em vez de deixar
+# o começo da partida sem construção ou com construção de graça.
 func _conferir_inicio() -> void:
 	var liberados: Array[String] = []
-	var antigos: Array[String] = []
 	for item: Dictionary in edificios:
 		var ident: String = String(item.get("id", ""))
-		if String(item.get("era", "")) == "antiga":
-			antigos.append(ident)
 		if not item.has("requer_tecnologia"):
 			liberados.append(ident)
 	liberados.sort()
-	antigos.sort()
-	var iguais: bool = liberados.size() == antigos.size()
+	var esperados: Array[String] = EDIFICIOS_DE_LARGADA.duplicate()
+	esperados.sort()
+	var iguais: bool = liberados.size() == esperados.size()
 	if iguais:
 		for k: int in liberados.size():
-			if liberados[k] != antigos[k]:
+			if liberados[k] != esperados[k]:
 				iguais = false
 				break
 	_ok(iguais and liberados.size() > 0,
-		"o conjunto de edificios liberados no inicio nao e vazio e e exatamente o da era antiga",
-		"liberados=%d antigos=%d" % [liberados.size(), antigos.size()])
+		"o conjunto de edificios liberados no inicio e exatamente o de largada, e nao esta vazio",
+		"liberados=%s esperado=%s" % [_j(liberados), _j(esperados)])

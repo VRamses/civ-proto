@@ -17,7 +17,9 @@ já existia.
 ## 1. Os 12 edifícios
 
 Todos entram com o mesmo formato compacto de uma linha por objeto usado no arquivo, na ordem da
-proposta, sem o campo `requer_tecnologia` (ver seção 2).
+proposta, sem o campo `requer_tecnologia` (ver seção 2). A ausência valeu até 07/12/2026: no turno
+52 o dono decidiu que quatro deles passam a exigir a tecnologia, e a nota no fim da seção 2 diz
+quais.
 
 | id | era | custo | rendimento (ouro/ciência/cultura/produção/felicidade) | linha |
 |---|---|---|---|---|
@@ -75,6 +77,18 @@ Três pontos que a tabela não mostra:
 - **Colisão de nome, não de id.** O edifício `imprensa` e a tecnologia `imprensa` têm o mesmo id
   em espaços diferentes (conteúdo e árvore). O validador da proposta já registra isso como nota,
   não como erro: `nota: ids de conteudo iguais a ids de tecnologia (espacos distintos): imprensa`.
+
+> **Nota de 07/12/2026 (turno 52): o vínculo voltou para `edificios.json`.** O dono discordou da
+> ausência e mandou travar quatro edifícios da era antiga pela tecnologia que já os listava:
+> `mina_ouro` pede `mineracao`, `olaria` pede `ceramica`, `escola_escribas` e `biblioteca` pedem
+> `escrita`. Os quatro restantes da era antiga (`monumento`, `celeiro`, `granja`, `muralha`) seguem
+> liberados de largada. A consequência está assumida: cidade que bate no teto de unidades e já ergueu
+> os quatro edifícios livres fica sem o que produzir até o jogador pesquisar. Depois da mudança,
+> `validar.cmd` deu `RESULTADO: ok, 0 aviso(s)`; as provas vivem em `tools/teste_conteudo.gd` (os
+> quatro gateados e o conjunto de largada exato) e em `tools/teste_construcao.gd` (a recusa com o
+> motivo `exige a tecnologia` e o item aceito depois da tecnologia concluída). A suíte da partida
+> passou a pesquisar a tecnologia mais barata a cada turno, como um jogador faria, porque sem
+> pesquisa o cenário de 60 turnos não tem mais o que construir.
 
 ## 3. Os 12 unidades
 

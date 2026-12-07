@@ -527,8 +527,10 @@ func _conferir_desbloqueio_e_costa() -> void:
 	_ok(not bool(banco_erguido.pode) and String(banco_erguido.motivo) == "já construído",
 		"edificio ja erguido e recusado como ja construido, veio \"%s\"" % String(banco_erguido.motivo))
 
-	# Edifício da Antiguidade que aparece em "desbloqueia" continua liberado na largada: a regra
-	# lê o campo do edifício, não a lista da tecnologia.
+	# A regra lê o campo do edifício, não a lista da tecnologia. Por isso Celeiro, Granja,
+	# Muralha e Monumento continuam de largada mesmo aparecendo em "desbloqueia"; e os quatro
+	# que o dono gateou no turno 52 (Mina de Ouro, Olaria, Escola de Escribas, Biblioteca),
+	# mesmo sendo de era antiga, passam a esperar a tecnologia que já os listava.
 	var antigos: Array = []
 	for chave in j.catalogo_edificios.keys():
 		var edificio: Dictionary = j.catalogo_edificios[chave]
@@ -537,17 +539,32 @@ func _conferir_desbloqueio_e_costa() -> void:
 			continue
 		if _listado_em_desbloqueia(j, ed_id):
 			antigos.append(ed_id)
-	_ok(antigos.size() >= 6,
-		"ha pelo menos seis edificios antigos listados em desbloqueia sem requer_tecnologia, veio %d" % antigos.size())
+	antigos.sort()
+	_ok(antigos == ["celeiro", "granja", "monumento", "muralha"],
+		"os edificios livres que aparecem em desbloqueia sao os quatro de largada, veio %s" % str(antigos))
 	var todos_livres := true
 	for ed_id in antigos:
 		if not bool(j.disponibilidade(cid_interior, String(ed_id)).pode):
 			todos_livres = false
-	_ok(todos_livres, "todo edificio antigo listado em desbloqueia continua liberado na largada")
-	_ok(antigos.has("celeiro"), "o celeiro esta na lista de desbloqueia e nao pede tecnologia")
+	_ok(todos_livres, "todo edificio livre listado em desbloqueia continua liberado na largada")
 	_ok(bool(j.disponibilidade(cid_interior, "celeiro").pode), "o celeiro pode ser construido na largada")
 	_ok(j.tecnologias_concluidas(0).has("banca") and not j.tecnologias_concluidas(0).has("agricultura"),
-		"o celeiro pode sem agricultura concluida, que e o que a lista da tecnologia diria")
+		"o celeiro pode sem agricultura concluida, porque a regra le o campo do edificio")
+
+	# Os quatro da decisão do turno 52: recusa pelo nome da tecnologia, e liberação com ela.
+	for par in [["mina_ouro", "mineracao"], ["olaria", "ceramica"], ["escola_escribas", "escrita"], ["biblioteca", "escrita"]]:
+		var ed_do_par := String(par[0])
+		var tech_do_par := String(par[1])
+		var nome_da_tech := String(j.tecnologias[tech_do_par].nome)
+		var fechado: Dictionary = j.disponibilidade(cid_interior, ed_do_par)
+		_ok(not bool(fechado.pode) and String(fechado.motivo) == "exige a tecnologia %s" % nome_da_tech,
+			"A %s sem tecnologia e recusada por \"exige a tecnologia %s\", veio \"%s\""
+			% [ed_do_par, nome_da_tech, String(fechado.motivo)])
+	var produzir_mina: Dictionary = j.executar({"tipo": "produzir", "cidade": cid_interior, "item": "mina_ouro"})
+	_ok(not bool(produzir_mina.ok), "produzir a mina de ouro sem tecnologia e recusado pela mesma regra")
+	j.pesquisa[0].concluidas.append("mineracao")
+	_ok(bool(j.disponibilidade(cid_interior, "mina_ouro").pode),
+		"com mineracao concluida a mina de ouro pode")
 
 	# A unidade naval também é liberada por tecnologia: a prova da costa só faz sentido com a
 	# tecnologia na mão. Antes desta regra a unidade não pedia tecnologia nenhuma, e era por
