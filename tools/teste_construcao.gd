@@ -549,12 +549,39 @@ func _conferir_desbloqueio_e_costa() -> void:
 	_ok(j.tecnologias_concluidas(0).has("banca") and not j.tecnologias_concluidas(0).has("agricultura"),
 		"o celeiro pode sem agricultura concluida, que e o que a lista da tecnologia diria")
 
+	# A unidade naval também é liberada por tecnologia: a prova da costa só faz sentido com a
+	# tecnologia na mão. Antes desta regra a unidade não pedia tecnologia nenhuma, e era por
+	# isso que o mosqueteiro aparecia no turno 1 do painel.
+	var trirreme_bruto: Dictionary = j.disponibilidade(cid_interior, "trirreme")
+	_ok(not bool(trirreme_bruto.pode), "sem a tecnologia o trirreme nao pode")
+	_ok(String(trirreme_bruto.motivo) == "exige a tecnologia %s" % String(j.tecnologias["navegacao"].nome),
+		"o motivo do trirreme sem navegacao e o da tecnologia, veio \"%s\"" % String(trirreme_bruto.motivo))
+	j.pesquisa[0].concluidas.append("navegacao")
+
 	# Unidade naval: só em cidade com água encostada.
 	var trirreme_interior: Dictionary = j.disponibilidade(cid_interior, "trirreme")
 	_ok(not bool(trirreme_interior.pode), "a cidade sem costa nao oferece o trirreme")
 	_ok(String(trirreme_interior.motivo) == "exige cidade costeira",
 		"o motivo do trirreme no interior e \"exige cidade costeira\", veio \"%s\"" % String(trirreme_interior.motivo))
 	_ok(bool(j.disponibilidade(cid_interior, "guerreiro").pode), "unidade de terra continua liberada no interior")
+	# As três unidades de largada são as que não aparecem em nenhuma lista "desbloqueia": elas
+	# não esperam tecnologia, e é isso que deixa o jogador repor a guerra e a expansão no turno 1.
+	for id_largada in ["guerreiro", "colono", "batedor"]:
+		_ok(bool(j.disponibilidade(cid_interior, String(id_largada)).pode),
+			"a unidade de largada %s pode no turno 1, motivo \"%s\""
+			% [String(id_largada), String(j.disponibilidade(cid_interior, String(id_largada)).motivo)])
+
+	# A exclusiva de um povo herda a tecnologia da base que ela substitui. Sem a herança, a
+	# unidade exclusiva não estaria em nenhuma lista e voltaria a nascer liberada no turno 1.
+	var heranca_ok := true
+	for nacao in j.exclusivas_por_povo.keys():
+		var tabela: Dictionary = j.exclusivas_por_povo[nacao]
+		for base in tabela.keys():
+			var exclusiva := String(tabela[base])
+			if String(j.tecnologia_da_unidade.get(exclusiva, "")) \
+					!= String(j.tecnologia_da_unidade.get(String(base), "")):
+				heranca_ok = false
+	_ok(heranca_ok, "toda unidade exclusiva herda a tecnologia da base que substitui")
 
 	var j2 = _simulacao(20261218)
 	var costa := _casa_de_costa(j2)
@@ -565,6 +592,9 @@ func _conferir_desbloqueio_e_costa() -> void:
 	_ok(cid_costa > 0, "existe cidade costeira para a prova do trirreme, veio %d" % cid_costa)
 	if cid_costa <= 0:
 		return
+	# A navegação entra direto nas concluídas: o que a regra da costa lê é a tecnologia, e sem
+	# ela o motivo que vem primeiro é o da tecnologia, não o da casa.
+	j2.pesquisa[0].concluidas.append("navegacao")
 	_ok(bool(j2.disponibilidade(cid_costa, "trirreme").pode),
 		"a cidade costeira oferece o trirreme, motivo \"%s\"" % String(j2.disponibilidade(cid_costa, "trirreme").motivo))
 	_ok(String(j2.disponibilidade(cid_costa, "trirreme").motivo) == "",
@@ -603,6 +633,12 @@ func _conferir_desbloqueio_e_costa() -> void:
 	# regra da casa, que é da cidade. Aqui a cidade costeira não ergueu o banco, então o que
 	# aparece é só o bloqueio da tecnologia.
 	var geral: Array = j2.opcoes_producao(0)
+	# A unidade também passa por essa parte da regra, e é o caminho que a IA usa para escolher o
+	# que enfileirar: o mosqueteiro da era renascentista não pode estar livre no turno 1.
+	var mosqueteiro_geral := _linha_da_lista(geral, "mosqueteiro")
+	_ok(String(mosqueteiro_geral.get("bloqueio", "")) == "exige a tecnologia %s" % String(j2.tecnologias["polvora"].nome),
+		"na lista do dono o mosqueteiro espera a polvora, veio \"%s\""
+		% String(mosqueteiro_geral.get("bloqueio", "")))
 	var banco_geral := _linha_da_lista(geral, "banco")
 	_ok(String(banco_geral.get("bloqueio", "")) == "exige a tecnologia %s" % nome_da_banca,
 		"na lista do dono o banco bloqueado traz o motivo da tecnologia, veio \"%s\"" % String(banco_geral.get("bloqueio", "")))

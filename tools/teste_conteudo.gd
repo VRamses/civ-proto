@@ -8,6 +8,10 @@ extends SceneTree
 # nenhum de era antiga tem (e o conjunto liberado no início não fica vazio), toda unidade
 # naval exige costa e nenhuma terrestre, nenhum json de data/sim tem chave duplicada (o
 # conferidor é provado antes, num texto sintético) e o esquema declara os dois campos novos.
+# A fase 18 acrescenta a tecnologia das unidades: elas saíram do bolo do turno 1 e passaram a ser
+# liberadas pela lista da tecnologia que as nomeia, então toda unidade do catálogo aparece em
+# exatamente um desbloqueia, e batedor, colono e guerreiro não aparecem em nenhum, porque são as
+# três de largada.
 # Não altera nada. Console 100% ASCII: os textos impressos aqui não têm acento.
 # Rodar: Godot --headless --path . --script tools/teste_conteudo.gd --quit
 
@@ -70,6 +74,10 @@ const CUSTOS_ORIGINAIS_UN: Dictionary = {
 const CUSTOS_AJUSTADOS: Dictionary = {
 	"batedor": 15, "caravela": 120, "observatorio": 240, "artilharia": 240,
 }
+# A unidade de largada não aparece em nenhuma lista "desbloqueia" de tecnologia, e é isso que a
+# deixa produzível no turno 1. A lista é fechada de propósito: se a linha de uma tecnologia for
+# apagada por engano, a prova abaixo acusa em vez de a unidade cair de graça na produção.
+const UNIDADES_DE_LARGADA: Array[String] = ["batedor", "colono", "guerreiro"]
 
 var provas: int = 0
 var falhas: int = 0
@@ -327,12 +335,34 @@ func _conferir_tecnologias() -> void:
 	_ok(tech_errada.is_empty(), "cada edificio novo esta no desbloqueia da tecnologia que declara", _j(tech_errada))
 	_ok(fora_do_fim.is_empty(), "o edificio novo e o ultimo item do desbloqueia da sua tecnologia", _j(fora_do_fim))
 
-	var unidades_fora: Array[String] = []
-	for nova: Dictionary in _lista_da_proposta("unidades"):
-		var ident: String = String(nova.get("id", ""))
-		if int(contagem_do_alvo.get(ident, 0)) != 0:
-			unidades_fora.append(ident)
-	_ok(unidades_fora.is_empty(), "unidade sem requer_tecnologia nao ganhou tecnologia inventada", _j(unidades_fora))
+	# Mudança de decisão (turno 51): até aqui a unidade não tinha tecnologia nenhuma e esta
+	# prova garantia isso, porque a lista "desbloqueia" era só de edifício. O preço era o
+	# mosqueteiro aparecer na produção do turno 1. Agora a unidade é liberada pela lista da
+	# tecnologia, que já era o dado do painel de pesquisa, e o que esta prova exige é o
+	# contrário: toda unidade do catálogo aparece em uma única lista, ou é de largada.
+	var unidades_sem_lista: Array[String] = []
+	var unidades_repetidas: Array[String] = []
+	for unidade: Dictionary in unidades:
+		var ident: String = String(unidade.get("id", ""))
+		if UNIDADES_DE_LARGADA.has(ident):
+			continue
+		var quantas: int = int(contagem_do_alvo.get(ident, 0))
+		if quantas == 0:
+			unidades_sem_lista.append(ident)
+		elif quantas > 1:
+			unidades_repetidas.append(ident)
+	_ok(unidades_sem_lista.is_empty(),
+		"toda unidade fora da largada aparece em um desbloqueia", _j(unidades_sem_lista))
+	_ok(unidades_repetidas.is_empty(),
+		"nenhuma unidade aparece em mais de um desbloqueia", _j(unidades_repetidas))
+	var largada_no_dado: Array[String] = []
+	for unidade: Dictionary in unidades:
+		var ident: String = String(unidade.get("id", ""))
+		if int(contagem_do_alvo.get(ident, 0)) == 0:
+			largada_no_dado.append(ident)
+	largada_no_dado.sort()
+	_ok(" ".join(largada_no_dado) == " ".join(UNIDADES_DE_LARGADA),
+		"so as tres unidades de largada ficam fora de desbloqueia, veio \"%s\"" % " ".join(largada_no_dado))
 
 	var ganharam: Array[String] = []
 	for tech: Dictionary in tecnologias:

@@ -164,11 +164,11 @@ A lista do `Libera` sai dos ids do arquivo de dados traduzidos por `_lista_em_po
 (`scripts/main.gd:793-802`), que busca o nome de tela em `_nome_de_conteudo` (`scripts/main.gd:775-790`):
 o `nome` vem de `data/sim/edificios.json` ou de `data/sim/unidades.json`, e só o id sem entrada no
 arquivo cai no plano B de virar underline em espaço e subir a primeira letra. Os itens são separados
-por vírgula, então `["celeiro","colono"]` desenha `Libera: Celeiro, Colono`. Das 48 tecnologias do
-arquivo, 34 têm `desbloqueia` com itens e 14 têm a lista vazia; nas vazias a linha não aparece e o nó
-fica com três linhas. As quatorze são cartografia, pólvora, humanismo, eletricidade, medicina,
-economia política, nacionalismo, aviação, física, propaganda, genética, globalização, biotecnologia e
-colônia orbital: são as folhas ou quase folhas da árvore, que fecham caminho em vez de abrir.
+por vírgula, então `["espadachim","lanceiro","forja"]` desenha `Libera: Espadachim, Lanceiro, Forja`. Das 48
+tecnologias do arquivo, 38 têm `desbloqueia` com itens e 10 têm a lista vazia; nas vazias a linha não
+aparece e o nó fica com três linhas. As dez são humanismo, medicina, economia política, aviação, física,
+propaganda, genética, globalização, biotecnologia e colônia orbital: são as folhas ou quase folhas da
+árvore, que fecham caminho em vez de abrir.
 
 Avisos da tela, todos por `hud.avisar` e espelhados na linha de aviso do cartão
 (`scripts/hud.gd:586-589`):

@@ -3,6 +3,9 @@ extends SceneTree
 # edifícios depois, cada bloco com seu cabeçalho, nenhuma linha de um bloco no meio do outro,
 # e a ordem de dentro do bloco igual à que a simulação mandou. Também prova que o painel não
 # mexe na lista que recebeu, porque quem lê a mesma lista é a IA.
+# O cabeçalho de cada bloco é o controle que esconde e mostra as linhas do bloco: ele é botão,
+# tem alvo de 32 px, guarda a contagem do que está escondido e sobrevive à remontagem do painel,
+# que acontece a cada ordem de produção.
 # Roda sem tela: Godot --headless --path . --script tools/teste_painel_cidade.gd --quit
 
 const HUD := preload("res://scripts/hud.gd")
@@ -28,7 +31,8 @@ func _rodar() -> void:
 	_conferir_bloco_unico()
 	_conferir_tudo_bloqueado()
 	_conferir_lista_intacta()
-	_conferir_cabecalho_nao_clicavel()
+	_conferir_cabecalho_clicavel()
+	_conferir_recolher_bloco()
 	_conferir_cabecalho_como_titulo()
 	_conferir_lombada_e_sombra()
 	_conferir_cancelar_em_dois_cliques()
@@ -243,7 +247,13 @@ func _conferir_lista_intacta() -> void:
 		"a lista do chamador continua na ordem de custo, com edifício no meio")
 
 
-func _conferir_cabecalho_nao_clicavel() -> void:
+func _conferir_cabecalho_clicavel() -> void:
+	# O cabeçalho deixou de ser legenda e virou o controle que abre e fecha o bloco. Ele é
+	# botão, entra na ordem de foco do teclado, tem 32 px de altura (o alvo mínimo que a
+	# acessibilidade do projeto exige) e continua não sendo item da lista: nada de meta de
+	# item, nada de entrar na conta das opções.
+	hud._blocos_fechados[0] = false
+	hud._blocos_fechados[1] = false
 	hud.mostrar_cidade(_detalhe([
 		_opcao("batedor", "unidade", 15),
 		_opcao("monumento", "edificio", 20),
@@ -254,12 +264,117 @@ func _conferir_cabecalho_nao_clicavel() -> void:
 		if _texto_do_grupo(filho) == "":
 			continue
 		cabecalhos += 1
-		if filho is Button:
-			clicaveis += 1
-		if filho.mouse_filter != Control.MOUSE_FILTER_IGNORE:
-			clicaveis += 1
+		if not (filho is Button):
+			continue
+		var botao := filho as Button
+		clicaveis += 1
+		_ok(botao.has_meta("bloco"), "o cabeçalho carrega o bloco que ele abre")
+		_ok(botao.focus_mode == Control.FOCUS_ALL, "o cabeçalho é alcançável pelo teclado")
+		_ok(botao.custom_minimum_size.y >= 32.0,
+			"o alvo do cabeçalho tem %.0f px de altura, o mínimo é 32"
+				% botao.custom_minimum_size.y)
+		_ok(botao.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND,
+			"o cursor vira mão sobre o cabeçalho")
+		_ok(not botao.has_meta("item_id"), "o cabeçalho não finge ser item da produção")
 	_ok(cabecalhos == 2, "os dois cabeçalhos estão na lista, e não %d" % cabecalhos)
-	_ok(clicaveis == 0, "cabeçalho não é botão nem rouba o clique da linha")
+	_ok(clicaveis == 2, "os dois cabeçalhos são clicáveis, e não %d" % clicaveis)
+
+
+func _conferir_recolher_bloco() -> void:
+	# O dono pediu para esconder e mostrar a lista clicando no título do bloco. O que a prova
+	# mede é o que o clique faz: as linhas do bloco saem, o cabeçalho fica com a contagem do
+	# que está escondido, o outro bloco não é tocado, e o segundo clique devolve as linhas na
+	# mesma ordem. O estado também tem de sobreviver à remontagem do painel, porque cada ordem
+	# de produção refaz a lista inteira.
+	var opcoes := [
+		_opcao("batedor", "unidade", 15),
+		_opcao("guerreiro", "unidade", 15),
+		_opcao("arqueiro", "unidade", 40),
+		_opcao("monumento", "edificio", 20),
+		_opcao("granja", "edificio", 30),
+	]
+	var todas := ["batedor", "guerreiro", "arqueiro", "monumento", "granja"]
+	hud._blocos_fechados[0] = false
+	hud._blocos_fechados[1] = false
+	hud.mostrar_cidade(_detalhe(opcoes))
+	_ok(_so_linhas(_na_tela()) == todas,
+		"a lista começa aberta: %s" % [str(_so_linhas(_na_tela()))])
+
+	var cabecalho := _cabecalho_da_lista(0)
+	if not _ok(cabecalho != null, "o cabeçalho de UNIDADES está na lista"):
+		return
+	_ok(_contagem_do_cabecalho(cabecalho) == "3",
+		"o cabeçalho aberto mostra quantas unidades existem, veio %s"
+			% _contagem_do_cabecalho(cabecalho))
+	cabecalho.emit_signal("pressed")
+
+	_ok(_so_grupos(_na_tela()) == ["UNIDADES", "EDIFÍCIOS"],
+		"com UNIDADES fechado os dois cabeçalhos continuam: %s"
+			% [str(_so_grupos(_na_tela()))])
+	_ok(_so_linhas(_na_tela()) == ["monumento", "granja"],
+		"fechar UNIDADES esconde só as unidades: %s" % [str(_so_linhas(_na_tela()))])
+	var fechado := _cabecalho_da_lista(0)
+	if _ok(fechado != null, "o cabeçalho de UNIDADES sobrevive ao próprio clique"):
+		_ok(_contagem_do_cabecalho(fechado) == "3",
+			"fechado, o cabeçalho ainda diz que 3 itens estão escondidos, veio %s"
+				% _contagem_do_cabecalho(fechado))
+
+	# Abrir de novo devolve as linhas na mesma ordem, e não noutra ordem qualquer.
+	fechado.emit_signal("pressed")
+	_ok(_so_linhas(_na_tela()) == todas,
+		"o segundo clique traz as unidades de volta na mesma ordem: %s"
+			% [str(_so_linhas(_na_tela()))])
+
+	# O estado mora no HUD e não nos nós, então a ordem de produção não reabre o bloco que o
+	# jogador fechou: o painel refaz a lista a cada clique de Produzir.
+	var edificios := _cabecalho_da_lista(1)
+	if _ok(edificios != null, "o cabeçalho de EDIFÍCIOS está na lista"):
+		edificios.emit_signal("pressed")
+	_ok(_so_linhas(_na_tela()) == ["batedor", "guerreiro", "arqueiro"],
+		"fechar EDIFÍCIOS esconde só os edifícios: %s" % [str(_so_linhas(_na_tela()))])
+	hud.mostrar_cidade(_detalhe(opcoes, "batedor"))
+	_ok(_so_linhas(_na_tela()) == ["batedor", "guerreiro", "arqueiro"],
+		"a remontagem do painel não reabre o bloco fechado: %s"
+			% [str(_so_linhas(_na_tela()))])
+
+	# Os dois blocos fechados: sobram os dois cabeçalhos e nenhuma nota de "nada disponível",
+	# que seria mentira, porque há cinco itens ali, escondidos pelo jogador.
+	hud._blocos_fechados[0] = true
+	hud._blocos_fechados[1] = true
+	hud.mostrar_cidade(_detalhe(opcoes))
+	var na_tela := _na_tela()
+	_ok(na_tela.size() == 2,
+		"com os dois blocos fechados sobram os dois cabeçalhos, e não %d itens" % na_tela.size())
+	_ok(_so_grupos(na_tela) == ["UNIDADES", "EDIFÍCIOS"],
+		"e os dois continuam na tela para poder abrir: %s" % [str(_so_grupos(na_tela))])
+
+	# Teclado: o cabeçalho é alcançável, aceita o foco e o Enter o aciona como qualquer botão.
+	# A tecla entra pelo viewport, que é o caminho de verdade do jogo, e não por um sinal
+	# emitido à mão: o que se prova aqui é a ligação tecla -> botão, não o toggle.
+	hud._blocos_fechados[0] = false
+	hud._blocos_fechados[1] = false
+	hud.mostrar_cidade(_detalhe(opcoes))
+	var alvo := _cabecalho_da_lista(0)
+	if not _ok(alvo != null, "cabeçalho para a prova de teclado"):
+		return
+	alvo.grab_focus()
+	_ok(alvo.has_focus(), "o cabeçalho aceita o foco do teclado")
+	var aperta := InputEventKey.new()
+	aperta.keycode = KEY_ENTER
+	aperta.physical_keycode = KEY_ENTER
+	aperta.pressed = true
+	get_root().push_input(aperta)
+	var solta := InputEventKey.new()
+	solta.keycode = KEY_ENTER
+	solta.physical_keycode = KEY_ENTER
+	solta.pressed = false
+	get_root().push_input(solta)
+	_ok(_so_linhas(_na_tela()) == ["monumento", "granja"],
+		"o Enter no cabeçalho esconde as unidades: %s" % [str(_so_linhas(_na_tela()))])
+	_ok(get_root().gui_get_focus_owner() == _cabecalho_da_lista(0),
+		"depois do Enter o foco fica no mesmo cabeçalho, agora com a lista refeita")
+	hud._blocos_fechados[0] = false
+	hud._blocos_fechados[1] = false
 
 
 func _conferir_cabecalho_como_titulo() -> void:
@@ -282,7 +397,7 @@ func _conferir_cabecalho_como_titulo() -> void:
 		"o cabeçalho usa a medida TEXTO_CORPO da escala (%d px), veio %d" % [T.TEXTO_CORPO, tamanho])
 	# O título vence o nome do item por tamanho, e não só por peso: em 13 px o cabeçalho era
 	# 9 px de tinta contra 11 px do nome logo abaixo, e o bloco voltava a ser legenda.
-	var nome_do_item := _label_com_texto("Batedor")
+	var nome_do_item := _label_do_item("batedor")
 	if _ok(nome_do_item != null, "o nome do primeiro item está na lista"):
 		var tamanho_do_item := nome_do_item.get_theme_font_size("font_size")
 		_ok(tamanho > tamanho_do_item,
@@ -301,11 +416,15 @@ func _conferir_cabecalho_como_titulo() -> void:
 		peso = int((base.variation_opentype as Dictionary).get("wght", 0))
 	_ok(peso == TEMA.PESO_FORTE, "o cabeçalho pesa 600, veio %d" % peso)
 
-	# O respiro mudou junto: 14 px de margem lateral alinha o H1 com o texto do painel, e as
-	# margens de cima e de baixo caíram para 7 e 2 px, que é o que paga o cabeçalho maior sem
-	# tirar um item da lista.
-	var caixa: MarginContainer = hud._lista_cidade.get_child(0) as MarginContainer
-	if not _ok(caixa != null, "o primeiro filho da lista é a caixa do cabeçalho"):
+	# O primeiro filho da lista é o botão do cabeçalho; a caixa com margem é o filho dele, e é
+	# ela que dá o recuo do título dentro da faixa clicável. As margens de cima e de baixo caíram
+	# para 7 e 2 px, que é o que paga o cabeçalho maior sem tirar um item da lista.
+	var botao_do_topo := hud._lista_cidade.get_child(0) as Button
+	if not _ok(botao_do_topo != null, "o primeiro filho da lista é o botão do cabeçalho"):
+		return
+	var caixas := botao_do_topo.find_children("*", "MarginContainer", true, false)
+	var caixa: MarginContainer = caixas[0] as MarginContainer if not caixas.is_empty() else null
+	if not _ok(caixa != null, "o botão do cabeçalho tem a caixa com margem dentro"):
 		return
 	_ok(caixa.get_theme_constant("margin_left") == 14,
 		"margem esquerda de 14 px, veio %d" % caixa.get_theme_constant("margin_left"))
@@ -534,6 +653,39 @@ func _linha_da_lista(item_id: String) -> Button:
 		var botao := filho as Button
 		if String(botao.get_meta("item_id", "")) == item_id:
 			return botao
+	return null
+
+
+## Cabeçalho do bloco 0 (UNIDADES) ou 1 (EDIFÍCIOS), pelo bloco que ele carrega na meta.
+func _cabecalho_da_lista(indice: int) -> Button:
+	for filho in hud._lista_cidade.get_children():
+		if not (filho is Button):
+			continue
+		var botao := filho as Button
+		if int(botao.get_meta("bloco", -1)) == indice:
+			return botao
+	return null
+
+
+## Contagem que o cabeçalho carrega: quantos itens o bloco tem, fechado ou aberto.
+func _contagem_do_cabecalho(botao: Button) -> String:
+	for neto in botao.find_children("*", "Label", true, false):
+		if String(neto.get_meta("papel", "")) == "contagem":
+			return String((neto as Label).text)
+	return ""
+
+
+## Nome do item dentro da linha dele. Não serve _label_com_texto aqui: o painel também escreve
+## o nome do item que está em produção noutro cartão, em outra medida, e a busca solta achava
+## esse primeiro e comparava o cabeçalho com ele mesmo.
+func _label_do_item(item_id: String) -> Label:
+	var linha := _linha_da_lista(item_id)
+	if linha == null:
+		return null
+	for neto in linha.find_children("*", "Label", true, false):
+		var l := neto as Label
+		if l != null and l.text == item_id.capitalize():
+			return l
 	return null
 
 

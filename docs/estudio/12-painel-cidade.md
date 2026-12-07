@@ -128,24 +128,50 @@ volta em partida nova ou carregada (`scripts/main.gd:973-981`, `scripts/main.gd:
 
 ### 4.1 Cada linha de opção de produção
 
-As linhas são montadas por `_desenhar_opcoes` (`scripts/hud.gd:768-785`) a partir de `detalhe.opcoes`, na
-ordem que a simulação manda: custo crescente e, no empate, o id em ordem alfabética
-(`scripts/sim/jogo.gd:252-256`). A ordenação não separa unidade de edifício, porque as duas listas caem no
-mesmo balaio antes do `sort_custom` (`scripts/sim/jogo.gd:235-251`): com o catálogo atual
-(`data/sim/unidades.json`, `data/sim/edificios.json`), o monumento de custo 20 aparece entre o guerreiro de
-15 e o trabalhador de 25, e os três itens de custo 40 saem como arqueiro, celeiro e colono. Cada linha, em
-`_linha_da_opcao` (`scripts/hud.gd:788-836`):
+As linhas são montadas por `_desenhar_opcoes` (`scripts/hud.gd:4841-4919`) a partir de `detalhe.opcoes`,
+na ordem que a simulação manda: custo crescente e, no empate, o id em ordem alfabética
+(`scripts/sim/jogo.gd:252-256`). A simulação entrega uma lista só, com unidade e edifício intercalados; o
+que separa um assunto do outro é o painel, que joga cada opção num de dois blocos pelo campo `tipo` e
+desenha o bloco de unidades antes do de edifícios (`scripts/hud.gd:4875-4892`). Dentro do bloco a ordem da
+simulação é mantida. Cada linha, em `_linha_da_opcao` (`scripts/hud.gd:5117-5200`):
 
-- altura fixa de 56 px (`scripts/hud.gd:37`, `scripts/hud.gd:794`), para a lista não pular quando um item
+- altura fixa de 56 px (`scripts/hud.gd:218`, `scripts/hud.gd:5124`), para a lista não pular quando um item
   entra ou sai;
-- nome do item (`scripts/hud.gd:798-802`) e `Custo %d` alinhado à direita (`scripts/hud.gd:804-811`);
-- segunda linha com o tipo, `Unidade` ou `Edifício` (`scripts/hud.gd:821`). A linha bloqueada não é mais
-  desenhada: em 04/12/2026 o dono do projeto mandou esconder o que a cidade não pode construir, porque a
+- nome do item em 14 px (`scripts/hud.gd:5130-5135`) e `Custo %d` alinhado à direita;
+- segunda linha com o tipo, `Unidade` ou `Edifício` (`scripts/hud.gd:5138-5160`). A linha bloqueada não é
+  mais desenhada: em 04/12/2026 o dono do projeto mandou esconder o que a cidade não pode construir, porque a
   lista real tinha 45 itens e metade saía apagada. O rodapé do painel passa a resumir o que ficou de fora,
-  agrupado por motivo (`scripts/hud.gd:3751-3800`, `_resumo_dos_ocultos`), no formato
-  `19 ocultos: 16 sem tecnologia, 3 sem costa`. `_opcao_bloqueada` (`scripts/hud.gd:3944`) e
-  `_grupo_do_bloqueio` (`scripts/hud.gd:3783`) são quem decidem; a opção de produção que já foi construída
+  agrupado por motivo (`scripts/hud.gd:5079-5100`, `_resumo_dos_ocultos`), no formato
+  `19 ocultos: 16 sem tecnologia, 3 sem costa`. `_opcao_bloqueada` (`scripts/hud.gd:5226`) e
+  `_grupo_do_bloqueio` (`scripts/hud.gd:5054`) são quem decidem; a opção de produção que já foi construída
   entra no grupo `construido`, e o navio sem costa no grupo `costa`.
+
+### 4.1.1 O cabeçalho do bloco esconde e mostra as linhas
+
+O título de cada bloco é um botão. Clicar em `UNIDADES` esconde as linhas de unidade e clicar de novo as
+traz de volta; o mesmo vale para `EDIFÍCIOS` (`scripts/hud.gd:4984-5051`, `_cabecalho_do_grupo`). Ele
+nasceu cabeçalho e continua cabeçalho: o botão não tem texto próprio, então não entra na conta das opções
+nem é lido como item de produção, e o desenho de dentro (seta, título, fio, contagem) é um
+`MarginContainer` filho, com os mesmos 14/7/2 px de recuo da margem das linhas.
+
+- **A faixa inteira é o alvo**, com 32 px de altura (`scripts/hud.gd:4838`), que é o mínimo que o teste de
+  acessibilidade do projeto exige; não é o rótulo que se clica.
+- **A seta diz o estado.** Ela é desenhada em `scripts/ui/seta.gd` e aponta para baixo com o bloco aberto e
+  para a direita com o bloco fechado. Forma e não caractere: um `v` no rótulo seria lido pelo leitor de
+  tela e mudaria de largura com a fonte.
+- **A contagem fica sempre visível**, à direita, no mesmo eixo do `Custo` das linhas. Fechado, ela é a
+  única coisa que diz quantos itens estão escondidos; aberto, ela diz quantos o bloco tem.
+- **O estado sobrevive à remontagem.** Quem guarda é `_blocos_fechados` (`scripts/hud.gd:494`), não o nó:
+  o painel refaz a lista a cada ordem e a cada troca de cidade, e sem isso o bloco reabriria sozinho.
+- **O foco volta para o mesmo cabeçalho** depois de fechar ou abrir (`scripts/hud.gd:4948-4959`), então dá
+  para fechar com `Enter` e abrir de novo com `Enter`, sem mouse.
+
+O rodapé não mente quando o bloco está fechado: a nota `Nada disponível para produzir agora.` só aparece
+com os dois blocos sem item nenhum (`scripts/hud.gd:4906-4907`), e o resumo dos ocultos continua no fim da
+lista, porque esses itens não estão escondidos pelo jogador e sim pela regra da simulação. As provas estão em
+`tools/teste_painel_cidade.gd`, `_conferir_cabecalho_clicavel` e `_conferir_recolher_bloco`: alvo de
+32 px, contagem, ordem dos dois blocos, remontagem que não reabre, teclado pelo `Enter` que entra pelo
+viewport, e o caso dos dois blocos fechados.
 
 Clique em linha habilitada emite `pedido_produzir(_cidade_id, item_id)` (`scripts/hud.gd:835`, sinal
 declarado em `scripts/hud.gd:8`). A cena recebe em `scripts/main.gd:566` e chama `_produzir`

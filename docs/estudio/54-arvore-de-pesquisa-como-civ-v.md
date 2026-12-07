@@ -198,7 +198,7 @@ Os retângulos, as cores, as posições e os textos são os da proposta.
 
 - `nome` em 16 px, peso 600, no alto;
 - `22 ciência · 8 turnos` em 12 px, cor `T.FRACO`;
-- `Libera: Celeiro, Colono, Granja` em 12 px, `T.FRACO`; quando não libera nada, `Só abre
+- `Libera: Espadachim, Lanceiro, Forja` em 12 px, `T.FRACO`; quando não libera nada, `Só abre
   caminho` em itálico (a linha fica, mas deixa de ser um vazio);
 - só nos bloqueados, `Falta: Matemática, Metalurgia` em 12 px, `T.VERMELHO`;
 - dentro da área do cartão, uma **barra de estado de 4 px na lateral esquerda**, que é a mancha

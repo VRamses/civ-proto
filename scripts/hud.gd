@@ -75,6 +75,9 @@ const RETRATO := preload("res://scripts/ui/retrato.gd")
 const EMBLEMA_SCRIPT := preload("res://scripts/ui/emblema.gd")
 const CONFIGURACOES_SCRIPT := preload("res://scripts/ui/configuracoes.gd")
 const ICONES := preload("res://scripts/ui/icones.gd")
+# A seta do cabeçalho da lista é forma, não texto: o título do bloco deixou de ser legenda e
+# virou botão que abre e fecha as linhas, e um "v" no rótulo entraria na leitura de tela.
+const SETA := preload("res://scripts/ui/seta.gd")
 
 const FUNDO := T.FUNDO
 const CARTAO := T.CARTAO
@@ -484,6 +487,15 @@ var _btn_fechar_rodape: Button
 var _renomeando := false
 # Nome de cada linha da lista de produção: a resposta do clique indisponível usa ele.
 var _nomes_opcoes := {}
+# Blocos da lista de produção fechados pelo jogador, na ordem de GRUPOS_DA_LISTA. O estado
+# mora aqui e não nos nós porque o painel refaz a lista a cada ordem: fechar EDIFÍCIOS e
+# produzir uma unidade não pode reabrir o bloco. Também é o estado que sobrevive a trocar de
+# cidade, que é o que o jogador espera de uma preferência de leitura.
+var _blocos_fechados: Array[bool] = [false, false]
+# Último detalhe desenhado: o cabeçalho, ao ser clicado, precisa refazer a própria lista sem
+# esperar o próximo turno, e o painel não guarda o detalhe em nenhum outro lugar.
+var _ultimo_detalhe := {}
+var _ultimo_rival := false
 
 var _painel_casa: Panel
 var _lbl_casa_titulo: Label
@@ -4820,23 +4832,34 @@ const GRUPOS_DE_BLOQUEIO := {
 
 # Cabeçalho de cada bloco da lista de produção, na ordem em que os blocos aparecem.
 const GRUPOS_DA_LISTA := ["UNIDADES", "EDIFÍCIOS"]
+# Altura da faixa clicável do cabeçalho. 32 px é o alvo mínimo que o teste de acessibilidade
+# do projeto exige (teste_acessibilidade.gd), e a faixa inteira é o alvo: não é o rótulo que
+# se clica, é a linha do bloco.
+const ALTURA_DO_CABECALHO := 32.0
 
 
 func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 	# A lista é refeita a cada ordem: Produzir e Cancelar remontam o painel, e sem guardar estas
 	# duas coisas o foco do teclado e a rolagem voltavam para o topo no meio da escolha. O
 	# jogador que estava na linha 15 de 20 era jogado de volta para a primeira linha.
+	_ultimo_detalhe = detalhe
+	_ultimo_rival = rival
 	var rolagem_antes: int = _rolo_cidade.scroll_vertical if _rolo_cidade != null else 0
 	var foco_item := ""
 	var foco_papel := ""
+	var foco_bloco := -1
 	var focado := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	if focado != null and _lista_cidade.is_ancestor_of(focado):
 		var alvo: Node = focado
 		foco_papel = String(focado.get_meta("papel", ""))
-		while alvo != null and not alvo.has_meta("item_id"):
+		while alvo != null and not alvo.has_meta("item_id") and not alvo.has_meta("bloco"):
 			alvo = alvo.get_parent()
 		if alvo != null:
-			foco_item = String(alvo.get_meta("item_id"))
+			if alvo.has_meta("bloco"):
+				foco_bloco = int(alvo.get_meta("bloco"))
+			else:
+				foco_item = String(alvo.get_meta("item_id"))
+
 	for filho in _lista_cidade.get_children():
 		_lista_cidade.remove_child(filho)
 		filho.queue_free()
@@ -4872,11 +4895,15 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 		var lista: Array = blocos[bloco]
 		if lista.is_empty():
 			continue
-		_lista_cidade.add_child(_grupo_da_lista(GRUPOS_DA_LISTA[bloco]))
+		# O cabeçalho é a única parte do bloco que nunca some: ele é o botão que traz as linhas
+		# de volta, e continua mostrando quantas estão escondidas.
+		_lista_cidade.add_child(_cabecalho_do_grupo(bloco, lista.size()))
+		if _blocos_fechados[bloco]:
+			continue
 		for op in lista:
 			_lista_cidade.add_child(_linha_da_opcao(op, fila_id, progresso, producao, rival))
 			visiveis += 1
-	if visiveis == 0:
+	if visiveis == 0 and blocos[0].is_empty() and blocos[1].is_empty():
 		_lista_cidade.add_child(_nota_da_lista("Nada disponível para produzir agora.", T.TEXTO_1, FRACO))
 	if not ocultos.is_empty():
 		_lista_cidade.add_child(_nota_da_lista(_resumo_dos_ocultos(ocultos), T.TEXTO_1, FRACO))
@@ -4888,6 +4915,9 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 		_rolar_a_lista.call_deferred(rolagem_antes)
 	if foco_item != "":
 		_repor_foco_da_lista(foco_item, foco_papel)
+	elif foco_bloco >= 0:
+		_repor_foco_do_cabecalho(foco_bloco)
+
 
 
 func _rolar_a_lista(valor: int) -> void:
@@ -4915,40 +4945,110 @@ func _repor_foco_da_lista(item_id: String, papel: String) -> void:
 		return
 
 
-func _grupo_da_lista(texto: String) -> MarginContainer:
-	# H1 do painel da cidade: o bloco é título, não legenda do item que vem depois. Ele é
-	# maior que o nome do item, mais escuro que a legenda do topo da lista, tem peso forte
-	# com 1 px de espaço entre letras (tema.fonte_de_grupo) e um fio até a borda, que é o que
-	# separa um assunto do outro. Ele não é clicável e não entra na conta das opções.
+func _repor_foco_do_cabecalho(indice: int) -> void:
+	# O cabeçalho é procurado pelo bloco que ele carrega. Depois de fechar ou abrir, o foco vai
+	# para o mesmo cabeçalho: o botão antigo foi embora junto com a lista refeita, e devolver o
+	# foco é o que permite fechar com Enter e abrir de novo com Enter sem tocar no mouse.
+	for filho in _lista_cidade.get_children():
+		if not (filho is Button):
+			continue
+		if int((filho as Button).get_meta("bloco", -1)) != indice:
+			continue
+		if (filho as Button).focus_mode != Control.FOCUS_NONE and (filho as Button).is_visible_in_tree():
+			(filho as Button).grab_focus()
+		return
+
+
+func _alternar_bloco(indice: int) -> void:
+	# Abre e fecha o bloco, e refaz a lista a partir do último detalhe conhecido: sem isso o
+	# cabeçalho só reagiria no próximo turno, que é o mesmo que não reagir.
+	if indice < 0 or indice >= _blocos_fechados.size():
+		return
+	_blocos_fechados[indice] = not _blocos_fechados[indice]
+	if _ultimo_detalhe.is_empty():
+		return
+	_desenhar_opcoes(_ultimo_detalhe, _ultimo_rival)
+	_repor_foco_do_cabecalho(indice)
+
+
+func _estilo_do_cabecalho(fundo: Color) -> StyleBoxFlat:
+	# O cabeçalho não tem chanfro nem margem de conteúdo: o desenho de dentro é do
+	# MarginContainer filho, que é o que dá os 14/7/2 de recuo do título. O raio acompanha o
+	# da linha para a faixa não brigar com o arredondamento dos itens logo abaixo.
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = fundo
+	estilo.set_corner_radius_all(T.RAIO_CONTROLE)
+	return estilo
+
+
+func _cabecalho_do_grupo(indice: int, quantos: int) -> Button:
+	# H1 do painel da cidade, agora clicável: a faixa inteira abre e fecha as linhas do bloco.
+	# Ele continua sendo cabeçalho e não item da lista: não tem texto próprio (o texto é o rótulo
+	# filho), então não entra na conta das opções nem é lido como item da produção. A faixa tem
+	# 32 px de altura, que é o alvo mínimo que o teste de acessibilidade exige, e alcança o
+	# teclado como qualquer botão. Quando o bloco está fechado ele é a única coisa que sobra,
+	# por isso carrega a contagem: é o que diz ao jogador quantos itens estão escondidos.
+	var fechado := _blocos_fechados[indice]
+	var botao := Button.new()
+	botao.custom_minimum_size = Vector2(0.0, ALTURA_DO_CABECALHO)
+	botao.focus_mode = Control.FOCUS_ALL
+	botao.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	botao.set_meta("bloco", indice)
+	botao.add_theme_stylebox_override("normal", _estilo_do_cabecalho(T.SEM_FUNDO))
+	botao.add_theme_stylebox_override("hover", _estilo_do_cabecalho(_tinta_com_alfa(T.TEXTO, 0.06)))
+	botao.add_theme_stylebox_override("pressed", _estilo_do_cabecalho(_tinta_com_alfa(T.TEXTO, 0.10)))
+	# O foco usa a mesma tinta do cursor e ganha contorno de 1 px: sem isso a faixa focada não
+	# se distingue da faixa sob o mouse, e o teclado não teria onde se ver.
+	var foco := _estilo_do_cabecalho(_tinta_com_alfa(T.TEXTO, 0.06))
+	foco.set_border_width_all(1)
+	foco.border_color = T.TEXTO_SECUNDARIO
+	botao.add_theme_stylebox_override("focus", foco)
+	botao.pressed.connect(func() -> void: pedido_som.emit("clique"))
+	botao.pressed.connect(_alternar_bloco.bind(indice))
+
 	var caixa := MarginContainer.new()
 	caixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	caixa.add_theme_constant_override("margin_left", 14)
 	caixa.add_theme_constant_override("margin_right", 14)
 	caixa.add_theme_constant_override("margin_top", 7)
 	caixa.add_theme_constant_override("margin_bottom", 2)
+	# Button não é contêiner: o recuo não vem de graça, então a caixa de dentro ocupa a faixa
+	# inteira por âncora. É o que mantém o título colado no mesmo 14 px da margem das linhas.
+	caixa.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	botao.add_child(caixa)
+
 	var linha := HBoxContainer.new()
 	linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	linha.add_theme_constant_override("separation", 8)
+	caixa.add_child(linha)
+
+	var seta := SETA.nova(not fechado, 12.0, TEXTO)
+	seta.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	linha.add_child(seta)
+
 	# T.TEXTO_CORPO (17 px) da escala: a tinta do cabeçalho mede 13 px de altura contra 11 px
 	# do nome do item, então o título vence por tamanho, peso e espaço. Em 13 px ele media
 	# 9 px, menos que o nome do item logo abaixo, e o bloco voltava a ser lido como legenda.
-	# As margens caíram de 12/3 para 7/2 para o par de cabeçalhos não crescer e não comer um
-	# item da lista.
-	var rotulo := _rotulo(texto, T.TEXTO_CORPO, TEXTO)
+	var rotulo := _rotulo(GRUPOS_DA_LISTA[indice], T.TEXTO_CORPO, TEXTO)
 	rotulo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rotulo.set_meta("papel", "grupo")
 	linha.add_child(rotulo)
+
 	var fio := Panel.new()
 	fio.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fio.custom_minimum_size = Vector2(0.0, 1.0)
 	fio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fio.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var estilo := StyleBoxFlat.new()
-	estilo.bg_color = BORDA
-	fio.add_theme_stylebox_override("panel", estilo)
+	var estilo_do_fio := StyleBoxFlat.new()
+	estilo_do_fio.bg_color = BORDA
+	fio.add_theme_stylebox_override("panel", estilo_do_fio)
 	linha.add_child(fio)
-	caixa.add_child(linha)
-	return caixa
+
+	var contagem := _rotulo(str(quantos), T.TEXTO_1, FRACO)
+	contagem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	contagem.set_meta("papel", "contagem")
+	linha.add_child(contagem)
+	return botao
 
 
 func _grupo_do_bloqueio(op: Dictionary) -> String:

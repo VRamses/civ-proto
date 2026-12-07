@@ -347,9 +347,22 @@ func _conferir_custo() -> void:
 # ------------------------------------------------------------------ destrava
 
 func _conferir_destrava() -> void:
-	_mesmo(TEC.destrava(tecno, "agricultura"), ["celeiro", "colono", "granja"], "agricultura libera celeiro, colono e granja")
+	_mesmo(TEC.destrava(tecno, "agricultura"), ["celeiro", "granja"], "agricultura libera celeiro e granja")
 	_mesmo(TEC.destrava(tecno, "matematica"), ["nave"], "matematica libera a nave")
-	_ok(TEC.destrava(tecno, "cartografia").is_empty(), "cartografia nao libera nada", str(TEC.destrava(tecno, "cartografia")))
+	# A prova citava cartografia como tecnologia que nao libera nada. Ela passou a liberar a
+	# caravela quando as unidades ganharam tecnologia, e fixar outro id teria o mesmo destino na
+	# proxima revisao do arquivo: a prova pergunta ao proprio dado quais listas estao vazias.
+	var vazias := 0
+	var vazou := ""
+	for chave_variante in tecno.keys():
+		var chave := String(chave_variante)
+		var bruto: Array = tecno[chave].get("desbloqueia", [])
+		if bruto.is_empty():
+			vazias += 1
+			if not TEC.destrava(tecno, chave).is_empty():
+				vazou = chave
+	_ok(vazias > 0, "o arquivo tem tecnologia sem nada para liberar", "%d" % vazias)
+	_ok(vazou == "", "toda tecnologia sem desbloqueia devolve lista vazia", vazou)
 	_ok(TEC.destrava(tecno, "nao_existe").is_empty(), "destrava de id inexistente e vazio", str(TEC.destrava(tecno, "nao_existe")))
 
 	var alvo_ruim := ""

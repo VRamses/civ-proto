@@ -116,6 +116,12 @@ var povos := {}
 # dicionário é o do conceito; o que era ambíguo era o VALOR da chave, que guardava id de líder
 # e agora guarda id de nação.
 var exclusivas_por_povo := {}
+# Tecnologia que libera cada unidade, no formato {id_da_unidade: id_da_tecnologia}. Ela não vem
+# de um campo da unidade: vem da lista "desbloqueia" da tecnologia, que já era a fonte da
+# verdade do painel de pesquisa. Unidade fora de todas as listas é unidade de largada, e é o
+# caso do guerreiro, do colono e do batedor. A exclusiva herda a tecnologia da base que
+# substitui, senão a unidade de um povo nasceria liberada no primeiro turno.
+var tecnologia_da_unidade := {}
 # Líder do outro lado da partida, o dono 1. Mantém o nome antigo porque a tela e os testes o
 # leem assim; é o mesmo que lider_do_dono(DONO_RIVAL).
 var lider_atual := ""
@@ -955,6 +961,13 @@ func _bloqueio_do_catalogo(dono: int, alvo: String, construidos: Dictionary) -> 
 			return "exige %s" % " e ".join(faltam)
 		return ""
 	if catalogo_unidades.has(alvo):
+		# A unidade é liberada pela tecnologia que a lista em "desbloqueia", do mesmo jeito que
+		# o edifício é liberado pelo requer_tecnologia dele. Antes desta regra a única condição
+		# da unidade era o povo, e por isso o mosqueteiro aparecia no turno 1: o dado dizia que
+		# a Pólvora o libera e a simulação não perguntava nada.
+		var exige := String(tecnologia_da_unidade.get(alvo, ""))
+		if exige != "" and not tecnologias_concluidas(dono).has(exige):
+			return "exige a tecnologia %s" % _nome_da_tecnologia(exige)
 		return _bloqueio_da_unidade(povo_do_dono(dono), catalogo_unidades[alvo])
 	return "alvo inexistente"
 
@@ -1006,7 +1019,11 @@ func _opcoes_producao_com(construidos: Dictionary, dono: int) -> Array:
 			continue
 		saida.append({
 			"id": String(u.id), "nome": String(u.nome), "tipo": "unidade",
-			"custo": int(u.custo), "bloqueio": "",
+			"custo": int(u.custo),
+			# A lista do dono passa pela mesma regra da cidade: a IA não pode enfileirar o que
+			# a tecnologia dele ainda não liberou. Só a costa fica de fora, porque ela depende
+			# da casa e não do dono.
+			"bloqueio": _bloqueio_do_catalogo(dono, String(u.id), construidos),
 		})
 	for chave in catalogo_edificios.keys():
 		var e: Dictionary = catalogo_edificios[chave]
@@ -3080,7 +3097,32 @@ func _carregar_catalogos() -> bool:
 	var ok_povos := _carregar_povos()
 	var ok_exclusivas := _carregar_exclusivas()
 	var ok_edificios := _carregar_edificios()
+	_montar_tecnologia_das_unidades()
 	return ok_tecnologias and ok_unidades and ok_lideres and ok_povos and ok_exclusivas and ok_edificios
+
+
+func _montar_tecnologia_das_unidades() -> void:
+	# O dado já dizia qual tecnologia libera qual unidade: a lista "desbloqueia" da tecnologia.
+	# Até agora só o edifício lia isso, porque o edifício carrega o próprio requer_tecnologia.
+	# Ler a mesma lista para a unidade é o que impede o mosqueteiro de nascer no turno 1, e é o
+	# que mantém uma fonte de verdade só. Depois das listas, a exclusiva herda a da base.
+	tecnologia_da_unidade.clear()
+	for chave in tecnologias.keys():
+		var tech: Dictionary = tecnologias[chave]
+		for alvo_bruto in tech.get("desbloqueia", []):
+			var alvo := String(alvo_bruto)
+			if not catalogo_unidades.has(alvo):
+				continue
+			if tecnologia_da_unidade.has(alvo):
+				continue
+			tecnologia_da_unidade[alvo] = String(tech.id)
+	for chave in catalogo_unidades.keys():
+		var u: Dictionary = catalogo_unidades[chave]
+		if tecnologia_da_unidade.has(String(u.id)):
+			continue
+		var base := String(u.get("substitui", ""))
+		if base != "" and tecnologia_da_unidade.has(base):
+			tecnologia_da_unidade[String(u.id)] = String(tecnologia_da_unidade[base])
 
 
 func _carregar_unidades() -> bool:

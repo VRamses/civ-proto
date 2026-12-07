@@ -422,7 +422,7 @@ func _conferir_estados_do_fluxo() -> void:
 				_no_completo("escrita", "Escrita", 22, "concluida", "Concluída"),
 				_no_completo("ceramica", "Cerâmica", 35, "em_pesquisa", "Em pesquisa"),
 				_no_completo("agricultura", "Agricultura", 22, "disponivel",
-					"Clique para pesquisar", "Libera: Celeiro, Colono"),
+					"Clique para pesquisar", "Libera: Celeiro, Granja"),
 			]},
 			{"nome": "Clássica", "tecnologias": [
 				_no_completo("filosofia", "Filosofia", 125, "bloqueada", "Falta Escrita"),
@@ -452,7 +452,7 @@ func _conferir_estados_do_fluxo() -> void:
 		"o nó bloqueado escreve a marca bloqueada")
 	_ok(hud.texto_do_no("filosofia").contains("Falta Escrita"),
 		"o nó bloqueado escreve o pré-requisito que falta")
-	_ok(hud.texto_do_no("agricultura").contains("Libera: Celeiro, Colono"),
+	_ok(hud.texto_do_no("agricultura").contains("Libera: Celeiro, Granja"),
 		"o nó escreve o que a tecnologia libera")
 	_ok(hud.tecnologia_escolhivel("agricultura")
 		and not hud.tecnologia_escolhivel("filosofia")
