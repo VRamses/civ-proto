@@ -63,15 +63,35 @@ def parse(texto):
     return linhas
 
 
-esperado = parse(CANONICO)
-assert len(esperado) == 20, f"canônico com {len(esperado)} linhas, esperava 20"
+def ler_log(caminho):
+    # O log pode vir em utf-8 (Linux, ou Windows com chcp 65001) ou em utf-16le
+    # (o `comando > log.txt` do PowerShell 5.1 grava utf-16le). Tenta as duas;
+    # se nenhuma abrir, nao e divergencia: e log ilegivel, e sai com 2 para
+    # separar um caso do outro. O utf-8-sig engole o BOM quando houver.
+    for codificacao in ("utf-8-sig", "utf-16"):
+        try:
+            with open(caminho, encoding=codificacao) as f:
+                return f.read()
+        except UnicodeDecodeError:
+            continue
+        except OSError as e:
+            print("GUARDA: nao consegui ler o log %s: %s" % (caminho, e))
+            print("GUARDA: confira o caminho e rode de novo")
+            sys.exit(2)
+    print("GUARDA: log ilegivel - nem utf-8 nem utf-16 abriram %s" % caminho)
+    print("GUARDA: no Windows, grave o log em utf-8 (chcp 65001 antes de rodar)")
+    sys.exit(2)
 
-log = open(sys.argv[1], encoding="utf-8").read()
+
+esperado = parse(CANONICO)
+assert len(esperado) == 20, f"canonico com {len(esperado)} linhas, esperava 20"
+
+log = ler_log(sys.argv[1])
 linhas = parse(log)
 
 erros = []
 if sorted(linhas) != sorted(esperado):
-    erros.append(f"sementes no log: {sorted(linhas)}; no canônico: {sorted(esperado)}")
+    erros.append(f"sementes no log: {sorted(linhas)}; no canonico: {sorted(esperado)}")
 for semente, esp in esperado.items():
     got = linhas.get(semente)
     if got is None:
