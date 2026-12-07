@@ -9,13 +9,17 @@ extends RefCounted
 # v4: a unidade guarda "rota", as casas que faltam andar da ordem de movimento agendada. Arquivo
 # v1, v2 e v3 continua aceito: sem a chave a unidade volta parada, que é o que a partida antiga
 # sabia fazer, e a caminhada que o jogador não agendou não é inventada.
+# v5: melhoria de terreno. O estado guarda "melhorias" (lista de "x,y:id") e a unidade guarda
+# "obra_id", "obra_turnos" e "obra_casa", a obra em curso do trabalhador. Arquivo v1 a v4
+# continua aceito: sem as chaves a partida volta sem melhoria nenhuma, que é exatamente o que
+# aquelas partidas tinham, e obra nenhuma em curso é o que a unidade delas estava fazendo.
 # A lista de salvamentos ("listar") lê a pasta sem abrir partida e classifica cada arquivo com a
 # mesma leitura do carregamento, para a tela não oferecer o que o jogo recusaria; "apagar" some
 # com um arquivo e responde ok e motivo.
 # Formato do envelope e limites: docs/estudio/10-salvar-carregar.md
 # Carregado por preload: const SALVAR := preload("res://scripts/sim/salvar.gd")
 
-const VERSAO := 4
+const VERSAO := 5
 # Versão mais antiga que a leitura ainda aceita. Abaixo disto não existe de onde migrar.
 const VERSAO_MINIMA := 1
 # Catálogo de líderes, lido só para a lista de salvamentos mostrar o povo de cada partida.
@@ -118,21 +122,34 @@ static func ler(caminho: String) -> Dictionary:
 # antigo, que nunca guardou o mapa já visto. Quem carrega deriva a névoa da visão do momento.
 # Na v3 a unidade não conhecia rota: ganha rota vazia, que é unidade parada. Inventar caminhada
 # que a partida antiga não tinha seria mover peça do jogador pelas costas dele.
+# Na v4 não existia melhoria de terreno: ganha lista vazia e unidade sem obra, que é o mundo
+# daquelas partidas. A casa da obra ausente vira (-1, -1), a marca de "sem casa".
 static func migrar(estado: Dictionary, de_versao: int) -> Dictionary:
 	var novo: Dictionary = estado.duplicate(true)
 	var completar_cidade: bool = de_versao == 1
 	var completar_rota: bool = de_versao >= 1 and de_versao <= 3
-	if not completar_cidade and not completar_rota:
+	var completar_melhoria: bool = de_versao >= 1 and de_versao <= 4
+	if not completar_cidade and not completar_rota and not completar_melhoria:
 		return novo
-	if completar_rota:
+	if completar_rota or completar_melhoria:
 		var unidades: Variant = novo.get("unidades", null)
 		if typeof(unidades) == TYPE_ARRAY:
 			for unidade_bruta in unidades:
 				if typeof(unidade_bruta) != TYPE_DICTIONARY:
 					continue
 				var unidade: Dictionary = unidade_bruta
-				if not unidade.has("rota"):
+				if completar_rota and not unidade.has("rota"):
 					unidade["rota"] = []
+				if not completar_melhoria:
+					continue
+				if not unidade.has("obra_id"):
+					unidade["obra_id"] = ""
+				if not unidade.has("obra_turnos"):
+					unidade["obra_turnos"] = 0
+				if not unidade.has("obra_casa"):
+					unidade["obra_casa"] = {"x": -1, "y": -1}
+	if completar_melhoria and not novo.has("melhorias"):
+		novo["melhorias"] = []
 	if not completar_cidade:
 		return novo
 	var cidades: Variant = novo.get("cidades", null)
@@ -188,6 +205,15 @@ static func conferir(estado: Dictionary) -> Dictionary:
 			for passo in range(passos.size()):
 				if not _tile(passos[passo]):
 					return _motivo("passo %d da rota da unidade %d nao tem dois numeros" % [passo + 1, posicao])
+		# Obra em curso: arquivo v4 e anterior não tem as chaves, e a ausência é formato antigo.
+		# Quando existem, a casa da obra é casa como qualquer outra e o id é texto: obra com casa
+		# torta faria o turno descontar em casa que não é a da unidade.
+		if unidade.has("obra_casa") and not _tile(unidade["obra_casa"]):
+			return _motivo("obra_casa da unidade %d nao tem dois numeros" % posicao)
+		if unidade.has("obra_id") and typeof(unidade["obra_id"]) != TYPE_STRING:
+			return _motivo("obra_id da unidade %d nao e texto" % posicao)
+		if unidade.has("obra_turnos") and not _nao_negativo(unidade["obra_turnos"]):
+			return _motivo("obra_turnos da unidade %d nao e inteiro nao negativo" % posicao)
 
 	var cidades: Array = estado["cidades"]
 	for indice in range(cidades.size()):
@@ -218,7 +244,33 @@ static func conferir(estado: Dictionary) -> Dictionary:
 			if not _tile(vistas[indice]):
 				return _motivo("casa %d do explorado nao tem dois numeros" % (indice + 1))
 
+	# Melhoria de terreno: arquivo v4 e anterior não tem a chave, e a ausência é formato antigo.
+	# Quando existe, cada item tem de ser "x,y:id": casa de melhoria torta poria a casa errada
+	# rendendo, e id vazio não é melhoria nenhuma.
+	if estado.has("melhorias"):
+		if typeof(estado["melhorias"]) != TYPE_ARRAY:
+			return _motivo("melhorias nao e lista")
+		var erguidas: Array = estado["melhorias"]
+		for indice in range(erguidas.size()):
+			if not _melhoria_em_texto(erguidas[indice]):
+				return _motivo("melhoria %d nao e casa e id em texto" % (indice + 1))
+
 	return {"ok": true, "motivo": ""}
+
+
+# "x,y:id" com dois números na casa e id não vazio. É a forma que o jogo grava e a única que
+# ele sabe ler de volta.
+static func _melhoria_em_texto(bruto) -> bool:
+	if typeof(bruto) != TYPE_STRING:
+		return false
+	var texto: String = bruto
+	var separado: PackedStringArray = texto.split(":", false, 1)
+	if separado.size() != 2 or separado[1].strip_edges().is_empty():
+		return false
+	var partes: PackedStringArray = separado[0].split(",", false, 1)
+	if partes.size() != 2:
+		return false
+	return partes[0].strip_edges().is_valid_int() and partes[1].strip_edges().is_valid_int()
 
 
 # ------------------------------------------------------------------ lista de salvamentos

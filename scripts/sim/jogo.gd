@@ -6,6 +6,7 @@ extends RefCounted
 const MAPA := preload("res://scripts/sim/mapa.gd")
 const COMBATE := preload("res://scripts/sim/combate.gd")
 const TERRITORIO := preload("res://scripts/sim/territorio.gd")
+const MELHORIAS := preload("res://scripts/sim/melhorias.gd")
 const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
 const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
@@ -187,6 +188,14 @@ var _proximo_id := 1
 var visivel_do_jogador := {}
 var explorado_do_jogador := {}
 
+# Melhorias de terreno já erguidas: chave Vector2i da casa, valor o id de data/sim/melhorias.json.
+# Casa fora do dicionário é casa sem melhoria. O trabalhador é quem ergue, e a obra fica guardada
+# na unidade (obra_id, obra_turnos, obra_casa) enquanto os turnos não fecham.
+var melhorias_das_casas := {}
+# Catálogo de melhorias carregado no iniciar: id -> dado. Vazio quer dizer catálogo ausente, e aí
+# nenhuma obra é aceita, porque sem dado não existe melhoria para erguer.
+var catalogo_melhorias := {}
+
 # Alavancas do balance, medidas antes de fixar. O padrão é o que vale no jogo; a
 # ferramenta de diagnóstico sobrescreve antes de `iniciar` e compara configurações.
 # Teto zero desliga o teto, meta zero usa o tamanho da árvore de tecnologia.
@@ -276,6 +285,7 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 	_proximo_id = 1
 	visivel_do_jogador = {}
 	explorado_do_jogador = {}
+	melhorias_das_casas = {}
 
 	mapa = MAPA.new()
 	mapa.gerar(semente, largura, altura)
@@ -422,6 +432,9 @@ func _criar_unidade(dono: int, tipo: String, p: Vector2i, movimentos: int) -> in
 		# Por que a caminhada parou, quando ela parou sozinha (destino que ficou sem caminho,
 		# passo que virou intransponível). Vazio é unidade que não teve rota interrompida.
 		"motivo_parada": "",
+		# Obra de melhoria em curso, do trabalhador. Vazio é unidade sem obra: a casa é
+		# obra_casa, os turnos que faltam são obra_turnos e o id é o de melhorias.json.
+		"obra_id": "", "obra_turnos": 0, "obra_casa": Vector2i(-1, -1),
 	})
 	# Peça nova é origem de visão nova. A recusa de ataque por falta de vista depende
 	# disso: unidade criada de fora do turno (produção, cenário de prova, unidade inicial)
@@ -555,12 +568,43 @@ func divida_do_dono(dono: int) -> int:
 # ------------------------------------------------------------------ território
 
 # O que as casas trabalhadas por esta cidade rendem. A conta mora no módulo puro
-# scripts/sim/territorio.gd: aqui só entra o estado da cidade (centro, raio, população).
+# scripts/sim/territorio.gd: aqui só entra o estado da cidade (centro, raio, população) e o
+# extra das melhorias de terreno erguidas nas casas dela.
 func _rendimento_das_casas(c: Dictionary) -> Dictionary:
 	var centro: Vector2i = c.tile
 	return TERRITORIO.rendimento_da_cidade(
-		mapa, centro, int(c.get("raio", TERRITORIO.RAIO_INICIAL)), int(c.get("populacao", 1))
+		mapa, centro, int(c.get("raio", TERRITORIO.RAIO_INICIAL)), int(c.get("populacao", 1)),
+		_extras_das_melhorias()
 	)
+
+
+# Rendimento que as melhorias somam, na forma que territorio.gd espera: casa -> delta de cinco
+# chaves. Vazio é mundo sem melhoria erguida, e aí a conta é a de sempre.
+func _extras_das_melhorias() -> Dictionary:
+	var saida := {}
+	if melhorias_das_casas.is_empty():
+		return saida
+	for casa_bruta in melhorias_das_casas.keys():
+		var casa: Vector2i = casa_bruta
+		var melhoria_id := String(melhorias_das_casas[casa])
+		if melhoria_id.is_empty():
+			continue
+		saida[casa] = MELHORIAS.rendimento(catalogo_melhorias, melhoria_id)
+	return saida
+
+
+# A melhoria erguida nesta casa, ou "" quando a casa está limpa.
+func melhoria_da_casa(p: Vector2i) -> String:
+	return String(melhorias_das_casas.get(p, ""))
+
+
+# Quantas melhorias o mundo já tem. É leitura curta para o painel e para as provas.
+func melhorias_erguidas() -> int:
+	var quantas := 0
+	for casa_bruta in melhorias_das_casas.keys():
+		if not String(melhorias_das_casas[casa_bruta]).is_empty():
+			quantas += 1
+	return quantas
 
 
 # Rendimento das casas de uma cidade, para o painel da casa e para as provas.
@@ -743,7 +787,7 @@ func dados_da_casa(p: Vector2i, dono_da_vez := DONO_DA_VEZ) -> Dictionary:
 	var dados := {
 		"alvo": p, "existe": false, "terreno": "",
 		"rendimento": TERRITORIO.rendimento_do_tile(""),
-		"dono": -1, "dono_nome": "", "cidade": -1, "cidade_nome": "",
+		"melhoria": "", "dono": -1, "dono_nome": "", "cidade": -1, "cidade_nome": "",
 		"pode_comprar": false, "preco": 0, "motivo": "",
 	}
 	if not mapa.existe(p):
@@ -751,7 +795,10 @@ func dados_da_casa(p: Vector2i, dono_da_vez := DONO_DA_VEZ) -> Dictionary:
 		return dados
 	dados.existe = true
 	dados.terreno = String(mapa.tipo(p))
-	dados.rendimento = TERRITORIO.rendimento_do_tile(String(dados.terreno))
+	# O painel mostra a casa como ela é hoje: terreno mais a melhoria erguida nela. A função do
+	# módulo já devolve a base quando o id está vazio, então não há dois caminhos de conta.
+	dados.melhoria = melhoria_da_casa(p)
+	dados.rendimento = MELHORIAS.rendimento_do_tile(catalogo_melhorias, String(dados.terreno), String(dados.melhoria))
 	var cidade_id := cidade_do_tile(p)
 	if cidade_id >= 0:
 		var c := cidade_por_id(cidade_id)
@@ -1204,6 +1251,8 @@ func executar(comando: Dictionary) -> Dictionary:
 			return _comando_dormir(comando)
 		"despertar":
 			return _comando_despertar(comando)
+		"melhorar":
+			return _comando_melhorar(comando)
 		"explorar":
 			return _comando_explorar(comando)
 		"desbandar":
@@ -1375,6 +1424,10 @@ func _comando_mover(comando: Dictionary) -> Dictionary:
 	u.rota = ordem.get("rota", [])
 	# Ordem dada à mão vence a exploração automática: o jogador toma o comando de volta.
 	u.explorando = false
+	# Sair da casa cancela a obra: melhoria se ergue parada, e o turno de trabalho já feito
+	# não fica guardado para quando a peça voltar. A taxa de cancelamento é a mesma regra do
+	# fim do turno; aqui ela roda na hora para o painel não mostrar obra de peça que saiu.
+	_cancelar_obra(u)
 	# Ordem nova é caminhada nova: o motivo da parada anterior deixa de valer.
 	u.motivo_parada = ""
 	var gasto := _andar_pela_rota(u)
@@ -1467,6 +1520,80 @@ func _comando_explorar(comando: Dictionary) -> Dictionary:
 	u.rota = passos
 	_andar_pela_rota(u)
 	return {"ok": true, "motivo": "", "eventos": []}
+
+
+# Melhorar {"tipo": "melhorar", "unidade": id, "melhoria": "fazenda"}: o trabalhador começa a
+# erguer a melhoria na casa em que está. A obra custa o movimento do turno e os turnos que faltam
+# ficam na própria unidade; a virada do turno desconta um por virada e, no último, a melhoria
+# entra na casa e o rendimento dela passa a contar na cidade. A regra de onde cabe e o que exige
+# mora em MELHORIAS.pode_construir, e o motivo que a simulação devolve é o mesmo que o painel
+# escreve na ajuda: uma versão só da regra.
+func _comando_melhorar(comando: Dictionary) -> Dictionary:
+	var u := unidade_por_id(int(comando.get("unidade", -1)))
+	if u.is_empty():
+		return _falha("unidade inexistente")
+	if int(u.dono) != int(comando.get("jogador", DONO_DA_VEZ)):
+		return _falha("unidade de outro jogador")
+	if String(u.tipo) != "trabalhador":
+		return _falha("so o trabalhador ergue melhoria")
+	if String(u.get("obra_id", "")) != "":
+		return _falha("o trabalhador ja esta em obra")
+	if catalogo_melhorias.is_empty():
+		return _falha("catalogo de melhorias ausente")
+	var casa: Vector2i = u.tile
+	if not cidade_no_tile(casa).is_empty():
+		return _falha("nao se constroi no centro da cidade")
+	if dono_do_tile(casa) != int(u.dono):
+		return _falha("casa fora do territorio")
+	var melhoria_id := String(comando.get("melhoria", ""))
+	var veredito: Dictionary = MELHORIAS.pode_construir(catalogo_melhorias, melhoria_id,
+		String(mapa.tipo(casa)), tecnologias_concluidas(int(u.dono)), melhoria_da_casa(casa))
+	if not bool(veredito.get("pode", false)):
+		return _falha(String(veredito.get("motivo", "nao se constroi aqui")))
+	# Obra é ordem que ocupa a peça: a rota morre, as posturas caem e o movimento do turno
+	# acaba. Sem isso o trabalhador andava até longe e a obra continuava sozinha.
+	u.obra_id = melhoria_id
+	u.obra_casa = casa
+	u.obra_turnos = maxi(MELHORIAS.TURNOS_MINIMO, MELHORIAS.turnos(catalogo_melhorias, melhoria_id))
+	u.rota = []
+	u.motivo_parada = ""
+	u.dormindo = false
+	u.fortificado = false
+	u.explorando = false
+	u.movimentos = 0
+	return {"ok": true, "motivo": "", "eventos": ["obra"]}
+
+
+# Zera a obra da unidade. Chamado quando ela sai da casa e quando a obra termina.
+func _cancelar_obra(u: Dictionary) -> void:
+	u.obra_id = ""
+	u.obra_turnos = 0
+	u.obra_casa = Vector2i(-1, -1)
+
+
+# Um turno de obra de cada trabalhador que está construindo. A obra só anda com a peça parada
+# na casa dela: peça que saiu perdeu o trabalho, e o aviso diz que perdeu. No último turno a
+# melhoria entra no mundo e o rendimento da casa muda na conta da cidade deste mesmo turno.
+func _obra_do_turno(avisos: Array) -> void:
+	for u in unidades:
+		var melhoria_id := String(u.get("obra_id", ""))
+		if melhoria_id.is_empty():
+			continue
+		var casa: Vector2i = u.get("obra_casa", Vector2i(-1, -1))
+		if casa != u.tile:
+			_cancelar_obra(u)
+			_avisar("obra", "A obra de %s parou: o trabalhador saiu da casa." % MELHORIAS.nome(catalogo_melhorias, melhoria_id), int(u.dono))
+			if not avisos.has("obra"):
+				avisos.append("obra")
+			continue
+		u.obra_turnos = maxi(0, int(u.get("obra_turnos", 0)) - 1)
+		if int(u.obra_turnos) > 0:
+			continue
+		melhorias_das_casas[casa] = melhoria_id
+		_cancelar_obra(u)
+		_avisar("obra", "%s ergueu %s em %d,%d." % [String(jogador(int(u.dono)).get("nome", "")), MELHORIAS.nome(catalogo_melhorias, melhoria_id), casa.x, casa.y], int(u.dono))
+		if not avisos.has("obra"):
+			avisos.append("obra")
 
 
 func _comando_desbandar(comando: Dictionary) -> Dictionary:
@@ -2756,6 +2883,10 @@ func avancar_turno() -> Dictionary:
 			u.vida = mini(int(COMBATE.VIDA_MAX), int(u.vida) + CURA_POR_TURNO)
 		u.movimentos = int(u.movimentos_max)
 
+	# Obra de melhoria anda antes das posturas: quem terminou a casa no turno já rende na conta
+	# da cidade do turno seguinte, e quem saiu da casa perde o trabalho aqui, com aviso.
+	_obra_do_turno(avisos)
+
 	# Posturas antes das rotas: quem dorme acorda com inimigo a duas casas, e quem explora
 	# recebe a rota do turno. A rota que o jogador deu à mão manda: explorar não rouba ordem.
 	_posturas_do_turno()
@@ -3097,8 +3228,17 @@ func _carregar_catalogos() -> bool:
 	var ok_povos := _carregar_povos()
 	var ok_exclusivas := _carregar_exclusivas()
 	var ok_edificios := _carregar_edificios()
+	# Melhoria de terreno é catálogo opcional, como povos.json: projeto sem o arquivo continua
+	# abrindo, e só a ordem de erguer melhoria é recusada, porque sem dado não há obra.
+	_carregar_melhorias()
 	_montar_tecnologia_das_unidades()
 	return ok_tecnologias and ok_unidades and ok_lideres and ok_povos and ok_exclusivas and ok_edificios
+
+
+func _carregar_melhorias() -> void:
+	if not catalogo_melhorias.is_empty():
+		return
+	catalogo_melhorias = MELHORIAS.carregar()
 
 
 func _montar_tecnologia_das_unidades() -> void:
@@ -3855,6 +3995,14 @@ func assinatura() -> String:
 		var rota: Array = u.get("rota", [])
 		if not rota.is_empty():
 			partes.append("r%d:%s" % [int(u.id), _rota_em_texto(rota)])
+		# Obra em curso também é estado: mesma semente e mesmos comandos precisam estar no
+		# mesmo turno da mesma obra, senão duas partidas diferentes assinam igual.
+		var obra := String(u.get("obra_id", ""))
+		if not obra.is_empty():
+			partes.append("o%d:%s:%d:%d,%d" % [
+				int(u.id), obra, int(u.get("obra_turnos", 0)),
+				int(u.get("obra_casa", Vector2i(-1, -1)).x), int(u.get("obra_casa", Vector2i(-1, -1)).y),
+			])
 	var cs := cidades.duplicate()
 	cs.sort_custom(func(a, b): return int(a.id) < int(b.id))
 	for c in cs:
@@ -3877,6 +4025,10 @@ func assinatura() -> String:
 		concluidas.sort()
 		partes.append("p%d:%s:%d:%s" % [int(dono), String(p.atual), int(p.acumulado), ",".join(concluidas)])
 	partes.append("eventos=%d" % eventos.size())
+	# Melhoria erguida muda o que a cidade rende, então entra na assinatura antes das relações.
+	var melhorias_assinatura := melhorias_em_texto()
+	if not melhorias_assinatura.is_empty():
+		partes.append("melhorias=" + ",".join(melhorias_assinatura))
 	partes.append("lider=%s" % lider_atual)
 	var tratado_assinatura: Dictionary = relacao.get("tratado", {})
 	partes.append("diplomacia:guerra=%s:tratado=%s:%d:%d:segredo=%s" % [
@@ -3953,6 +4105,9 @@ func retrato() -> Dictionary:
 		# Memória do mapa. O visível de agora não entra: ele é consequência da posição das
 		# peças, e sai de graça quando o retrato volta pelo _recalcular_visao.
 		"explorado": tiles_explorados(),
+		# Melhorias de terreno erguidas, em texto ordenado: casa e id. Sem isto no arquivo, o
+		# save voltava com as casas limpas e a cidade rendendo menos do que rendia.
+		"melhorias": melhorias_em_texto(),
 		# Guerra entre os outros povos e quem já saiu do mapa: sem os dois no arquivo, carregar
 		# uma partida esquecia a guerra em curso e voltava a anunciar o mesmo eliminado.
 		"guerras_dos_outros": guerras_dos_outros.duplicate(true),
@@ -3963,6 +4118,23 @@ func retrato() -> Dictionary:
 		"vitoria_construcao": vitoria_por_construcao,
 		"obras_da_vitoria": obras_da_vitoria.duplicate(),
 	}
+
+
+# Melhorias erguidas em texto ordenado, no formato "x,y:id". É o que a assinatura e o arquivo
+# guardam, e a ordem sai do texto da casa para duas partidas iguais assinarem igual.
+func melhorias_em_texto() -> PackedStringArray:
+	var casas := []
+	for casa_bruta in melhorias_das_casas.keys():
+		var casa: Vector2i = casa_bruta
+		var melhoria_id := String(melhorias_das_casas[casa])
+		if melhoria_id.is_empty():
+			continue
+		casas.append(casa)
+	casas.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
+	var saida := PackedStringArray()
+	for casa in casas:
+		saida.append("%d,%d:%s" % [casa.x, casa.y, String(melhorias_das_casas[casa])])
+	return saida
 
 
 func _relacoes_do_retrato() -> Dictionary:
@@ -3990,6 +4162,9 @@ func retrato_para_arquivo() -> Dictionary:
 		for passo_bruto in u.get("rota", []):
 			rota_do_arquivo.append(_tile_para_dict(passo_bruto))
 		u["rota"] = rota_do_arquivo
+		# Obra em curso: a casa da obra também é Vector2i e precisa da mesma conversão, senão a
+		# obra volta como número solto e o trabalhador perde o turno em que estava.
+		u["obra_casa"] = _tile_para_dict(u.get("obra_casa", Vector2i(-1, -1)))
 	for c in r["cidades"]:
 		c["tile"] = _tile_para_dict(c["tile"])
 		var casas := []
@@ -4175,6 +4350,11 @@ func carregar_retrato(novo: Dictionary) -> bool:
 			# Arquivo anterior à fase 18 não tem motivo de parada, e vazio é unidade que não
 			# teve caminhada interrompida.
 			"motivo_parada": String(ud.get("motivo_parada", "")),
+			# Obra em curso do trabalhador. Arquivo v4 e anterior não guarda obra, e vazio é
+			# unidade sem obra, que é a verdade daquela partida: nenhuma melhoria existia.
+			"obra_id": String(ud.get("obra_id", "")),
+			"obra_turnos": int(ud.get("obra_turnos", 0)),
+			"obra_casa": _dict_para_tile(ud.get("obra_casa", Vector2i(-1, -1))),
 		})
 
 	cidades = []
@@ -4215,6 +4395,24 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	for vista_bruta in novo.get("explorado", []):
 		explorado_do_jogador[_dict_para_tile(vista_bruta)] = true
 	explorado_do_jogador = _so_casas_do_mapa(explorado_do_jogador)
+	# Melhorias erguidas: o arquivo guarda "x,y:id". Id que não existe no catálogo é descartado
+	# em vez de derrubar a carga, e casa fora do mapa também, pela mesma razão do explorado.
+	melhorias_das_casas = {}
+	for bruto in novo.get("melhorias", []):
+		var texto := String(bruto)
+		var separado := texto.split(":", false, 1)
+		if separado.size() != 2:
+			continue
+		var partes := separado[0].split(",", false, 1)
+		if partes.size() != 2:
+			continue
+		var casa := Vector2i(int(partes[0]), int(partes[1]))
+		var melhoria_id := String(separado[1]).strip_edges()
+		if not mapa.existe(casa) or melhoria_id.is_empty():
+			continue
+		if not catalogo_melhorias.is_empty() and not catalogo_melhorias.has(melhoria_id):
+			continue
+		melhorias_das_casas[casa] = melhoria_id
 	# Encontros: o arquivo novo traz quem o jogador já viu; o antigo não trazia nada e volta
 	# com todo mundo conhecido, que é o que aquela partida sabia. Mudo para o encontro já
 	# registrado não se apresentar de novo a cada carga.

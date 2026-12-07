@@ -7,6 +7,15 @@ extends SceneTree
 const MELHORIAS := preload("res://scripts/sim/melhorias.gd")
 const TERRITORIO := preload("res://scripts/sim/territorio.gd")
 const TECNOLOGIAS := preload("res://scripts/sim/tecnologias.gd")
+const JOGO := preload("res://scripts/sim/jogo.gd")
+const SALVAR := preload("res://scripts/sim/salvar.gd")
+
+const SEMENTE := 20261205
+# Qual melhoria cabe no terreno, para a prova de simulação montar o cenário sem chutar:
+# é a mesma tabela de melhorias.json, lida aqui por tipo de casa.
+const MELHORIA_DO_TIPO := {
+	"planície": "fazenda", "campo": "fazenda", "colina": "mina", "floresta": "serraria",
+}
 
 const IDS_ESPERADOS := ["fazenda", "mina", "serraria"]
 const ONDE_ESPERADO := {
@@ -19,7 +28,7 @@ const ONDE_ESPERADO := {
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 47
+const TOTAL_ESPERADO := 101
 
 var falhas := 0
 var provas := 0
@@ -33,6 +42,7 @@ func _initialize() -> void:
 	_conferir_rendimento()
 	_conferir_textos()
 	_conferir_pode_construir()
+	_conferir_simulacao()
 	print("")
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: TESTE DAS MELHORIAS: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -247,3 +257,238 @@ func _conferir_pode_construir() -> void:
 			if not bool(resposta.pode):
 				recusadas.append("%s em %s: %s" % [melhoria_id, String(tipo), String(resposta.motivo)])
 	_ok(recusadas.is_empty(), "toda combinação da tabela é aceita com a tecnologia, sobrou %s" % str(recusadas))
+
+
+# ------------------------------------------------------------------ simulação
+# Daqui para baixo a prova é de jogo, não de tabela: a ordem "melhorar", o turno de obra, o
+# rendimento que passa a contar na cidade, o cancelamento por saída, o save e a migração.
+# A tabela já foi provada acima, então uma falha aqui é da ligação, não do dado.
+
+
+func _nova_partida():
+	var j = JOGO.new()
+	var ok: bool = j.iniciar(SEMENTE, 34, 24)
+	if not ok:
+		print("FALHOU: não consegui iniciar a simulação da semente %d" % SEMENTE)
+		quit(1)
+	_ok(ok, "iniciar a simulação da semente %d" % SEMENTE)
+	return j
+
+
+func _fundar(j) -> Dictionary:
+	# Melhoria precisa de casa no território do dono, e território nasce com cidade.
+	var colono := -1
+	for u in j.unidades:
+		if String(u.tipo) == "colono" and int(u.dono) == 0:
+			colono = int(u.id)
+			break
+	_ok(colono >= 0, "o jogador começa com colono para fundar a cidade da prova")
+	if colono < 0:
+		return {}
+	var fundou: Dictionary = j.executar({"tipo": "fundar", "unidade": colono})
+	_ok(bool(fundou.ok), "o colono funda a cidade da prova de melhoria")
+	for c in j.cidades:
+		if int(c.dono) == 0:
+			return c
+	return {}
+
+
+func _casa_util(j, cidade: Dictionary, evitar: Array) -> Vector2i:
+	# Primeira casa do território onde cabe alguma melhoria: sem centro de cidade, sem melhoria
+	# já erguida e fora das casas que a prova já usou. Se o território da cidade ainda não tiver
+	# casa de lavoura, a prova cresce o território pelo raio, que é o caminho da expansão do
+	# jogo: a casa escolhida fica sempre dentro do território do dono.
+	for raio in range(TERRITORIO.RAIO_INICIAL, TERRITORIO.RAIO_MAXIMO + 1):
+		var conjunto := TERRITORIO.tiles_validos(j.mapa, cidade.tile, raio)
+		for bruta in conjunto:
+			var casa: Vector2i = bruta
+			if casa == cidade.tile or evitar.has(casa):
+				continue
+			if not String(j.melhoria_da_casa(casa)).is_empty():
+				continue
+			if MELHORIA_DO_TIPO.has(String(j.mapa.tipo(casa))):
+				cidade.tiles = conjunto
+				return casa
+	return Vector2i(-1, -1)
+
+
+func _conferir_simulacao() -> void:
+	var j = _nova_partida()
+	var cidade: Dictionary = _fundar(j)
+	_ok(not cidade.is_empty(), "a cidade da prova de melhoria existe")
+	if cidade.is_empty():
+		return
+	var casa := _casa_util(j, cidade, [])
+	_ok(casa.x >= 0, "o território da cidade tem casa onde cabe melhoria")
+	if casa.x < 0:
+		return
+	_ok(int(j.dono_do_tile(casa)) == 0, "a casa da obra está no território do jogador")
+
+	var tipo := String(j.mapa.tipo(casa))
+	var melhoria := String(MELHORIA_DO_TIPO.get(tipo, ""))
+	var tecnologia := MELHORIAS.requer(melhorias, melhoria)
+	_ok(not tecnologia.is_empty(), "a melhoria de %s exige tecnologia conhecida" % tipo)
+	var turnos := MELHORIAS.turnos(melhorias, melhoria)
+
+	var trabalhador: int = j._criar_unidade(0, "trabalhador", casa, 3)
+	_ok(trabalhador >= 0, "o trabalhador nasce na casa da obra")
+
+	# Recusas antes de qualquer coisa dar certo: tecnologia, classe e território.
+	var sem_tecnologia: Dictionary = j.executar({"tipo": "melhorar", "unidade": trabalhador, "melhoria": melhoria})
+	_ok(not bool(sem_tecnologia.ok) and String(sem_tecnologia.motivo).contains(tecnologia),
+		"sem a tecnologia a obra é recusada citando a tecnologia, veio %s" % str(sem_tecnologia))
+
+	var guerreiro: int = j._criar_unidade(0, "guerreiro", cidade.tile, 3)
+	var militar: Dictionary = j.executar({"tipo": "melhorar", "unidade": guerreiro, "melhoria": melhoria})
+	_ok(not bool(militar.ok) and String(militar.motivo) == "so o trabalhador ergue melhoria",
+		"quem não é trabalhador não ergue melhoria, veio %s" % str(militar))
+
+	# O centro da cidade não recebe melhoria: ali fica a cidade, não a lavoura.
+	var no_centro: int = j._criar_unidade(0, "trabalhador", cidade.tile, 3)
+	var centro_recusa: Dictionary = j.executar({"tipo": "melhorar", "unidade": no_centro, "melhoria": melhoria})
+	_ok(not bool(centro_recusa.ok) and String(centro_recusa.motivo) == "nao se constroi no centro da cidade",
+		"obra no centro da cidade é recusada com o motivo do centro, veio %s" % str(centro_recusa))
+	j.unidades = j.unidades.filter(func(u): return int(u.id) != no_centro)
+
+	# Fora do território: casa de outro dono ou terra de ninguém, procurada no mapa inteiro.
+	var fora := Vector2i(-1, -1)
+	for y in range(j.mapa.altura):
+		for x in range(j.mapa.largura):
+			var p := Vector2i(x, y)
+			if int(j.dono_do_tile(p)) == 0:
+				continue
+			if not MELHORIA_DO_TIPO.has(String(j.mapa.tipo(p))):
+				continue
+			fora = p
+			break
+		if fora.x >= 0:
+			break
+	_ok(fora.x >= 0, "o mapa tem casa fora do território para a prova da recusa")
+	if fora.x >= 0:
+		var de_fora: int = j._criar_unidade(0, "trabalhador", fora, 3)
+		var fora_recusa: Dictionary = j.executar({"tipo": "melhorar", "unidade": de_fora, "melhoria": melhoria})
+		_ok(not bool(fora_recusa.ok) and String(fora_recusa.motivo) == "casa fora do territorio",
+			"obra fora do território é recusada com o motivo do território, veio %s" % str(fora_recusa))
+		j.unidades = j.unidades.filter(func(u): return int(u.id) != de_fora)
+
+	# Com a tecnologia na mão, a obra passa: custa o movimento do turno e fica na unidade.
+	j.pesquisa[0]["concluidas"].append(tecnologia)
+	var aceitou: Dictionary = j.executar({"tipo": "melhorar", "unidade": trabalhador, "melhoria": melhoria})
+	_ok(bool(aceitou.ok), "com a tecnologia a obra é aceita, veio %s" % str(aceitou))
+	_ok(aceitou.eventos.has("obra"), "a ordem aceita avisa o evento de obra, veio %s" % str(aceitou.eventos))
+	var em_obra: Dictionary = j.unidade_por_id(trabalhador)
+	_ok(String(em_obra.obra_id) == melhoria, "a unidade guarda o id da obra, veio %s" % String(em_obra.obra_id))
+	_ok(int(em_obra.obra_turnos) == turnos, "a obra guarda os %d turnos da tabela, veio %d" % [turnos, int(em_obra.obra_turnos)])
+	_ok(em_obra.obra_casa == casa, "a obra guarda a casa onde começou")
+	_ok(int(em_obra.movimentos) == 0, "começar obra gasta o movimento do turno")
+	_ok(j.melhorias_erguidas() == 0, "obra em curso não conta como melhoria erguida")
+	var repetida: Dictionary = j.executar({"tipo": "melhorar", "unidade": trabalhador, "melhoria": melhoria})
+	_ok(not bool(repetida.ok) and String(repetida.motivo) == "o trabalhador ja esta em obra",
+		"segunda ordem de obra é recusada enquanto a primeira existe, veio %s" % str(repetida))
+
+	# Turno a turno: enquanto falta turno a casa não muda, e no último a melhoria entra.
+	for i in range(turnos - 1):
+		j.avancar_turno()
+	_ok(String(j.melhoria_da_casa(casa)).is_empty(), "a casa continua vazia enquanto a obra não termina")
+	_ok(String(j.unidade_por_id(trabalhador).obra_id) == melhoria, "a obra continua na unidade a um turno do fim")
+	var virada: Dictionary = j.avancar_turno()
+	_ok(String(j.melhoria_da_casa(casa)) == melhoria, "o último turno ergue a melhoria na casa")
+	_ok(String(j.unidade_por_id(trabalhador).obra_id) == "", "terminada a obra a unidade fica livre")
+	_ok(int(j.unidade_por_id(trabalhador).obra_turnos) == 0, "terminada a obra não sobra turno na unidade")
+	_ok(virada.eventos.has("obra"), "o turno que termina a obra avisa o evento, veio %s" % str(virada.eventos))
+	_ok(j.melhorias_erguidas() == 1, "a melhoria erguida entra na conta do dono, veio %d" % j.melhorias_erguidas())
+
+	# O painel da casa e a conta da cidade leem a mesma melhoria: a casa rende a base do
+	# terreno mais o delta da tabela, e a cidade enxerga a diferença na mesma virada.
+	var painel: Dictionary = j.dados_da_casa(casa, 0)
+	_ok(String(painel.melhoria) == melhoria, "o painel da casa mostra a melhoria erguida, veio %s" % String(painel.melhoria))
+	var base := TERRITORIO.rendimento_do_tile(String(painel.terreno))
+	_ok(int(painel.rendimento.comida) == int(base.comida) + int(MELHORIAS.rendimento(melhorias, melhoria).comida),
+		"o painel soma o delta da melhoria na comida da casa")
+	var com_melhoria: Dictionary = j.rendimento_da_cidade(int(cidade.id))
+	var guardada := String(j.melhorias_das_casas[casa])
+	j.melhorias_das_casas.erase(casa)
+	var sem_melhoria: Dictionary = j.rendimento_da_cidade(int(cidade.id))
+	j.melhorias_das_casas[casa] = guardada
+	_ok(int(com_melhoria.comida) > int(sem_melhoria.comida),
+		"a melhoria erguida soma comida na conta da cidade, veio %d e sem ela %d" % [
+			int(com_melhoria.comida), int(sem_melhoria.comida)])
+	_ok(str(j.rendimento_da_cidade(int(cidade.id))) == str(com_melhoria),
+		"a conta da cidade volta ao mesmo quando a casa volta a ter melhoria")
+	_ok(j.melhorias_em_texto().has("%d,%d:%s" % [casa.x, casa.y, melhoria]),
+		"a lista de melhorias erguidas sai no formato casa:id, veio %s" % str(j.melhorias_em_texto()))
+
+	# Sair da casa cancela a obra: melhoria se ergue parada, e o turno já gasto não volta.
+	var outra := _casa_util(j, cidade, [casa])
+	_ok(outra.x >= 0, "o território tem outra casa livre para a prova do cancelamento")
+	if outra.x >= 0:
+		var melhoria_outra := String(MELHORIA_DO_TIPO.get(String(j.mapa.tipo(outra)), ""))
+		var tecnologia_outra := MELHORIAS.requer(melhorias, melhoria_outra)
+		if not j.tecnologias_concluidas(0).has(tecnologia_outra):
+			j.pesquisa[0]["concluidas"].append(tecnologia_outra)
+		var segundo: int = j._criar_unidade(0, "trabalhador", outra, 3)
+		var comecou: Dictionary = j.executar({"tipo": "melhorar", "unidade": segundo, "melhoria": melhoria_outra})
+		_ok(bool(comecou.ok), "a segunda obra começa na outra casa, veio %s" % str(comecou))
+		# Começar obra gasta o movimento do turno: sem virar o turno o trabalhador não teria como
+		# sair da casa, e a prova do cancelamento mediria a falta de movimento, não a saída.
+		j.avancar_turno()
+		# O destino pode estar fora do território: a ordem é sair da casa, e qualquer passo
+		# possível serve. A varredura vai de raio em raio até achar casa livre e passável.
+		var destino := Vector2i(-1, -1)
+		for raio in range(1, TERRITORIO.RAIO_MAXIMO + 1):
+			for bruta in TERRITORIO.tiles_validos(j.mapa, outra, raio):
+				var candidata: Vector2i = bruta
+				if candidata == outra:
+					continue
+				if bool(j.previsao_de_movimento(segundo, candidata).ok):
+					destino = candidata
+					break
+			if destino.x >= 0:
+				break
+		_ok(destino.x >= 0, "existe destino para provar que a saída cancela a obra")
+		if destino.x >= 0:
+			var saiu: Dictionary = j.executar({"tipo": "mover", "unidade": segundo, "destino": destino})
+			_ok(bool(saiu.ok), "a ordem de sair da casa é aceita, veio %s" % str(saiu))
+			_ok(String(j.unidade_por_id(segundo).obra_id) == "", "sair da casa cancela a obra antes do fim")
+			_ok(String(j.melhoria_da_casa(outra)).is_empty(), "a casa da obra cancelada continua sem melhoria")
+
+	# Obra em curso no save: a unidade e a casa voltam do retrato, então a obra não recomeça
+	# do zero nem entra no mundo sem ter terminado.
+	var terceira := _casa_util(j, cidade, [casa, outra])
+	var terceiro := -1
+	if terceira.x >= 0:
+		var melhoria_terceira := String(MELHORIA_DO_TIPO.get(String(j.mapa.tipo(terceira)), ""))
+		var tecnologia_terceira := MELHORIAS.requer(melhorias, melhoria_terceira)
+		if not j.tecnologias_concluidas(0).has(tecnologia_terceira):
+			j.pesquisa[0]["concluidas"].append(tecnologia_terceira)
+		terceiro = j._criar_unidade(0, "trabalhador", terceira, 3)
+		var partiu: Dictionary = j.executar({"tipo": "melhorar", "unidade": terceiro, "melhoria": melhoria_terceira})
+		_ok(bool(partiu.ok), "a obra em curso do save começa, veio %s" % str(partiu))
+	var volta = JOGO.new()
+	_ok(bool(volta.carregar_retrato(j.retrato_para_arquivo())),
+		"a partida com melhoria erguida volta do retrato")
+	_ok(String(volta.melhoria_da_casa(casa)) == melhoria, "a melhoria erguida volta na casa certa")
+	_ok(volta.melhorias_em_texto() == j.melhorias_em_texto(), "a lista de melhorias volta igual do retrato")
+	_ok(volta.assinatura() == j.assinatura(), "a partida com melhoria volta com a mesma assinatura")
+	if terceiro >= 0:
+		var obra_volta: Dictionary = volta.unidade_por_id(terceiro)
+		_ok(String(obra_volta.get("obra_id", "")) == String(j.unidade_por_id(terceiro).obra_id)
+			and int(obra_volta.get("obra_turnos", -1)) == int(j.unidade_por_id(terceiro).obra_turnos),
+			"a obra em curso volta com o mesmo id e os mesmos turnos")
+		_ok(obra_volta.get("obra_casa", Vector2i(-1, -1)) == terceira, "a casa da obra em curso volta igual")
+
+	# Migração: arquivo v4 não tem melhoria nem obra, e ganha as chaves vazias sem inventar
+	# nada. O estado recebido não é alterado, porque quem migra não é dono do dicionário.
+	var antigo := {"unidades": [{"tile": {"x": 3, "y": 4}, "rota": []}], "cidades": []}
+	var migrado: Dictionary = SALVAR.migrar(antigo, 4)
+	_ok(migrado.has("melhorias") and (migrado["melhorias"] as Array).is_empty(),
+		"arquivo v4 migrado ganha lista de melhorias vazia")
+	var unidade_migrada: Dictionary = (migrado["unidades"] as Array)[0]
+	_ok(String(unidade_migrada.get("obra_id", "?")) == "" and int(unidade_migrada.get("obra_turnos", -1)) == 0,
+		"arquivo v4 migrado ganha unidade sem obra")
+	_ok(migrado["unidades"][0].has("obra_casa"), "arquivo v4 migrado ganha a casa da obra marcada")
+	_ok(not (antigo["unidades"] as Array)[0].has("obra_id"), "migrar não altera o estado recebido")
+	_ok(SALVAR.versao() == 5, "a versão do save subiu para 5 junto com a melhoria, veio %d" % SALVAR.versao())
+	_ok(SALVAR._melhoria_em_texto("3,4:fazenda"), "a conferência aceita a forma casa:id")
+	_ok(not SALVAR._melhoria_em_texto("3,4"), "a conferência recusa melhoria sem id")
+	_ok(not SALVAR._melhoria_em_texto("a,b:fazenda"), "a conferência recusa casa sem número")

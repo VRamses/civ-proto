@@ -21,7 +21,7 @@ const SEMENTE := 20261202
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 355
+const TOTAL_ESPERADO := 378
 
 var falhas := 0
 var provas := 0
@@ -52,6 +52,7 @@ func _initialize() -> void:
 	_conferir_motivo_da_parada_no_arquivo()
 	_conferir_corrida_de_obras_no_arquivo()
 	_conferir_recusa_de_rota()
+	_conferir_recusa_de_melhoria()
 	_conferir_lista_e_apagar()
 	_limpar()
 	_ok(not DirAccess.dir_exists_absolute(PASTA), "a pasta temporaria em user:// foi apagada no fim")
@@ -185,7 +186,7 @@ func _apagar(caminho: String) -> void:
 func _conferir_versao() -> void:
 	var script: GDScript = SALVAR
 	_ok(String(script.get_global_name()) == "Salvar", "o modulo registra class_name Salvar")
-	_ok(SALVAR.versao() == 4, "versao() devolve 4, veio %d" % SALVAR.versao())
+	_ok(SALVAR.versao() == 5, "versao() devolve 5, veio %d" % SALVAR.versao())
 	_ok(typeof(SALVAR.versao()) == TYPE_INT, "versao() devolve int")
 	_ok(SALVAR.VERSAO_MINIMA == 1, "VERSAO_MINIMA vale 1, veio %d" % SALVAR.VERSAO_MINIMA)
 	_ok(typeof(SALVAR.VERSAO_MINIMA) == TYPE_INT, "VERSAO_MINIMA e int")
@@ -205,7 +206,7 @@ func _conferir_montar() -> void:
 	var antes: int = hash(estado)
 	var envelope: Dictionary = SALVAR.montar(estado)
 	_ok(envelope.size() == 3, "o envelope tem as tres chaves, veio %d" % envelope.size())
-	_ok(int(envelope.get("versao", 0)) == 4, "o envelope nasce com versao 4")
+	_ok(int(envelope.get("versao", 0)) == 5, "o envelope nasce com versao 5")
 	_ok(int(envelope.get("versao", 0)) == SALVAR.versao(), "a versao do envelope e a de versao()")
 	_ok(typeof(envelope.get("estado", null)) == TYPE_DICTIONARY, "o envelope carrega o estado")
 	_ok(_mesmo(envelope.get("estado", {}), estado), "o estado do envelope e igual ao recebido")
@@ -305,6 +306,34 @@ func _conferir_migrar() -> void:
 	_ok(rota_vazia_v3, "migrar(3) acrescenta rota vazia em toda unidade")
 	_ok(not ((v3.get("unidades", []) as Array)[0] as Dictionary).has("rota"), "migrar(3) nao escreve rota no estado recebido")
 
+	# Versão 4 para 5: a v4 não tinha melhoria de terreno nem obra em curso. A migração devolve
+	# lista vazia e unidade sem obra, que é exatamente o mundo daquelas partidas, e a casa da
+	# obra ausente vira (-1, -1), a marca de "sem casa".
+	var v4: Dictionary = _estado_exemplo()
+	v4["explorado"] = [{"x": 9, "y": 7}]
+	_ok(not v4.has("melhorias"), "o estado de prova da v4 nao tem lista de melhorias")
+	var copia_v4: Dictionary = SALVAR.migrar(v4, 4)
+	_ok(not is_same(copia_v4, v4), "migrar(4) devolve um dicionario novo")
+	_ok(copia_v4.has("melhorias") and (copia_v4["melhorias"] as Array).is_empty(),
+		"migrar(4) acrescenta a lista de melhorias vazia")
+	var unidades_v4: Array = copia_v4.get("unidades", [])
+	_ok(unidades_v4.size() == 3, "migrar(4) mantem as tres unidades, veio %d" % unidades_v4.size())
+	var todas_sem_obra := not unidades_v4.is_empty()
+	var casa_da_obra_vazia := not unidades_v4.is_empty()
+	for indice in range(unidades_v4.size()):
+		var da_v4: Dictionary = unidades_v4[indice]
+		if String(da_v4.get("obra_id", "?")) != "" or int(da_v4.get("obra_turnos", -1)) != 0:
+			todas_sem_obra = false
+		if not _mesmo(da_v4.get("obra_casa", null), {"x": -1, "y": -1}):
+			casa_da_obra_vazia = false
+	_ok(todas_sem_obra, "migrar(4) deixa toda unidade sem obra em curso")
+	_ok(casa_da_obra_vazia, "migrar(4) marca a casa da obra como vazia em -1,-1")
+	_ok(not ((v4.get("unidades", []) as Array)[0] as Dictionary).has("obra_id"),
+		"migrar(4) nao escreve obra nas unidades recebidas")
+	_ok(_mesmo(copia_v4.get("explorado", []), v4.get("explorado", [])), "migrar(4) preserva o explorado da v4")
+	_ok(bool(SALVAR.conferir(copia_v4).get("ok", false)),
+		"conferir aceita o estado v4 migrado: " + String(SALVAR.conferir(copia_v4).get("motivo", "")))
+
 	# Versão desconhecida: duplicata, sem tocar no estado.
 	var estranha_zero: Dictionary = SALVAR.migrar(v1, 0)
 	_ok(_mesmo(estranha_zero, v1), "migrar(0) devolve o estado igual, sem mexer")
@@ -336,7 +365,7 @@ func _conferir_ida_e_volta() -> void:
 	_ok(bool(lido.get("ok", false)), "ler devolve ok=true, motivo: " + String(lido.get("motivo", "")))
 	_ok(String(lido.get("motivo", "x")).is_empty(), "ler com sucesso devolve motivo vazio")
 	_ok(lido.size() == 4, "ler devolve ok, motivo, estado e versao_origem, veio %d" % lido.size())
-	_ok(int(lido.get("versao_origem", -1)) == 4, "ler um envelope v4 devolve versao_origem 4, veio %d" % int(lido.get("versao_origem", -1)))
+	_ok(int(lido.get("versao_origem", -1)) == 5, "ler um envelope v5 devolve versao_origem 5, veio %d" % int(lido.get("versao_origem", -1)))
 	_ok(typeof(lido.get("versao_origem", null)) == TYPE_INT, "versao_origem e int")
 	_ok(lido.has("ok") and lido.has("estado"), "o chamador antigo continua achando ok e estado")
 	_ok(_mesmo(lido.get("estado", {}), estado), "ida e volta devolve o estado igual ao original")
@@ -437,18 +466,18 @@ func _conferir_lixo() -> void:
 func _conferir_versao_diferente() -> void:
 	# Acima da atual continua recusado, dizendo a versão encontrada e a esperada.
 	var futura: Dictionary = SALVAR.montar(_estado_exemplo())
-	futura["versao"] = 5
-	var caminho_futura: String = PASTA + "/versao5.json"
+	futura["versao"] = 6
+	var caminho_futura: String = PASTA + "/versao6.json"
 	var g: Dictionary = SALVAR.gravar(caminho_futura, futura)
-	_ok(bool(g.get("ok", false)), "gravar envelope de versao 5 funciona")
+	_ok(bool(g.get("ok", false)), "gravar envelope de versao 6 funciona")
 	var r: Dictionary = SALVAR.ler(caminho_futura)
 	_ok(not bool(r.get("ok", true)), "envelope de versao acima da atual e recusado")
 	var motivo: String = r.get("motivo", "")
-	_ok(motivo.contains("5"), "o motivo da versao diz o numero encontrado 5, veio: " + motivo)
-	_ok(motivo.contains("4"), "o motivo da versao diz a versao esperada 4, veio: " + motivo)
+	_ok(motivo.contains("6"), "o motivo da versao diz o numero encontrado 6, veio: " + motivo)
+	_ok(motivo.contains("5"), "o motivo da versao diz a versao esperada 5, veio: " + motivo)
 	var vazio: Dictionary = r.get("estado", {})
 	_ok(vazio.is_empty(), "envelope recusado nao devolve estado")
-	_ok(int(r.get("versao_origem", -1)) == 5, "a recusa informa a versao encontrada, veio %d" % int(r.get("versao_origem", -1)))
+	_ok(int(r.get("versao_origem", -1)) == 6, "a recusa informa a versao encontrada, veio %d" % int(r.get("versao_origem", -1)))
 
 	var zero: Dictionary = SALVAR.montar(_estado_v1())
 	zero["versao"] = 0
@@ -660,7 +689,7 @@ func _conferir_partida_real() -> void:
 	_ok(bool(r_gravar.get("ok", false)), "gravar a partida real funciona, motivo: " + String(r_gravar.get("motivo", "")))
 	var lido: Dictionary = SALVAR.ler(ARQ)
 	_ok(bool(lido.get("ok", false)), "ler a partida real funciona, motivo: " + String(lido.get("motivo", "")))
-	_ok(int(lido.get("versao_origem", -1)) == 4, "a partida real foi lida como versao 4, veio %d" % int(lido.get("versao_origem", -1)))
+	_ok(int(lido.get("versao_origem", -1)) == 5, "a partida real foi lida como versao 5, veio %d" % int(lido.get("versao_origem", -1)))
 	var estado_lido: Dictionary = lido.get("estado", {})
 	var conferido: Dictionary = SALVAR.conferir(estado_lido)
 	_ok(bool(conferido.get("ok", false)), "conferir aceita a partida real lida do disco, motivo: " + String(conferido.get("motivo", "")))
@@ -1163,6 +1192,63 @@ func _conferir_recusa_de_rota() -> void:
 	_ok(bool(SALVAR.conferir(boa).get("ok", false)), "conferir aceita rota bem formada")
 
 
+# A conferência recusa melhoria e obra de formato torto, e continua aceitando arquivo sem as
+# chaves, que é o arquivo de antes da v5. Casa torta ou id vazio poria a casa errada rendendo,
+# e obra negativa voltaria turno ao trabalhador pelas costas dele.
+func _conferir_recusa_de_melhoria() -> void:
+	var sem_melhoria: Dictionary = _estado_exemplo()
+	_ok(bool(SALVAR.conferir(sem_melhoria).get("ok", false)), "conferir aceita estado antigo sem melhoria nenhuma")
+
+	var boa: Dictionary = _estado_exemplo()
+	boa["melhorias"] = ["3,4:fazenda"]
+	_ok(bool(SALVAR.conferir(boa).get("ok", false)), "conferir aceita melhoria erguida bem formada")
+
+	var nao_e_lista: Dictionary = _estado_exemplo()
+	nao_e_lista["melhorias"] = "fazenda"
+	var r1: Dictionary = SALVAR.conferir(nao_e_lista)
+	_ok(not bool(r1.get("ok", true)), "conferir recusa melhorias que nao sao lista")
+	_ok(String(r1.get("motivo", "")) == "melhorias nao e lista",
+		"o motivo da lista diz o que faltou, veio \"%s\"" % String(r1.get("motivo", "")))
+
+	var sem_id: Dictionary = _estado_exemplo()
+	sem_id["melhorias"] = ["3,4:fazenda", "5,6"]
+	var r2: Dictionary = SALVAR.conferir(sem_id)
+	_ok(not bool(r2.get("ok", true)), "conferir recusa melhoria sem id")
+	_ok(String(r2.get("motivo", "")) == "melhoria 2 nao e casa e id em texto",
+		"o motivo da melhoria diz qual item, veio \"%s\"" % String(r2.get("motivo", "")))
+
+	var numero: Dictionary = _estado_exemplo()
+	numero["melhorias"] = [7]
+	_ok(not bool(SALVAR.conferir(numero).get("ok", true)), "conferir recusa melhoria que nao e texto")
+
+	var obra_id: Dictionary = _estado_exemplo()
+	(obra_id["unidades"][0] as Dictionary)["obra_id"] = 3
+	var r3: Dictionary = SALVAR.conferir(obra_id)
+	_ok(not bool(r3.get("ok", true)), "conferir recusa obra_id que nao e texto")
+	_ok(String(r3.get("motivo", "")) == "obra_id da unidade 1 nao e texto",
+		"o motivo do obra_id diz qual unidade, veio \"%s\"" % String(r3.get("motivo", "")))
+
+	var turnos: Dictionary = _estado_exemplo()
+	(turnos["unidades"][0] as Dictionary)["obra_turnos"] = -1
+	_ok(not bool(SALVAR.conferir(turnos).get("ok", true)), "conferir recusa obra_turnos negativo")
+	_ok(String(SALVAR.conferir(turnos).get("motivo", "")) == "obra_turnos da unidade 1 nao e inteiro nao negativo",
+		"o motivo dos turnos diz qual unidade, veio \"%s\"" % String(SALVAR.conferir(turnos).get("motivo", "")))
+
+	var casa_torta: Dictionary = _estado_exemplo()
+	(casa_torta["unidades"][0] as Dictionary)["obra_casa"] = {"x": 1}
+	_ok(not bool(SALVAR.conferir(casa_torta).get("ok", true)), "conferir recusa obra_casa sem as duas coordenadas")
+	_ok(String(SALVAR.conferir(casa_torta).get("motivo", "")) == "obra_casa da unidade 1 nao tem dois numeros",
+		"o motivo da casa diz qual unidade, veio \"%s\"" % String(SALVAR.conferir(casa_torta).get("motivo", "")))
+
+	var em_obra: Dictionary = _estado_exemplo()
+	var unidade_em_obra: Dictionary = em_obra["unidades"][0]
+	unidade_em_obra["obra_id"] = "fazenda"
+	unidade_em_obra["obra_turnos"] = 3
+	unidade_em_obra["obra_casa"] = {"x": 8, "y": 5}
+	_ok(bool(SALVAR.conferir(em_obra).get("ok", false)),
+		"conferir aceita obra em curso bem formada: " + String(SALVAR.conferir(em_obra).get("motivo", "")))
+
+
 # O motivo da parada é o que o painel mostra quando a caminhada é interrompida no meio do turno. Ele
 # é estado de jogo como a rota: vai e volta pelo arquivo, e arquivo antigo sem o campo volta com
 # motivo vazio em vez de lixo. Antes da fase 18 a parada acontecia calada e o painel não tinha o quê.
@@ -1350,7 +1436,7 @@ func _conferir_lista_e_apagar() -> void:
 	var base_v1: Dictionary = _estado_v1()
 	base_v1["turno"] = 6
 	var gravou := true
-	gravou = _gravar_para_lista(pasta + "/partida.json", 4, "2026-12-04T18:00:00Z", _estado_com_turno(24)) and gravou
+	gravou = _gravar_para_lista(pasta + "/partida.json", 5, "2026-12-04T18:00:00Z", _estado_com_turno(24)) and gravou
 	gravou = _gravar_para_lista(pasta + "/v3.json", 3, "2026-12-03T18:00:00Z", _estado_com_turno(18)) and gravou
 	gravou = _gravar_para_lista(pasta + "/v2.json", 2, "2026-12-02T18:00:00Z", _estado_com_turno(12)) and gravou
 	gravou = _gravar_para_lista(pasta + "/v1.json", 1, "2026-12-01T18:00:00Z", base_v1) and gravou
@@ -1387,9 +1473,9 @@ func _conferir_lista_e_apagar() -> void:
 	_ok(completos, "todo item da lista tem as nove chaves do contrato")
 
 	var partida: Dictionary = _achado(itens, "partida")
-	_ok(bool(partida.get("valido", false)), "o envelope v4 de agora entra valido: " + String(partida.get("motivo", "")))
-	_ok(int(partida.get("versao", 0)) == 4, "o item do v4 diz a versao 4, veio %d" % int(partida.get("versao", 0)))
-	_ok(int(partida.get("turno", 0)) == 24, "o item do v4 diz o turno 24, veio %d" % int(partida.get("turno", 0)))
+	_ok(bool(partida.get("valido", false)), "o envelope v5 de agora entra valido: " + String(partida.get("motivo", "")))
+	_ok(int(partida.get("versao", 0)) == 5, "o item do v5 diz a versao 5, veio %d" % int(partida.get("versao", 0)))
+	_ok(int(partida.get("turno", 0)) == 24, "o item do v5 diz o turno 24, veio %d" % int(partida.get("turno", 0)))
 	_ok(String(partida.get("civilizacao", "")) == "Jogador",
 		"o item diz a civilizacao do jogador que gravou, veio \"%s\"" % String(partida.get("civilizacao", "")))
 	_ok(String(partida.get("gravado_em", "")) == "2026-12-04T18:00:00Z",

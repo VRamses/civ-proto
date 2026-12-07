@@ -82,7 +82,9 @@ static func tiles_validos(mapa, centro: Vector2i, raio: int) -> Array:
 # As quantos casas de maior valor entre as válidas, sem repetir, da melhor para a pior.
 # Desempate: comida, produção, ouro, ciência, cultura e, no fim, a ordem de tiles_do_raio.
 # A seleção é feita casa a casa em vez de sort para o empate cair sempre na ordem do raio.
-static func melhor_conjunto(mapa, centro: Vector2i, raio: int, quantos: int) -> Array:
+# `extras` soma rendimento por casa, com chave Vector2i: é por onde a melhoria de terreno entra
+# sem este módulo conhecer melhorias. Casa fora do dicionário rende só a base do terreno.
+static func melhor_conjunto(mapa, centro: Vector2i, raio: int, quantos: int, extras := {}) -> Array:
 	var saida := []
 	if quantos <= 0:
 		return saida
@@ -90,10 +92,10 @@ static func melhor_conjunto(mapa, centro: Vector2i, raio: int, quantos: int) -> 
 	while saida.size() < quantos and not restantes.is_empty():
 		var melhor_indice := 0
 		var primeira: Vector2i = restantes[0]
-		var melhor_valor: Dictionary = rendimento_do_tile(_tipo_da_casa(mapa, primeira))
+		var melhor_valor: Dictionary = _valor_da_casa(mapa, primeira, extras)
 		for indice: int in range(1, restantes.size()):
 			var outra: Vector2i = restantes[indice]
-			var valor: Dictionary = rendimento_do_tile(_tipo_da_casa(mapa, outra))
+			var valor: Dictionary = _valor_da_casa(mapa, outra, extras)
 			if _melhor_que(valor, melhor_valor):
 				melhor_indice = indice
 				melhor_valor = valor
@@ -104,11 +106,11 @@ static func melhor_conjunto(mapa, centro: Vector2i, raio: int, quantos: int) -> 
 
 # Rendimento da cidade: soma o rendimento das casas trabalhadas. A população define as
 # casas e o centro entra de graça, por isso a conta pede populacao + 1 casas.
-static func rendimento_da_cidade(mapa, centro: Vector2i, raio: int, populacao: int) -> Dictionary:
+static func rendimento_da_cidade(mapa, centro: Vector2i, raio: int, populacao: int, extras := {}) -> Dictionary:
 	var total := {"comida": 0, "producao": 0, "ouro": 0, "ciencia": 0, "cultura": 0}
-	for casa_bruta in melhor_conjunto(mapa, centro, raio, populacao + 1):
+	for casa_bruta in melhor_conjunto(mapa, centro, raio, populacao + 1, extras):
 		var casa: Vector2i = casa_bruta
-		var renda: Dictionary = rendimento_do_tile(_tipo_da_casa(mapa, casa))
+		var renda: Dictionary = _valor_da_casa(mapa, casa, extras)
 		for chave: String in CHAVES:
 			total[chave] = int(total.get(chave, 0)) + int(renda.get(chave, 0))
 	return total
@@ -130,6 +132,21 @@ static func custo_de_expansao_de_cultura(tiles_ja_possuidos: int) -> int:
 static func _tipo_da_casa(mapa, casa: Vector2i) -> String:
 	var tipo: String = String(mapa.tipo(casa))
 	return tipo
+
+
+# Rendimento da casa com o extra que veio de fora, chave por chave. Extra ausente ou de outro
+# tipo é ignorado em vez de derrubar a conta: a soma é só a base do terreno.
+static func _valor_da_casa(mapa, casa: Vector2i, extras) -> Dictionary:
+	var renda: Dictionary = rendimento_do_tile(_tipo_da_casa(mapa, casa))
+	if typeof(extras) != TYPE_DICTIONARY or not extras.has(casa):
+		return renda
+	var delta_variante = extras[casa]
+	if typeof(delta_variante) != TYPE_DICTIONARY:
+		return renda
+	var delta: Dictionary = delta_variante
+	for chave: String in CHAVES:
+		renda[chave] = int(renda.get(chave, 0)) + int(delta.get(chave, 0))
+	return renda
 
 
 # Comparação do contrato: comida, produção, ouro, ciência, cultura, nesta ordem. Só

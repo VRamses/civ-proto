@@ -49,21 +49,22 @@ Pronto neste commit:
 - `data/sim/melhorias.json` com as três melhorias;
 - `scripts/sim/melhorias.gd` (carregar, ids, onde, da_casa, rendimento, rendimento_do_tile,
   pode_construir);
-- suíte própria `tools/teste_melhoria.gd` com 47 provas, no `rodar_testes.cmd`.
+- ordem `melhorar` no `jogo.gd`: só trabalhador, só casa do próprio dono, fora do centro da
+  cidade, com a tecnologia na mão, gastando o movimento do turno;
+- estado da obra na própria unidade (`obra_id`, `obra_turnos`, `obra_casa`): o turno desconta
+  um por virada, avisa a conclusão na pilha e cancela a obra de quem sai da casa;
+- rendimento: `territorio.rendimento_da_cidade` e `melhor_conjunto` recebem os extras das
+  melhorias, e `dados_da_casa` mostra a melhoria e o rendimento dela no painel da casa;
+- save: `melhorias` e a obra em andamento entram no retrato, versão de 4 para 5, com migração
+  que completa as chaves vazias em vez de recusar o arquivo antigo;
+- suíte própria `tools/teste_melhoria.gd` com 101 provas (tabela e jogo), no
+  `rodar_testes.cmd`.
 
 Falta, nesta ordem:
 
-1. ordem de comando `melhorar` no `jogo.gd`: trabalhador na casa, casa do próprio dono,
-   tecnologia na mão, regra do `pode_construir`, custo de movimento do turno;
-2. estado da obra: a peça guarda melhoria, turnos restantes e casa; o turno desconta e
-   conclui, com aviso na pilha;
-3. rendimento da cidade lendo a melhoria da casa (o `_rendimento` do `jogo.gd` passa a
-   usar `melhorias.rendimento_do_tile`);
-4. save: a melhoria da casa e a obra em andamento entram no arquivo, com a versão subindo
-   de 4 para 5;
-5. painel: botão de construir com o motivo do `pode_construir` na ajuda, e a ação
-   `construir` na fileira do trabalhador (hoje a nota diz que não existe);
-6. 3D e IA: peça da melhoria na casa e o adversário construindo como o jogador.
+1. painel: botão de construir com o motivo do `pode_construir` na ajuda, e a ação
+   `melhorar` na fileira do trabalhador (hoje a nota diz que não existe);
+2. 3D e IA: peça da melhoria na casa e o adversário construindo como o jogador.
 
 Cada passo entra com prova na suíte que já cobre aquele assunto, e o total esperado da
 suíte sobe junto.
