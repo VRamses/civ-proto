@@ -29,7 +29,10 @@ extends SceneTree
 # O resumo é o do balance.gd, com os agregados da varredura no fim: unidades somadas
 # (média e maior por partida), cidades por lado (média e maior), ouro final (média por
 # lado), tecnologias (média por lado) e quantas partidas terminaram no teto por lado.
-# Termina com `BALANCE OK` quando nenhuma partida falha, como o balance.gd.
+# Termina com `BALANCE OK` quando nenhuma partida falha e as 20 linhas estão
+# presentes, como o balance.gd — se faltar alguma, imprime `INCOMPLETO: N de 20`
+# e sai com 1, porque a rodada 2 não tem guarda canônica e a contagem é a única
+# proteção.
 #
 # Diferença para o balance.gd, registrada para não haver surpresa: esta ferramenta
 # grava o progresso em docs/estudio/varredura-progresso-<apelido>.txt, como o
@@ -87,10 +90,16 @@ func _initialize() -> void:
 		_gravar_progresso("%s | %d ms" % [_linha_de_texto(r), gasto_partida])
 	var gasto := Time.get_ticks_msec() - inicio
 	_resumo(gasto)
-	if falhas == 0:
+	# A rodada 2 nao tem guarda canonica: a unica protecao e a contagem. O BALANCE OK
+	# so sai quando as 20 linhas estao presentes; se faltar alguma, a rodada e
+	# INCOMPLETO e sai com 1, para um lote interrompido nao virar numero numa tabela.
+	var completo := linhas.size() == partidas
+	if falhas == 0 and completo:
 		print("BALANCE OK")
+	else:
+		print("INCOMPLETO: %d de %d" % [linhas.size(), partidas])
 	_gravar_progresso("fim: %d partidas em %d ms" % [partidas, gasto])
-	quit(0 if falhas == 0 else 1)
+	quit(0 if falhas == 0 and completo else 1)
 
 
 func _ler_argumentos() -> void:

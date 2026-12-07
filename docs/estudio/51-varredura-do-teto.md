@@ -107,7 +107,10 @@ marcadas, e não como se fossem 20.
 
 ## 5. O `BALANCE OK` de cada rodada
 
-Rodada sem `BALANCE OK` é rodada que não conta. Os tempos são os do
+Rodada sem `BALANCE OK` é rodada que não conta. O instrumento só imprime
+`BALANCE OK` quando as 20 linhas estão presentes; se faltar alguma,
+imprime `INCOMPLETO: N de 20` e sai com 1, porque a rodada 2 não tem
+guarda canônica e a contagem é a única proteção. Os tempos são os do
 próprio instrumento, em Linux.
 
 - `--teto-cidade=2`: `BALANCE OK`, tempo 259839 ms.
