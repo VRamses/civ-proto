@@ -292,6 +292,9 @@ var resolucao_pedida := Vector2i.ZERO
 # Ligada pela ferramenta de medição (tools/medir_escala.gd): monta a partida e fica parada nela,
 # em vez de abrir o menu inicial.
 var medindo_escala := false
+# Ligada pelo --autotest: a bateria roda na base de 1600x900, em vez de herdar a tela do dono.
+# É membro e não local do _ready porque o _aplicar_tela() também precisa dela.
+var no_autoteste := false
 
 # Quantas provas do --autotest falharam: qualquer uma derruba o código de saída.
 var autotest_falhas := 0
@@ -365,6 +368,7 @@ func _ready() -> void:
 			diplomacia_na_captura = true
 		elif arg == "--autotest":
 			autotest = true
+			no_autoteste = true
 		elif arg == "--fim":
 			# So serve para a captura: fecha a partida por cultura antes do quadro.
 			fim_na_captura = true
@@ -1723,6 +1727,16 @@ func _aplicar_tela() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var modo := String(config.obter("tela_modo"))
+	if no_autoteste:
+		# A bateria mede geometria na base de 1600x900, e prova de retângulo fixo compara número
+		# com número. Em tela cheia na janela do dono (3440x1440) o canvas vira 2150x900 e a
+		# cortina, que cobre o quadro inteiro de verdade, era acusada de não cobrir: log 586 de
+		# 07/12/2026. A bateria não é o jogo do jogador, então ela roda na base e com escala 100.
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+		DisplayServer.window_set_size(Vector2i(1600, 900))
+		get_window().content_scale_factor = 1.0
+		return
 	match modo:
 		"cheia":
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -5592,6 +5606,16 @@ func _texto_de(botao: Button, filho: String) -> String:
 	return "" if l == null else l.text
 
 
+# A coordenada do controle é de canvas e o evento sintético entra na fila do Godot em
+# coordenada de janela: o próprio motor converte de volta pelo transform de stretch. Na janela
+# de 3440x1440 do dono o canvas mede 2006x840, e mandar o centro em coordenada de canvas caía em
+# outro alvo: a sonda de 07/12/2026 (build/probe_clique.gd) mediu "sobre=Titulo" na coordenada de
+# canvas e "sobre=Nova partida" na coordenada de janela. Era isso que derrubava toda prova que
+# clica de verdade, 15 sítios de `_clicar` no autoteste.
+func _no_ponteiro(ponto: Vector2) -> Vector2:
+	return get_viewport().get_final_transform() * ponto
+
+
 func _clicar(botao: Control) -> void:
 	# Clique de verdade: o evento entra pela fila de entrada do Godot com o ponteiro no centro
 	# do controle, em vez de uma chamada direta do sinal. Assim a prova cobre também o alvo do
@@ -5599,7 +5623,7 @@ func _clicar(botao: Control) -> void:
 	if botao == null:
 		_ok_print(false, "a prova de clique recebeu um controle nulo")
 		return
-	var centro: Vector2 = botao.get_global_rect().get_center()
+	var centro: Vector2 = _no_ponteiro(botao.get_global_rect().get_center())
 	var aperta := InputEventMouseButton.new()
 	aperta.button_index = MOUSE_BUTTON_LEFT
 	aperta.pressed = true
@@ -5787,7 +5811,7 @@ func _autotest_vitoria() -> void:
 		# confere que o HUD está na tela e que o ponteiro, no centro do botão, encontra ele.
 		_ok_print(not hud.hud_escondido_pelo_menu(),
 			"a prova do painel de fim roda com o HUD na tela")
-		var centro_fim: Vector2 = btn_fim.get_global_rect().get_center()
+		var centro_fim: Vector2 = _no_ponteiro(btn_fim.get_global_rect().get_center())
 		Input.warp_mouse(centro_fim)
 		# O ponteiro do sistema só conta se a janela estiver na frente: com outra janela por
 		# cima, o warp move o cursor e a janela do jogo não recebe o movimento, e a prova
@@ -6011,7 +6035,11 @@ func _autotest_entrada() -> void:
 		"a linha visível escreve tipo, custo e turnos: %s" % texto_lista)
 	var linhas_visiveis := 0
 	for filho in lista_cidade.get_children():
-		if filho is Button:
+		# O cabeçalho do grupo também é Button desde que a lista passou a separar unidade de
+		# edifício (hud.gd:4900), e contar todo Button achava 2 onde havia 1 linha: a prova
+		# acusava defeito na lista sem defeito nenhum (log 168 da bateria de 07/12/2026).
+		# A linha é o único Button com o item na meta.
+		if filho is Button and (filho as Button).has_meta("item_id"):
 			linhas_visiveis += 1
 	_ok_print(linhas_visiveis == 1 and _linha_da_cidade_com(1, "banco") == null
 		and _linha_da_cidade_com(1, "monumento") == null,
@@ -6583,7 +6611,15 @@ func _autotest_construcoes_da_cidade() -> void:
 		hud.mostrar_cidade(jogo.cidade_detalhe(id))
 
 	# 3. Trirreme: so cidade costeira constroi. O tile da cidade e trocado so nesta prova,
-	# para a regra valer mesmo quando a partida sorteou uma cidade costeira.
+	# para a regra valer mesmo quando a partida sorteou uma cidade costeira. A tecnologia da
+	# unidade entra antes: sem Navegacao o motivo seria "exige a tecnologia Navegacao"
+	# (jogo.gd:968-970, que olha a tecnologia antes da costa) e a prova mediria a tecnologia
+	# em vez da costa (logs 222 e 223 da bateria de 07/12/2026).
+	var tech_do_navio: String = String(jogo.tecnologia_da_unidade.get("trirreme", ""))
+	var navio_ja_concluido: bool = tech_do_navio == "" or concluidas.has(tech_do_navio)
+	if not navio_ja_concluido:
+		concluidas.append(tech_do_navio)
+		hud.mostrar_cidade(jogo.cidade_detalhe(id))
 	var tile_original: Vector2i = cidade.tile
 	var tile_inland := _tile_de_terra(tile_original, false)
 	var tile_costa := _tile_de_terra(tile_original, true)
@@ -6619,6 +6655,9 @@ func _autotest_construcoes_da_cidade() -> void:
 			"e o clique na linha do Trirreme enfileira o navio")
 		jogo.executar({"tipo": "cancelar", "jogador": DONO_HUMANO, "cidade": id})
 	cidade.tile = tile_original
+	if not navio_ja_concluido:
+		concluidas.erase(tech_do_navio)
+		hud.mostrar_cidade(jogo.cidade_detalhe(id))
 	# Devolve a fila de antes e fecha o painel.
 	jogo.executar({"tipo": "cancelar", "jogador": DONO_HUMANO, "cidade": id})
 	if fila_antes != "":
