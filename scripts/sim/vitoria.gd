@@ -6,13 +6,14 @@
 extends RefCounted
 class_name Vitoria
 
-# A arvore da fase 4 tem 30 tecnologias. Quem chega a `META_DE_CIENCIA` venceu por
+# A arvore tem 48 tecnologias depois das eras moderna, contemporanea e futuro. Quem chega a
+# `META_DE_CIENCIA` venceu por
 # ciencia: a meta e menor que a arvore porque com a meta em 30 a vitoria nunca fechava,
 # a cultura chegava primeiro e o jogador terminava entre 10 e 13 tecnologias. O 14 e o
 # numero medido na fase 10: com a ciencia por turno em 1,5 vez o base, ele e o ponto em
 # que a corrida de ciencia fica lado a lado com a de cultura. `JOGO.meta_de_ciencia`
 # manda quando a partida informa outro valor.
-const TOTAL_DE_TECNOLOGIAS := 30
+const TOTAL_DE_TECNOLOGIAS := 48
 const META_DE_CIENCIA := 14
 
 # Modo construção: a vitória por ciência deixa de contar tecnologias e passa a exigir as
@@ -36,9 +37,11 @@ const META_DE_CIENCIA := 14
 #
 # São 585 de produção no total, e a nave sozinha é 400, ou 68% disso. O custo da nave é a
 # alavanca de balance da corrida e foi medido: 320 fechava por ciência em 27 de 40 partidas,
-# e 400 fechou em 19 de 40 contra 19 por cultura, em docs/estudio/52, seção 6.
+# e 400 fechou em 19 de 40 contra 19 por cultura, em docs/estudio/52, seção 6. Com a árvore
+# de 48 tecnologias, 400 fechou em 8 de 20 contra 12 por cultura, em docs/estudio/53.
 # 400 passa do teto da era industrial (320) porque a nave é `peca_unica` e o contrato de
-# dados dá a ela o teto próprio de 480; as outras 24 edificações seguem presas à faixa da era.
+# dados dá a ela o teto próprio de 480; as outras 33 edificações seguem presas à faixa da era,
+# que hoje vai até 470 na era do futuro (docs/estudio/53).
 #
 # A escada não usa os prédios científicos fundos (Universidade, Observatório) porque o
 # instrumento mediu que eles chegam depois de a cultura fechar a partida: o conjunto

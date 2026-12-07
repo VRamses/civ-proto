@@ -1,10 +1,13 @@
 # Tela de tecnologia
 
-Sobreposição de tela cheia que mostra as 30 tecnologias do arquivo agrupadas pelas cinco eras, o que
+Sobreposição de tela cheia que mostra as 48 tecnologias do arquivo agrupadas pelas oito eras, o que
 cada uma custa, o que ela destrava, em que estado está e o que falta para destravar as bloqueadas. A
 regra continua em `scripts/sim/jogo.gd`; a tela só desenha o que a simulação informa e traduz cada
 clique num comando. Escrito lendo `scripts/hud.gd` (1322 linhas), `scripts/main.gd` (2315) e
-`scripts/sim/jogo.gd` (1192) em 01/12/2026, sem rodar o jogo em janela.
+`scripts/sim/jogo.gd` (1192) em 01/12/2026, sem rodar o jogo em janela. A contagem e o número de eras
+foram atualizados em 07/12/2026, quando a árvore passou de 30 para 48 tecnologias e de 5 para 8 eras:
+o corpo do documento descreve a tela de então, e a coluna e a rolagem de hoje estão na seção 5 de
+`53-eras-moderna-contemporanea-futuro.md`.
 
 ## 1. Como a tela abre e fecha
 
@@ -161,9 +164,11 @@ A lista do `Libera` sai dos ids do arquivo de dados traduzidos por `_lista_em_po
 (`scripts/main.gd:793-802`), que busca o nome de tela em `_nome_de_conteudo` (`scripts/main.gd:775-790`):
 o `nome` vem de `data/sim/edificios.json` ou de `data/sim/unidades.json`, e só o id sem entrada no
 arquivo cai no plano B de virar underline em espaço e subir a primeira letra. Os itens são separados
-por vírgula, então `["celeiro","colono"]` desenha `Libera: Celeiro, Colono`. Das 30 tecnologias do
-arquivo, 22 têm `desbloqueia` com itens e 8 têm a lista vazia; nas vazias a linha não aparece e o nó
-fica com três linhas.
+por vírgula, então `["celeiro","colono"]` desenha `Libera: Celeiro, Colono`. Das 48 tecnologias do
+arquivo, 34 têm `desbloqueia` com itens e 14 têm a lista vazia; nas vazias a linha não aparece e o nó
+fica com três linhas. As quatorze são cartografia, pólvora, humanismo, eletricidade, medicina,
+economia política, nacionalismo, aviação, física, propaganda, genética, globalização, biotecnologia e
+colônia orbital: são as folhas ou quase folhas da árvore, que fecham caminho em vez de abrir.
 
 Avisos da tela, todos por `hud.avisar` e espelhados na linha de aviso do cartão
 (`scripts/hud.gd:586-589`):
@@ -231,7 +236,7 @@ substitui as provas do autoteste: só mostra que o desenho cabe na tela.
 |---|---|
 | a pilha de avisos existe para as provas da tela de tecnologia | `scripts/main.gd:1880` |
 | a tecla T abre a tela de tecnologia | `scripts/main.gd:1893` |
-| a tela desenha as 30 tecnologias nas 5 eras do arquivo | `scripts/main.gd:1897-1898` |
+| a tela desenha as 48 tecnologias nas 8 eras do arquivo | `scripts/main.gd:1897-1898` |
 | o nó da tecnologia escreve o que ela destrava | `scripts/main.gd:1915-1916` |
 | a tecla T fecha a tela de tecnologia | `scripts/main.gd:1921` |
 | Esc fecha a tela de tecnologia antes de limpar a seleção | `scripts/main.gd:1935-1936` |

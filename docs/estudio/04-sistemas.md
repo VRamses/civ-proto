@@ -43,6 +43,8 @@ Fonte do inventário: a categoria [Civilization V](https://civilization.fandom.c
 | 33 | Visão e névoa | Raio por unidade e memória do mapa | Herda | Fase 15 |
 
 Resumo: 16 sistemas herdados, 9 simplificados e 8 cortados da versão 1.
+
+**O que o jogo construído já passou da decisão de v1.** Esta tabela é o registro da decisão de escopo, não o inventário de hoje: em 07/12/2026, rodada 48, o catálogo passou a 48 tecnologias em 8 eras, 34 edifícios e 26 unidades, porque o dono pediu as eras moderna, contemporânea e futuro. Os sistemas 1, 2, 12 e 17 são os que cresceram, e o detalhe está em `53-eras-moderna-contemporanea-futuro.md`.
 São 33 sistemas, e é essa conta que faz uma pessoa sozinha conseguir terminar o jogo.
 
 ## Números alvo da versão 1

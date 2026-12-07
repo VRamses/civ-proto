@@ -1,7 +1,7 @@
 {
   "versao": 2,
   "atualizado_em": "2026-12-06",
-  "nota": "Contrato C1, versao 2. Formato proprio, subconjunto de JSON Schema. O validador em tools/validar.gd entende exatamente estes campos e nada alem. A versao 2 acrescenta defesa e manutencao ao edificio e manutencao a unidade: com isso Muralha e Quartel param de ter efeito escrito no codigo. A fase 17 acrescenta dois campos opcionais: requer_tecnologia no edificio e precisa_costa na unidade, cada um com o significado em description. Esta revisao acrescenta o povo: o lider aponta para um povo de data/sim/povos.json, que passa a ser entidade do contrato. O povo guarda id, nome, unidade_exclusiva e resumo no arquivo, e cor, papel_cor e emblema sao injetados pelo validador a partir dos desenhadores, para o vocabulario fechado nao existir em dois lugares. Esta revisao acrescenta genero ao lider (m ou f), que e o que faz o dossie de diplomacia falar dele em terceira pessoa sem chutar pelo id. Esta revisao acrescenta requer_edificios ao edificio, que e o degrau da escada da vitoria por ciencia: a Nave pede Biblioteca e Academia erguidas antes de entrar na lista de construcao. Esta revisao acrescenta peca_unica e o teto_peca_unica da regra de custo: a Nave e peca final de corrida e custa 400, acima do teto da era industrial, sem afrouxar a faixa das outras 24 edificacoes.",
+  "nota": "Contrato C1, versao 2. Formato proprio, subconjunto de JSON Schema. O validador em tools/validar.gd entende exatamente estes campos e nada alem. A versao 2 acrescenta defesa e manutencao ao edificio e manutencao a unidade: com isso Muralha e Quartel param de ter efeito escrito no codigo. A fase 17 acrescenta dois campos opcionais: requer_tecnologia no edificio e precisa_costa na unidade, cada um com o significado em description. Esta revisao acrescenta o povo: o lider aponta para um povo de data/sim/povos.json, que passa a ser entidade do contrato. O povo guarda id, nome, unidade_exclusiva e resumo no arquivo, e cor, papel_cor e emblema sao injetados pelo validador a partir dos desenhadores, para o vocabulario fechado nao existir em dois lugares. Esta revisao acrescenta genero ao lider (m ou f), que e o que faz o dossie de diplomacia falar dele em terceira pessoa sem chutar pelo id. Esta revisao acrescenta requer_edificios ao edificio, que e o degrau da escada da vitoria por ciencia: a Nave pede Biblioteca e Academia erguidas antes de entrar na lista de construcao. Esta revisao acrescenta peca_unica e o teto_peca_unica da regra de custo: a Nave e peca final de corrida e custa 400, acima do teto da era industrial, sem afrouxar a faixa das outras 24 edificacoes. Esta revisao acrescenta tres eras depois da industrial: moderna, contemporanea e futuro, cada uma com a sua faixa de custo nas tres entidades que tem era, e a era da tecnologia continua sendo o que ordena as colunas da tela de pesquisa.",
   "tipos_validos": ["texto", "inteiro", "lista_texto", "mapa_inteiro", "logico"],
   "entidades": {
     "tecnologia": {
@@ -9,7 +9,7 @@
       "campos": {
         "id": { "tipo": "texto", "obrigatorio": true, "unico": true, "padrao": "^[a-z][a-z0-9_]*$" },
         "nome": { "tipo": "texto", "obrigatorio": true, "min": 2, "max": 60 },
-        "era": { "tipo": "texto", "obrigatorio": true, "enum": ["antiga", "classica", "medieval", "renascentista", "industrial"] },
+        "era": { "tipo": "texto", "obrigatorio": true, "enum": ["antiga", "classica", "medieval", "renascentista", "industrial", "moderna", "contemporanea", "futuro"] },
         "custo": {
           "tipo": "inteiro",
           "obrigatorio": true,
@@ -19,7 +19,10 @@
             "classica": [70, 140],
             "medieval": [150, 260],
             "renascentista": [270, 420],
-            "industrial": [430, 650]
+            "industrial": [430, 650],
+            "moderna": [660, 920],
+            "contemporanea": [930, 1250],
+            "futuro": [1260, 1600]
           }
         },
         "requer": { "tipo": "lista_texto", "obrigatorio": true, "ref": "tecnologia", "max_itens": 2 },
@@ -32,7 +35,7 @@
       "campos": {
         "id": { "tipo": "texto", "obrigatorio": true, "unico": true, "padrao": "^[a-z][a-z0-9_]*$" },
         "nome": { "tipo": "texto", "obrigatorio": true, "min": 2, "max": 60 },
-        "era": { "tipo": "texto", "obrigatorio": true, "enum": ["antiga", "classica", "medieval", "renascentista", "industrial"] },
+        "era": { "tipo": "texto", "obrigatorio": true, "enum": ["antiga", "classica", "medieval", "renascentista", "industrial", "moderna", "contemporanea", "futuro"] },
         "custo": {
           "tipo": "inteiro",
           "obrigatorio": true,
@@ -42,7 +45,10 @@
             "classica": [60, 120],
             "medieval": [120, 180],
             "renascentista": [180, 240],
-            "industrial": [240, 320]
+            "industrial": [240, 320],
+            "moderna": [330, 370],
+            "contemporanea": [380, 420],
+            "futuro": [430, 470]
           },
           "teto_peca_unica": 480,
           "description": "Custo de producao do edificio. A faixa normal e a da era, e o teto_peca_unica vale para o edificio marcado com peca_unica: e o caso da Nave da vitoria por ciencia, que e peca final de corrida e por isso custa mais que qualquer edificacao comum da mesma era. Isso mantem a regua das outras 24 valendo."
@@ -83,7 +89,7 @@
       "campos": {
         "id": { "tipo": "texto", "obrigatorio": true, "unico": true, "padrao": "^[a-z][a-z0-9_]*$" },
         "nome": { "tipo": "texto", "obrigatorio": true, "min": 2, "max": 60 },
-        "era": { "tipo": "texto", "obrigatorio": true, "enum": ["antiga", "classica", "medieval", "renascentista", "industrial"] },
+        "era": { "tipo": "texto", "obrigatorio": true, "enum": ["antiga", "classica", "medieval", "renascentista", "industrial", "moderna", "contemporanea", "futuro"] },
         "classe": { "tipo": "texto", "obrigatorio": true, "enum": ["militar", "civil", "naval"] },
         "custo": {
           "tipo": "inteiro",
@@ -94,7 +100,10 @@
             "classica": [40, 70],
             "medieval": [70, 120],
             "renascentista": [120, 180],
-            "industrial": [180, 240]
+            "industrial": [180, 240],
+            "moderna": [250, 320],
+            "contemporanea": [330, 400],
+            "futuro": [410, 490]
           }
         },
         "forca": { "tipo": "inteiro", "obrigatorio": true, "min": 0, "max": 45 },

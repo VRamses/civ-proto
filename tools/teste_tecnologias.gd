@@ -65,8 +65,8 @@ func _mesmo(obtido: Variant, esperado: Variant, frase: String) -> void:
 
 func _conferir_carga() -> void:
 	_ok(not tecno.is_empty(), "carregar devolve um dicionario com nos", "veio vazio")
-	_ok(tecno.size() == 30, "a arvore tem 30 nos", "tem %d" % tecno.size())
-	_ok(lista_bruta.size() == 30, "o json traz 30 objetos", "traz %d" % lista_bruta.size())
+	_ok(tecno.size() == 48, "a arvore tem 48 nos", "tem %d" % tecno.size())
+	_ok(lista_bruta.size() == 48, "o json traz 48 objetos", "traz %d" % lista_bruta.size())
 	_ok(tecno.size() == lista_bruta.size(), "todo objeto do json virou no", "%d nos para %d objetos" % [tecno.size(), lista_bruta.size()])
 
 	var chave_ruim := ""
@@ -117,7 +117,7 @@ func _conferir_carga() -> void:
 func _conferir_eras() -> void:
 	var eras: Array = TEC.eras(tecno)
 	var esperadas: Array = _eras_por_primeira_aparicao(lista_bruta)
-	_ok(eras.size() == 5, "a arvore tem 5 eras", "tem %d: %s" % [eras.size(), str(eras)])
+	_ok(eras.size() == 8, "a arvore tem 8 eras", "tem %d: %s" % [eras.size(), str(eras)])
 	_mesmo(eras, esperadas, "eras na ordem da primeira aparicao no json")
 	_ok(TEC.eras({}).is_empty(), "eras de dicionario vazio e vazio", str(TEC.eras({})))
 
@@ -203,7 +203,7 @@ func _conferir_requisitos() -> void:
 func _conferir_arvore() -> void:
 	var arvore: Dictionary = TEC.arvore(tecno)
 	var eras: Array = TEC.eras(tecno)
-	_ok(arvore.size() == 5, "arvore tem uma chave por era", "tem %d" % arvore.size())
+	_ok(arvore.size() == 8, "arvore tem uma chave por era", "tem %d" % arvore.size())
 	_mesmo(arvore.keys(), eras, "chaves da arvore na ordem cronologica")
 	_mesmo(TEC.arvore({}), {}, "arvore de dicionario vazio e vazia")
 

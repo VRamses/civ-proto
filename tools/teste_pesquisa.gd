@@ -24,6 +24,12 @@ extends SceneTree
 #   da era seguinte entrarem na lista de disponíveis, com o cabeçalho da era
 #   marcando "6 de 6". É isso que _conferir_fim_de_era prova.
 #
+# A tela cresceu de 5 para 8 eras: o catálogo tem 48 tecnologias e o grafo mede 2270 px de
+# largura contra os 1440 da faixa do cartão, então ele mora num ScrollContainer de rolagem
+# horizontal. _conferir_janela_de_oito_eras prova, com 8 eras de 6 nós, que nenhuma coluna
+# invade a vizinha, que o conteúdo passa da janela (logo há o que rolar), que a última era
+# fica inteira dentro do conteúdo e que a tela abre na primeira era, não no fim.
+#
 # As 7 provas originais continuam iguais. A linha final mudou de
 # "PESQUISA OK" para "TESTE DE PESQUISA OK", no formato das outras suítes.
 # Roda sem tela: Godot --headless --path . --script tools/teste_pesquisa.gd --quit
@@ -64,6 +70,7 @@ func _rodar() -> void:
 	_conferir_estados_do_fluxo()
 	_conferir_selecao_e_navegacao()
 	_conferir_fim_de_era()
+	await _conferir_janela_de_oito_eras()
 	_conferir_cancelar()
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas == 0:
@@ -110,7 +117,8 @@ func _abrir(ciencia: int, nos: Array) -> void:
 	})
 
 
-## A tela real espalha as cinco eras na horizontal: é essa coluna que o nó tem de respeitar.
+## Cinco eras ainda cabem nos 1440 da faixa do cartão: o passo estica as colunas para
+## preencher a vista e a coluna fica nos 248 px. É essa coluna que o nó tem de respeitar.
 func _abrir_com_cinco_eras(ciencia: int, custo: int) -> void:
 	var eras := []
 	for i in range(5):
@@ -121,6 +129,23 @@ func _abrir_com_cinco_eras(ciencia: int, custo: int) -> void:
 		"eras": eras,
 		"disponiveis": [],
 		"ciencia": ciencia,
+	})
+
+
+## A tela de verdade: 8 eras com 6 nós cada, o formato do catálogo de hoje, que mede 2270 px
+## de largura e não cabe nos 1440 da faixa.
+func _abrir_com_oito_eras() -> void:
+	var eras := []
+	for i in range(8):
+		var nos := []
+		for j in range(6):
+			nos.append(_no("no_%d_%d" % [i, j], 20 + j))
+		eras.append({"nome": "Era %d" % (i + 1), "tecnologias": nos})
+	hud.mostrar_tecnologia({
+		"atual": {"id": "", "nome": "", "acumulado": 0, "custo": 0, "turnos": 0},
+		"eras": eras,
+		"disponiveis": [],
+		"ciencia": 5,
 	})
 
 
@@ -150,6 +175,25 @@ func _cabecalho(era_maiuscula: String) -> String:
 func _largura_do_texto(texto: String) -> float:
 	var fonte := TEMA.fonte_para(T.TEXTO_LEGENDA)
 	return fonte.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, T.TEXTO_LEGENDA).x
+
+
+func _luminancia(cor: Color) -> float:
+	# Luminância relativa da WCAG: os canais saem do sRGB e o verde pesa muito mais que o
+	# azul, porque é assim que o olho lê o brilho.
+	var linear := []
+	for canal in [cor.r, cor.g, cor.b]:
+		var c: float = canal
+		if c <= 0.03928:
+			linear.append(c / 12.92)
+		else:
+			linear.append(pow((c + 0.055) / 1.055, 2.4))
+	return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+func _contraste(a: Color, b: Color) -> float:
+	var la := _luminancia(a)
+	var lb := _luminancia(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
 
 
 func _jogo_novo() -> RefCounted:
@@ -514,7 +558,7 @@ func _conferir_fim_de_era() -> void:
 		if j.tecnologias_disponiveis(0).has(tec_id):
 			sobrou_antiga = true
 	_ok(not sobrou_antiga, "nenhuma tecnologia antiga fica na lista de disponíveis")
-	# O grafo com o catálogo de verdade: 5 eras, 30 nós, antiga 6 de 6.
+	# O grafo com o catálogo de verdade: 8 eras, 48 nós, antiga 6 de 6.
 	var tecno: Dictionary = TEC.carregar("res://data/sim/tecnologias.json")
 	var eras: Array = TEC.eras(tecno)
 	var arvore: Dictionary = TEC.arvore(tecno)
@@ -530,15 +574,17 @@ func _conferir_fim_de_era() -> void:
 	_abrir_com_atual(
 		{"id": "", "nome": "", "acumulado": 0, "custo": 0, "turnos": 0},
 		j.tecnologias_disponiveis(0), lista, 3)
-	_ok(hud._fluxo_tec.colunas() == 5, "o grafo do catálogo tem 5 eras")
-	_ok(hud._fluxo_tec.total_de_nos() == 30, "o grafo do catálogo tem 30 nós")
+	_ok(hud._fluxo_tec.colunas() == eras.size(),
+		"o grafo do catálogo tem uma coluna por era: %d" % hud._fluxo_tec.colunas())
+	_ok(hud._fluxo_tec.total_de_nos() == tecno.size(),
+		"o grafo do catálogo tem um nó por tecnologia: %d" % hud._fluxo_tec.total_de_nos())
 	_ok(hud._fluxo_tec.concluidas() == 6, "o grafo conta 6 concluídas")
 	_ok(_cabecalho("ANTIGA") == "ANTIGA   6 de 6",
 		"o cabeçalho da era antiga marca 6 de 6: %s" % _cabecalho("ANTIGA"))
 	_ok(_cabecalho("CLASSICA") == "CLASSICA   0 de 6",
 		"o cabeçalho da era clássica marca 0 de 6: %s" % _cabecalho("CLASSICA"))
-	_ok(String(hud._lbl_tec_rodape.text) == "6 de 30 concluídas",
-		"o rodapé conta 6 de 30 concluídas: %s" % String(hud._lbl_tec_rodape.text))
+	_ok(String(hud._lbl_tec_rodape.text) == "6 de %d concluídas" % tecno.size(),
+		"o rodapé conta 6 de %d concluídas: %s" % [tecno.size(), String(hud._lbl_tec_rodape.text)])
 	# A última da era, concluída de verdade: falta só alvenaria, com 54 de
 	# 55 e 3 por turno, um turno basta e a clássica abre.
 	var k = _jogo_novo()
@@ -556,6 +602,111 @@ func _conferir_fim_de_era() -> void:
 		"com alvenaria concluída, metalurgia entra na lista")
 	_ok(k.tecnologias_disponiveis(0).has("arco_e_flecha"),
 		"com a era antiga fechada, arco e flecha também entra na lista")
+
+
+# ------------------------------------------------------------------ janela de oito eras
+
+func _conferir_janela_de_oito_eras() -> void:
+	# O grafo com as 8 eras desenha 2270 px de conteúdo numa faixa de 1440: a coluna mantém
+	# os 248 px e o que não cabe rola para o lado. O que a prova mede é o desenho, não a
+	# intenção: o vão entre as colunas, a sobra de largura e o fim da última era.
+	hud.esconder_tecnologia()
+	_abrir_com_oito_eras()
+	var fluxo = hud._fluxo_tec
+	_ok(fluxo.colunas() == 8, "o grafo de oito eras tem 8 colunas: %d" % fluxo.colunas())
+	_ok(fluxo.total_de_nos() == 48,
+		"o grafo de oito eras tem 48 nós: %d" % fluxo.total_de_nos())
+	# 248 px é a coluna do desenho, a mesma das 5 eras: nenhuma coluna encolheu para caber.
+	_ok(is_equal_approx(fluxo.largura_da_coluna(), 248.0),
+		"com 8 eras a coluna fica nos 248 px, em vez de encolher: %.0f px"
+			% fluxo.largura_da_coluna())
+	var menor_vao := 10000.0
+	for coluna in range(fluxo.colunas() - 1):
+		var vao: float = fluxo.x_da_coluna(coluna + 1) \
+			- (fluxo.x_da_coluna(coluna) + fluxo.largura_da_coluna())
+		menor_vao = minf(menor_vao, vao)
+	_ok(menor_vao > 0.0,
+		"com 8 eras nenhuma coluna invade a vizinha: o menor vão mediu %.0f px" % menor_vao)
+	# 2*24 de margem + 8*248 de coluna + 7*34 de vão = 2270.
+	_ok(is_equal_approx(fluxo.largura_do_conteudo(), 2270.0),
+		"o conteúdo do grafo mede 2270 px: %.0f px" % fluxo.largura_do_conteudo())
+	_ok(fluxo.largura_do_conteudo() > fluxo.largura_visivel(),
+		"o conteúdo passa da janela, então há o que rolar: %.0f px em %.0f px"
+			% [fluxo.largura_do_conteudo(), fluxo.largura_visivel()])
+	_ok(is_equal_approx(fluxo.rolagem_horizontal(), 830.0),
+		"sobram 830 px de rolagem horizontal: %.0f px" % fluxo.rolagem_horizontal())
+	var fim_da_ultima: float = fluxo.x_da_coluna(7) + fluxo.largura_da_coluna() + fluxo.MARGEM
+	_ok(fim_da_ultima <= fluxo.largura_do_conteudo(),
+		"a última era fica inteira dentro do conteúdo: termina em %.0f de %.0f px"
+			% [fim_da_ultima, fluxo.largura_do_conteudo()])
+	# Cabeçalho de 20 + 6 linhas de 88 + 5 respiros de 10 = 598, dentro dos 612 da faixa:
+	# por isso a rolagem é só horizontal e a era mais baixa da árvore não fica cortada.
+	_ok(fluxo.altura_do_conteudo() == 598.0,
+		"o conteúdo tem 598 px de altura, dentro dos 612 da faixa: %.0f px"
+			% fluxo.altura_do_conteudo())
+	# Um quadro depois da montagem, com o leiaute feito, é o que mede a janela de verdade.
+	await process_frame
+	var rolo: ScrollContainer = fluxo.get_parent() as ScrollContainer
+	_ok(rolo != null, "o grafo mora num ScrollContainer, que é quem rola")
+	if rolo == null:
+		return
+	_ok(rolo.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED,
+		"a rolagem vertical está desligada: o conteúdo cabe nos 612 px da faixa")
+	var barra := rolo.get_h_scroll_bar()
+	# A barra com trilho maior que a página é a pista de que existe era fora da vista: sem
+	# ela o jogador vê a oitava coluna cortada na beirada e não sabe que o resto está ali.
+	_ok(barra.max_value > barra.page,
+		"a barra horizontal mostra que há mais conteúdo: trilho de %.0f px para uma página de %.0f"
+			% [barra.max_value, barra.page])
+	# O polegar é a única peça que o jogador vê: com 3:1 contra o trilho ele conta como
+	# componente de interface visível, que é a regra de contraste de peça não textual.
+	var trilho := barra.get_theme_stylebox("scroll") as StyleBoxFlat
+	var polegar := barra.get_theme_stylebox("grabber") as StyleBoxFlat
+	_ok(trilho != null and polegar != null,
+		"a barra tem trilho e polegar do tema, em vez do cinza do motor")
+	if trilho != null and polegar != null:
+		var contraste := _contraste(polegar.bg_color, trilho.bg_color)
+		_ok(contraste >= 3.0,
+			"o polegar da barra se distingue do trilho: contraste %.2f:1" % contraste)
+	_ok(rolo.get_global_rect().encloses(barra.get_global_rect()),
+		"a barra fica dentro da faixa do grafo, sem invadir o rodapé do cartão")
+	# A barra começa em 602 (612 da faixa menos os 10 dela) e o grafo tem de terminar antes:
+	# com EXPAND_FILL ele media 608 e os últimos 6 px passavam por baixo da barra.
+	_ok(is_equal_approx(fluxo.size.y, fluxo.altura_do_conteudo()),
+		"o grafo fica com a altura do conteúdo, sem passar por baixo da barra: %.0f de %.0f"
+			% [fluxo.size.y, fluxo.altura_do_conteudo()])
+	_ok(barra.position.y + barra.size.y <= rolo.size.y,
+		"a barra cabe nos 612 px da faixa: termina em %.0f de %.0f"
+			% [barra.position.y + barra.size.y, rolo.size.y])
+	# A tela abre na primeira era: a vista começa no começo da árvore, não no fim.
+	_ok(rolo.scroll_horizontal == 0,
+		"a tela abre na primeira era, não no fim: rolagem em %d" % rolo.scroll_horizontal)
+	# O follow_focus mostra o filho focado, que é o grafo inteiro, e não o nó: mediu 830 px
+	# de salto para o fim da árvore, então fica desligado. Quem mantém o nó na vista é
+	# _trazer_para_a_vista, chamada pela seleção a cada seta.
+	_ok(not rolo.follow_focus,
+		"o follow_focus fica desligado: ele arrastaria a vista para o fim do grafo")
+	fluxo._selecionar("no_7_0")
+	await process_frame
+	var caixa: Rect2 = fluxo._retangulo_do_no("no_7_0")
+	var esquerda: float = caixa.position.x - float(rolo.scroll_horizontal)
+	_ok(esquerda >= 0.0 and esquerda + caixa.size.x <= fluxo.largura_visivel(),
+		"a seta até a última era traz o nó para a vista: caixa de %.0f a %.0f em %.0f px de janela"
+			% [esquerda, esquerda + caixa.size.x, fluxo.largura_visivel()])
+	# A roda do mouse sobre o grafo rola para o lado: o polegar é a pista de que há mais
+	# conteúdo, a roda é o gesto, e nenhum dos dois exige acertar a barra com o ponteiro.
+	# O evento entra pelo mesmo caminho do jogador.
+	rolo.scroll_horizontal = 0
+	var roda := InputEventMouseButton.new()
+	roda.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	roda.pressed = true
+	roda.position = Vector2(400.0, 400.0)
+	get_root().push_input(roda)
+	await process_frame
+	_ok(rolo.scroll_horizontal > 0,
+		"a roda do mouse rola o grafo para o lado: rolagem em %d px" % rolo.scroll_horizontal)
+
+	rolo.scroll_horizontal = 0
 
 
 # ------------------------------------------------------------------ cancelar

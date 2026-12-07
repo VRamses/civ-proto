@@ -76,7 +76,7 @@ func _ids_do_catalogo() -> Array:
 func _conferir_catalogo() -> void:
 	var m = _modelos()
 	var ids := _ids_do_catalogo()
-	_ok(ids.size() == 20, "o catálogo tem os vinte ids de unidade (contados %d)" % ids.size())
+	_ok(ids.size() == 26, "o catálogo tem os vinte e seis ids de unidade (contados %d)" % ids.size())
 	var sem_arquetipo: Array = []
 	var sem_peca: Array = []
 	for id in ids:
@@ -91,7 +91,7 @@ func _conferir_catalogo() -> void:
 	for id in ids:
 		usados[m.arquetipo_de(String(id))] = true
 	_ok(usados.size() == DE_UNIDADE.size(),
-		"os vinte ids cabem em sete arquétipos (contados %d)" % usados.size())
+		"os vinte e seis ids cabem em sete arquétipos (contados %d)" % usados.size())
 	var fora: Array = []
 	for arquetipo in usados.keys():
 		if not DE_UNIDADE.has(String(arquetipo)):

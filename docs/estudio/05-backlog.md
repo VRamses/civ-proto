@@ -94,6 +94,14 @@ Pendências da fase 15, medidas e não fechadas:
 - **Autoteste desliga a névoa nas provas antigas.** A flag `sem_nevoa` deixa o mapa todo visível
   durante as provas de cena que já existiam, e a prova nova liga e desliga a névoa de novo.
 
+Em 07/12/2026, rodada 48, o catálogo cresceu para 48 tecnologias em oito eras, 34 edifícios e 26
+unidades: o dono perguntou por que o jogo parava na idade industrial e mandou seguir com a moderna, a
+contemporânea e o futuro. Nada no motor limitava as cinco eras, o limite era o contrato (o `enum` de
+era e a faixa de custo por era no `v2.json`) e a coluna do grafo, que fechava em 1440 de largura com
+cinco. As três eras novas têm seis tecnologias cada, três prédios e duas unidades por era, o grafo
+ganhou rolagem horizontal e as contagens de todas as suítes acompanharam. O detalhe, com as tabelas e
+a medição de balance, está em `53-eras-moderna-contemporanea-futuro.md`.
+
 Não existe ainda: maravilhas e recursos, opções de tela além da alternância entre janela e tela
 cheia, e o teste de usabilidade com uma pessoa de fora, adiado pelo autor. O plano das fases
 restantes, com esforço medido em dias de agente, está em `14-fases-e-estimativa.md`, que substitui

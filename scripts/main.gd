@@ -2309,7 +2309,7 @@ func _dados_da_tecnologia() -> Dictionary:
 		for bruto_id in ids:
 			nos.append(_no_da_arvore(String(bruto_id), tecno, concluidas, atual,
 				posicao <= indice_alcance))
-		lista.append({"nome": era, "tecnologias": nos})
+		lista.append({"nome": TecnologiasScript.nome_da_era(era), "tecnologias": nos})
 
 	return {
 		"atual": {

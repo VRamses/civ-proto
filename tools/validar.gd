@@ -5,7 +5,10 @@ extends SceneTree
 # Sai com codigo 0 quando passa e 1 quando encontra erro.
 
 const ESQUEMA := "res://data/schema/v2.json"
-const ERAS := ["antiga", "classica", "medieval", "renascentista", "industrial"]
+# A ordem das eras nao vem do esquema: o esquema so enumera os nomes. Quem confere se um
+# `requer` aponta para era posterior usa esta lista, entao era nova entra aqui e nao so no
+# enum da faixa de custo.
+const ERAS := ["antiga", "classica", "medieval", "renascentista", "industrial", "moderna", "contemporanea", "futuro"]
 
 # Identidade dos lideres e dos povos (cor, papel, emblema, adorno, silhueta). As listas fechadas
 # vem dos proprios desenhadores, para nao existir uma segunda copia do vocabulario aqui.

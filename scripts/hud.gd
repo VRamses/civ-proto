@@ -499,6 +499,9 @@ var _casa_cidade := -1
 var _painel_tec: Panel
 var _cartao_tec: Panel
 var _corpo_tec: Control
+# A janela de rolagem horizontal da faixa do grafo: com 8 eras o grafo mede 2270 px e a
+# faixa do cartão mostra 1440, então o que passa da vista rola para o lado.
+var _rolo_tec: ScrollContainer
 # O grafo da tela de tecnologia: um Control que desenha a árvore e guarda os nós.
 var _fluxo_tec: Control
 # O último estado da simulação que chegou em atualizar(). A tela de tecnologia precisa do
@@ -2883,10 +2886,25 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	# O corpo do painel é o fluxograma inteiro: cabeçalhos e nós são Labels reais e a caixa
 	# e as linhas saem do _draw() do grafo. A faixa do grafo começa onde a primeira era
 	# começava (88) e termina na linha do divisor (700), para nada se mover no painel.
+	# Com as 8 eras o grafo mede 2270 px e a faixa só mostra 1440: a faixa vira uma janela de
+	# rolagem horizontal. A vertical fica desligada porque a era mais alta, de 6 nós, mede
+	# 598 px dentro dos 612 da faixa. O follow_focus fica desligado de propósito: ele mostra
+	# o filho focado, que é o grafo inteiro, e mediu 830 px de salto para o fim da árvore
+	# quando o grafo pegava o foco. Quem rola até o nó do teclado é o próprio grafo, que
+	# chama ensure_control_visible no botão do nó selecionado (_trazer_para_a_vista).
+	_rolo_tec = ScrollContainer.new()
+	_rolo_tec.position = Vector2(0.0, TEC_ERA_Y)
+	_rolo_tec.size = Vector2(TEC_LARGURA, TEC_DIVISOR_Y - TEC_ERA_Y)
+	_rolo_tec.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_rolo_tec.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_rolo_tec.mouse_filter = Control.MOUSE_FILTER_STOP
+	_corpo_tec.add_child(_rolo_tec)
+	_estilizar_a_rolagem_da_tecnologia()
+
 	_fluxo_tec = FLUXO_PESQUISA.new()
-	_fluxo_tec.position = Vector2(0.0, TEC_ERA_Y)
-	_fluxo_tec.size = Vector2(TEC_LARGURA, TEC_DIVISOR_Y - TEC_ERA_Y)
-	_corpo_tec.add_child(_fluxo_tec)
+	# O grafo nasce com a largura do conteúdo, não com a da faixa: é o tamanho mínimo que ele
+	# pede em _medir(), e é o que faz a barra horizontal existir em vez de a coluna encolher.
+	_rolo_tec.add_child(_fluxo_tec)
 	# Toda escolha, pelo mouse ou pelo teclado, passa pela mesma porta: a simulação confere
 	# de novo e o nó bloqueado só explica o motivo.
 	_fluxo_tec.escolhida.connect(func(tec_id: String) -> void:
@@ -2982,6 +3000,35 @@ func texto_do_no(tec_id: String) -> String:
 		if rotulo != null:
 			texto += rotulo.text + " "
 	return texto
+
+
+func _estilizar_a_rolagem_da_tecnologia() -> void:
+	# A barra horizontal é a pista de que existem eras fora da vista: sem ela o jogador vê
+	# oito colunas cortadas na beirada e não sabe que o resto está ali. Ela usa os tokens do
+	# tema, e não o cinza do motor, para não parecer peça de outra tela: trilho no
+	# CARTAO_ALTO com o raio do controle, polegar no CONTROLE, que é a tinta de repouso de
+	# tudo o que se arrasta, e um degrau acima no ponteiro. A barra tem 10 px, e o polegar
+	# ocupa a altura inteira dela: o ScrollBar ignora as margens do estilo do trilho, então
+	# não há como afinar o polegar por ali. Medido na captura: polegar #a38358 (CINZA_4)
+	# contra trilho #f9f7f1 (CINZA_3), 3,31:1, que passa o piso de 3:1 de peça de interface.
+	if _rolo_tec == null:
+		return
+	var barra := _rolo_tec.get_h_scroll_bar()
+	if barra == null:
+		return
+	barra.custom_minimum_size = Vector2(0.0, 10.0)
+	var trilho := StyleBoxFlat.new()
+	trilho.bg_color = T.CARTAO_ALTO
+	trilho.set_corner_radius_all(T.RAIO_CONTROLE)
+	barra.add_theme_stylebox_override("scroll", trilho)
+	var polegar := StyleBoxFlat.new()
+	polegar.bg_color = T.CONTROLE
+	polegar.set_corner_radius_all(T.RAIO_CONTROLE)
+	barra.add_theme_stylebox_override("grabber", polegar)
+	var aceso := polegar.duplicate() as StyleBoxFlat
+	aceso.bg_color = T.CONTROLE_ALTO
+	barra.add_theme_stylebox_override("grabber_highlight", aceso)
+	barra.add_theme_stylebox_override("grabber_pressed", aceso)
 
 
 func _desenhar_tecnologia(dados: Dictionary) -> void:

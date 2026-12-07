@@ -26,8 +26,8 @@ func _initialize() -> void:
 	comuns = _indexar_por_id(_ler_lista(ARQUIVO_UNIDADES))
 	_ok(registros.size() == 8,
 		"unidades-exclusivas.json traz 8 registros, veio %d" % registros.size())
-	_ok(comuns.size() == 20,
-		"unidades.json traz as 20 unidades comuns, veio %d" % comuns.size())
+	_ok(comuns.size() == 26,
+		"unidades.json traz as 26 unidades comuns, veio %d" % comuns.size())
 	var j = JOGO.new()
 	var abriu: bool = j.iniciar(SEMENTE, 34, 24)
 	_ok(abriu, "a simulação inicia com os dois catálogos carregados")

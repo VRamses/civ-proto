@@ -42,13 +42,15 @@ const PRACA_ALTURA := 0.15          # o miolo do tampo fica em 0,12: a praça te
 const ARQUETIPO := {
 	"monumento": "torre", "catedral": "torre", "templo": "torre", "observatorio": "torre",
 	"aqueduto": "torre", "nave": "torre",
+	"hospital": "torre", "arranha_ceu": "torre", "domo": "torre",
 	"muralha": "muro", "quartel": "muro",
 	"mercado": "mercado", "celeiro": "mercado", "granja": "mercado", "porto": "mercado",
-	"estacao_ferroviaria": "mercado",
+	"estacao_ferroviaria": "mercado", "porto_espacial": "mercado",
 	"fabrica": "oficina", "forja": "oficina", "oficina": "oficina", "mina_ouro": "oficina",
-	"olaria": "oficina",
+	"olaria": "oficina", "usina": "oficina", "reator": "oficina",
 	"biblioteca": "estudo", "escola_escribas": "estudo", "universidade": "estudo",
 	"academia": "estudo", "imprensa": "estudo", "teatro": "estudo", "banco": "estudo",
+	"escola_tecnica": "estudo", "laboratorio": "estudo", "laboratorio_orbital": "estudo",
 }
 
 # Lugares dentro da praça, em fração do raio dela. O primeiro é o centro, onde fica o prédio

@@ -6,6 +6,29 @@ extends RefCounted
 
 const TECNOLOGIAS := "res://data/sim/tecnologias.json"
 
+## Nome de tela de cada era. O dado guarda o id sem acento, que e o que o contrato enumera; a
+## tela escreve o nome em portugues com acento. Era que nao esta aqui cai no id capitalizado,
+## para uma era nova no arquivo nao virar coluna sem titulo.
+const NOMES_DAS_ERAS := {
+	"antiga": "Antiga",
+	"classica": "Clássica",
+	"medieval": "Medieval",
+	"renascentista": "Renascentista",
+	"industrial": "Industrial",
+	"moderna": "Moderna",
+	"contemporanea": "Contemporânea",
+	"futuro": "Futuro",
+}
+
+
+static func nome_da_era(era: String) -> String:
+	var chave: String = era.strip_edges()
+	if chave.is_empty():
+		return ""
+	if NOMES_DAS_ERAS.has(chave):
+		return String(NOMES_DAS_ERAS[chave])
+	return chave.capitalize()
+
 
 ## Lê o JSON da árvore e devolve id -> nó. Qualquer erro devolve dicionário vazio.
 static func carregar(caminho: String) -> Dictionary:

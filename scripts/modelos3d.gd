@@ -53,7 +53,7 @@ const FATOR_DE_TOPO := 1.45
 const FATOR_DE_LATERAL := 1.0
 const FATOR_DE_FUNDO := 0.42
 
-# Os vinte ids de data/sim/unidades.json em sete arquetipos. Mesma ideia da cidade: o catalogo
+# Os vinte e seis ids de data/sim/unidades.json em sete arquetipos. Mesma ideia da cidade: o catalogo
 # cresce, a forma nao precisa crescer junto.
 const ARQUETIPO := {
 	"guerreiro": "guerreiro",
@@ -62,17 +62,23 @@ const ARQUETIPO := {
 	"espadachim": "guerreiro",
 	"piqueiro": "guerreiro",
 	"hussardo": "guerreiro",
+	"infantaria": "guerreiro",
 	"lanceiro": "lanceiro",
 	"arqueiro": "arqueiro",
 	"besteiro": "arqueiro",
 	"mosqueteiro": "arqueiro",
+	"jato": "arqueiro",
+	"helicoptero": "arqueiro",
+	"drone_de_combate": "arqueiro",
 	"colono": "civil",
 	"trabalhador": "civil",
 	"cavaleiro": "montado",
 	"cavalaria_leve": "montado",
+	"blindado": "montado",
 	"catapulta": "cerco",
 	"bombarda": "cerco",
 	"artilharia": "cerco",
+	"mecha": "cerco",
 	"trirreme": "barco",
 	"galera": "barco",
 	"caravela": "barco",

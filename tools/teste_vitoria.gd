@@ -87,7 +87,7 @@ func _estado_neutro() -> Dictionary:
 # ------------------------------------------------------------------ 1: constantes
 
 func _conferir_constantes() -> void:
-	_ok(VITORIA.TOTAL_DE_TECNOLOGIAS == 30, "a arvore tem 30 tecnologias")
+	_ok(VITORIA.TOTAL_DE_TECNOLOGIAS == 48, "a arvore tem 48 tecnologias")
 	_ok(VITORIA.CULTURA_PARA_VITORIA == 900, "a vitoria cultural pede 900 de cultura")
 	_ok(VITORIA.PONTOS_POR_CIDADE == 100, "cidade vale 100 de legado")
 	_ok(VITORIA.PONTOS_POR_TECNOLOGIA == 40, "tecnologia vale 40 de legado")
@@ -162,7 +162,8 @@ func _conferir_ciencia() -> void:
 	_ok(String(r.get("tipo", "")) == "ciencia", "a condicao e ciencia")
 	_ok(int(r.get("vencedor", -1)) == 0, "quem venceu foi quem pesquisou")
 	_ok(String(r.get("motivo", "")).contains("ciência"), "o motivo diz ciencia")
-	_ok(String(r.get("motivo", "")).contains("30"), "o motivo cita as 30 tecnologias")
+	_ok(String(r.get("motivo", "")).contains(str(VITORIA.TOTAL_DE_TECNOLOGIAS)),
+		"o motivo cita o tamanho da arvore")
 
 	var quase := estado.duplicate(true)
 	quase["pesquisa"] = {0: {"concluidas": _tecnologias(VITORIA.META_DE_CIENCIA - 1)}, 1: {"concluidas": []}}

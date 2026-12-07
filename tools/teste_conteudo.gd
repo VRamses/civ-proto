@@ -209,9 +209,9 @@ func _conferir_tamanhos() -> void:
 	_ok(ed.size() == 12 and un.size() == 12 and mar.size() == 6 and rec.size() == 12,
 		"a proposta continua com 12, 12, 6 e 12 itens",
 		"edificios=%d unidades=%d maravilhas=%d recursos=%d" % [ed.size(), un.size(), mar.size(), rec.size()])
-	_ok(edificios.size() == 25, "edificios.json tem 25 itens", "tem %d" % edificios.size())
-	_ok(unidades.size() == 20, "unidades.json tem 20 itens", "tem %d" % unidades.size())
-	_ok(tecnologias.size() == 30, "tecnologias.json tem 30 itens", "tem %d" % tecnologias.size())
+	_ok(edificios.size() == 34, "edificios.json tem 34 itens", "tem %d" % edificios.size())
+	_ok(unidades.size() == 26, "unidades.json tem 26 itens", "tem %d" % unidades.size())
+	_ok(tecnologias.size() == 48, "tecnologias.json tem 48 itens", "tem %d" % tecnologias.size())
 
 
 # ------------------------------------------------------------------ itens novos

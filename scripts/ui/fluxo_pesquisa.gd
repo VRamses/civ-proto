@@ -21,15 +21,16 @@ const TemaScript := preload("res://scripts/ui/tema.gd")
 const ALFA_DA_ARESTA_FUTURA := 0.75
 
 # Medidas. O cartão da tecnologia tem 1440 de largura por 780 de altura; a faixa do grafo
-# começa em 88, logo abaixo do separador do cabeçalho, e termina antes da linha do rodapé.
-# Com 5 eras e no máximo 6 nós por era o grafo inteiro mede 598 de altura e cabe em 1600x900
-# sem rolagem. Era com mais colunas encolhe a coluna e o passo, nunca a fonte: no piso de
-# COLUNA_MINIMA o cartão aceita 6 eras, e o catálogo de hoje tem 5.
+# começa em 88, logo abaixo do separador do cabeçalho, e termina na linha do rodapé, em 700,
+# então ela mede 1440 por 612. O catálogo de hoje tem 8 eras de 6 tecnologias, e a largura
+# natural do grafo é 2*MARGEM + 8*COLUNA + 7*VAO = 2270 px: 830 px além dos 1440 da faixa.
+# Por isso o grafo mora num ScrollContainer de rolagem horizontal (hud.gd) e nasce com a
+# largura do conteúdo: a coluna fica sempre nos 248 px e nenhum nome encolhe para caber.
+# A altura do conteúdo é CABECALHO + 6*(NO_ALTURA+NO_ESPACO) - NO_ESPACO = 598 px, dentro
+# dos 612 da faixa, então a rolagem é só horizontal.
 const MARGEM := 24.0
 const COLUNA := 248.0
 const VAO := 34.0
-const VAO_MINIMO := 24.0
-const COLUNA_MINIMA := 200.0
 const NO_ALTURA := 88.0
 const NO_ESPACO := 10.0
 const CABECALHO := 20.0
@@ -55,6 +56,10 @@ var _selecionado := ""
 var _sob_o_ponteiro := ""
 var _largura_da_coluna := COLUNA
 var _passo_das_colunas := COLUNA + VAO
+# Tamanho que o grafo pede ao pai: a largura do conteúdo (2270 px com as 8 eras), que é o
+# que faz a rolagem horizontal existir, e a altura da era mais alta.
+var _largura_do_conteudo := 0.0
+var _altura_do_conteudo := 0.0
 var _paleta: Dictionary = {}
 var _caixas: Dictionary = {}
 var _anel: StyleBoxFlat = null
@@ -68,15 +73,22 @@ var _marca_medida := 0.0
 
 func _init() -> void:
 	# O foco de teclado é do grafo inteiro, não de cada nó: assim as setas andam de nó em nó
-	# sem o Tab parar em cada um dos 30. O grafo não recebe clique: os filhos recebem.
+	# sem o Tab parar em cada um dos 48. O grafo não recebe clique: os filhos recebem.
 	focus_mode = Control.FOCUS_ALL
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Dentro do ScrollContainer da tela, o grafo ocupa o que for maior entre o tamanho mínimo
+	# (a largura do conteúdo) e a janela: é o que estica as colunas quando elas cabem e o que
+	# deixa a rolagem aparecer quando não cabem. Na vertical o grafo fica com a altura do
+	# conteúdo, 598 px, e não estica até a faixa: com EXPAND_FILL ele media 608 px e passava
+	# 6 px por baixo da barra de rolagem, que começa em 602.
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_FILL
 
 
 # ------------------------------------------------------------------ montagem
 
 func definir_tecnologias(defs: Dictionary, catalogo: Dictionary = {}) -> void:
-	# Reconstrói o grafo inteiro a cada atualização: são 30 nós, e reconstruir custa menos
+	# Reconstrói o grafo inteiro a cada atualização: são 48 nós, e reconstruir custa menos
 	# que sincronizar estado, linha e rótulo um por um. O catálogo é o da simulação, com o
 	# "requer" de cada tecnologia; sem ele o grafo desenha os nós e nenhuma linha.
 	for filho in get_children():
@@ -104,7 +116,7 @@ func definir_tecnologias(defs: Dictionary, catalogo: Dictionary = {}) -> void:
 
 	var bruto_eras = defs.get("eras", [])
 	var eras: Array = bruto_eras if bruto_eras is Array else []
-	var largura_da_era := _medir(eras.size())
+	var largura_da_era := _medir(eras)
 	for posicao in range(eras.size()):
 		var bruto_era = eras[posicao]
 		if not (bruto_era is Dictionary):
@@ -221,25 +233,52 @@ func _montar_no(no: Dictionary, coluna: int, linha: int, largura: float) -> void
 	_pintar(tec_id, estado)
 
 
-func _medir(colunas: int) -> float:
-	# O passo entre colunas é o que sobra da largura, descontadas as margens e a coluna. Só
-	# quando o vão entre duas colunas fica menor que VAO_MINIMO a coluna encolhe, e mesmo
-	# no piso de 200 o nome de 17 px ainda cabe com reticências. Devolve a largura da coluna
-	# e guarda o passo em _passo_das_colunas, que é quem posiciona as eras.
-	var quantas := maxi(colunas, 1)
-	var largura := size.x
-	if largura <= 0.0:
-		largura = MARGEM * 2.0 + float(quantas) * COLUNA + float(quantas - 1) * VAO
-	var coluna := COLUNA
-	var passo := coluna + VAO
+func _medir(eras: Array) -> float:
+	# A largura do grafo é a do conteúdo, nunca a da janela: 8 eras de 6 nós medem 2270 px e
+	# a faixa do cartão mostra 1440, então o que passa da vista fica para a rolagem
+	# horizontal do ScrollContainer em volta. Quando o conteúdo é menor que a janela (até 5
+	# eras), o passo estica as colunas para preencher a vista, que é o desenho de antes: a
+	# coluna nunca encolhe e o nome do nó nunca vira reticências por falta de coluna.
+	# Devolve a largura da coluna e guarda o passo em _passo_das_colunas, que posiciona as
+	# eras, e o tamanho do conteúdo em custom_minimum_size, que é o que o pai lê.
+	var quantas := maxi(eras.size(), 1)
+	var linhas := 0
+	for bruto_era in eras:
+		if not (bruto_era is Dictionary):
+			continue
+		var bruto_nos = (bruto_era as Dictionary).get("tecnologias", [])
+		if bruto_nos is Array:
+			linhas = maxi(linhas, (bruto_nos as Array).size())
+	_largura_do_conteudo = maxf(_largura_da_vista(), _largura_natural(quantas))
+	_altura_do_conteudo = _altura_natural(linhas)
+	custom_minimum_size = Vector2(_largura_do_conteudo, _altura_do_conteudo)
+	var passo := COLUNA + VAO
 	if quantas > 1:
-		passo = (largura - MARGEM * 2.0 - coluna) / float(quantas - 1)
-		while passo - coluna < VAO_MINIMO and coluna > COLUNA_MINIMA:
-			coluna -= 4.0
-			passo = (largura - MARGEM * 2.0 - coluna) / float(quantas - 1)
-	_largura_da_coluna = coluna
+		passo = (_largura_do_conteudo - MARGEM * 2.0 - COLUNA) / float(quantas - 1)
+	_largura_da_coluna = COLUNA
 	_passo_das_colunas = passo
-	return coluna
+	return COLUNA
+
+
+func _largura_natural(quantas: int) -> float:
+	# Margem dos dois lados, uma coluna por era e um vão entre cada duas colunas.
+	return MARGEM * 2.0 + float(quantas) * COLUNA + float(quantas - 1) * VAO
+
+
+func _altura_natural(linhas: int) -> float:
+	# Cabeçalho da era, uma linha por tecnologia e um respiro entre cada duas linhas.
+	if linhas <= 0:
+		return 0.0
+	return CABECALHO + float(linhas) * (NO_ALTURA + NO_ESPACO) - NO_ESPACO
+
+
+func _largura_da_vista() -> float:
+	# A janela é a do ScrollContainer em volta, não o grafo: o grafo pode ser mais largo que
+	# ela. Sem rolagem em volta (o grafo solto numa prova) a janela é o próprio grafo.
+	var rolo := get_parent() as ScrollContainer
+	if rolo != null and rolo.size.x > 0.0:
+		return rolo.size.x
+	return size.x
 
 
 func _x_da_coluna(coluna: int) -> float:
@@ -284,8 +323,8 @@ func _texto_do_custo(custo: int, estado: String) -> String:
 func _largura_da_marca(largura: float) -> float:
 	# A coluna da marca é a largura medida do texto mais longo que ela escreve, não um número
 	# redondo: 72 px era menos que "em pesquisa" e "disponível" em Inter 13, e o Label sem
-	# corte vazava pela direita. O teto de metade da coluna protege a linha do custo quando a
-	# coluna encolhe no piso de 200.
+	# corte vazava pela direita. O teto de metade da coluna impede que a marca coma a linha
+	# do custo em qualquer largura de coluna que chegue aqui.
 	if _marca_medida <= 0.0:
 		var fonte := TemaScript.fonte_para(T.TEXTO_LEGENDA)
 		for texto in ["concluída", "em pesquisa", "bloqueada", "disponível"]:
@@ -699,6 +738,7 @@ func _selecionar(tec_id: String) -> void:
 		return
 	_selecionado = tec_id
 	queue_redraw()
+	_trazer_para_a_vista(tec_id)
 
 
 func _escolher_o_selecionado() -> void:
@@ -721,8 +761,22 @@ func focar_primeira() -> void:
 		alvo = _primeiro_no()
 	_selecionado = alvo
 	queue_redraw()
+	_trazer_para_a_vista(alvo)
 	if is_inside_tree():
 		grab_focus()
+
+
+func _trazer_para_a_vista(tec_id: String) -> void:
+	# O foco de teclado é do grafo inteiro, de 2270 px, e não dos nós: o follow_focus do
+	# ScrollContainer só sabe mostrar o grafo todo, que é mais largo que a janela. Quem sabe
+	# qual nó está selecionado é o grafo, e é ele que pede a rolagem até o botão do nó, para
+	# a seta nunca andar para fora da vista.
+	var rolo := get_parent() as ScrollContainer
+	if rolo == null or not _botoes.has(tec_id):
+		return
+	var botao = _botoes[tec_id]
+	if botao is Control:
+		rolo.ensure_control_visible(botao)
 
 
 func _primeiro_escolhivel() -> String:
@@ -781,3 +835,34 @@ func concluidas() -> int:
 
 func total_de_nos() -> int:
 	return _total
+
+
+## Largura que o grafo desenha, em pixels de conteúdo: 2270 com as 8 eras do catálogo.
+func largura_do_conteudo() -> float:
+	return _largura_do_conteudo
+
+
+## Altura que o grafo desenha, em pixels: o cabeçalho mais a era mais alta, 598 com 6 nós.
+func altura_do_conteudo() -> float:
+	return _altura_do_conteudo
+
+
+## Largura da janela em volta do grafo, em pixels: o que o jogador vê sem rolar.
+func largura_visivel() -> float:
+	return _largura_da_vista()
+
+
+## Quanto de rolagem horizontal existe, em pixels: zero quando o conteúdo cabe na janela.
+func rolagem_horizontal() -> float:
+	return maxf(0.0, _largura_do_conteudo - _largura_da_vista())
+
+
+## Largura de toda coluna de era, em pixels: COLUNA, que não encolhe.
+func largura_da_coluna() -> float:
+	return _largura_da_coluna
+
+
+## Canto esquerdo da coluna, em pixels de conteúdo, contados da margem esquerda.
+func x_da_coluna(coluna: int) -> float:
+	return _x_da_coluna(coluna)
+
