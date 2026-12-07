@@ -521,3 +521,40 @@ falhas=0`; `tools/validar.gd` em `RESULTADO: ok, 0 aviso(s)`; suíte de salvamen
 
 O detalhe das ações, dos estados do botão e das regras que sobraram está em
 `docs/estudio/38-acoes-e-consistencia.md`.
+## Nota de 07/12/2026 (turno 54): o Voltar da tela de partida nova
+
+O dono mandou dois prints e uma frase: "O botão voltar traz para esse menu inicial estranho". No
+primeiro print, a tela T17 de partida nova, aberta pelo botão Nova partida do título. No segundo,
+uma tela preta com o emblema e os seis botões do menu da partida: Continuar, Salvar, Carregar
+jogo salvo, Configurações, Menu principal e Sair. Era o menu de pausa de um jogo que ele não
+tinha escolhido começar.
+
+**Causa.** A tela T17 tem duas origens: o título (`_pedido_nova_partida()`,
+`scripts/main.gd:573`) e o painel de fim de uma partida já montada (`_nova_partida()`,
+`scripts/main.gd:3584`). O `_voltar_da_partida_nova()` tratava as duas igual e caía no
+`_abrir_menu()`, que serve a segunda. Na primeira, o jogador via a pausa de um jogo que nunca viu.
+
+**Correção.** A flag `_partida_nova_do_titulo` (`scripts/main.gd:220`) guarda a origem: o
+`_pedido_nova_partida()` marca, o `_nova_partida()` limpa e o `_desmontar_partida()` zera junto
+com as outras. Com a flag ligada, o `_voltar_da_partida_nova()` (`scripts/main.gd:1876`) chama o
+`_menu_principal()` (`scripts/main.gd:1968`), o mesmo caminho do item Menu principal da pausa:
+esconde a T17, desmonta a partida e monta a tela de título. Com a flag desligada, o caminho do
+painel de fim continua exatamente o de antes, com a partida no mesmo turno e na mesma semente.
+
+**Provas.** `tools/teste_titulo.gd` ganhou dois blocos no fim: o caminho do painel de fim (a T17
+aberta pelo `_nova_partida()` devolve o menu e não mexe em turno nem semente) e o caminho do
+título andado inteiro (Menu principal, Nova partida no título, 15 quadros de transição, T17
+aberta, `pedido_partida_nova_voltar`, e a conferência de que a tela de título voltou e de que a
+HUD e o jogo foram desmontados). A suíte fechou em `provas: 263 | falhas: 0`.
+
+**Imagem.** `build/captura_voltar.gd` (não faz parte do jogo, fica em `build/`) monta a cena,
+chama o `_pedido_nova_partida()`, espera a transição e chama o `_voltar_da_partida_nova()`. A
+captura saiu em 3440x1440 e mostra a tela de abertura com Nova partida, Continuar, Opções,
+Créditos e Sair sobre o mundo de abertura, e nenhum botão da pausa.
+
+**Dívida que apareceu junto.** Reconferir a bateria de cena com `--autotest` mostrou que ela já
+estava vermelha antes desta rodada: `log provas_ok=485 falhas=128` com o código do HEAD guardado
+num `git stash` e sem ele, o mesmo número. As falhas se espalham por árvore de pesquisa (35),
+cidade e produção (17), mapa e visão (11), menu e HUD (10), diplomacia (6), partida nova (6) e
+som (1), e a lista completa está em `%USERPROFILE%\Documents\DSH\autotest-voltar.txt`. Não é
+regressão desta correção, e sim trabalho pendente de turnos anteriores.

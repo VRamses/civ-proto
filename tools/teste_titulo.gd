@@ -786,6 +786,48 @@ func _conferir_cena() -> void:
 		_ok(pilha.get_child_count() == 0,
 			"até o quarto turno a pilha continua vazia, veio %d cartões" % pilha.get_child_count())
 
+	# A outra origem da tela: o painel de fim de uma partida ja montada. Ali o Voltar continua
+	# devolvendo o menu da partida, porque o jogo e do jogador e a tela so passou por cima.
+	cena._nova_partida()
+	_ok(cena.hud.partida_nova_em_exibicao(), "o painel de fim abre a tela de partida nova")
+	var turno_antes_do_voltar: int = int(cena.jogo.turno)
+	var semente_antes_do_voltar: int = int(cena.jogo.semente)
+	cena._voltar_da_partida_nova()
+	_ok(cena.hud != null and cena.hud.menu_em_exibicao(),
+			"Voltar vindo do painel de fim devolve o menu da partida")
+	_ok(cena.jogo != null and int(cena.jogo.turno) == turno_antes_do_voltar
+			and int(cena.jogo.semente) == semente_antes_do_voltar,
+			"e a partida continua no mesmo turno e na mesma semente (%d, %d)"
+				% [cena.jogo.turno, cena.jogo.semente])
+	cena.hud.esconder_menu()
+
+	# P4 de 07/12/2026, com o print na mao: no caminho do titulo o Voltar da tela de
+	# partida nova caia no menu da partida, com Continuar e Salvar de um jogo que o jogador
+	# nao escolheu comecar e que ele nunca viu. A prova anda o caminho inteiro, do jogo para a
+	# abertura e de volta pela tela, e confere onde o Voltar para.
+	cena._menu_principal()
+	_ok(cena.tela_de_titulo != null and cena.jogo == null and cena.hud == null,
+			"Menu principal desmonta a partida e devolve a abertura")
+	cena._pedido_nova_partida()
+	var titulo_do_retorno = cena.tela_de_titulo
+	_ok(titulo_do_retorno != null and titulo_do_retorno.transicao_em_curso(),
+			"Nova partida no titulo comeca a transicao de 240 ms")
+	for i in 8:
+		titulo_do_retorno.avancar_transicao(QUADRO)
+	_ok(cena.jogo != null and cena.hud != null and cena.hud.partida_nova_em_exibicao(),
+			"no oitavo quadro a partida nasce e a tela de partida nova abre por cima")
+	for i in 7:
+		titulo_do_retorno.avancar_transicao(QUADRO)
+	_ok(cena.tela_de_titulo == null, "e a abertura sai da arvore no fim da transicao")
+	var hud_da_tela = cena.hud
+	hud_da_tela.pedido_partida_nova_voltar.emit()
+	_ok(not hud_da_tela.partida_nova_em_exibicao(), "Voltar fecha a tela de partida nova")
+	_ok(cena.tela_de_titulo != null and cena.tela_de_titulo.em_exibicao(),
+			"e devolve a abertura de onde a tela veio, nao o menu da partida")
+	_ok(cena.hud == null and cena.jogo == null,
+			"com a partida desmontada atras: sem Continuar nem Salvar de um jogo que ninguem comecou")
+	_ok(bool(cena._no_titulo), "e a cena volta ao modo titulo")
+
 	get_root().remove_child(cena)
 	cena.free()
 

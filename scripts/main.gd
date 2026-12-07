@@ -214,6 +214,10 @@ var _mundo_de_abertura := false
 var _deriva_ativa := false
 var _deriva_t := 0.0
 var _centro_da_deriva := Vector3.ZERO
+# De onde a tela de partida nova veio: do titulo, que e a abertura, ou do painel de fim de uma
+# partida que ja estava montada. O Voltar devolve cada um ao lugar de onde saiu, porque quem
+# abriu a tela no titulo nunca viu o menu da partida (queixa de 07/12/2026, com o print na mao).
+var _partida_nova_do_titulo := false
 
 var shot_path := ""
 var cidade_na_captura := false
@@ -567,6 +571,8 @@ func _montar_tela_de_titulo() -> void:
 
 
 func _pedido_nova_partida() -> void:
+	# A tela que abre por aqui veio do titulo, e o Voltar dela tem de devolver a abertura.
+	_partida_nova_do_titulo = true
 	_transicao_para_a_partida(func() -> void: _abrir_partida_nova())
 
 
@@ -1868,10 +1874,15 @@ func _comecar_partida_nova(semente: int, largura: int, altura: int, povo: String
 
 
 func _voltar_da_partida_nova() -> void:
-	# Voltar não mexe na partida: nada foi reiniciado enquanto a tela estava aberta, então
-	# ela continua no turno, na semente e no mapa em que estava.
+	# Queixa de 07/12/2026, com o print na mao: no caminho do titulo o Voltar caia no menu da
+	# partida, com Continuar e Salvar de um jogo que o jogador nao escolheu comecar e que ele
+	# nunca viu. Cada origem volta para o seu lugar: do titulo, a abertura sobe e a partida
+	# desce, como o Menu principal; do painel de fim, a partida continua no turno em que estava.
 	if hud != null:
 		hud.esconder_partida_nova()
+	if _partida_nova_do_titulo:
+		_menu_principal()
+		return
 	_abrir_menu()
 
 
@@ -2000,6 +2011,7 @@ func _desmontar_partida() -> void:
 	_cenario_digital = ""
 	_recomeco_armado_em = 0.0
 	_lista_veio_do_menu = false
+	_partida_nova_do_titulo = false
 
 
 func _update_hud() -> void:
@@ -3571,7 +3583,9 @@ func _desarmar_turno_vencido() -> void:
 
 func _nova_partida() -> void:
 	# Pedido do painel de fim: também passa pela tela de partida nova, que é o único caminho
-	# para começar um mapa do zero. O painel já se fechou no próprio botão.
+	# para começar um mapa do zero. O painel já se fechou no próprio botão. Aqui a partida ja
+	# esta montada, entao o Voltar da tela devolve o menu com ela de pe.
+	_partida_nova_do_titulo = false
 	_abrir_partida_nova()
 
 
