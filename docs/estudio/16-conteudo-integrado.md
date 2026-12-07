@@ -89,6 +89,11 @@ Três pontos que a tabela não mostra:
 > motivo `exige a tecnologia` e o item aceito depois da tecnologia concluída). A suíte da partida
 > passou a pesquisar a tecnologia mais barata a cada turno, como um jogador faria, porque sem
 > pesquisa o cenário de 60 turnos não tem mais o que construir.
+>
+> No mesmo dia, ao ver a ficha da Cerâmica, o dono mandou tirar `monumento` da lista dela: a
+> Cerâmica libera só `olaria` (`data/sim/tecnologias.json:35`). Ainda prometem edifício que já é
+> construível no turno 1 o `agricultura` (celeiro e granja) e o `alvenaria` (muralha); os dois
+> esperam decisão do dono entre esvaziar a lista ou travar os três edifícios.
 
 ## 3. Os 12 unidades
 

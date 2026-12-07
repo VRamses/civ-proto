@@ -2,7 +2,7 @@
   {"id":"agricultura","nome":"Agricultura","era":"antiga","custo":22,"requer":[],"desbloqueia":["celeiro","granja"]},
   {"id":"mineracao","nome":"Mineração","era":"antiga","custo":25,"requer":[],"desbloqueia":["mina_ouro"]},
   {"id":"pastoreio","nome":"Pastoreio","era":"antiga","custo":28,"requer":[],"desbloqueia":["trabalhador"]},
-  {"id":"ceramica","nome":"Cerâmica","era":"antiga","custo":35,"requer":["agricultura"],"desbloqueia":["monumento","olaria"]},
+  {"id":"ceramica","nome":"Cerâmica","era":"antiga","custo":35,"requer":["agricultura"],"desbloqueia":["olaria"]},
   {"id":"escrita","nome":"Escrita","era":"antiga","custo":45,"requer":["ceramica"],"desbloqueia":["biblioteca","escola_escribas"]},
   {"id":"alvenaria","nome":"Alvenaria","era":"antiga","custo":55,"requer":["mineracao"],"desbloqueia":["muralha"]},
   {"id":"arco_e_flecha","nome":"Arco e Flecha","era":"classica","custo":72,"requer":["mineracao"],"desbloqueia":["arqueiro","fundibulario"]},
