@@ -54,6 +54,7 @@ func _rodar() -> void:
 	_conferir_diferentes()
 	_conferir_invalido()
 	_conferir_placa()
+	_conferir_humor()
 	_conferir_sem_relogio_nem_sorteio()
 	await _conferir_desenho()
 	print("")
@@ -319,6 +320,67 @@ func _conferir_placa() -> void:
 			dentro = false
 	_ok(dentro and not placa.is_empty(),
 		"a placa arredondada fica dentro do quadrado de 192 px")
+
+
+# ------------------------------------------------------------------ humor do rosto
+
+# O rosto muda com a faixa de opiniao da diplomacia, e a troca e so de arquivo. Estas provas
+# fecham as tres pontas: o vocabulario de humor, o mapa faixa -> humor e a reserva, que garante
+# rosto neutro quando a chapa daquele humor ainda nao foi gerada. A quarta ponta e a guerra:
+# ela vence a faixa, porque a declaracao deixa a opiniao em 20 (cauteloso) e a tela ja escreve
+# "Voces estao em guerra" no mesmo quadro em que a placa desenha o rosto.
+func _conferir_humor() -> void:
+	_ok(RETRATO.HUMORES.size() == 3,
+		"o vocabulario de humor tem 3 rostos: raiva, desconfiado e amigo",
+		"tem %d" % RETRATO.HUMORES.size())
+	var faixas: Array = RETRATO.HUMOR_POR_FAIXA.keys()
+	_ok(faixas.size() == 5,
+		"as 5 faixas de opiniao da diplomacia tem humor mapeado",
+		"tem %d" % faixas.size())
+	var fora := ""
+	for faixa in faixas:
+		var humor := RETRATO.humor_da_faixa(String(faixa))
+		if humor != "" and not RETRATO.HUMORES.has(humor):
+			fora = "%s:%s" % [String(faixa), humor]
+	_ok(fora == "",
+		"toda faixa mapeia para um humor do vocabulario, ou para nenhum", fora)
+	_ok(RETRATO.humor_da_faixa("hostil") == "raiva",
+		"faixa hostil vira rosto de raiva")
+	_ok(RETRATO.humor_da_faixa("neutro") == "",
+		"faixa neutra fica sem sufixo, na chapa de rosto parado")
+	_ok(RETRATO.humor_da_faixa("cordial") == RETRATO.humor_da_faixa("aliado"),
+		"cordial e aliado dividem o mesmo rosto aberto")
+	_ok(RETRATO.humor_da_faixa("faixa_que_nao_existe") == "",
+		"faixa desconhecida nao inventa humor")
+	# A guerra manda mais que a faixa. Declarar guerra deixa a opiniao em 20, que ainda e faixa
+	# cautelosa: sem esta regra o lider apareceria desconfiado no mesmo quadro em que a tela
+	# escreve "Voces estao em guerra".
+	_ok(RETRATO.humor_da_relacao("cauteloso", true) == "raiva",
+		"guerra declarada vira rosto de raiva mesmo com a opiniao em faixa cautelosa")
+	_ok(RETRATO.humor_da_relacao("aliado", true) == "raiva",
+		"guerra declarada vence ate a faixa aliado")
+	_ok(RETRATO.humor_da_relacao("cauteloso", false) == "desconfiado",
+		"sem guerra, a faixa cautelosa volta a mandar no rosto")
+	_ok(RETRATO.humor_da_relacao("neutro", false) == "",
+		"sem guerra e com opiniao neutra fica a chapa parada")
+	# A reserva: com ou sem a chapa do humor no pacote, todo lider tem textura nos tres humores.
+	var sem_textura := ""
+	for bruto in _lideres:
+		if not bruto is Dictionary:
+			continue
+		var id := String(bruto.get("id", ""))
+		var parado: Texture2D = RETRATO.textura(id)
+		for humor in RETRATO.HUMORES:
+			var foto: Texture2D = RETRATO.textura(id, humor)
+			if foto == null:
+				sem_textura = "%s:%s" % [id, humor]
+			if foto != null and foto != parado:
+				# Chapa propria: precisa ser do mesmo tamanho da parada, senao a placa desalinha.
+				if foto.get_size() != parado.get_size():
+					sem_textura = "%s:%s:tamanho" % [id, humor]
+	_ok(sem_textura == "",
+		"todo lider tem rosto nos tres humores, da chapa propria ou da reserva", sem_textura)
+	_ok(RETRATO.textura("") == null, "id vazio nao carrega textura nenhuma")
 
 
 # ------------------------------------------------------------------ sem relógio

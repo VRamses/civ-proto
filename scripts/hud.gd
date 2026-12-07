@@ -551,6 +551,9 @@ var _lbl_dip_nota_de: Label
 var _lbl_dip_faixa: Label
 var _opiniao_dip := 50
 var _faixa_dip := ""
+# A guerra é o que decide o rosto da placa antes da faixa: um líder em guerra com você aparece
+# de raiva mesmo com a opinião ainda em 20, que é o valor que a declaração deixa.
+var _guerra_dip := false
 var _trilho_dip: Panel
 var _barra_dip: Panel
 # Os três títulos do dossiê falam do líder em terceira pessoa, então o texto deles depende do
@@ -3553,6 +3556,7 @@ func _desenhar_diplomacia(dados: Dictionary) -> void:
 	var faixa := String(dados.get("faixa", DIPLOMACIA.NEUTRO))
 	_opiniao_dip = opiniao
 	_faixa_dip = faixa
+	_guerra_dip = bool(dados.get("guerra", false))
 	_lbl_dip_nota.text = str(opiniao)
 	# O "/100" encosta no número pelo tamanho real do texto: com "8" ou "100" o par fica
 	# junto, sem um buraco fixo no meio.
@@ -3609,7 +3613,10 @@ func _pintar_placa_do_lider() -> void:
 	if _tela_do_lider == null:
 		return
 	var dentro := Rect2(DIP_LIDER_RECUO, DIP_LIDER_RECUO, DIP_LIDER_RETRATO, DIP_LIDER_RETRATO)
-	var textura: Texture2D = RETRATO.textura(String(_lider_dip.get("id", "")))
+	# O rosto muda com o estado da relação: guerra declarada desce a faixa e o líder aparece de
+	# raiva na próxima pintura, sem uma segunda regra de humor escrita aqui.
+	var humor := RETRATO.humor_da_relacao(_faixa_dip, _guerra_dip)
+	var textura: Texture2D = RETRATO.textura(String(_lider_dip.get("id", "")), humor)
 	if textura != null:
 		var fonte := textura.get_size()
 		var recorte := Rect2(fonte * Vector2(DIP_LIDER_RECORTE_X, DIP_LIDER_RECORTE_Y),
@@ -3638,7 +3645,14 @@ func placa_do_lider() -> Dictionary:
 	var saida := _lider_dip.duplicate(true)
 	saida["povo_na_placa"] = _lbl_do_lider.text
 	saida["visivel"] = _cartao_do_lider != null and _cartao_do_lider.visible
-	saida["tem_png"] = RETRATO.textura(String(_lider_dip.get("id", ""))) != null
+	# O humor do rosto vem da relação que a tela está mostrando, e o par de provas separa as
+	# duas perguntas: o líder tem alguma chapa de rosto, e a chapa deste humor é própria.
+	var humor := RETRATO.humor_da_relacao(_faixa_dip, _guerra_dip)
+	var parada: Texture2D = RETRATO.textura(String(_lider_dip.get("id", "")))
+	var do_humor: Texture2D = RETRATO.textura(String(_lider_dip.get("id", "")), humor)
+	saida["humor"] = humor
+	saida["tem_png"] = parada != null
+	saida["chapa_do_humor"] = humor != "" and do_humor != null and do_humor != parada
 	saida["lado_do_retrato"] = DIP_LIDER_RETRATO
 	saida["nome_cabe"] = nome_cabe_na_placa(_lbl_do_lider.text)
 	return saida

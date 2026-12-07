@@ -131,15 +131,20 @@ static func perfil(nome: String) -> Dictionary:
 
 ## Desenha o retrato inteiro: placa tingida, busto e medalhao com emblema.
 ##
-## `retrato_id` liga o PNG renderizado no Blender (assets/retratos/<id>.png). O desenho em
+## `retrato_id` liga o PNG renderizado no GPU (assets/retratos/<id>.png). O desenho em
 ## vetor continua valendo como reserva: sem PNG, ou com o PNG faltando no pacote, o cartao
 ## mostra o busto vetorial de antes em vez de um buraco.
+##
+## `humor` troca a chapa: `raiva`, `desconfiado` ou `amigo` leem <id>_<humor>.png, e qualquer
+## outro valor cai na chapa de rosto parado. Como a troca e so de arquivo, um humor que ainda
+## nao foi gerado nao deixa buraco: aparece a chapa neutra.
 static func desenhar(alvo: CanvasItem, canto: Vector2, lado: float, cor: Color, adorno: String,
-		emblema: String, silhueta: String = "ereto", retrato_id: String = "") -> void:
+		emblema: String, silhueta: String = "ereto", retrato_id: String = "",
+		humor: String = "") -> void:
 	var p := perfil(silhueta)
 	var traco := clampf(lado * 0.011, 1.0, 2.5)
 	_placa(alvo, canto, lado, cor, traco)
-	var foto := textura(retrato_id)
+	var foto := textura(retrato_id, humor)
 	if foto != null:
 		# Recuo de 2 % para a borda da placa continuar aparecendo em volta do busto.
 		var recuo := lado * 0.02
@@ -152,18 +157,54 @@ static func desenhar(alvo: CanvasItem, canto: Vector2, lado: float, cor: Color, 
 
 static var _texturas := {}
 
+## Os humores de rosto que podem ter chapa propria. Vocabulario fechado: um humor fora desta
+## lista nao tem arquivo, e `humor_da_faixa` nunca devolve um nome que nao esteja aqui.
+const HUMORES: Array[String] = ["raiva", "desconfiado", "amigo"]
 
-## Textura do retrato renderizado, ou null quando o lider nao tem PNG.
-static func textura(retrato_id: String) -> Texture2D:
+## A faixa de opiniao da diplomacia vira humor de rosto. `hostil` e raiva, `cauteloso` e
+## desconfianca, `cordial` e `aliado` dividem o rosto aberto porque a 168 px nao cabe um passo
+## a mais de sorriso, e `neutro` fica sem sufixo, na chapa de rosto parado.
+const HUMOR_POR_FAIXA := {
+	"hostil": "raiva",
+	"cauteloso": "desconfiado",
+	"neutro": "",
+	"cordial": "amigo",
+	"aliado": "amigo",
+}
+
+
+## O humor que a faixa de opiniao pede. Faixa desconhecida devolve vazio, que e a chapa parada:
+## a placa prefere um rosto neutro a um buraco.
+static func humor_da_faixa(faixa: String) -> String:
+	return String(HUMOR_POR_FAIXA.get(faixa, ""))
+
+
+## O humor do rosto na placa da diplomacia: guerra declarada manda mais que a faixa, porque
+## quem esta em guerra com voce nao pode aparecer de rosto cordial por estar com opiniao 20.
+static func humor_da_relacao(faixa: String, guerra: bool) -> String:
+	if guerra:
+		return "raiva"
+	return humor_da_faixa(faixa)
+
+
+## Textura do retrato renderizado, ou null quando o lider nao tem PNG. Com `humor`, procura
+## primeiro a chapa daquele humor e cai na chapa de rosto parado quando ela nao existe.
+static func textura(retrato_id: String, humor: String = "") -> Texture2D:
 	if retrato_id.is_empty():
 		return null
-	if _texturas.has(retrato_id):
-		return _texturas[retrato_id]
-	var caminho := "res://assets/retratos/%s.png" % retrato_id
+	var chave := retrato_id + "|" + humor
+	if _texturas.has(chave):
+		return _texturas[chave]
 	var achada: Texture2D = null
-	if ResourceLoader.exists(caminho):
-		achada = load(caminho) as Texture2D
-	_texturas[retrato_id] = achada
+	if not humor.is_empty():
+		var com_humor := "res://assets/retratos/%s_%s.png" % [retrato_id, humor]
+		if ResourceLoader.exists(com_humor):
+			achada = load(com_humor) as Texture2D
+	if achada == null:
+		var caminho := "res://assets/retratos/%s.png" % retrato_id
+		if ResourceLoader.exists(caminho):
+			achada = load(caminho) as Texture2D
+	_texturas[chave] = achada
 	return achada
 
 

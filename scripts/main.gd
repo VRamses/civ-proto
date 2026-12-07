@@ -236,6 +236,9 @@ var turno_na_captura := false
 var ociosa_na_captura := false
 # Só serve para a captura: abre a tela de diplomacia antes do quadro.
 var diplomacia_na_captura := false
+# Só serve para a captura: abre a diplomacia com a guerra já declarada, para o quadro mostrar o
+# rosto de raiva na placa do líder em vez do rosto de opinião neutra.
+var guerra_na_captura := false
 var combate_na_captura := false
 # Só serve para a captura: a prévia do combate com o ponteiro fora do inimigo, para o quadro
 # mostrar o cartão que agora fica aberto pelo alvo único do cartão da unidade.
@@ -366,6 +369,12 @@ func _ready() -> void:
 		elif arg == "--diplomacia":
 			# Só serve para a captura: abre a tela de diplomacia antes do quadro.
 			diplomacia_na_captura = true
+		elif arg == "--diplomacia-em-guerra":
+			# Só serve para a captura: a mesma tela com a guerra declarada pela porta do botão.
+			# É a única imagem que prova o retrato trocando de humor: opinião 20 é faixa
+			# cautelosa, então quem põe o rosto de raiva é a guerra, não a faixa.
+			diplomacia_na_captura = true
+			guerra_na_captura = true
 		elif arg == "--autotest":
 			autotest = true
 			no_autoteste = true
@@ -4326,7 +4335,24 @@ func _frame_for_shot() -> void:
 		# neutra, sem memória, com a proposta de promessa e as ações que já cabem. O encontro
 		# entra marcado porque a captura é da tela aberta, não do aviso de povo desconhecido.
 		jogo.marcar_contato(jogo.DONO_RIVAL)
+		var visao_da_guerra: Dictionary = {}
+		if guerra_na_captura:
+			# A guerra entra pela mesma função do botão, não por um campo escrito à mão: o que a
+			# imagem mostrar é o que a declaração de guerra deixa na relação.
+			var guerra: Dictionary = jogo.executar_diplomacia(DiplomaciaScript.GUERRA)
+			visao_da_guerra = _dados_da_diplomacia()
+			print("guerra na captura: ok=%s opiniao=%d faixa=%s guerra=%s" % [
+				str(guerra.get("ok", false)), int(visao_da_guerra.get("opiniao", 0)),
+				str(visao_da_guerra.get("faixa", "")), str(visao_da_guerra.get("guerra", false))])
 		_tecla_do_teste(KEY_D)
+		if guerra_na_captura:
+			await get_tree().process_frame
+			# O humor é lido da placa que a HUD desenhou, não de uma conta repetida aqui: a prova
+			# é que a tela escolheu a chapa de raiva a partir da relação que ela recebeu.
+			var placa: Dictionary = hud.placa_do_lider()
+			print("placa na captura: humor=%s chapa_do_humor=%s tem_png=%s" % [
+				str(placa.get("humor", "")), str(placa.get("chapa_do_humor", false)),
+				str(placa.get("tem_png", false))])
 	if combate_na_captura:
 		_perparar_combate_para_captura(previa_longe_na_captura)
 	if fichas_na_captura:
