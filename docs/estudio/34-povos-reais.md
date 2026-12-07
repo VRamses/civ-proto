@@ -190,7 +190,7 @@ A tabela abaixo é a leitura do arquivo, na ordem em que ele está:
 |---|---|---|---|---|---|---|
 | Egito | `rainha_do_rio` | Hatshepsut, a Rainha do Nilo | comércio 9, cultura 7 | `senhor_do_canal` | Gamal Abdel Nasser, o Senhor do Canal | expansão 9, indústria 7 |
 | Roma | `general_de_ferro` | Júlio César, o Conquistador | militar 9, indústria 6 | `imperador_do_estandarte` | Constantino, o Imperador Cristão | fé 9, militar 6 |
-| Maias | `guardia_do_bosque` | Pakal, o Senhor de Palenque | ecologia 9, fé 7 | `voz_das_aldeias` | Rigoberta Menchú, a Voz dos Maias | cultura 9, ecologia 7 |
+| Maias | `guardia_do_bosque` | Pakal, o Senhor de Palenque | ecologia 9, fé 7 | `voz_das_aldeias` | Yohl Ik'nal, a Voz dos Maias | cultura 9, ecologia 7 |
 | Estados Unidos | `senhora_das_estradas` | Thomas Jefferson, o Explorador | expansão 9, comércio 6 | `presidente_da_lua` | John F. Kennedy, o Presidente da Lua | ciência 9, indústria 7 |
 | Portugal | `mestre_dos_astros` | Infante Dom Henrique, o Navegador | ciência 9, indústria 6 | `reformador_do_reino` | Marquês de Pombal, o Reformador | comércio 9, indústria 8 |
 | Índia | `arauto_do_templo` | Ashoka, o Rei Justo | fé 9, cultura 6 | `peregrino_do_sal` | Mahatma Gandhi, o Peregrino do Sal | ecologia 9, cultura 8 |
@@ -199,9 +199,12 @@ A tabela abaixo é a leitura do arquivo, na ordem em que ele está:
 
 Três ressalvas de honestidade sobre a coluna "contemporâneo": Constantino é do século IV, então Roma
 não tem um líder do século XX na lista, e o segundo romano ficou sendo o que trocou a capital e a
-religião do império, que é a figura que ainda se reconhece sem explicação. Menchú e Gandhi são do
-século XX, e Pombal é do século XVIII: o segundo português é o mais antigo dos segundos, escolhido
-porque é o rosto da reconstrução de Lisboa e da reforma do Estado, não porque seja recente.
+religião do império, que é a figura que ainda se reconhece sem explicação. Gandhi é do século XX, e
+Pombal é do século XVIII: o segundo português é o mais antigo dos segundos, escolhido porque é o
+rosto da reconstrução de Lisboa e da reforma do Estado, não porque seja recente. A segunda maia
+também não é contemporânea: Yohl Ik'nal, rainha de Palenque no século VII, entrou no lugar de
+Rigoberta Menchú porque Menchú está viva e o retrato de uma pessoa viva precisaria da autorização
+dela, que este projeto não tem.
 
 O que a tela faz com isso está medido em `tools/teste_escolha.gd` (180 provas, zero falha em
 04/12/2026): a coluna da esquerda tem as 8 nações mais a linha do sorteio, a coluna do meio mostra os
