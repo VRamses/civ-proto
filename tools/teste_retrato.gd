@@ -380,6 +380,43 @@ func _conferir_humor() -> void:
 					sem_textura = "%s:%s:tamanho" % [id, humor]
 	_ok(sem_textura == "",
 		"todo lider tem rosto nos tres humores, da chapa propria ou da reserva", sem_textura)
+	# A chapa propria: com as 48 chapas de humor no pacote, nenhum lider cai na reserva e cada
+	# humor tem arquivo de 512 px. Se o lote de expressao sair do repositorio, esta prova falha
+	# em vez de a tela voltar calada ao rosto parado.
+	var sem_chapa := ""
+	for bruto in _lideres:
+		if not bruto is Dictionary:
+			continue
+		var id := String(bruto.get("id", ""))
+		var parado: Texture2D = RETRATO.textura(id)
+		for humor in RETRATO.HUMORES:
+			var foto: Texture2D = RETRATO.textura(id, humor)
+			if foto == null or foto == parado:
+				sem_chapa = "%s:%s:reserva" % [id, humor]
+			elif foto.get_size() != Vector2(512, 512):
+				sem_chapa = "%s:%s:%s" % [id, humor, foto.get_size()]
+	_ok(sem_chapa == "",
+		"os 16 lideres tem chapa propria de 512 px nos tres humores, sem cair na reserva",
+		sem_chapa)
+	# Cada humor e um desenho: duas chapas copiadas dariam a impressao de humor trocando sem
+	# nada ter sido gerado, e o olho nao ve diferenca nenhuma na placa de 168 px.
+	var repetidas := ""
+	for bruto in _lideres:
+		if not bruto is Dictionary:
+			continue
+		var id := String(bruto.get("id", ""))
+		var marcas := {}
+		for humor in RETRATO.HUMORES:
+			var foto: Texture2D = RETRATO.textura(id, humor)
+			if foto == null:
+				continue
+			var imagem := foto.get_image()
+			var marca := "" if imagem == null else _md5(imagem.get_data())
+			if marca != "" and marcas.has(marca):
+				repetidas = "%s:%s repete %s" % [id, humor, marcas[marca]]
+			marcas[marca] = humor
+	_ok(repetidas == "",
+		"cada humor de um lider tem desenho proprio, sem duas chapas copiadas", repetidas)
 	_ok(RETRATO.textura("") == null, "id vazio nao carrega textura nenhuma")
 
 

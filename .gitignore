@@ -32,3 +32,11 @@ parse-*.log
 # Cache do Python das ferramentas de Blender: gerado, nao versionado
 __pycache__/
 *.pyc
+
+# Saida do lote de retratos: 276 MB de chapa intermediaria, o script gera de novo. O que entra
+# no jogo e so o PNG final de assets/retratos.
+/ferramentas/retratos/saidas/
+/ferramentas/retratos/inicio_*.png
+/ferramentas/retratos/bruto_*.png
+/inicio_*.png
+/bruto_*.png

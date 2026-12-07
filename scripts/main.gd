@@ -239,6 +239,9 @@ var diplomacia_na_captura := false
 # Só serve para a captura: abre a diplomacia com a guerra já declarada, para o quadro mostrar o
 # rosto de raiva na placa do líder em vez do rosto de opinião neutra.
 var guerra_na_captura := false
+# Só serve para a captura: abre a diplomacia com a opinião em faixa cordial, para o quadro mostrar
+# o rosto de amigo na mesma placa em que a de guerra mostra raiva.
+var cordial_na_captura := false
 var combate_na_captura := false
 # Só serve para a captura: a prévia do combate com o ponteiro fora do inimigo, para o quadro
 # mostrar o cartão que agora fica aberto pelo alvo único do cartão da unidade.
@@ -375,6 +378,12 @@ func _ready() -> void:
 			# cautelosa, então quem põe o rosto de raiva é a guerra, não a faixa.
 			diplomacia_na_captura = true
 			guerra_na_captura = true
+		elif arg == "--diplomacia-cordial":
+			# Só serve para a captura: a mesma tela com a opinião subida pela porta do tributo,
+			# que é a ação de verdade que move a faixa. Serve de par com a de guerra para provar
+			# que a placa troca de rosto nos dois sentidos, e não só escurece.
+			diplomacia_na_captura = true
+			cordial_na_captura = true
 		elif arg == "--autotest":
 			autotest = true
 			no_autoteste = true
@@ -4344,8 +4353,15 @@ func _frame_for_shot() -> void:
 			print("guerra na captura: ok=%s opiniao=%d faixa=%s guerra=%s" % [
 				str(guerra.get("ok", false)), int(visao_da_guerra.get("opiniao", 0)),
 				str(visao_da_guerra.get("faixa", "")), str(visao_da_guerra.get("guerra", false))])
+		if cordial_na_captura:
+			# O tributo é a ação de verdade que sobe a opinião; a captura não escreve faixa à mão.
+			var tributo: Dictionary = jogo.executar_diplomacia(DiplomaciaScript.TRIBUTO)
+			visao_da_guerra = _dados_da_diplomacia()
+			print("cordial na captura: ok=%s opiniao=%d faixa=%s" % [
+				str(tributo.get("ok", false)), int(visao_da_guerra.get("opiniao", 0)),
+				str(visao_da_guerra.get("faixa", ""))])
 		_tecla_do_teste(KEY_D)
-		if guerra_na_captura:
+		if guerra_na_captura or cordial_na_captura:
 			await get_tree().process_frame
 			# O humor é lido da placa que a HUD desenhou, não de uma conta repetida aqui: a prova
 			# é que a tela escolheu a chapa de raiva a partir da relação que ela recebeu.
