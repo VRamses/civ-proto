@@ -11,6 +11,11 @@
 > funciona (seção 1), o que está confuso na nossa tela, medido (seção 2), a proposta em
 > números, com maquete (seção 3), o custo de implementação (seção 4) e o que depende de
 > decisão do dono (seção 5).
+>
+> **Rodada 50:** o dono recusou a maquete com três recortes dos vãos entre eras: as ligações
+> eram um cabo de paralelas quase idênticas. A seção 3.5 foi reescrita, a maquete foi refeita
+> e a comparação antes e agora está em `capturas/arvore-comparacao.png`. O resto da proposta
+> (cartão, estados, legenda, faixas de era, tira de eras) não mudou.
 
 Arquivos do Civ V lidos, todos em
 `C:\Program Files (x86)\Steam\steamapps\common\Sid Meier's Civilization V\Assets`:
@@ -233,18 +238,42 @@ concluídas ficam com 3,5% de tinta; as futuras ficam no papel limpo. O nome da 
 A faixa resolve de uma vez o que hoje é um rótulo de 13 px: onde eu estou, o que já passou, o
 que vem depois, e qual coluna é qual.
 
-### 3.5 A ligação volta a ser tinta neutra
+### 3.5 A ligação: corrente curta, fio de fundo e um destaque
 
-- Uma grossura só: 2 px.
-- Uma cor só: `T.BORDA` a 55%. Nada de âmbar, nada de alfa diferente por estado.
-- Rota: sai pela direita do nó de origem, corre no **vão de 34 px entre colunas** (com
-  deslocamento de 4 em 4 px para as rotas não se sobreporem num risco grosso), atravessa o vão
-  entre duas linhas de cartões quando precisa pular mais de uma era, e entra pela esquerda do
-  destino.
-- Ligação **dentro da mesma era** deixa de contornar a coluna: vira um **trilho na margem
-  esquerda** da coluna, 8 px para fora, com um toco reto para cada cartão. É o desenho de uma
-  corrente, que é o que ela é, e não atravessa cartão nenhum.
-- Toda ligação é desenhada antes dos cartões, então ela nunca cobre texto.
+A primeira versão desta proposta desenhava as 81 ligações com a mesma tinta e a mesma grossura,
+cada uma com um desvio diferente dentro do vão de 34 px. O resultado é o que o dono apontou com
+três recortes: até cinco paralelas quase idênticas dentro de um vão de 34 px, mais um feixe de
+horizontais atravessando as linhas de cartão. A causa era essa: com um desvio por resto de
+divisão, cada ligação ganha um risco próprio, e o conjunto deixa de dizer qualquer coisa.
+
+Medido no vão entre Renascentista e Industrial, que é um dos recortes, contando os pixels de
+tinta (luminância abaixo de 0,84, colunas 1.199 a 1.231, linha 152 a 716, sem a coluna do
+divisor de faixa): **6.209 antes, 1.992 agora, 68% menos tinta**.
+
+Três pesos, e só três:
+
+- **Corrente da era**, 2 px de `T.BORDA` a 55%: ligação entre duas tecnologias da mesma era.
+  Cartões vizinhos de linha se ligam por um toco reto no vão de 10 px entre eles, com seta na
+  chegada; quando a corrente pula uma linha, ela desce pela margem da faixa, 8 px para fora da
+  coluna. Das 18 ligações de dentro de era, 15 passaram a ser vizinhas de linha.
+- **Fio de fundo**, 1 px a 22%: toda ligação entre eras diferentes. Existe para dar tecido, não
+  para ser lido. Sai pela direita do cartão, corre no vão e entra pela esquerda do destino; o
+  pulo de mais de uma era corre no vão entre duas linhas de cartões, nunca por cima de cartão.
+- **Vizinhança em foco**, 2,5 px a 100%: só as ligações que entram ou saem da tecnologia em foco
+  (a que está sob o teclado). É a única linha que grita, e ela grita porque o jogador perguntou.
+
+**A ordem das linhas é calculada, não é a do arquivo.** Dentro da era a ordem é topológica (o
+pré-requisito vem antes) e, entre as tecnologias ainda livres, entra primeiro a que tem a linha
+média dos pré-requisitos já postos mais próxima. É isso que faz a corrente caber em tocos curtos:
+na ordem do catálogo só 4 das 18 ligações de dentro de era eram vizinhas de linha, com a ordem
+calculada são 15. Nesta árvore nenhuma das 18 correntes aponta para cima, porque o pré-requisito
+sempre entra antes do dependente. A reordenação não cria nem remove ligação: as 81 continuam sendo
+as 81 do catálogo, e o cálculo é uma escolha de linha, não de conteúdo.
+
+O que isso não resolve, e por que tudo bem: 15 ligações entre eras pulam três linhas ou mais
+(maior salto, 5 linhas). Elas continuam atravessando o vão na diagonal, mas em tinta de 22%, e a
+dependência exata já está escrita no próprio cartão, na linha `Falta:`. A linha deixou de ser a
+fonte da informação fina; quem carrega a informação fina é o texto do cartão.
 
 ### 3.6 Onde está a vista dentro da árvore
 
@@ -277,9 +306,10 @@ Uma tela, dois arquivos de teste, uma doc e uma captura.
 - `scripts/ui/fluxo_pesquisa.gd`: reescrever `_montar_no()` (cinco `Label` viram quatro mais a
   barra), `_cores()` e `_caixa()` (fundo, borda e barra por estado), `_texto_do_custo()`,
   `_marca_do_estado()` (vira a barra, com o texto do estado indo para a legenda),
-  `_ligar_arestas()` e `_rota()` (tinta única, trilho para a mesma era, deslocamento no vão),
-  `_draw()` (faixas e legenda antes das ligações), e acrescentar `_faixas_das_eras()` e
-  `_legenda()`. São umas 400 das 868 linhas.
+  `_ligar_arestas()` e `_rota()` (três pesos de tinta, toco curto para a mesma era, trilho para
+  quem pula linha, faixa própria para a vizinhança em foco), `_draw()` (faixas e legenda antes
+  das ligações), acrescentar `_faixas_das_eras()` e `_legenda()`, e uma `_ordenar_linhas()` nova,
+  que decide a linha de cada tecnologia antes de posicionar. São umas 420 das 868 linhas.
 - `tools/teste_pesquisa.gd`: das 121 provas, as que contam filhos por nó, as que leem a palavra
   do estado no cartão e as que medem a caixa do nó passam a ler a barra e a legenda. A prova da
   janela de oito eras continua valendo e ganha a tira de eras.
