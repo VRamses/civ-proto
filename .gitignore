@@ -20,6 +20,7 @@ desktop.ini
 
 # Progresso das levas de balance: rascunho de acompanhamento, não resultado
 docs/estudio/balance-progresso-*.txt
+docs/estudio/varredura-progresso-*.txt
 # Saída de erro do lote de balance: só serve quando ele falha
 docs/estudio/balance-saida-erro.txt
 parse-*.log

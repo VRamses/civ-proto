@@ -1,0 +1,61 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+varredura: 20 partidas, semente base 20261201
+configuracao: teto por populacao: desligado (padrao) | teto por cidade: 4 | meta de ciencia: 14 (padrao) | ciencia por turno: x1.5 (padrao) | fim por legado sem cidade: sim (padrao)
+semente 20261201 | turno  91 | vitoria  cultura   | cidades 4/4 | unid 16/16 | ed 34/18 | pop 74/62 | tech 13/11 | placar 915/894 | legado 1557/1496 | ouro 533/957 | teto 0+1
+  partida 1 de 20 em 26276 ms
+semente 20261208 | turno  91 | vitoria  cultura   | cidades 4/3 | unid 16/8 | ed 32/0 | pop 56/50 | tech 13/10 | placar 910/325 | legado 1544/1243 | ouro 918/1098 | teto 0
+  partida 2 de 20 em 14370 ms
+semente 20261215 | turno  92 | derrota  cultura   | cidades 4/4 | unid 16/13 | ed 5/32 | pop 68/65 | tech 11/13 | placar 499/911 | legado 1433/1616 | ouro 701/1054 | teto 0
+  partida 3 de 20 em 32803 ms
+semente 20261222 | turno  92 | derrota  cultura   | cidades 4/4 | unid 16/16 | ed 23/21 | pop 71/70 | tech 12/12 | placar 759/903 | legado 1447/1511 | ouro 356/626 | teto 0+1
+  partida 4 de 20 em 32779 ms
+semente 20261229 | turno 100 | derrota  cultura   | cidades 4/4 | unid 16/16 | ed 12/11 | pop 72/64 | tech 12/13 | placar 877/914 | legado 1629/1484 | ouro 1171/415 | teto 0+1
+  partida 5 de 20 em 19446 ms
+semente 20261236 | turno  93 | derrota  ciencia   | cidades 4/4 | unid 16/16 | ed 23/33 | pop 86/71 | tech 12/14 | placar 718/910 | legado 1510/1645 | ouro 316/867 | teto 0+1
+  partida 6 de 20 em 15310 ms
+semente 20261243 | turno  87 | vitoria  cultura   | cidades 4/4 | unid 16/16 | ed 34/0 | pop 67/63 | tech 13/10 | placar 915/382 | legado 1527/1340 | ouro 557/629 | teto 0+1
+  partida 7 de 20 em 31196 ms
+semente 20261250 | turno 147 | vitoria  ciencia   | cidades 1/1 | unid 4/4 | ed 8/10 | pop 23/38 | tech 14/13 | placar 778/602 | legado 1006/1245 | ouro 663/1776 | teto 0+1
+  partida 8 de 20 em 9677 ms
+semente 20261257 | turno  90 | derrota  cultura   | cidades 4/4 | unid 16/16 | ed 30/34 | pop 64/71 | tech 12/13 | placar 846/917 | legado 1504/1600 | ouro 764/822 | teto 0+1
+  partida 9 de 20 em 21819 ms
+semente 20261264 | turno 148 | vitoria  ciencia   | cidades 1/1 | unid 4/4 | ed 8/12 | pop 24/33 | tech 14/12 | placar 679/593 | legado 1001/1236 | ouro 660/2064 | teto 0+1
+  partida 10 de 20 em 9762 ms
+semente 20261271 | turno 148 | vitoria  ciencia   | cidades 1/1 | unid 4/1 | ed 8/0 | pop 16/27 | tech 14/11 | placar 785/294 | legado 985/1177 | ouro 726/2285 | teto 0
+  partida 11 de 20 em 6572 ms
+semente 20261278 | turno  99 | derrota  cultura   | cidades 4/4 | unid 16/16 | ed 2/33 | pop 77/69 | tech 11/13 | placar 716/913 | legado 1414/1627 | ouro 264/1005 | teto 0+1
+  partida 12 de 20 em 37410 ms
+semente 20261285 | turno  94 | vitoria  cultura   | cidades 4/3 | unid 15/12 | ed 29/8 | pop 72/53 | tech 12/11 | placar 920/583 | legado 1519/1339 | ouro 587/1133 | teto 1
+  partida 13 de 20 em 33740 ms
+semente 20261292 | turno 106 | vitoria  cultura   | cidades 3/1 | unid 8/4 | ed 28/0 | pop 58/5 | tech 13/9 | placar 910/210 | legado 1540/568 | ouro 1428/230 | teto 1
+  partida 14 de 20 em 15786 ms
+semente 20261299 | turno 106 | vitoria  cultura   | cidades 4/3 | unid 15/12 | ed 26/9 | pop 77/54 | tech 12/11 | placar 913/719 | legado 1656/1325 | ouro 1154/960 | teto 1
+  partida 15 de 20 em 25501 ms
+semente 20261306 | turno  88 | derrota  cultura   | cidades 3/4 | unid 11/16 | ed 0/30 | pop 43/63 | tech 10/12 | placar 315/905 | legado 1172/1499 | ouro 902/734 | teto 1
+  partida 16 de 20 em 15041 ms
+semente 20261313 | turno 106 | derrota  cultura   | cidades 3/4 | unid 12/16 | ed 13/12 | pop 57/76 | tech 12/12 | placar 838/916 | legado 1492/1549 | ouro 1452/654 | teto 0+1
+  partida 17 de 20 em 16926 ms
+semente 20261320 | turno 112 | derrota  ciencia   | cidades 4/4 | unid 16/16 | ed 12/13 | pop 94/75 | tech 13/14 | placar 813/896 | legado 1792/1742 | ouro 1269/1261 | teto 0+1
+  partida 18 de 20 em 21601 ms
+semente 20261327 | turno 103 | derrota  cultura   | cidades 2/5 | unid 9/20 | ed 4/20 | pop 36/104 | tech 10/12 | placar 602/905 | legado 1048/1863 | ouro 874/945 | teto 0+1
+  partida 19 de 20 em 34514 ms
+semente 20261334 | turno 102 | vitoria  cultura   | cidades 4/1 | unid 16/4 | ed 28/6 | pop 79/10 | tech 13/10 | placar 907/325 | legado 1742/657 | ouro 1348/285 | teto 0+1
+  partida 20 de 20 em 23410 ms
+---
+turno: menor 87, mediana 100, media 104.8, maior 148
+vitorias do jogador 0: 10 | do rival: 10 | partidas sem fim: 0
+  vitoria/cultura: 7
+  derrota/cultura: 8
+  derrota/ciencia: 2
+  vitoria/ciencia: 3
+tempo: 443953 ms
+tecnologias do jogador 0 no fim: menor 10, mediana 12, maior 14
+placar de cultura do jogador 0 no fim: menor 315, mediana 838, maior 920
+edificios do jogador 0 no fim: menor 0, mediana 23, maior 34
+varredura: unid somadas no fim: media 25.0, maior 32
+varredura: cidades por lado no fim: media 3.2, maior 5 | total por partida: media 6.5, maior 8
+varredura: ouro no fim: media 911.1 por lado | maior 2285
+varredura: tecnologias no fim: media 12.1 por lado
+varredura: no teto: jogador 0 16/20 | rival 17/20
+BALANCE OK
