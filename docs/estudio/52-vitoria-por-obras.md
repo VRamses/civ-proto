@@ -6,7 +6,7 @@
 > não do jogo: nasce desligada no motor e ligada na tela de novo jogo.
 >
 > **Rodada 46:** o conjunto padrão deixou de ser uma lista plana de quatro obras e
-> virou a escada de viés científico que o dono pediu: Biblioteca, Academia e Nave,
+> virou a escada de viés científico que o dono pediu: Biblioteca, Academia e Nave Espacial,
 > cada degrau de uma era, mais caro e mais científico que o anterior, terminando na
 > nave, que é peça única, de 400 de produção e de rendimento zero. A seção 1 tem a
 > tabela; a seção 6 tem a medição que escolheu o custo da nave.
@@ -38,7 +38,7 @@ peça única e cara que fecha a partida.
 |---|---|---|---|---|
 | Biblioteca | 45 | antiga | escrita | 2 |
 | Academia | 140 | medieval | filosofia | 3 |
-| Nave | 400 | industrial | matemática, com Biblioteca e Academia erguidas | nenhuma |
+| Nave Espacial | 400 | industrial | matemática, com Biblioteca e Academia erguidas | nenhuma |
 
 São 585 de produção no total, e a nave sozinha é 400, ou 68% da escada. Ela não
 rende nada: é a peça espacial do Civ V, que existe só para ganhar a partida. E ela
@@ -79,7 +79,7 @@ comparação inteira está na seção 6. Os conjuntos antigos continuam valendo 
 
 O nome de tela de cada obra está em `NOMES_DAS_OBRAS`, em
 `scripts/sim/vitoria.gd`, e é ele que aparece no motivo da vitória: o jogador lê
-"ergueu as 3 obras da corrida (Biblioteca, Academia, Nave)", e não ids. Os nomes dos
+"ergueu as 3 obras da corrida (Biblioteca, Academia, Nave Espacial)", e não ids. Os nomes dos
 conjuntos antigos continuam na tabela, porque a lista é trocável.
 
 ## 2. A regra
@@ -234,15 +234,15 @@ mediu o preço da nave, que é a única alavanca dela. Cada linha é 20 partidas
 mesmas sementes; as linhas de 40 são dois blocos de 20, o segundo com sementes
 próprias (base 20262101, passo 7), para a amostra não depender de um bloco só.
 
-| Escada | Nave | Total | Partidas | Ciência | Cultura | Dominação | Turno mediano |
+| Escada | Nave Espacial | Total | Partidas | Ciência | Cultura | Dominação | Turno mediano |
 |---|---|---|---|---|---|---|---|
-| Biblioteca, Academia, Nave | 300 | 485 | 20 | 13 | 7 | 0 | 101 |
-| Biblioteca, Academia, Nave | 320 | 505 | 40 | 27 | 12 | 1 | 101 |
-| Biblioteca, Academia, Nave | **380** | 565 | 40 | 22 | 17 | 1 | 104 |
-| Biblioteca, Academia, Nave | **400** | 585 | 40 | 19 | 19 | 2 | 104 |
-| Escola, Biblioteca, Academia, Nave | 400 | 635 | 20 | 13 | 6 | 1 | 107 |
-| Escola, Biblioteca, Academia, Nave | 480 | 715 | 40 | 22 | 13 | 5 | 106 |
-| Escola, Biblioteca, Academia, Nave | 620 | 855 | 40 | 14 | 21 | 5 | 111 |
+| Biblioteca, Academia, Nave Espacial | 300 | 485 | 20 | 13 | 7 | 0 | 101 |
+| Biblioteca, Academia, Nave Espacial | 320 | 505 | 40 | 27 | 12 | 1 | 101 |
+| Biblioteca, Academia, Nave Espacial | **380** | 565 | 40 | 22 | 17 | 1 | 104 |
+| Biblioteca, Academia, Nave Espacial | **400** | 585 | 40 | 19 | 19 | 2 | 104 |
+| Escola, Biblioteca, Academia, Nave Espacial | 400 | 635 | 20 | 13 | 6 | 1 | 107 |
+| Escola, Biblioteca, Academia, Nave Espacial | 480 | 715 | 40 | 22 | 13 | 5 | 106 |
+| Escola, Biblioteca, Academia, Nave Espacial | 620 | 855 | 40 | 14 | 21 | 5 | 111 |
 
 O que a tabela diz:
 

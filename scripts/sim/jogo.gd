@@ -943,14 +943,14 @@ func _bloqueio_do_catalogo(dono: int, alvo: String, construidos: Dictionary) -> 
 		if construidos.has(alvo):
 			return "já construído"
 		# Peça única é da civilização, não da cidade: erguida numa cidade, sai da lista das
-		# outras. A Nave é o caso, como as peças de nave do Civ V: uma por dono.
+		# outras. A Nave Espacial é o caso, como as peças de nave do Civ V: uma por dono.
 		if bool(catalogo_edificios[alvo].get("peca_unica", false)) and _dono_tem_edificio(dono, alvo):
 			return "já construído"
 		var exige := String(catalogo_edificios[alvo].get("requer_tecnologia", ""))
 		if exige != "" and not tecnologias_concluidas(dono).has(exige):
 			return "exige a tecnologia %s" % _nome_da_tecnologia(exige)
 		# Obra que exige outra obra: conta o que o dono tem erguido em qualquer cidade,
-		# porque a obra é da civilização e não da cidade que pergunta. É a porta da Nave,
+		# porque a obra é da civilização e não da cidade que pergunta. É a porta da Nave Espacial,
 		# que só existe depois da base científica.
 		var faltam := []
 		for obra_bruta in catalogo_edificios[alvo].get("requer_edificios", []):
@@ -1140,7 +1140,7 @@ func _nome_do_edificio(ed_id: String) -> String:
 
 
 # Se alguma cidade do dono tem este edifício erguido. A obra é da civilização e não da
-# cidade: a Nave pergunta se a base científica existe na partida, não em que casa ela está.
+# cidade: a Nave Espacial pergunta se a base científica existe na partida, não em que casa ela está.
 func _dono_tem_edificio(dono: int, ed_id: String) -> bool:
 	for c in cidades:
 		if int(c.dono) != dono:
@@ -3704,11 +3704,11 @@ func _carregar_edificios() -> bool:
 			# da era antiga aparecem nela e mesmo assim nascem liberados.
 			"requer_tecnologia": String(item.get("requer_tecnologia", "")),
 			# Obras que o dono precisa ter erguidas antes de este edifício aparecer na
-			# lista. Vazio em todos os edifícios menos a Nave, que é o último degrau da
+			# lista. Vazio em todos os edifícios menos a Nave Espacial, que é o último degrau da
 			# escada científica: sem a base erguida ela nem entra na fila.
 			"requer_edificios": _lista_de_strings(item.get("requer_edificios", [])),
 			# Peça única da civilização: erguida numa cidade, sai da lista das outras. Só a
-			# Nave é marcada, e a marca vem do dado, não do id.
+			# Nave Espacial é marcada, e a marca vem do dado, não do id.
 			"peca_unica": bool(item.get("peca_unica", false)),
 		}
 		catalogo_edificios[e.id] = e

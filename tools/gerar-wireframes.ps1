@@ -64,7 +64,7 @@ $telas = @(
       '       |            |              |            |            |',
       '  [Ceramica]--[Escrita]--[Filosofia]--[Humanismo]--[Medicina]',
       '       |            |              |            |            |',
-      '  [Alvenaria]  [Matematica]  [Mecanica]    [Banca]      [Ferrovia]',
+      '  [Alvenaria]  [Matematica]  [Mecanica]  [Sistema Bancário]  [Ferrovia]',
       '',
       '  Detalhes: Escrita',
       '  Custo 45   Era antiga   Requer Ceramica',

@@ -33,7 +33,7 @@ const META_DE_CIENCIA := 14
 #
 #   Biblioteca   45  (antiga, sem tecnologia)          ciência 2
 #   Academia    140  (medieval, filosofia)             ciência 3
-#   Nave        400  (industrial, matemática + as duas) nenhum rendimento
+#   Nave Espacial 400  (industrial, matemática + as duas) nenhum rendimento
 #
 # São 585 de produção no total, e a nave sozinha é 400, ou 68% disso. O custo da nave é a
 # alavanca de balance da corrida e foi medido: 320 fechava por ciência em 27 de 40 partidas,
@@ -64,7 +64,7 @@ const NOMES_DAS_OBRAS := {
 	"observatorio": "Observatório",
 	"fabrica": "Fábrica",
 	"estacao_ferroviaria": "Estação Ferroviária",
-	"nave": "Nave",
+	"nave": "Nave Espacial",
 }
 
 # Cultura acumulada que fecha a vitoria cultural. Sai de uma conta de 6 a 8 de cultura
