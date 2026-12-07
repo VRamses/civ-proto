@@ -83,19 +83,19 @@ Tecnologias novas: 18. Custo real: 680 a 1580.
 
 | Tecnologia | Era | Custo | Requer | Desbloqueia |
 |---|---|---|---|---|
-| Motor a Combustão | Moderna | 680 | Máquina a Vapor, Eletricidade | Blindado, Usina |
+| Motor a Combustão | Moderna | 680 | Máquina a Vapor, Eletricidade | Tanque, Usina Termelétrica |
 | Química | Moderna | 705 | Medicina, Pólvora | Infantaria, Hospital |
-| Telecomunicação | Moderna | 745 | Eletricidade, Economia Política | Escola Técnica |
+| Telecomunicações | Moderna | 745 | Eletricidade, Economia Política | Escola Técnica |
 | Aviação | Moderna | 785 | Motor a Combustão, Matemática | nada direto |
 | Física | Moderna | 830 | Astronomia, Eletricidade | nada direto |
 | Propaganda | Moderna | 875 | Nacionalismo, Economia Política | nada direto |
-| Computação | Contemporânea | 950 | Física, Telecomunicação | Laboratório |
-| Energia Nuclear | Contemporânea | 1005 | Física, Química | Reator |
-| Satélite | Contemporânea | 1060 | Aviação, Computação | Jato, Helicóptero |
+| Computação | Contemporânea | 950 | Física, Telecomunicações | Laboratório |
+| Energia Nuclear | Contemporânea | 1005 | Física, Química | Reator Nuclear |
+| Satélite | Contemporânea | 1060 | Aviação, Computação | Caça a Jato, Helicóptero |
 | Genética | Contemporânea | 1110 | Química, Medicina | nada direto |
 | Internet | Contemporânea | 1160 | Computação, Satélite | Arranha-Céu |
 | Globalização | Contemporânea | 1210 | Internet, Economia Política | nada direto |
-| Robótica | Futuro | 1280 | Computação, Motor a Combustão | Mecha, Domo |
+| Robótica | Futuro | 1280 | Computação, Motor a Combustão | Mecha, Domo Habitacional |
 | Fusão | Futuro | 1335 | Energia Nuclear, Física | Laboratório Orbital |
 | Biotecnologia | Futuro | 1390 | Genética, Química | nada direto |
 | Viagem Espacial | Futuro | 1450 | Satélite, Fusão | Porto Espacial |
@@ -114,17 +114,17 @@ nacionalismo, e existe para o ramo não virar um atalho barato até Computação
 
 | Edifício | Era | Custo | Rendimento | Manutenção | Tecnologia |
 |---|---|---|---|---|---|
-| Usina | Moderna | 340 | ouro 1, produção 5 | 1 | Motor a Combustão |
+| Usina Termelétrica | Moderna | 340 | ouro 1, produção 5 | 1 | Motor a Combustão |
 | Hospital | Moderna | 350 | ciência 2, felicidade 3 | 1 | Química |
-| Escola Técnica | Moderna | 365 | ciência 5, cultura 1 | 1 | Telecomunicação |
+| Escola Técnica | Moderna | 365 | ciência 5, cultura 1 | 1 | Telecomunicações |
 | Laboratório | Contemporânea | 390 | ciência 5, cultura 1 | 1 | Computação |
-| Reator | Contemporânea | 405 | ouro 2, produção 5 | 1 | Energia Nuclear |
+| Reator Nuclear | Contemporânea | 405 | ouro 2, produção 5 | 1 | Energia Nuclear |
 | Arranha-Céu | Contemporânea | 420 | ouro 4, felicidade 2 | 1 | Internet |
 | Laboratório Orbital | Futuro | 440 | ouro 2, ciência 5 | 1 | Fusão |
-| Domo | Futuro | 455 | produção 2, felicidade 4 | 1 | Robótica |
+| Domo Habitacional | Futuro | 455 | produção 2, felicidade 4 | 1 | Robótica |
 | Porto Espacial | Futuro | 470 | ouro 3, ciência 1, produção 4 | 1 | Viagem Espacial |
 
-O Domo é o único que rende felicidade alta sem defesa: defesa continua sendo
+O Domo Habitacional é o único que rende felicidade alta sem defesa: defesa continua sendo
 exclusividade do muro e do quartel, e a prova de `tools/teste_conteudo.gd` confere
 isso em todos os 34.
 
@@ -132,9 +132,9 @@ isso em todos os 34.
 
 | Unidade | Era | Custo | Força | Alcance | Movimento | Manutenção |
 |---|---|---|---|---|---|---|
-| Blindado | Moderna | 260 | 32 | 1 | 3 | 1 |
+| Tanque | Moderna | 260 | 32 | 1 | 3 | 1 |
 | Infantaria | Moderna | 275 | 30 | 1 | 2 | 1 |
-| Jato | Contemporânea | 340 | 36 | 2 | 4 | 1 |
+| Caça a Jato | Contemporânea | 340 | 36 | 2 | 4 | 1 |
 | Helicóptero | Contemporânea | 360 | 34 | 2 | 4 | 1 |
 | Mecha | Futuro | 420 | 42 | 2 | 3 | 1 |
 | Drone de Combate | Futuro | 450 | 40 | 2 | 4 | 1 |
@@ -251,7 +251,7 @@ todas as cinco foram consertadas no dado, não afrouxando a prova:
 | Invariante | O que a matriz nova fez | Conserto |
 |---|---|---|
 | Edifício acima de custo 100 paga 1 de manutenção, o resto paga 0 | os nove novos nasceram com 2 a 4 | todos os nove com 1 |
-| Só muralha e quartel têm defesa | o Domo nasceu com 4 | Domo com defesa 0 e felicidade 4 |
+| Só muralha e quartel têm defesa | o Domo Habitacional nasceu com 4 | Domo Habitacional com defesa 0 e felicidade 4 |
 | Unidade civil paga 0 e militar ou naval paga 1 | as seis novas nasceram com 2 e 3 | todas as seis com 1 |
 | Só a artilharia atira mais longe do que enxerga | o Drone nasceu com alcance 3 | Drone com alcance 2 |
 | O motivo da vitória por ciência cita o tamanho da árvore | `TOTAL_DE_TECNOLOGIAS` dizia 30 | 48, e a prova passou a comparar com a constante |
@@ -287,7 +287,7 @@ Foram dois lotes, porque são dois jogos diferentes no mesmo código:
 | Turno menor, maior e média | 85, 148 e 107,7 |
 | Tecnologias do jogador no fim | mediana 13, máximo 14 |
 
-### Modo de obras, a escada Biblioteca, Academia, Nave
+### Modo de obras, a escada Biblioteca, Academia, Nave Espacial
 
 20 partidas com `--construcao`, a mesma escada da rodada 46 e a nave em 400. Aqui "ciência" na saída
 do instrumento quer dizer partida fechada pela corrida de obras, e a linha da rodada 46 é a mesma
@@ -326,7 +326,7 @@ longa gasta ciência em vez de ficar parada.
 - **A meta de ciência continua 14.** Ela não acompanhou a árvore de 30 para 48 por
   decisão: quem vence por ciência é quem chega a 14, e a árvore maior só dá mais
   caminho até lá. A seção 7 mede o efeito disso no comprimento da partida.
-- **A corrida por obras não olha era nenhuma.** A escada Biblioteca, Academia, Nave
+- **A corrida por obras não olha era nenhuma.** A escada Biblioteca, Academia, Nave Espacial
   continua a mesma da rodada 46, e a nave continua industrial. Se o dono quiser um
   degrau contemporâneo ou de futuro na escada, é a próxima conversa.
 - **A era não muda o mapa nem a aparência do mundo.** Terreno, bioma e cor de cidade

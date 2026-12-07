@@ -107,7 +107,7 @@ Tela 'T06-tecnologia.png' {
     @(@('Agricultura', 22, 'ok'), @('Cerâmica', 35, 'atual'), @('Alvenaria', 55, 'travada')),
     @(@('Escrita', 45, 'ok'), @('Filosofia', 125, 'travada'), @('Matemática', 140, 'travada')),
     @(@('Engenharia', 150, 'travada'), @('Burocracia', 180, 'travada'), @('Mecânica', 210, 'travada')),
-    @(@('Imprensa', 275, 'travada'), @('Banca', 300, 'travada'), @('Humanismo', 410, 'travada')),
+    @(@('Imprensa', 275, 'travada'), @('Sistema Bancário', 300, 'travada'), @('Humanismo', 410, 'travada')),
     @(@('Vapor', 435, 'travada'), @('Ferrovia', 470, 'travada'), @('Medicina', 550, 'travada'))
   )
   $linhasY = @(188, 268, 348)

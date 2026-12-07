@@ -664,7 +664,7 @@ func _conferir_desbloqueio_e_costa() -> void:
 	_ok(String(banco_geral_depois.get("bloqueio", "")) == "",
 		"na lista do dono o banco ja liberado pela tecnologia sai sem bloqueio, veio \"%s\"" % String(banco_geral_depois.get("bloqueio", "")))
 
-	# A escada científica: a Nave é o último degrau e só existe depois de a base estar erguida
+	# A escada científica: a Nave Espacial é o último degrau e só existe depois de a base estar erguida
 	# na partida. Roda no fim da seção porque ergue a biblioteca, e as provas acima conferem a
 	# largada limpa. A escada é lida pela mesma disponibilidade() que o painel usa.
 	_ok(String(j.catalogo_edificios.get("nave", {}).get("requer_tecnologia", "")) == "matematica",

@@ -19,9 +19,9 @@
   {"id":"caravela","nome":"Caravela","era":"renascentista","classe":"naval","custo":120,"forca":10,"alcance":1,"movimento":4,"manutencao":1,"precisa_costa":true},
   {"id":"hussardo","nome":"Hussardo","era":"industrial","classe":"militar","custo":200,"forca":28,"alcance":1,"movimento":4,"manutencao":1},
   {"id":"artilharia","nome":"Artilharia","era":"industrial","classe":"militar","custo":240,"forca":30,"alcance":3,"movimento":2,"manutencao":1},
-  {"id":"blindado","nome":"Blindado","era":"moderna","classe":"militar","custo":260,"forca":32,"alcance":1,"movimento":3,"manutencao":1},
+  {"id":"blindado","nome":"Tanque","era":"moderna","classe":"militar","custo":260,"forca":32,"alcance":1,"movimento":3,"manutencao":1},
   {"id":"infantaria","nome":"Infantaria","era":"moderna","classe":"militar","custo":275,"forca":30,"alcance":1,"movimento":2,"manutencao":1},
-  {"id":"jato","nome":"Jato","era":"contemporanea","classe":"militar","custo":340,"forca":36,"alcance":2,"movimento":4,"manutencao":1},
+  {"id":"jato","nome":"Caça a Jato","era":"contemporanea","classe":"militar","custo":340,"forca":36,"alcance":2,"movimento":4,"manutencao":1},
   {"id":"helicoptero","nome":"Helicóptero","era":"contemporanea","classe":"militar","custo":360,"forca":34,"alcance":2,"movimento":4,"manutencao":1},
   {"id":"mecha","nome":"Mecha","era":"futuro","classe":"militar","custo":420,"forca":42,"alcance":2,"movimento":3,"manutencao":1},
   {"id":"drone_de_combate","nome":"Drone de Combate","era":"futuro","classe":"militar","custo":450,"forca":40,"alcance":2,"movimento":4,"manutencao":1}

@@ -1,7 +1,7 @@
 [
   {"id":"carro_de_guerra","nome":"Carro de Guerra","nacao":"egito","substitui":"batedor","era":"antiga","classe":"militar","custo":22,"forca":9,"alcance":1,"movimento":3,"manutencao":1},
   {"id":"legiao","nome":"Legião","nacao":"roma","substitui":"espadachim","era":"classica","classe":"militar","custo":76,"forca":19,"alcance":1,"movimento":2,"manutencao":1},
-  {"id":"arqueiro_de_pluma","nome":"Arqueiro de Pluma","nacao":"maias","substitui":"arqueiro","era":"classica","classe":"militar","custo":48,"forca":12,"alcance":2,"movimento":2,"manutencao":1},
+  {"id":"arqueiro_de_pluma","nome":"Atlatlista","nacao":"maias","substitui":"arqueiro","era":"classica","classe":"militar","custo":48,"forca":12,"alcance":2,"movimento":2,"manutencao":1},
   {"id":"fuzileiro","nome":"Fuzileiro","nacao":"estados_unidos","substitui":"mosqueteiro","era":"renascentista","classe":"militar","custo":148,"forca":23,"alcance":1,"movimento":2,"manutencao":1},
   {"id":"nau","nome":"Nau","nacao":"portugal","substitui":"caravela","era":"renascentista","classe":"naval","custo":138,"forca":14,"alcance":1,"movimento":4,"manutencao":1,"precisa_costa":true},
   {"id":"elefante_de_guerra","nome":"Elefante de Guerra","nacao":"india","substitui":"cavaleiro","era":"medieval","classe":"militar","custo":145,"forca":25,"alcance":1,"movimento":3,"manutencao":1},
