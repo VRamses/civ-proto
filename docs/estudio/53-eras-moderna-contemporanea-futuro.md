@@ -25,8 +25,9 @@ O que parava a árvore eram três coisas fora do motor e uma decisão de escopo:
    uma faixa por era. Era sem faixa é era sem preço válido, e a industrial fechava
    em 650, então nada podia custar mais que isso sem furar a regra.
 3. **O cartão da tela.** O grafo da pesquisa desenha as colunas dentro de um cartão
-   de 1440 por 780, com coluna de 248 e vão de 34: cinco colunas fechavam em 1376 e
-   a sexta já não cabia. Era um limite de desenho, não de dado.
+   de 1440 por 780, com coluna de 248 e vão de 34: as cinco eras mediam 1424 e
+   cabiam nos 1440, e a sexta levaria o grafo a 1706. Era um limite de desenho, não
+   de dado.
 4. **A matriz de conteúdo.** A v1 foi escrita com 30 tecnologias, 25 edifícios e 20
    unidades, e a última era com conteúdo era a industrial. Uma coluna nova sem
    prédio e sem unidade para destravar seria uma coluna de nomes bonitos que não
@@ -190,7 +191,7 @@ antigo virava "posterior". A lista do validador foi para as oito eras e o
 
 ## 5. A tela de pesquisa com oito colunas
 
-O grafo da pesquisa desenha uma coluna por era. Com cinco eras ele media 1376 px e cabia nos 1440
+O grafo da pesquisa desenha uma coluna por era. Com cinco eras ele media 1424 px e cabia nos 1440
 do cartão; com oito ele mede 2270 px, e essa conta é a razão de a tela ter mudado:
 
 ```
@@ -199,12 +200,18 @@ faixa visível do cartão                                            = 1440 px
 rolagem horizontal                                                 =  830 px
 ```
 
-**Por que a coluna não encolhe.** O grafo já sabia encolher: `_medir()` reduzia a coluna de 248 até
-200 e o vão até 24 para caber mais era na mesma largura. Com oito eras isso levaria a coluna a 200 px
-e o vão a 24, e no piso os nomes longos passam a se tocar: o rótulo mais largo do catálogo
-(`Custo 645 · 215 turnos`) mede 139 px e mora dentro de 172 px de coluna deduzida a margem, então o
-piso existia por um motivo medido. A escolha foi manter a coluna em 248 e dar rolagem horizontal ao
-grafo em vez de apertar o texto.
+**Por que a coluna não encolhe.** O grafo já sabia encolher: `_medir()` reduzia a coluna de 248 até o
+piso de `COLUNA_MINIMA` (200) e o vão de 34 até `VAO_MINIMO` (24) para caber mais era na mesma
+largura. Esse recurso tinha teto, e o teto era seis eras:
+
+```
+6 eras no piso:   2*24 + 6*200 + 5*24 = 1368 px   cabe nos 1440
+8 eras no piso:   2*24 + 8*200 + 7*24 = 1816 px   passa por 376 px
+```
+
+Ou seja, com oito eras nem o piso de 200 resolvia, e descer abaixo de 200 não é opção: a coluna é
+quem segura o texto do nó, e o desenho foi feito para nunca encolher a fonte nem cortar nome. A
+escolha foi manter a coluna em 248 e dar rolagem horizontal ao grafo.
 
 **Como a rolagem aparece.** A faixa do grafo virou um `ScrollContainer` com a rolagem vertical
 desligada (a era mais alta, de seis nós, mede 598 px dentro dos 612 da faixa) e a horizontal em
