@@ -8,7 +8,7 @@
   {"id":"catapulta","nome":"Catapulta","era":"medieval","classe":"militar","custo":90,"forca":15,"alcance":2,"movimento":2,"manutencao":1},
   {"id":"cavaleiro","nome":"Cavaleiro","era":"medieval","classe":"militar","custo":120,"forca":20,"alcance":1,"movimento":4,"manutencao":1},
   {"id":"batedor","nome":"Batedor","era":"antiga","classe":"militar","custo":15,"forca":5,"alcance":1,"movimento":3,"manutencao":1},
-  {"id":"fundibulario","nome":"Fundibulário","era":"antiga","classe":"militar","custo":25,"forca":7,"alcance":2,"movimento":2,"manutencao":1},
+  {"id":"fundibulario","nome":"Atirador de Funda","era":"antiga","classe":"militar","custo":25,"forca":7,"alcance":2,"movimento":2,"manutencao":1},
   {"id":"cavalaria_leve","nome":"Cavalaria Leve","era":"classica","classe":"militar","custo":60,"forca":14,"alcance":1,"movimento":4,"manutencao":1},
   {"id":"espadachim","nome":"Espadachim","era":"classica","classe":"militar","custo":65,"forca":16,"alcance":1,"movimento":2,"manutencao":1},
   {"id":"besteiro","nome":"Besteiro","era":"medieval","classe":"militar","custo":80,"forca":18,"alcance":2,"movimento":2,"manutencao":1},
