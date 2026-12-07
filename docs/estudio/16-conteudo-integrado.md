@@ -157,7 +157,7 @@ painel lista o que cada nó destrava, ver `docs/estudio/15-painel-tecnologia.md`
 produção. Isso é o comportamento anterior, não uma regressão desta integração, e está provado
 por `tools/teste_cidade.gd` e `tools/teste_sim.gd` verdes. A prova visual é
 `capturas/cidade-conteudo.png`, capturada no turno 3 com `--shot --cidade`: a lista de produção
-mostra batedor (custo 15), fundibulário (25), granja (30) e celeiro (40) já no começo da partida,
+mostra batedor (custo 15), atirador de funda (25), granja (30) e celeiro (40) já no começo da partida,
 e a lista rola dentro do próprio painel em vez de estourar a borda.
 
 ## 7. O defeito do rival que a integração expôs
