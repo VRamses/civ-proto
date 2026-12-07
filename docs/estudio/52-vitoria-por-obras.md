@@ -4,6 +4,12 @@
 > branch `main` a partir de `b5eae92` (merge do PR #3). Motor Godot
 > `4.7.2.stable.official.ed1daf0bf`, tudo `--headless`. A regra é da partida,
 > não do jogo: nasce desligada no motor e ligada na tela de novo jogo.
+>
+> **Rodada 46:** o conjunto padrão deixou de ser uma lista plana de quatro obras e
+> virou a escada de viés científico que o dono pediu: Biblioteca, Academia e Nave,
+> cada degrau de uma era, mais caro e mais científico que o anterior, terminando na
+> nave, que é peça única, de 400 de produção e de rendimento zero. A seção 1 tem a
+> tabela; a seção 6 tem a medição que escolheu o custo da nave.
 
 ## 1. O problema que a regra resolve
 
@@ -23,38 +29,58 @@ janela real: ele pode perder a corrida científica e ainda ganhar a de produçã
 porque produção depende de onde ele plantou as cidades e do que ele construiu
 nelas.
 
-Aqui a mesma ideia foi implementada com quatro edificações que já existiam no
-catálogo, em vez de peças de nave novas:
+Aqui a mesma ideia foi implementada com uma escada de três edificações do próprio
+catálogo, em vez de peças de nave novas. O dono pediu na rodada 46 a gradação: cada
+degrau de uma era, custando e rendendo mais que o anterior, e o último degrau é a
+peça única e cara que fecha a partida.
 
-| Obra | Produção | Tecnologia |
-|---|---|---|
-| Forja | 80 | metalurgia |
-| Mercado | 90 | comércio |
-| Academia | 140 | filosofia |
-| Aqueduto | 160 | engenharia |
+| Obra | Produção | Era | Tecnologia | Ciência por turno |
+|---|---|---|---|---|
+| Biblioteca | 45 | antiga | nenhuma | 2 |
+| Academia | 140 | medieval | filosofia | 3 |
+| Nave | 400 | industrial | matemática, com Biblioteca e Academia erguidas | nenhuma |
 
-São 470 de produção no total, em quatro ramos diferentes da árvore, e não em
-um só. Quem corre para a ciência atrás das peças passa pelos quatro ramos, e
-quem corre para produção precisa das mesmas quatro tecnologias: a árvore deixa
-de ser o placar e passa a ser a permissão. Quatro edificações existentes, e não
-quatro peças novas, porque o motor já sabe produzir edificação em cidade, com
-custo, bloqueio por tecnologia e fila. A regra não precisou de encanamento
-novo, só de um critério de fim.
+São 585 de produção no total, e a nave sozinha é 400, ou 68% da escada. Ela não
+rende nada: é a peça espacial do Civ V, que existe só para ganhar a partida. E ela
+não pede tecnologia própria, pede as duas obras anteriores erguidas em qualquer
+cidade do dono, por um campo novo do catálogo, `requer_edificios`. É isso que faz
+da lista uma escada e não uma lista de compras: o último degrau só existe depois dos
+outros, e nenhuma ordem de construção o fura. E ela é uma por civilização, por um
+segundo campo novo, `peca_unica`: erguida numa cidade, sai da lista das outras, como
+as peças de nave do Civ V.
 
-**Por que este conjunto, e não o temático.** O primeiro conjunto escrito foi o
+**Como a nave pôde custar 400.** O contrato de dados (`data/schema/v2.json`) fecha a
+faixa de custo da era industrial em 240 a 320, e 400 deu erro de validação na
+primeira tentativa. Em vez de afrouxar a faixa para as 25 edificações, o contrato
+ganhou o campo `peca_unica` e um teto próprio na regra de custo, hoje 480. Quem não
+é peça única continua preso à faixa da era: a Fábrica, que também custa 320, não
+pode subir um ponto. É o desenho que o dono pediu na rodada 46, de uma parte só e
+de alto custo produtivo, e sem ele o teto de 320 obrigava a nave a ser só a
+edificação mais cara do catálogo, e não a peça final de uma corrida.
+
+A medição da seção 6 diz por que valia a pena mexer no contrato: com a escada
+inteira, 320 fechava por ciência em 27 de 40 partidas, e 400 fechou em 19 de 40, que
+é empate com a cultura (19 de 40) e 2 por dominação.
+
+Três edificações existentes, e não três peças novas, porque o motor já sabe produzir
+edificação em cidade, com custo, bloqueio por tecnologia, bloqueio por obra anterior
+e fila. A regra não precisou de encanamento novo, só de um critério de fim e de um
+campo de requisito.
+
+**Por que a escada, e não o conjunto temático.** O primeiro conjunto escrito foi o
 da era renascentista e industrial, que é o que mais lembra a nave do Civ V:
-Universidade (180, imprensa), Observatório (240, astronomia), Fábrica (320,
-máquina a vapor) e Estação Ferroviária (300, ferrovia). Ele mediu **0 vitórias
-por obras em 20 partidas**: as quatro tecnologias chegam depois de a cultura
-fechar a partida, então a corrida existia no código e não existia no jogo. O
-conjunto que ficou é o que fecha dentro do ritmo de hoje. A comparação inteira
-está na seção 6, e o conjunto antigo continua valendo por `--obras=` ou pela
-chave `obras_da_corrida` do retrato.
+Universidade (180, imprensa), Observatório (240, astronomia), Fábrica (320, máquina
+a vapor) e Estação Ferroviária (300, ferrovia). Ele mediu **0 vitórias por obras em
+20 partidas**: as quatro tecnologias chegam depois de a cultura fechar a partida,
+então a corrida existia no código e não existia no jogo. A lista plana que ficou no
+lugar fechava, mas por pouco: 4 de 20. A escada é o que fecha sem virar passeio, e a
+comparação inteira está na seção 6. Os conjuntos antigos continuam valendo por
+`--obras=` ou pela chave `obras_da_corrida` do retrato.
 
 O nome de tela de cada obra está em `NOMES_DAS_OBRAS`, em
 `scripts/sim/vitoria.gd`, e é ele que aparece no motivo da vitória: o jogador lê
-"ergueu as 4 obras da corrida (Forja, Mercado, Academia, Aqueduto)", e não ids.
-Os nomes do conjunto temático continuam na tabela, porque a lista é trocável.
+"ergueu as 3 obras da corrida (Biblioteca, Academia, Nave)", e não ids. Os nomes dos
+conjuntos antigos continuam na tabela, porque a lista é trocável.
 
 ## 2. A regra
 
@@ -71,14 +97,26 @@ com a mesma obra contam uma obra só. É o que a corrida do Civ V faz com peça
 repetida, e é o que impede a vitória de virar "quatro cidades, quatro obras
 iguais" num jogo em que construir quatro cidades é barato.
 
+O requisito da escada é do motor do catálogo, não da vitória. `edificios.json`
+ganhou o campo opcional `requer_edificios`, e `_bloqueio_do_catalogo()` recusa a
+nave com o motivo "exige Biblioteca e Academia" enquanto as duas não estiverem
+erguidas. A conferência é do império inteiro, cidade por cidade, então o dono pode
+erguer a base numa cidade e a nave em outra; é o que a prova da seção 5 confere. O
+mesmo bloqueio alimenta `visao_rival` e `opcoes_da_cidade`, então a IA só pede a
+nave quando o motor já a liberou: a escada vale para o rival sem uma linha de IA. A
+marca `peca_unica` segue a mesma ideia: é o motor que recusa a segunda nave com
+"já construído", e as duas listas e a IA herdam a recusa sem regra paralela.
+O tipo da vitória continua sendo ciência: o dono descartou o nome "por obras" na
+rodada 46.
+
 `obras_da_corrida(estado)` devolve a lista de ids da partida. Lista vazia ou
 ausente cai na constante `OBRAS_DA_CORRIDA`. A lista pode vir como id solto, que
 é o que está no arquivo salvo, ou como dicionário com `id` e `nome`, que é o que
 a partida manda para o motivo poder citar o nome de tela.
 
 `progresso(estado, dono)` devolve, no modo de obras,
-`{tem, falta, obras, feitas, construcao: true}`: o HUD mostra obra erguida de
-quatro, e não tecnologia de trinta. No modo antigo devolve
+`{tem, falta, obras, feitas, construcao: true}`: o HUD mostra obra erguida do
+total da corrida, e não tecnologia de trinta. No modo antigo devolve
 `{tem, falta, construcao: false}` e o HUD continua mostrando tecnologia.
 
 ## 3. A escolha é da partida
@@ -144,6 +182,8 @@ Todas as suítes abaixo rodaram no mesmo dia, em `--headless`, com `exit 0`:
 | `tools/teste_ia.gd` | 122 | obra antes do colono, corrida vazia e visão sem a chave no caminho antigo, obra bloqueada não é pedida, a mais barata entre duas, ameaça na frente |
 | `tools/teste_salvar.gd` | 355 | retrato leva as duas chaves, arquivo gravado tem as duas, `ler` e `conferir` aceitam, `carregar_retrato` devolve a regra, arquivo antigo volta no modo de tecnologia, id estranho é descartado, e a assinatura não cobre a regra (prova própria) |
 | `tools/teste_escolha.gd` | 292 | botão nasce ligado, marca `[x]`, nota com os números das constantes, clique desliga e volta, sétimo argumento do sinal, e a tela reabre ligada |
+| `tools/teste_construcao.gd` | 116 | a escada da nave: tecnologia exigida, requisito das duas obras, bloqueio com o motivo "exige Biblioteca e Academia", produção recusada e fila intacta, meio caminho libera o motivo seguinte, a base erguida em outra cidade libera a nave (requisito de império), a nave é peça única e a segunda sai com "já construído", e a marca não contamina a edificação comum |
+| `tools/teste_conteudo.gd` | 49 | o contrato declara `requer_edificios` como lista opcional de id de edifício e `peca_unica` como lógico opcional com teto de custo próprio, todo `requer_edificios` aponta para edifício do catálogo sem auto-referência, e só a nave é peça única |
 
 O que **não** está provado nesta rodada: que a regra deixa a partida mais
 equilibrada. Isso é medição, não prova, e vive na seção seguinte.
@@ -183,10 +223,52 @@ Três conclusões, todas medidas:
    Oficina também: com as duas (2 obras, 320 de produção) deu 0 de 20. Com Forja
    e Mercado (2 obras, 170 de produção, metalurgia e comércio) deu 19 de 20: a
    diferença entre esses conjuntos é a tecnologia, não o custo.
-3. **A corrida padrão é a única faixa que não virou passeio.** Com três obras
-   clássicas a ciência vence 17 de 20 e a cultura quase desaparece; com quatro,
-   contando o Aqueduto de engenharia, a ciência vence 4 de 20 e a cultura
-   continua sendo o caminho comum. A corrida que ficou é essa: rara, mas viva.
+3. **A lista plana mede uma faixa estreita demais.** Com três obras clássicas a
+   ciência vence 17 de 20 e a cultura quase desaparece; com quatro, contando o
+   Aqueduto de engenharia, a ciência vence 4 de 20 e a cultura volta a ser o
+   caminho comum. Entre 4 e 17 não há nada: o conjunto muda de "quase nunca" para
+   "quase sempre" com uma obra de diferença.
+
+**A escada, e o custo da nave.** A rodada 46 trocou a lista plana pela escada e
+mediu o preço da nave, que é a única alavanca dela. Cada linha é 20 partidas nas
+mesmas sementes; as linhas de 40 são dois blocos de 20, o segundo com sementes
+próprias (base 20262101, passo 7), para a amostra não depender de um bloco só.
+
+| Escada | Nave | Total | Partidas | Ciência | Cultura | Dominação | Turno mediano |
+|---|---|---|---|---|---|---|---|
+| Biblioteca, Academia, Nave | 300 | 485 | 20 | 13 | 7 | 0 | 101 |
+| Biblioteca, Academia, Nave | 320 | 505 | 40 | 27 | 12 | 1 | 101 |
+| Biblioteca, Academia, Nave | **380** | 565 | 40 | 22 | 17 | 1 | 104 |
+| Biblioteca, Academia, Nave | **400** | 585 | 40 | 19 | 19 | 2 | 104 |
+| Escola, Biblioteca, Academia, Nave | 400 | 635 | 20 | 13 | 6 | 1 | 107 |
+| Escola, Biblioteca, Academia, Nave | 480 | 715 | 40 | 22 | 13 | 5 | 106 |
+| Escola, Biblioteca, Academia, Nave | 620 | 855 | 40 | 14 | 21 | 5 | 111 |
+
+O que a tabela diz:
+
+1. **A escada sozinha já empurra a ciência para cima.** A lista plana de 470 de
+   produção fechava 4 de 20; a escada de 485 fecha 13 de 20. Não é o custo que
+   muda, é a forma: os degraus são as construções que a economia científica já
+   quer erguer, então quem corre para a ciência está construindo a corrida sem
+   desviar. A lista plana pedia Forja e Aqueduto, que a economia científica não
+   queria.
+2. **O preço da nave é o freio, e ele é largo.** De 300 a 620 a vitória por
+   ciência vai de 27 de 40 a 14 de 40: a curva é suave e não tem joelho. Custou
+   cerca de 100 de produção por 10 pontos percentuais de vitória científica, e o
+   degrau de 320, que é o teto da era industrial no contrato, ainda entrega 2 de 3
+   partidas para a ciência. Foi por isso que a nave saiu da faixa da era.
+3. **A faixa de 380 a 400 é a que equilibra.** A nave em 400 deu 19 partidas por
+   ciência, 19 por cultura e 2 por dominação em 40, e em 380 deu 22, 17 e 1 nas
+   mesmas 40. Somando as quatro rodadas, 100 partidas com a nave entre 380 e 400:
+   49 vitórias por ciência, 48 por cultura e 3 por dominação. É o empate que a
+   rodada queria: as duas economias chegam ao fim, e nenhuma das duas vira o único
+   caminho. Ficou 400, o ponto em que a balança fica no meio, com a nave sozinha
+   valendo 68% da escada.
+4. **O quarto degrau não paga o preço.** A Escola de Escribas (50, ciência 1)
+   antes da Biblioteca exigiu nave de 480 e de 620 para o mesmo empate, ou seja,
+   855 de produção no total, e a partida ficou 5 turnos mais longa na mediana. Ela
+   também não é degrau de verdade: custa 50 contra 45 da Biblioteca e rende menos
+   ciência. Por isso a escada padrão tem três degraus.
 
 **Controle positivo, para a medição não ser só ausência.** Rodando com um
 conjunto de uma obra barata (`--obras=biblioteca`, 45 de produção, tecnologia
@@ -216,7 +298,8 @@ vitória, comportamento da IA. Fazer três rulesets de mentira, que só trocam d
 números, é pior do que não ter nenhum, porque o jogador escolhe "Civ VI" e
 recebe o mesmo jogo com outro rótulo. O caminho honesto é um ruleset por vez,
 começando pelo Civ V, que é o que este projeto já imita, e cada um com a sua
-medição de balance. Fica para a rodada seguinte, depois da medição das obras.
+medição de balance. A medição das obras já está feita, então esse é o próximo
+bloco grande, quando o dono quiser.
 
 **O ritmo da árvore de tecnologia é a decisão de balance que sobrou.** A corrida
 de obras expôs o número: 30 tecnologias, e a partida entrega de 10 a 16 até o
@@ -228,8 +311,12 @@ medição, então nenhuma foi mexida por conta própria.
 O resto do que a rodada 2 pediu está feito. O que sobrou de aberto:
 
 - se a corrida padrão deve mudar por tamanho de mapa;
-- se a vitória por obras merece um painel próprio no HUD, com as quatro obras e
-  o que falta de produção em cada uma, em vez da linha "RUMO À VITÓRIA" que já
-  existe;
-- se o nome da vitória deixa de ser "por ciência" e passa a ser "por obras",
-  já que agora se ganha erguendo Forja, Mercado, Academia e Aqueduto.
+- se a vitória por obras merece um painel próprio no HUD, com as três obras da
+  escada e o que falta de produção em cada uma, em vez da linha "RUMO À VITÓRIA"
+  que já existe;
+- se a nave merece uma arte própria. Hoje ela usa o arquétipo `torre` de
+  `scripts/construcao.gd`, como o aqueduto, o que resolve a prova e não resolve a
+  leitura: no mapa ela parece uma torre;
+- se a Escada deve crescer para os prédios científicos fundos (Universidade 180,
+  Observatório 240) num ruleset mais lento, em que a cultura feche depois do turno
+  130. Na medição de hoje eles não entram, porque a partida acaba antes.

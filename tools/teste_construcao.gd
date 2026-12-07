@@ -611,6 +611,72 @@ func _conferir_desbloqueio_e_costa() -> void:
 	_ok(String(banco_geral_depois.get("bloqueio", "")) == "",
 		"na lista do dono o banco ja liberado pela tecnologia sai sem bloqueio, veio \"%s\"" % String(banco_geral_depois.get("bloqueio", "")))
 
+	# A escada científica: a Nave é o último degrau e só existe depois de a base estar erguida
+	# na partida. Roda no fim da seção porque ergue a biblioteca, e as provas acima conferem a
+	# largada limpa. A escada é lida pela mesma disponibilidade() que o painel usa.
+	_ok(String(j.catalogo_edificios.get("nave", {}).get("requer_tecnologia", "")) == "matematica",
+		"a nave exige a tecnologia matematica no dado, veio \"%s\""
+		% String(j.catalogo_edificios.get("nave", {}).get("requer_tecnologia", "")))
+	var exige_da_nave: Array = j.catalogo_edificios.get("nave", {}).get("requer_edificios", [])
+	_ok(exige_da_nave == ["biblioteca", "academia"],
+		"a nave exige a biblioteca e a academia no dado, veio %s" % str(exige_da_nave))
+	j.pesquisa[0].concluidas.append("matematica")
+	var nave_sem_base: Dictionary = j.disponibilidade(cid_interior, "nave")
+	_ok(not bool(nave_sem_base.pode), "com a matematica e sem a base erguida a nave ainda nao pode")
+	_ok(String(nave_sem_base.motivo) == "exige Biblioteca e Academia",
+		"o motivo da nave sem base cita as duas obras em portugues, veio \"%s\"" % String(nave_sem_base.motivo))
+	var produzir_nave_cedo: Dictionary = j.executar({"tipo": "produzir", "cidade": cid_interior, "item": "nave"})
+	_ok(not bool(produzir_nave_cedo.ok), "produzir a nave sem a base e recusado pela mesma regra")
+	_ok(String(j.cidade_por_id(cid_interior).fila) != "nave",
+		"a cidade nao fica com a nave na fila depois da recusa")
+	j.cidade_por_id(cid_interior).edificios.append("biblioteca")
+	_ok(String(j.disponibilidade(cid_interior, "nave").motivo) == "exige Academia",
+		"com a biblioteca erguida ainda falta a academia, veio \"%s\""
+		% String(j.disponibilidade(cid_interior, "nave").motivo))
+	var outra_cidade := -1
+	for c in j.cidades:
+		if int(c.dono) == 0 and int(c.id) != cid_interior:
+			outra_cidade = int(c.id)
+			break
+	if outra_cidade > 0:
+		j.cidade_por_id(outra_cidade).edificios.append("academia")
+	else:
+		j.cidade_por_id(cid_interior).edificios.append("academia")
+	var nave_com_base: Dictionary = j.disponibilidade(cid_interior, "nave")
+	_ok(bool(nave_com_base.pode) and String(nave_com_base.motivo) == "",
+		"com a base erguida a nave pode e o motivo fica vazio, veio \"%s\"" % String(nave_com_base.motivo))
+	if outra_cidade > 0:
+		_ok(j.cidade_por_id(outra_cidade).edificios.has("academia")
+				and not j.cidade_por_id(cid_interior).edificios.has("academia"),
+			"a academia erguida so na outra cidade do dono ja libera a nave, porque a obra e da civilizacao")
+	var custo_da_nave := int(j.catalogo_edificios.get("nave", {}).get("custo", 0))
+	var custo_da_base := 0
+	for base_bruta in exige_da_nave:
+		custo_da_base = maxi(custo_da_base,
+			int(j.catalogo_edificios.get(String(base_bruta), {}).get("custo", 0)))
+	_ok(custo_da_nave > custo_da_base,
+		"a nave custa mais que qualquer degrau que ela exige, %d contra %d" % [custo_da_nave, custo_da_base])
+	var sem_rendimento := true
+	var rendimento_da_nave: Dictionary = j.catalogo_edificios.get("nave", {}).get("rendimento", {})
+	for chave in rendimento_da_nave.keys():
+		if int(rendimento_da_nave[chave]) != 0:
+			sem_rendimento = false
+	_ok(sem_rendimento, "a nave nao rende nada, porque ela existe para fechar a partida e nao para pagar o custo")
+	_ok(bool(j.catalogo_edificios.get("nave", {}).get("peca_unica", false)),
+		"a nave e peca unica no dado, porque existe uma por dono")
+	# Peça única é da civilização: erguida numa cidade, sai da lista das outras. A prova ergue
+	# a nave aqui e pergunta de novo, em vez de confiar na leitura do campo.
+	j.cidade_por_id(cid_interior).edificios.append("nave")
+	var nave_repetida: Dictionary = j.disponibilidade(outra_cidade if outra_cidade > 0 else cid_interior, "nave")
+	_ok(not bool(nave_repetida.pode) and String(nave_repetida.motivo) == "já construído",
+		"com a nave erguida numa cidade, a nave sai da lista do dono inteiro, veio \"%s\""
+		% String(nave_repetida.motivo))
+	if outra_cidade > 0:
+		var biblioteca_depois: Dictionary = j.disponibilidade(outra_cidade, "biblioteca")
+		_ok(String(biblioteca_depois.motivo) != "já construído",
+			"a marca de peca unica nao vale para edificacao comum: a biblioteca segue a regra da cidade, veio \"%s\""
+			% String(biblioteca_depois.motivo))
+
 
 # ---------------------------------------------- 12. arranjo da vila e origem da malha
 

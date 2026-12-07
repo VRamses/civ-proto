@@ -15,8 +15,8 @@ class_name Vitoria
 const TOTAL_DE_TECNOLOGIAS := 30
 const META_DE_CIENCIA := 14
 
-# Modo construção: a vitória por ciência deixa de contar tecnologias e passa a exigir
-# quatro obras erguidas nas cidades. E o modelo do Civ V, onde a corrida espacial se ganha
+# Modo construção: a vitória por ciência deixa de contar tecnologias e passa a exigir as
+# obras da corrida erguidas nas cidades. E o modelo do Civ V, onde a corrida espacial se ganha
 # construindo as peças e não pesquisando a árvore inteira: a pesquisa vira meio, e a
 # produção vira o custo real, o que faz a corrida competir com a tropa.
 # A lista mora no retrato, na chave `obras_da_corrida`, então a partida e o instrumento
@@ -24,18 +24,35 @@ const META_DE_CIENCIA := 14
 # constante. A chave `vitoria_construcao` ausente no retrato mantém o modo antigo, para o
 # save anterior e a prova antiga continuarem valendo sem conversão.
 #
-# Quais obras: o conjunto padrão é o que o instrumento mediu fechar dentro do ritmo de
-# hoje (4 de 20 partidas por obras, contra 16 por cultura, em docs/estudio/52). O conjunto
-# temático da era renascentista e industrial (Universidade, Observatório, Fábrica, Estação
-# Ferroviária) mediu 0 de 20: as tecnologias dele chegam depois de a cultura fechar a
-# partida, então a corrida existia no código e não existia no jogo.
-const OBRAS_DA_CORRIDA := ["forja", "mercado", "academia", "aqueduto"]
+# Quais obras: o conjunto padrão é a escada de viés científico do dono, pedida na rodada 46.
+# Cada degrau é de uma era, custa mais que o anterior e rende mais ciência por turno, e a nave
+# fecha a escada: peça única, de alto custo produtivo, que não rende nada e existe para ganhar
+# a partida. Ela não pede tecnologia própria, pede as duas obras anteriores erguidas na
+# partida, que é a mesma forma da peça espacial do Civ V: o último degrau depende dos outros.
+#
+#   Biblioteca   45  (antiga, sem tecnologia)          ciência 2
+#   Academia    140  (medieval, filosofia)             ciência 3
+#   Nave        400  (industrial, matemática + as duas) nenhum rendimento
+#
+# São 585 de produção no total, e a nave sozinha é 400, ou 68% disso. O custo da nave é a
+# alavanca de balance da corrida e foi medido: 320 fechava por ciência em 27 de 40 partidas,
+# e 400 fechou em 19 de 40 contra 19 por cultura, em docs/estudio/52, seção 6.
+# 400 passa do teto da era industrial (320) porque a nave é `peca_unica` e o contrato de
+# dados dá a ela o teto próprio de 480; as outras 24 edificações seguem presas à faixa da era.
+#
+# A escada não usa os prédios científicos fundos (Universidade, Observatório) porque o
+# instrumento mediu que eles chegam depois de a cultura fechar a partida: o conjunto
+# temático inteiro mediu 0 de 20 duas vezes, em docs/estudio/52. Sem lista no retrato vale
+# esta constante; `--obras=` e a chave `obras_da_corrida` trocam sem mexer no módulo.
+const OBRAS_DA_CORRIDA := ["biblioteca", "academia", "nave"]
 
 # Nome de tela das obras, para o motivo e o painel de fim citarem o que foi erguido. Fica
 # aqui também o nome do conjunto antigo, que continua valendo por `--obras=` ou pela chave
 # `obras_da_corrida` do retrato. Obra que não está aqui é citada pelo próprio id, que é o
 # que sobra sem catálogo à mão.
 const NOMES_DAS_OBRAS := {
+	"biblioteca": "Biblioteca",
+	"escola_escribas": "Escola de Escribas",
 	"forja": "Forja",
 	"mercado": "Mercado",
 	"academia": "Academia",
@@ -44,6 +61,7 @@ const NOMES_DAS_OBRAS := {
 	"observatorio": "Observatório",
 	"fabrica": "Fábrica",
 	"estacao_ferroviaria": "Estação Ferroviária",
+	"nave": "Nave",
 }
 
 # Cultura acumulada que fecha a vitoria cultural. Sai de uma conta de 6 a 8 de cultura

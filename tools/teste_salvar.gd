@@ -1280,7 +1280,8 @@ func _conferir_corrida_de_obras_no_arquivo() -> void:
 		return
 	_ok(not velho.vitoria_por_construcao, "o arquivo antigo volta no modo de tecnologias")
 	_ok(velho.obras_da_vitoria.is_empty(), "e sem corrida pedida, que não existia no arquivo antigo")
-	_ok(velho.obras_da_corrida().size() == 4, "e a corrida resolvida cai na padrão, com quatro obras")
+	_ok(velho.obras_da_corrida().size() == outro_modo.obras_da_corrida().size(),
+		"e a corrida resolvida cai na padrão, com %d obras" % outro_modo.obras_da_corrida().size())
 
 	# Corrida com id fora do catálogo não entra nem vindo do arquivo: a partida não pode pedir
 	# obra que o motor não tem.

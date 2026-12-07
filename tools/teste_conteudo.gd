@@ -48,6 +48,7 @@ const REQUISITOS_ESPERADOS: Dictionary = {
 	"imprensa": "imprensa",
 	"observatorio": "astronomia",
 	"estacao_ferroviaria": "ferrovia",
+	"nave": "matematica",
 }
 const IDS_ORIGINAIS_ED: Array[String] = [
 	"monumento", "celeiro", "biblioteca", "muralha", "mercado", "templo",
@@ -208,7 +209,7 @@ func _conferir_tamanhos() -> void:
 	_ok(ed.size() == 12 and un.size() == 12 and mar.size() == 6 and rec.size() == 12,
 		"a proposta continua com 12, 12, 6 e 12 itens",
 		"edificios=%d unidades=%d maravilhas=%d recursos=%d" % [ed.size(), un.size(), mar.size(), rec.size()])
-	_ok(edificios.size() == 24, "edificios.json tem 24 itens", "tem %d" % edificios.size())
+	_ok(edificios.size() == 25, "edificios.json tem 25 itens", "tem %d" % edificios.size())
 	_ok(unidades.size() == 20, "unidades.json tem 20 itens", "tem %d" % unidades.size())
 	_ok(tecnologias.size() == 30, "tecnologias.json tem 30 itens", "tem %d" % tecnologias.size())
 
@@ -522,6 +523,40 @@ func _conferir_requisitos() -> void:
 	_ok(sem_requisito.is_empty(), "todo edificio de era nao antiga tem requer_tecnologia", _j(sem_requisito))
 	_ok(antigo_com_requisito.is_empty(), "nenhum edificio de era antiga tem requer_tecnologia", _j(antigo_com_requisito))
 
+	var unicas: Array[String] = []
+	var sem_marca: Array[String] = []
+	var custo_do_esquema: Dictionary = _regra_do_esquema("edificio", "custo")
+	var faixas_do_esquema: Dictionary = custo_do_esquema.get("faixas", {})
+	var teto_da_peca: int = int(custo_do_esquema.get("teto_peca_unica", 0))
+	for item: Dictionary in edificios:
+		var ident: String = String(item.get("id", ""))
+		if not bool(item.get("peca_unica", false)):
+			continue
+		unicas.append(ident)
+		var era: String = String(item.get("era", ""))
+		var faixa: Array = faixas_do_esquema.get(era, [])
+		if faixa.size() == 2 and (int(item.get("custo", 0)) <= int(faixa[1]) or int(item.get("custo", 0)) > teto_da_peca):
+			sem_marca.append("%s/%d" % [ident, int(item.get("custo", 0))])
+	_ok(unicas == ["nave"] and sem_marca.is_empty(),
+		"so a nave e peca unica, e o custo dela passa do teto da era sem passar do teto da peca",
+		"unicas=%s fora=%s" % [str(unicas), str(sem_marca)])
+
+	var fora_das_obras: Array[String] = []
+	var ids_edificios: Array[String] = _ids(edificios)
+	for item: Dictionary in edificios:
+		if not item.has("requer_edificios"):
+			continue
+		var ident: String = String(item.get("id", ""))
+		var bruto: Variant = item.get("requer_edificios", [])
+		var pedidas: Array = bruto as Array if typeof(bruto) == TYPE_ARRAY else []
+		if pedidas.is_empty():
+			fora_das_obras.append(ident + "/vazio")
+		for pedido_variante: Variant in pedidas:
+			var pedido: String = String(pedido_variante)
+			if pedido == ident or not ids_edificios.has(pedido):
+				fora_das_obras.append("%s->%s" % [ident, pedido])
+	_ok(fora_das_obras.is_empty(), "todo requer_edificios aponta para outro edificio do catalogo, sem auto-referencia", _j(fora_das_obras))
+
 	var errados: Array[String] = []
 	for ident_variante: Variant in REQUISITOS_ESPERADOS.keys():
 		var ident: String = String(ident_variante)
@@ -705,6 +740,15 @@ func _conferir_esquema_novo() -> void:
 		"o esquema declara requer_tecnologia opcional de texto no edificio",
 		"tipo=%s obrigatorio=%s" % [str(edificio.get("tipo", "")), str(edificio.get("obrigatorio", ""))])
 
+	var requer_edificios: Dictionary = _regra_do_esquema("edificio", "requer_edificios")
+	_ok(not requer_edificios.is_empty()
+		and String(requer_edificios.get("tipo", "")) == "lista_texto"
+		and not bool(requer_edificios.get("obrigatorio", true))
+		and String(requer_edificios.get("ref", "")) == "edificio"
+		and String(requer_edificios.get("description", "")).length() >= 20,
+		"o esquema declara requer_edificios opcional de lista no edificio",
+		"tipo=%s ref=%s" % [str(requer_edificios.get("tipo", "")), str(requer_edificios.get("ref", ""))])
+
 	var unidade: Dictionary = _regra_do_esquema("unidade", "precisa_costa")
 	_ok(not unidade.is_empty()
 		and String(unidade.get("tipo", "")) == "logico"
@@ -712,6 +756,20 @@ func _conferir_esquema_novo() -> void:
 		and String(unidade.get("description", "")).length() >= 20,
 		"o esquema declara precisa_costa opcional logico na unidade",
 		"tipo=%s obrigatorio=%s" % [str(unidade.get("tipo", "")), str(unidade.get("obrigatorio", ""))])
+
+	var regra_do_custo: Dictionary = _regra_do_esquema("edificio", "custo")
+	var peca_unica: Dictionary = _regra_do_esquema("edificio", "peca_unica")
+	var faixas: Dictionary = regra_do_custo.get("faixas", {})
+	var faixa_industrial: Array = faixas.get("industrial", [])
+	var teto_de_peca: int = int(regra_do_custo.get("teto_peca_unica", 0))
+	_ok(not peca_unica.is_empty()
+		and String(peca_unica.get("tipo", "")) == "logico"
+		and not bool(peca_unica.get("obrigatorio", true))
+		and String(peca_unica.get("description", "")).length() >= 20
+		and faixa_industrial.size() == 2
+		and teto_de_peca > int(faixa_industrial[1]),
+		"o esquema declara peca_unica opcional logica e um teto de custo maior que o da era industrial",
+		"tipo=%s teto=%d industrial=%s" % [str(peca_unica.get("tipo", "")), teto_de_peca, str(faixa_industrial)])
 
 	var tipos_brutos: Variant = schema.get("tipos_validos", [])
 	var tipos: Array = []

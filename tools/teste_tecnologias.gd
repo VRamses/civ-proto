@@ -348,7 +348,8 @@ func _conferir_custo() -> void:
 
 func _conferir_destrava() -> void:
 	_mesmo(TEC.destrava(tecno, "agricultura"), ["celeiro", "colono", "granja"], "agricultura libera celeiro, colono e granja")
-	_ok(TEC.destrava(tecno, "matematica").is_empty(), "matematica nao libera nada", str(TEC.destrava(tecno, "matematica")))
+	_mesmo(TEC.destrava(tecno, "matematica"), ["nave"], "matematica libera a nave")
+	_ok(TEC.destrava(tecno, "cartografia").is_empty(), "cartografia nao libera nada", str(TEC.destrava(tecno, "cartografia")))
 	_ok(TEC.destrava(tecno, "nao_existe").is_empty(), "destrava de id inexistente e vazio", str(TEC.destrava(tecno, "nao_existe")))
 
 	var alvo_ruim := ""

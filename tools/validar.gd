@@ -160,8 +160,11 @@ func _conferir_valor(nome: String, ident: String, campo: String, valor, regra: D
 				erros.append("%s %s: campo %s sem faixa para \"%s\"" % [nome, ident, campo, chave])
 			else:
 				var faixa: Array = faixas[chave]
-				if n < float(faixa[0]) or n > float(faixa[1]):
-					erros.append("%s %s: campo %s com %d fora da faixa %d..%d da era %s" % [nome, ident, campo, int(n), int(faixa[0]), int(faixa[1]), chave])
+				var topo: float = float(faixa[1])
+				if regra.has("teto_peca_unica") and bool(item.get("peca_unica", false)):
+					topo = float(regra["teto_peca_unica"])
+				if n < float(faixa[0]) or n > topo:
+					erros.append("%s %s: campo %s com %d fora da faixa %d..%d da era %s" % [nome, ident, campo, int(n), int(faixa[0]), int(topo), chave])
 	elif tipo == "lista_texto":
 		var lista: Array = valor
 		if regra.has("max_itens") and lista.size() > int(regra["max_itens"]):

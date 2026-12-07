@@ -10,7 +10,7 @@
   {"id":"comercio","nome":"Comércio","era":"classica","custo":95,"requer":["escrita"],"desbloqueia":["mercado"]},
   {"id":"navegacao","nome":"Navegação","era":"classica","custo":110,"requer":["comercio","alvenaria"],"desbloqueia":["trirreme","porto"]},
   {"id":"filosofia","nome":"Filosofia","era":"classica","custo":125,"requer":["escrita"],"desbloqueia":["templo","academia"]},
-  {"id":"matematica","nome":"Matemática","era":"classica","custo":140,"requer":["escrita","alvenaria"],"desbloqueia":[]},
+  {"id":"matematica","nome":"Matemática","era":"classica","custo":140,"requer":["escrita","alvenaria"],"desbloqueia":["nave"]},
   {"id":"engenharia","nome":"Engenharia","era":"medieval","custo":150,"requer":["matematica","metalurgia"],"desbloqueia":["catapulta","aqueduto"]},
   {"id":"feudalismo","nome":"Feudalismo","era":"medieval","custo":168,"requer":["metalurgia","pastoreio"],"desbloqueia":["cavaleiro"]},
   {"id":"burocracia","nome":"Burocracia","era":"medieval","custo":180,"requer":["filosofia","comercio"],"desbloqueia":["quartel"]},

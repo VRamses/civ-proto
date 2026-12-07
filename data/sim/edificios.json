@@ -22,5 +22,6 @@
   {"id":"catedral","nome":"Catedral","era":"renascentista","custo":200,"rendimento":{"ouro":0,"ciencia":0,"cultura":4,"producao":0,"felicidade":2},"defesa":0,"manutencao":1,"requer_tecnologia":"teologia"},
   {"id":"imprensa","nome":"Imprensa","era":"renascentista","custo":220,"rendimento":{"ouro":0,"ciencia":2,"cultura":2,"producao":0,"felicidade":0},"defesa":0,"manutencao":1,"requer_tecnologia":"imprensa"},
   {"id":"observatorio","nome":"Observatório","era":"renascentista","custo":240,"rendimento":{"ouro":0,"ciencia":5,"cultura":0,"producao":0,"felicidade":0},"defesa":0,"manutencao":1,"requer_tecnologia":"astronomia"},
-  {"id":"estacao_ferroviaria","nome":"Estação Ferroviária","era":"industrial","custo":300,"rendimento":{"ouro":3,"ciencia":0,"cultura":0,"producao":2,"felicidade":0},"defesa":0,"manutencao":1,"requer_tecnologia":"ferrovia"}
+  {"id":"estacao_ferroviaria","nome":"Estação Ferroviária","era":"industrial","custo":300,"rendimento":{"ouro":3,"ciencia":0,"cultura":0,"producao":2,"felicidade":0},"defesa":0,"manutencao":1,"requer_tecnologia":"ferrovia"},
+  {"id":"nave","nome":"Nave","era":"industrial","custo":400,"peca_unica":true,"rendimento":{"ouro":0,"ciencia":0,"cultura":0,"producao":0,"felicidade":0},"defesa":0,"manutencao":1,"requer_tecnologia":"matematica","requer_edificios":["biblioteca","academia"]}
 ]
