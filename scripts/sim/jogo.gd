@@ -200,6 +200,12 @@ var meta_de_ciencia := 14
 # Com x2 a ciência vence quase sempre e a cultura morre. Medido, x1.5 deixa as duas
 # rotas vivas: 16 vitórias por ciência e 4 por cultura na leva do padrão.
 var multiplicador_de_ciencia := 1.5
+# Modo construção, o do Civ V: a vitória por ciência vira corrida de obras erguidas nas
+# cidades, e não contagem de tecnologias. Nasce desligado aqui e ligado na tela de partida
+# nova, para a partida criada por ferramenta e pelos testes antigos continuar com o fim
+# medido na fase 10. `obras_da_vitoria` vazio vale a lista do módulo de vitória.
+var vitoria_por_construcao := false
+var obras_da_vitoria: Array = []
 # Dois lados sem cidade e sem colono não têm como voltar ao jogo; fechar na hora
 # evita arrastar até o limite de 300 turnos, que era o que acontecia.
 var fim_imediato_por_legado := true
@@ -221,6 +227,17 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 	# devolve false com a partida anterior inteira, em vez de deixar meia partida nova no lugar.
 	lider_pedido = String(config.get("lider", ""))
 	povo_pedido = String(config.get("povo_jogador", ""))
+	# O modo de vitória só é tocado quando a configuração pede: a partida criada por código
+	# já o define no campo, como faz com `meta_de_ciencia`, e `iniciar` não pode zerar isso.
+	# A tela de partida nova manda `vitoria_construcao: true`.
+	if config.has("vitoria_construcao"):
+		vitoria_por_construcao = bool(config.get("vitoria_construcao"))
+	if config.has("obras_da_vitoria"):
+		obras_da_vitoria = []
+		for bruto_obra in _lista_de_strings(config.get("obras_da_vitoria")):
+			var id_obra := String(bruto_obra)
+			if catalogo_edificios.has(id_obra) and not obras_da_vitoria.has(id_obra):
+				obras_da_vitoria.append(id_obra)
 	oponentes_pedidos = []
 	quantos_oponentes = -1
 	var pedido_de_oponentes = config.get("oponentes", [])
@@ -2167,7 +2184,11 @@ func estado_para_vitoria() -> Dictionary:
 		})
 	var lista_cidades := []
 	for c in cidades:
-		lista_cidades.append({"dono": int(c.dono), "populacao": int(c.populacao), "tiles": c.tiles})
+		# Os edifícios entram porque a vitória por construção conta o que a cidade ergueu.
+		lista_cidades.append({
+			"dono": int(c.dono), "populacao": int(c.populacao), "tiles": c.tiles,
+			"edificios": _lista_de_strings(c.get("edificios", [])),
+		})
 	var lista_unidades := []
 	for u in unidades:
 		# A classe importa para a diplomacia: o líder cobra tropa na fronteira, e civil
@@ -2176,11 +2197,30 @@ func estado_para_vitoria() -> Dictionary:
 	return {
 		"turno": turno,
 		"meta_ciencia": meta_de_ciencia,
+		"vitoria_construcao": vitoria_por_construcao,
+		"obras_da_corrida": _obras_com_nome(),
 		"jogadores": lista_jogadores,
 		"cidades": lista_cidades,
 		"unidades": lista_unidades,
 		"pesquisa": pesquisa,
 	}
+
+
+# As obras da corrida desta partida como id e nome de tela, que é a forma que o módulo de
+# vitória lê no retrato. Lista vazia na partida vale a padrão do módulo.
+func obras_da_corrida() -> Array:
+	if not obras_da_vitoria.is_empty():
+		return obras_da_vitoria.duplicate()
+	return VITORIA.OBRAS_DA_CORRIDA.duplicate()
+
+
+func _obras_com_nome() -> Array:
+	var saida := []
+	for bruto in obras_da_corrida():
+		var id := String(bruto)
+		var dados: Dictionary = catalogo_edificios.get(id, {})
+		saida.append({"id": id, "nome": String(dados.get("nome", id))})
+	return saida
 
 
 func _classe_de(tipo: String) -> String:
@@ -2487,7 +2527,32 @@ func visao_rival(dono: int) -> Dictionary:
 		# Tratado em vigor com ESTE dono: a IA dele não planeja ataque, senão a ordem seria
 		# recusada no motor. Com dois donos é o tratado de sempre.
 		"tratado": _tem_tratado(dono),
+		# Obras da corrida que ainda faltam a este dono, para a IA perseguir a vitória por
+		# construção. Vazio no modo de tecnologias e no dono que já fechou a corrida: nos dois
+		# casos a produção da IA segue exatamente o caminho de antes.
+		"vitoria_obras": _obras_que_faltam(dono),
 	}
+
+
+# Obras da corrida que o dono ainda não ergueu, na ordem da corrida. A cidade que já tem a obra
+# a tem no próprio `edificios`: obra é de cidade, e a vitória conta o conjunto do dono.
+func _obras_que_faltam(dono: int) -> Array:
+	if not vitoria_por_construcao:
+		return []
+	# Obra é de cidade e a vitória conta o conjunto do dono: o que a IA pode erguer em qualquer
+	# uma das cidades dela é a corrida menos o que já existe em todas elas.
+	var tem := {}
+	for c in cidades:
+		if int(c.dono) != dono:
+			continue
+		for id_bruto in _lista_de_strings(c.get("edificios", [])):
+			tem[String(id_bruto)] = true
+	var faltam := []
+	for id_bruto in obras_da_corrida():
+		var id := String(id_bruto)
+		if not tem.has(id):
+			faltam.append(id)
+	return faltam
 
 
 # Todos os donos da IA jogam, na ordem dos donos. O plano de um não enxerga o do outro, e a
@@ -3812,6 +3877,11 @@ func retrato() -> Dictionary:
 		# uma partida esquecia a guerra em curso e voltava a anunciar o mesmo eliminado.
 		"guerras_dos_outros": guerras_dos_outros.duplicate(true),
 		"eliminados": eliminados.duplicate(),
+		# A regra da partida vai no save: sem ela, carregar uma partida de vitória por obras
+		# voltava a medir tecnologia, e o jogador via a corrida dele desaparecer do cartão.
+		# A lista de obras só existe no modo ligado, e vazia quer dizer a corrida padrão.
+		"vitoria_construcao": vitoria_por_construcao,
+		"obras_da_vitoria": obras_da_vitoria.duplicate(),
 	}
 
 
@@ -3981,6 +4051,15 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	mapa = MAPA.new()
 	mapa.gerar(semente, int(novo.get("largura", 34)), int(novo.get("altura", 24)))
 	turno = int(novo.get("turno", 1))
+	# Regra da partida: arquivo gravado antes dela não tem a chave, e a ausência volta à meta de
+	# tecnologias, que é o que aquela partida jogava. A lista de obras é lida ao lado porque o
+	# id precisa existir no catálogo, do mesmo jeito que na configuração da partida nova.
+	vitoria_por_construcao = bool(novo.get("vitoria_construcao", false))
+	obras_da_vitoria = []
+	for bruto_obra in _lista_de_strings(novo.get("obras_da_vitoria", [])):
+		var id_da_obra := String(bruto_obra)
+		if catalogo_edificios.has(id_da_obra) and not obras_da_vitoria.has(id_da_obra):
+			obras_da_vitoria.append(id_da_obra)
 
 	jogadores = []
 	for j in novo.get("jogadores", []):

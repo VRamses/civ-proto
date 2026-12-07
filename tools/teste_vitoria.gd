@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_conferir_integracao()
 	_conferir_meta_de_ciencia()
 	_conferir_fim_sem_cidade()
+	_conferir_construcao()
 	_conferir_pureza()
 	print("")
 	print("provas: %d | falhas: %d" % [provas, falhas])
@@ -669,3 +670,183 @@ func _conferir_fim_sem_cidade() -> void:
 	_ok(String(limite.get("tipo", "")) == "legado", "sem a alavanca, quem decide e o limite de turnos")
 	_ok(String(limite.get("motivo", "")).contains("limite de %d turnos" % JOGO.TURNO_LIMITE),
 		"e o motivo fala do limite")
+
+
+# ------------------------------------------------------------------ 14: vitoria por construcao
+
+# Cidade de prova com os edificios dados: a corrida e de cidade, entao a obra mora aqui.
+func _cidade_com_obras(dono: int, edificios: Array, numero: int = 0) -> Dictionary:
+	var c := _cidade(dono, 2, 7, "Cidade %d do dono %d" % [numero, dono])
+	c["id"] = 100 + dono + numero * 10
+	c["edificios"] = edificios
+	return c
+
+
+# Estado do modo construcao com as obras que o dono ergueu e, quando ela precisa ser outra,
+# a corrida que vale. A corrida vai junto de proposito: prova que depende da constante do
+# modulo quebra toda vez que a constante muda, e o conjunto padrao e decisao de balance,
+# nao de regra (docs/estudio/52).
+func _estado_da_corrida(obras: Array, corrida: Array = []) -> Dictionary:
+	var estado := _estado_neutro()
+	estado["vitoria_construcao"] = true
+	estado["obras_da_corrida"] = corrida if not corrida.is_empty() else obras
+	estado["cidades"] = [_cidade_com_obras(0, obras), _cidade_com_obras(1, [])]
+	return estado
+
+
+func _conferir_construcao() -> void:
+	# A chave manda: sem ela a partida e a de tecnologias, que e o que faz arquivo antigo
+	# abrir com o mesmo fim que ele tinha.
+	_ok(not VITORIA.usa_construcao({}), "sem a chave a partida nao e de construcao")
+	_ok(VITORIA.usa_construcao({"vitoria_construcao": true}), "a chave liga a construcao")
+	_ok(not VITORIA.usa_construcao({"vitoria_construcao": false}), "a chave desligada desliga")
+
+	# A corrida padrao tem as quatro obras, e a lista pedida manda quando existe.
+	var padrao: Array = VITORIA.obras_da_corrida({})
+	_ok(padrao.size() == VITORIA.OBRAS_DA_CORRIDA.size(),
+			"sem lista a corrida e a padrao, com %d obras" % VITORIA.OBRAS_DA_CORRIDA.size())
+	_ok(padrao == VITORIA.OBRAS_DA_CORRIDA, "e a padrao e exatamente a constante do modulo")
+	_ok(padrao.size() == 4, "a corrida padrao tem quatro obras, veio %d" % padrao.size())
+	var pedida: Array = VITORIA.obras_da_corrida({"obras_da_corrida": ["universidade"]})
+	_ok(pedida == ["universidade"], "a lista pedida substitui a padrao: %s" % str(pedida))
+	var repetida: Array = VITORIA.obras_da_corrida({
+		"obras_da_corrida": ["universidade", "universidade"]})
+	_ok(repetida.size() == 1, "id repetido na lista conta uma vez, veio %d" % repetida.size())
+	var com_nome: Array = VITORIA.obras_da_corrida({
+		"obras_da_corrida": [{"id": "observatorio", "nome": "Observatório"}]})
+	_ok(com_nome == ["observatorio"], "a lista em dicionario com nome tambem vale: %s" % str(com_nome))
+	_ok(VITORIA.obras_da_corrida({"obras_da_corrida": []}) == padrao,
+			"lista vazia cai na corrida padrao")
+
+	# A contagem e por id unico no conjunto do dono: duas cidades com a mesma obra contam uma.
+	var duas_cidades := _estado_da_corrida([], ["universidade", "observatorio"])
+	duas_cidades["cidades"] = [
+		_cidade_com_obras(0, ["universidade"], 0),
+		_cidade_com_obras(0, ["universidade", "observatorio"], 1),
+		_cidade_com_obras(1, []),
+	]
+	var do_dono: Array = VITORIA.obras_do_dono(duas_cidades, 0)
+	_ok(do_dono.size() == 2, "duas cidades com a mesma obra contam duas obras distintas, veio %d"
+			% do_dono.size())
+	_ok(do_dono == ["observatorio", "universidade"], "a lista sai ordenada: %s" % str(do_dono))
+	var fora_da_corrida := _estado_da_corrida([], ["universidade"])
+	fora_da_corrida["cidades"] = [
+		_cidade_com_obras(0, ["monumento", "universidade"], 0), _cidade_com_obras(1, [])]
+	_ok(VITORIA.obras_do_dono(fora_da_corrida, 0) == ["universidade"],
+			"edificio fora da corrida nao conta como obra")
+	_ok(VITORIA.obras_do_dono(duas_cidades, 1).is_empty(), "o rival sem obra nao tem nenhuma")
+
+	# Fecha com as quatro, e o motivo cita as quatro e o nome de tela.
+	var completa := _estado_da_corrida(VITORIA.OBRAS_DA_CORRIDA.duplicate())
+	var r: Dictionary = VITORIA.avaliar(completa)
+	_ok(bool(r.get("fim", false)), "as quatro obras da corrida fecham a partida")
+	_ok(String(r.get("tipo", "")) == "ciencia", "e a condicao e ciencia")
+	_ok(int(r.get("vencedor", -1)) == 0, "e vence quem ergueu as obras")
+	var motivo := String(r.get("motivo", ""))
+	_ok(motivo.contains("obras da corrida"), "o motivo fala da corrida de obras: %s" % motivo)
+	# Nome de tela lido da constante, e nao escrito aqui: o conjunto de obras e decisao de
+	# balance e muda; o que a prova garante e que o motivo cita o nome e nao o id cru.
+	var primeira := String(VITORIA.OBRAS_DA_CORRIDA[0])
+	var nome_de_tela := String(VITORIA.NOMES_DAS_OBRAS.get(primeira, primeira))
+	_ok(motivo.contains(nome_de_tela),
+			"o motivo cita o nome de tela das obras: %s" % motivo)
+	_ok(not motivo.contains("tecnologias"), "o motivo nao fala de tecnologias no modo construcao")
+
+	# Tres obras nao fecham, nem com a arvore de tecnologia inteira: e o que separa este modo
+	# da contagem de tecnologias, e o que a troca de regra tem de provar.
+	var tres := _estado_da_corrida(["universidade", "observatorio", "fabrica"],
+			["universidade", "observatorio", "fabrica", "estacao_ferroviaria"])
+	tres["pesquisa"] = {0: {"concluidas": _tecnologias(VITORIA.TOTAL_DE_TECNOLOGIAS)},
+		1: {"concluidas": []}}
+	_ok(not bool(VITORIA.avaliar(tres).get("fim", true)),
+			"no modo construcao a arvore inteira de tecnologia nao vence sozinha")
+	_ok(VITORIA.condicao_do_dono(tres, 0) == "", "e o dono nao tem condicao fechada")
+	var tres_com_meta: Dictionary = tres.duplicate(true)
+	tres_com_meta["meta_ciencia"] = 2
+	_ok(not bool(VITORIA.avaliar(tres_com_meta).get("fim", true)),
+			"nem a meta de tecnologia pedida fecha no modo construcao")
+
+	# O progresso do modo construcao conta obra, e nao tecnologia.
+	var progresso: Dictionary = VITORIA.progresso(tres, 0)["ciencia"]
+	_ok(bool(progresso.get("construcao", false)), "o progresso do modo construcao se identifica")
+	_ok(int(progresso.get("obras", 0)) == 4, "o progresso diz quantas obras a corrida tem")
+	_ok(int(progresso.get("tem", -1)) == 3, "e quantas o dono ja ergueu: %d" % int(progresso.get("tem", -1)))
+	_ok(int(progresso.get("falta", -1)) == 1, "e quantas faltam: %d" % int(progresso.get("falta", -1)))
+	_ok((progresso.get("feitas", []) as Array).size() == 3, "e a lista das feitas vem no progresso")
+	_ok(not bool(VITORIA.progresso(_estado_neutro(), 0)["ciencia"].get("construcao", true)),
+			"no modo de tecnologias o progresso continua marcado como o antigo")
+
+	# O mesmo estado sem a chave e a partida de sempre: as quatro obras nao vencem, e a meta de
+	# tecnologias vence. E a compatibilidade nas duas direcoes.
+	var sem_chave := _estado_da_corrida(VITORIA.OBRAS_DA_CORRIDA.duplicate())
+	sem_chave.erase("vitoria_construcao")
+	_ok(not bool(VITORIA.avaliar(sem_chave).get("fim", true)),
+			"sem a chave as obras nao vencem: o modo antigo nao olha edificio")
+	var sem_chave_com_meta := sem_chave.duplicate(true)
+	sem_chave_com_meta["meta_ciencia"] = 3
+	sem_chave_com_meta["pesquisa"] = {0: {"concluidas": _tecnologias(3)}, 1: {"concluidas": []}}
+	_ok(bool(VITORIA.avaliar(sem_chave_com_meta).get("fim", false)),
+			"e sem a chave a meta de tecnologias continua vencendo")
+
+	# A simulacao passa a regra adiante: config da partida, retrato e corrida resolvida.
+	var jogo = JOGO.new()
+	_ok(bool(jogo.iniciar(20261202, 34, 24, {"vitoria_construcao": true})),
+			"a simulacao inicia no modo construcao")
+	_ok(jogo.vitoria_por_construcao, "a partida guarda a regra ligada")
+	_ok(jogo.estado_para_vitoria().get("vitoria_construcao", false),
+			"o retrato de vitoria leva a regra")
+	_ok(jogo.obras_da_corrida().size() == 4, "e a corrida resolvida tem quatro obras")
+	var retrato_obras: Array = jogo.estado_para_vitoria().get("obras_da_corrida", [])
+	_ok(retrato_obras.size() == 4, "o retrato leva as quatro obras com nome")
+	_ok(retrato_obras.size() == 4 and String((retrato_obras[0] as Dictionary).get("nome", "")) != "",
+			"cada obra do retrato tem nome de tela")
+	_ok(jogo.retrato_para_arquivo().get("vitoria_construcao", false),
+			"o retrato de arquivo leva a regra, para a partida salva nao trocar de modo")
+	var sem_chave_jogo = JOGO.new()
+	sem_chave_jogo.iniciar(20261202, 34, 24)
+	_ok(not sem_chave_jogo.vitoria_por_construcao, "sem a chave a simulacao nasce no modo de tecnologias")
+	_ok(not sem_chave_jogo.retrato_para_arquivo().get("vitoria_construcao", true),
+			"e o retrato de arquivo dela diz que a regra esta desligada")
+
+	# Corrida pedida na config: id fora do catalogo nao entra, para a partida nao exigir obra
+	# que nao existe.
+	var pedido = JOGO.new()
+	pedido.iniciar(20261202, 34, 24, {"vitoria_construcao": true,
+		"obras_da_vitoria": ["universidade", "nao_existe", "universidade"]})
+	_ok(pedido.obras_da_vitoria == ["universidade"],
+			"a config da partida perde id fora do catalogo e repetido: %s" % str(pedido.obras_da_vitoria))
+	_ok(pedido.obras_da_corrida().size() == 1, "e a corrida passa a ter so a obra pedida")
+
+	# A vitoria fecha pelo caminho real da simulacao, e nao so pelo dicionario montado a mao.
+	var vencedor = JOGO.new()
+	vencedor.iniciar(20261202, 34, 24, {"vitoria_construcao": true})
+	_ok(String(vencedor.estado_partida().get("fase", "")) == "jogando",
+			"a partida no modo construcao comeca jogando")
+	# A cidade nasce do colono inicial: a corrida e de cidade, e sem fundar nao ha onde erguer.
+	var colono_do_jogador: Dictionary = {}
+	for u in vencedor.unidades:
+		if String(u.tipo) == "colono" and int(u.dono) == 0:
+			colono_do_jogador = u
+			break
+	_ok(not colono_do_jogador.is_empty(), "a prova acha o colono do jogador")
+	var fundou: Dictionary = vencedor.executar({"tipo": "fundar",
+		"unidade": int(colono_do_jogador.id), "jogador": 0})
+	_ok(bool(fundou.get("ok", false)), "a prova funda a cidade do jogador")
+	var cidade_do_jogador: Dictionary = {}
+	for bruto in vencedor.cidades:
+		var c: Dictionary = bruto
+		if int(c.get("dono", -1)) == 0:
+			cidade_do_jogador = c
+			break
+	_ok(not cidade_do_jogador.is_empty(), "a prova acha a cidade do jogador")
+	cidade_do_jogador["edificios"] = VITORIA.OBRAS_DA_CORRIDA.duplicate()
+	var por_obras: Dictionary = vencedor.estado_partida()
+	_ok(String(por_obras.get("fase", "")) == "vitoria", "as quatro obras vencem pela simulacao")
+	_ok(String(por_obras.get("tipo", "")) == "ciencia", "e o tipo e ciencia")
+	_ok(int(por_obras.get("vencedor", -1)) == 0, "e o vencedor e o jogador")
+	_ok(String(por_obras.get("motivo", "")).contains("obras da corrida"),
+			"e o motivo da simulacao fala da corrida: %s" % String(por_obras.get("motivo", "")))
+	# A corrida cheia nao pode fechar a partida antes de o jogador erguer nada: o rival nao
+	# tem obra, e a primeira avaliacao da partida nova ja foi feita acima.
+	_ok(int((vencedor.estado_partida().get("progresso", {}) as Dictionary)["ciencia"]["tem"]) == 4,
+		"o progresso da simulacao conta as quatro obras erguidas")

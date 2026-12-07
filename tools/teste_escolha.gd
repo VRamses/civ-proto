@@ -17,6 +17,8 @@ extends SceneTree
 #   8. Começar entrega o pedido inteiro no sinal, e Esc emite voltar;
 #   9. nenhum cartão de líder corta texto nas oito nações: a altura do rótulo cabe as duas
 #      linhas do autowrap e o Label desenha todas as linhas que o texto ocupa.
+#  10. a regra da partida (vitória por obras) nasce ligada, o clique desliga e religa, a nota
+#      acompanha as duas posições e o pedido leva as opções; reabrir a tela volta ao padrão.
 #
 # O que NÃO é provado aqui: acerto de mouse e ordem de Tab. Esses moram na bateria com janela
 # (--autotest), que clica de verdade; aqui o clique é o sinal `pressed`, que é o que o botão
@@ -29,6 +31,7 @@ extends SceneTree
 
 const ESCOLHA := preload("res://scripts/ui/escolha_de_partida.gd")
 const SIM := preload("res://scripts/sim/jogo.gd")
+const VITORIA := preload("res://scripts/sim/vitoria.gd")
 const T := preload("res://scripts/ui/tokens.gd")
 
 const SEMENTE := 147011
@@ -321,6 +324,29 @@ func _conferir_resumo_e_pedido(povos: Array) -> void:
 			"com o teto cheio a nota ainda cabe nas duas linhas da caixa: %s"
 			% tela.nota_das_adversarias())
 
+	# A regra da partida: nasce ligada, o clique desliga, a nota acompanha e o pedido leva.
+	# Os números saem do módulo de vitória, não desta prova, pela mesma razão da tela.
+	_ok(tela.vitoria_por_construcao(), "a tela abre com a vitória por obras ligada")
+	_ok(bool(tela.opcoes().get("vitoria_construcao", false)),
+			"as opções da tela abrem com a regra ligada: %s" % str(tela.opcoes()))
+	var rotulo_da_regra := tela.botao_da_construcao().get_node_or_null("Rotulo") as Label
+	_ok(rotulo_da_regra != null and rotulo_da_regra.text.begins_with("[x] "),
+			"a regra ligada escreve a marca [x]: %s" % ("" if rotulo_da_regra == null else rotulo_da_regra.text))
+	_ok(tela.nota_das_regras().contains("obras da corrida"),
+			"ligada, a nota explica a corrida de obras: %s" % tela.nota_das_regras())
+	_ok(tela.nota_das_regras().contains(str(VITORIA.OBRAS_DA_CORRIDA.size())),
+			"ligada, a nota diz quantas obras a corrida tem: %s" % tela.nota_das_regras())
+	tela.botao_da_construcao().pressed.emit()
+	_ok(not tela.vitoria_por_construcao(), "o clique desliga a vitória por obras")
+	_ok(not bool(tela.opcoes().get("vitoria_construcao", true)),
+			"desligada, as opções levam a regra desligada: %s" % str(tela.opcoes()))
+	_ok(rotulo_da_regra != null and rotulo_da_regra.text.begins_with("[ ] "),
+			"desligada, a marca vira [ ]: %s" % ("" if rotulo_da_regra == null else rotulo_da_regra.text))
+	_ok(tela.nota_das_regras().contains("%d tecnologias" % VITORIA.META_DE_CIENCIA),
+			"desligada, a nota diz a meta de tecnologias: %s" % tela.nota_das_regras())
+	tela.botao_da_construcao().pressed.emit()
+	_ok(tela.vitoria_por_construcao(), "o segundo clique religa a regra")
+
 	# O pedido inteiro no sinal.
 	tela.comecar.connect(_ao_comecar)
 	tela.voltar.connect(_ao_voltar)
@@ -337,6 +363,9 @@ func _conferir_resumo_e_pedido(povos: Array) -> void:
 		_ok(String(pedido[4]) != "", "o pedido leva o líder %s" % String(pedido[4]))
 		_ok((pedido[5] as Array).size() == tela.oponentes().size(),
 				"o pedido leva as %d adversárias" % (pedido[5] as Array).size())
+		_ok(pedido.size() == 7 and bool((pedido[6] as Dictionary).get(
+				"vitoria_construcao", false)),
+				"o pedido leva a regra da vitória por obras: %s" % str(pedido[6]))
 
 	# Esc fecha a tela.
 	var evento := InputEventAction.new()
@@ -345,10 +374,20 @@ func _conferir_resumo_e_pedido(povos: Array) -> void:
 	tela._input(evento)
 	_ok(_voltas == 1, "Esc emite voltar uma vez, achou %d" % _voltas)
 
+	# A regra é da partida, não do jogo: desligada numa partida, reabrir a tela volta ao padrão
+	# ligado. A prova vem depois do pedido porque `mostrar` zera nação e líder, como deve.
+	tela.botao_da_construcao().pressed.emit()
+	_ok(not tela.vitoria_por_construcao(), "a regra fica desligada até a tela reabrir")
+	tela.mostrar(povos, SEMENTE)
+	_ok(tela.vitoria_por_construcao(), "reabrir a tela volta a regra para ligada")
+	_ok((tela.botao_da_construcao().get_node_or_null("Rotulo") as Label).text.begins_with("[x] "),
+			"e a marca visível volta a [x] junto com ela")
+
 
 func _ao_comecar(semente: int, largura: int, altura: int, povo: String, lider: String,
-		oponentes: Array) -> void:
-	_pedidos.append([semente, largura, altura, povo, lider, Array(oponentes)])
+		oponentes: Array, opcoes: Dictionary) -> void:
+	_pedidos.append([semente, largura, altura, povo, lider, Array(oponentes),
+		Dictionary(opcoes).duplicate()])
 
 
 func _ao_voltar() -> void:

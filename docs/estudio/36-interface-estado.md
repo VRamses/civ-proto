@@ -388,6 +388,14 @@ O caminho mais curto, em cinco pontos, sem tela nova:
    (`resumo_da_partida_nova()`, `scripts/hud.gd:2705`) ganha o povo, e a prova
    `resumo_cabe_na_linha()` (2774) já mede se o texto cabe.
 
+**Estado em 07/12/2026:** implementado, com uma diferença de forma em relação ao plano
+acima: o sinal ficou `pedido_partida_nova(semente, largura, altura, povo, lider, oponentes,
+opcoes: Dictionary)`, sete argumentos em vez de seis, porque a partida nova passou a carregar
+as opções da partida (a regra da vitória por obras, `docs/estudio/52-vitoria-por-obras.md`).
+O sétimo argumento é um `Dictionary` de propósito: a próxima opção de partida não mexe mais
+na assinatura. Só `scripts/main.gd` escuta o sinal, e `tools/teste_escolha.gd` prova o pedido
+inteiro, contando os sete.
+
 **Custo honesto:** 3 a 4 horas com abas no mesmo grid, 5 a 6 se a tela crescer em altura. A
 escolha vira identidade do jogador de imediato: a barra pode mostrar o povo no lugar do rótulo
 genérico, e o "Você" passa a ter nação. É o maior retorno emocional por hora da lista inteira.

@@ -45,7 +45,7 @@ signal pedido_menu_principal
 # Tela de partida nova (T17): o Começar manda a configuração escolhida de uma vez e o
 # Voltar só pede o menu de volta. Nenhuma regra de mapa mora aqui.
 signal pedido_partida_nova(semente: int, largura: int, altura: int, povo: String,
-		lider: String, oponentes: Array)
+		lider: String, oponentes: Array, opcoes: Dictionary)
 signal pedido_partida_nova_voltar
 
 # A meta de cultura vem do módulo de vitória para a barra poder mostrar o placar
@@ -4273,11 +4273,11 @@ func esconder_partida_nova() -> void:
 
 
 func _comecar_partida_nova(semente: int, largura: int, altura: int, povo: String,
-		lider: String, oponentes: Array) -> void:
+		lider: String, oponentes: Array, opcoes: Dictionary) -> void:
 	# A tela some antes do pedido para o jogo não nascer com a cortina por cima. Quem
 	# escuta o sinal é a cena; aqui não se decide mapa, nação nem adversária.
 	esconder_partida_nova()
-	pedido_partida_nova.emit(semente, largura, altura, povo, lider, oponentes)
+	pedido_partida_nova.emit(semente, largura, altura, povo, lider, oponentes, opcoes)
 
 
 func _voltar_para_o_menu() -> void:
@@ -4308,6 +4308,22 @@ func lider_da_partida_nova() -> String:
 
 func oponentes_da_partida_nova() -> Array:
 	return [] if _escolha_pn == null else _escolha_pn.oponentes()
+
+
+func opcoes_da_partida_nova() -> Dictionary:
+	return {} if _escolha_pn == null else _escolha_pn.opcoes()
+
+
+func vitoria_por_construcao_da_partida_nova() -> bool:
+	return _escolha_pn != null and bool(_escolha_pn.vitoria_por_construcao())
+
+
+func botao_da_construcao_da_partida_nova() -> Button:
+	return null if _escolha_pn == null else _escolha_pn.botao_da_construcao()
+
+
+func nota_das_regras_da_partida_nova() -> String:
+	return "" if _escolha_pn == null else String(_escolha_pn.nota_das_regras())
 
 
 func campo_da_partida_nova() -> LineEdit:
@@ -4409,7 +4425,8 @@ func mostrar_meta(dados: Dictionary) -> void:
 	var cul: Dictionary = progresso.get("cultura", {})
 	var linhas := [
 		"Dominação   faltam %d do outro povo" % int(dom.get("falta", 0)),
-		"Ciência   %d de %d" % [int(cie.get("tem", 0)), int(cie.get("tem", 0)) + int(cie.get("falta", 0))],
+		"Ciência   %d de %d%s" % [int(cie.get("tem", 0)), int(cie.get("tem", 0)) + int(cie.get("falta", 0)),
+			" obras" if bool(cie.get("construcao", false)) else ""],
 		"Cultura   %d de %d" % [int(cul.get("tem", 0)), int(cul.get("tem", 0)) + int(cul.get("falta", 0))],
 	]
 	_lbl_prog_texto.text = "\n".join(linhas)
@@ -4476,8 +4493,9 @@ func mostrar_fim(fase: String, motivo: String, detalhe: Dictionary = {}) -> void
 	if not progresso.is_empty():
 		var ciencia: Dictionary = progresso.get("ciencia", {})
 		var cultura: Dictionary = progresso.get("cultura", {})
-		linhas.append("Ciência %d de %d   ·   Cultura %d de %d" % [
+		linhas.append("Ciência %d de %d%s   ·   Cultura %d de %d" % [
 			int(ciencia.get("tem", 0)), int(ciencia.get("tem", 0)) + int(ciencia.get("falta", 0)),
+			" obras" if bool(ciencia.get("construcao", false)) else "",
 			int(cultura.get("tem", 0)), int(cultura.get("tem", 0)) + int(cultura.get("falta", 0))])
 	_lbl_fim_motivo.text = "\n".join(linhas)
 

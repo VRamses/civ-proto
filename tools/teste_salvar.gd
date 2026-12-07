@@ -44,6 +44,7 @@ func _initialize() -> void:
 	_conferir_arquivo_v3_sem_rota()
 	_conferir_rota_no_arquivo()
 	_conferir_motivo_da_parada_no_arquivo()
+	_conferir_corrida_de_obras_no_arquivo()
 	_conferir_recusa_de_rota()
 	_conferir_lista_e_apagar()
 	_limpar()
@@ -1220,6 +1221,75 @@ func _conferir_motivo_da_parada_no_arquivo() -> void:
 		if velho.motivo_da_parada(int(u.id)) != "":
 			todos_limpos = false
 	_ok(todos_limpos, "o arquivo antigo volta com motivo de parada vazio em toda unidade")
+
+
+func _conferir_corrida_de_obras_no_arquivo() -> void:
+	# A regra da vitória por construção é da partida, e não do jogo: se ela não fosse para o
+	# arquivo, a partida salva voltava medindo tecnologia e a corrida começava do zero.
+	var jogo = JOGO.new()
+	var opcoes := {"vitoria_construcao": true,
+		"obras_da_vitoria": ["universidade", "observatorio"]}
+	_ok(bool(jogo.iniciar(SEMENTE, 34, 24, opcoes)), "a partida da corrida de obras inicia")
+	_ok(jogo.vitoria_por_construcao, "a partida nasce com a regra ligada")
+	_ok(jogo.obras_da_vitoria == ["universidade", "observatorio"],
+		"e com a corrida pedida, veio %s" % str(jogo.obras_da_vitoria))
+
+	var estado: Dictionary = jogo.retrato_para_arquivo()
+	_ok(bool(estado.get("vitoria_construcao", false)), "o retrato de arquivo leva a regra ligada")
+	_ok(estado.get("obras_da_vitoria", []) == ["universidade", "observatorio"],
+		"e leva a corrida pedida, veio %s" % str(estado.get("obras_da_vitoria", [])))
+
+	var texto: String = _escrever_e_ler(ARQ, SALVAR.montar(estado))
+	_ok(texto.contains("\"vitoria_construcao\""), "o arquivo gravado leva a chave vitoria_construcao")
+	_ok(texto.contains("\"obras_da_vitoria\""), "e leva a chave obras_da_vitoria")
+
+	var lido: Dictionary = SALVAR.ler(ARQ)
+	_ok(bool(lido.get("ok", false)), "ler a partida com corrida funciona: " + String(lido.get("motivo", "")))
+	var estado_lido: Dictionary = lido.get("estado", {})
+	_ok(bool(SALVAR.conferir(estado_lido).get("ok", false)),
+		"conferir aceita a corrida gravada: " + String(SALVAR.conferir(estado_lido).get("motivo", "")))
+	var novo = JOGO.new()
+	var carregou: bool = novo.carregar_retrato(estado_lido)
+	_ok(carregou, "carregar_retrato aceita a partida com corrida")
+	if not carregou:
+		return
+	_ok(novo.vitoria_por_construcao, "a regra da construção volta ligada do arquivo")
+	_ok(novo.obras_da_vitoria == ["universidade", "observatorio"],
+		"a corrida pedida volta do arquivo, veio %s" % str(novo.obras_da_vitoria))
+	_ok(novo.obras_da_corrida().size() == 2, "e a corrida resolvida da partida carregada tem as duas")
+	_ok(novo.estado_para_vitoria().get("vitoria_construcao", false),
+		"e o retrato de vitoria dela continua no modo construção")
+	_ok(novo.assinatura() == jogo.assinatura(), "a assinatura sobrevive ao ciclo com corrida")
+
+	# A assinatura não cobre a regra, e é bom que a prova saiba disso: ela confere o campo, e
+	# não a assinatura, senão passaria verde com o campo perdido.
+	var outro_modo = JOGO.new()
+	outro_modo.iniciar(SEMENTE, 34, 24)
+	_ok(outro_modo.assinatura() == jogo.assinatura(),
+		"a assinatura é a mesma nos dois modos, então ela não é a prova da regra")
+
+	# Arquivo antigo, sem nenhuma das duas chaves: volta no modo de tecnologias, com a corrida
+	# padrão, e sem quebrar a leitura.
+	var antigo: Dictionary = jogo.retrato_para_arquivo()
+	antigo.erase("vitoria_construcao")
+	antigo.erase("obras_da_vitoria")
+	var velho = JOGO.new()
+	var carregou_velho: bool = velho.carregar_retrato(antigo)
+	_ok(carregou_velho, "carregar_retrato aceita arquivo antigo sem a regra da construção")
+	if not carregou_velho:
+		return
+	_ok(not velho.vitoria_por_construcao, "o arquivo antigo volta no modo de tecnologias")
+	_ok(velho.obras_da_vitoria.is_empty(), "e sem corrida pedida, que não existia no arquivo antigo")
+	_ok(velho.obras_da_corrida().size() == 4, "e a corrida resolvida cai na padrão, com quatro obras")
+
+	# Corrida com id fora do catálogo não entra nem vindo do arquivo: a partida não pode pedir
+	# obra que o motor não tem.
+	var torto: Dictionary = jogo.retrato_para_arquivo()
+	torto["obras_da_vitoria"] = ["universidade", "nao_existe", "universidade"]
+	var com_torto = JOGO.new()
+	_ok(com_torto.carregar_retrato(torto), "carregar_retrato aceita corrida com id estranho")
+	_ok(com_torto.obras_da_vitoria == ["universidade"],
+		"o id fora do catálogo é descartado ao carregar, veio %s" % str(com_torto.obras_da_vitoria))
 
 
 # Grava e devolve o texto do arquivo, para provar o que foi escrito sem abrir caminho novo.

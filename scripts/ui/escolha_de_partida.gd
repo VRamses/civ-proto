@@ -9,7 +9,7 @@
 extends Control
 
 signal comecar(semente: int, largura: int, altura: int, povo: String, lider: String,
-	oponentes: Array)
+	oponentes: Array, opcoes: Dictionary)
 signal voltar
 
 const T := preload("res://scripts/ui/tokens.gd")
@@ -17,6 +17,9 @@ const Tema := preload("res://scripts/ui/tema.gd")
 const SIM := preload("res://scripts/sim/jogo.gd")
 const EMBLEMA := preload("res://scripts/ui/emblema.gd")
 const RETRATO := preload("res://scripts/ui/retrato.gd")
+# A tela lê do módulo de vitória o tamanho da corrida e a meta de tecnologias: escrever 4 e
+# 14 aqui deixaria a nota das regras mentindo na primeira vez que a corrida mudasse.
+const VITORIA := preload("res://scripts/sim/vitoria.gd")
 
 # O cartão é fechado em 880 x 620 para caber na base 1600 x 900 sem encostar nas bordas.
 # As três colunas somam 812 e deixam 34 de margem interna de cada lado: 268 + 16 + 268 +
@@ -72,6 +75,8 @@ var _lbl_adversarias_nota: Label
 var _btn_sorteio: Button
 var _btn_comecar: Button
 var _btn_voltar: Button
+var _btn_construcao: Button
+var _lbl_regras_nota: Label
 var _grupo_nacoes: Control
 var _grupo_lideres: Control
 var _grupo_adversarias: Control
@@ -86,6 +91,10 @@ var _povo := ""
 var _lider := ""
 var _oponentes: Array[String] = []
 var _semente := 0
+# Regra da partida, não do jogo: nasce ligada, porque a corrida de obras é a vitória por
+# ciência do jogo, e desligada volta à meta de tecnologias. O reset em `mostrar` garante que
+# cada partida nova comece na regra de fábrica, e não na última escolha do jogador.
+var _vitoria_construcao := true
 # Trava do campo: enquanto a tela reescreve o texto, o text_changed não volta a chamar.
 var _semeando := false
 
@@ -222,6 +231,32 @@ func _montar() -> void:
 	_lbl_adversarias_nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cartao.add_child(_lbl_adversarias_nota)
 
+	# A regra da partida mora na coluna do líder, embaixo dos dois cartões: eles terminam em
+	# 390, o divisor está em 510, e essa faixa é o único vão livre do cartão. Botão com marca
+	# `[x]`, como as linhas de nação e de adversária, e não CheckButton, porque o tema do
+	# projeto desenha o botão comum e o controle do motor traria o desenho padrão.
+	_btn_construcao = _botao_base()
+	_btn_construcao.name = "VitoriaConstrucao"
+	_btn_construcao.position = Vector2(X_LIDER, 400.0)
+	_btn_construcao.size = Vector2(COLUNA_LIDER, 36.0)
+	_btn_construcao.add_theme_stylebox_override("focus", _anel(T.RAIO_CARTAO))
+	var rotulo_regra := _rotulo("", T.TEXTO_2, T.TEXTO)
+	rotulo_regra.name = "Rotulo"
+	rotulo_regra.position = Vector2(10.0, 7.0)
+	rotulo_regra.size = Vector2(COLUNA_LIDER - 20.0, 22.0)
+	rotulo_regra.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_btn_construcao.add_child(rotulo_regra)
+	_btn_construcao.pressed.connect(_alternar_construcao)
+	_cartao.add_child(_btn_construcao)
+
+	# A nota diz o que a chave muda nas duas posições. Sem ela, "Vitória por obras" não conta
+	# ao jogador que desligar volta a meta de tecnologias, e a tela esconderia uma regra.
+	_lbl_regras_nota = _rotulo("", T.TEXTO_1, T.FRACO)
+	_lbl_regras_nota.position = Vector2(X_LIDER, 442.0)
+	_lbl_regras_nota.size = Vector2(COLUNA_LIDER, 62.0)
+	_lbl_regras_nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cartao.add_child(_lbl_regras_nota)
+
 	_cartao.add_child(_divisor(MARGEM, Y_DIVISOR, LARGURA_CARTAO - 2.0 * MARGEM))
 
 	for i in MAPAS.size():
@@ -300,6 +335,7 @@ func mostrar(povos: Array, semente: int) -> void:
 	_lider = ""
 	_oponentes.clear()
 	_semente = clampi(semente, 0, SEMENTE_MAX)
+	_vitoria_construcao = true
 	_semeando = true
 	_campo.text = str(_semente)
 	_semeando = false
@@ -335,6 +371,7 @@ func _reconstruir() -> void:
 	_atualizar_adversarias()
 	_atualizar_mapa()
 	_atualizar_resumo()
+	_atualizar_construcao()
 	_ligar_focos()
 
 
@@ -602,6 +639,26 @@ func _atualizar_resumo() -> void:
 	_atualizar_cabecalhos()
 
 
+func _atualizar_construcao() -> void:
+	var rotulo := _btn_construcao.get_node_or_null("Rotulo") as Label
+	var texto := _marca(_vitoria_construcao) + "Vitória por obras"
+	if rotulo != null:
+		rotulo.text = texto
+		rotulo.add_theme_color_override("font_color", T.AMBAR if _vitoria_construcao else T.TEXTO)
+	# O texto de foco é o que a prova de teclado lê, e ele carrega a marca: o botão não tem
+	# `text` próprio, então sem esta linha o foco anunciaria um botão sem nome.
+	_btn_construcao.set_meta("rotulo", texto)
+	_btn_construcao.set_meta("marcado", _vitoria_construcao)
+	if _lbl_regras_nota == null:
+		return
+	# As duas metades da nota saem do módulo de vitória: a corrida padrão e a meta de
+	# tecnologias, para a tela não fixar número que a partida pode mudar.
+	if _vitoria_construcao:
+		_lbl_regras_nota.text = "Ciência se ganha erguendo as %d obras da corrida, como no Civ V: a pesquisa abre cada uma e a produção a ergue." % VITORIA.OBRAS_DA_CORRIDA.size()
+	else:
+		_lbl_regras_nota.text = "Ciência se ganha completando %d tecnologias da árvore." % VITORIA.META_DE_CIENCIA
+
+
 # ------------------------------------------------------------------ escolhas
 
 func _escolher_povo(id: String) -> void:
@@ -653,6 +710,11 @@ func _alternar_adversaria(id: String) -> void:
 	_ligar_focos()
 
 
+func _alternar_construcao() -> void:
+	_vitoria_construcao = not _vitoria_construcao
+	_atualizar_construcao()
+
+
 func _mudar_semente(texto: String) -> void:
 	if _semeando:
 		return
@@ -692,7 +754,7 @@ func _sortear_semente() -> void:
 
 func _comecar() -> void:
 	var medida := _medida(_tamanho)
-	comecar.emit(_semente, medida.x, medida.y, _povo, _lider, Array(_oponentes))
+	comecar.emit(_semente, medida.x, medida.y, _povo, _lider, Array(_oponentes), opcoes())
 
 
 # ------------------------------------------------------------------ focos
@@ -721,6 +783,8 @@ func _ligar_focos() -> void:
 		ordem.append(b)
 	for b in _botoes_lider:
 		ordem.append(b)
+	if _btn_construcao != null:
+		ordem.append(_btn_construcao)
 	for b in _botoes_adversaria:
 		# A nação do jogador, e as linhas que o teto do mapa bloqueia, ficam fora do Tab:
 		# entrar nelas só daria um cartão que não responde ao Enter.
@@ -819,6 +883,18 @@ func _ligar_focos() -> void:
 	if not _botoes_nacao.is_empty():
 		_campo.focus_neighbor_bottom = _campo.get_path_to(_botoes_nacao[0])
 		_btn_sorteio.focus_neighbor_bottom = _btn_sorteio.get_path_to(_botoes_nacao[0])
+	# A regra fica logo abaixo dos cartões de líder, na mesma coluna: a seta desce do último
+	# cartão para ela e volta pelo "cima", e lateralmente ela não sai de si mesma, porque não
+	# há vizinho de linha naquele vão. O Tab chega por estar na ordem acima.
+	if _btn_construcao != null:
+		var acima: Control = _botoes_lider[n_lider - 1] if n_lider > 0 else _btn_sorteio
+		var abaixo: Control = _botoes_mapa[0] if not _botoes_mapa.is_empty() else _btn_voltar
+		_btn_construcao.focus_neighbor_top = _btn_construcao.get_path_to(acima)
+		_btn_construcao.focus_neighbor_bottom = _btn_construcao.get_path_to(abaixo)
+		_btn_construcao.focus_neighbor_left = _btn_construcao.get_path_to(_btn_construcao)
+		_btn_construcao.focus_neighbor_right = _btn_construcao.get_path_to(_btn_construcao)
+		if n_lider > 0:
+			_botoes_lider[n_lider - 1].focus_neighbor_bottom = _botoes_lider[n_lider - 1].get_path_to(_btn_construcao)
 	_btn_comecar.focus_neighbor_top = _btn_comecar.get_path_to(_botoes_mapa[1])
 	_btn_voltar.focus_neighbor_top = _btn_voltar.get_path_to(_botoes_mapa[1])
 	_btn_comecar.focus_neighbor_left = _btn_comecar.get_path_to(_btn_voltar)
@@ -845,6 +921,25 @@ func lider() -> String:
 
 func oponentes() -> Array:
 	return Array(_oponentes)
+
+
+# As regras que a partida nova leva além das escolhas de nação. Dicionário, e não mais um
+# argumento solto no sinal, porque é aqui que um ruleset de Civ V, Civ VI ou Humankind entra
+# sem mexer na assinatura outra vez.
+func opcoes() -> Dictionary:
+	return {"vitoria_construcao": _vitoria_construcao}
+
+
+func vitoria_por_construcao() -> bool:
+	return _vitoria_construcao
+
+
+func botao_da_construcao() -> Button:
+	return _btn_construcao
+
+
+func nota_das_regras() -> String:
+	return _lbl_regras_nota.text if _lbl_regras_nota != null else ""
 
 
 func resumo() -> String:

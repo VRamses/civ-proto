@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_conferir_producao_no_teto()
 	_conferir_producao_abaixo_do_teto()
 	_conferir_producao_infeliz()
+	_conferir_producao_da_corrida()
 	_conferir_ataque()
 	_conferir_ataque_ferido()
 	_conferir_ataque_alvo_fraco()
@@ -878,3 +879,87 @@ func _conferir_producao_infeliz() -> void:
 	if prod.size() == 1:
 		_ok(String(prod[0].get("item", "")) == "templo",
 			"cidade infeliz compra o edifício de felicidade antes do mais barato, veio %s" % String(prod[0].get("item", "")))
+
+
+# A visão com a corrida de obras: o que o jogo manda no modo de vitória por construção e não
+# manda no modo de tecnologias. A chave ausente é o modo antigo, e é isso que a suíte confere.
+func _visao_com_obras(grade: Dictionary, vizinhos: Dictionary, unidades: Array, cidades: Array,
+		producao: Dictionary, obras: Array, teto_unidades: int = 0) -> Dictionary:
+	var v := _visao(grade, vizinhos, unidades, cidades, producao, [], 1, "", teto_unidades)
+	v["vitoria_obras"] = obras
+	return v
+
+
+func _conferir_producao_da_corrida() -> void:
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [_cidade(100, 1, Vector2i(2, 2), 2, -1, "")]
+	var unidades := [_unidade(20, 1, "guerreiro", "militar", Vector2i(1, 1))]
+	var producao := {100: [
+		_item("monumento", "edificio", 20),
+		_item("colono", "unidade", 40, "civil"),
+		_item("universidade", "edificio", 180),
+	]}
+
+	# Obra que falta ganha do crescimento: é o que fecha a partida, e o colono continua sendo a
+	# escolha quando a corrida está vazia (a prova antiga continua valendo para esse caso).
+	var v := _visao_com_obras(grade, viz, unidades, cidades, producao, ["universidade"])
+	var prod := _comandos(IA.planejar(v), "produzir")
+	_ok(prod.size() == 1, "a visão com corrida devolve um produzir")
+	if prod.size() == 1:
+		_ok(String(prod[0].get("item", "")) == "universidade",
+			"obra que falta é produzida antes do colono, veio %s" % String(prod[0].get("item", "")))
+
+	var sem_corrida := _visao_com_obras(grade, viz, unidades, cidades, producao, [])
+	prod = _comandos(IA.planejar(sem_corrida), "produzir")
+	if prod.size() == 1:
+		_ok(String(prod[0].get("item", "")) == "colono",
+			"corrida vazia devolve a escolha de sempre, veio %s" % String(prod[0].get("item", "")))
+
+	var sem_chave := _visao(grade, viz, unidades, cidades, producao)
+	prod = _comandos(IA.planejar(sem_chave), "produzir")
+	if prod.size() == 1:
+		_ok(String(prod[0].get("item", "")) == "colono",
+			"visão sem a chave da corrida continua no caminho antigo, veio %s"
+			% String(prod[0].get("item", "")))
+
+	# Obra que falta mas ainda bloqueada não está na lista de produção: a IA não pede o que o
+	# motor recusaria, e a escolha segue a cadeia.
+	var bloqueada := _visao_com_obras(grade, viz, unidades, cidades, producao, ["observatorio"])
+	prod = _comandos(IA.planejar(bloqueada), "produzir")
+	if prod.size() == 1:
+		_ok(String(prod[0].get("item", "")) == "colono",
+			"obra fora da lista de produção não é pedida, veio %s" % String(prod[0].get("item", "")))
+
+	# Duas obras disponíveis: a mais barata, que é a mesma regra da cadeia de sempre.
+	var duas := {100: [
+		_item("universidade", "edificio", 180),
+		_item("observatorio", "edificio", 240),
+		_item("colono", "unidade", 40, "civil"),
+	]}
+	var va := _visao_com_obras(grade, viz, unidades, cidades, duas, ["universidade", "observatorio"])
+	prod = _comandos(IA.planejar(va), "produzir")
+	if prod.size() == 1:
+		_ok(String(prod[0].get("item", "")) == "universidade",
+			"entre duas obras a IA pega a mais barata, veio %s" % String(prod[0].get("item", "")))
+
+	# Ameaça continua na frente da corrida: obra não é motivo para cidade cercada ficar sem
+	# defesa.
+	var perto := [_unidade(30, 0, "guerreiro", "militar", Vector2i(3, 2))]
+	var com_militar := {100: [
+		_item("guerreiro", "unidade", 15, "militar"),
+		_item("universidade", "edificio", 180),
+	]}
+	var vb := _visao_com_obras(grade, viz, perto, cidades, com_militar, ["universidade"])
+	prod = _comandos(IA.planejar(vb), "produzir")
+	if prod.size() == 1:
+		_ok(String(prod[0].get("item", "")) == "guerreiro",
+			"cidade ameaçada continua pedindo o militar antes da obra, veio %s"
+			% String(prod[0].get("item", "")))
+
+	# A ordem da corrida sobrevive ao plano: o comando é o primeiro da lista, como os outros
+	# produzir, e aponta a cidade sem fila.
+	var vc := _visao_com_obras(grade, viz, unidades, cidades, producao, ["universidade"])
+	var plano: Array = IA.planejar(vc)
+	_ok(plano.size() > 0 and String((plano[0] as Dictionary).get("tipo", "")) == "produzir",
+		"o plano da cidade sem fila começa pelo produzir")

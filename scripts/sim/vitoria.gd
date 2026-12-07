@@ -15,6 +15,37 @@ class_name Vitoria
 const TOTAL_DE_TECNOLOGIAS := 30
 const META_DE_CIENCIA := 14
 
+# Modo construção: a vitória por ciência deixa de contar tecnologias e passa a exigir
+# quatro obras erguidas nas cidades. E o modelo do Civ V, onde a corrida espacial se ganha
+# construindo as peças e não pesquisando a árvore inteira: a pesquisa vira meio, e a
+# produção vira o custo real, o que faz a corrida competir com a tropa.
+# A lista mora no retrato, na chave `obras_da_corrida`, então a partida e o instrumento
+# podem trocar quais obras valem sem mexer neste módulo; sem lista no retrato vale a
+# constante. A chave `vitoria_construcao` ausente no retrato mantém o modo antigo, para o
+# save anterior e a prova antiga continuarem valendo sem conversão.
+#
+# Quais obras: o conjunto padrão é o que o instrumento mediu fechar dentro do ritmo de
+# hoje (4 de 20 partidas por obras, contra 16 por cultura, em docs/estudio/52). O conjunto
+# temático da era renascentista e industrial (Universidade, Observatório, Fábrica, Estação
+# Ferroviária) mediu 0 de 20: as tecnologias dele chegam depois de a cultura fechar a
+# partida, então a corrida existia no código e não existia no jogo.
+const OBRAS_DA_CORRIDA := ["forja", "mercado", "academia", "aqueduto"]
+
+# Nome de tela das obras, para o motivo e o painel de fim citarem o que foi erguido. Fica
+# aqui também o nome do conjunto antigo, que continua valendo por `--obras=` ou pela chave
+# `obras_da_corrida` do retrato. Obra que não está aqui é citada pelo próprio id, que é o
+# que sobra sem catálogo à mão.
+const NOMES_DAS_OBRAS := {
+	"forja": "Forja",
+	"mercado": "Mercado",
+	"academia": "Academia",
+	"aqueduto": "Aqueduto",
+	"universidade": "Universidade",
+	"observatorio": "Observatório",
+	"fabrica": "Fábrica",
+	"estacao_ferroviaria": "Estação Ferroviária",
+}
+
 # Cultura acumulada que fecha a vitoria cultural. Sai de uma conta de 6 a 8 de cultura
 # por turno com duas cidades, que poe a vitoria perto do turno 140 de um limite de 300.
 const CULTURA_PARA_VITORIA := 900
@@ -54,7 +85,7 @@ static func avaliar(estado: Dictionary) -> Dictionary:
 				"fim": true,
 				"tipo": tipo,
 				"vencedor": dono,
-				"motivo": texto_do_motivo(tipo, nome_do_dono(estado, dono), meta_de_ciencia(estado)),
+				"motivo": texto_do_motivo(tipo, nome_do_dono(estado, dono), meta_de_ciencia(estado), estado),
 				"legado": pontos,
 			}
 	return vazio
@@ -78,14 +109,76 @@ static func meta_de_ciencia(estado: Dictionary) -> int:
 	return META_DE_CIENCIA
 
 
+# A partida está no modo construção? Sem a chave no retrato o modo é o antigo, de contagem
+# de tecnologias: é o que deixa save gravado antes do modo existir abrir com o mesmo fim.
+static func usa_construcao(estado: Dictionary) -> bool:
+	return bool(estado.get("vitoria_construcao", false))
+
+
+# Quais obras fecham a vitória nesta partida, como lista de ids. Aceita id solto, que é o
+# que vem do arquivo salvo, e dicionário com id e nome, que é o que a partida manda para o
+# motivo poder citar o nome de tela em vez do id.
+static func obras_da_corrida(estado: Dictionary) -> Array:
+	var saida := []
+	for bruto in _como_lista(estado.get("obras_da_corrida", [])):
+		var id := _id_da_obra(bruto)
+		if id != "" and not saida.has(id):
+			saida.append(id)
+	if saida.is_empty():
+		return OBRAS_DA_CORRIDA.duplicate()
+	return saida
+
+
+# As obras da lista que o dono já ergueu, sem repetir: duas universidades, em duas cidades,
+# contam uma obra só, que é o que a corrida do Civ V faz com as peças repetidas da nave.
+static func obras_do_dono(estado: Dictionary, dono: int) -> Array:
+	var pedidas: Array = obras_da_corrida(estado)
+	var feitas := []
+	for cidade_bruta in _cidades_do_dono(estado, dono):
+		var c: Dictionary = cidade_bruta
+		for ed_bruto in _como_lista(c.get("edificios", [])):
+			var ed := String(ed_bruto)
+			if pedidas.has(ed) and not feitas.has(ed):
+				feitas.append(ed)
+	feitas.sort()
+	return feitas
+
+
+static func _id_da_obra(bruto: Variant) -> String:
+	if bruto is Dictionary:
+		return String((bruto as Dictionary).get("id", ""))
+	if bruto is String or bruto is StringName:
+		return String(bruto)
+	return ""
+
+
+static func _nome_da_obra(estado: Dictionary, id: String) -> String:
+	for bruto in _como_lista(estado.get("obras_da_corrida", [])):
+		if bruto is Dictionary and String((bruto as Dictionary).get("id", "")) == id:
+			var nome := String((bruto as Dictionary).get("nome", ""))
+			if nome != "":
+				return nome
+	return String(NOMES_DAS_OBRAS.get(id, id))
+
+
 # Quanto falta para cada condicao, para o HUD mostrar progresso em vez de numero seco.
 static func progresso(estado: Dictionary, dono: int) -> Dictionary:
-	var ciencia_tem: int = _tecnologias_do_dono(estado, dono).size()
 	var cultura_tem: int = _cultura_do_dono(estado, dono)
 	var rival_restante: int = _restante_do_rival(estado, dono)
-	var meta: int = meta_de_ciencia(estado)
+	var ciencia: Dictionary
+	if usa_construcao(estado):
+		var obras: Array = obras_da_corrida(estado)
+		var feitas: Array = obras_do_dono(estado, dono)
+		ciencia = {
+			"tem": feitas.size(), "falta": maxi(0, obras.size() - feitas.size()),
+			"obras": obras.size(), "feitas": feitas, "construcao": true,
+		}
+	else:
+		var ciencia_tem: int = _tecnologias_do_dono(estado, dono).size()
+		var meta: int = meta_de_ciencia(estado)
+		ciencia = {"tem": ciencia_tem, "falta": maxi(0, meta - ciencia_tem), "construcao": false}
 	return {
-		CIENCIA: {"tem": ciencia_tem, "falta": maxi(0, meta - ciencia_tem)},
+		CIENCIA: ciencia,
 		CULTURA: {"tem": cultura_tem, "falta": maxi(0, CULTURA_PARA_VITORIA - cultura_tem)},
 		DOMINACAO: {"tem": rival_restante, "falta": rival_restante},
 	}
@@ -111,11 +204,19 @@ static func legado_do_dono(estado: Dictionary, dono: int) -> int:
 	return pontos
 
 
-static func texto_do_motivo(tipo: String, nome: String, meta_ciencia := 0) -> String:
+static func texto_do_motivo(tipo: String, nome: String, meta_ciencia := 0, estado := {}) -> String:
 	match tipo:
 		DOMINACAO:
 			return "%s venceu por dominação: o outro lado perdeu a última cidade e a última unidade." % nome
 		CIENCIA:
+			var retrato: Dictionary = estado if estado is Dictionary else {}
+			if usa_construcao(retrato):
+				var obras: Array = obras_da_corrida(retrato)
+				var nomes := []
+				for id_bruto in obras:
+					nomes.append(_nome_da_obra(retrato, String(id_bruto)))
+				return "%s venceu por ciência: ergueu as %d obras da corrida (%s)." % [
+					nome, obras.size(), ", ".join(nomes)]
 			var meta: int = meta_ciencia if meta_ciencia > 0 else META_DE_CIENCIA
 			if meta >= TOTAL_DE_TECNOLOGIAS:
 				return "%s venceu por ciência: completou as %d tecnologias da árvore." % [nome, TOTAL_DE_TECNOLOGIAS]
@@ -140,6 +241,8 @@ static func _fecha(estado: Dictionary, dono: int, tipo: String) -> bool:
 		DOMINACAO:
 			return _restante_do_rival(estado, dono) == 0
 		CIENCIA:
+			if usa_construcao(estado):
+				return obras_do_dono(estado, dono).size() >= obras_da_corrida(estado).size()
 			return _tecnologias_do_dono(estado, dono).size() >= meta_de_ciencia(estado)
 		CULTURA:
 			return _cultura_do_dono(estado, dono) >= CULTURA_PARA_VITORIA

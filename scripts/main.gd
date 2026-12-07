@@ -173,6 +173,9 @@ var lider_escolhido := ""
 # semente, que é o comportamento de antes desta mudança.
 var povo_escolhido := ""
 var oponentes_escolhidos: Array = []
+# Regras que a tela de partida nova manda (vitória por obras, e o ruleset quando existir).
+# Vazio quer dizer a partida de código, com o padrão do motor, e é o que o recomeço relê.
+var opcoes_da_partida: Dictionary = {}
 # Estado da última partida encerrada: o painel do fim é refeito a partir dele quando o
 # jogador volta do menu para uma partida que já acabou.
 var _fim_estado := {}
@@ -1843,7 +1846,7 @@ func _abrir_partida_nova() -> void:
 	hud.mostrar_partida_nova(jogo.lideres_para_escolha(), randi() % 1000000)
 
 
-func _comecar_partida_nova(semente: int, largura: int, altura: int, povo: String, lider: String, oponentes: Array) -> void:
+func _comecar_partida_nova(semente: int, largura: int, altura: int, povo: String, lider: String, oponentes: Array, opcoes := {}) -> void:
 	# O que a tela de partida nova devolve passa a valer para esta partida e fica guardado para
 	# o R e para o botão do painel de fim, que recomeçam a mesma configuração sem reabrir a tela.
 	seed_value = semente
@@ -1853,6 +1856,9 @@ func _comecar_partida_nova(semente: int, largura: int, altura: int, povo: String
 	# Copia a lista: o que a tela guarda continua dela, e o recomeço não pode depender de um array
 	# que a tela pode reaproveitar por baixo.
 	oponentes_escolhidos = oponentes.duplicate()
+	# As regras da partida viajam no dicionário porque a próxima (ruleset) entra ali sem mexer
+	# no sinal de novo. O recomeço pelo R relê este mesmo dicionário.
+	opcoes_da_partida = opcoes.duplicate()
 	if hud != null:
 		hud.esconder_partida_nova()
 	# O painel do fim já se fechou no próprio botão, mas o caminho do R não passa por ele.
@@ -3611,11 +3617,16 @@ func _reiniciar_partida() -> void:
 	# nova no começo do jogo e continua a mesma no R e no botão do painel de fim. Os três campos
 	# novos entram sempre, e o motor trata texto vazio e lista vazia como "sorteia pela semente",
 	# então o caminho de quem nunca abriu a tela nova dá a mesma partida de antes.
-	jogo.iniciar(seed_value, tamanho_mapa.x, tamanho_mapa.y, {
+	# As regras da tela entram depois das chaves fixas: assim o dicionário nunca é o culpado de
+	# faltar povo ou oponentes, e a partida sem regra nenhuma fica com o padrão do motor.
+	var config_da_partida := {
 		"povo_jogador": povo_escolhido,
 		"lider": lider_escolhido,
 		"oponentes": oponentes_escolhidos,
-	})
+	}
+	for chave in opcoes_da_partida.keys():
+		config_da_partida[chave] = opcoes_da_partida[chave]
+	jogo.iniciar(seed_value, tamanho_mapa.x, tamanho_mapa.y, config_da_partida)
 	grid.generate(seed_value, tamanho_mapa.x, tamanho_mapa.y)
 	var bounds: Array = grid.map_bounds()
 	rig.bounds_min = bounds[0]
@@ -3697,6 +3708,12 @@ func _carregar_partida(caminho: String = CAMINHO_SALVO) -> void:
 	povo_escolhido = String(jogo.povo_jogador)
 	lider_escolhido = String(jogo.lider_jogador)
 	oponentes_escolhidos = jogo.oponentes.duplicate()
+	# A regra da partida também volta do arquivo: sem isto, o R de uma partida de vitória por
+	# obras recomeçaria com a meta de tecnologias. A lista de obras só entra quando o arquivo
+	# trouxe uma, porque vazia é a corrida padrão.
+	opcoes_da_partida = {"vitoria_construcao": bool(jogo.vitoria_por_construcao)}
+	if not jogo.obras_da_vitoria.is_empty():
+		opcoes_da_partida["obras_da_vitoria"] = jogo.obras_da_vitoria.duplicate()
 	grid.generate(semente_salva, largura_salva, altura_salva)
 	var bounds: Array = grid.map_bounds()
 	rig.bounds_min = bounds[0]

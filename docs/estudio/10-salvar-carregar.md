@@ -36,7 +36,7 @@ O arquivo gravado é um objeto JSON com três chaves, indentado com tabulação 
 
 | Chave | Tipo | O que é |
 |---|---|---|
-| `versao` | int | versão do formato, hoje 3, igual ao que `versao()` devolve |
+| `versao` | int | versão do formato, hoje 4, igual ao que `versao()` devolve |
 | `gravado_em` | String | hora UTC em ISO 8601, com o `Z` no fim, escrita por `montar` |
 | `estado` | Dictionary | cópia profunda do estado da partida no momento de `montar` |
 
@@ -46,7 +46,7 @@ subir a versão. Campo que muda de significado sobe a versão.
 
 A leitura aceita da versão 1 até a atual, e o que é mais antigo passa por `migrar` antes de chegar ao
 chamador. Versão acima da atual continua recusada, com o motivo dizendo o número encontrado e o esperado,
-por exemplo `versao 4, esperada entre 1 e 3`. `ler` devolve também `versao_origem`, para a cena
+por exemplo `versao 4, esperada entre 1 e 4`. `ler` devolve também `versao_origem`, para a cena
 saber se precisou migrar e poder avisar o jogador.
 
 ## 2. O estado
@@ -105,6 +105,24 @@ Migração e leitura andam juntas:
 Em todos os casos, `carregar_retrato` começa com o explorado vazio, lê a chave quando ela existe e
 chama `_recalcular_visao()` no fim, então o explorado final é a união da memória do arquivo com o
 que está visível agora.
+
+### A regra da vitória por obras: `vitoria_construcao` e `obras_da_vitoria`
+
+A vitória por ciência pode ser fechada por obras em vez de tecnologias, e isso é decisão da partida,
+não do jogo (documento 52). As duas chaves vão no estado, sem subir a versão, porque são aditivas:
+
+- `vitoria_construcao`: `bool`, ausente em arquivo gravado antes do modo existir. Ausente vale
+  `false`, que é o modo antigo, de contagem de tecnologias;
+- `obras_da_vitoria`: `Array` de ids de edificação, só quando a partida pediu uma corrida diferente
+  da padrão. Vazio ou ausente cai na corrida padrão de `vitoria.gd`.
+
+`carregar_retrato` lê as duas com `get(..., padrão)` e descarta id que não exista em
+`catalogo_edificios`, para a partida carregada não exigir obra que o motor não tem. Não há entrada em
+`migrar`: a ausência das chaves é formato antigo, e não erro.
+
+`assinatura()` não cobre nenhuma das duas, e o teste do salvar diz isso em prova própria: a mesma
+semente abre no modo de obras e no modo de tecnologias com a mesma assinatura. Quem confere a regra no
+arquivo são as provas de ida e volta, não a assinatura.
 
 ## 3. A API
 

@@ -13,6 +13,9 @@ extends SceneTree
 # alavanca, sobrescreva só ela: `--teto-cidade=0` desliga o teto por cidade, `--meta=0` usa
 # a árvore inteira, `--ciencia=1` tira o multiplicador, `--sem-legado` desliga o fim
 # imediato por Legado. Também aceita `--partidas=`, `--sementes=`, `--teto=` e `--legado`.
+# A vitória por construção tem duas alavancas próprias: `--construcao` liga o modo e
+# `--sem-construcao` desliga, e `--obras=universidade,observatorio` troca a lista de obras
+# da corrida, que já liga o modo por conta própria.
 #
 # A saída é ASCII para caber no console do Windows; o arquivo em docs/estudio leva acento.
 
@@ -37,6 +40,8 @@ var teto_cidade := -1
 var meta := -1
 var ciencia := -1.0
 var legado_imediato := -1
+var construcao := -1
+var obras: Array = []
 
 
 func _initialize() -> void:
@@ -96,6 +101,20 @@ func _ler_argumentos() -> void:
 			legado_imediato = 1
 		elif texto == "--sem-legado":
 			legado_imediato = 0
+		elif texto == "--construcao":
+			construcao = 1
+		elif texto == "--sem-construcao":
+			construcao = 0
+		elif texto.begins_with("--obras="):
+			# Lista vazia volta ao padrão do jogo; lista com nome desconhecido é descartada
+			# na partida, que só aceita id que existe no catálogo de edifícios.
+			obras = []
+			for pedaco in texto.substr(8).split(","):
+				var id := String(pedaco).strip_edges()
+				if id != "" and not obras.has(id):
+					obras.append(id)
+			if not obras.is_empty():
+				construcao = 1
 	if not sementes.is_empty() and partidas == PARTIDAS:
 		partidas = sementes.size()
 
@@ -110,6 +129,7 @@ func _padroes() -> Dictionary:
 		"meta": int(modelo.meta_de_ciencia),
 		"ciencia": float(modelo.multiplicador_de_ciencia),
 		"legado": bool(modelo.fim_imediato_por_legado),
+		"construcao": bool(modelo.vitoria_por_construcao),
 	}
 
 
@@ -123,7 +143,16 @@ func _texto_da_configuracao() -> String:
 	pedacos.append("meta de ciencia: " + _texto_da_meta(meta, int(padrao["meta"])))
 	pedacos.append("ciencia por turno: x" + _texto_do_multiplicador(ciencia if ciencia > 0.0 else float(padrao["ciencia"]), ciencia <= 0.0))
 	pedacos.append("fim por legado sem cidade: " + _texto_do_legado(legado_imediato, bool(padrao["legado"])))
+	pedacos.append("vitoria por construcao: " + _texto_da_construcao(construcao, bool(padrao["construcao"])))
+	if not obras.is_empty():
+		pedacos.append("obras: " + ",".join(obras))
 	return " | ".join(pedacos)
+
+
+func _texto_da_construcao(valor: int, padrao: bool) -> String:
+	if valor < 0:
+		return ("ligada (padrao)" if padrao else "desligada (padrao)")
+	return "ligada" if valor == 1 else "desligada"
 
 
 func _texto_do_teto(valor: int, padrao: int) -> String:
@@ -167,6 +196,10 @@ func _apelido_da_configuracao() -> String:
 		pedacos.append("legado")
 	elif legado_imediato == 0:
 		pedacos.append("semlegado")
+	if construcao == 1:
+		pedacos.append("obras")
+	elif construcao == 0:
+		pedacos.append("semobras")
 	if pedacos.is_empty():
 		return "padrao"
 	return "-".join(pedacos)
@@ -205,6 +238,11 @@ func _jogar(semente: int) -> Dictionary:
 		jogo.multiplicador_de_ciencia = ciencia
 	if legado_imediato >= 0:
 		jogo.fim_imediato_por_legado = legado_imediato == 1
+	# A lista de obras entra antes de `iniciar`, que é quem valida id contra o catálogo.
+	if not obras.is_empty():
+		jogo.obras_da_vitoria = obras.duplicate()
+	if construcao >= 0:
+		jogo.vitoria_por_construcao = construcao == 1
 	if not jogo.iniciar(semente, 34, 24):
 		return {}
 	var turnos := 1
@@ -224,6 +262,7 @@ func _jogar(semente: int) -> Dictionary:
 		ultimo = jogo.estado_partida()
 	var resumo: Dictionary = jogo.resumo_de_vitoria()
 	var progresso: Dictionary = resumo.get("progresso", {})
+	var retrato: Dictionary = jogo.estado_para_vitoria()
 	# `resumo_de_vitoria` devolve o Legado como número por lado, e não como dicionário: ele é
 	# a porta curta que o cartão de canto usa, diferente do `legado` de `estado_partida`.
 	var legado_0 := int(resumo.get("legado", 0))
@@ -251,6 +290,8 @@ func _jogar(semente: int) -> Dictionary:
 		"cultura_total_1": _campo(jogo.jogadores, 1, "cultura_total"),
 		"legado_0": legado_0,
 		"legado_1": legado_1,
+		"obras_0": VITORIA.obras_do_dono(retrato, 0).size(),
+		"obras_1": VITORIA.obras_do_dono(retrato, 1).size(),
 		"progresso": progresso,
 	}
 
@@ -314,11 +355,12 @@ func _campo(lista: Array, dono: int, campo: String) -> int:
 
 
 func _linha_de_texto(r: Dictionary) -> String:
-	return "semente %d | turno %3d | %-8s %-9s | cidades %d/%d | unid %d/%d | ed %d/%d | pop %d/%d | tech %d/%d | placar %d/%d | legado %d/%d" % [
+	return "semente %d | turno %3d | %-8s %-9s | cidades %d/%d | unid %d/%d | ed %d/%d | pop %d/%d | tech %d/%d | obras %d/%d | placar %d/%d | legado %d/%d" % [
 		int(r.semente), int(r.turno), String(r.fase), String(r.tipo),
 		int(r.cidades_0), int(r.cidades_1), int(r.unidades_0), int(r.unidades_1),
 		int(r.edificios_0), int(r.edificios_1),
 		int(r.populacao_0), int(r.populacao_1), int(r.tecnologias_0), int(r.tecnologias_1),
+		int(r.get("obras_0", 0)), int(r.get("obras_1", 0)),
 		int(r.cultura_total_0), int(r.cultura_total_1), int(r.legado_0), int(r.legado_1),
 	]
 
@@ -372,3 +414,11 @@ func _resumo(gasto_ms: int) -> void:
 		int(culturas[0]), int(culturas[culturas.size() / 2]), int(culturas[culturas.size() - 1])])
 	print("edificios do jogador 0 no fim: menor %d, mediana %d, maior %d" % [
 		int(edificios[0]), int(edificios[edificios.size() / 2]), int(edificios[edificios.size() - 1])])
+	# A contagem de obras da corrida só tem sentido no modo construção, mas sai sempre: zero
+	# em toda partida é a prova de que o modo está desligado, e não de que ninguém construiu.
+	var obras_0 := []
+	for r in linhas:
+		obras_0.append(int(r.get("obras_0", 0)))
+	obras_0.sort()
+	print("obras da corrida do jogador 0 no fim: menor %d, mediana %d, maior %d" % [
+		int(obras_0[0]), int(obras_0[obras_0.size() / 2]), int(obras_0[obras_0.size() - 1])])

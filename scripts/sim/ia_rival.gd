@@ -103,6 +103,12 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, inimig
 		var item := ""
 		if ameaca:
 			item = _mais_barato(itens, "militar")
+		# A corrida de obras da vitória por construção entra antes do crescimento: obra que falta
+		# é o que fecha a partida, e a lista chega vazia no modo de tecnologias, então o caminho
+		# de antes continua idêntico. Obra ainda bloqueada não está em `itens`, e aí a escolha
+		# segue a cadeia de sempre.
+		if item == "":
+			item = _obra_da_corrida(itens, visao.get("vitoria_obras", []))
 		# Cidade infeliz compra felicidade antes de qualquer outra coisa, e cidade sem espaço
 		# para unidade compra edifício. Era o que faltava: o pedido de unidade no teto era
 		# recusado e a produção da cidade se perdia, então a IA terminava com zero edifício.
@@ -142,6 +148,24 @@ static func _melhor_edificio(itens: Array, exigir_felicidade: bool) -> String:
 			continue
 		var custo := int(item.get("custo", LONGE))
 		var id := String(item.get("id", ""))
+		if custo < melhor_custo or (custo == melhor_custo and _antes_texto(id, melhor)):
+			melhor_custo = custo
+			melhor = id
+	return melhor
+
+
+# Obra da corrida que a cidade pode erguer agora: a mais barata entre as que ainda faltam ao
+# dono. Lista vazia (modo de tecnologias, ou corrida completa) devolve "", e a escolha segue a
+# cadeia de sempre. Obra bloqueada por tecnologia nem chega aqui: o jogo já a tirou de `itens`.
+static func _obra_da_corrida(itens: Array, faltam: Array) -> String:
+	var melhor := ""
+	var melhor_custo := LONGE
+	for bruto in itens:
+		var item: Dictionary = bruto
+		var id := String(item.get("id", ""))
+		if not faltam.has(id):
+			continue
+		var custo := int(item.get("custo", LONGE))
 		if custo < melhor_custo or (custo == melhor_custo and _antes_texto(id, melhor)):
 			melhor_custo = custo
 			melhor = id
