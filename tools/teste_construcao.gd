@@ -527,13 +527,12 @@ func _conferir_desbloqueio_e_costa() -> void:
 	_ok(not bool(banco_erguido.pode) and String(banco_erguido.motivo) == "já construído",
 		"edificio ja erguido e recusado como ja construido, veio \"%s\"" % String(banco_erguido.motivo))
 
-	# A regra lê o campo do edifício, não a lista da tecnologia. Este trecho provava o contrário
-	# do que o dono decidiu depois: a Cerâmica listava o Monumento, que já nasce construível, e
-	# a carta da pesquisa prometia o que ele podia erguer no turno 1. Com o Monumento fora do
-	# desbloqueia, a prova certa é dupla: os quatro de largada são exatamente os que não têm
-	# tecnologia no campo, e nenhum deles aparece em "desbloqueia". Os quatro que o dono gateou
-	# no turno 52 (Mina de Ouro, Olaria, Escola de Escribas, Biblioteca), mesmo de era antiga,
-	# esperam a tecnologia que já os listava.
+	# A regra lê o campo do edifício, não a lista da tecnologia. A prova é dupla: o conjunto sem
+	# tecnologia no campo é exatamente o de largada, e nenhum deles aparece em "desbloqueia",
+	# porque carta que promete o que já se ergue no turno 1 é mentira. Decisão do dono no turno
+	# 54: Granja passou a exigir Agricultura e Muralha exige Alvenaria, então a largada encolheu
+	# para Monumento e Celeiro. Seguem gateados também Mina de Ouro, Olaria, Escola de Escribas
+	# e Biblioteca, do turno 52.
 	var livres: Array = []
 	for chave in j.catalogo_edificios.keys():
 		var edificio: Dictionary = j.catalogo_edificios[chave]
@@ -541,8 +540,8 @@ func _conferir_desbloqueio_e_costa() -> void:
 			continue
 		livres.append(String(edificio.id))
 	livres.sort()
-	_ok(livres == ["celeiro", "granja", "monumento", "muralha"],
-		"os edificios sem tecnologia no campo sao os quatro de largada, veio %s" % str(livres))
+	_ok(livres == ["celeiro", "monumento"],
+		"os edificios sem tecnologia no campo sao os dois de largada, veio %s" % str(livres))
 	var prometidos: Array = []
 	for ed_id in livres:
 		if _listado_em_desbloqueia(j, String(ed_id)):
@@ -554,6 +553,15 @@ func _conferir_desbloqueio_e_costa() -> void:
 		if not bool(j.disponibilidade(cid_interior, String(ed_id)).pode):
 			todos_livres = false
 	_ok(todos_livres, "todo edificio de largada pode ser construido no turno 1")
+	# As duas que saíram da largada no turno 54: recusa pelo nome da tecnologia, e liberação com ela.
+	for par in [["granja", "agricultura"], ["muralha", "alvenaria"]]:
+		var ed_gate := String(par[0])
+		var tech_gate := String(par[1])
+		var nome_gate := String(j.tecnologias[tech_gate].nome)
+		var fechado_gate: Dictionary = j.disponibilidade(cid_interior, ed_gate)
+		_ok(not bool(fechado_gate.pode) and String(fechado_gate.motivo) == "exige a tecnologia %s" % nome_gate,
+			"a %s sem tecnologia e recusada por \"exige a tecnologia %s\", veio \"%s\""
+			% [ed_gate, nome_gate, String(fechado_gate.motivo)])
 	_ok(bool(j.disponibilidade(cid_interior, "celeiro").pode), "o celeiro pode ser construido na largada")
 	_ok(j.tecnologias_concluidas(0).has("banca") and not j.tecnologias_concluidas(0).has("agricultura"),
 		"o celeiro pode sem agricultura concluida, porque a regra le o campo do edificio")

@@ -81,15 +81,21 @@ const UNIDADES_DE_LARGADA: Array[String] = ["batedor", "colono", "guerreiro"]
 # Decisão do dono no turno 52 (07/12/2026): quatro edifícios de era antiga que nasciam liberados
 # passam a exigir a tecnologia que já os listava. A regra antiga ("era antiga não tem requisito")
 # virava mentira no painel de pesquisa, que prometia liberar Mina de Ouro, Olaria, Escola de
-# Escribas e Biblioteca no turno 1. O resto da era antiga continua de largada.
+# Escribas e Biblioteca no turno 1. No turno 54 o dono fez o mesmo com Granja e Muralha, para as
+# cartas de Agricultura e Alvenaria voltarem a prometer algo que o jogador não tem. Sobram de
+# largada na era antiga só Monumento e Celeiro.
 const ANTIGOS_GATEADOS: Dictionary = {
 	"mina_ouro": "mineracao",
 	"olaria": "ceramica",
 	"escola_escribas": "escrita",
 	"biblioteca": "escrita",
+	"granja": "agricultura",
+	"muralha": "alvenaria",
 }
 # Edifícios que o jogador pode construir no turno 1, sem tecnologia nenhuma.
-const EDIFICIOS_DE_LARGADA: Array[String] = ["monumento", "celeiro", "granja", "muralha"]
+# Decisão do dono no turno 54: Granja passa a esperar Agricultura e Muralha espera Alvenaria,
+# então só Monumento e Celeiro nascem na mão do jogador.
+const EDIFICIOS_DE_LARGADA: Array[String] = ["monumento", "celeiro"]
 
 var provas: int = 0
 var falhas: int = 0
@@ -336,9 +342,10 @@ func _conferir_tecnologias() -> void:
 	var fora_do_fim: Array[String] = []
 	for novo: Dictionary in _lista_da_proposta("edificios"):
 		var ident: String = String(novo.get("id", ""))
-		# A proposta lista Celeiro, Granja e Muralha entre os 12 novos, mas o dono decidiu no
-		# turno 52 que os quatro de era antiga continuam de largada, e no turno 53 mandou tirar
-		# da carta quem já se ergue no turno 1. Edifício de largada não é entrega de pesquisa.
+		# A proposta lista doze edifícios novos, e a Granja é um deles. Depois da decisão do dono
+		# no turno 54 ela voltou a ser promessa de verdade, porque passou a exigir Agricultura.
+		# Quem nasce construível não é entrega de pesquisa: por isso a isenção continua aqui,
+		# valendo só para Monumento e Celeiro.
 		if EDIFICIOS_DE_LARGADA.has(ident):
 			continue
 		var tech: String = String(novo.get("requer_tecnologia", ""))
@@ -395,8 +402,7 @@ func _conferir_tecnologias() -> void:
 	# A conta certa não é um número fixo: é a lista das tecnologias que o próprio
 	# "requer_tecnologia" da proposta aponta, sem contar os edifícios de largada. Assim a prova
 	# continua valendo se alguém mover um presente de tecnologia, e não vira um 12 decorado que
-	# quebra quando o dono tira uma carta (Agricultura e Alvenaria perderam a delas porque
-	# Celeiro, Granja e Muralha já nascem construíveis).
+	# quebra quando o dono muda o conjunto de largada.
 	var esperadas: Array[String] = []
 	for novo: Dictionary in _lista_da_proposta("edificios"):
 		var ident_novo: String = String(novo.get("id", ""))
