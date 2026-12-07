@@ -21,6 +21,12 @@ const TABELA := [
 	{"rotulo": "montanha", "tipo": "montanha", "comida": 0, "producao": 0, "ouro": 0, "ciencia": 0, "cultura": 0},
 ]
 
+# Total esperado de provas: o N é um contrato, não um acidente da máquina.
+# Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
+# do _ok, por exemplo) não soma em provas nem em falhas, então só o total
+# entrega o aborto.
+const TOTAL_ESPERADO := 76
+
 var falhas := 0
 var provas := 0
 var mapa
@@ -52,6 +58,9 @@ func _initialize() -> void:
 	_conferir_custos()
 	_conferir_pureza()
 	print("")
+	if provas != TOTAL_ESPERADO:
+		print("FALHOU: TESTE DO TERRITORIO: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
+		falhas += 1
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
 		print("TESTE DO TERRITORIO FALHOU")

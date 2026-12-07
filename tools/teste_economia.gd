@@ -7,6 +7,12 @@ const JOGO := preload("res://scripts/sim/jogo.gd")
 const COMBATE := preload("res://scripts/sim/combate.gd")
 const SEMENTE := 20261201
 
+# Total esperado de provas: o N é um contrato, não um acidente da máquina.
+# Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
+# do _ok, por exemplo) não soma em provas nem em falhas, então só o total
+# entrega o aborto.
+const TOTAL_ESPERADO := 78
+
 var falhas := 0
 var provas := 0
 
@@ -26,6 +32,9 @@ func _initialize() -> void:
 	_conferir_detalhe_da_cidade()
 	_conferir_defesa_do_dado()
 	print("")
+	if provas != TOTAL_ESPERADO:
+		print("FALHOU: TESTE DA ECONOMIA: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
+		falhas += 1
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
 		print("TESTE DA ECONOMIA FALHOU")

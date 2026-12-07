@@ -44,6 +44,12 @@ const LIDERES := NAOES * LIDERES_POR_NAO
 const TETO_NORMAL := 5
 const TETO_PEQUENO := 3
 
+# Total esperado de provas: o N é um contrato, não um acidente da máquina.
+# Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
+# do _ok, por exemplo) não soma em provas nem em falhas, então só o total
+# entrega o aborto.
+const TOTAL_ESPERADO := 292
+
 var provas := 0
 var falhas := 0
 var _pedidos: Array = []
@@ -62,6 +68,9 @@ func _rodar() -> void:
 	_conferir_teto(povos)
 	_conferir_resumo_e_pedido(povos)
 	_conferir_cartoes(povos)
+	if provas != TOTAL_ESPERADO:
+		print("FALHOU: ESCOLHA: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
+		falhas += 1
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	quit(0 if falhas == 0 else 1)
 

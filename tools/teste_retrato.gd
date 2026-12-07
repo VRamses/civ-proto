@@ -35,6 +35,12 @@ extends SceneTree
 const RETRATO := preload("res://scripts/ui/retrato.gd")
 const EMBLEMA := preload("res://scripts/ui/emblema.gd")
 
+# Total esperado de provas: o N é um contrato, não um acidente da máquina.
+# Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
+# do _ok, por exemplo) não soma em provas nem em falhas, então só o total
+# entrega o aborto.
+const TOTAL_ESPERADO := 69
+
 var provas := 0
 var falhas := 0
 
@@ -58,6 +64,9 @@ func _rodar() -> void:
 	_conferir_sem_relogio_nem_sorteio()
 	await _conferir_desenho()
 	print("")
+	if provas != TOTAL_ESPERADO:
+		print("FALHOU: TESTE DE RETRATO: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
+		falhas += 1
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
 		print("TESTE DE RETRATO FALHOU")

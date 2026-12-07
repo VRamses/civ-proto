@@ -42,6 +42,12 @@ const TEC := preload("res://scripts/sim/tecnologias.gd")
 
 const SEMENTE := 20261201
 
+# Total esperado de provas: o N é um contrato, não um acidente da máquina.
+# Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
+# do _ok, por exemplo) não soma em provas nem em falhas, então só o total
+# entrega o aborto.
+const TOTAL_ESPERADO := 121
+
 var provas := 0
 var falhas := 0
 var hud: CanvasLayer
@@ -72,6 +78,9 @@ func _rodar() -> void:
 	_conferir_fim_de_era()
 	await _conferir_janela_de_oito_eras()
 	_conferir_cancelar()
+	if provas != TOTAL_ESPERADO:
+		print("FALHOU: TESTE DE PESQUISA: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
+		falhas += 1
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas == 0:
 		print("TESTE DE PESQUISA OK")

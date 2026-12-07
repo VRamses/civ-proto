@@ -12,6 +12,12 @@ const ESPERADOS := [
 ]
 const EXTENSOES_DE_AUDIO := [".wav", ".ogg", ".mp3", ".flac"]
 
+# Total esperado de provas: o N é um contrato, não um acidente da máquina.
+# Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
+# do _ok, por exemplo) não soma em provas nem em falhas, então só o total
+# entrega o aborto.
+const TOTAL_ESPERADO := 35
+
 var falhas := 0
 var provas := 0
 var som: Som
@@ -26,6 +32,9 @@ func _initialize() -> void:
 	_conferir_mudo()
 	_conferir_sem_arquivo()
 	print("")
+	if provas != TOTAL_ESPERADO:
+		print("FALHOU: TESTE DO SOM: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
+		falhas += 1
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
 		print("TESTE DO SOM FALHOU")

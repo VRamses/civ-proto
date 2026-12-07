@@ -12,6 +12,12 @@ const HUD := preload("res://scripts/hud.gd")
 const TEMA := preload("res://scripts/ui/tema.gd")
 const T := preload("res://scripts/ui/tokens.gd")
 
+# Total esperado de provas: o N é um contrato, não um acidente da máquina.
+# Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
+# do _ok, por exemplo) não soma em provas nem em falhas, então só o total
+# entrega o aborto.
+const TOTAL_ESPERADO := 119
+
 var provas := 0
 var falhas := 0
 var hud: CanvasLayer
@@ -37,6 +43,9 @@ func _rodar() -> void:
 	_conferir_lombada_e_sombra()
 	_conferir_cancelar_em_dois_cliques()
 	await _conferir_rolagem_e_foco()
+	if provas != TOTAL_ESPERADO:
+		print("FALHOU: PAINEL DA CIDADE: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
+		falhas += 1
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas == 0:
 		print("PAINEL DA CIDADE OK")

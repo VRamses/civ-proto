@@ -20,6 +20,12 @@ const ARQUETIPOS := ["casa", "torre", "muro", "mercado", "oficina", "estudo"]
 # Comprimento XZ máximo de um lugar para caber no tampo hexagonal da casa.
 const TAMANHO_DO_TAMPO := 0.5
 
+# Total esperado de provas: o N é um contrato, não um acidente da máquina.
+# Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
+# do _ok, por exemplo) não soma em provas nem em falhas, então só o total
+# entrega o aborto.
+const TOTAL_ESPERADO := 131
+
 var falhas := 0
 var provas := 0
 var vista = CONSTRUCAO.new()
@@ -40,6 +46,9 @@ func _initialize() -> void:
 	_conferir_desbloqueio_e_costa()
 	_conferir_arranjo()
 	print("")
+	if provas != TOTAL_ESPERADO:
+		print("FALHOU: TESTE DA VISTA DE CIDADE: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
+		falhas += 1
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
 		print("TESTE DA VISTA DE CIDADE FALHOU")

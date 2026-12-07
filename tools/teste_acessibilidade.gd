@@ -28,6 +28,12 @@ const CONTRASTE_TEXTO := 4.5
 const CONTRASTE_GRANDE := 3.0
 const CONTRASTE_GRAFICO := 3.0
 
+# Total esperado de provas: o N é um contrato, não um acidente da máquina.
+# Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
+# do _ok, por exemplo) não soma em provas nem em falhas, então só o total
+# entrega o aborto.
+const TOTAL_ESPERADO := 696
+
 var provas := 0
 var falhas := 0
 var hud: CanvasLayer
@@ -76,6 +82,9 @@ func _rodar() -> void:
 	_conferir_perigo()
 	_conferir_acoes_da_diplomacia()
 	_conferir_fichas_do_turno()
+	if provas != TOTAL_ESPERADO:
+		print("FALHOU: ACESSIBILIDADE: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
+		falhas += 1
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas == 0:
 		print("ACESSIBILIDADE OK")

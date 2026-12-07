@@ -97,6 +97,12 @@ const ANTIGOS_GATEADOS: Dictionary = {
 # então só Monumento e Celeiro nascem na mão do jogador.
 const EDIFICIOS_DE_LARGADA: Array[String] = ["monumento", "celeiro"]
 
+# Total esperado de provas: o N é um contrato, não um acidente da máquina.
+# Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
+# do _ok, por exemplo) não soma em provas nem em falhas, então só o total
+# entrega o aborto.
+const TOTAL_ESPERADO := 52
+
 var provas: int = 0
 var falhas: int = 0
 var proposta: Dictionary = {}
@@ -131,6 +137,9 @@ func _initialize() -> void:
 	_conferir_esquema_novo()
 	_conferir_inicio()
 	print("")
+	if provas != TOTAL_ESPERADO:
+		print("FALHOU: CONTEUDO: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
+		falhas += 1
 	print("provas: %d | falhas: %d" % [provas, falhas])
 	if falhas > 0:
 		print("CONTEUDO FALHOU")
