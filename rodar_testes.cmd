@@ -13,7 +13,7 @@ rem antes da primeira prova com "Could not find type Som" em scripts/main.gd: o 
 rem escreve esse cache na importacao. Roda sempre porque, com o cache pronto, a importacao
 rem leva segundos e nao muda nada.
 "%GODOT%" --headless --path "%~dp0." --import > "%LOG%\importacao.txt" 2>&1
-for %%F in (acessibilidade acoes cidade combate construcao conteudo diplomacia economia escolha eventos exclusivas fronteira ia modelos painel_cidade pesquisa partida salvar sim som tecnologias territorio textura titulo tutorial visao vitoria config retrato) do (
+for %%F in (acessibilidade acoes cidade combate construcao conteudo diplomacia economia escolha eventos exclusivas fronteira ia melhoria modelos painel_cidade pesquisa partida salvar sim som tecnologias territorio textura titulo tutorial visao vitoria config retrato) do (
   echo --- teste_%%F
   rem --quit-after e nao --quit: --quit mata o motor no primeiro quadro e a suite que espera
   rem mais de um quadro nunca imprime "provas:", o que aparecia como suite que nao rodou. O

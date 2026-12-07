@@ -1,0 +1,249 @@
+extends SceneTree
+# Prova da camada de dado das melhorias de terreno: o arquivo que carrega, o que cada
+# melhoria soma, em que terreno cabe, qual tecnologia abre e a regra única que o painel e a
+# simulação vão consultar. Nada aqui conhece trabalhador, turno ou save: é só a tabela.
+# Roda sem tela: Godot --headless --path . --script tools/teste_melhoria.gd --quit
+
+const MELHORIAS := preload("res://scripts/sim/melhorias.gd")
+const TERRITORIO := preload("res://scripts/sim/territorio.gd")
+const TECNOLOGIAS := preload("res://scripts/sim/tecnologias.gd")
+
+const IDS_ESPERADOS := ["fazenda", "mina", "serraria"]
+const ONDE_ESPERADO := {
+	"fazenda": ["planície", "campo"],
+	"mina": ["colina"],
+	"serraria": ["floresta"],
+}
+
+# Total esperado de provas: o N é um contrato, não um acidente da máquina.
+# Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
+# do _ok, por exemplo) não soma em provas nem em falhas, então só o total
+# entrega o aborto.
+const TOTAL_ESPERADO := 47
+
+var falhas := 0
+var provas := 0
+var melhorias: Dictionary = {}
+
+
+func _initialize() -> void:
+	print("== teste das melhorias ==")
+	_conferir_arquivo()
+	_conferir_terrenos()
+	_conferir_rendimento()
+	_conferir_textos()
+	_conferir_pode_construir()
+	print("")
+	if provas != TOTAL_ESPERADO:
+		print("FALHOU: TESTE DAS MELHORIAS: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
+		falhas += 1
+	print("provas: %d | falhas: %d" % [provas, falhas])
+	if falhas > 0:
+		print("TESTE DAS MELHORIAS FALHOU")
+		quit(1)
+	else:
+		print("TESTE DAS MELHORIAS OK")
+		quit(0)
+
+
+func _ok(condicao: bool, texto: String) -> void:
+	provas += 1
+	if not condicao:
+		falhas += 1
+		print("FALHOU: ", texto)
+
+
+func _conferir_arquivo() -> void:
+	melhorias = MELHORIAS.carregar()
+	_ok(melhorias.size() == IDS_ESPERADOS.size(),
+		"o arquivo tem as %d melhorias da tabela, e não %d" % [IDS_ESPERADOS.size(), melhorias.size()])
+	var ordem := MELHORIAS.ids(melhorias)
+	_ok(ordem == IDS_ESPERADOS, "os ids saem na ordem do arquivo, veio %s" % str(ordem))
+	var sem_nome: Array = []
+	for melhoria_id in IDS_ESPERADOS:
+		if MELHORIAS.nome(melhorias, melhoria_id).strip_edges().is_empty():
+			sem_nome.append(melhoria_id)
+	_ok(sem_nome.is_empty(), "toda melhoria tem nome de tela, faltou em %s" % str(sem_nome))
+
+	# A melhoria não nasce solta: cada uma é o prêmio de uma tecnologia, e a tecnologia tem
+	# que existir no arquivo de tecnologias, senão a melhoria fica inalcançável para sempre.
+	var tecnologias := TECNOLOGIAS.carregar(TECNOLOGIAS.TECNOLOGIAS)
+	var sem_tecnologia: Array = []
+	var tecnologia_fantasma: Array = []
+	for melhoria_id in IDS_ESPERADOS:
+		var requer := MELHORIAS.requer(melhorias, melhoria_id)
+		if requer.is_empty():
+			sem_tecnologia.append(melhoria_id)
+		elif not tecnologias.has(requer):
+			tecnologia_fantasma.append("%s -> %s" % [melhoria_id, requer])
+	_ok(sem_tecnologia.is_empty(), "toda melhoria exige uma tecnologia, faltou em %s" % str(sem_tecnologia))
+	_ok(tecnologia_fantasma.is_empty(),
+		"toda tecnologia exigida existe na árvore, sobrou %s" % str(tecnologia_fantasma))
+
+	# Carregar de novo tem que dar exatamente o mesmo dicionário: nada de ordem de chave
+	# mudando entre chamadas, porque o painel lista na ordem que sai daqui.
+	var outra_vez := MELHORIAS.carregar()
+	_ok(str(outra_vez) == str(melhorias), "carregar duas vezes devolve o mesmo dicionário")
+	# Caminho que não existe devolve vazio em vez de estourar: quem chama trata vazio.
+	_ok(MELHORIAS.carregar_de("res://data/sim/nao_existe.json").is_empty(),
+		"arquivo inexistente devolve dicionário vazio")
+	_ok(MELHORIAS.carregar_de("").is_empty(), "caminho vazio devolve dicionário vazio")
+
+
+func _conferir_terrenos() -> void:
+	var terrenos_da_tabela: Array = TERRITORIO.RENDIMENTO_POR_TIPO.keys()
+	var fora_da_tabela: Array = []
+	var terreno_proibido: Array = []
+	for melhoria_id in IDS_ESPERADOS:
+		var lista := MELHORIAS.onde(melhorias, melhoria_id)
+		for tipo in lista:
+			if not terrenos_da_tabela.has(String(tipo)):
+				fora_da_tabela.append("%s -> %s" % [melhoria_id, String(tipo)])
+			# Água e montanha não recebem obra: a água é do porto e a montanha não se trabalha.
+			if String(tipo) == "água" or String(tipo) == "montanha":
+				terreno_proibido.append("%s -> %s" % [melhoria_id, String(tipo)])
+	_ok(fora_da_tabela.is_empty(),
+		"todo terreno citado existe na tabela de rendimento, sobrou %s" % str(fora_da_tabela))
+	_ok(terreno_proibido.is_empty(),
+		"nenhuma melhoria cabe em água ou montanha, sobrou %s" % str(terreno_proibido))
+	for melhoria_id in IDS_ESPERADOS:
+		var lista := MELHORIAS.onde(melhorias, melhoria_id)
+		var esperado: Array = ONDE_ESPERADO[melhoria_id]
+		_ok(lista == esperado, "%s cabe em %s, veio %s" % [melhoria_id, str(esperado), str(lista)])
+
+	# da_casa é a lista que o painel mostra: precisa casar com onde(), terreno por terreno.
+	for tipo in terrenos_da_tabela:
+		var da_casa := MELHORIAS.da_casa(melhorias, String(tipo))
+		var esperado := []
+		for melhoria_id in IDS_ESPERADOS:
+			if (ONDE_ESPERADO[melhoria_id] as Array).has(String(tipo)):
+				esperado.append(melhoria_id)
+		_ok(da_casa == esperado, "as melhorias de %s são %s, veio %s" % [String(tipo), str(esperado), str(da_casa)])
+
+	_ok(MELHORIAS.da_casa(melhorias, "montanha").is_empty(), "montanha não oferece melhoria nenhuma")
+	_ok(MELHORIAS.da_casa(melhorias, "água").is_empty(), "água não oferece melhoria nenhuma")
+
+
+func _conferir_rendimento() -> void:
+	# A conta que o jogador vê: base do terreno mais o delta, chave por chave.
+	var fazenda_em_planicie := MELHORIAS.rendimento_do_tile(melhorias, "planície", "fazenda")
+	_ok(int(fazenda_em_planicie.comida) == 3 and int(fazenda_em_planicie.producao) == 1,
+		"fazenda em planície leva a comida de 2 para 3 e mantém a produção em 1, veio %d/%d" % [
+			int(fazenda_em_planicie.comida), int(fazenda_em_planicie.producao)])
+
+	var mina_em_colina := MELHORIAS.rendimento_do_tile(melhorias, "colina", "mina")
+	_ok(int(mina_em_colina.comida) == 0 and int(mina_em_colina.producao) == 4,
+		"mina em colina leva a produção de 3 para 4, veio %d/%d" % [
+			int(mina_em_colina.comida), int(mina_em_colina.producao)])
+
+	var serraria_em_floresta := MELHORIAS.rendimento_do_tile(melhorias, "floresta", "serraria")
+	_ok(int(serraria_em_floresta.producao) == 3 and int(serraria_em_floresta.cultura) == 1,
+		"serraria em floresta soma produção e não mexe na cultura, veio %d/%d" % [
+			int(serraria_em_floresta.producao), int(serraria_em_floresta.cultura)])
+
+	# Casa sem melhoria devolve a base intacta, então o jogo pode chamar sempre a mesma função.
+	var base_planicie := TERRITORIO.rendimento_do_tile("planície")
+	var sem_melhoria := MELHORIAS.rendimento_do_tile(melhorias, "planície", "")
+	_ok(str(sem_melhoria) == str(base_planicie),
+		"casa sem melhoria devolve a base do terreno, veio %s" % str(sem_melhoria))
+	var id_desconhecido := MELHORIAS.rendimento_do_tile(melhorias, "planície", "pirâmide")
+	_ok(str(id_desconhecido) == str(base_planicie),
+		"melhoria desconhecida devolve a base do terreno, veio %s" % str(id_desconhecido))
+
+	# Chamar com melhoria não pode estragar a tabela do terreno: é leitura pura.
+	var base_depois := TERRITORIO.rendimento_do_tile("planície")
+	_ok(str(base_depois) == str(base_planicie), "a tabela do terreno não muda ao somar melhoria")
+
+	# Delta positivo sempre: melhoria que não muda a conta da casa é enfeite.
+	var zeradas: Array = []
+	var negativas: Array = []
+	for melhoria_id in IDS_ESPERADOS:
+		var delta := MELHORIAS.rendimento(melhorias, melhoria_id)
+		var soma := 0
+		for chave in MELHORIAS.CHAVES:
+			var valor := int(delta.get(chave, 0))
+			soma += valor
+			if valor < 0:
+				negativas.append("%s %s" % [melhoria_id, chave])
+		if soma <= 0:
+			zeradas.append(melhoria_id)
+	_ok(negativas.is_empty(), "nenhuma melhoria tira rendimento, sobrou %s" % str(negativas))
+	_ok(zeradas.is_empty(), "toda melhoria soma pelo menos 1, sobrou %s" % str(zeradas))
+
+	var delta_fazenda := MELHORIAS.rendimento(melhorias, "fazenda")
+	var chaves_faltando: Array = []
+	for chave in MELHORIAS.CHAVES:
+		if not delta_fazenda.has(chave):
+			chaves_faltando.append(chave)
+	_ok(chaves_faltando.is_empty(), "o delta tem as cinco chaves, faltou %s" % str(chaves_faltando))
+	_ok(int(delta_fazenda.comida) == 1 and int(delta_fazenda.producao) == 0,
+		"a fazenda soma 1 de comida e nada de produção, veio %d/%d" % [
+			int(delta_fazenda.comida), int(delta_fazenda.producao)])
+
+
+func _conferir_textos() -> void:
+	var fora_do_piso: Array = []
+	var fora_do_teto: Array = []
+	for melhoria_id in IDS_ESPERADOS:
+		var turnos := MELHORIAS.turnos(melhorias, melhoria_id)
+		if turnos < MELHORIAS.TURNOS_MINIMO:
+			fora_do_piso.append("%s %d" % [melhoria_id, turnos])
+		if turnos > MELHORIAS.TURNOS_MAXIMO:
+			fora_do_teto.append("%s %d" % [melhoria_id, turnos])
+	_ok(fora_do_piso.is_empty(), "nenhuma obra sai de graça, sobrou %s" % str(fora_do_piso))
+	_ok(fora_do_teto.is_empty(), "nenhuma obra passa do teto de turnos, sobrou %s" % str(fora_do_teto))
+
+	# Id que não existe não pode virar nome inventado nem turno negativo.
+	_ok(MELHORIAS.nome(melhorias, "pirâmide").is_empty(), "melhoria desconhecida não tem nome")
+	_ok(MELHORIAS.turnos(melhorias, "pirâmide") == 0, "melhoria desconhecida não tem turnos")
+	_ok(MELHORIAS.requer(melhorias, "pirâmide").is_empty(), "melhoria desconhecida não exige tecnologia")
+	_ok(MELHORIAS.rendimento(melhorias, "pirâmide").size() == MELHORIAS.CHAVES.size(),
+		"melhoria desconhecida devolve as cinco chaves zeradas")
+	_ok(not MELHORIAS.tem(melhorias, "pirâmide"), "melhoria desconhecida não existe na tabela")
+
+
+func _conferir_pode_construir() -> void:
+	var com_agricultura := ["agricultura"]
+
+	var ok_planicie := MELHORIAS.pode_construir(melhorias, "fazenda", "planície", com_agricultura)
+	_ok(bool(ok_planicie.pode) and String(ok_planicie.motivo).is_empty(),
+		"fazenda com agricultura em planície é aceita, veio %s" % str(ok_planicie))
+
+	var sem_tecnologia := MELHORIAS.pode_construir(melhorias, "fazenda", "planície", [])
+	_ok(not bool(sem_tecnologia.pode) and String(sem_tecnologia.motivo).contains("agricultura"),
+		"sem a tecnologia a fazenda é recusada citando a tecnologia, veio %s" % str(sem_tecnologia))
+
+	var terreno_errado := MELHORIAS.pode_construir(melhorias, "fazenda", "colina", com_agricultura)
+	_ok(not bool(terreno_errado.pode) and String(terreno_errado.motivo).contains("Fazenda"),
+		"fazenda em colina é recusada citando a melhoria, veio %s" % str(terreno_errado))
+
+	var na_agua := MELHORIAS.pode_construir(melhorias, "mina", "água", ["mineracao"])
+	_ok(not bool(na_agua.pode) and String(na_agua.motivo).contains("água"),
+		"mina na água é recusada com o motivo da água, veio %s" % str(na_agua))
+
+	var na_montanha := MELHORIAS.pode_construir(melhorias, "serraria", "montanha", ["alvenaria"])
+	_ok(not bool(na_montanha.pode) and not String(na_montanha.motivo).is_empty(),
+		"serraria em montanha é recusada com motivo escrito, veio %s" % str(na_montanha))
+
+	var ja_tem := MELHORIAS.pode_construir(melhorias, "fazenda", "planície", com_agricultura, "fazenda")
+	_ok(not bool(ja_tem.pode) and String(ja_tem.motivo).contains("Fazenda"),
+		"casa que já tem fazenda recusa outra fazenda, veio %s" % str(ja_tem))
+
+	var casa_ocupada := MELHORIAS.pode_construir(melhorias, "fazenda", "campo", com_agricultura, "mina")
+	_ok(not bool(casa_ocupada.pode) and String(casa_ocupada.motivo).contains("Mina"),
+		"casa com mina recusa fazenda citando a mina, veio %s" % str(casa_ocupada))
+
+	var inexistente := MELHORIAS.pode_construir(melhorias, "pirâmide", "planície", com_agricultura)
+	_ok(not bool(inexistente.pode) and String(inexistente.motivo) == "melhoria inexistente",
+		"melhoria desconhecida é recusada como inexistente, veio %s" % str(inexistente))
+
+	# Aceita em toda casa da tabela, com a tecnologia na mão: se uma combinação boa for
+	# recusada, o jogador fica sem o botão sem entender por quê.
+	var recusadas: Array = []
+	for melhoria_id in IDS_ESPERADOS:
+		var tecnologia := MELHORIAS.requer(melhorias, melhoria_id)
+		for tipo in MELHORIAS.onde(melhorias, melhoria_id):
+			var resposta := MELHORIAS.pode_construir(melhorias, melhoria_id, String(tipo), [tecnologia])
+			if not bool(resposta.pode):
+				recusadas.append("%s em %s: %s" % [melhoria_id, String(tipo), String(resposta.motivo)])
+	_ok(recusadas.is_empty(), "toda combinação da tabela é aceita com a tecnologia, sobrou %s" % str(recusadas))

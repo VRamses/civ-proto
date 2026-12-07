@@ -1,0 +1,26 @@
+[
+  {
+    "id": "fazenda",
+    "nome": "Fazenda",
+    "requer": "agricultura",
+    "turnos": 4,
+    "onde": ["planície", "campo"],
+    "comida": 1
+  },
+  {
+    "id": "mina",
+    "nome": "Mina",
+    "requer": "mineracao",
+    "turnos": 5,
+    "onde": ["colina"],
+    "producao": 1
+  },
+  {
+    "id": "serraria",
+    "nome": "Serraria",
+    "requer": "alvenaria",
+    "turnos": 6,
+    "onde": ["floresta"],
+    "producao": 1
+  }
+]
