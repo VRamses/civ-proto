@@ -10,7 +10,7 @@ const CAMINHO_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const PASTA := "res://assets/modelos/%s.glb"
 
 # Os arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco", "aereo", "helice", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro"]
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco", "aereo", "helice", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete"]
 const DE_CENARIO := ["arvore", "rocha"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
@@ -26,7 +26,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 148
+const TOTAL_ESPERADO := 155
 
 var falhas := 0
 var provas := 0
@@ -120,12 +120,12 @@ func _conferir_catalogo() -> void:
 	var usados := {}
 	for id in ids:
 		usados[m.arquetipo_de(String(id))] = true
-	# Os vinte e seis ids da base usam treze arquétipos desde 08/12/2026: o mecha e o canhão saíram
-	# do cerco e a caravela saiu do barco, três a mais que os dez que a base usava até então. Esta
-	# prova existe para travar fragmentação acidental: arquétipo novo só entra quando uma peça nova
-	# entra junto.
-	_ok(usados.size() == 13,
-		"os vinte e seis ids cabem nos treze arquétipos da base (contados %d)" % usados.size())
+	# Os vinte e seis ids da base usam quatorze arquétipos desde 08/12/2026: o mecha e o canhão saíram
+	# do cerco, a caravela saiu do barco e o mosqueteiro e a infantaria saíram do arqueiro e do
+	# guerreiro, quatro a mais que os dez que a base usava até então. Esta prova existe para travar
+	# fragmentação acidental: arquétipo novo só entra quando uma peça nova entra junto.
+	_ok(usados.size() == 14,
+		"os vinte e seis ids cabem nos quatorze arquétipos da base (contados %d)" % usados.size())
 	var fora: Array = []
 	for arquetipo in usados.keys():
 		if not DE_UNIDADE.has(String(arquetipo)):
@@ -154,8 +154,8 @@ func _conferir_catalogo() -> void:
 		"todo id de ARQUETIPO cai num dos %d arquétipos com peça%s" % [DE_UNIDADE.size(), _lista(" inventou %s", arquivo_inventado)])
 	# O elefante de guerra é a primeira exclusiva que não se contenta com o arquétipo da base: ele
 	# sai do cavalo e ganha peça própria em 08/12/2026. O carro de guerra faz o mesmo, e a nau sai do
-	# barco junto com a caravela. Por isso o mapeamento inteiro usa quinze arquétipos, dois a mais que
-	# os treze que os vinte e seis ids da base usam agora que o canhão e o veleiro entraram.
+	# barco junto com a caravela. Por isso o mapeamento inteiro usa dezesseis arquétipos, dois a mais que
+	# os quatorze que os vinte e seis ids da base usam agora que o canhão, o veleiro e o mosquete entraram.
 	_ok(usados_gerais.size() == DE_UNIDADE.size(),
 		"o mapeamento inteiro usa os %d arquétipos com peça (contados %d)" % [DE_UNIDADE.size(), usados_gerais.size()])
 
@@ -358,7 +358,7 @@ func _conferir_classe() -> void:
 # escala por arquétipo do módulo existe para satisfazer.
 func _conferir_escala() -> void:
 	var m = _modelos()
-	var infantaria := ["guerreiro", "lanceiro", "arqueiro"]
+	var infantaria := ["guerreiro", "lanceiro", "arqueiro", "mosquete"]
 	var mais_alto := 0.0
 	var mais_largo := 0.0
 	var maior_volume := 0.0
@@ -379,7 +379,7 @@ func _conferir_escala() -> void:
 		"a caixa do barco é pelo menos 50%% maior em volume que a do soldado mais volume (%.4f contra %.4f)" % [
 			barco.size.x * barco.size.y * barco.size.z, maior_volume])
 	_ok(float(alturas.max()) / maxf(0.0001, float(alturas.min())) <= 1.05,
-		"os três soldados a pé têm altura dentro de 5%% (%.3f a %.3f)" % [alturas.min(), alturas.max()])
+		"os quatro soldados a pé têm altura dentro de 5%% (%.3f a %.3f)" % [alturas.min(), alturas.max()])
 	_ok(m.altura("civil") <= mais_alto and m.altura("civil") >= 0.90 * mais_alto,
 		"o civil tem altura de gente, abaixo do soldado e acima de 90%% dele (%.3f contra %.3f)" % [m.altura("civil"), mais_alto])
 	_ok(m.altura("cerco") <= 0.75 * mais_alto and m.altura("cerco") >= 0.50 * mais_alto,
@@ -482,6 +482,23 @@ func _conferir_escala() -> void:
 		"o veleiro é mais alto que o barco, e a altura separa as duas peças navais na tela (%.3f contra %.3f)" % [veleiro.size.y, barco_caixa.size.y])
 	_ok(veleiro.size.z <= 0.80 * barco_caixa.size.z,
 		"o veleiro tem boca mais estreita que o barco, então de cima os dois panos aparecem ao longo do casco (%.3f contra %.3f)" % [veleiro.size.z, barco_caixa.size.z])
+
+	# O mosqueteiro, o fuzileiro e a infantaria desenhavam o arqueiro e o guerreiro até 08/12/2026: a
+	# infantaria de arma de fogo aparecia no mapa com arco recurvo ou com escudo e lança. O mosquete
+	# entra como décima sexta peça e muda a silhueta pela profundidade, não pela altura: o fuzil
+	# atravessado no peito passa da frente do corpo, então a caixa é bem mais funda que a dos outros
+	# dois soldados a pé, e a mochila dá massa atrás.
+	_ok(m.arquetipo_de("mosqueteiro") == "mosquete" and m.arquetipo_de("fuzileiro") == "mosquete"
+			and m.arquetipo_de("infantaria") == "mosquete",
+		"o mosqueteiro, o fuzileiro e a infantaria desenham o mosquete")
+	var mosquete_caixa: AABB = m.malha("mosquete", Color.WHITE).get_aabb()
+	var guerreiro_caixa: AABB = m.malha("guerreiro", Color.WHITE).get_aabb()
+	_ok(mosquete_caixa.size.z >= 1.20 * guerreiro_caixa.size.z,
+		"o mosquete é mais fundo que o guerreiro, porque o fuzil passa da frente do peito (%.3f contra %.3f)" % [
+			mosquete_caixa.size.z, guerreiro_caixa.size.z])
+	_ok(mosquete_caixa.size.z > mosquete_caixa.size.x and guerreiro_caixa.size.z < guerreiro_caixa.size.x,
+		"o mosquete é mais fundo do que largo e o guerreiro é mais largo do que fundo, então de cima as duas peças não se confundem (%.3f por %.3f contra %.3f por %.3f)" % [
+			mosquete_caixa.size.z, mosquete_caixa.size.x, guerreiro_caixa.size.z, guerreiro_caixa.size.x])
 
 # 11. Envelope: a peça cabe no hexágono, tem altura na faixa da própria classe e assenta em y=0.
 func _conferir_envelope() -> void:

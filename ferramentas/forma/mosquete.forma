@@ -1,0 +1,26 @@
+# Mosquete: soldado de arma de fogo, com fuzil longo atravessado no peito, mochila nas costas e
+# capacete de aba curta. Base em z=0.
+# Custo: 144 triangulos, 0.775 de altura, 0.29 de largura. O helmo e mais largo que a cabeca
+# Substitui o desenho do arqueiro e do guerreiro para a infantaria de arma de fogo: o mosqueteiro e
+# o fuzileiro desenhavam o arqueiro, com arco recurvo e capuz, e a infantaria moderna desenhava o
+# guerreiro, com escudo e lanca.
+# A camera olha do sul com 52 graus de inclinacao, entao a peca e lida pelo tampo: o que separa esta
+# peca das outras duas de infantaria e o fuzil comprido atravessado na diagonal, que de cima e uma
+# linha reta saindo do ombro, mais a mochila atras, que da massa na parte de tras do tile. O arco do
+# arqueiro e curvo e fica na frente; o escudo do guerreiro e um disco no peito.
+# Corpo igual ao do guerreiro e do arqueiro de proposito: a familia de infantaria tem a mesma altura
+# de ombro e a mesma pegada no tile, e o que muda e o que a mao carrega.
+perna_e = box(0.07, 0.085, 0.21, z0=0) | move(0.05, 0, 0)
+perna_d = box(0.07, 0.085, 0.21, z0=0) | move(-0.05, 0, 0)
+quadril = box(0.19, 0.12, 0.16, z0=0.212)
+peito = box(0.22, 0.14, 0.20, z0=0.374)
+cabeca = box(0.10, 0.095, 0.10, z0=0.576)
+capacete = box(0.150, 0.140, 0.113, z0=0.662)
+braco_e = box(0.036, 0.06, 0.16, z0=0.39) | move(-0.129, -0.01, 0)
+braco_d = box(0.036, 0.06, 0.16, z0=0.39) | move(0.129, -0.01, 0)
+# O fuzil nasce deitado no eixo y (profundidade, a frente da peca) e gira 32 graus no plano do tampo,
+# entao de cima ele aparece como uma linha diagonal comprida, do ombro esquerdo para a frente direita.
+cano = box(0.030, 0.34, 0.034) | rot(0, 0, 32) | move(0.040, -0.070, 0.455)
+coronha = box(0.032, 0.090, 0.040) | rot(0, 0, 32) | move(-0.070, 0.032, 0.438)
+mochila = box(0.135, 0.070, 0.150, z0=0.398) | move(0, 0.100, 0)
+mosquete = quadril | add(perna_e) | add(perna_d) | add(peito) | add(cabeca) | add(capacete) | add(braco_e) | add(braco_d) | add(cano) | add(coronha) | add(mochila)

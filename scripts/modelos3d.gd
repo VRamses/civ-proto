@@ -24,6 +24,7 @@ const CLASSE := {
 	"guerreiro": "combate",
 	"lanceiro": "combate",
 	"arqueiro": "combate",
+	"mosquete": "combate",
 	"civil": "civil",
 	"montado": "montado",
 	"cerco": "cercado",
@@ -128,6 +129,7 @@ const TINTA := {
 	"guerreiro": Color(0.105, 0.098, 0.086),
 	"lanceiro": Color(0.100, 0.100, 0.092),
 	"arqueiro": Color(0.086, 0.100, 0.076),
+	"mosquete": Color(0.092, 0.094, 0.090),
 	"civil": Color(0.120, 0.108, 0.080),
 	"montado": Color(0.110, 0.096, 0.078),
 	"cerco": Color(0.094, 0.080, 0.062),
@@ -150,7 +152,7 @@ const FATOR_DE_TOPO := 1.45
 const FATOR_DE_LATERAL := 1.0
 const FATOR_DE_FUNDO := 0.42
 
-# Os vinte e seis ids de data/sim/unidades.json em quinze arquetipos. Mesma ideia da cidade: o
+# Os vinte e seis ids de data/sim/unidades.json em dezesseis arquetipos. Mesma ideia da cidade: o
 # catalogo cresce, a forma nao precisa crescer junto. As duas pecas aereas sao a oitava e a nona do
 # mapa e entraram em 08/12/2026: ate entao o jato, o helicoptero e o drone desenhavam o arqueiro.
 # O blindado e o decimo: ate 08/12/2026 o carro de combate desenhava o cavalo. O elefante e o
@@ -166,7 +168,12 @@ const FATOR_DE_FUNDO := 0.42
 # e o decimo quinto, e sai do barco: a caravela e a nau, as duas navais de vela redonda, desenhavam o
 # barco, que tem escudo na borda e um mastro so. O veleiro tem casco de convoo com castelo de popa e
 # dois mastros com duas velas, e a boca e mais estreita que a do barco, entao de cima ele mostra dois
-# panos ao longo do casco em vez de um pano no meio.
+# panos ao longo do casco em vez de um pano no meio. O mosquete e o decimo sexto, e sai do arqueiro:
+# o mosqueteiro e o fuzileiro, as duas unidades de arma de fogo, desenhavam o arco recurvo e o capuz
+# do arqueiro, e a infantaria moderna desenhava o escudo e a lanca do guerreiro. O mosquete tem helmo
+# de aba curta, mochila atras e o fuzil comprido atravessado no peito, que de cima e uma linha reta
+# saindo do ombro. A familia de infantaria fica com tres desenhos: escudo e lanca, arco e capuz, e
+# fuzil e mochila.
 const ARQUETIPO := {
 	"guerreiro": "guerreiro",
 	"batedor": "guerreiro",
@@ -174,11 +181,11 @@ const ARQUETIPO := {
 	"espadachim": "guerreiro",
 	"piqueiro": "guerreiro",
 	"hussardo": "guerreiro",
-	"infantaria": "guerreiro",
+	"infantaria": "mosquete",
 	"lanceiro": "lanceiro",
 	"arqueiro": "arqueiro",
 	"besteiro": "arqueiro",
-	"mosqueteiro": "arqueiro",
+	"mosqueteiro": "mosquete",
 	"jato": "aereo",
 	"drone_de_combate": "aereo",
 	"helicoptero": "helice",
@@ -200,7 +207,7 @@ const ARQUETIPO := {
 	"carro_de_guerra": "carro",
 	"legiao": "guerreiro",
 	"arqueiro_de_pluma": "arqueiro",
-	"fuzileiro": "arqueiro",
+	"fuzileiro": "mosquete",
 	"nau": "veleiro",
 	"elefante_de_guerra": "elefante",
 	"arqueiro_longo": "arqueiro",

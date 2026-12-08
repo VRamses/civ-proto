@@ -6,12 +6,12 @@ Duas camadas de teste, com papéis diferentes: a automática prova que a regra n
 
 Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente confere antes de dizer que terminou.
 
-### Contagem medida em 08/12/2026, 03h20
+### Contagem medida em 08/12/2026, 03h58
 
 A tabela abaixo guarda a prosa de cada suíte desde a primeira rodada, e os números dela
-envelheceram: onde a prosa diz 65 provas a suíte já tem 148, onde diz 255 tem 349. Esta é a
-contagem da bateria completa, medida com `.\rodar_testes.cmd` às 03h20 de 08/12/2026: **30 suítes,
-7.097 provas, 0 falhas**. A bateria de cena, `--autotest`, é contada à parte.
+envelheceram: onde a prosa diz 65 provas a suíte já tem 155, onde diz 255 tem 349. Esta é a
+contagem da bateria completa, medida com `.\rodar_testes.cmd` às 03h58 de 08/12/2026: **30 suítes,
+7.104 provas, 0 falhas**. A bateria de cena, `--autotest`, é contada à parte.
 
 | suíte | provas | suíte | provas | suíte | provas |
 |---|---|---|---|---|---|
@@ -19,7 +19,7 @@ contagem da bateria completa, medida com `.\rodar_testes.cmd` às 03h20 de 08/12
 | teste_combate | 63 | teste_construcao | 131 | teste_conteudo | 52 |
 | teste_diplomacia | 1.183 | teste_economia | 78 | teste_escolha | 292 |
 | teste_eventos | 97 | teste_exclusivas | 146 | teste_fronteira | 60 |
-| teste_ia | 122 | teste_melhoria | 101 | teste_modelos | 148 |
+| teste_ia | 122 | teste_melhoria | 101 | teste_modelos | 155 |
 | teste_painel_cidade | 119 | teste_pesquisa | 154 | teste_partida | 182 |
 | teste_salvar | 378 | teste_sim | 862 | teste_som | 35 |
 | teste_tecnologias | 96 | teste_territorio | 76 | teste_textura | 104 |
@@ -31,14 +31,15 @@ Quatro suítes cresceram em 08/12/2026, com os ganchos que faltavam: `teste_retr
 altas), `teste_pesquisa` de 148 para 154 (o aviso de fim de era, que só sai quando a última
 tecnologia da era conclui e sai uma vez só), `teste_eventos` de 95 para 97 (o tipo `"era"`
 entrando na lista do império, então a era do outro povo não vira notícia na tela do dono) e
-`teste_modelos` de 85 para 148 (as três peças compridas passam a chegar de lado na tela, com
+`teste_modelos` de 85 para 155 (as três peças compridas passam a chegar de lado na tela, com
 largura sobre profundidade mínima por peça, e as duas peças aéreas novas, com mapeamento das três
 unidades aéreas, teto de altura, piso de largura e leitura de lado, o blindado, com arquétipo
 próprio, altura de veículo e leitura de lado, o elefante de guerra, com arquétipo próprio, altura
 de montaria e mais comprido que o cavalo, e o carro de guerra, com arquétipo próprio, entre o cerco
 e o soldado em altura e mais comprido que o cavalo, e o mecha, com arquétipo próprio, mais alto que
 o soldado e mais alto do que largo, e o canhão em arquétipo próprio, mais largo que o cerco, e o
-veleiro em arquétipo próprio, mais alto e mais estreito que o barco).
+o veleiro em arquétipo próprio, mais alto e mais estreito que o barco, e o mosquete em arquétipo
+próprio, mais fundo do que largo e mais fundo que o guerreiro).
 
 Toda suíte carrega `TOTAL_ESPERADO`: se a contagem de provas mudar, ela falha mesmo com todas as
 provas verdes, o que impede uma prova de sumir sem ninguém notar.
@@ -73,9 +74,10 @@ provas verdes, o que impede uma prova de sumir sem ninguém notar.
 | `... --headless --path . --script tools/teste_construcao.gd` | 128 provas da cidade desenhada: arquétipos, malhas, teto de triângulo da cidade cheia, prédios por população, cidade vazia, estabilidade, montagem, material único, praça e lugares dentro do tampo, a fileira de prédios bloqueados, as sete de 05/12/2026 que provam que as seis peças vêm do `.glb` do Blender (nenhuma cai na malha em código e o número de triângulos da cena é o do arquivo) e que o arranjo não tem prédio atravessando outro nem prédio fora da praça, as treze de 07/12/2026 que provam a escada da nave e as três que provam a peça única: tecnologia exigida, `requer_edificios` com Biblioteca e Academia, bloqueio escrito "exige Biblioteca e Academia", produção recusada sem mexer na fila, meio caminho trocando o motivo para "exige Academia", e a base erguida em outra cidade liberando a nave, porque o requisito é do império; a marca `peca_unica` no dado, a segunda nave recusada com "já construído" e a biblioteca da outra cidade seguindo livre | passa, 07/12/2026 |
 | `... --headless --path . --script tools/teste_titulo.gd` | 263 provas da tela de título e do menu da HUD, que é a pausa do jogo, mais o caminho de volta da tela de partida nova nas suas duas origens (o título devolve a abertura e o painel de fim devolve o menu, sem mexer no turno): geometria da coluna de itens (384 por 46,8 px, passo 59,4, cinco botões, sobra igual em cima e embaixo), a marca de 96 por 96 no alto e a ausência de qualquer nome escrito, a transição de 240 ms medida quadro a quadro com a partida montada debaixo da cortina, e o menu da HUD com os seis itens, aberto e fechado pelo Esc | passa |
 | `... --headless --path . --script tools/teste_escolha.gd` | 292 provas da tela de partida nova, a primeira suíte que instancia `scripts/ui/escolha_de_partida.gd`: catálogo de 8 nações com 2 líderes cada (16 ids), o nome de cada nação escrito na coluna das adversárias e medido contra a largura do rótulo, a caixa `[ ]`/`[x]` de cada linha, a linha do próprio jogador desabilitada com `eu`, os cartões de líder preenchendo nome, título e eixo com o marcador mudando de cartão, o epíteto separado do nome no cartão alto de 124 px, a nota das adversárias cabendo acima do divisor de 510 px tanto em zero marcada quanto no teto, o teto do mapa (5 no normal, 3 no pequeno, linhas sobrando desabilitadas e lista cortada), o resumo cabendo na linha nas 8 nações, o resumo e todos os rótulos visíveis sem a palavra interna "rival", o botão da vitória por obras nascendo ligado com a nota tirada das constantes, o clique desligando e voltando, a tela reabrindo ligada, e o pedido do sinal `comecar` mais o `voltar` no Esc | passa |
-| `... --headless --path . --script tools/teste_modelos.gd` | 148 provas das peças 3D: catálogo dos 26 ids em 15 arquétipos, com a base coberta por 13, carga dos dezessete `.glb`, cor por normal da face, cache e material único, faixa na cor do dono, peça ausente avisando sem derrubar a cena, cenário em árvore e rocha, envelope de altura e largura, a leitura de lado das nove peças compridas (largura sobre profundidade mínima por peça), as duas peças aéreas novas (mapeamento das três unidades aéreas, teto de altura e piso de largura contra o soldado), o blindado em arquétipo próprio, baixo e comprido como veículo, o elefante de guerra em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo, e o carro de guerra em arquétipo próprio, entre o cerco e o soldado em altura, mais comprido que o cavalo e com duas rodas de perfil, e o mecha em arquétipo próprio, mais alto que o
+| `... --headless --path . --script tools/teste_modelos.gd` | 155 provas das peças 3D: catálogo dos 26 ids em 16 arquétipos, com a base coberta por 14, carga dos dezoito `.glb`, cor por normal da face, cache e material único, faixa na cor do dono, peça ausente avisando sem derrubar a cena, cenário em árvore e rocha, envelope de altura e largura, a leitura de lado das nove peças compridas (largura sobre profundidade mínima por peça), as duas peças aéreas novas (mapeamento das três unidades aéreas, teto de altura e piso de largura contra o soldado), o blindado em arquétipo próprio, baixo e comprido como veículo, o elefante de guerra em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo, e o carro de guerra em arquétipo próprio, entre o cerco e o soldado em altura, mais comprido que o cavalo e com duas rodas de perfil, e o mecha em arquétipo próprio, mais alto que o
 soldado e mais alto do que largo, o canhão em arquétipo próprio, mais largo que o cerco e mais
-alto que o blindado, e o veleiro em arquétipo próprio, mais alto e mais estreito que o barco,
+alto que o blindado, o veleiro em arquétipo próprio, mais alto e mais estreito que o barco, e o
+mosquete em arquétipo próprio, mais fundo do que largo e mais fundo que o guerreiro,
 termina com `TESTE DAS PEÇAS OK` | passa |
 | `... --headless --path . --script tools/teste_exclusivas.gd` | 146 provas das unidades exclusivas por nação: o id com forma no modelo, a base saindo da produção de quem tem a exclusiva e continuando na dos outros povos, a exclusiva mais forte em um eixo só e mais cara, a ficha do dado fechando, o povo do jogador voltando do arquivo salvo e nenhum id colidindo com o catálogo comum | passa |
 | `.\validar.cmd` | o conteúdo de `data/sim/` obedece ao contrato `v2.json`, inclusive os campos de defesa, de manutenção, o `requer_edificios` e o `peca_unica`: 48 tecnologias, 34 edifícios, 26 unidades, 16 líderes e 8 povos conferidos | passa, 0 aviso, 07/12/2026 |
@@ -83,8 +85,8 @@ termina com `TESTE DAS PEÇAS OK` | passa |
 
 Somadas, as trinta suítes headless rodam em sequência e cada uma imprime a própria contagem.
 A medição de 07/12/2026, 23h27, deu **7.011 provas em 30 suítes, 0 falhas**; a de 08/12/2026, que é
-a tabela do topo, fechou em 7.097 com as duas peças aéreas, o blindado, o elefante de guerra, o
-carro de guerra, o mecha, o canhão e o veleiro. A
+a tabela do topo, fechou em 7.104 com as duas peças aéreas, o blindado, o elefante de guerra, o
+carro de guerra, o mecha, o canhão, o veleiro e o mosquete. A
 medição anterior, de 05/12/2026, tinha dado 5.718 provas em 29 suítes; o que cresceu desde então foi
 o gancho do desconto (pesquisa de 7 para 148), a vitória por cultura (255 para 349), as peças 3D
 (65 para 85), as melhorias de terreno (suíte nova, 101), as ações por unidade (171 para 207) e o
@@ -117,7 +119,7 @@ Em 08/12/2026 a bateria também foi rodada fora da pasta de trabalho, num clone 
 sem a pasta `.godot`, para provar que o que está commitado se basta: **30 suítes, 7.011 provas,
 `suites com falha: 0`**, os mesmos números da tabela do topo de então. As duas peças aéreas entraram
 depois daquela cópia e subiram a soma para 7.049, o blindado levou a soma para 7.057, o elefante
-de guerra para 7.066, o carro de guerra para 7.074, o mecha para 7.081, o canhão para 7.089 e o veleiro para 7.097. O caminho até lá mostrou uma armadilha
+de guerra para 7.066, o carro de guerra para 7.074, o mecha para 7.081, o canhão para 7.089, o veleiro para 7.097 e o mosquete para 7.104. O caminho até lá mostrou uma armadilha
 que o `rodar_testes.cmd` passou a cobrir: em clone recém-criado a primeira passada do `--import` às
 vezes para no meio e a suíte roda com textura sem imagem, o que deu 68 falhas falsas na suíte de
 retrato, com 2 arquivos em `.godot/imported` contra 164 na passada seguinte. Por isso o script importa

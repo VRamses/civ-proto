@@ -242,7 +242,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 ## Estado das pendências em 08/12/2026
 
-Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.097 provas e 0 falhas. O que
+Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.104 provas e 0 falhas. O que
 segue é o que **depende de decisão do dono** e o que **ainda não existe**, separado do que já está no
 repositório.
 
@@ -274,14 +274,15 @@ repositório.
 
 ### Ainda não existe
 
-1. **Geometria nova das peças 3D.** As dezessete peças continuam as de `forma-core 0.4`, um nó único
-   `forma_mesh`, sem material, 2.318 triângulos. O que mudou em 08/12 foi a proporção, o portão de
+1. **Geometria nova das peças 3D.** As dezoito peças continuam as de `forma-core 0.4`, um nó único
+   `forma_mesh`, sem material, 2.462 triângulos. O que mudou em 08/12 foi a proporção, o portão de
    envelope por classe, as duas peças aéreas (jato/drone e helicóptero), o blindado, o elefante de
-   guerra, o carro de guerra, o mecha, o canhão e o veleiro, que tiraram a família aérea, o carro de
-   combate, o elefante, o carro de guerra, o mecha, as duas armas de tubo e as duas unidades de vela
-   da lista de silhueta emprestada. Falta desenho novo para a infantaria de arma de fogo, que hoje
-   desenha arqueiro e guerreiro, e para o trirreme e a galera, que dividem o barco; faltam também
-   enfeite, estado de dano e animação. Detalhe em
+   guerra, o carro de guerra, o mecha, o canhão, o veleiro e o mosquete, que tiraram a família aérea,
+   o carro de combate, o elefante, o carro de guerra, o mecha, as duas armas de tubo, as duas unidades
+   de vela e a infantaria de arma de fogo da lista de silhueta emprestada. Sobraram dois empréstimos
+   no mapa: o trirreme e a galera dividem o barco, e o hussardo e o guarda imperial desenham o
+   guerreiro, então a cavalaria ainda aparece como soldado a pé. Faltam também enfeite, estado de dano
+   e animação. Detalhe em
    [60-modelos-3d](60-modelos-3d.md).
 2. **Retrato a partir de foto para os outros 15 líderes.** Só o Vargas tem foto de referência. As outras
    quinze placas nasceram de texto e podem não lembrar a figura histórica. O caminho para corrigir já
@@ -335,3 +336,18 @@ no filtro de notificação em `teste_eventos` (95 para 97).
    alto que o soldado e contraste de 1,99 contra o tile da cidade. `teste_modelos` foi de 125 para 132
    provas com ele. O que continua faltando é canhão, joelho nas pernas e marcha animada.
    Ver [60-modelos-3d](60-modelos-3d.md), seção 13.
+9. **Canhão** existe: `ferramentas/forma/canhao.forma` desenha o tubo em 20 graus, a alma, a munição
+   e as duas rodas de seis lados, 144 triângulos, com arquétipo próprio, mais largo que o cerco e
+   contraste de 2,02 contra o tile da cidade. `teste_modelos` foi de 132 para 140 provas com ele. O
+   que continua faltando é recuo, reparo, criados, cavalos e fumaça. Ver
+   [60-modelos-3d](60-modelos-3d.md), seção 14.
+10. **Veleiro** existe: `ferramentas/forma/veleiro.forma` desenha o casco de sete pontos, o castelo
+   de popa, dois mastros e dois panos em alturas diferentes, 140 triângulos, com arquétipo próprio e
+   contraste de 1,85 contra o tile, o mais claro do catálogo de propósito. `teste_modelos` foi de 140
+   para 148 provas com ele. O que continua faltando é cordame, bandeira, escotilha e portal de
+   canhão. Ver [60-modelos-3d](60-modelos-3d.md), seção 15.
+11. **Mosquete** existe: `ferramentas/forma/mosquete.forma` desenha o soldado de arma de fogo, com o
+   cano na diagonal cruzando o peito, o helmo largo e a mochila atrás, 144 triângulos, com arquétipo
+   próprio e contraste de 1,59 contra o tile da cidade. `teste_modelos` foi de 148 para 155 provas
+   com ele. O que continua faltando é baioneta, correia, fecho de pederneira e estado de tiro. Ver
+   [60-modelos-3d](60-modelos-3d.md), seção 16.

@@ -56,6 +56,13 @@ prova em `tools/teste_modelos.gd`.
 > 140 para 148 provas e a bateria de 7.089 para 7.097, e as tabelas das seções 4.2 e 5 já trazem os
 > números novos: quinze arquétipos, onze classes de altura e dezessete peças.
 
+> **Oitava atualização, mesma madrugada.** O mosqueteiro, o fuzileiro e a infantaria deixaram de
+> desenhar o arqueiro e o guerreiro: o arquétipo `mosquete` nasceu com a classe `combate` emprestada,
+> e a peça virou a décima oitava do repositório. A seção 16 conta a forma, a versão de doze caixas que
+> encostou no teto de 160 triângulos, a captura que mostrou o helmo fundido com a cabeça, a cor e a
+> prova. A suíte foi de 148 para 155 provas e a bateria de 7.097 para 7.104, e as tabelas das seções
+> 4.2 e 5 já trazem os números novos: dezesseis arquétipos, onze classes de altura e dezoito peças.
+
 ## 1. Como foi medido
 
 Três fontes, nesta ordem:
@@ -169,7 +176,7 @@ números da fase 14. A escala não cria geometria, só multiplica posição.
 
 | classe | peças | altura exigida | medido | envelope larg/prof | medido |
 |---|---|---|---|---|---|
-| combate | guerreiro, lanceiro, arqueiro | 0,75 a 0,82 | 0,793 a 0,800 | 0,31/0,63 | 0,294/0,349 |
+| combate | guerreiro, lanceiro, arqueiro, mosquete | 0,75 a 0,82 | 0,775 a 0,800 | 0,31/0,63 | 0,294/0,357 |
 | civil | civil | 0,72 a 0,80 | 0,766 | 0,31/0,63 | 0,294/0,265 |
 | montado | montado | 0,85 a 0,95 | 0,918 | 0,74/0,32 | 0,708/0,299 |
 | cercado | cerco | 0,42 a 0,55 | 0,468 | 0,42/0,34 | 0,381/0,296 |
@@ -192,7 +199,7 @@ fronteira do tile.
 
 Na cena a unidade é montada com escala 1,28 (`ESCALA_DA_UNIDADE` em `main.gd`), então a altura
 de jogo fica: montado 1,175 no mundo, barco 0,987, veleiro 1,016, soldado 1,015, cerco 0,599, elefante 1,183,
-carro 0,883, mecha 1,152 e canhão 0,686. A barra de vida
+carro 0,883, mecha 1,152, canhão 0,686 e mosquete 0,992. A barra de vida
 é posicionada em `altura() * 1,28 + 0,10`, portanto continua acima da peça mais alta sem
 constante nova.
 
@@ -201,12 +208,12 @@ constante nova.
 `tools/teste_modelos.gd` passou de 65 para 85 provas em 07/12/2026, para 88 no mesmo dia com a
 leitura de lado, para 100 em 08/12/2026 com as duas peças aéreas, para 108 no mesmo dia com o
 blindado, para 117 na mesma madrugada com o elefante de guerra, para 125 com o carro de guerra,
-para 132 com o mecha, para 140 com o canhão e para 148 com o veleiro. O
+para 132 com o mecha, para 140 com o canhão, para 148 com o veleiro e para 155 com o mosquete. O
 `TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o total denuncia.
 
 | seção | provas | o que cobra |
 |---|---|---|
-| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos quinze com peça e a base coberta por treze, id desconhecido devolve vazio |
+| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos dezesseis com peça e a base coberta por quatorze, id desconhecido devolve vazio |
 | carga, cor e teto | 5 | uma superfície, cor de vértice, triângulo dentro do teto do papel |
 | cor por normal | 4 | tampo mais claro que lateral, fundo escuro, faixa de time |
 | cache e material | 6 | cache por arquétipo e cor, material único, sem material embutido |
@@ -215,11 +222,11 @@ para 132 com o mecha, para 140 com o canhão e para 148 com o veleiro. O
 | cenário | 5 | árvore e rocha no MultiMesh, sem faixa de time |
 | arquivo | 4 | md5 distintos, base do GLB em 0, um nó de desenho com o mesmo nome, malha pintada sem material |
 | classe | 4 | todo arquétipo tem classe, unidades usam as onze classes, cenário tem a sua, toda classe tem faixa e envelope |
-| escala | 27 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo, as duas peças aéreas mais baixas e mais largas que o soldado, o blindado em arquétipo próprio, baixo e comprido como veículo, o elefante em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo, o carro de guerra em arquétipo próprio, entre o cerco e o soldado em altura e mais comprido que o cavalo, o mecha em arquétipo próprio, mais alto que o soldado e mais alto do que largo, o canhão em arquétipo próprio, mais largo que o cerco e mais alto que
-o blindado, e o veleiro em arquétipo próprio, mais alto que o barco e mais estreito que ele |
-| envelope | 64 | por classe: largura, profundidade, faixa de altura e base em 0 nas quinze unidades, base, tile e faixa de altura nas duas de cenário |
+| escala | 30 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo, as duas peças aéreas mais baixas e mais largas que o soldado, o blindado em arquétipo próprio, baixo e comprido como veículo, o elefante em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo, o carro de guerra em arquétipo próprio, entre o cerco e o soldado em altura e mais comprido que o cavalo, o mecha em arquétipo próprio, mais alto que o soldado e mais alto do que largo, o canhão em arquétipo próprio, mais largo que o cerco e mais alto que
+o blindado, o veleiro em arquétipo próprio, mais alto que o barco e mais estreito que ele, e o mosquete em arquétipo próprio, mais fundo do que largo e mais fundo que o guerreiro |
+| envelope | 68 | por classe: largura, profundidade, faixa de altura e base em 0 nas dezesseis unidades, base, tile e faixa de altura nas duas de cenário |
 | leitura de lado | 10 | montaria e carro de guerra 2,0x, canhão 1,8x, cerco 1,2x, barco e veleiro 1,5x, aéreo 1,2x, hélice 1,5x, blindado 1,2x e elefante 1,6x de largura sobre profundidade, para a peça não chegar de proa na tela |
-| **total** | **148** | |
+| **total** | **155** | |
 
 A tabela medida sai no começo do log, de propósito: qualquer número deste documento tem
 comando que o reproduz.
@@ -229,6 +236,7 @@ peca      arquivo x/y/z          jogo x/y/z             base   tri  vert  sup cl
 guerreiro 0.294/0.793/0.219      0.294/0.793/0.219     0.0000  152  456   1   combate
 lanceiro  0.294/0.800/0.235      0.294/0.800/0.235     0.0000  152  456   1   combate
 arqueiro  0.294/0.798/0.349      0.294/0.798/0.349     0.0000  146  438   1   combate
+mosquete  0.294/0.775/0.357      0.294/0.775/0.357     0.0000  144  432   1   combate
 civil     0.294/0.766/0.265      0.294/0.766/0.265     0.0000  142  426   1   civil
 montado   0.616/0.798/0.260      0.708/0.918/0.299     0.0000  156  468   1   montado
 cerco     0.381/0.468/0.296      0.381/0.468/0.296     0.0000  140  420   1   cercado
@@ -241,7 +249,7 @@ rocha     0.271/0.200/0.286      0.271/0.200/0.286     0.0000   36  108   1   ce
 Final do log, na execução verde:
 
 ```
-provas: 148 | falhas: 0
+provas: 155 | falhas: 0
 TESTE DAS PEÇAS OK
 ```
 
@@ -1136,3 +1144,129 @@ castelo de popa, e os dois se distinguem a 2560 de largura sem zoom.
   borda: quem separa as duas famílias hoje é a vela, não o remo.
 - Não há balanço, esteira nem estado de dano, como em nenhuma peça do catálogo.
 
+## 16. O mosquete (08/12/2026)
+
+Os ids `mosqueteiro`, da era renascentista, `fuzileiro`, exclusiva do Brasil que substitui o
+mosqueteiro, e `infantaria`, da era moderna, desenhavam duas peças emprestadas: os dois primeiros
+usavam o arqueiro, com arco recurvo e capuz, e a infantaria usava o guerreiro, com escudo e lança. O
+mosqueteiro custa 130 e tem 20 de força, o fuzileiro custa 148 e tem 23, e a infantaria custa 275 e
+tem 30: três preços de três eras, e as três apareciam no mapa como soldado de arco ou de escudo. Esta
+é a última peça de infantaria emprestada do catálogo.
+
+### 16.1 A forma
+
+A família de infantaria já tem dois desenhos que a câmera distingue pelo que o soldado carrega: o
+guerreiro tem um disco de escudo no braço esquerdo e uma haste comprida, o arqueiro tem um arco
+curvo do lado esquerdo e a aljava atrás. O mosquete precisava de um terceiro sinal, e o sinal natural
+é o fuzil atravessado no peito: uma linha reta na diagonal, onde os outros dois têm curva.
+
+A primeira versão eram doze caixas, com a cabeça e a aba do helmo separadas. Ela deu exatamente 160
+triângulos, o teto do papel, sem margem nenhuma: o cano atravessa o peito e a união booleana cobra
+retalho onde as duas peças se cruzam, dezesseis triângulos a mais do que a soma das partes. A
+correção foi fundir a aba no helmo, e o helmo virou uma caixa só: onze caixas dão 132 triângulos
+crus, a união cobra 12 onde o cano, a mochila e o helmo entram no corpo, e o medido é 144.
+
+A captura de 08/12/2026 mostrou o segundo defeito, que só a tela mostra: com o helmo de 0,120 de
+lado, o soldado de arma de fogo lia igual ao guerreiro a 2560 de largura, porque o cano é fino e
+some no meio do corpo. A versão que ficou alarga o helmo para 0,150 por 0,140 e sobe o topo dele até
+0,775, e engorda o cano para 0,030 por 0,034. De cima, o que se vê agora é uma plataforma clara no
+lugar da cabeça e uma barra na diagonal que sai do ombro esquerdo para a frente direita, contra o cone
+pequeno do arqueiro e o disco do guerreiro.
+
+São onze partes: duas pernas, quadril, peito, cabeça, helmo, dois braços, cano, coronha e mochila. O
+cano e a coronha são caixas giradas 32 graus no plano da peça, e o giro é o que faz a linha sair do
+ombro em vez de ficar paralela ao corpo. A mochila é a única massa atrás do soldado em toda a
+infantaria, e ela existe para o `envelope` de profundidade ter razão de ser maior que o dos outros
+dois: 0,357 contra 0,219 do guerreiro.
+
+O corpo é de propósito o mesmo do guerreiro e do arqueiro, com as mesmas caixas de perna, quadril e
+peito. A silhueta de infantaria precisa ler como a mesma família vista de cima, e o que muda de uma
+peça para a outra é o que o soldado carrega.
+
+### 16.2 A medida
+
+| medida | exigência | mosquete |
+|---|---|---|
+| arquivo x, y, z | livre | 0,294 por 0,357 por 0,775 |
+| escala do arquétipo | `ESCALA_POR_ARQUETIPO` | 1,00 (padrão) |
+| jogo x, y, z | envelope `combate` de 0,31 e 0,63 | 0,294 por 0,775 por 0,357 |
+| altura da classe `combate` | 0,75 a 0,82 | 0,775 |
+| base em z=0 | 0,000 | 0,000 |
+| triângulos | no máximo 160 | 144 |
+
+O mosquete é 2,3% mais baixo que o guerreiro, 0,775 contra 0,793, e essa é a margem que a prova dos
+soldados a pé cobra com piso de 5%: a peça entrou na lista dos quatro soldados a pé justamente
+porque cabe na faixa. A altura dele é a do arqueiro, 0,798, menos um dedo: o fuzil ocupa o ombro e
+não sobe acima da cabeça.
+
+A profundidade é o número que separa a peça: 0,357 contra 0,219 do guerreiro, 1,63 vez mais funda,
+mas só 1,02 vez mais funda que o arqueiro, porque a aljava do arqueiro já ia quase tão à frente
+quanto o cano. A prova que ficou não compara com o arqueiro, e sim com a própria largura: o mosquete é
+mais fundo do que largo, 0,357 contra 0,294, 1,22 vez, enquanto o guerreiro é mais largo do que fundo,
+0,294 contra 0,219. De cima, as duas peças não têm a mesma planta.
+
+No tile, 0,294 de largura é 0,147 para cada lado, 17% do apótema de 0,867, e 0,357 de profundidade é
+0,179 para cada lado, 21%. A peça é a segunda mais funda do catálogo entre as de infantaria, atrás só
+do arqueiro, e não encosta na fronteira do tile.
+
+### 16.3 A cor
+
+A tinta entrou no terço de baixo da faixa útil, como no blindado, no elefante, no carro, no mecha, no
+canhão e no veleiro: `0.092/0.094/0.090`, um pouco mais escura que a do arqueiro. Medida na captura
+de 08/12/2026, no mesmo recorte de 44 por 84 pixels que mediu o arqueiro, dá 106,6 de luminância
+mediana em 1067 pixels neutros contra 177,6 do tile amarelo, **1,59:1**, e 1,10:1 contra a grama de
+95,5. O arqueiro, no mesmo recorte, dá 103,4 e 1,64:1.
+
+O mosquete fica 4 pontos mais claro que o arqueiro, e a razão é a plataforma do helmo: 0,150 por 0,140
+de tampo virado para a luz pesa mais na mediana do que o cone do capuz. A faixa de time começa em 0,58
+da altura, 0,450, então o peito, o cano e a mochila inteiros ficam na tinta escura e a cor do dono
+entra na cabeça e no helmo, que é o que separa dois times a distância.
+
+### 16.4 A prova
+
+A suíte foi de 148 para 155 provas, sete delas com o mosquete: quatro de envelope e três de escala.
+A prova de catálogo que contava treze arquétipos para a base passou a contar quatorze, porque o
+mosquete é o quarto arquétipo próprio que sai de um empréstimo; o mapa passou a contar dezesseis, e
+`main.gd` passou a exigir dezesseis arquétipos na cena.
+
+| prova | o que exige | medido |
+|---|---|---|
+| mapeamento | `mosqueteiro`, `fuzileiro` e `infantaria` no arquétipo `mosquete` | três no `mosquete` |
+| fundo maior que o guerreiro | ao menos 1,20x a profundidade do guerreiro | 0,357 contra 0,219 (1,63x) |
+| planta diferente | mais fundo do que largo, contra o guerreiro mais largo do que fundo | 0,357 por 0,294 contra 0,219 por 0,294 |
+| soldado a pé | altura dentro de 5% dos outros três | 0,775 contra 0,793 (2,3%) |
+| envelope e faixa | largura, profundidade, altura e base em 0 | dentro |
+
+Execução verde de 08/12/2026, 03h58: `provas: 155 | falhas: 0`. A bateria completa fechou em **30
+suítes, 7.104 provas e 0 falhas**, e a de cena, `--autotest`, em 673 provas, com a linha `os vinte e
+seis ids cabem em dezesseis arquétipos (contados 16)`.
+
+Para reproduzir:
+
+```
+npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/mosquete.glb --render build/mosquete.png ferramentas/forma/mosquete.forma
+& $godot --headless --path . --import
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+<godot> --path . --shot=cap-mosquete.png --unidade=mosqueteiro
+<godot> --path . --shot=cap-arqueiro.png --unidade=arqueiro
+```
+
+A captura não leva `--partida-nova`, pela mesma razão das seções 11 a 15: com esse argumento o jogo
+abre a tela de escolha de líder. As capturas do mosqueteiro e do fuzileiro saem idênticas, byte a
+byte, porque os dois caem no mesmo arquétipo; a comparação com a captura do arqueiro é que mostra a
+diferença, e ela está em `capturas/infantaria-comparacao.png`: o arqueiro tem arco curvo à esquerda e capuz
+pontudo, o mosqueteiro tem barra na diagonal e plataforma larga no lugar da cabeça. A diferença
+aparece a 2560 de largura sem zoom, mas é a menor de todas as peças desta série, porque a massa do
+soldado é a mesma de propósito.
+
+### 16.5 O que o mosquete não resolve
+
+- Não tem baioneta, correia nem fecho de pederneira: o fuzil são duas caixas giradas, cano e coronha.
+- O helmo é uma caixa só, sem aba separada nem crista: a aba foi fundida nele para caber no teto de
+  160 triângulos.
+- O corpo é o mesmo do guerreiro e do arqueiro, de propósito: as três peças de infantaria se
+  distinguem pelo que carregam, não pela massa.
+- Não há mira, recuo nem estado de tiro: a peça é estática, como todas as outras do catálogo.
+- O `hussardo` e o `guarda_imperial` continuam desenhando o guerreiro, então a cavalaria ainda aparece
+  como soldado a pé, e o `trirreme` e a `galera` continuam no barco. São os dois últimos empréstimos do
+  mapa depois desta peça.
