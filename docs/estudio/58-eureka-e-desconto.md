@@ -290,5 +290,36 @@ para decidir: percentual por era (maior nas eras antigas) ou valor fixo em turno
    `tools/validar.gd` imprime "ok, 0 aviso(s)".
 5. **Balanceamento.** 15 a 25 por cento é chute de ensaio, não medida. `tools/balance.gd` e a
    bateria do lead é que dizem se a economia de 22 a 316 de ciência mexe no ritmo das eras.
+   **Medido em 08/12/2026, seção 9:** a economia é 2,66 por cento da árvore inteira, então o
+   chute não tem como desbalancear nada. Fecha a pendência sem precisar de partida.
 6. **Eureka é Civ VI.** A seção 5 mostra a conferência; se o dono quiser mesmo a regra do Civ V, o
    caminho é acordo de pesquisa, não Eureka.
+
+## 9. Quanto o desconto vale, medido
+
+A pergunta em aberto era se 15 a 25 por cento mexem no ritmo do jogo. A conta abaixo mede o
+tamanho da alavanca, que é a única coisa que o desconto pode mudar: ciência que deixa de ser
+gasta. A árvore inteira custa **26.880** (48 nós, 8 eras de 6 nós cada). Os cinco nós com campo
+economizam o seguinte, com a conta do código (divisão inteira, nunca abaixo de 1):
+
+| tecnologia | era | custo | desconto | paga | economia |
+|---|---|---|---|---|---|
+| Navegação | Clássica | 110 | 20 por cento | 88 | 22 |
+| Mecânica | Medieval | 210 | 20 por cento | 168 | 42 |
+| Ferrovia | Industrial | 470 | 15 por cento | 399 | 71 |
+| Satélite | Contemporânea | 1.060 | 25 por cento | 795 | 265 |
+| Colônia Orbital | Futuro | 1.580 | 20 por cento | 1.264 | 316 |
+| **total** | | **3.430** | | **2.714** | **716** |
+
+São **716 de 26.880**, ou **2,66 por cento** da ciência da partida inteira. Dentro da era em que
+cada um cai, a economia é de 2,2 a 4,1 por cento do custo daquela era (22 de 627 na Clássica,
+42 de 1.133 na Medieval, 71 de 3.210 na Industrial, 265 de 6.495 na Contemporânea e 316 de 8.555
+no Futuro). Custo por era, para referência: Antiga 210, Clássica 627, Medieval 1.133,
+Renascentista 2.030, Industrial 3.210, Moderna 4.620, Contemporânea 6.495, Futuro 8.555.
+
+O que isso quer dizer na prática: mesmo no nó mais caro, o desconto devolve menos de um terço do
+que uma tecnologia da era seguinte custa. Ele não muda o ritmo das eras, muda o gosto de chegar
+adiantado, que é o que o dono pediu quando o gancho foi criado. Se um dia a intenção for fazer a
+ciência andar mais rápido, o caminho é o custo do catálogo ou o multiplicador de ciência por
+cidade, não este campo: para tirar um turno de uma era de 3.210 seria preciso um desconto de
+cerca de 90 por cento em todos os nós dela.

@@ -265,10 +265,12 @@ repositório.
    Habitacional, Blindado para Tanque, Jato para Caça a Jato, Arqueiro de Pluma para Atlatlista,
    Jefferson o Explorador para o Fundador, Dom Pedro II o Pacificador para o Magnânimo, Cartago em Roma
    para Pompeia ou Cápua.
-4. **Os 15 a 25 por cento do desconto de pesquisa são palpite.** A regra está ligada e provada
-   (Navegação 110 para 88, Mecânica 210 para 168, Ferrovia 470 para 399, Satélite 1060 para 795, Colônia
-   Orbital 1580 para 1264), mas nenhuma partida de balance foi rodada com ela. Ver
-   [58-eureka-e-desconto](58-eureka-e-desconto.md).
+4. **Os 15 a 25 por cento do desconto de pesquisa são palpite, e o palpite é pequeno.** A regra está
+   ligada e provada (Navegação 110 para 88, Mecânica 210 para 168, Ferrovia 470 para 399, Satélite
+   1060 para 795, Colônia Orbital 1580 para 1264). Medido em 08/12/2026: a economia soma 716 de
+   26.880 de ciência da árvore, ou 2,66 por cento, e entre 2,2 e 4,1 por cento dentro de cada era,
+   então o número não tem como desbalancear a partida e não precisa de rodada de balance. Ver
+   [58-eureka-e-desconto](58-eureka-e-desconto.md), seção 9.
 
 ### Ainda não existe
 
