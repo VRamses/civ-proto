@@ -1,0 +1,25 @@
+{
+  "modelo": "cultura_900",
+  "cultura_900": {
+    "nome": "Cultura em 900",
+    "cultura_para_vitoria": 900
+  },
+  "influencia_por_rival": {
+    "nome": "Influência sobre cada rival",
+    "rivais_para_dominar": 1,
+    "faixas": [
+      {"id": "dominante", "nome": "Dominante", "fator": 1.5},
+      {"id": "influente", "nome": "Influente", "fator": 1.0},
+      {"id": "conhecido", "nome": "Conhecido", "fator": 0.5},
+      {"id": "desconhecido", "nome": "Desconhecido", "fator": 0.0}
+    ],
+    "obra": {
+      "id": "utopia",
+      "nome": "Utopia",
+      "custo": 600,
+      "requisito": "influente_com_todos",
+      "requisito_texto": "Influente com todos os rivais",
+      "requisito_faixa": "influente"
+    }
+  }
+}

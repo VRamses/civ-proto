@@ -1,7 +1,7 @@
 extends SceneTree
-# Prova da camada 1: condicoes de vitoria por dominacao, ciencia e cultura, prioridade
-# entre elas, pontuacao de Legado, progresso para o HUD, textos de motivo e pureza do
-# modulo. Roda sem tela:
+# Prova da camada 1: condicoes de vitoria por dominacao, ciencia e cultura, os dois modelos
+# de cultura com a influencia sobre cada rival, prioridade entre as condicoes, pontuacao de
+# Legado, progresso para o HUD, textos de motivo e pureza do modulo. Roda sem tela:
 # Godot --headless --path . --script tools/teste_vitoria.gd --quit
 
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
@@ -12,7 +12,7 @@ const ROTULO := "teste da vitoria"
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 255
+const TOTAL_ESPERADO := 349
 
 var provas := 0
 var falhas := 0
@@ -24,6 +24,8 @@ func _initialize() -> void:
 	_conferir_dominacao()
 	_conferir_ciencia()
 	_conferir_cultura()
+	_conferir_configuracao()
+	_conferir_influencia()
 	_conferir_prioridade()
 	_conferir_legado()
 	_conferir_progresso()
@@ -90,6 +92,29 @@ func _estado_neutro() -> Dictionary:
 		"cidades": [_cidade(0, 2, 7, "Cidade do jogador"), _cidade(1, 2, 7, "Cidade do rival")],
 		"unidades": [_unidade(0), _unidade(1)],
 		"pesquisa": {0: {"concluidas": []}, 1: {"concluidas": []}},
+	}
+
+
+# Partida do modelo novo: uma cultura acumulada por jogador, na ordem dos ids, com cidade e
+# unidade de cada lado para ninguem perder por dominacao no meio da prova. A chave `modelo`
+# pede o modelo de influencia sem ligar a partida.
+func _estado_da_influencia(culturas: Array) -> Dictionary:
+	var jogadores := []
+	var cidades := []
+	var unidades := []
+	for i in culturas.size():
+		var jogador := _jogador(i, "Povo %d" % i)
+		jogador["cultura_total"] = int(culturas[i])
+		jogadores.append(jogador)
+		cidades.append(_cidade(i))
+		unidades.append(_unidade(i))
+	return {
+		"turno": 120,
+		"modelo": VITORIA.MODELO_INFLUENCIA,
+		"jogadores": jogadores,
+		"cidades": cidades,
+		"unidades": unidades,
+		"pesquisa": {},
 	}
 
 
@@ -236,7 +261,250 @@ func _conferir_cultura() -> void:
 	_ok(int(VITORIA.progresso(estado, 99)["cultura"]["tem"]) == 0, "dono inexistente tem zero de cultura")
 
 
-# ------------------------------------------------------------------ 5: prioridade
+# ------------------------------------------------------------------ 5: modelos
+
+# A configuracao dos dois modelos, e a garantia de que o modelo ligado continua o de sempre.
+func _conferir_configuracao() -> void:
+	var conf: Dictionary = VITORIA.carregar_de("res://data/sim/vitoria.json")
+	_ok(not conf.is_empty(), "o JSON da vitoria carrega")
+	_ok(String(conf.get("modelo", "")) == VITORIA.MODELO_CULTURA_900,
+			"o modelo ligado no JSON e o de 900 de cultura: %s" % String(conf.get("modelo", "")))
+	_ok(conf.has("cultura_900"), "o JSON traz o bloco do modelo antigo")
+	_ok(conf.has("influencia_por_rival"), "o JSON traz o bloco do modelo novo")
+	_ok(VITORIA.modelo_ativo() == VITORIA.MODELO_CULTURA_900, "sem pedido no retrato vale o modelo ligado")
+	_ok(VITORIA.modelo_ativo({"modelo": VITORIA.MODELO_INFLUENCIA}) == VITORIA.MODELO_INFLUENCIA,
+			"o retrato pode pedir o modelo novo")
+	_ok(VITORIA.modelo_ativo({"modelo": "nao_existe"}) == VITORIA.MODELO_CULTURA_900,
+			"modelo desconhecido cai no ligado")
+	_ok(VITORIA.cultura_para_vitoria() == 900, "o numero do modelo antigo no JSON e 900")
+	_ok(VITORIA.carregar_de("").is_empty(), "caminho vazio devolve configuracao vazia")
+	_ok(VITORIA.carregar_de("res://project.godot").is_empty(), "arquivo que nao e .json devolve vazio")
+	_ok(VITORIA.carregar_de("res://data/sim/nao_existe.json").is_empty(), "arquivo ausente devolve vazio")
+	_ok(not VITORIA.configuracao().is_empty(), "a configuracao guardada devolve os dois modelos")
+
+	var copia: Dictionary = VITORIA.configuracao()
+	copia["modelo"] = "troca_por_engano"
+	_ok(VITORIA.modelo_ativo() == VITORIA.MODELO_CULTURA_900,
+			"a configuracao devolvida e copia: mexer nela nao troca o modelo")
+
+	var faixas: Array = VITORIA.faixas_da_influencia()
+	_ok(faixas.size() == 4, "quatro faixas de influencia")
+	_ok(String((faixas[0] as Dictionary).get("id", "")) == VITORIA.FAIXA_DOMINANTE,
+			"a faixa do topo e a dominante")
+	_ok(is_equal_approx(float((faixas[0] as Dictionary).get("fator", 0.0)), VITORIA.FATOR_DOMINANTE),
+			"dominar pede 150 por cento da cultura do rival")
+	_ok(is_equal_approx(float((faixas[1] as Dictionary).get("fator", 0.0)), VITORIA.FATOR_INFLUENTE),
+			"influenciar pede 100 por cento")
+	_ok(is_equal_approx(float((faixas[2] as Dictionary).get("fator", 0.0)), VITORIA.FATOR_CONHECIDO),
+			"conhecer pede 50 por cento")
+	_ok(String((faixas[3] as Dictionary).get("id", "")) == VITORIA.FAIXA_DESCONHECIDO,
+			"a ultima faixa e a de desconhecido")
+
+	var dois := _estado_da_influencia([100, 100])
+	_ok(VITORIA.rivais_para_dominar(dois, 0) == VITORIA.RIVAIS_PARA_DOMINAR,
+			"com dois jogadores o proprio rival e o unico a dominar")
+	var quatro := _estado_da_influencia([100, 100, 100, 100])
+	_ok(VITORIA.rivais_para_dominar(quatro, 0) == VITORIA.RIVAIS_PARA_DOMINAR,
+			"o N do JSON vale tambem com mais rivais")
+	var pedido := quatro.duplicate(true)
+	pedido["rivais_para_dominar"] = 2
+	_ok(VITORIA.rivais_para_dominar(pedido, 0) == 2, "o retrato pode pedir dois rivais")
+	var pedido_demais := dois.duplicate(true)
+	pedido_demais["rivais_para_dominar"] = 2
+	_ok(VITORIA.rivais_para_dominar(pedido_demais, 0) == 1,
+			"o modulo nunca pede mais rivais do que existem")
+
+	var utopia: Dictionary = VITORIA.obra_da_utopia()
+	_ok(String(utopia.get("id", "")) == VITORIA.OBRA_DA_UTOPIA, "a obra se chama utopia no id")
+	_ok(String(utopia.get("nome", "")) == VITORIA.NOME_DA_UTOPIA, "e Utopia no nome de tela")
+	_ok(int(utopia.get("custo", 0)) == VITORIA.CUSTO_DA_UTOPIA, "a Utopia custa 600 de producao")
+	_ok(String(utopia.get("requisito", "")) == VITORIA.REQUISITO_INFLUENTE_EM_TODOS,
+			"o requisito dela e a faixa influente em todos os rivais")
+
+
+# ------------------------------------------------------------------ 6: influencia
+
+# A influencia sobre cada rival, faixa por faixa, e a condicao de vitoria do modelo novo:
+# dominar N rivais e concluir a Utopia, com cada metade provando falta sozinha.
+func _conferir_influencia() -> void:
+	var inf: Dictionary = VITORIA.influencia(_estado_da_influencia([249, 500]), 0, 1)
+	_ok(int(inf.get("por_cento", -1)) == 49, "249 contra 500 e 49 por cento")
+	_ok(String(inf.get("faixa", "")) == VITORIA.FAIXA_DESCONHECIDO, "abaixo de 50 por cento e desconhecido")
+	_ok(not bool(inf.get("dominado", true)), "desconhecido nao domina")
+	_ok(int(inf.get("cultura", -1)) == 249, "a influencia leva a cultura do dono")
+	_ok(int(inf.get("cultura_do_rival", -1)) == 500, "e a do rival")
+	_ok(String(inf.get("nome", "")) == "Povo 1", "e o nome do rival")
+
+	inf = VITORIA.influencia(_estado_da_influencia([250, 500]), 0, 1)
+	_ok(int(inf.get("por_cento", -1)) == 50, "250 contra 500 e 50 por cento")
+	_ok(String(inf.get("faixa", "")) == VITORIA.FAIXA_CONHECIDO, "na borda dos 50 por cento ja e conhecido")
+
+	inf = VITORIA.influencia(_estado_da_influencia([499, 500]), 0, 1)
+	_ok(int(inf.get("por_cento", -1)) == 99, "499 contra 500 e 99 por cento, sem arredondar para 100")
+	_ok(String(inf.get("faixa", "")) == VITORIA.FAIXA_CONHECIDO, "499 contra 500 ainda e conhecido")
+
+	inf = VITORIA.influencia(_estado_da_influencia([500, 500]), 0, 1)
+	_ok(int(inf.get("por_cento", -1)) == 100, "500 contra 500 e 100 por cento")
+	_ok(String(inf.get("faixa", "")) == VITORIA.FAIXA_INFLUENTE, "na borda dos 100 por cento ja e influente")
+	_ok(not bool(inf.get("dominado", true)), "influente ainda nao domina")
+
+	inf = VITORIA.influencia(_estado_da_influencia([749, 500]), 0, 1)
+	_ok(String(inf.get("faixa", "")) == VITORIA.FAIXA_INFLUENTE, "749 contra 500 ainda e influente")
+
+	inf = VITORIA.influencia(_estado_da_influencia([750, 500]), 0, 1)
+	_ok(int(inf.get("por_cento", -1)) == 150, "750 contra 500 e 150 por cento")
+	_ok(String(inf.get("faixa", "")) == VITORIA.FAIXA_DOMINANTE, "na borda dos 150 por cento ja domina")
+	_ok(bool(inf.get("dominado", false)), "dominante domina")
+
+	inf = VITORIA.influencia(_estado_da_influencia([1000, 500]), 0, 1)
+	_ok(int(inf.get("por_cento", -1)) == 200, "1000 contra 500 e 200 por cento")
+	_ok(String(inf.get("faixa", "")) == VITORIA.FAIXA_DOMINANTE, "200 por cento continua dominante")
+
+	inf = VITORIA.influencia(_estado_da_influencia([995, 500]), 0, 1)
+	_ok(int(inf.get("por_cento", -1)) == 199, "995 contra 500 e 199 por cento, sem arredondar para 200")
+	_ok(String(inf.get("faixa", "")) == VITORIA.FAIXA_DOMINANTE, "199 por cento ja domina")
+
+	# Rival sem cultura acumulada nao divide por zero.
+	inf = VITORIA.influencia(_estado_da_influencia([0, 0]), 0, 1)
+	_ok(int(inf.get("por_cento", -1)) == 0, "zero contra zero e zero por cento")
+	inf = VITORIA.influencia(_estado_da_influencia([1, 0]), 0, 1)
+	_ok(int(inf.get("por_cento", -1)) == 100, "1 contra rival zerado vale 100 por cento")
+	_ok(String(inf.get("faixa", "")) == VITORIA.FAIXA_INFLUENTE, "e cai na faixa influente")
+
+	# A lista por rival e a contagem de dominados.
+	var tres := _estado_da_influencia([600, 300, 900])
+	var lista: Array = VITORIA.influencias(tres, 0)
+	_ok(lista.size() == 2, "com tres jogadores o dono tem dois rivais")
+	_ok(int((lista[0] as Dictionary).get("rival", -1)) == 1
+			and int((lista[1] as Dictionary).get("rival", -1)) == 2,
+			"a lista vem na ordem dos ids do retrato")
+	_ok(VITORIA.rivais_dominados(tres, 0) == 1, "600 contra 300 domina, 600 contra 900 nao")
+	_ok(VITORIA.rivais_dominados(tres, 2) == 2, "quem esta acima dos dois domina os dois")
+
+	# A vitoria do modelo novo: dominar N rivais e concluir a Utopia, e cada metade falta sozinha.
+	var vitoria := _estado_da_influencia([750, 500])
+	vitoria["utopia_concluida"] = [0]
+	var r: Dictionary = VITORIA.avaliar(vitoria)
+	_ok(bool(r.get("fim", false)), "dominante com a Utopia fecha a partida")
+	_ok(String(r.get("tipo", "")) == "cultura", "a condicao e cultura")
+	_ok(int(r.get("vencedor", -1)) == 0, "e vence quem dominou")
+	_ok(String(r.get("motivo", "")).contains("Utopia"), "o motivo cita a Utopia")
+
+	var sem_utopia := _estado_da_influencia([750, 500])
+	_ok(not bool(VITORIA.avaliar(sem_utopia).get("fim", true)), "dominante sem a Utopia nao fecha")
+	_ok(VITORIA.condicao_do_dono(sem_utopia, 0) == "", "e o dono nao tem condicao sem ela")
+
+	var utopia_do_rival := _estado_da_influencia([750, 500])
+	utopia_do_rival["utopia_concluida"] = [1]
+	_ok(not bool(VITORIA.avaliar(utopia_do_rival).get("fim", true)), "a Utopia de outro dono nao vence a minha")
+
+	var sem_dominar := _estado_da_influencia([500, 500])
+	sem_dominar["utopia_concluida"] = [0]
+	_ok(not bool(VITORIA.avaliar(sem_dominar).get("fim", true)), "a Utopia sem dominar o rival nao fecha")
+
+	var quase := _estado_da_influencia([749, 500])
+	quase["utopia_concluida"] = [0]
+	_ok(not bool(VITORIA.avaliar(quase).get("fim", true)), "149 por cento com a Utopia ainda nao fecha")
+
+	var sozinho := _estado_da_influencia([750])
+	sozinho["utopia_concluida"] = [0]
+	_ok(not bool(VITORIA.avaliar(sozinho).get("fim", true)),
+			"partida de um jogador so nao fecha por cultura no modelo novo")
+
+	# A Utopia erguida na cidade do dono vale pela mesma via da corrida de ciencia.
+	var na_cidade := _estado_da_influencia([750, 500])
+	((na_cidade["cidades"] as Array)[0] as Dictionary)["edificios"] = [VITORIA.OBRA_DA_UTOPIA]
+	_ok(bool(VITORIA.avaliar(na_cidade).get("fim", false)), "a Utopia em edificio de cidade tambem fecha")
+
+	var obra: Dictionary = VITORIA.utopia_do_dono(vitoria, 0)
+	_ok(bool(obra.get("concluida", false)), "a Utopia do dono se diz concluida")
+	_ok(bool(obra.get("listada", false)) and not bool(obra.get("na_cidade", true)),
+			"e diz por qual via: a lista do retrato, nao a cidade")
+	_ok(bool(obra.get("requisito_cumprido", false)), "com 150 por cento o requisito dela esta cumprido")
+	_ok(String(obra.get("requisito_texto", "")) == VITORIA.REQUISITO_DA_UTOPIA,
+			"e o texto do requisito vem do JSON")
+	_ok(int(obra.get("custo", 0)) == VITORIA.CUSTO_DA_UTOPIA, "e o custo vem do JSON")
+
+	_ok(not VITORIA.requisito_da_utopia(_estado_da_influencia([499, 500]), 0),
+			"abaixo de influente o requisito da Utopia nao esta cumprido")
+	_ok(not VITORIA.requisito_da_utopia(_estado_da_influencia([750, 500, 1000]), 0),
+			"influente com um rival e conhecido com outro nao cumpre o requisito")
+	_ok(not VITORIA.requisito_da_utopia(_estado_da_influencia([750]), 0),
+			"sem rival nenhum o requisito nao se cumpre")
+
+	# O progresso do modelo novo conta rival, e nao ponto de cultura.
+	var p: Dictionary = VITORIA.progresso(vitoria, 0)
+	_ok(p.size() == 3, "o progresso continua com as tres condicoes")
+	var pc: Dictionary = p["cultura"]
+	_ok(String(pc.get("modelo", "")) == VITORIA.MODELO_INFLUENCIA,
+			"o progresso da cultura se identifica no modelo novo")
+	_ok(int(pc.get("tem", -1)) == 1, "o progresso conta o rival dominado")
+	_ok(int(pc.get("falta", -1)) == 0, "e nada falta com a Utopia erguida")
+	_ok((pc.get("rivais", []) as Array).size() == 1, "o progresso leva a lista de rivais")
+	_ok(bool((pc.get("utopia", {}) as Dictionary).get("concluida", false)), "e leva a Utopia")
+
+	var texto := VITORIA.texto_do_motivo("cultura", "Povo 0", 0, vitoria)
+	_ok(texto.contains("Utopia"), "o texto do motivo novo cita a Utopia")
+	_ok(texto.contains("1 de 1 rival"), "e diz quantos rivais foram dominados")
+
+	# A influencia, a lista e a Utopia nao mexem no estado que recebem.
+	var antes := str(vitoria)
+	VITORIA.influencia(vitoria, 0, 1)
+	VITORIA.influencias(vitoria, 0)
+	VITORIA.utopia_do_dono(vitoria, 0)
+	_ok(str(vitoria) == antes, "influencia, influencias e utopia nao mutam o estado")
+
+	# O modelo antigo continua vencendo com 900 de cultura, e o novo nao.
+	var antigo := _estado_da_influencia([900, 10])
+	antigo.erase("modelo")
+	_ok(bool(VITORIA.avaliar(antigo).get("fim", false)), "o modelo antigo continua vencendo com 900 de cultura")
+	_ok(String(VITORIA.avaliar(antigo).get("tipo", "")) == "cultura", "e continua sendo cultura")
+	var antigo_quase := _estado_da_influencia([899, 10])
+	antigo_quase.erase("modelo")
+	_ok(not bool(VITORIA.avaliar(antigo_quase).get("fim", true)), "e 899 ainda nao vencem")
+	var novo_com_900 := _estado_da_influencia([900, 10])
+	_ok(not bool(VITORIA.avaliar(novo_com_900).get("fim", true)),
+			"no modelo novo 900 de cultura sozinho nao fecha")
+
+	# O retrato que a simulacao publica alimenta o modelo novo: 900 de cultura nao basta, e
+	# com a Utopia na cidade do jogador e o rival dominado a partida fecha pelo caminho real.
+	var jogo = JOGO.new()
+	jogo.iniciar(20261202, 34, 24)
+	var colono: Dictionary = {}
+	for u in jogo.unidades:
+		if String(u.tipo) == "colono" and int(u.dono) == 0:
+			colono = u
+			break
+	_ok(not colono.is_empty(), "a prova acha o colono do jogador para o modelo novo")
+	jogo.executar({"tipo": "fundar", "unidade": int(colono.id), "jogador": 0})
+	jogo.jogadores[0]["cultura_total"] = 900
+	var retrato: Dictionary = jogo.estado_para_vitoria()
+	_ok(bool(VITORIA.avaliar(retrato).get("fim", false)),
+			"o retrato real de 900 de cultura ainda fecha no modelo ligado")
+	retrato["modelo"] = VITORIA.MODELO_INFLUENCIA
+	_ok(not bool(VITORIA.avaliar(retrato).get("fim", true)),
+			"o mesmo retrato pedindo o modelo novo nao fecha com 900 de cultura")
+	retrato["jogadores"][0]["cultura_total"] = 750
+	retrato["jogadores"][1]["cultura_total"] = 500
+	var cidade_do_retrato: Dictionary = {}
+	for bruto in retrato["cidades"]:
+		if int((bruto as Dictionary).get("dono", -1)) == 0:
+			cidade_do_retrato = bruto
+			break
+	_ok(not cidade_do_retrato.is_empty(), "o retrato real traz a cidade do jogador")
+	if not cidade_do_retrato.is_empty():
+		var edificios: Array = []
+		if cidade_do_retrato.get("edificios", []) is Array:
+			edificios = cidade_do_retrato["edificios"]
+		edificios.append(VITORIA.OBRA_DA_UTOPIA)
+		cidade_do_retrato["edificios"] = edificios
+	var r_real: Dictionary = VITORIA.avaliar(retrato)
+	_ok(bool(r_real.get("fim", false)), "com a Utopia na cidade do retrato real a partida fecha")
+	_ok(int(r_real.get("vencedor", -1)) == 0, "e o vencedor e o jogador")
+	_ok(String(r_real.get("motivo", "")).contains("Utopia"), "e o motivo cita a Utopia")
+
+
+# ------------------------------------------------------------------ 7: prioridade
 
 func _conferir_prioridade() -> void:
 	var estado := _estado_neutro()
@@ -271,7 +539,7 @@ func _conferir_prioridade() -> void:
 	_ok((legado_sempre["legado"] as Dictionary).size() == 2, "o legado tem uma entrada por jogador")
 
 
-# ------------------------------------------------------------------ 6: legado
+# ------------------------------------------------------------------ 8: legado
 
 func _conferir_legado() -> void:
 	var estado := {
@@ -333,7 +601,7 @@ func _conferir_legado() -> void:
 	_ok(VITORIA.legado({}) == {}, "estado vazio devolve legado vazio")
 
 
-# ------------------------------------------------------------------ 7: progresso
+# ------------------------------------------------------------------ 9: progresso
 
 func _conferir_progresso() -> void:
 	var estado := _estado_neutro()
@@ -358,7 +626,7 @@ func _conferir_progresso() -> void:
 	_ok(int(VITORIA.progresso(estado, 0)["cultura"]["tem"]) != int(VITORIA.progresso(estado, 1)["cultura"]["tem"]), "cada jogador ve a propria cultura")
 
 
-# ------------------------------------------------------------------ 8: textos
+# ------------------------------------------------------------------ 10: textos
 
 func _conferir_textos() -> void:
 	var dominacao: String = VITORIA.texto_do_motivo("dominacao", "Jogador")
@@ -381,7 +649,7 @@ func _conferir_textos() -> void:
 	_ok(VITORIA.nome_do_dono({"jogadores": [{"id": 3, "nome": ""}]}, 3) == "Jogador 3", "nome vazio cai no nome de reserva")
 
 
-# ------------------------------------------------------------------ 9: bordas
+# ------------------------------------------------------------------ 11: bordas
 
 func _conferir_bordas() -> void:
 	var vazio: Dictionary = VITORIA.avaliar({})
@@ -424,7 +692,7 @@ func _conferir_bordas() -> void:
 	_ok(not bool(VITORIA.avaliar(cidades_quebradas).get("fim", true)), "cidade malformada nao derruba a avaliacao")
 
 
-# ------------------------------------------------------------------ 10: integração
+# ------------------------------------------------------------------ 12: integração
 
 # A partida de verdade também passa pelo módulo: estado_partida() tem que trazer fase,
 # tipo, legado e progresso, e a vitória por ciência e por cultura tem que fechar pelo
@@ -552,7 +820,7 @@ func _conferir_integracao() -> void:
 	_ok(String(dominador.estado_partida().get("fase", "")) == "vitoria", "e a simulação concorda")
 
 
-# ------------------------------------------------------------------ 11: pureza
+# ------------------------------------------------------------------ 13: pureza
 
 func _conferir_pureza() -> void:
 	var estado := _estado_neutro()
@@ -581,7 +849,7 @@ func _conferir_pureza() -> void:
 	_ok(not fonte.contains(String(char(0x2014))), "o fonte nao tem travessao")
 	_ok(not fonte.contains("var provas"), "o modulo nao carrega contador de prova")
 
-# ------------------------------------------------------------------ 12: meta de ciencia
+# ------------------------------------------------------------------ 14: meta de ciencia
 
 func _conferir_meta_de_ciencia() -> void:
 	# A meta vem no retrato para a ferramenta de balance medir antes de fixar. Sem a
@@ -621,7 +889,7 @@ func _conferir_meta_de_ciencia() -> void:
 	_ok(int(sem_meta.estado_para_vitoria().get("meta_ciencia", -1)) == 14, "sem alavanca o retrato leva a meta do jogo")
 
 
-# ------------------------------------------------------------------ 13: fim por falta de cidade
+# ------------------------------------------------------------------ 15: fim por falta de cidade
 
 func _sem_colonos(j) -> void:
 	j.unidades = j.unidades.filter(func(u): return String(u.tipo) != "colono")
@@ -682,7 +950,7 @@ func _conferir_fim_sem_cidade() -> void:
 		"e o motivo fala do limite")
 
 
-# ------------------------------------------------------------------ 14: vitoria por construcao
+# ------------------------------------------------------------------ 16: vitoria por construcao
 
 # Cidade de prova com os edificios dados: a corrida e de cidade, entao a obra mora aqui.
 func _cidade_com_obras(dono: int, edificios: Array, numero: int = 0) -> Dictionary:

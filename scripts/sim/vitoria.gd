@@ -1,8 +1,9 @@
 # Condicoes de vitoria e pontuacao de Legado, em matematica pura.
 #
 # O modulo nao conhece a partida: recebe o retrato em Dictionary, o mesmo que
-# `jogo.gd.retrato_para_arquivo()` grava, e devolve Dictionary. Sem sorteio, sem relogio e
-# sem estado global, para a prova poder comparar duas chamadas iguais.
+# `jogo.gd.retrato_para_arquivo()` grava, e devolve Dictionary. Sem sorteio e sem relogio.
+# A unica coisa que fica guardada entre duas chamadas e o JSON de data/sim/vitoria.json,
+# lido uma vez, para a prova poder comparar duas chamadas iguais.
 extends RefCounted
 class_name Vitoria
 
@@ -69,6 +70,8 @@ const NOMES_DAS_OBRAS := {
 
 # Cultura acumulada que fecha a vitoria cultural. Sai de uma conta de 6 a 8 de cultura
 # por turno com duas cidades, que poe a vitoria perto do turno 140 de um limite de 300.
+# O numero e o do modelo `cultura_900`, que e o modelo ligado hoje: o JSON traz o mesmo
+# valor e manda quando existe, e esta constante e a reserva para o arquivo ausente.
 const CULTURA_PARA_VITORIA := 900
 
 const PONTOS_POR_CIDADE := 100
@@ -81,6 +84,330 @@ const PONTOS_POR_OURO := 5
 const DOMINACAO := "dominacao"
 const CIENCIA := "ciencia"
 const CULTURA := "cultura"
+
+# ------------------------------------------------------------------ modelos de cultura
+#
+# Sao dois modelos de vitoria cultural, e qual vale mora em data/sim/vitoria.json, na chave
+# `modelo`. Hoje a chave diz `cultura_900`, que e o modelo de sempre: 900 de cultura
+# acumulada fecha a partida. O modelo novo, `influencia_por_rival`, e o do Civ V Brave New
+# World: a cultura acumulada do dono vira pressao sobre a cultura acumulada de cada rival,
+# e a partida so fecha quando o dono domina N rivais e conclui a obra Utopia.
+#
+# O modelo novo esta construido e provado aqui, e desligado na partida: ligar sem mexer no
+# HUD, no catalogo de edificios e na producao da IA deixaria a corrida sem painel e sem
+# quem erguesse a Utopia. Quem decide e o dono, olhando os numeros de docs/estudio/59.
+const ARQUIVO_DA_CONFIGURACAO := "res://data/sim/vitoria.json"
+
+const MODELO_CULTURA_900 := "cultura_900"
+const MODELO_INFLUENCIA := "influencia_por_rival"
+const MODELOS_CONHECIDOS := [MODELO_CULTURA_900, MODELO_INFLUENCIA]
+
+# Ids das quatro faixas de influencia sobre um rival, da maior para a menor. O nome de tela
+# e o fator de cada uma vem do JSON; estes ids sao os que o modulo compara, e a faixa do topo
+# e a que domina, seja qual for o fator dela. Sao os nomes do Civ V traduzidos, adaptados ao
+# numero de faixas que a corrida daqui precisa: Dominante, Influente, Conhecido, Desconhecido.
+const FAIXA_DOMINANTE := "dominante"
+const FAIXA_INFLUENTE := "influente"
+const FAIXA_CONHECIDO := "conhecido"
+const FAIXA_DESCONHECIDO := "desconhecido"
+
+# Quantos rivais o dono precisa dominar para fechar a cultura. O padrao e 1 porque a partida
+# de hoje tem um rival so; a chave `rivais_para_dominar` do retrato manda quando a partida
+# tiver mais gente, e o modulo nunca pede mais rivais do que existem.
+const RIVAIS_PARA_DOMINAR := 1
+
+# Fatores de reserva, iguais aos do JSON: 150% da cultura acumulada do rival para dominar,
+# 100% para influenciar, 50% para conhecer. O porque destes tres numeros esta em
+# docs/estudio/59, secao 4: nas 20 partidas medidas em docs/estudio/balance-progresso-padrao-
+# 20262101.txt, todo jogo que o jogador venceu por cultura terminou com 137% ou mais da
+# cultura do rival, e todo jogo em que ele perdeu por cultura terminou com 95% ou menos.
+const FATOR_DOMINANTE := 1.5
+const FATOR_INFLUENTE := 1.0
+const FATOR_CONHECIDO := 0.5
+
+# A obra que fecha a corrida cultural, no lugar do Projeto Utopia do Civ V. O requisito e a
+# faixa minima com todos os rivais, que e o analogo das cinco arvores de politica do Civ V:
+# a obra so comeca depois de o dono ser influente em todo mundo. O custo de 600 e uma vez e
+# meia a nave (400), a maior obra de custo unico do jogo hoje.
+const OBRA_DA_UTOPIA := "utopia"
+const NOME_DA_UTOPIA := "Utopia"
+const CUSTO_DA_UTOPIA := 600
+const REQUISITO_INFLUENTE_EM_TODOS := "influente_com_todos"
+const REQUISITO_DA_UTOPIA := "Influente com todos os rivais"
+
+# O fator do JSON e uma razao; a comparacao e em pontos percentuais inteiros.
+const POR_CENTO := 100
+
+static var _configuracao: Dictionary = {}
+static var _configuracao_lida := false
+
+
+# A configuracao dos modelos, lida uma vez. Devolve copia para quem chama nao mexer no que
+# ficou guardado; o caminho de dentro usa `_configuracao_bruta`.
+static func configuracao() -> Dictionary:
+	return _configuracao_bruta().duplicate(true)
+
+
+static func _configuracao_bruta() -> Dictionary:
+	if _configuracao_lida:
+		return _configuracao
+	_configuracao_lida = true
+	_configuracao = carregar_de(ARQUIVO_DA_CONFIGURACAO)
+	return _configuracao
+
+
+# Mesmo formato de tecnologias.gd e melhorias.gd: erro em qualquer passo devolve dicionario
+# vazio, e quem chama trata vazio como "vale a constante". So arquivo .json e lido: caminho
+# apontado para outra coisa (cena, imagem) nao chega ao parser.
+static func carregar_de(caminho: String) -> Dictionary:
+	if caminho.is_empty() or not caminho.to_lower().ends_with(".json"):
+		return {}
+	if not FileAccess.file_exists(caminho):
+		return {}
+	var bruto: String = FileAccess.get_file_as_string(caminho)
+	if bruto.is_empty():
+		return {}
+	var lido: Variant = JSON.parse_string(bruto)
+	if not (lido is Dictionary):
+		return {}
+	return lido as Dictionary
+
+
+# O modelo ligado: a chave `modelo` do retrato manda (a prova usa isso para exercitar o
+# modelo novo sem ligar a partida), depois a chave do JSON, depois o modelo de hoje.
+static func modelo_ativo(estado: Dictionary = {}) -> String:
+	var pedido := String(estado.get("modelo", "")).strip_edges()
+	if MODELOS_CONHECIDOS.has(pedido):
+		return pedido
+	var ligado := String(_configuracao_bruta().get("modelo", "")).strip_edges()
+	if MODELOS_CONHECIDOS.has(ligado):
+		return ligado
+	return MODELO_CULTURA_900
+
+
+static func _bloco_do_modelo(modelo: String) -> Dictionary:
+	var bruto: Variant = _configuracao_bruta().get(modelo, {})
+	if bruto is Dictionary:
+		return bruto as Dictionary
+	return {}
+
+
+# O numero do modelo antigo: 900 de cultura acumulada. Vem do JSON para o arquivo ser a
+# fonte do numero que a barra do HUD mostra; sem arquivo vale a constante.
+static func cultura_para_vitoria() -> int:
+	var pedido := int(_bloco_do_modelo(MODELO_CULTURA_900).get("cultura_para_vitoria", 0))
+	if pedido > 0:
+		return pedido
+	return CULTURA_PARA_VITORIA
+
+
+# As faixas da maior para a menor, como o modulo compara. Faixa sem id cai fora; se o JSON
+# nao trouxer nenhuma valida, valem as quatro de reserva.
+static func faixas_da_influencia() -> Array:
+	var saida := []
+	for bruto in _como_lista(_bloco_do_modelo(MODELO_INFLUENCIA).get("faixas", [])):
+		if not (bruto is Dictionary):
+			continue
+		var faixa: Dictionary = bruto
+		var id := String(faixa.get("id", "")).strip_edges()
+		if id.is_empty():
+			continue
+		saida.append({
+			"id": id,
+			"nome": String(faixa.get("nome", id)),
+			"fator": maxf(0.0, float(faixa.get("fator", 0.0))),
+		})
+	if saida.is_empty():
+		saida = _faixas_de_reserva()
+	saida.sort_custom(func(a, b): return float(a["fator"]) > float(b["fator"]))
+	return saida
+
+
+static func _faixas_de_reserva() -> Array:
+	return [
+		{"id": FAIXA_DOMINANTE, "nome": "Dominante", "fator": FATOR_DOMINANTE},
+		{"id": FAIXA_INFLUENTE, "nome": "Influente", "fator": FATOR_INFLUENTE},
+		{"id": FAIXA_CONHECIDO, "nome": "Conhecido", "fator": FATOR_CONHECIDO},
+		{"id": FAIXA_DESCONHECIDO, "nome": "Desconhecido", "fator": 0.0},
+	]
+
+
+static func _por_cento_da_faixa(faixa: Dictionary) -> int:
+	return roundi(float(faixa.get("fator", 0.0)) * POR_CENTO)
+
+
+# A faixa de um ponto percentual: a primeira da lista cujo piso ele alcanca. A lista ja vem
+# da maior para a menor, entao 0% cai na ultima, que e a de reserva.
+static func _faixa_do_por_cento(faixas: Array, por_cento: int) -> Dictionary:
+	for bruto in faixas:
+		var faixa: Dictionary = bruto
+		if por_cento >= _por_cento_da_faixa(faixa):
+			return faixa
+	return {"id": FAIXA_DESCONHECIDO, "nome": "Desconhecido", "fator": 0.0}
+
+
+static func _faixa_por_id(id: String) -> Dictionary:
+	for bruto in faixas_da_influencia():
+		var faixa: Dictionary = bruto
+		if String(faixa.get("id", "")) == id:
+			return faixa
+	for bruto in _faixas_de_reserva():
+		var faixa: Dictionary = bruto
+		if String(faixa.get("id", "")) == id:
+			return faixa
+	return {"id": id, "nome": id, "fator": FATOR_INFLUENTE}
+
+
+static func _quantos_rivais(estado: Dictionary, dono: int) -> int:
+	var total := 0
+	for bruto in _ids_dos_jogadores(estado):
+		if int(bruto) != dono:
+			total += 1
+	return total
+
+
+# Quantos rivais o dono precisa dominar. O retrato manda, depois o JSON, depois a constante;
+# o teto e o numero de rivais que existem, para uma partida de dois nao pedir dois rivais.
+static func rivais_para_dominar(estado: Dictionary, dono: int) -> int:
+	var pedido := int(estado.get("rivais_para_dominar", 0))
+	if pedido <= 0:
+		pedido = int(_bloco_do_modelo(MODELO_INFLUENCIA).get("rivais_para_dominar", 0))
+	if pedido <= 0:
+		pedido = RIVAIS_PARA_DOMINAR
+	return clampi(pedido, 0, _quantos_rivais(estado, dono))
+
+
+# A influencia do dono sobre um rival: a cultura acumulada do dono contra a do rival, em
+# pontos percentuais, e a faixa em que isso cai. Rival sem cultura acumulada nao divide por
+# zero: o piso de 1 ponto faz "1 de cultura contra 0" valer 100%, que e o mesmo que a razao
+# diria se o rival tivesse 1 ponto.
+static func influencia(estado: Dictionary, dono: int, rival: int) -> Dictionary:
+	var cultura: int = _cultura_do_dono(estado, dono)
+	var cultura_do_rival: int = _cultura_do_dono(estado, rival)
+	var por_cento: int = cultura * POR_CENTO / maxi(1, cultura_do_rival)
+	var faixas: Array = faixas_da_influencia()
+	var faixa: Dictionary = _faixa_do_por_cento(faixas, por_cento)
+	var id := String(faixa.get("id", FAIXA_DESCONHECIDO))
+	var dominado := not faixas.is_empty() and id == String((faixas[0] as Dictionary).get("id", ""))
+	return {
+		"dono": dono,
+		"rival": rival,
+		"nome": nome_do_dono(estado, rival),
+		"cultura": cultura,
+		"cultura_do_rival": cultura_do_rival,
+		"por_cento": por_cento,
+		"faixa": id,
+		"faixa_nome": String(faixa.get("nome", id)),
+		"dominado": dominado,
+	}
+
+
+# A influencia sobre cada rival, um dicionario por rival, na ordem dos ids do retrato.
+static func influencias(estado: Dictionary, dono: int) -> Array:
+	var saida := []
+	for bruto in _ids_dos_jogadores(estado):
+		var rival: int = int(bruto)
+		if rival == dono:
+			continue
+		saida.append(influencia(estado, dono, rival))
+	return saida
+
+
+# Quantos rivais o dono domina: a faixa do topo em cima de cada um deles.
+static func rivais_dominados(estado: Dictionary, dono: int) -> int:
+	var total := 0
+	for bruto in influencias(estado, dono):
+		if bool((bruto as Dictionary).get("dominado", false)):
+			total += 1
+	return total
+
+
+# A obra que fecha a corrida, como dicionario: o id que a cidade precisa ter em `edificios`,
+# o nome de tela, o custo de producao e o requisito de influencia. Numero que nao vier no
+# JSON cai na constante, para a obra nunca existir sem custo nem sem requisito.
+static func obra_da_utopia() -> Dictionary:
+	var bruto: Variant = _bloco_do_modelo(MODELO_INFLUENCIA).get("obra", {})
+	var obra: Dictionary = {}
+	if bruto is Dictionary:
+		obra = bruto as Dictionary
+	var id := String(obra.get("id", "")).strip_edges()
+	var custo := int(obra.get("custo", 0))
+	var requisito := String(obra.get("requisito", "")).strip_edges()
+	var requisito_faixa := String(obra.get("requisito_faixa", "")).strip_edges()
+	return {
+		"id": id if id != "" else OBRA_DA_UTOPIA,
+		"nome": String(obra.get("nome", NOME_DA_UTOPIA)),
+		"custo": custo if custo > 0 else CUSTO_DA_UTOPIA,
+		"requisito": requisito if requisito != "" else REQUISITO_INFLUENTE_EM_TODOS,
+		"requisito_texto": String(obra.get("requisito_texto", REQUISITO_DA_UTOPIA)),
+		"requisito_faixa": requisito_faixa if requisito_faixa != "" else FAIXA_INFLUENTE,
+	}
+
+
+# O requisito da obra: a faixa minima em cima de todos os rivais, sem rival nenhum nao vale.
+static func requisito_da_utopia(estado: Dictionary, dono: int) -> bool:
+	var obra: Dictionary = obra_da_utopia()
+	if String(obra.get("requisito", "")) != REQUISITO_INFLUENTE_EM_TODOS:
+		return false
+	var minimo: int = _por_cento_da_faixa(_faixa_por_id(String(obra.get("requisito_faixa", ""))))
+	var rivais: Array = influencias(estado, dono)
+	if rivais.is_empty():
+		return false
+	for bruto in rivais:
+		if int((bruto as Dictionary).get("por_cento", 0)) < minimo:
+			return false
+	return true
+
+
+# A Utopia do dono: se esta concluida, por qual das duas vias, e o requisito cumprido ou nao.
+# A obra em si nao entra na condicao de vitoria pelo requisito: quem constroi e que respeita
+# o requisito, e a partida de hoje ainda nao tem quem construa.
+static func utopia_do_dono(estado: Dictionary, dono: int) -> Dictionary:
+	var obra: Dictionary = obra_da_utopia()
+	var id := String(obra.get("id", OBRA_DA_UTOPIA))
+	var na_cidade: bool = _tem_obra_na_cidade(estado, dono, id)
+	var listada: bool = _utopia_listada(estado, dono)
+	return {
+		"id": id,
+		"nome": String(obra.get("nome", NOME_DA_UTOPIA)),
+		"custo": int(obra.get("custo", CUSTO_DA_UTOPIA)),
+		"concluida": na_cidade or listada,
+		"na_cidade": na_cidade,
+		"listada": listada,
+		"requisito": String(obra.get("requisito", REQUISITO_INFLUENTE_EM_TODOS)),
+		"requisito_texto": String(obra.get("requisito_texto", REQUISITO_DA_UTOPIA)),
+		"requisito_cumprido": requisito_da_utopia(estado, dono),
+	}
+
+
+static func _tem_obra_na_cidade(estado: Dictionary, dono: int, id_obra: String) -> bool:
+	for bruto in _cidades_do_dono(estado, dono):
+		var c: Dictionary = bruto
+		for ed_bruto in _como_lista(c.get("edificios", [])):
+			if String(ed_bruto) == id_obra:
+				return true
+	return false
+
+
+# A segunda via da Utopia: o id do dono na lista `utopia_concluida` do retrato. Existe para o
+# instrumento e a prova poderem medir o modelo novo antes de a obra entrar no catalogo.
+static func _utopia_listada(estado: Dictionary, dono: int) -> bool:
+	for bruto in _como_lista(estado.get("utopia_concluida", [])):
+		if bruto is bool or bruto is Dictionary or bruto is Array:
+			continue
+		if int(bruto) == dono:
+			return true
+	return false
+
+
+static func _dono_pelo_nome(estado: Dictionary, nome: String) -> int:
+	for bruto in _dicionarios(estado, "jogadores"):
+		var j: Dictionary = bruto
+		var dono: int = int(j.get("id", -1))
+		if dono >= 0 and nome_do_dono(estado, dono) == nome:
+			return dono
+	return -1
+
 
 
 # Ordem de prioridade quando duas condicoes fecham no mesmo turno.
@@ -182,9 +509,10 @@ static func _nome_da_obra(estado: Dictionary, id: String) -> String:
 	return String(NOMES_DAS_OBRAS.get(id, id))
 
 
-# Quanto falta para cada condicao, para o HUD mostrar progresso em vez de numero seco.
+# Quanto falta para cada condicao, para o HUD mostrar progresso em vez de numero seco. No
+# modelo de influencia a cultura conta rivais dominados, e nao pontos: a barra do HUD de hoje,
+# que mostra cultura sobre 900, le o modelo de 900 enquanto ele for o ligado.
 static func progresso(estado: Dictionary, dono: int) -> Dictionary:
-	var cultura_tem: int = _cultura_do_dono(estado, dono)
 	var rival_restante: int = _restante_do_rival(estado, dono)
 	var ciencia: Dictionary
 	if usa_construcao(estado):
@@ -198,9 +526,23 @@ static func progresso(estado: Dictionary, dono: int) -> Dictionary:
 		var ciencia_tem: int = _tecnologias_do_dono(estado, dono).size()
 		var meta: int = meta_de_ciencia(estado)
 		ciencia = {"tem": ciencia_tem, "falta": maxi(0, meta - ciencia_tem), "construcao": false}
+	var cultura: Dictionary
+	if modelo_ativo(estado) == MODELO_INFLUENCIA:
+		var dominados: int = rivais_dominados(estado, dono)
+		var pedidos: int = rivais_para_dominar(estado, dono)
+		cultura = {
+			"tem": dominados,
+			"falta": maxi(0, pedidos - dominados),
+			"rivais": influencias(estado, dono),
+			"utopia": utopia_do_dono(estado, dono),
+			"modelo": MODELO_INFLUENCIA,
+		}
+	else:
+		var cultura_tem: int = _cultura_do_dono(estado, dono)
+		cultura = {"tem": cultura_tem, "falta": maxi(0, cultura_para_vitoria() - cultura_tem)}
 	return {
 		CIENCIA: ciencia,
-		CULTURA: {"tem": cultura_tem, "falta": maxi(0, CULTURA_PARA_VITORIA - cultura_tem)},
+		CULTURA: cultura,
 		DOMINACAO: {"tem": rival_restante, "falta": rival_restante},
 	}
 
@@ -243,7 +585,16 @@ static func texto_do_motivo(tipo: String, nome: String, meta_ciencia := 0, estad
 				return "%s venceu por ciência: completou as %d tecnologias da árvore." % [nome, TOTAL_DE_TECNOLOGIAS]
 			return "%s venceu por ciência: completou a meta de %d tecnologias da árvore de %d." % [nome, meta, TOTAL_DE_TECNOLOGIAS]
 		CULTURA:
-			return "%s venceu por cultura: chegou a %d de cultura acumulada." % [nome, CULTURA_PARA_VITORIA]
+			var cultura_estado: Dictionary = estado if estado is Dictionary else {}
+			if modelo_ativo(cultura_estado) == MODELO_INFLUENCIA:
+				var dono: int = _dono_pelo_nome(cultura_estado, nome)
+				var dominados: int = rivais_dominados(cultura_estado, dono)
+				var pedidos: int = rivais_para_dominar(cultura_estado, dono)
+				var alvo: String = "rival" if pedidos == 1 else "rivais"
+				var utopia: Dictionary = obra_da_utopia()
+				return "%s venceu por cultura: dominou %d de %d %s e concluiu a %s." % [
+					nome, dominados, pedidos, alvo, String(utopia.get("nome", NOME_DA_UTOPIA))]
+			return "%s venceu por cultura: chegou a %d de cultura acumulada." % [nome, cultura_para_vitoria()]
 		_:
 			return ""
 
@@ -266,9 +617,23 @@ static func _fecha(estado: Dictionary, dono: int, tipo: String) -> bool:
 				return obras_do_dono(estado, dono).size() >= obras_da_corrida(estado).size()
 			return _tecnologias_do_dono(estado, dono).size() >= meta_de_ciencia(estado)
 		CULTURA:
-			return _cultura_do_dono(estado, dono) >= CULTURA_PARA_VITORIA
+			return _fecha_cultura(estado, dono)
 		_:
 			return false
+
+
+# A cultura fecha de um jeito em cada modelo. No de 900 e a conta de sempre; no de influencia
+# sao tres condicoes juntas: a partida tem rival, o dono domina os rivais que precisa e a
+# Utopia esta concluida. Sem rival nao fecha: uma partida de um jogador so nao da vitoria de
+# graca, e sem a Utopia a corrida nao terminou.
+static func _fecha_cultura(estado: Dictionary, dono: int) -> bool:
+	if modelo_ativo(estado) != MODELO_INFLUENCIA:
+		return _cultura_do_dono(estado, dono) >= cultura_para_vitoria()
+	if _quantos_rivais(estado, dono) <= 0:
+		return false
+	if rivais_dominados(estado, dono) < rivais_para_dominar(estado, dono):
+		return false
+	return bool(utopia_do_dono(estado, dono).get("concluida", false))
 
 
 # Cidades e unidades que ainda restam a todos os outros jogadores, ou -1 quando nao ha
