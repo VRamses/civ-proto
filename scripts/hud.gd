@@ -286,6 +286,10 @@ const DIP_LARGURA := 1200.0
 const DIP_ALTURA := 718.0
 const DIP_X := (LARGURA - DIP_LARGURA) * 0.5
 const DIP_Y := 60.0
+# Onde o dossiê nasce, medido do dossiê mais curto que o jogo abre: três motivos, 587 px de
+# altura, centrado em 156. Daqui ele cresce para baixo quando a relação acrescenta linhas, e
+# a placa do líder não sai do lugar.
+const DIP_TOPO := 156.0
 const DIP_MARGEM := 24.0
 const DIP_INTERNA := DIP_LARGURA - 2.0 * DIP_MARGEM
 # Coluna da esquerda fechada em 620: o resto da largura interna é a placa de ações.
@@ -3959,11 +3963,19 @@ func _posicionar_rodape_dip() -> void:
 	# a altura de um rótulo não é a que se pede no construtor, é a que a fonte pede.
 	var baixo := maxf(_lbl_dip_aviso.position.y + _lbl_dip_aviso.size.y,
 		_btn_dip_fechar.position.y + _btn_dip_fechar.size.y)
+	# O cartão reserva a altura do pior caso, DIP_ALTURA, e só cresce se o texto passar dela.
+	# Presa ao conteúdo, a altura ia de 940 px na faixa neutra a 1.094 na guerra (captura de
+	# 2560) e, como o cartão é centrado, o dossiê inteiro subia 77 px de um estado para o
+	# outro levando a placa do líder junto. A sobra desce para a base, que é onde o construtor
+	# já desenhava o separador antes do primeiro quadro, e o topo do cartão para de andar.
 	var altura := baixo + DIP_RODAPE_MARGEM
 	_cartao_dip.size = Vector2(DIP_LARGURA, altura)
-	# Cartão alto é cartão centrado: preso no topo, o dossiê de três motivos deixava 250 px
-	# de tela vazia embaixo e parecia ter sido cortado. O topo nunca sobe acima de DIP_Y.
-	_cartao_dip.position.y = maxf(DIP_Y, (altura_da_tela() - altura) * 0.5)
+	# O topo é o do dossiê mais curto que o jogo abre, já centrado: o de três motivos mede
+	# 587 px e ficava em 156. Preso em DIP_Y o cartão curto deixava 250 px de tela vazia
+	# embaixo e parecia cortado; daqui ele cresce para baixo, com a placa parada, e só sobe
+	# quando o conteúdo passa da tela.
+	var topo := minf(DIP_TOPO, altura_da_tela() - altura - DIP_RODAPE_MARGEM)
+	_cartao_dip.position.y = maxf(DIP_Y, topo)
 	# A placa não tem altura própria para centrar: ela encosta no topo do cartão seja qual
 	# for a altura que o conteúdo pediu, e o x vem da âncora de centro.
 	_cartao_do_lider.position.y = _cartao_dip.position.y + DIP_LIDER_TOPO

@@ -6,16 +6,16 @@ Duas camadas de teste, com papéis diferentes: a automática prova que a regra n
 
 Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente confere antes de dizer que terminou.
 
-### Contagem medida em 08/12/2026, 07h18
+### Contagem medida em 08/12/2026, 08h05
 
 A tabela abaixo guarda a prosa de cada suíte desde a primeira rodada, e os números dela
-envelheceram: onde a prosa diz 651 provas a suíte já tem 700, onde diz 255 tem 349. Esta é a
-contagem da bateria completa, medida com `.\rodar_testes.cmd` às 07h18 de 08/12/2026: **30 suítes,
-7.138 provas, 0 falhas**. A bateria de cena, `--autotest`, é contada à parte.
+envelheceram: onde a prosa diz 651 provas a suíte já tem 703, onde diz 255 tem 349. Esta é a
+contagem da bateria completa, medida com `.\rodar_testes.cmd` às 08h05 de 08/12/2026: **30 suítes,
+7.141 provas, 0 falhas**. A bateria de cena, `--autotest`, é contada à parte.
 
 | suíte | provas | suíte | provas | suíte | provas |
 |---|---|---|---|---|---|
-| teste_acessibilidade | 700 | teste_acoes | 207 | teste_cidade | 559 |
+| teste_acessibilidade | 703 | teste_acoes | 207 | teste_cidade | 559 |
 | teste_combate | 63 | teste_construcao | 131 | teste_conteudo | 52 |
 | teste_diplomacia | 1.183 | teste_economia | 78 | teste_escolha | 292 |
 | teste_eventos | 97 | teste_exclusivas | 146 | teste_fronteira | 60 |
@@ -93,7 +93,8 @@ Somadas, as trinta suítes headless rodam em sequência e cada uma imprime a pr�
 A medição de 07/12/2026, 23h27, deu **7.011 provas em 30 suítes, 0 falhas**; a de 08/12/2026, que é
 a tabela do topo, fechou em 7.132 com as duas peças aéreas, o blindado, o elefante de guerra, o carro
 de guerra, o mecha, o canhão, o veleiro, o mosquete, o cavalo leve, a galera e o voo das duas aéreas,
-que levou a soma de 7.116 para 7.132, e depois o drone de combate levou a soma para 7.138. A medição
+que levou a soma de 7.116 para 7.132, o drone de combate levou a soma para 7.138 e três
+provas do cartão do dossiê a levaram para 7.141. A medição
 anterior, de 05/12/2026, tinha dado 5.718 provas em 29 suítes; o que cresceu desde então foi
 o gancho do desconto (pesquisa de 7 para 148), a vitória por cultura (255 para 349), as peças 3D
 (65 para 85), as melhorias de terreno (suíte nova, 101), as ações por unidade (171 para 207) e o
@@ -128,7 +129,8 @@ sem a pasta `.godot`, para provar que o que está commitado se basta: **30 suít
 depois daquela cópia e subiram a soma para 7.049, o blindado levou a soma para 7.057, o elefante
 de guerra para 7.066, o carro de guerra para 7.074, o mecha para 7.081, o canhão para 7.089, o
 veleiro para 7.097, o mosquete para 7.104, o cavalo leve para 7.113, a galera para 7.116, o voo das
-peças aéreas para 7.132 e o drone de combate para 7.138. O caminho
+peças aéreas para 7.132 e o drone de combate para 7.138, e as três provas do cartão do dossiê
+para 7.141. O caminho
 até lá mostrou uma armadilha que o `rodar_testes.cmd` passou a cobrir: em clone recém-criado a
 primeira passada do `--import` às vezes para no meio e a suíte roda com textura sem imagem, o que
 deu 68 falhas falsas na suíte de retrato, com 2 arquivos em `.godot/imported` contra 164 na passada

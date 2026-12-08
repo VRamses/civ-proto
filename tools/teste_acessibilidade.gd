@@ -32,7 +32,7 @@ const CONTRASTE_GRAFICO := 3.0
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 700
+const TOTAL_ESPERADO := 703
 
 var provas := 0
 var falhas := 0
@@ -1332,6 +1332,13 @@ func _conferir_acoes_da_diplomacia() -> void:
 		"a placa com quatro ações mede 278 px, mediu %.0f" % hud._placa_dip.size.y)
 	_empilhar_na_placa()
 
+	# O cartão nasce sempre no mesmo y: centrado, ele subia 77 px na captura de 2560 quando a
+	# relação mudava, e a placa do líder ia junto. Agora o dossiê cresce para baixo.
+	var topo_do_cartao: float = hud._cartao_dip.position.y
+	var altura_do_cartao: float = hud._cartao_dip.size.y
+	_ok(is_equal_approx(topo_do_cartao, 156.0),
+		"o dossiê começa em 156 px do topo, começou em %.0f" % topo_do_cartao)
+
 	# O Esc aparecia duas vezes: escrito no botão Fechar e repetido na dica do rodapé.
 	_ok(_vezes_no_cartao("Esc") == 1,
 		"o Esc aparece uma vez no cartão da diplomacia, apareceu %d vez(es)" % _vezes_no_cartao("Esc"))
@@ -1364,6 +1371,12 @@ func _conferir_acoes_da_diplomacia() -> void:
 		"Denunciar tratado volta quando há tratado em pé: %s" % hud.estado_do_botao_diplomacia(DIPLOMACIA.DENUNCIA))
 	_ok(is_equal_approx(hud._placa_dip.size.y, 382.0),
 		"e a placa volta aos 382 px do pior caso, mediu %.0f" % hud._placa_dip.size.y)
+	_ok(is_equal_approx(hud._cartao_dip.position.y, topo_do_cartao),
+		"o topo do cartão não anda com promessa e tratado: %.0f, antes %.0f" % [
+			hud._cartao_dip.position.y, topo_do_cartao])
+	_ok(hud._cartao_dip.size.y > altura_do_cartao,
+		"e a altura cresce para baixo: %.0f px, antes %.0f" % [
+			hud._cartao_dip.size.y, altura_do_cartao])
 	_empilhar_na_placa()
 
 

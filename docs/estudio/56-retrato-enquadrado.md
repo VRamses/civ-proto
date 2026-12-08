@@ -139,6 +139,9 @@ antiga, ou trocada à mão, deixa de bater, mesmo que o corte seja sutil.
 
 ## Em aberto
 
+O reflow do cartão, que estava nesta lista até 08/12/2026, foi resolvido: a conta e a prova
+ficaram na seção `## O reflow do cartão`, no fim do arquivo.
+
 - A coroa da `rainha_do_rio` encosta na borda esquerda do bruto. É do desenho original, não
   do enquadramento: só um bruto novo resolve, e ficou aceito como sangria.
 - O `forjador_do_vale` tem um arco gravado no fundo que chega a 2 px do topo do quadro. A
@@ -147,8 +150,37 @@ antiga, ou trocada à mão, deixa de bater, mesmo que o corte seja sutil.
 - A parede de sete brutos tem emenda e vinheta fraca, e o preenchimento das laterais deixa
   uma marca de cartão que aparece só em 512 px, não na placa de 168. Um bruto novo com fundo
   mais liso resolve na origem.
-- O cartão do líder inteiro sobe quando a relação muda: o dossiê cresce com as linhas de
-  tributo e de guerra e o cartão é centrado na tela, então a linha de acento que fecha a
-  placa sai de 552 px para 475 px entre a faixa neutra e a guerra (captura de 2560). A placa
-  vai junto, o que é melhor do que pular dentro do cartão, mas ainda é um reflow. Congelar a
-  altura do dossiê, reservando as linhas que aparecem, resolve na origem.
+
+## O reflow do cartão
+
+O dossiê media o próprio texto e era centrado na tela, então cada linha nova empurrava o
+cartão inteiro. Medido nas três capturas de 2560 que este documento já gerava (`--diplomacia`,
+`--diplomacia-cordial` e `--diplomacia-em-guerra`), o cartão saía com 940, 1.016 e 1.094 px de
+altura e o topo caía de 250 para 212 e para 173: 77 px de caminhada por degrau, com a placa do
+líder viajando junto.
+
+O conserto está em `scripts/hud.gd:3950` (`_posicionar_rodape_dip`) e é uma linha de âncora: o
+cartão continua medindo o conteúdo, mas passa a nascer sempre em `DIP_TOPO`, 156 px, que é onde
+o dossiê mais curto que o jogo abre (três motivos, 587 px de altura) já ficava centrado. Daí
+para baixo ele cresce quando a relação acrescenta linhas, e o topo do cartão e a placa do líder
+não se movem mais. Preso em `DIP_Y`, 60 px, o cartão curto deixava 250 px de tela vazia embaixo
+e parecia cortado, que é o motivo de ele ter sido centrado; por isso a âncora é o y do dossiê
+curto já centrado, e não o topo da tela.
+
+| estado | altura antes | topo antes | altura depois | topo depois |
+|---|---|---|---|---|
+| neutra | 940 | 250 | 940 | 252 |
+| cordial | 1.016 | 212 | 1.016 | 252 |
+| guerra | 1.094 | 173 | 1.093 | 252 |
+
+A altura não muda, porque o cartão continua medindo o texto: o que muda é que o topo para em
+252 nas três faixas e a base desce (1.191, 1.267 e 1.344). A linha de acento que fecha o
+rodapé acompanha o fim do texto, 1.073, 1.149 e 1.226, e o botão Fechar desce com ela: é o
+preço de não reservar altura, e é a única peça que ainda anda. A alternativa foi medida e
+descartada: reservar `DIP_ALTURA`, 718 px, para o pior caso deixava 257 px de papel vazio
+entre a última linha e o separador na faixa neutra, uma faixa morta dentro do cartão que a
+revisão de telas de `39-revisao-de-telas.md` já tinha mandado tirar.
+
+A prova mora em `tools/teste_acessibilidade.gd`: ela mede o topo do cartão na abertura e
+depois de assinar o tratado e aceitar a promessa, e cobra 156 px e topo parado nos dois
+estados, com a altura crescendo para baixo. A suíte passou de 700 para 703 provas.
