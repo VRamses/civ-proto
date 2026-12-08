@@ -298,6 +298,13 @@ existir, cada um com prova na suíte que já existia, sem suíte nova: retrato p
 em `teste_retrato` (150 para 165), aviso de fim de era em `teste_pesquisa` (148 para 154) e o tipo `era`
 no filtro de notificação em `teste_eventos` (95 para 97).
 
+A placa parada da `rainha_do_rio` era a única da família que nunca passou pelo img2img: saiu mais clara,
+com o rosto menor e com pontilhado de papel, ao lado de três irmãs firmes. `ferramentas/retratos/
+base_neutra.py` refaz só essa chapa pela receita das outras, carimba o md5 em `enquadramento.json` e fica
+no repositório para as próximas. A prova de tela são as três capturas de diplomacia da mesma partida
+(`capturas/cap-dip-neutra.png`, `-cordial.png`, `-guerra.png`), com o log dizendo a faixa armada e o
+humor que o HUD escolheu. Detalhe em [56-retrato-enquadrado](56-retrato-enquadrado.md).
+
 1. **Retrato por semente** existe em `RETRATO.por_semente()` e ainda **não tem quem chame**: a tela de
    partida nova sorteia nação e líder pela semente pelo caminho dela, e o retrato de 62 px mostra a placa
    gravada do líder quando a nação está escolhida, mais nada quando está no modo sorteio. Ligar o gancho

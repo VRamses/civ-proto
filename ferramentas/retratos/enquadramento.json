@@ -245,10 +245,23 @@
   "topo_no_quadro": 0.08,
   "queixo_no_quadro": 0.8,
   "arquivos": {
-   "rainha_do_rio.png": "9783e8a2abe09f33a9204249a9f56e46",
+   "rainha_do_rio.png": "4226fe2d5066c9bae0a0d680a3b1b125",
    "rainha_do_rio_raiva.png": "38e3cf7586105c8f5fc08cc5428e4fd8",
    "rainha_do_rio_desconfiado.png": "7204333aad61f43ea8fc221f8f7593da",
    "rainha_do_rio_amigo.png": "11648ca24c5ee54334fa95ae56a3c0c6"
+  },
+  "base_neutra": {
+   "arquivo": "rainha_do_rio.png",
+   "semente": 4301,
+   "via": "arquivo",
+   "gradiente": 10.763,
+   "tinta": [
+    109,
+    389,
+    37,
+    511
+   ],
+   "nota": "img2img 0.65 sobre a placa antiga, semente 4301, cauda neutra; 10,8 de gradiente contra 9,0 da antiga"
   }
  },
  "reformador_do_reino": {

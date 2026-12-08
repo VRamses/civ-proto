@@ -75,6 +75,38 @@ O espelho duplo dos dois canhotos saiu do `lote_expressoes.exportar`: o espelho 
 acontece só no `enquadrar.py --instalar`, e espelhar de novo invertia o lado do rosto apenas
 nas chapas de humor.
 
+## A chapa parada do rival
+
+As 48 chapas de humor saíram do img2img sobre a placa parada, e a parada de cada líder
+continuou sendo a do lote enquadrado. Na `rainha_do_rio` isso deixou a família desunida: as
+três caras ficaram firmes e a parada, que é a que mais aparece, ficou clara e menor, com o
+pontilhado de papel que o `duas_tintas` só apaga quando o fundo passa pela `ZONA_DO_FUNDO`.
+O gradiente do buril medido na área de tinta dizia o mesmo: 9,008 na parada contra 11,215,
+11,392 e 12,006 nas três irmãs.
+
+`ferramentas/retratos/base_neutra.py` refaz só a chapa parada pela receita das irmãs: mesma
+semente do líder (4301), img2img com força 0,65 sobre a placa aprovada, cauda pedindo cara
+parada e um negativo que tira raiva e sorriso, depois o quadrado de cima e as duas tintas. A
+chapa nova deu 10,763 de gradiente e a caixa de tinta em x 109..389, contra 109..392 das três
+irmãs: mesmo tamanho de rosto e mesmo lugar, então a cara não pula quando a opinião muda de
+faixa.
+
+Duas coisas que o script aprendeu na marra, e que estão no cabeçalho dele:
+
+- rodar de novo sobre uma placa já refeita carrega o traço outra vez (10,763 virou 15,421,
+  com mancha preta no queixo e hachura de bloco), então a receita é uma passada só;
+- quem instala a placa carimba o md5, como o `enquadrar.py` faz com as placas que ele
+  enquadra. O `--instalar` grava o carimbo e a receita em `enquadramento.json`, no bloco
+  `base_neutra`, para a procedência ficar versionada junto da medida.
+
+A prova de tela: `--diplomacia`, `--diplomacia-cordial` e `--diplomacia-em-guerra` geraram
+`capturas/cap-dip-neutra.png`, `-cordial.png` e `-guerra.png` na mesma partida, com a placa a
+168 px (268 px na captura de 2560). O log de cada uma fecha o estado que a cena armou
+(`cordial na captura: ok=true opiniao=72 faixa=cordial`, `guerra na captura: ok=true
+opiniao=0 faixa=hostil guerra=true`) e a chapa que o HUD escolheu (`placa na captura:
+humor=amigo chapa_do_humor=true tem_png=true` e `humor=raiva`). As três imagens diferem entre
+594 mil e 780 mil px, e a cara é a mesma pessoa nas três.
+
 ## A prova
 
 `tools/teste_retrato.gd` passou de 69 para 150 provas. O bloco novo
@@ -115,3 +147,8 @@ antiga, ou trocada à mão, deixa de bater, mesmo que o corte seja sutil.
 - A parede de sete brutos tem emenda e vinheta fraca, e o preenchimento das laterais deixa
   uma marca de cartão que aparece só em 512 px, não na placa de 168. Um bruto novo com fundo
   mais liso resolve na origem.
+- O cartão do líder inteiro sobe quando a relação muda: o dossiê cresce com as linhas de
+  tributo e de guerra e o cartão é centrado na tela, então a linha de acento que fecha a
+  placa sai de 552 px para 475 px entre a faixa neutra e a guerra (captura de 2560). A placa
+  vai junto, o que é melhor do que pular dentro do cartão, mas ainda é um reflow. Congelar a
+  altura do dossiê, reservando as linhas que aparecem, resolve na origem.
