@@ -6,12 +6,12 @@ Duas camadas de teste, com papéis diferentes: a automática prova que a regra n
 
 Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente confere antes de dizer que terminou.
 
-### Contagem medida em 08/12/2026, 00h30
+### Contagem medida em 08/12/2026, 01h10
 
 A tabela abaixo guarda a prosa de cada suíte desde a primeira rodada, e os números dela
-envelheceram: onde a prosa diz 65 provas a suíte já tem 88, onde diz 255 tem 349. Esta é a
-contagem da bateria completa, medida com `.\rodar_testes.cmd` às 00h30 de 08/12/2026: **30 suítes,
-7.037 provas, 0 falhas**. A bateria de cena, `--autotest`, é contada à parte.
+envelheceram: onde a prosa diz 65 provas a suíte já tem 100, onde diz 255 tem 349. Esta é a
+contagem da bateria completa, medida com `.\rodar_testes.cmd` às 01h10 de 08/12/2026: **30 suítes,
+7.049 provas, 0 falhas**. A bateria de cena, `--autotest`, é contada à parte.
 
 | suíte | provas | suíte | provas | suíte | provas |
 |---|---|---|---|---|---|
@@ -19,7 +19,7 @@ contagem da bateria completa, medida com `.\rodar_testes.cmd` às 00h30 de 08/12
 | teste_combate | 63 | teste_construcao | 131 | teste_conteudo | 52 |
 | teste_diplomacia | 1.183 | teste_economia | 78 | teste_escolha | 292 |
 | teste_eventos | 97 | teste_exclusivas | 146 | teste_fronteira | 60 |
-| teste_ia | 122 | teste_melhoria | 101 | teste_modelos | 88 |
+| teste_ia | 122 | teste_melhoria | 101 | teste_modelos | 100 |
 | teste_painel_cidade | 119 | teste_pesquisa | 154 | teste_partida | 182 |
 | teste_salvar | 378 | teste_sim | 862 | teste_som | 35 |
 | teste_tecnologias | 96 | teste_territorio | 76 | teste_textura | 104 |
@@ -31,8 +31,9 @@ Quatro suítes cresceram em 08/12/2026, com os ganchos que faltavam: `teste_retr
 altas), `teste_pesquisa` de 148 para 154 (o aviso de fim de era, que só sai quando a última
 tecnologia da era conclui e sai uma vez só), `teste_eventos` de 95 para 97 (o tipo `"era"`
 entrando na lista do império, então a era do outro povo não vira notícia na tela do dono) e
-`teste_modelos` de 85 para 88 (as três peças compridas passam a chegar de lado na tela, com
-largura sobre profundidade mínima por peça).
+`teste_modelos` de 85 para 100 (as três peças compridas passam a chegar de lado na tela, com
+largura sobre profundidade mínima por peça, e as duas peças aéreas novas, com mapeamento das três
+unidades aéreas, teto de altura, piso de largura e leitura de lado).
 
 Toda suíte carrega `TOTAL_ESPERADO`: se a contagem de provas mudar, ela falha mesmo com todas as
 provas verdes, o que impede uma prova de sumir sem ninguém notar.
@@ -67,13 +68,14 @@ provas verdes, o que impede uma prova de sumir sem ninguém notar.
 | `... --headless --path . --script tools/teste_construcao.gd` | 128 provas da cidade desenhada: arquétipos, malhas, teto de triângulo da cidade cheia, prédios por população, cidade vazia, estabilidade, montagem, material único, praça e lugares dentro do tampo, a fileira de prédios bloqueados, as sete de 05/12/2026 que provam que as seis peças vêm do `.glb` do Blender (nenhuma cai na malha em código e o número de triângulos da cena é o do arquivo) e que o arranjo não tem prédio atravessando outro nem prédio fora da praça, as treze de 07/12/2026 que provam a escada da nave e as três que provam a peça única: tecnologia exigida, `requer_edificios` com Biblioteca e Academia, bloqueio escrito "exige Biblioteca e Academia", produção recusada sem mexer na fila, meio caminho trocando o motivo para "exige Academia", e a base erguida em outra cidade liberando a nave, porque o requisito é do império; a marca `peca_unica` no dado, a segunda nave recusada com "já construído" e a biblioteca da outra cidade seguindo livre | passa, 07/12/2026 |
 | `... --headless --path . --script tools/teste_titulo.gd` | 263 provas da tela de título e do menu da HUD, que é a pausa do jogo, mais o caminho de volta da tela de partida nova nas suas duas origens (o título devolve a abertura e o painel de fim devolve o menu, sem mexer no turno): geometria da coluna de itens (384 por 46,8 px, passo 59,4, cinco botões, sobra igual em cima e embaixo), a marca de 96 por 96 no alto e a ausência de qualquer nome escrito, a transição de 240 ms medida quadro a quadro com a partida montada debaixo da cortina, e o menu da HUD com os seis itens, aberto e fechado pelo Esc | passa |
 | `... --headless --path . --script tools/teste_escolha.gd` | 292 provas da tela de partida nova, a primeira suíte que instancia `scripts/ui/escolha_de_partida.gd`: catálogo de 8 nações com 2 líderes cada (16 ids), o nome de cada nação escrito na coluna das adversárias e medido contra a largura do rótulo, a caixa `[ ]`/`[x]` de cada linha, a linha do próprio jogador desabilitada com `eu`, os cartões de líder preenchendo nome, título e eixo com o marcador mudando de cartão, o epíteto separado do nome no cartão alto de 124 px, a nota das adversárias cabendo acima do divisor de 510 px tanto em zero marcada quanto no teto, o teto do mapa (5 no normal, 3 no pequeno, linhas sobrando desabilitadas e lista cortada), o resumo cabendo na linha nas 8 nações, o resumo e todos os rótulos visíveis sem a palavra interna "rival", o botão da vitória por obras nascendo ligado com a nota tirada das constantes, o clique desligando e voltando, a tela reabrindo ligada, e o pedido do sinal `comecar` mais o `voltar` no Esc | passa |
-| `... --headless --path . --script tools/teste_modelos.gd` | 88 provas das peças 3D: catálogo dos 26 ids em 7 arquétipos, carga dos nove `.glb`, cor por normal da face, cache e material único, faixa na cor do dono, peça ausente avisando sem derrubar a cena, cenário em árvore e rocha, envelope de altura e largura, e a leitura de lado das três peças compridas (largura sobre profundidade mínima por peça), termina com `TESTE DAS PEÇAS OK` | passa |
+| `... --headless --path . --script tools/teste_modelos.gd` | 100 provas das peças 3D: catálogo dos 26 ids em 9 arquétipos, carga dos onze `.glb`, cor por normal da face, cache e material único, faixa na cor do dono, peça ausente avisando sem derrubar a cena, cenário em árvore e rocha, envelope de altura e largura, a leitura de lado das cinco peças compridas (largura sobre profundidade mínima por peça) e as duas peças aéreas novas (mapeamento das três unidades aéreas, teto de altura e piso de largura contra o soldado), termina com `TESTE DAS PEÇAS OK` | passa |
 | `... --headless --path . --script tools/teste_exclusivas.gd` | 146 provas das unidades exclusivas por nação: o id com forma no modelo, a base saindo da produção de quem tem a exclusiva e continuando na dos outros povos, a exclusiva mais forte em um eixo só e mais cara, a ficha do dado fechando, o povo do jogador voltando do arquivo salvo e nenhum id colidindo com o catálogo comum | passa |
 | `.\validar.cmd` | o conteúdo de `data/sim/` obedece ao contrato `v2.json`, inclusive os campos de defesa, de manutenção, o `requer_edificios` e o `peca_unica`: 48 tecnologias, 34 edifícios, 26 unidades, 16 líderes e 8 povos conferidos | passa, 0 aviso, 07/12/2026 |
 | `... --headless --path . --script tools/teste_som.gd` | 35 provas do som gerado em código (decisão 002): o contrato das nove receitas, o PCM 16 bits mono a 22.050 Hz com ataque e saída, o pico normalizado e finito, duração positiva em todas, a chamada de uma receita inexistente recusada sem derrubar nada, o nó com as quatro vozes e o cache do pré-aquecimento, o pedido fora da árvore respondendo `false` em vez de erro de áudio, o mudo calando o pedido, e a varredura que falha se aparecer `.wav`, `.ogg`, `.mp3` ou `.flac` em qualquer pasta de `res://`, termina com `TESTE DO SOM OK` | passa, 05/12/2026 |
 
 Somadas, as trinta suítes headless rodam em sequência e cada uma imprime a própria contagem.
-A medição de 07/12/2026, 23h27, é a da tabela do topo: **7.011 provas em 30 suítes, 0 falhas**. A
+A medição de 07/12/2026, 23h27, deu **7.011 provas em 30 suítes, 0 falhas**; a de 08/12/2026, que é
+a tabela do topo, fechou em 7.049 com as duas peças aéreas. A
 medição anterior, de 05/12/2026, tinha dado 5.718 provas em 29 suítes; o que cresceu desde então foi
 o gancho do desconto (pesquisa de 7 para 148), a vitória por cultura (255 para 349), as peças 3D
 (65 para 85), as melhorias de terreno (suíte nova, 101), as ações por unidade (171 para 207) e o
@@ -99,12 +101,13 @@ unidades, 16 líderes e 8 povos conferidos.
 Qualquer prova de cena que falhe derruba o código de saída do `--autotest`, então `AUTOTEST OK` só
 aparece com zero falhas.
 
-O lote inteiro roda com `rodar_testes.cmd`, que passa pelas vinte e nove suítes e devolve o número de
+O lote inteiro roda com `rodar_testes.cmd`, que passa pelas trinta suítes e devolve o número de
 suítes com falha no código de saída.
 
 Em 08/12/2026 a bateria também foi rodada fora da pasta de trabalho, num clone novo do repositório e
 sem a pasta `.godot`, para provar que o que está commitado se basta: **30 suítes, 7.011 provas,
-`suites com falha: 0`**, os mesmos números da tabela do topo. O caminho até lá mostrou uma armadilha
+`suites com falha: 0`**, os mesmos números da tabela do topo de então. As duas peças aéreas entraram
+depois daquela cópia e subiram a soma para 7.049. O caminho até lá mostrou uma armadilha
 que o `rodar_testes.cmd` passou a cobrir: em clone recém-criado a primeira passada do `--import` às
 vezes para no meio e a suíte roda com textura sem imagem, o que deu 68 falhas falsas na suíte de
 retrato, com 2 arquivos em `.godot/imported` contra 164 na passada seguinte. Por isso o script importa

@@ -62,7 +62,7 @@ média, fundo escuro, faixa na cor do dono acima de 58% da altura) sobre o mesmo
 cidade. O mapa ganhou cenário em `MultiMesh` (duas árvores por floresta, uma pedra por colina, duas por
 montanha) e a cena abriu com 338 peças. A escala foi medida na captura: em 0,92 a unidade lia como
 caroço de 20 px no hexágono de 120 px e subiu para 1,28. Entraram a suíte `tools/teste_modelos.gd`
-(65 provas na entrega, 88 em 08/12/2026) e trinta e duas provas de cena, e a bateria ficou em 2.516 provas nas dezoito suítes mais as 256
+(65 provas na entrega, 88 em 07/12/2026 e 100 em 08/12/2026) e trinta e duas provas de cena, e a bateria ficou em 2.516 provas nas dezoito suítes mais as 256
 do `--autotest`. O contrato está em `27-contrato-fase-14.md`.
 
 Em 02/12/2026 fechou a fase 15, a névoa de guerra: `scripts/sim/visao.gd` com a regra pura
@@ -242,7 +242,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 ## Estado das pendências em 08/12/2026
 
-Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.037 provas e 0 falhas. O que
+Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.049 provas e 0 falhas. O que
 segue é o que **depende de decisão do dono** e o que **ainda não existe**, separado do que já está no
 repositório.
 
@@ -274,10 +274,11 @@ repositório.
 
 ### Ainda não existe
 
-1. **Geometria nova das peças 3D.** As nove peças continuam as de `forma-core 0.4`, um nó único
-   `forma_mesh`, sem material, 1.122 triângulos. O que mudou em 08/12 foi só a proporção e o portão de
-   envelope por classe. Falta desenho novo para as aéreas, o blindado, o mecha e o elefante, que hoje
-   desenham outra forma emprestada, e faltam enfeite, estado de dano e animação. Detalhe em
+1. **Geometria nova das peças 3D.** As onze peças continuam as de `forma-core 0.4`, um nó único
+   `forma_mesh`, sem material, 1.434 triângulos. O que mudou em 08/12 foi a proporção, o portão de
+   envelope por classe e as duas peças aéreas (jato/drone e helicóptero), que tiraram a família aérea da
+   lista de silhueta emprestada. Falta desenho novo para o blindado, o mecha, o elefante e o carro de
+   guerra, que hoje desenham outra forma, e faltam enfeite, estado de dano e animação. Detalhe em
    [60-modelos-3d](60-modelos-3d.md).
 2. **Retrato a partir de foto para os outros 15 líderes.** Só o Vargas tem foto de referência. As outras
    quinze placas nasceram de texto e podem não lembrar a figura histórica. O caminho para corrigir já
@@ -306,3 +307,8 @@ no filtro de notificação em `teste_eventos` (95 para 97).
 3. **Aviso de fim de era** está ligado no avanço do turno: quando a última tecnologia da era conclui, sai
    uma notícia `"<povo> entrou na era <nome>."`, com o nome da era como a tela escreve. O estado é
    derivado da lista de concluídas, então o save não mudou de versão.
+4. **Peças aéreas** existem: `ferramentas/forma/aereo.forma` desenha o jato e o drone e
+   `ferramentas/forma/helice.forma` desenha o helicóptero, 156 triângulos cada uma, com arquétipo
+   próprio e tinta mais escura que a da infantaria. `teste_modelos` foi de 88 para 100 provas. O que
+   continua faltando é altitude, sombra deslocada e animação de rotor. Ver
+   [60-modelos-3d](60-modelos-3d.md), seção 9.

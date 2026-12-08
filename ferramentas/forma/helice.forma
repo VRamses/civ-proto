@@ -1,0 +1,15 @@
+# Helice: helicoptero de cabine baixa, cauda comprida, patins e rotor de quatro pas. Base em z=0.
+# Custo: 0.31 de altura, 0.59 de comprimento, contado pela ferramenta na geracao.
+# A peca corre em x pela mesma razao do montado, do cerco e do barco: a camera olha do sul com
+# giro zero, e a cauda comprida com o rotor so le como helicoptero com o comprimento deitado no
+# eixo da tela. O rotor fica em cruz, e nao em disco, para nao estourar a profundidade do tile.
+# Medido em 08/12/2026.
+cabine = box(0.18, 0.15, 0.15, z0=0.024) | move(-0.11, 0, 0)
+cauda = box(0.34, 0.05, 0.05, z0=0.110) | move(0.14, 0, 0)
+deriva = extrude2d([(0.25, 0.100), (0.31, 0.100), (0.31, 0.250), (0.25, 0.220)], -0.008, 0.008) | rot(90, 0, 0)
+mastro = cyl(0.012, 0.130, segs=6, z0=0.170) | move(-0.11, 0, 0)
+pa_longa = box(0.34, 0.030, 0.012, z0=0.300) | move(-0.11, 0, 0)
+pa_curta = box(0.030, 0.26, 0.012, z0=0.300) | move(-0.11, 0, 0)
+patim_d = box(0.34, 0.045, 0.024, z0=0.000) | move(-0.09, 0.100, 0)
+patim_e = box(0.34, 0.045, 0.024, z0=0.000) | move(-0.09, -0.100, 0)
+helice = cabine | add(cauda) | add(deriva) | add(mastro) | add(pa_longa) | add(pa_curta) | add(patim_d) | add(patim_e) | align(x, center, 0)

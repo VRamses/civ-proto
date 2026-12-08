@@ -9,13 +9,14 @@ const CAMINHO_UNIDADES := "res://data/sim/unidades.json"
 const CAMINHO_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const PASTA := "res://assets/modelos/%s.glb"
 
-# Os sete arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco"]
+# Os nove arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco", "aereo", "helice"]
 const DE_CENARIO := ["arvore", "rocha"]
 
-# As classes de altura que o módulo cobra. As três unidades aéreas caem no arqueiro: não existe
-# peça aérea no repositório, e a dívida é declarada numa prova em vez de escondida no mapeamento.
-const CLASSES_DE_UNIDADE := ["cercado", "civil", "combate", "montado", "naval"]
+# As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
+# 08/12/2026 (jato e drone no aéreo, helicóptero na hélice) e a dívida declarada virou prova de
+# cobertura: o mapeamento é conferido contra o esperado, e não mais contra o arqueiro emprestado.
+const CLASSES_DE_UNIDADE := ["aereo", "cercado", "civil", "combate", "montado", "naval"]
 const AEREAS := ["drone_de_combate", "helicoptero", "jato"]
 
 const DONO_A := Color(0.18, 0.45, 0.22)
@@ -25,7 +26,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 88
+const TOTAL_ESPERADO := 100
 
 var falhas := 0
 var provas := 0
@@ -120,7 +121,7 @@ func _conferir_catalogo() -> void:
 	for id in ids:
 		usados[m.arquetipo_de(String(id))] = true
 	_ok(usados.size() == DE_UNIDADE.size(),
-		"os vinte e seis ids cabem em sete arquétipos (contados %d)" % usados.size())
+		"os vinte e seis ids cabem em nove arquétipos (contados %d)" % usados.size())
 	var fora: Array = []
 	for arquetipo in usados.keys():
 		if not DE_UNIDADE.has(String(arquetipo)):
@@ -144,7 +145,7 @@ func _conferir_catalogo() -> void:
 	_ok(sem_peca_geral.is_empty(),
 		"todo id de ARQUETIPO, inclusive as oito exclusivas, tem GLB em assets/modelos%s" % _lista(" sem %s", sem_peca_geral))
 	_ok(arquivo_inventado.is_empty(),
-		"todo id de ARQUETIPO cai num dos sete arquétipos com peça%s" % _lista(" inventou %s", arquivo_inventado))
+		"todo id de ARQUETIPO cai num dos nove arquétipos com peça%s" % _lista(" inventou %s", arquivo_inventado))
 
 
 # 2. Cada GLB carrega, vira uma superfície com cor de vértice e cabe no teto do papel.
@@ -375,8 +376,23 @@ func _conferir_escala() -> void:
 	for id in AEREAS:
 		aereas.append("%s->%s" % [String(id), m.arquetipo_de(String(id))])
 	aereas.sort()
-	_ok(aereas == ["drone_de_combate->arqueiro", "helicoptero->arqueiro", "jato->arqueiro"],
-		"as três unidades aéreas ainda desenham o arqueiro: dívida declarada, não existe peça aérea")
+	_ok(aereas == ["drone_de_combate->aereo", "helicoptero->helice", "jato->aereo"],
+		"as três unidades aéreas desenham peça aérea: jato e drone no aéreo, helicóptero na hélice (achado %s)" % ", ".join(aereas))
+	# A unidade aérea é o contrário do soldado: baixa e larga, e é essa diferença que a faz ler no
+	# mapa, onde a altura do infante é o que chama a atenção. Medido em 08/12/2026: jato 0.30 de
+	# altura por 0.55 de largura, hélice 0.31 por 0.59, contra 0.80 por 0.29 do soldado.
+	var altas: Array = []
+	var largas: Array = []
+	for nome in ["aereo", "helice"]:
+		var caixa: AABB = m.malha(String(nome), Color.WHITE).get_aabb()
+		altas.append(caixa.size.y)
+		largas.append(caixa.size.x)
+	_ok(float(altas.max()) <= 0.55 * mais_alto,
+		"as duas peças aéreas ficam abaixo de 55%% do soldado (%.3f e %.3f contra %.3f)" % [
+			altas.min(), altas.max(), mais_alto])
+	_ok(float(largas.min()) >= 1.50 * mais_largo,
+		"as duas peças aéreas são pelo menos 50%% mais largas que o soldado (%.3f e %.3f contra %.3f)" % [
+			largas.min(), largas.max(), mais_largo])
 
 
 # 11. Envelope: a peça cabe no hexágono, tem altura na faixa da própria classe e assenta em y=0.
@@ -407,14 +423,16 @@ func _conferir_envelope() -> void:
 			"cenário %s tem altura na faixa de cenário (%.3f entre %.2f e %.2f)" % [nome, caixa.end.y, faixa.x, faixa.y])
 
 
-# 12. Leitura de lado: as três peças compridas (montaria, cerco, navio) são deitadas no eixo x da
-# tela, e não no eixo z, porque a câmera olha do sul com giro zero. Peça comprida em z chega de
-# proa: o cavalo lê como soldado gordo e o casco lê como balde. A folga é o mínimo de largura sobre
-# profundidade por peça, medido em 08/12/2026 nas capturas do jogo.
+# 12. Leitura de lado: as peças compridas (montaria, cerco, navio, jato e hélice) são deitadas no
+# eixo x da tela, e não no eixo z, porque a câmera olha do sul com giro zero. Peça comprida em z
+# chega de proa: o cavalo lê como soldado gordo e o casco lê como balde. A folga é o mínimo de
+# largura sobre profundidade por peça, medido em 08/12/2026 nas capturas do jogo.
 const FOLGA_DE_LADO := {
-	"montado": 2.0,
-	"cerco": 1.2,
+	"aereo": 1.2,
 	"barco": 1.5,
+	"cerco": 1.2,
+	"helice": 1.5,
+	"montado": 2.0,
 }
 
 

@@ -1,4 +1,4 @@
-# 60 - Modelos 3D: auditoria e escala das nove peças
+# 60 - Modelos 3D: auditoria e escala das peças
 
 Escrito em 07/12/2026 sobre o commit `dcdb3c6`. A frente era "modelos 3D das unidades
 melhores" e o pedido tinha uma ordem dura: medir primeiro, mexer só no que a medida
@@ -10,6 +10,13 @@ A peça continua sendo a mesma de `ferramentas/forma/*.forma`, convertida para
 `assets/modelos/*.glb` pelo `forma-3d`. Nenhum `.glb` foi reescrito nesta frente, e nenhum
 `.forma` foi tocado: a correção é de conversão, em `scripts/modelos3d.gd`, e a medida virou
 prova em `tools/teste_modelos.gd`.
+
+> **Atualização de 08/12/2026.** O que este documento chamava de dívida aérea virou peça: o
+> jato e o drone desenham o arquétipo `aereo`, o helicóptero desenha `helice`, e o repositório
+> passou de nove para onze peças. A seção 9 conta como as duas foram desenhadas e medidas; as
+> seções 1 a 8 continuam sendo a auditoria de 07/12/2026 sobre as nove peças, com os números
+> daquele dia. A suíte saiu de 88 para 100 provas e a bateria de 7.037 para 7.049, e a tabela
+> da seção 5 já traz o total novo.
 
 ## 1. Como foi medido
 
@@ -39,7 +46,7 @@ No dia, a chamada passou por `ferramentas/godot_travado.py` só para pegar a tra
 
 A auditoria do arquivo achou quatro coisas boas, e todas viraram prova para não regredirem:
 
-| o que | medido nas nove peças | prova |
+| o que | medido nas nove peças de então | prova |
 |---|---|---|
 | base em `y=0` no GLB | `min.y` de `0,0000` nas nove | `_conferir_arquivo` |
 | metadado uniforme | gerador `forma-core 0.4`, glTF 2.0, um nó `forma_mesh`, uma malha `forma_mesh`, zero material, zero imagem | `_conferir_arquivo` |
@@ -129,6 +136,7 @@ números da fase 14. A escala não cria geometria, só multiplica posição.
 | montado | montado | 0,85 a 0,95 | 0,918 | 0,74/0,32 | 0,708/0,299 |
 | cercado | cerco | 0,42 a 0,55 | 0,468 | 0,42/0,34 | 0,381/0,296 |
 | naval | barco | 0,70 a 0,80 | 0,771 | 0,56/0,36 | 0,537/0,333 |
+| aéreo | aereo, helice | 0,28 a 0,42 | 0,300 e 0,312 | 0,60/0,46 | 0,550/0,420 e 0,590/0,260 |
 | cenário | arvore, rocha | 0,15 a 0,50 | 0,448 e 0,200 | 0,45/0,40 | 0,340/0,294 |
 
 A folga do envelope existe porque o hexágono tem 0,867 de apótema: o montado de 0,708 de largura
@@ -142,13 +150,13 @@ constante nova.
 
 ## 5. O que ficou provado
 
-`tools/teste_modelos.gd` passou de 65 para 85 provas em 07/12/2026, e para 88 em 08/12/2026 com
-a leitura de lado. O `TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o total
-denuncia.
+`tools/teste_modelos.gd` passou de 65 para 85 provas em 07/12/2026, para 88 no mesmo dia com a
+leitura de lado e para 100 em 08/12/2026 com as duas peças aéreas. O `TOTAL_ESPERADO` é
+contrato: se uma prova abortar antes de contar, o total denuncia.
 
 | seção | provas | o que cobra |
 |---|---|---|
-| catálogo e cobertura | 9 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos sete com peça, id desconhecido devolve vazio |
+| catálogo e cobertura | 9 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos nove com peça, id desconhecido devolve vazio |
 | carga, cor e teto | 5 | uma superfície, cor de vértice, triângulo dentro do teto do papel |
 | cor por normal | 4 | tampo mais claro que lateral, fundo escuro, faixa de time |
 | cache e material | 6 | cache por arquétipo e cor, material único, sem material embutido |
@@ -156,11 +164,11 @@ denuncia.
 | peça ausente | 4 | GLB que falta degrada sem estourar |
 | cenário | 5 | árvore e rocha no MultiMesh, sem faixa de time |
 | arquivo | 4 | md5 distintos, base do GLB em 0, um nó de desenho com o mesmo nome, malha pintada sem material |
-| classe | 4 | todo arquétipo tem classe, unidades usam as cinco classes, cenário tem a sua, toda classe tem faixa e envelope |
-| escala | 7 | montaria, barco, soldados entre si, civil, cerco e a dívida aérea declarada |
-| envelope | 32 | por classe: largura, profundidade, faixa de altura e base em 0 nas sete unidades, base, tile e faixa de altura nas duas de cenário |
-| leitura de lado | 3 | montaria 2,0x, cerco 1,2x e navio 1,5x de largura sobre profundidade, para a peça não chegar de proa na tela |
-| **total** | **88** | |
+| classe | 4 | todo arquétipo tem classe, unidades usam as seis classes, cenário tem a sua, toda classe tem faixa e envelope |
+| escala | 9 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo e as duas peças aéreas mais baixas e mais largas que o soldado |
+| envelope | 40 | por classe: largura, profundidade, faixa de altura e base em 0 nas nove unidades, base, tile e faixa de altura nas duas de cenário |
+| leitura de lado | 5 | montaria 2,0x, cerco 1,2x, navio 1,5x, aéreo 1,2x e hélice 1,5x de largura sobre profundidade, para a peça não chegar de proa na tela |
+| **total** | **100** | |
 
 A tabela medida sai no começo do log, de propósito: qualquer número deste documento tem
 comando que o reproduz.
@@ -187,19 +195,21 @@ TESTE DAS PEÇAS OK
 
 ## 6. O que continua esperando modelador
 
-A escala resolveu proporção entre peças existentes, não cobertura de catálogo. Sete famílias
+A escala resolveu proporção entre peças existentes, não cobertura de catálogo. Seis famílias
 de unidade continuam desenhando uma forma que não é a delas, e isso não se conserta em
 conversão:
 
 | id ou família | desenha hoje | o que precisaria |
 |---|---|---|
-| jato, helicoptero, drone_de_combate | arqueiro a pé | peça aérea, com sombra no chão e leitura de altitude |
 | blindado | montado | casco de veículo, sem pernas |
 | mecha | cerco | silhueta alta e articulada, não catapulta |
 | mosqueteiro, fuzileiro, legiao, guarda_imperial | arqueiro, guerreiro | arma de fogo e formação, se a era pedir estilo |
 | elefante_de_guerra, carro_de_guerra | montado | montaria grande e carro de duas rodas |
 | catapulta, bombarda, artilharia | o mesmo cerco | três silhuetas de máquina, uma por era |
 | nau, trirreme, galera, caravela | o mesmo barco | casco por era, remo e vela |
+
+A família aérea saiu desta lista em 08/12/2026: jato e drone desenham `aereo`, helicóptero
+desenha `helice` (seção 9).
 
 Para cada arquétipo, o que falta de arte de verdade, por camada:
 
@@ -233,8 +243,8 @@ arquivo e o fator menor no jogo, é decisão de arte, e a prova continua sendo o
   barco em 0,61, e o `docs/estudio/27-contrato-fase-14.md` ainda fala do envelope único de
   0,31, 0,63 e 0,40 a 0,85. Os dois estão fora do escopo desta frente e ficam desatualizados
   nesses números. Este documento é a medida vigente.
-- `docs/estudio/05-backlog.md` e `docs/estudio/07-testes.md` citam "teste_modelos ... 65"
-  provas. O número agora é 88.
+- `docs/estudio/05-backlog.md` e `docs/estudio/07-testes.md` citavam "teste_modelos ... 65"
+  provas. Os dois foram atualizados em 08/12/2026 e o número agora é 100.
 - A escala está na conversão, então o `.glb` continua no tamanho do autor. Quem olhar o
   arquivo no visualizador vê o barco de 0,426 de largura, não o de 0,537 do jogo.
 - O `LEIA.md` passou a pedir a peça comprida deitada no eixo x, com o comprimento até 0,74, e
@@ -243,8 +253,9 @@ arquivo e o fator menor no jogo, é decisão de arte, e a prova continua sendo o
 - A suíte carrega GLB por `ResourceLoader`, então depende do cache de importação em
   `.godot`. Clone novo sem `--import` antes da suíte falha por recurso ausente, e não por
   peça errada. A bateria já roda `--import` primeiro; a suíte sozinha não.
-- A dívida aérea está declarada em prova: se alguém mapear jato, helicóptero ou drone para
-  outro arquétipo sem peça aérea nova, a prova de escala falha de propósito.
+- A dívida aérea virou cobertura em 08/12/2026: as três unidades aéreas têm arquétipo próprio
+  e a suíte exige jato e drone em `aereo` e helicóptero em `helice`, peça abaixo de 55% da
+  altura do soldado e 50% mais larga que ele. Quem remapear para o arqueiro quebra a prova.
 - O giro foi feito na fonte `.forma` e vale para as três peças compridas. Peça nova de outra
   família (elefante, carro de guerra) nasce na mesma convenção: comprida em x.
 
@@ -333,8 +344,141 @@ a bateria de cena com `provas_ok=673 falhas=0`.
 
 ### 8.5 O que o giro não resolve
 
-A silhueta das sete famílias sem peça própria (seção 6) continua a mesma: jato, helicóptero e
-drone desenham o arqueiro, blindado desenha o montado, mecha desenha o cerco, elefante e carro
-de guerra desenham o montado, e as quatro famílias de navio desenham o mesmo casco. O giro
-deixou as três peças existentes legíveis; não criou peça nova, ornamento, estado de dano nem
-animação.
+A silhueta das seis famílias sem peça própria (seção 6) continua a mesma: blindado desenha o
+montado, mecha desenha o cerco, elefante e carro de guerra desenham o montado, e as quatro
+famílias de navio desenham o mesmo casco. O giro deixou as três peças existentes legíveis; não
+criou peça nova, ornamento, estado de dano nem animação. A família aérea saiu da lista na
+seção 9.
+
+## 9. As duas peças aéreas (08/12/2026)
+
+Até este dia, jato, helicóptero e drone de combate desenhavam o arqueiro a pé: a ficha dizia
+uma coisa e o mapa mostrava um soldado. A captura de 2560x1440 com `--unidade=jato` mostrou o
+cartão "Jato, Força 36" ao lado de um soldado com capuz. Esta seção conta como as duas peças
+foram desenhadas, medidas e provadas.
+
+### 9.1 Duas peças, não três
+
+O drone de combate ficou com a mesma peça do jato. O argumento não é economia de trabalho: os
+três ids aéreos do catálogo caem em duas silhuetas de verdade, avião e helicóptero, e o drone
+é a mesma família de asa do jato, como trirreme e galera são a mesma família de casco. Peça
+própria para cada um dos 26 ids é o que a seção 6 já diz que não se faz por conversão.
+
+### 9.2 O que cada peça desenha
+
+As duas nasceram em `ferramentas/forma/`, no formato texto do `forma-3d` 0.4.1, e seguem a
+convenção que o `LEIA.md` passou a exigir em 08/12/2026: comprimento no eixo x (a peça chega de
+lado na tela), frente em -y, base em z=0 e fechamento com `| align(x, center, 0)`.
+
+| peça | partes | o que é | vértices | triângulos | tamanho no jogo |
+|---|---|---|---|---|---|
+| aereo | 7 | fuselagem de perfil hexagonal, asa em delta, estabilizador, deriva, duas naceles | 80 | 156 | 0,550/0,300/0,420 |
+| helice | 9 | cabine baixa, cauda comprida, deriva, mastro, duas pás em cruz, dois patins | 84 | 156 | 0,590/0,312/0,260 |
+
+O jato é baixo e largo de propósito: 0,300 de altura contra 0,793 do guerreiro. A hélice tem as
+pás em cruz, não em disco: um disco de rotor custaria um cilindro achatado de 32 lados e leria
+como uma bolacha vista de cima, enquanto a cruz lê como hélice parada.
+
+### 9.3 O teto de 160
+
+A primeira versão do jato mediu `V=118 F=232`, 72 triângulos acima do teto, mesmo com todas as
+partes sendo prisma e caixa simples. A diferença é a união CSG: onde duas partes se atravessam,
+o `forma` retriangula a interseção e os triângulos escondidos entram na conta. A correção foi
+geométrica, não um `decimate`:
+
+- perfil da fuselagem de 8 pontos para 6 (20 triângulos de `extrude2d` contra 28);
+- asa de 6 pontos para 4 em delta (12 triângulos);
+- estabilizador de 6 pontos para 4;
+- duas naceles de `cyl(segs=6)` (20 triângulos cada) para `box` (12 cada);
+- uma cabine em `box` que só existia para dar volume foi removida.
+
+Resultado: 156 triângulos, 4 abaixo do teto, com as partes encostando sem se atravessar. As
+duas peças ficam no mesmo 156 do montado, então a folga para detalhe novo é nenhuma: a próxima
+modificação pede `segs=6`, `decimate` ou uma decisão medida de subir o `TETO_POR_UNIDADE`.
+
+### 9.4 O que mudou no módulo
+
+`scripts/modelos3d.gd` ganhou a classe `aereo` e dois arquétipos:
+
+| constante | o que passou a valer |
+|---|---|
+| `CLASSE` | `"aereo": "aereo"` e `"helice": "aereo"`, a sexta classe |
+| `FAIXA_DE_ALTURA` | `"aereo": Vector2(0.28, 0.42)`, a única faixa abaixo de 0,50 |
+| `ENVELOPE` | `"aereo": Vector2(0.60, 0.46)` |
+| `TINTA` | `"aereo": Color(0.040, 0.044, 0.052)` e `"helice": Color(0.058, 0.068, 0.058)` |
+| `ARQUETIPO` | `jato` e `drone_de_combate` em `aereo`, `helicoptero` em `helice` |
+| `ESCALA_POR_ARQUETIPO` | sem entrada nova: as duas peças já nascem no tamanho de jogo |
+
+A faixa de altura é baixa porque a peça aérea é a única que não tem como subir. `main.gd:1016`
+monta a unidade em `_unit_position(tile)`, sem deslocamento em y e sem `rotation`, e a barra de
+vida usa `altura() * 1,28 + 0,10`. Dar altitude ao avião exigiria uma constante nova de
+deslocamento consumida pela vista e pela barra; ficou fora desta frente, então a peça assenta
+no chão como o barco.
+
+### 9.5 A tinta teve de ser mais escura que a da infantaria
+
+A primeira tinta medida foi `Color(0.086, 0.094, 0.106)`, dentro da faixa útil de 0.03 a 0.13,
+e mesmo assim a peça saiu lavada no mapa. A causa é que quase toda face do avião é tampo, e o
+tampo leva `FATOR_DE_TOPO` de 1,45: a peça inteira chega perto do branco no tile de areia.
+
+| versão | tinta | luminância mediana da peça | contraste contra o tile (132,3) |
+|---|---|---|---|
+| infantaria do mesmo mapa, para comparar | 0.086 a 0.105 | 99 e 102 | 1,30 e 1,26 |
+| aereo, primeira tinta | 0.086/0.094/0.106 | 141 | 1,06, peça mais clara que o próprio tile |
+| aereo, tinta intermediária | 0.062/0.068/0.078 | 123 | 1,07 |
+| aereo, tinta final | 0.040/0.044/0.052 | 103 | 1,25 |
+| helice, primeira tinta | 0.082/0.096/0.084 | 99 | 1,30 |
+| helice, tinta final | 0.058/0.068/0.058 | 84 | 1,50 |
+
+A regra que fica: peça deitada e fina pinta no terço de baixo da faixa útil, porque a luz da
+cena já a clareia por cima. As medianas foram medidas no recorte da unidade selecionada das
+capturas de 2560x1440, contando só pixel de tom neutro, sem a barra de vida e sem o amarelo do
+tile, e a comparação usa a mesma fórmula de contraste (luminância relativa com o 0,05 da
+norma) em todas as linhas.
+
+### 9.6 As provas
+
+A suíte saiu de 88 para 100 provas, e nenhuma delas é de opinião:
+
+| prova | o que exige | medido |
+|---|---|---|
+| mapeamento aéreo | jato e drone em `aereo`, helicóptero em `helice` | os três certos |
+| peça aérea baixa | no máximo 55% da altura do soldado mais alto | 0,300 e 0,312 contra 0,800 (37% e 39%) |
+| peça aérea larga | ao menos 50% mais larga que o soldado | 0,550 e 0,590 contra 0,349 (1,58x e 1,69x) |
+| leitura de lado | aereo 1,2x e helice 1,5x de largura sobre profundidade | 1,31x e 2,27x |
+| envelope da classe | faixa de altura, largura e profundidade dentro do envelope | as duas dentro |
+
+As três primeiras substituíram a prova de dívida aérea, que só declarava o problema. A leitura
+de lado entrou de graça: `_conferir_leitura_de_lado` percorre `FOLGA_DE_LADO`, então incluir a
+chave nova inclui a prova. A mutação confirma que o portão morde: com `aereo` em 3,0x a suíte
+reprova com `FALHA: aereo chega de lado na tela, largura sobre profundidade (0.550 sobre 0.420
+= 1.31x, minimo 3.00x)`, e o valor voltou para 1,2 depois da medida.
+
+Execução verde de 08/12/2026: `provas: 100 | falhas: 0`, bateria de 30 suítes com 7.049 provas
+e `suites com falha: 0`, bateria de cena com `provas_ok=673 falhas=0` e a linha nova "os vinte
+e seis ids cabem em nove arquétipos (contados 9)".
+
+Para reproduzir:
+
+```
+npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/aereo.glb --render build/aereo.png ferramentas/forma/aereo.forma
+npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/helice.glb --render build/helice.png ferramentas/forma/helice.forma
+& $godot --headless --path . --import
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+```
+
+E as duas capturas que o dono vê, com a unidade no mapa:
+
+```
+<godot> --path . --shot=cap-aereo-jato3.png --unidade=jato
+<godot> --path . --shot=cap-aereo-helice2.png --unidade=helicoptero
+```
+
+### 9.7 O que as peças aéreas não resolvem
+
+- O drone de combate desenha a mesma asa do jato. Silhueta própria para ele continua na
+  seção 6.
+- Não há altitude, sombra deslocada nem animação de rotor: a peça assenta no chão como as
+  outras e as pás ficam paradas em cruz.
+- A folga no teto é de 4 triângulos nas duas peças e no montado. Detalhe novo hoje exige
+  `decimate` ou subir o teto com medida.

@@ -28,19 +28,24 @@ const CLASSE := {
 	"montado": "montado",
 	"cerco": "cercado",
 	"barco": "naval",
+	"aereo": "aereo",
+	"helice": "aereo",
 	"arvore": "cenario",
 	"rocha": "cenario",
 }
 
 # Faixa de altura pintada por classe, em unidade de jogo (antes da escala da cena, 1.28). A
 # montaria tem de passar o soldado a pe mais alto, que hoje mede 0.80, e o barco fica na faixa
-# do casco com mastro em vez de na faixa de infante.
+# do casco com mastro em vez de na faixa de infante. O aereo e a unica classe baixa e chata: o
+# jato assenta no tile como no patio, e o que o distingue a distancia e a asa em delta, nao a
+# altura. Medido em 08/12/2026 nas duas pecas novas: jato 0.30, helicoptero 0.31.
 const FAIXA_DE_ALTURA := {
 	"combate": Vector2(0.75, 0.82),
 	"civil": Vector2(0.72, 0.80),
 	"montado": Vector2(0.85, 0.95),
 	"cercado": Vector2(0.42, 0.55),
 	"naval": Vector2(0.70, 0.80),
+	"aereo": Vector2(0.28, 0.42),
 	"cenario": Vector2(0.15, 0.50),
 }
 
@@ -52,12 +57,17 @@ const FAIXA_DE_ALTURA := {
 # giro zero, e peca comprida em z chega na tela de proa. Medido em 08/12/2026 nas capturas: o
 # cavalo de frente lia como soldado e o casco de proa lia como balde. Por isso a largura dessas
 # tres classes passa da largura da infantaria, e a profundidade cai.
+#
+# O aereo entra na mesma regra pelo mesmo motivo: o jato mede 0.55 de comprimento contra 0.42 de
+# envergadura, e o helicoptero 0.59 contra 0.26, entao os dois chegam de perfil na tela. O limite de
+# 0.60 e o comprimento do jato com a deriva, e nao a envergadura, que cabe folgada.
 const ENVELOPE := {
 	"combate": Vector2(0.31, 0.63),
 	"civil": Vector2(0.31, 0.63),
 	"montado": Vector2(0.74, 0.32),
 	"cercado": Vector2(0.42, 0.34),
 	"naval": Vector2(0.56, 0.36),
+	"aereo": Vector2(0.60, 0.46),
 	"cenario": Vector2(0.45, 0.40),
 }
 
@@ -86,7 +96,10 @@ const ESCALA_DE_TIME := 0.50
 # Tinta base por arquetipo, em cor linear. Calibrada na luz da cena (sol 1.25 mais ambiente 0.42):
 # a cor de vertice e linear e a luz multiplica, entao 0.24 de tinta chega a tela perto de branco.
 # Medido em 02/12/2026: com 0.24 o soldado saia da mesma cor da parede da cidade. A faixa util e
-# 0.03 a 0.13: acima de 0.2 estoura, abaixo de 0.02 vira silhueta preta.
+# 0.03 a 0.13: acima de 0.2 estoura, abaixo de 0.02 vira silhueta preta. As duas pecas aereas entram
+# no terco de baixo (0.06) porque quase toda a face delas e tampo, e o tampo leva FATOR_DE_TOPO: com
+# a tinta da infantaria a asa e o rotor estouravam para cinza claro no tile de areia, medido em
+# 08/12/2026 nas capturas do jogo.
 const TINTA := {
 	"guerreiro": Color(0.105, 0.098, 0.086),
 	"lanceiro": Color(0.100, 0.100, 0.092),
@@ -95,6 +108,8 @@ const TINTA := {
 	"montado": Color(0.110, 0.096, 0.078),
 	"cerco": Color(0.094, 0.080, 0.062),
 	"barco": Color(0.072, 0.064, 0.050),
+	"aereo": Color(0.040, 0.044, 0.052),
+	"helice": Color(0.058, 0.068, 0.058),
 	"arvore": Color(0.030, 0.062, 0.026),
 	"rocha": Color(0.082, 0.079, 0.072),
 }
@@ -105,8 +120,9 @@ const FATOR_DE_TOPO := 1.45
 const FATOR_DE_LATERAL := 1.0
 const FATOR_DE_FUNDO := 0.42
 
-# Os vinte e seis ids de data/sim/unidades.json em sete arquetipos. Mesma ideia da cidade: o catalogo
-# cresce, a forma nao precisa crescer junto.
+# Os vinte e seis ids de data/sim/unidades.json em nove arquetipos. Mesma ideia da cidade: o catalogo
+# cresce, a forma nao precisa crescer junto. As duas pecas aereas sao a oitava e a nona do mapa e
+# entraram em 08/12/2026: ate entao o jato, o helicoptero e o drone desenhavam o arqueiro.
 const ARQUETIPO := {
 	"guerreiro": "guerreiro",
 	"batedor": "guerreiro",
@@ -119,9 +135,9 @@ const ARQUETIPO := {
 	"arqueiro": "arqueiro",
 	"besteiro": "arqueiro",
 	"mosqueteiro": "arqueiro",
-	"jato": "arqueiro",
-	"helicoptero": "arqueiro",
-	"drone_de_combate": "arqueiro",
+	"jato": "aereo",
+	"drone_de_combate": "aereo",
+	"helicoptero": "helice",
 	"colono": "civil",
 	"trabalhador": "civil",
 	"cavaleiro": "montado",
