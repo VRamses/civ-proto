@@ -281,7 +281,12 @@ ESPELHAR = {"general_de_ferro", "guardia_do_bosque"}
 
 
 def exportar():
-    """Duas tintas em 512 px, espelhando os dois que saíram virados para a direita.
+    """Duas tintas em 512 px, sem espelhar: o espelho ja vem do bruto.
+
+    A placa base instalada em assets/retratos e que entra no img2img, e ela ja esta virada
+    para a esquerda (o espelho dos dois canhotos acontece no enquadrar.py). Espelhar de novo
+    aqui virava espelho duplo: general_de_ferro e guardia_do_bosque olhavam para a direita
+    so nas placas de humor, e a cara trocava de lado junto com a expressao.
 
     O peso do traco muda por humor: guerra carrega mais tinta, amizade alivia. Sem isso a
     chapa de raiva e a parada ficavam quase iguais na placa de 168 px.
@@ -295,8 +300,6 @@ def exportar():
         chave = caminho[:-4]
         ident, _, humor = chave.partition("__")
         foto = Image.open(os.path.join(QUADS, caminho))
-        if ident in ESPELHAR:
-            foto = ImageOps.mirror(foto)
         duas_tintas(foto, PESO_POR_HUMOR.get(humor or "base", 1.0)).save(
             os.path.join(destino, caminho))
         quantos += 1

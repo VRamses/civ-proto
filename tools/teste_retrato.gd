@@ -39,7 +39,7 @@ const EMBLEMA := preload("res://scripts/ui/emblema.gd")
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 69
+const TOTAL_ESPERADO := 150
 
 var provas := 0
 var falhas := 0
@@ -61,6 +61,7 @@ func _rodar() -> void:
 	_conferir_invalido()
 	_conferir_placa()
 	_conferir_humor()
+	_conferir_enquadramento()
 	_conferir_sem_relogio_nem_sorteio()
 	await _conferir_desenho()
 	print("")
@@ -438,6 +439,136 @@ func _conferir_sem_relogio_nem_sorteio() -> void:
 		for token in ["RandomNumberGenerator", "randi(", "randf(", "Time.get_ticks"]:
 			_ok(not texto.contains(token),
 				"%s não usa %s" % [caminho.get_file(), token])
+
+
+# ------------------------------------------------------------------ enquadramento da placa
+
+# O retrato era cortado: a coroa encostava no topo e o queixo saía pela borda de baixo. Duas
+# causas somadas, o recorte antigo pegava o quadrado de cima do bruto de 832x1216 e a placa do
+# HUD comia mais 14% embaixo. Agora o enquadrar.py refaz a composição do busto dentro do
+# quadrado, reduz a 512 e deixa a medida em ferramentas/retratos/enquadramento.json (arquivo
+# versionado, fora de saidas/, que o .gitignore apagaria). Estas provas fecham as duas pontas:
+# o contrato das medidas e o PNG que está no jogo, inclusive as 48 chapas de humor, que
+# nasceram de um bruto com outro enquadramento e ficariam com a cara em outro lugar.
+const ENQUADRAMENTO := "res://ferramentas/retratos/enquadramento.json"
+# Coroa com pelo menos 8% de papel acima e queixo com pelo menos 8% de papel abaixo.
+const COROA_MINIMA := 0.08
+const QUEIXO_MAXIMO := 0.92
+# O busto tem de ocupar a maior parte da altura, senão a "placa inteira" virou um selo no papel.
+const TINTA_MINIMA := 0.62
+
+
+func _carregar_enquadramento() -> Dictionary:
+	var f := FileAccess.open(ENQUADRAMENTO, FileAccess.READ)
+	if f == null:
+		return {}
+	var bruto: Variant = JSON.parse_string(f.get_as_text())
+	return bruto if bruto is Dictionary else {}
+
+
+func _luminancia(dados: PackedByteArray, i: int) -> float:
+	return 0.299 * float(dados[i]) + 0.587 * float(dados[i + 1]) \
+		+ 0.114 * float(dados[i + 2])
+
+
+# O papel da chapa: mediana da moldura de 2,5% em volta. A moldura leva pad de papel em cima e
+# nos lados e o peito na base, então a mediana ainda é papel, e não a parede escura do fundo.
+func _papel_da_chapa(imagem: Image) -> float:
+	var largura := imagem.get_width()
+	var altura := imagem.get_height()
+	var dados := imagem.get_data()
+	var faixa: int = maxi(1, largura / 40)
+	var amostras: Array = []
+	for y in range(altura):
+		var na_faixa := y < faixa or y >= altura - faixa
+		for x in range(largura):
+			if not na_faixa and x >= faixa and x < largura - faixa:
+				continue
+			amostras.append(_luminancia(dados, (y * largura + x) * 3))
+	amostras.sort()
+	return float(amostras[amostras.size() / 2])
+
+
+# A caixa da tinta: onde o pixel está pelo menos 12% mais escuro que o papel, o mesmo limiar do
+# enquadrar.py. Devolve o retângulo da tinta em fração do lado: topo, base, altura.
+func _caixa_da_tinta(imagem: Image) -> Dictionary:
+	var largura := imagem.get_width()
+	var altura := imagem.get_height()
+	var dados := imagem.get_data()
+	var limite := _papel_da_chapa(imagem) - 0.12 * 255.0
+	var topo := -1
+	var base := -1
+	for y in range(altura):
+		var tem := false
+		var linha := y * largura
+		for x in range(largura):
+			if _luminancia(dados, (linha + x) * 3) < limite:
+				tem = true
+				break
+		if tem:
+			if topo < 0:
+				topo = y
+			base = y
+	if topo < 0:
+		return {"topo": 1.0, "base": 1.0, "altura": 0.0}
+	return {"topo": float(topo) / float(altura),
+		"base": float(base + 1) / float(altura),
+		"altura": float(base - topo + 1) / float(altura)}
+
+
+func _conferir_enquadramento() -> void:
+	var medidas := _carregar_enquadramento()
+	_ok(medidas.size() == _lideres.size(),
+		"as medidas de enquadramento cobrem os 16 povos",
+		"tem %d para %d povos" % [medidas.size(), _lideres.size()])
+	var caixas := {}
+	for bruto in _lideres:
+		if not bruto is Dictionary:
+			continue
+		var id := String(bruto.get("id", ""))
+		var medida: Dictionary = medidas.get(id, {})
+		var coroa := float(medida.get("topo_no_quadro", -1.0))
+		var queixo := float(medida.get("queixo_no_quadro", -1.0))
+		_ok(coroa >= COROA_MINIMA and queixo <= QUEIXO_MAXIMO and queixo > coroa + 0.5,
+			"a coroa de %s tem ar em cima e o queixo cabe no quadro" % id,
+			"coroa %.3f, queixo %.3f" % [coroa, queixo])
+		# O PNG que está no jogo: 512 px, busto ocupando a altura, peito sangrando na base.
+		var foto: Texture2D = RETRATO.textura(id)
+		var lado := Vector2.ZERO if foto == null else foto.get_size()
+		var caixa := {"topo": 1.0, "base": 1.0, "altura": 0.0}
+		if foto != null and foto.get_image() != null:
+			caixa = _caixa_da_tinta(foto.get_image())
+			caixas[id] = caixa
+		var carimbo := String(medida.get("arquivos", {}).get("%s.png" % id, ""))
+		var atual := FileAccess.get_md5("res://assets/retratos/%s.png" % id)
+		_ok(lado == Vector2(512, 512) and float(caixa["altura"]) >= TINTA_MINIMA
+			and float(caixa["base"]) >= 0.98 and carimbo != "" and carimbo == atual,
+			"a placa de %s mostra o busto inteiro e e a que o enquadramento aprovou" % id,
+			"lado %s, tinta de %.3f a %.3f, carimbo %s contra %s"
+			% [str(lado), caixa["topo"], caixa["base"], carimbo.substr(0, 8),
+				atual.substr(0, 8)])
+	# As 48 chapas de humor vieram de img2img sobre a placa parada. Aqui não se mede tinta: o
+	# fundo de cada um (o arco do forjador, o véu da rainha) entra na caixa da tinta e oscila mais
+	# do que o defeito que se quer pegar. O que fecha é o carimbo: o md5 de cada arquivo
+	# instalado fica no enquadramento.json, escrito pelo enquadrar.py e pelo
+	# instalar_expressoes.py. Chapa gerada sobre a placa antiga, ou trocada à mão, não bate.
+	for bruto in _lideres:
+		if not bruto is Dictionary:
+			continue
+		var id := String(bruto.get("id", ""))
+		var medida: Dictionary = medidas.get(id, {})
+		var arquivos: Dictionary = medida.get("arquivos", {})
+		for humor in RETRATO.HUMORES:
+			var nome := "%s_%s.png" % [id, humor]
+			var carimbo := String(arquivos.get(nome, ""))
+			var atual := FileAccess.get_md5("res://assets/retratos/%s" % nome)
+			var foto: Texture2D = RETRATO.textura(id, humor)
+			var lado := Vector2.ZERO if foto == null else foto.get_size()
+			_ok(foto != null and lado == Vector2(512, 512) and carimbo != ""
+				and carimbo == atual,
+				"a chapa de %s de %s e a mesma que o enquadramento aprovou" % [humor, id],
+				"lado %s, carimbo %s contra %s" % [str(lado), carimbo.substr(0, 8),
+					atual.substr(0, 8)])
 
 
 # ------------------------------------------------------------------ desenho

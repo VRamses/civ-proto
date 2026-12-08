@@ -330,12 +330,12 @@ const DIP_LIDER_NOME_Y := 197.0
 const DIP_LIDER_EMBLEMA := 13.0
 const DIP_LIDER_NOME_X := 27.0
 const DIP_LIDER_ALTURA := 226.0
-# O PNG do retrato é 512x512 com margem de papel em volta do busto. A placa mostra o recorte
-# do rosto, não a folha inteira: sem ele o retrato entrega 3/4 de ar e 1/4 de cara numa tela
-# que já é quase toda papel. O recorte é o mesmo em todos os 16 PNGs (mesma diagramação).
-const DIP_LIDER_RECORTE_X := 0.06
+# O PNG do retrato é 512x512 com o busto inteiro dentro do papel: a placa mostra a folha toda.
+# O recorte de 86 por cento que existia aqui cortava o queixo nas dezesseis placas, e o defeito
+# aparecia em 168 px: coroa no topo, queixo fora do quadro. Quem enquadra agora é o PNG.
+const DIP_LIDER_RECORTE_X := 0.0
 const DIP_LIDER_RECORTE_Y := 0.0
-const DIP_LIDER_RECORTE := 0.86
+const DIP_LIDER_RECORTE := 1.0
 
 var _lbl_turno: Label
 # O teto de turnos da partida, escrito miúdo ao lado do número. Sem ele a placa dizia "1" e

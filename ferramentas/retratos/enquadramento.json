@@ -1,0 +1,338 @@
+{
+ "arauto_do_templo": {
+  "fundo": 0.8196078538894653,
+  "topo": 30,
+  "queixo": 700,
+  "centro_x": 429.18716347772903,
+  "largura_max": 551.0,
+  "topo_detectado": 1,
+  "escala": 0.969,
+  "deslocamento": [
+   0,
+   54
+  ],
+  "topo_no_quadro": 0.1,
+  "queixo_no_quadro": 0.88,
+  "arquivos": {
+   "arauto_do_templo.png": "edafd6ee2b255f7f7ecf07fc07a27140",
+   "arauto_do_templo_raiva.png": "eb81b6f32fe3eff6e2e827aac3b4070b",
+   "arauto_do_templo_desconfiado.png": "74cae361071b3fe2c7c8be82fd3ba980",
+   "arauto_do_templo_amigo.png": "932e3e69ef35f6e7ef829e6a226873cc"
+  }
+ },
+ "defensor_da_ilha": {
+  "fundo": 0.8117647171020508,
+  "topo": 46,
+  "queixo": 810,
+  "centro_x": 416.13240756715265,
+  "largura_max": 791.0,
+  "topo_detectado": 46,
+  "escala": 0.849,
+  "deslocamento": [
+   63,
+   44
+  ],
+  "topo_no_quadro": 0.1,
+  "queixo_no_quadro": 0.88,
+  "arquivos": {
+   "defensor_da_ilha.png": "990e8990d0bede8b9182472ffa75dbed",
+   "defensor_da_ilha_raiva.png": "1d4a64c4bf6e5d5e9174b18ce99ca9b7",
+   "defensor_da_ilha_desconfiado.png": "b7881b1ccf2f68b5d3f8f1ae31b4f4d5",
+   "defensor_da_ilha_amigo.png": "16ccb1dbc92bc71ad6fc981ccf747c2d"
+  }
+ },
+ "forjador_do_vale": {
+  "fundo": 0.7137255072593689,
+  "topo": 81,
+  "queixo": 660,
+  "centro_x": 463.3567046395107,
+  "largura_max": 749.0,
+  "topo_detectado": 81,
+  "escala": 1.0,
+  "deslocamento": [
+   -47,
+   2
+  ],
+  "topo_no_quadro": 0.1,
+  "queixo_no_quadro": 0.796,
+  "arquivos": {
+   "forjador_do_vale.png": "d5ffc83e9c1bd5429f9cfa22ba0b6ee4",
+   "forjador_do_vale_raiva.png": "c61a055f5498a0491df6d3029e4583af",
+   "forjador_do_vale_desconfiado.png": "cf47af2dcef5a8d4aef710d4431205a4",
+   "forjador_do_vale_amigo.png": "07716bc6a996b23107f401fa596fa403"
+  }
+ },
+ "general_de_ferro": {
+  "fundo": 0.8156862854957581,
+  "topo": 44,
+  "queixo": 740,
+  "centro_x": 395.8967958671122,
+  "largura_max": 583.0,
+  "topo_detectado": 44,
+  "escala": 0.932,
+  "deslocamento": [
+   47,
+   42
+  ],
+  "topo_no_quadro": 0.1,
+  "queixo_no_quadro": 0.88,
+  "arquivos": {
+   "general_de_ferro.png": "6adc414a0d619912d681e1573ff5e0e9",
+   "general_de_ferro_raiva.png": "de9a2cf5add1e90d641154658245efef",
+   "general_de_ferro_desconfiado.png": "d0de3f55daf93c405d7e8401ad5bf2c2",
+   "general_de_ferro_amigo.png": "1d88a55a905fcafdf4ff8230f02ec41c"
+  }
+ },
+ "guardia_do_bosque": {
+  "fundo": 0.8313725590705872,
+  "topo": 20,
+  "queixo": 790,
+  "centro_x": 464.6125485227956,
+  "largura_max": 606.0,
+  "topo_detectado": 0,
+  "escala": 0.843,
+  "deslocamento": [
+   24,
+   66
+  ],
+  "topo_no_quadro": 0.1,
+  "queixo_no_quadro": 0.88,
+  "arquivos": {
+   "guardia_do_bosque.png": "1c2e2b14d7dd7347e2e8f978d6131f73",
+   "guardia_do_bosque_raiva.png": "a039b6585cb119a266561ba18c716462",
+   "guardia_do_bosque_desconfiado.png": "b52d1b4375ad6f81d3d8eb3a65cc69bd",
+   "guardia_do_bosque_amigo.png": "f1b105088ee0c41421f1570e70c98c51"
+  }
+ },
+ "imperador_do_estandarte": {
+  "fundo": 0.8078431487083435,
+  "topo": 49,
+  "queixo": 710,
+  "centro_x": 384.28508315443145,
+  "largura_max": 636.0,
+  "topo_detectado": 49,
+  "escala": 0.982,
+  "deslocamento": [
+   39,
+   35
+  ],
+  "topo_no_quadro": 0.1,
+  "queixo_no_quadro": 0.88,
+  "arquivos": {
+   "imperador_do_estandarte.png": "fb942370b40dfd96aedb473f44a1c416",
+   "imperador_do_estandarte_raiva.png": "5c9c6587038e13e15f61869e2e8e90f6",
+   "imperador_do_estandarte_desconfiado.png": "68dd4fefbd6f3a1e6652de20fe5ad5c8",
+   "imperador_do_estandarte_amigo.png": "7aef383d07e4d87016b16d73bca33dff"
+  }
+ },
+ "mestre_dos_astros": {
+  "fundo": 0.8666666746139526,
+  "topo": 46,
+  "queixo": 740,
+  "centro_x": 401.9337165717581,
+  "largura_max": 646.0,
+  "topo_detectado": 46,
+  "escala": 0.935,
+  "deslocamento": [
+   40,
+   40
+  ],
+  "topo_no_quadro": 0.1,
+  "queixo_no_quadro": 0.88,
+  "arquivos": {
+   "mestre_dos_astros.png": "7ac7477e9cfec241c01a9fd5da2aa3d3",
+   "mestre_dos_astros_raiva.png": "b906e3943b54fc81b42935ed28f332ca",
+   "mestre_dos_astros_desconfiado.png": "2cec0200f069790debaae7785b3bf9e0",
+   "mestre_dos_astros_amigo.png": "e7d6a0a7c2529fcbcdfdea70a23ce2fd"
+  }
+ },
+ "pai_dos_pobres": {
+  "fundo": 0.8313725590705872,
+  "topo": 82,
+  "queixo": 740,
+  "centro_x": 413.01035662057706,
+  "largura_max": 705.0,
+  "topo_detectado": 82,
+  "escala": 0.986,
+  "deslocamento": [
+   9,
+   2
+  ],
+  "topo_no_quadro": 0.1,
+  "queixo_no_quadro": 0.88,
+  "arquivos": {
+   "pai_dos_pobres.png": "3d28a305088b5f0d2b24e88922af8eaa",
+   "pai_dos_pobres_raiva.png": "91f528dde245e162ef41766a06b39582",
+   "pai_dos_pobres_desconfiado.png": "e4ddf4ab8a61e8ea79f404a7a5f4a1bc",
+   "pai_dos_pobres_amigo.png": "1203084f65c85c31c031c277b68c2669"
+  }
+ },
+ "patrono_das_artes": {
+  "fundo": 0.7764706015586853,
+  "topo": 74,
+  "queixo": 700,
+  "centro_x": 434.5208258674885,
+  "largura_max": 808.0,
+  "topo_detectado": 74,
+  "escala": 1.0,
+  "deslocamento": [
+   -19,
+   9
+  ],
+  "topo_no_quadro": 0.1,
+  "queixo_no_quadro": 0.852,
+  "arquivos": {
+   "patrono_das_artes.png": "4e8ac2ad74415b844b849d3c527ed11f",
+   "patrono_das_artes_raiva.png": "6104db60d2753e0075b164c12dcb28d5",
+   "patrono_das_artes_desconfiado.png": "77ce0416f16f3fc6fa0eab5d62792fb6",
+   "patrono_das_artes_amigo.png": "d9061e9452f2d1cf333d104aeac522c1"
+  }
+ },
+ "peregrino_do_sal": {
+  "fundo": 0.8509804010391235,
+  "topo": 54,
+  "queixo": 710,
+  "centro_x": 427.74856182252836,
+  "largura_max": 652.0,
+  "topo_detectado": 54,
+  "escala": 0.989,
+  "deslocamento": [
+   -7,
+   30
+  ],
+  "topo_no_quadro": 0.1,
+  "queixo_no_quadro": 0.88,
+  "arquivos": {
+   "peregrino_do_sal.png": "7cf9b4a37c0b188a88106ebfda25f17d",
+   "peregrino_do_sal_raiva.png": "136bc25f34885da1ff64f31146634e94",
+   "peregrino_do_sal_desconfiado.png": "1986444ee4491869c48df8635fc2456b",
+   "peregrino_do_sal_amigo.png": "05faf354dfc8545c787680ec3004dd76"
+  }
+ },
+ "presidente_da_lua": {
+  "fundo": 0.8196078538894653,
+  "topo": 35,
+  "queixo": 750,
+  "centro_x": 386.4005508030514,
+  "largura_max": 600.0,
+  "topo_detectado": 35,
+  "escala": 0.908,
+  "deslocamento": [
+   65,
+   51
+  ],
+  "topo_no_quadro": 0.099,
+  "queixo_no_quadro": 0.879,
+  "arquivos": {
+   "presidente_da_lua.png": "8ba464cf6640c5a84eb9e249847a6d7f",
+   "presidente_da_lua_raiva.png": "068547f59da6b1d5c13f9869e1d57133",
+   "presidente_da_lua_desconfiado.png": "35b8f064e042940a869054def6524813",
+   "presidente_da_lua_amigo.png": "5444b1ed915afbb061d29afd044ae585"
+  }
+ },
+ "rainha_do_rio": {
+  "fundo": 0.7411764860153198,
+  "topo": 39,
+  "queixo": 710,
+  "centro_x": 339.2334691667111,
+  "largura_max": 472.0,
+  "topo_detectado": 39,
+  "escala": 0.967,
+  "deslocamento": [
+   88,
+   45
+  ],
+  "topo_no_quadro": 0.099,
+  "queixo_no_quadro": 0.879,
+  "arquivos": {
+   "rainha_do_rio.png": "3f93a7af6937fbbc54330683de2faa8f",
+   "rainha_do_rio_raiva.png": "53bcef965064d98e3c0b1acce4131dff",
+   "rainha_do_rio_desconfiado.png": "6235bc152860b8fe3b324232292f6896",
+   "rainha_do_rio_amigo.png": "78ceed4204072e05acc0b8f7a64f34e8"
+  }
+ },
+ "reformador_do_reino": {
+  "fundo": 0.800000011920929,
+  "topo": 22,
+  "queixo": 670,
+  "centro_x": 441.032726849968,
+  "largura_max": 832.0,
+  "topo_detectado": 22,
+  "escala": 1.0,
+  "deslocamento": [
+   -25,
+   61
+  ],
+  "topo_no_quadro": 0.1,
+  "queixo_no_quadro": 0.879,
+  "arquivos": {
+   "reformador_do_reino.png": "66ced44e755c9729e4e0807ad4879452",
+   "reformador_do_reino_raiva.png": "bab1c0dd89c75534b45e77601ba5828e",
+   "reformador_do_reino_desconfiado.png": "a06c5d9140ce5d1f6267be377a562431",
+   "reformador_do_reino_amigo.png": "c89f4ce8443924a5e8731fed69b32b40"
+  }
+ },
+ "senhor_do_canal": {
+  "fundo": 0.7568627595901489,
+  "topo": 43,
+  "queixo": 700,
+  "centro_x": 414.6642887292453,
+  "largura_max": 739.0,
+  "topo_detectado": 43,
+  "escala": 0.988,
+  "deslocamento": [
+   6,
+   41
+  ],
+  "topo_no_quadro": 0.1,
+  "queixo_no_quadro": 0.88,
+  "arquivos": {
+   "senhor_do_canal.png": "38f035534f6392e92fd48200a277f7bd",
+   "senhor_do_canal_raiva.png": "11c04da645a86fce4c812788dc044da5",
+   "senhor_do_canal_desconfiado.png": "18f2e01366067976e4deb1e05beda85a",
+   "senhor_do_canal_amigo.png": "75a3fe0bb2ea1ff8b587b8ddae7d2248"
+  }
+ },
+ "senhora_das_estradas": {
+  "fundo": 0.843137264251709,
+  "topo": 109,
+  "queixo": 720,
+  "centro_x": 422.6370873715051,
+  "largura_max": 814.0,
+  "topo_detectado": 109,
+  "escala": 1.0,
+  "deslocamento": [
+   -7,
+   -26
+  ],
+  "topo_no_quadro": 0.1,
+  "queixo_no_quadro": 0.834,
+  "arquivos": {
+   "senhora_das_estradas.png": "4465838a5ee6a99ff760fc3c519c791e",
+   "senhora_das_estradas_raiva.png": "5abf11daf674711b58109abb7f2f462a",
+   "senhora_das_estradas_desconfiado.png": "a99b713c7ca9e31f489da469f64fc5c5",
+   "senhora_das_estradas_amigo.png": "bd16ffae432dd2c85a6d6819d8fcc326"
+  }
+ },
+ "voz_das_aldeias": {
+  "fundo": 0.7568627595901489,
+  "topo": 51,
+  "queixo": 630,
+  "centro_x": 421.6039044087789,
+  "largura_max": 694.0,
+  "topo_detectado": 51,
+  "escala": 1.0,
+  "deslocamento": [
+   -6,
+   32
+  ],
+  "topo_no_quadro": 0.1,
+  "queixo_no_quadro": 0.796,
+  "arquivos": {
+   "voz_das_aldeias.png": "43bbd99a8f3b06b0e96e24329bc99040",
+   "voz_das_aldeias_raiva.png": "6e080d68c83628996d08b05d4599c9ac",
+   "voz_das_aldeias_desconfiado.png": "5c1dc551fd43141f7c6c396ea08feb13",
+   "voz_das_aldeias_amigo.png": "aa454077d14233815b9800115f151f1a"
+  }
+ }
+}
