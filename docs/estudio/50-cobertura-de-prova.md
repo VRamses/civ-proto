@@ -207,21 +207,10 @@ passaria como verde.
 
 ## 6. O que continua sem prova
 
-- **Retrato por semente.** Não existe semente em `scripts/ui/retrato.gd` e
-  nenhum líder em `data/sim/lideres.json` tem campo de semente. A entrada
-  determinística é o registro do líder, e é ela que a suíte prova. Precisa
-  de gancho em `scripts/ui/retrato.gd`: uma função que mapeie semente para
-  (cor, adorno, emblema, silhueta), ou um parâmetro de semente em
-  `desenhar()`.
 - **Pixels do retrato.** Em `--headless` o renderizador é o dummy e a
   textura do viewport volta nula, medido em sonda. O hash prova os dados
   gerados, não os pixels. Comparar pixel exigiria janela, e a suíte não
   abre janela.
-- **Extensão dos adornos na placa.** Contorno, medalhão e placa são
-  conferidos por geometria; os adornos são limitados por construção (as
-  frações e os raios do código), sem prova de caixa delimitadora em tempo
-  de execução. Precisa de gancho em `scripts/ui/retrato.gd`: uma função
-  pública devolvendo a caixa delimitadora do desenho.
 - **Aplicação das configurações no motor.** O estado e a persistência
   estão provados; a aplicação em `AudioServer`, janela e viewport mora em
   `scripts/main.gd`, em `_aplicar_configuracao`, e não foi provada aqui.
@@ -232,14 +221,6 @@ passaria como verde.
   ou por conclusão. Precisa de gancho em `scripts/sim/jogo.gd` (um comando
   de cancelar, ou um caminho em `_comando_pesquisar`) e do aviso
   correspondente em `scripts/main.gd`, em `_pedir_pesquisa`.
-- **Desconto por pré-requisito.** Não existe regra de desconto em
-  `scripts/sim/jogo.gd`: `custo_pesquisa()` devolve o custo do catálogo,
-  com ou sem pré-requisito cumprido. O que existe é o desconto do acumulado
-  no que falta, e é isso que a suíte prova.
-- **Evento de fim de era.** Não existe na simulação: a era é só o
-  agrupamento do catálogo. Se o jogo quiser um evento, o gancho é em
-  `scripts/sim/jogo.gd`, no avanço do turno, quando a última tecnologia da
-  era conclui.
 - **Confirmação da troca e avisos da pesquisa.** O primeiro clique que
   pergunta antes de zerar o acumulado, o segundo que troca, e os avisos
   com o turno em andamento e com a partida encerrada moram em
@@ -249,3 +230,43 @@ passaria como verde.
 - **`scripts/ui/escolha_de_partida.gd` (1.251 linhas).** A tela que sorteia
   líderes pela semente e desenha os retratos ficou fora do escopo desta
   tarefa e continua sem suíte própria.
+
+## 7. O que saiu da lista em 08/12/2026
+
+Quatro dos itens acima ganharam gancho e prova. A prova mora nas suítes que
+já existiam, sem suíte nova: quem conta é o `TOTAL_ESPERADO` de cada uma,
+que subiu junto.
+
+- **Retrato por semente.** `RETRATO.por_semente(semente)` devolve sempre o
+  mesmo `{cor, adorno, emblema, silhueta}`, tudo tirado do vocabulário
+  fechado: a paleta é a dos oito povos de `data/sim/povos.json`, na ordem do
+  arquivo, e adorno, emblema e silhueta saem de `ADORNOS`, `EMBLEMA.FORMAS`
+  e `SILHUETAS`. A mistura é aritmética inteira própria (lowbias32), não o
+  `hash()` do motor, que muda com a versão. Provas em `teste_retrato`
+  (150 para 165): mesma semente dá o mesmo dicionário em 32 sementes, os
+  quatro campos de 256 sementes existem no vocabulário, 256 sementes dão pelo
+  menos 200 retratos diferentes (deram 246), a nona não repete a primeira, e
+  o sorteio alcança os oito adornos, as oito silhuetas e as oito cores.
+- **Extensão dos adornos na placa.** `RETRATO.caixa_do_adorno(canto, lado,
+  adorno, silhueta)` mede o desenho de verdade: um `Pincel` recebe as mesmas
+  chamadas que um `CanvasItem` receberia, anota a caixa de cada primitiva com
+  a espessura do traço e devolve o total. Em `--headless` não sai pixel, mas
+  a coordenada que o código pede é número conferível. As 64 combinações (oito
+  adornos por oito silhuetas) são medidas em 62, 96, 128 e 192 px: caixa não
+  vazia, sem NaN, dentro do quadrado da placa e começando na parte de cima.
+  A medida pegou uma regressão de verdade: o penacho passava do topo em quatro
+  das oito silhuetas altas, e o conserto encurta a pluma com um fator
+  limitado a 0,35 no pior caso.
+- **Desconto por pré-requisito.** `custo_pesquisa()` passou a descontar quando
+  qualquer pré-requisito listado é conhecido: Navegação 110 para 88, Mecânica
+  210 para 168, Ferrovia 470 para 399, Satélite 1060 para 795, Colônia
+  Orbital 1580 para 1264. A prova está em `teste_pesquisa` e em
+  `teste_tecnologias`, com a Cerâmica como contraprova, que não tem campo de
+  pré-requisito e por isso não desconta.
+- **Evento de fim de era.** `jogo.era_fechada_por(dono, tec_id)` deriva a era
+  da lista de concluídas, então não existe campo novo para salvar nem carimbo
+  para manter (a versão do arquivo continua 5). Quando a última tecnologia da
+  era conclui, o turno publica `"<povo> entrou na era <nome>."`, uma vez só, e
+  o tipo `"era"` entrou na lista do império em `scripts/sim/eventos.gd`: a era
+  fechada pelo jogador vira notícia na tela dele, a do outro povo não. Provas
+  em `teste_pesquisa` (148 para 154) e em `teste_eventos` (95 para 97).

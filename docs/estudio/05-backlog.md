@@ -242,7 +242,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 ## Estado das pendências em 08/12/2026
 
-Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.011 provas e 0 falhas. O que
+Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.034 provas e 0 falhas. O que
 segue é o que **depende de decisão do dono** e o que **ainda não existe**, separado do que já está no
 repositório.
 
@@ -284,3 +284,23 @@ repositório.
 3. **O modelo de cultura em tela.** Para o caminho de Civ V ser jogável faltam a barra no HUD, a Utopia
    na lista de edifícios, a IA produzindo a Utopia, `jogo.gd` publicando `modelo` e `utopia_concluida`,
    o save e a tela de partida nova.
+
+### Fechado na madrugada de 08/12/2026
+
+Três dos ganchos que a [cobertura de prova](50-cobertura-de-prova.md) listava como pendentes passaram a
+existir, cada um com prova na suíte que já existia, sem suíte nova: retrato por semente e caixa do adorno
+em `teste_retrato` (150 para 165), aviso de fim de era em `teste_pesquisa` (148 para 154) e o tipo `era`
+no filtro de notificação em `teste_eventos` (95 para 97).
+
+1. **Retrato por semente** existe em `RETRATO.por_semente()` e ainda **não tem quem chame**: a tela de
+   partida nova sorteia nação e líder pela semente pelo caminho dela, e o retrato de 62 px mostra a placa
+   gravada do líder quando a nação está escolhida, mais nada quando está no modo sorteio. Ligar o gancho
+   é decidir o que a placa do líder sorteado mostra. Ver
+   [50-cobertura-de-prova](50-cobertura-de-prova.md), seção 7.
+2. **Caixa do adorno** existe em `RETRATO.caixa_do_adorno()`. A medida pegou uma regressão real: o
+   penacho passava do topo da placa em quatro das oito silhuetas altas. O conserto está dentro do
+   desenho, e a placa gravada cobre o busto vetorial na tela de partida nova, então a mudança não
+   aparece nas 16 placas instaladas.
+3. **Aviso de fim de era** está ligado no avanço do turno: quando a última tecnologia da era conclui, sai
+   uma notícia `"<povo> entrou na era <nome>."`, com o nome da era como a tela escreve. O estado é
+   derivado da lista de concluídas, então o save não mudou de versão.

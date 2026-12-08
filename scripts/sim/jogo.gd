@@ -1179,6 +1179,25 @@ func pesquisa_atual(jogador: int = 0) -> String:
 	return String(pesquisa.get(jogador, {}).get("atual", ""))
 
 
+# Era que a tecnologia acabou de fechar, ou vazio quando ainda falta alguma da mesma era. Era
+# não é estado da partida, é agrupamento do catálogo: por isso a resposta sai da lista de
+# concluídas no instante em que a tecnologia entra nela, e não de um campo salvo. Assim o aviso
+# de fim de era sai uma vez só, sem carimbo para manter e sem versão de save nova.
+func era_fechada_por(dono: int, tec_id: String) -> String:
+	var era := String(tecnologias.get(tec_id, {}).get("era", ""))
+	if era.is_empty():
+		return ""
+	var conhecidas: Array = tecnologias_concluidas(dono)
+	if not conhecidas.has(tec_id):
+		return ""
+	for chave in tecnologias.keys():
+		if String(tecnologias[chave].get("era", "")) != era:
+			continue
+		if not conhecidas.has(String(chave)):
+			return ""
+	return era
+
+
 func _nome_da_tecnologia(tec_id: String) -> String:
 	# O nome é o que a recusa escreve na tela; sem ele, o id cru é melhor do que nada.
 	return String(tecnologias.get(tec_id, {}).get("nome", tec_id))
@@ -2873,6 +2892,16 @@ func avancar_turno() -> Dictionary:
 				p.concluidas.append(atual)
 				_avisar("tecnologia", "%s concluiu a pesquisa de %s." % [j.nome, tecnologias[atual].nome], dono)
 				avisos.append("tecnologia")
+				# Fim de era: a última tecnologia da era fecha o bloco e entra como notícia
+				# própria. O gancho mora aqui porque é aqui que a lista de concluídas ganha o
+				# item, e o aviso sai uma vez: a checagem é sobre a era da tecnologia que
+				# acabou de entrar, não sobre todas as eras conhecidas.
+				var era_fechada := era_fechada_por(dono, atual)
+				if era_fechada != "":
+					_avisar("era", "%s entrou na era %s." % [j.nome,
+						TECNOLOGIAS.nome_da_era(era_fechada)], dono)
+					if not avisos.has("era"):
+						avisos.append("era")
 				# A escolha acaba junto com a tecnologia. A próxima é do jogador, pela ordem
 				# "pesquisar"; o adversário escolhe a dele no plano dele, no fim deste mesmo turno.
 				# O acumulado volta a zero porque a sobra era da tecnologia que terminou.

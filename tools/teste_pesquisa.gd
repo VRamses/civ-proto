@@ -52,7 +52,7 @@ const SEMENTE := 20261201
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 148
+const TOTAL_ESPERADO := 154
 
 var provas := 0
 var falhas := 0
@@ -780,6 +780,34 @@ func _conferir_fim_de_era() -> void:
 		"com alvenaria concluída, metalurgia entra na lista")
 	_ok(k.tecnologias_disponiveis(0).has("arco_e_flecha"),
 		"com a era antiga fechada, arco e flecha também entra na lista")
+	# O aviso de fim de era: o turno que conclui a última tecnologia da era publica uma
+	# notícia própria, com o nome da era na tela, e uma só. O gancho é derivado da lista de
+	# concluídas, então não existe campo novo para salvar nem carimbo para manter.
+	_ok(k.era_fechada_por(0, "alvenaria") == "antiga",
+		"alvenaria fecha a era antiga: %s" % k.era_fechada_por(0, "alvenaria"))
+	var avisos_de_era: Array = []
+	for evento in k.eventos:
+		if String(evento.get("tipo", "")) == "era" and int(evento.get("dono", -1)) == 0:
+			avisos_de_era.append(String(evento.get("texto", "")))
+	_ok(avisos_de_era.size() == 1,
+		"o turno que fecha a era antiga publica um aviso de era, não dois: %d"
+		% avisos_de_era.size())
+	_ok(avisos_de_era.size() == 1 and avisos_de_era[0].contains("entrou na era Antiga"),
+		"o aviso de era escreve o nome da era como a tela escreve: %s"
+		% (avisos_de_era[0] if avisos_de_era.size() > 0 else ""))
+	# O meio da era não anuncia nada: cinco de seis concluídas ainda é era aberta, e a
+	# tecnologia que fecha a era sem estar concluída também não conta.
+	var n = _jogo_novo()
+	var concluidas_n: Array = n.estado_pesquisa(0)["concluidas"]
+	for tec_id in ["agricultura", "mineracao", "pastoreio", "ceramica", "escrita"]:
+		concluidas_n.append(tec_id)
+	_ok(n.era_fechada_por(0, "escrita") == "",
+		"com cinco de seis, a quinta tecnologia da era não fecha a era")
+	_ok(n.era_fechada_por(0, "alvenaria") == "",
+		"a tecnologia que falta não fecha a era antes de ser concluída")
+	var o = _jogo_novo()
+	_ok(o.era_fechada_por(0, "nao_existe") == "" and o.era_fechada_por(0, "agricultura") == "",
+		"tecnologia desconhecida e tecnologia ainda não concluída não fecham era nenhuma")
 
 
 # ------------------------------------------------------------------ janela de oito eras

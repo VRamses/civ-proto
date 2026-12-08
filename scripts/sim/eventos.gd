@@ -21,7 +21,7 @@ const DO_MUNDO := ["guerra", "paz", "eliminacao"]
 ## rival ("O rival agiu: fundar 1, mover 2") não está aqui e não passa: ele é o retrato do
 ## turno do outro, que é o que o dono mandou calar.
 const DO_IMPERIO := [
-	"tecnologia", "cidade", "edificio", "fronteira", "rota", "combate",
+	"tecnologia", "era", "cidade", "edificio", "fronteira", "rota", "combate",
 	"conquista", "diplomacia", "ouro",
 ]
 
