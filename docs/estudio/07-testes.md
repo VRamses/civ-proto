@@ -128,8 +128,20 @@ veleiro para 7.097, o mosquete para 7.104, o cavalo leve para 7.113 e a galera p
 até lá mostrou uma armadilha que o `rodar_testes.cmd` passou a cobrir: em clone recém-criado a
 primeira passada do `--import` às vezes para no meio e a suíte roda com textura sem imagem, o que
 deu 68 falhas falsas na suíte de retrato, com 2 arquivos em `.godot/imported` contra 164 na passada
-seguinte. Por isso o script importa
-duas vezes, e a segunda passada é barata porque com o cache pronto a importação leva segundos.
+seguinte. Por isso o script importa duas vezes, e a segunda passada é barata porque com o cache pronto a
+importação leva segundos.
+
+Em 08/12/2026, depois de a galera entrar no lugar do barco, a prova foi repetida no commit `2792f68`:
+clone novo, sem a pasta `.godot`, 30 suítes, **7.116 provas e `suites com falha: 0`**, código de saída
+zero, 584 linhas de log e 186 arquivos em `.godot/imported` depois das duas passadas de `--import`. O
+clone não tem `barco.glb` e tem `galera.glb`, então a peça aposentada não deixou buraco no que está
+commitado. O log do clone saiu igual ao da pasta de trabalho, suíte por suíte, inclusive a linha medida
+da galera (150 triângulos, 0,538/0,740/0,341) e os 34 `ERROR:` que a suíte de configuração imprime de
+propósito quando o ajuste ainda não existe no `config.cfg`. A cópia ficou fora do repositório, em
+`Documents\DSH\civproto-clone-verify`, e pode ser apagada sem prejuízo.
+
+O `--autotest` também rodou na mesma cópia, em Vulkan na RX 7600: `log provas_ok=673 falhas=0`
+e `AUTOTEST OK` em 15 segundos, com a prova de que os vinte e seis ids cabem em dezessete arquétipos.
 
 O `--autotest` grava o `config.cfg` do jogador, porque a tela de Configurações salva a cada mudança e as provas dela mexem nos interruptores. E três provas da tela de tecnologia, as que escolhem um nó pela lista de disponíveis e as que exigem um nó disponível para o aviso do turno em andamento, dependem da semente da partida: em 05/12/2026, ao fixar a semente da tela de partida nova em `20261205` para estabilizar outra prova, essas três passaram a falhar (`log provas_ok=619 falhas=3`) e voltaram a passar sem a semente fixa (`622` e `0`), então quem precisar de semente fixa numa prova deve fixar dentro da própria prova, não no fluxo da partida nova.
 
