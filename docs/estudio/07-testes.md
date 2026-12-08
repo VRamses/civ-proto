@@ -94,6 +94,14 @@ aparece com zero falhas.
 O lote inteiro roda com `rodar_testes.cmd`, que passa pelas vinte e nove suítes e devolve o número de
 suítes com falha no código de saída.
 
+Em 08/12/2026 a bateria também foi rodada fora da pasta de trabalho, num clone novo do repositório e
+sem a pasta `.godot`, para provar que o que está commitado se basta: **30 suítes, 7.011 provas,
+`suites com falha: 0`**, os mesmos números da tabela do topo. O caminho até lá mostrou uma armadilha
+que o `rodar_testes.cmd` passou a cobrir: em clone recém-criado a primeira passada do `--import` às
+vezes para no meio e a suíte roda com textura sem imagem, o que deu 68 falhas falsas na suíte de
+retrato, com 2 arquivos em `.godot/imported` contra 164 na passada seguinte. Por isso o script importa
+duas vezes, e a segunda passada é barata porque com o cache pronto a importação leva segundos.
+
 O `--autotest` grava o `config.cfg` do jogador, porque a tela de Configurações salva a cada mudança e as provas dela mexem nos interruptores. E três provas da tela de tecnologia, as que escolhem um nó pela lista de disponíveis e as que exigem um nó disponível para o aviso do turno em andamento, dependem da semente da partida: em 05/12/2026, ao fixar a semente da tela de partida nova em `20261205` para estabilizar outra prova, essas três passaram a falhar (`log provas_ok=619 falhas=3`) e voltaram a passar sem a semente fixa (`622` e `0`), então quem precisar de semente fixa numa prova deve fixar dentro da própria prova, não no fluxo da partida nova.
 
 O que o teste da simulação cobre, por grupo:

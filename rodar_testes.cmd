@@ -12,7 +12,15 @@ rem Clone fresco nao tem a pasta .godot, e sem o cache de classes globais toda s
 rem antes da primeira prova com "Could not find type Som" em scripts/main.gd: o motor so
 rem escreve esse cache na importacao. Roda sempre porque, com o cache pronto, a importacao
 rem leva segundos e nao muda nada.
+rem
+rem Duas passadas de proposito. Em clone recem-criado a primeira passada as vezes para no
+rem meio, e a suite roda com textura sem imagem: medido em 08/12/2026, uma passada deixou 2
+rem arquivos em .godot/imported e a suite de retrato deu 68 falhas falsas; a passada seguinte
+rem fechou em 164 arquivos e a suite voltou a 150 provas e 0 falhas. Nem sempre acontece (a
+rem mesma primeira passada, medida depois, ja fechou em 164), entao a segunda passada e
+rem barata e cobre o caso.
 "%GODOT%" --headless --path "%~dp0." --import > "%LOG%\importacao.txt" 2>&1
+"%GODOT%" --headless --path "%~dp0." --import >> "%LOG%\importacao.txt" 2>&1
 for %%F in (acessibilidade acoes cidade combate construcao conteudo diplomacia economia escolha eventos exclusivas fronteira ia melhoria modelos painel_cidade pesquisa partida salvar sim som tecnologias territorio textura titulo tutorial visao vitoria config retrato) do (
   echo --- teste_%%F
   rem --quit-after e nao --quit: --quit mata o motor no primeiro quadro e a suite que espera
