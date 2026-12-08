@@ -63,6 +63,14 @@ prova em `tools/teste_modelos.gd`.
 > prova. A suíte foi de 148 para 155 provas e a bateria de 7.097 para 7.104, e as tabelas das seções
 > 4.2 e 5 já trazem os números novos: dezesseis arquétipos, onze classes de altura e dezoito peças.
 
+> **Nona atualização, mesma madrugada.** O hussardo e o guarda imperial deixaram de desenhar o
+> guerreiro: o arquétipo `cavalo_leve` nasceu com a classe `montado` emprestada, escala e tinta
+> próprias, e a peça virou a décima nona do repositório. Era o pior empréstimo do mapa, porque uma
+> unidade de 4 de movimento aparecia como soldado a pé. A seção 17 conta a forma, a lâmina de pé
+> que sumia a 2560 de largura, as duas correções que tiraram 36 triângulos e a prova. A suíte foi de
+> 155 para 164 provas e a bateria de 7.104 para 7.113, e as tabelas das seções 4.2 e 5 já trazem os
+> números novos: dezessete arquétipos, onze classes de altura e dezenove peças.
+
 ## 1. Como foi medido
 
 Três fontes, nesta ordem:
@@ -178,7 +186,7 @@ números da fase 14. A escala não cria geometria, só multiplica posição.
 |---|---|---|---|---|---|
 | combate | guerreiro, lanceiro, arqueiro, mosquete | 0,75 a 0,82 | 0,775 a 0,800 | 0,31/0,63 | 0,294/0,357 |
 | civil | civil | 0,72 a 0,80 | 0,766 | 0,31/0,63 | 0,294/0,265 |
-| montado | montado | 0,85 a 0,95 | 0,918 | 0,74/0,32 | 0,708/0,299 |
+| montado | montado, cavalo_leve | 0,85 a 0,95 | 0,918 e 0,895 | 0,74/0,32 | 0,708/0,299 e 0,691/0,252 |
 | cercado | cerco | 0,42 a 0,55 | 0,468 | 0,42/0,34 | 0,381/0,296 |
 | naval | barco, veleiro | 0,70 a 0,80 | 0,771 e 0,794 | 0,56/0,36 | 0,537/0,333 e 0,510/0,214 |
 | aéreo | aereo, helice | 0,28 a 0,42 | 0,300 e 0,312 | 0,60/0,46 | 0,550/0,420 e 0,590/0,260 |
@@ -199,7 +207,7 @@ fronteira do tile.
 
 Na cena a unidade é montada com escala 1,28 (`ESCALA_DA_UNIDADE` em `main.gd`), então a altura
 de jogo fica: montado 1,175 no mundo, barco 0,987, veleiro 1,016, soldado 1,015, cerco 0,599, elefante 1,183,
-carro 0,883, mecha 1,152, canhão 0,686 e mosquete 0,992. A barra de vida
+carro 0,883, mecha 1,152, canhão 0,686, mosquete 0,992 e cavalo leve 1,146. A barra de vida
 é posicionada em `altura() * 1,28 + 0,10`, portanto continua acima da peça mais alta sem
 constante nova.
 
@@ -208,12 +216,13 @@ constante nova.
 `tools/teste_modelos.gd` passou de 65 para 85 provas em 07/12/2026, para 88 no mesmo dia com a
 leitura de lado, para 100 em 08/12/2026 com as duas peças aéreas, para 108 no mesmo dia com o
 blindado, para 117 na mesma madrugada com o elefante de guerra, para 125 com o carro de guerra,
-para 132 com o mecha, para 140 com o canhão, para 148 com o veleiro e para 155 com o mosquete. O
-`TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o total denuncia.
+para 132 com o mecha, para 140 com o canhão, para 148 com o veleiro, para 155 com o mosquete e
+para 164 com o cavalo leve. O `TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o
+total denuncia.
 
 | seção | provas | o que cobra |
 |---|---|---|
-| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos dezesseis com peça e a base coberta por quatorze, id desconhecido devolve vazio |
+| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos dezessete com peça e a base coberta por quinze, id desconhecido devolve vazio |
 | carga, cor e teto | 5 | uma superfície, cor de vértice, triângulo dentro do teto do papel |
 | cor por normal | 4 | tampo mais claro que lateral, fundo escuro, faixa de time |
 | cache e material | 6 | cache por arquétipo e cor, material único, sem material embutido |
@@ -222,11 +231,11 @@ para 132 com o mecha, para 140 com o canhão, para 148 com o veleiro e para 155 
 | cenário | 5 | árvore e rocha no MultiMesh, sem faixa de time |
 | arquivo | 4 | md5 distintos, base do GLB em 0, um nó de desenho com o mesmo nome, malha pintada sem material |
 | classe | 4 | todo arquétipo tem classe, unidades usam as onze classes, cenário tem a sua, toda classe tem faixa e envelope |
-| escala | 30 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo, as duas peças aéreas mais baixas e mais largas que o soldado, o blindado em arquétipo próprio, baixo e comprido como veículo, o elefante em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo, o carro de guerra em arquétipo próprio, entre o cerco e o soldado em altura e mais comprido que o cavalo, o mecha em arquétipo próprio, mais alto que o soldado e mais alto do que largo, o canhão em arquétipo próprio, mais largo que o cerco e mais alto que
-o blindado, o veleiro em arquétipo próprio, mais alto que o barco e mais estreito que ele, e o mosquete em arquétipo próprio, mais fundo do que largo e mais fundo que o guerreiro |
-| envelope | 68 | por classe: largura, profundidade, faixa de altura e base em 0 nas dezesseis unidades, base, tile e faixa de altura nas duas de cenário |
-| leitura de lado | 10 | montaria e carro de guerra 2,0x, canhão 1,8x, cerco 1,2x, barco e veleiro 1,5x, aéreo 1,2x, hélice 1,5x, blindado 1,2x e elefante 1,6x de largura sobre profundidade, para a peça não chegar de proa na tela |
-| **total** | **155** | |
+| escala | 34 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo, as duas peças aéreas mais baixas e mais largas que o soldado, o blindado em arquétipo próprio, baixo e comprido como veículo, o elefante em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo, o carro de guerra em arquétipo próprio, entre o cerco e o soldado em altura e mais comprido que o cavalo, o mecha em arquétipo próprio, mais alto que o soldado e mais alto do que largo, o canhão em arquétipo próprio, mais largo que o cerco e mais alto que
+o blindado, o veleiro em arquétipo próprio, mais alto que o barco e mais estreito que ele, o mosquete em arquétipo próprio, mais fundo do que largo e mais fundo que o guerreiro, e o cavalo leve em arquétipo próprio, mais alto que o soldado, mais estreito e mais comprido em relação à própria largura que o cavaleiro |
+| envelope | 72 | por classe: largura, profundidade, faixa de altura e base em 0 nas dezessete unidades, base, tile e faixa de altura nas duas de cenário |
+| leitura de lado | 11 | montaria, cavalo leve e carro de guerra 2,0x, canhão 1,8x, cerco 1,2x, barco e veleiro 1,5x, aéreo 1,2x, hélice 1,5x, blindado 1,2x e elefante 1,6x de largura sobre profundidade, para a peça não chegar de proa na tela |
+| **total** | **164** | |
 
 A tabela medida sai no começo do log, de propósito: qualquer número deste documento tem
 comando que o reproduz.
@@ -239,6 +248,7 @@ arqueiro  0.294/0.798/0.349      0.294/0.798/0.349     0.0000  146  438   1   co
 mosquete  0.294/0.775/0.357      0.294/0.775/0.357     0.0000  144  432   1   combate
 civil     0.294/0.766/0.265      0.294/0.766/0.265     0.0000  142  426   1   civil
 montado   0.616/0.798/0.260      0.708/0.918/0.299     0.0000  156  468   1   montado
+cavalo_leve 0.617/0.799/0.225      0.691/0.895/0.252     0.0000  146  438   1   montado
 cerco     0.381/0.468/0.296      0.381/0.468/0.296     0.0000  140  420   1   cercado
 barco     0.426/0.612/0.264      0.537/0.771/0.333     0.0000  148  444   1   naval
 veleiro   0.405/0.630/0.170      0.510/0.794/0.214     0.0000  140  420   1   naval
@@ -249,7 +259,7 @@ rocha     0.271/0.200/0.286      0.271/0.200/0.286     0.0000   36  108   1   ce
 Final do log, na execução verde:
 
 ```
-provas: 155 | falhas: 0
+provas: 164 | falhas: 0
 TESTE DAS PEÇAS OK
 ```
 
@@ -261,7 +271,7 @@ conversão:
 
 | id ou família | desenha hoje | o que precisaria |
 |---|---|---|
-| mosqueteiro, fuzileiro, legiao, guarda_imperial | arqueiro, guerreiro | arma de fogo e formação, se a era pedir estilo |
+| trirreme, galera | barco | remo, proa em esporão e convés baixo |
 
 A família aérea saiu desta lista em 08/12/2026: jato e drone desenham `aereo`, helicóptero
 desenha `helice` (seção 9). O carro de combate saiu junto, no mesmo dia: `blindado` desenha a
@@ -272,9 +282,12 @@ guerra fechou a rodada: `carro_de_guerra` desenha cavalo, vara, caixote, conduto
 a torre de comando (seção 13), e com ele a lista de silhueta emprestada ficou só com a catapulta, a
 bombarda, a artilharia, as quatro unidades navais e a infantaria de arma de fogo. O canhão saiu na
 mesma madrugada: `bombarda` e `artilharia` desenham a peça de tubo (seção 14). A vela redonda saiu em
-seguida: `caravela` e `nau` desenham o veleiro de dois panos (seção 15), e a lista fica só com a
-infantaria de arma de fogo. A catapulta fica com a peça de braço de propósito, porque é a única
-máquina de braço do catálogo.
+seguida: `caravela` e `nau` desenham o veleiro de dois panos (seção 15), e a lista ficou só com a
+infantaria de arma de fogo. A infantaria de arma de fogo saiu depois: `mosqueteiro`, `fuzileiro` e
+`infantaria` desenham o mosquete (seção 16). A cavalaria fechou a madrugada: `hussardo` e
+`guarda_imperial` desenham o cavalo leve (seção 17), e o último empréstimo do mapa fica sendo o
+`trirreme` e a `galera`, que dividem o barco de escudo na borda. A catapulta fica com a peça de
+braço de propósito, porque é a única máquina de braço do catálogo.
 
 Para cada arquétipo, o que falta de arte de verdade, por camada:
 
@@ -1267,6 +1280,142 @@ soldado é a mesma de propósito.
 - O corpo é o mesmo do guerreiro e do arqueiro, de propósito: as três peças de infantaria se
   distinguem pelo que carregam, não pela massa.
 - Não há mira, recuo nem estado de tiro: a peça é estática, como todas as outras do catálogo.
-- O `hussardo` e o `guarda_imperial` continuam desenhando o guerreiro, então a cavalaria ainda aparece
-  como soldado a pé, e o `trirreme` e a `galera` continuam no barco. São os dois últimos empréstimos do
-  mapa depois desta peça.
+- O `hussardo` e o `guarda_imperial` continuavam desenhando o guerreiro quando esta peça entrou, e a
+  cavalaria aparecia como soldado a pé. A seção 17 resolve isso; depois dela, o único empréstimo do
+  mapa é o `trirreme` e a `galera`, que dividem o barco.
+
+## 17. O cavalo leve (08/12/2026)
+
+O `hussardo`, da era industrial, e o `guarda_imperial`, exclusiva do Brasil que substitui o hussardo,
+desenhavam o guerreiro. As duas unidades montadas apareciam no mapa como soldado a pé com escudo e
+lança, e o hussardo é a unidade mais rápida do catálogo terrestre: custa 200, tem 28 de força e 4 de
+movimento, o dobro do soldado a pé. O guarda imperial custa 228 e tem 31. Era o pior empréstimo que
+sobrava, porque o erro não era de detalhe: era a peça rápida sem cavalo.
+
+### 17.1 A forma
+
+O cavalo leve sai do montado e não do zero. São as mesmas quatro pernas de caixa, o mesmo lombo
+começando em 0,232 de altura e o mesmo pescoço em `extrude2d` de sete pontos, porque um cavalo é um
+cavalo e as duas peças precisam ler como a mesma família de montaria. O que muda é o que separa o
+cavaleiro de armadura do hussardo:
+
+| parte | montado | cavalo leve |
+|---|---|---|
+| corpo do cavalo | caixa de 0,240 por 0,300 por 0,180 | caixa de 0,225 por 0,285 por 0,165 |
+| cavaleiro | quadril de 0,160 por 0,110 e cabeça de 0,090 | tronco de 0,140 por 0,100 e coluna de 0,080 por 0,080 por 0,135 |
+| cabeça do cavaleiro | caixa de 0,090 sob cone de helmo de seis lados | coluna de topo reto, com o shako fundido nela |
+| sela | caixa de 0,260 por 0,160 de 0,030 de altura | nenhuma, o tronco assenta no lombo |
+| arma | nenhuma | sabre de 0,30 de comprimento deitado a 40 graus |
+
+O sabre é a parte que resolve a leitura de cima. De pé, uma lâmina de 0,022 de largura some no corpo a
+2560 de largura de tela: a primeira versão tinha o sabre em pé, inclinado 22 graus, e a captura mostrou
+quatro pixels de nada. Deitado a 40 graus para trás, ele vira uma faixa clara de 0,30 de comprimento
+atravessada no canto do cavaleiro, e nenhuma outra peça do catálogo tem uma diagonal solta assim. O
+giro é para trás e não para a frente de propósito: inclinado para a frente, o sabre cruzaria o pescoço
+do cavalo.
+
+A primeira versão tinha dez partes, com shako de cilindro em cima da cabeça e o sabre cruzando o
+peito.
+Ela mediu 182 triângulos, 22 acima do teto de 160 da peça, por dois motivos medidos: o sabre que cruza
+a caixa do tronco cobra 28 triângulos em vez de 12, e o cilindro encostado no topo da cabeça cobra 20.
+As duas correções são geométricas, não de orçamento: o sabre subiu para x=0,075, logo ao lado do tronco
+de 0,140 de largura, e deixou de cruzar o peito; e a cabeça e o shako viraram uma caixa só, com topo
+reto. O medido é 146.
+
+Como no montado, o cavalo corre em +y no arquivo e a peça inteira é girada para x no fim, pela mesma
+razão da seção 8: a câmera olha do sul com giro zero, e peça comprida em y chega na tela de frente. As
+partes empilhadas ficam com 0,002 de folga, também como no montado, porque face coplanar faz a união
+booleana cobrar retalho.
+
+### 17.2 A medida
+
+| medida | exigência | cavalo leve |
+|---|---|---|
+| arquivo x, y, z | livre | 0,617 por 0,799 por 0,225 |
+| escala do arquétipo | `ESCALA_POR_ARQUETIPO` | 1,12 |
+| jogo x, y, z | envelope `montado` de 0,74 e 0,32 | 0,691 por 0,895 por 0,252 |
+| altura da classe `montado` | 0,85 a 0,95 | 0,895 |
+| base em z=0 | 0,000 | 0,000 |
+| triângulos | no máximo 160 | 146 |
+
+A escala de 1,12 é o número que a peça pediu. O arquivo entrega 0,799 de altura, então a 1,00 ela
+ficaria abaixo da faixa de montaria, que começa em 0,85. A 1,12 chega a 0,895, dentro da faixa e abaixo
+do cavaleiro, que mede 0,918. O hussardo é a montaria mais baixa do catálogo, e isso é de propósito:
+cavalo leve carrega menos peso que cavalo de armadura.
+
+A régua que separa as duas peças montadas não é a altura, e sim a proporção. O cavalo leve mede 0,252
+de largura contra 0,299 do cavaleiro, 16% mais estreito, e a relação comprimento por largura é 2,74
+contra 2,37, ou 16% mais comprido em relação à própria largura. De cima, o hussardo é um cavalo fino e
+comprido, e o cavaleiro é um bloco.
+
+No tile, 0,691 de largura é 0,346 para cada lado, 40% do apótema de 0,867, e 0,252 de profundidade é
+0,126 para cada lado, 15%. A peça é menor que o cavaleiro em todas as dimensões e não encosta na
+fronteira do tile.
+
+### 17.3 A cor
+
+A tinta é `0.100/0.094/0.086`, contra `0.110/0.096/0.078` do montado: um pouco mais escura em vermelho
+e mais clara em azul, na mesma família de brilho. Aqui a leitura vem da forma e da diagonal do sabre, não
+da cor, e por isso a tinta não precisou se afastar. A faixa de time começa em 0,58 da altura, 0,519,
+então o corpo do cavalo e as pernas ficam na tinta escura e a cor do dono entra no tronco, na coluna e
+no shako.
+
+Medido na captura, pela rotina das seções 10 a 16: o cavalo leve dá 136,6 de luminância média contra
+137,0 do cavaleiro na mesma caixa, o que é 1,28:1 contra o tile amarelo e 1,38:1 contra a grama. É a
+família montada inteira que é clara, e não esta peça: o lombo é a maior superfície virada para cima e
+recebe o fator 1,45 do tampo, enquanto a infantaria mede 99 a 102. A peça lê pela borda escura das
+laterais, que ficam no fator 1,00, e pela diagonal clara do sabre, não pelo brilho do corpo.
+
+### 17.4 A prova
+
+A suíte foi de 155 para 164 provas, nove delas com o cavalo leve: quatro de envelope, uma de leitura de
+lado e quatro próprias. A prova de catálogo que contava quatorze arquétipos para a base passou a contar
+quinze, porque o hussardo saiu do guerreiro, o mapeamento inteiro passou a contar dezessete e `main.gd`
+passou a exigir dezessete arquétipos na cena.
+
+| prova | o que exige | medido |
+|---|---|---|
+| mapeamento | `hussardo` e `guarda_imperial` no arquétipo `cavalo_leve` | os dois no `cavalo_leve` |
+| altura de montaria | ao menos 10% mais alto que o guerreiro | 0,895 contra 0,793, 1,13x |
+| montaria leve | no máximo 0,92 da largura do cavaleiro | 0,252 contra 0,299, 0,84x |
+| proporção | ao menos 1,08x a relação comprimento por largura do cavaleiro | 2,74 contra 2,37, 1,16x |
+| envelope e faixa | largura, profundidade, altura e base em 0 | dentro |
+
+Contra o lanceiro, que é a peça mais alta da infantaria com 0,800, o hussardo ainda passa: 0,895 é
+1,12x.
+
+Execução verde de 08/12/2026, 04h24: `provas: 164 | falhas: 0`. A bateria completa fechou em **30
+suítes, 7.113 provas e 0 falhas**, e a de cena, `--autotest`, em 673 provas, com a linha `os vinte e
+seis ids cabem em dezessete arquétipos (contados 17)`.
+
+Para reproduzir:
+
+```
+npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/cavalo_leve.glb --render build/cavalo_leve.png ferramentas/forma/cavalo_leve.forma
+godot --headless --path . --import
+godot --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+godot --path . --shot=capturas/cap-cavalaria-cavaleiro.png --unidade=cavaleiro
+godot --path . --shot=capturas/cap-cavalaria-hussardo.png --unidade=hussardo
+godot --path . --shot=capturas/cap-cavalaria-guarda.png --unidade=guarda_imperial
+```
+
+A captura não leva `--partida-nova`, pela mesma razão das seções 11 a 16: a unidade de teste precisa
+aparecer no hexágono amarelo. As capturas do hussardo e do guarda imperial saem quase idênticas porque
+os dois caem no mesmo arquétipo; o que muda entre elas é só a cor do dono. A comparação com o cavaleiro
+é que mostra a diferença, e as três lado a lado estão em `capturas/cavalaria-comparacao.png`: o
+cavaleiro tem cone de helmo e sela, o hussardo tem topo reto e a diagonal clara do sabre atravessada no
+canto. A diferença aparece a 2560 de largura sem zoom, ao contrário da diferença de cor entre peças de
+infantaria, porque aqui a silhueta muda.
+
+### 17.5 O que o cavalo leve não resolve
+
+- A anatomia do cavalo é a do montado: mesmo pescoço em `extrude2d`, mesmas pernas de caixa, mesmo
+  corpo de cinco faces. O que separa as duas peças é o cavaleiro e a espessura, não o animal.
+- Cabeça e shako são um bloco só, sem aba, sem plume e sem quepe: a fusão foi o que tirou os 20
+  triângulos que estouravam a conta.
+- O sabre está solto ao lado do tronco, sem mão e sem braço erguido. Ele existe para a leitura de cima,
+  não para a anatomia.
+- Não há sela, manta longa, aljava, pistola nem coldre, e a cauda é um cone de quatro lados.
+- Uma pose só, sem galope, sem poeira e sem estado de dano, como todas as peças do catálogo.
+- O `trirreme` e a `galera` continuam desenhando o barco: é o último empréstimo do mapa depois desta
+  peça.

@@ -242,7 +242,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 ## Estado das pendências em 08/12/2026
 
-Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.104 provas e 0 falhas. O que
+Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.113 provas e 0 falhas. O que
 segue é o que **depende de decisão do dono** e o que **ainda não existe**, separado do que já está no
 repositório.
 
@@ -274,15 +274,14 @@ repositório.
 
 ### Ainda não existe
 
-1. **Geometria nova das peças 3D.** As dezoito peças continuam as de `forma-core 0.4`, um nó único
-   `forma_mesh`, sem material, 2.462 triângulos. O que mudou em 08/12 foi a proporção, o portão de
+1. **Geometria nova das peças 3D.** As dezenove peças continuam as de `forma-core 0.4`, um nó único
+   `forma_mesh`, sem material, 2.608 triângulos. O que mudou em 08/12 foi a proporção, o portão de
    envelope por classe, as duas peças aéreas (jato/drone e helicóptero), o blindado, o elefante de
-   guerra, o carro de guerra, o mecha, o canhão, o veleiro e o mosquete, que tiraram a família aérea,
-   o carro de combate, o elefante, o carro de guerra, o mecha, as duas armas de tubo, as duas unidades
-   de vela e a infantaria de arma de fogo da lista de silhueta emprestada. Sobraram dois empréstimos
-   no mapa: o trirreme e a galera dividem o barco, e o hussardo e o guarda imperial desenham o
-   guerreiro, então a cavalaria ainda aparece como soldado a pé. Faltam também enfeite, estado de dano
-   e animação. Detalhe em
+   guerra, o carro de guerra, o mecha, o canhão, o veleiro, o mosquete e o cavalo leve, que tiraram a
+   família aérea, o carro de combate, o elefante, o carro de guerra, o mecha, as duas armas de tubo,
+   as duas unidades de vela, a infantaria de arma de fogo e a cavalaria da lista de silhueta
+   emprestada. Sobrou um empréstimo no mapa: o trirreme e a galera dividem o barco. Faltam também
+   enfeite, estado de dano e animação. Detalhe em
    [60-modelos-3d](60-modelos-3d.md).
 2. **Retrato a partir de foto para os outros 15 líderes.** Só o Vargas tem foto de referência. As outras
    quinze placas nasceram de texto e podem não lembrar a figura histórica. O caminho para corrigir já
@@ -351,3 +350,9 @@ no filtro de notificação em `teste_eventos` (95 para 97).
    próprio e contraste de 1,59 contra o tile da cidade. `teste_modelos` foi de 148 para 155 provas
    com ele. O que continua faltando é baioneta, correia, fecho de pederneira e estado de tiro. Ver
    [60-modelos-3d](60-modelos-3d.md), seção 16.
+12. **Cavalo leve** existe: `ferramentas/forma/cavalo_leve.forma` desenha o cavalo com o cavaleiro de
+   tronco estreito, a coluna de topo reto no lugar do helmo e o sabre deitado a 40 graus, 146
+   triângulos, com arquétipo próprio e escala 1,12, o que dá 0,90 de altura no jogo. `teste_modelos`
+   foi de 155 para 164 provas com ele, e o hussardo e o guarda imperial deixaram de desenhar o
+   guerreiro. O que continua faltando é sela, plume, mão no sabre, galope e estado de dano. Ver
+   [60-modelos-3d](60-modelos-3d.md), seção 17.

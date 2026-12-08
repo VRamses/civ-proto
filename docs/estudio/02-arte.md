@@ -245,7 +245,8 @@ floresta, e o terreno não tinha objeto nenhum além da textura do solo. A fase 
 por peças autorais, escritas à mão em texto `.forma` e convertidas em `.glb`, com a cor pintada
 pelo jogo e não pela peça: nove na fase 14, onze desde 08/12/2026 com o aéreo e a hélice,
 doze com o blindado, treze com o elefante de guerra, catorze com o carro de guerra, quinze com o
-mecha, dezesseis com o canhão, dezessete com o veleiro e dezoito com o mosquete.
+mecha, dezesseis com o canhão, dezessete com o veleiro, dezoito com o mosquete e dezenove com o
+cavalo leve.
 
 | Peça | Triângulos | Altura | Largura no jogo |
 |---|---|---|---|
@@ -265,6 +266,7 @@ mecha, dezesseis com o canhão, dezessete com o veleiro e dezoito com o mosquete
 | canhão (bombarda, artilharia) | 144 | 0.54 | 0.73 (0.38 de fundo) |
 | veleiro (caravela, nau) | 140 | 0.79 | 0.51 (0.21 de fundo) |
 | mosquete (mosqueteiro, fuzileiro, infantaria) | 144 | 0.78 | 0.29 (0.36 de fundo) |
+| cavalo leve (hussardo, guarda imperial) | 146 | 0.90 | 0.69 (0.25 de fundo) |
 | árvore | 50 | 0.45 | 0.34 |
 | rocha | 36 | 0.20 | 0.27 |
 
@@ -287,10 +289,13 @@ altura e 0,51 de comprimento, a primeira peça de dois panos: a caravela e a nau
 desenhar o barco do trirreme, e a suíte foi para 148 provas. A última peça da madrugada foi o
 mosquete, com 0,78 de altura e 0,36 de fundo, o primeiro soldado de arma de fogo: o mosqueteiro e
 o fuzileiro deixaram de desenhar o arqueiro, a infantaria deixou de desenhar o guerreiro, e a
-suíte foi para 155 provas. Ver
+suíte foi para 155 provas. A peça que fechou a madrugada foi o cavalo leve, com 0,90 de altura e
+0,25 de fundo, a primeira montaria leve: o hussardo e o guarda imperial deixaram de desenhar o
+guerreiro e passaram a aparecer a cavalo, com sabre erguido na diagonal, e a suíte foi para 164
+provas. Ver
 `docs/estudio/60-modelos-3d.md`, que traz a tabela antes e depois dos arquétipos, o giro das
-peças compridas, as duas peças aéreas, o blindado, o elefante, o carro de guerra, o mecha, o canhão, o veleiro, o mosquete e as 155
-provas da suíte.
+peças compridas, as duas peças aéreas, o blindado, o elefante, o carro de guerra, o mecha, o
+canhão, o veleiro, o mosquete, o cavalo leve e as 164 provas da suíte.
 
 O teto que a suíte cobra é 160 por unidade e 60 por peça de cenário, logo acima do medido de
 propósito. A conta da cena típica: vinte unidades dão perto de 3.000 triângulos, trezentas árvores

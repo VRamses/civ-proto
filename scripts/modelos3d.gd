@@ -27,6 +27,7 @@ const CLASSE := {
 	"mosquete": "combate",
 	"civil": "civil",
 	"montado": "montado",
+	"cavalo_leve": "montado",
 	"cerco": "cercado",
 	"barco": "naval",
 	"veleiro": "naval",
@@ -103,8 +104,12 @@ const ENVELOPE := {
 # Em 08/12/2026 o veleiro entra com o mesmo 1.26 do barco: o .forma entrega 0.63 de altura, entao a
 # peca chega a 0.794, ainda dentro da faixa naval de 0.70 a 0.80 e acima do barco (0.771). A altura
 # e o que separa as duas pecas navais na tela, junto com o segundo mastro.
+# Em 08/12/2026 o cavalo leve entra com 1.12: o .forma entrega 0.80 de altura, e a 1.00 ele
+# ficaria abaixo da faixa de montaria (0.85 a 0.95). Com 1.12 chega a 0.896, dentro da faixa e
+# abaixo do cavaleiro (0.918), que e o que separa o cavalo de hussardo do cavalo de armadura.
 const ESCALA_POR_ARQUETIPO := {
 	"montado": 1.15,
+	"cavalo_leve": 1.12,
 	"barco": 1.26,
 	"veleiro": 1.26,
 	"elefante": 1.10,
@@ -132,6 +137,7 @@ const TINTA := {
 	"mosquete": Color(0.092, 0.094, 0.090),
 	"civil": Color(0.120, 0.108, 0.080),
 	"montado": Color(0.110, 0.096, 0.078),
+	"cavalo_leve": Color(0.100, 0.094, 0.086),
 	"cerco": Color(0.094, 0.080, 0.062),
 	"barco": Color(0.072, 0.064, 0.050),
 	"veleiro": Color(0.076, 0.068, 0.052),
@@ -152,7 +158,7 @@ const FATOR_DE_TOPO := 1.45
 const FATOR_DE_LATERAL := 1.0
 const FATOR_DE_FUNDO := 0.42
 
-# Os vinte e seis ids de data/sim/unidades.json em dezesseis arquetipos. Mesma ideia da cidade: o
+# Os vinte e seis ids de data/sim/unidades.json em dezessete arquetipos. Mesma ideia da cidade: o
 # catalogo cresce, a forma nao precisa crescer junto. As duas pecas aereas sao a oitava e a nona do
 # mapa e entraram em 08/12/2026: ate entao o jato, o helicoptero e o drone desenhavam o arqueiro.
 # O blindado e o decimo: ate 08/12/2026 o carro de combate desenhava o cavalo. O elefante e o
@@ -173,14 +179,18 @@ const FATOR_DE_FUNDO := 0.42
 # do arqueiro, e a infantaria moderna desenhava o escudo e a lanca do guerreiro. O mosquete tem helmo
 # de aba curta, mochila atras e o fuzil comprido atravessado no peito, que de cima e uma linha reta
 # saindo do ombro. A familia de infantaria fica com tres desenhos: escudo e lanca, arco e capuz, e
-# fuzil e mochila.
+# fuzil e mochila. O cavalo leve e o decimo setimo, e sai do guerreiro: o hussardo e o guarda
+# imperial, as duas unidades montadas que nao eram o cavaleiro, apareciam no mapa como soldado a
+# pe com escudo. A peca usa o mesmo cavalo de perfil do montado, com manta curta, shako alto no
+# lugar do elmo e o sabre erguido na diagonal para tras: de cima o sabre vira uma faixa clara
+# atravessada, que nenhuma outra peca do catalogo tem.
 const ARQUETIPO := {
 	"guerreiro": "guerreiro",
 	"batedor": "guerreiro",
 	"fundibulario": "guerreiro",
 	"espadachim": "guerreiro",
 	"piqueiro": "guerreiro",
-	"hussardo": "guerreiro",
+	"hussardo": "cavalo_leve",
 	"infantaria": "mosquete",
 	"lanceiro": "lanceiro",
 	"arqueiro": "arqueiro",
@@ -202,8 +212,9 @@ const ARQUETIPO := {
 	"galera": "barco",
 	"caravela": "veleiro",
 	# As oito unidades exclusivas de data/sim/unidades-exclusivas.json entram no mesmo
-	# arquetipo da base que elas substituem, com o desvio que a peça pede: o carro de guerra
-	# e o elefante de guerra tem peça própria desde 08/12/2026, o resto segue a forma da base.
+	# arquetipo da base que elas substituem, com o desvio que a peça pede: o carro de guerra,
+	# o elefante de guerra, a nau e o guarda imperial tem peça própria desde 08/12/2026, o
+	# resto segue a forma da base.
 	"carro_de_guerra": "carro",
 	"legiao": "guerreiro",
 	"arqueiro_de_pluma": "arqueiro",
@@ -211,7 +222,7 @@ const ARQUETIPO := {
 	"nau": "veleiro",
 	"elefante_de_guerra": "elefante",
 	"arqueiro_longo": "arqueiro",
-	"guarda_imperial": "guerreiro",
+	"guarda_imperial": "cavalo_leve",
 }
 
 # Arquetipos que nao recebem faixa de time: cenario nao tem dono.

@@ -10,7 +10,7 @@ const CAMINHO_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const PASTA := "res://assets/modelos/%s.glb"
 
 # Os arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco", "aereo", "helice", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete"]
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cavalo_leve", "cerco", "barco", "aereo", "helice", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete"]
 const DE_CENARIO := ["arvore", "rocha"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
@@ -26,7 +26,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 155
+const TOTAL_ESPERADO := 164
 
 var falhas := 0
 var provas := 0
@@ -120,12 +120,13 @@ func _conferir_catalogo() -> void:
 	var usados := {}
 	for id in ids:
 		usados[m.arquetipo_de(String(id))] = true
-	# Os vinte e seis ids da base usam quatorze arquétipos desde 08/12/2026: o mecha e o canhão saíram
-	# do cerco, a caravela saiu do barco e o mosqueteiro e a infantaria saíram do arqueiro e do
-	# guerreiro, quatro a mais que os dez que a base usava até então. Esta prova existe para travar
-	# fragmentação acidental: arquétipo novo só entra quando uma peça nova entra junto.
-	_ok(usados.size() == 14,
-		"os vinte e seis ids cabem nos quatorze arquétipos da base (contados %d)" % usados.size())
+	# Os vinte e seis ids da base usam quinze arquétipos desde 08/12/2026: o mecha e o canhão saíram
+	# do cerco, a caravela saiu do barco, o mosqueteiro e a infantaria saíram do arqueiro e do
+	# guerreiro, e o hussardo saiu do guerreiro para o cavalo leve, cinco a mais que os dez que a
+	# base usava até então. Esta prova existe para travar fragmentação acidental: arquétipo novo só
+	# entra quando uma peça nova entra junto.
+	_ok(usados.size() == 15,
+		"os vinte e seis ids cabem nos quinze arquétipos da base (contados %d)" % usados.size())
 	var fora: Array = []
 	for arquetipo in usados.keys():
 		if not DE_UNIDADE.has(String(arquetipo)):
@@ -153,9 +154,10 @@ func _conferir_catalogo() -> void:
 	_ok(arquivo_inventado.is_empty(),
 		"todo id de ARQUETIPO cai num dos %d arquétipos com peça%s" % [DE_UNIDADE.size(), _lista(" inventou %s", arquivo_inventado)])
 	# O elefante de guerra é a primeira exclusiva que não se contenta com o arquétipo da base: ele
-	# sai do cavalo e ganha peça própria em 08/12/2026. O carro de guerra faz o mesmo, e a nau sai do
-	# barco junto com a caravela. Por isso o mapeamento inteiro usa dezesseis arquétipos, dois a mais que
-	# os quatorze que os vinte e seis ids da base usam agora que o canhão, o veleiro e o mosquete entraram.
+	# sai do cavalo e ganha peça própria em 08/12/2026. O carro de guerra faz o mesmo, a nau sai do
+	# barco junto com a caravela e o guarda imperial sai do guerreiro junto com o hussardo. Por isso o
+	# mapeamento inteiro usa dezessete arquétipos, dois a mais que os quinze que os vinte e seis ids
+	# da base usam agora que o canhão, o veleiro, o mosquete e o cavalo leve entraram.
 	_ok(usados_gerais.size() == DE_UNIDADE.size(),
 		"o mapeamento inteiro usa os %d arquétipos com peça (contados %d)" % [DE_UNIDADE.size(), usados_gerais.size()])
 
@@ -500,6 +502,28 @@ func _conferir_escala() -> void:
 		"o mosquete é mais fundo do que largo e o guerreiro é mais largo do que fundo, então de cima as duas peças não se confundem (%.3f por %.3f contra %.3f por %.3f)" % [
 			mosquete_caixa.size.z, mosquete_caixa.size.x, guerreiro_caixa.size.z, guerreiro_caixa.size.x])
 
+	# O hussardo e o guarda imperial desenhavam o guerreiro até 08/12/2026, então as duas unidades
+	# montadas apareciam no mapa como soldado a pé com escudo. O cavalo leve entra como décima
+	# sétima peça e sai do montado: mesmo cavalo de perfil, com manta curta, shako alto no lugar do
+	# elmo e o sabre erguido na diagonal para trás. A leitura que separa as duas peças montadas não é
+	# a altura bruta, e sim a proporção: o cavalo do hussardo é mais estreito, e mais comprido em
+	# relação à própria largura, que o cavalo de armadura. Medido em 08/12/2026.
+	_ok(m.arquetipo_de("hussardo") == "cavalo_leve" and m.arquetipo_de("guarda_imperial") == "cavalo_leve",
+		"o hussardo e o guarda imperial desenham o cavalo leve em vez do guerreiro")
+	var cavalo_leve: AABB = m.malha("cavalo_leve", Color.WHITE).get_aabb()
+	var montado_caixa: AABB = m.malha("montado", Color.WHITE).get_aabb()
+	_ok(cavalo_leve.size.y >= 1.10 * guerreiro_caixa.size.y,
+		"o cavalo leve passa o soldado a pé em pelo menos 10%% de altura (%.3f contra %.3f)" % [
+			cavalo_leve.size.y, guerreiro_caixa.size.y])
+	_ok(cavalo_leve.size.z <= 0.92 * montado_caixa.size.z,
+		"o cavalo do hussardo é mais estreito que o do cavaleiro, que é o que se lê como montaria leve (%.3f contra %.3f)" % [
+			cavalo_leve.size.z, montado_caixa.size.z])
+	var folga_hussardo: float = cavalo_leve.size.x / maxf(0.0001, cavalo_leve.size.z)
+	var folga_cavaleiro: float = montado_caixa.size.x / maxf(0.0001, montado_caixa.size.z)
+	_ok(folga_hussardo >= 1.08 * folga_cavaleiro,
+		"o hussardo é mais comprido em relação à própria largura que o cavaleiro (%.2fx contra %.2fx)" % [
+			folga_hussardo, folga_cavaleiro])
+
 # 11. Envelope: a peça cabe no hexágono, tem altura na faixa da própria classe e assenta em y=0.
 func _conferir_envelope() -> void:
 	var m = _modelos()
@@ -543,6 +567,7 @@ const FOLGA_DE_LADO := {
 	"elefante": 1.6,
 	"helice": 1.5,
 	"montado": 2.0,
+	"cavalo_leve": 2.0,
 }
 
 

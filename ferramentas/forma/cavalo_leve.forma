@@ -1,0 +1,20 @@
+# Cavalo leve: o hussardo e o guarda imperial deixam de desenhar o guerreiro e passam a aparecer
+# montados, com sabre erguido na diagonal e shako alto no lugar do helmo do cavaleiro. Base em z=0.
+# Como o montado, o cavalo corre em y e a peca inteira e girada para x no fim, porque a camera
+# olha do sul com giro zero: peca comprida em y chega na tela de frente e le como soldado gordo.
+# As partes empilhadas ficam com 0.002 de folga, como no montado: face coplanar faz a uniao
+# booleana cobrar retalho. O sabre e um retangulo fino deitado a 40 graus para tras, que e o que
+# aparece na tela de cima para baixo; de pe ele leria como um risco de quatro pixels.
+# Custo: 146 triangulos, 0.80 de altura, 0.23 de fundo.
+pata_fd = box(0.050, 0.055, 0.23, z0=0) | move(-0.068, -0.100, 0)
+pata_fe = box(0.050, 0.055, 0.23, z0=0) | move(0.068, -0.100, 0)
+pata_td = box(0.050, 0.055, 0.23, z0=0) | move(-0.068, 0.100, 0)
+pata_te = box(0.050, 0.055, 0.23, z0=0) | move(0.068, 0.100, 0)
+corpo = box(0.225, 0.285, 0.165, z0=0.232)
+pescoco_cabeca = extrude2d([(-0.34, -0.10), (-0.34, -0.24), (-0.55, -0.32), (-0.545, -0.44), (-0.62, -0.43), (-0.665, -0.32), (-0.56, -0.18)], 0, 0.10) | rot(0, 90, 0) | move(-0.04, 0, 0)
+cauda = cone(0.026, 0.0, 0.145, segs=4) | rot(-35, 0, 0) | move(0, 0.135, 0.400)
+torso_c = box(0.140, 0.100, 0.150, z0=0.399)
+cabeca_c = box(0.080, 0.080, 0.135, z0=0.551)
+sabre = box(0.022, 0.012, 0.30) | rot(-40, 0, 0) | move(0.075, 0.030, 0.680)
+conjunto = corpo | add(pata_fd) | add(pata_fe) | add(pata_td) | add(pata_te) | add(pescoco_cabeca) | add(cauda) | add(torso_c) | add(cabeca_c) | add(sabre)
+cavalo_leve = (conjunto | rot(0, 0, -90)) | align(x, center, 0)
