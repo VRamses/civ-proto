@@ -13,10 +13,10 @@
 > fim da lista da linha 16.
 
 **Nota de 08/12/2026.** A medição abaixo continua sendo a de 06/12/2026, no `5f18a94`, e é
-história, não o retrato de hoje. No HEAD `ee29c93`, medido em 08/12/2026, a bateria tem 30
-suítes, 7.331 provas e 0 falhas, número que sai da soma das constantes `TOTAL_ESPERADO` de cada
-suíte; o autoteste de cena deu 681 provas ok e 0 falhas em duas rodadas consecutivas; o
-`checar_mortos.py` não achou constante sem uso e o `validar.cmd` fechou com 0 aviso.
+história, não o retrato de hoje. No HEAD `1b15b9c`, medido em 08/12/2026, a bateria tem 33
+suítes, 13.377 provas e 0 falhas, número que sai da soma das constantes `TOTAL_ESPERADO` de cada
+suíte e da soma das provas impressas na mesma rodada; o autoteste de cena deu 682 provas ok e 0
+falhas; o `checar_mortos.py` não achou constante sem uso e o `validar.cmd` fechou com 0 aviso.
 
 ## 1. Como foi medido
 
@@ -212,7 +212,7 @@ e deu `112 | falhas: 0`, sem `SCRIPT ERROR`, nas duas. As 29 suítes
 foram rodadas de novo depois da correção: total `6.417`, todas com
 `falhas: 0`, sem `SCRIPT ERROR` em nenhum log. Naquela medição, as outras
 28 suítes continuavam sem guarda de total; no HEAD `ee29c93`, em
-08/12/2026, as 30 declaram `TOTAL_ESPERADO`.
+08/12/2026, as 30 declaravam `TOTAL_ESPERADO`, e no HEAD `1b15b9c` as 33 declaram.
 
 ## 6. O que continua sem prova
 
@@ -229,7 +229,7 @@ foram rodadas de novo depois da correção: total `6.417`, todas com
   pergunta antes de zerar o acumulado, o segundo que troca, e os avisos
   com o turno em andamento e com a partida encerrada moram em
   `scripts/main.gd`, em `_pedir_pesquisa`, e já são cobertos pelo
-  `--autotest` de cena (681 provas no HEAD `ee29c93`, medido em 08/12/2026),
+  `--autotest` de cena (682 provas no HEAD `1b15b9c`, medido em 08/12/2026),
   então não foram repetidos em `teste_pesquisa.gd`.
 - **Pixels da tela de partida nova.** `tools/teste_escolha.gd` (330 provas)
   lê geometria, texto e estado dos controles de `escolha_de_partida.gd`, mas
@@ -304,3 +304,43 @@ que subiu junto.
   dele, a do outro povo não. Provas em `teste_pesquisa` (148 para 154 naquele
   gancho; a suíte fechou o HEAD `ee29c93` com 192 provas) e em `teste_eventos`
   (95 para 97).
+
+## 8. Cobertura dos três ganchos de 08/12/2026
+
+A medição de 08/12/2026, no HEAD `1b15b9c`, somou 33 suítes e 13.377 provas. As três suítes
+novas responderam por 6.042 delas, e as quatro provas que a textura ganhou fecharam a conta a
+partir das 7.331 do HEAD anterior. A tabela usa a mesma régua da seção 2: linhas de `scripts/`
+e provas da suíte que cobre o sistema.
+
+| Sistema | Arquivo | Linhas | Provas | Provas por 100 linhas |
+|---|---|---|---|---|
+| Inspeção da casa | `scripts/tile_info.gd` (162) e `scripts/ui/inspecao.gd` (309) | 471 | 5.773 | 1.225,7 |
+| Floresta de árvore | `scripts/arvores.gd` | 436 | 92 | 21,1 |
+| Consulta de atualização | `scripts/atualizacoes.gd` | 434 | 177 | 40,8 |
+| **Alvo somado** | os três sistemas | **1.341** | **6.042** | **450,6** |
+
+A taxa da inspeção é alta porque a suíte mede cada uma das 816 casas de uma grade 34 por 24, e
+não uma amostra: são sete provas por casa mais 61 fixas, 5.773 no total. `teste_inspecao` cobre
+`classificar()` em `scripts/tile_info.gd:105` (bioma, relevo, rendimento, passagem, dono, unidade
+e melhoria) e o cartão de `scripts/ui/inspecao.gd`, que desenha três cabeçalhos, TERRENO,
+RENDIMENTO e OCUPAÇÃO (`:45-49`), e mostra a melhoria dentro de OCUPAÇÃO quando ela existe. O
+cartão não intercepta clique nem ponteiro, e o gancho `_inspecionar` de `scripts/main.gd:3115` é
+chamado por `_realce_do_ponteiro`. Continua em aberto o gosto: o dono ainda não aprovou enxugar o
+cartão.
+
+`teste_arvores` cobre as três peças de `ferramentas/forma/arvore_*.forma` e a montagem de
+`scripts/arvores.gd`: uma `MultiMeshInstance3D` por peça, três a sete árvores por casa de
+floresta, silhueta sorteada pelo endereço da casa e altura final entre 0,15 e 0,70. A suíte cobra
+o teto por peça de 220 triângulos (`scripts/arvores.gd:28`), separado do teto de 60 do cenário,
+e a tinta de tronco e copa. Continua em aberto o gosto: o dono ainda não decidiu o tom de verde.
+
+`teste_atualizacoes` cobre `scripts/atualizacoes.gd`: os cinco estados (ocioso, consultando,
+atualizado, disponível e falha), o manifesto JSON, o endereço padrão, o tempo limite de 5 s e a
+linha da abertura, que fica fora dos cinco itens do título e dos seis do menu da partida. O jogo
+nunca se substitui: o botão só abre o download com `OS.shell_open`, em `scripts/main.gd:638`.
+Continua em aberto a publicação: falta a build nova no servidor do dono com a versão do manifesto
+igual à do jogo.
+
+Os três ganchos também entram na contagem do autoteste de cena, que fechou em 682 provas ok e 0
+falhas: a suíte própria é a prova de detalhe, e o autoteste é a prova de que o gancho está ligado
+na cena.

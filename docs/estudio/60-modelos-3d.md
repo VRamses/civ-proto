@@ -1955,3 +1955,87 @@ serraria  0.320/0.200/0.329      0.320/0.200/0.329     0.0000   56  168   1   ce
   de dono.
 - A peça é estática, como toda peça do mapa: o `forma` entrega uma malha, sem animação, e a obra em
   andamento não aparece no tile.
+
+## 23. As três árvores da floresta (08/12/2026)
+
+A árvore era a última peça de cenário que ainda era uma forma só. A versão anterior desenhava um
+ovo de cinco lados com 36 triângulos e tronco escondido, e a câmera de cima lia aquilo como pedra
+verde. O dono duvidou da captura, e a resposta não foi maquiar a cor: a peça foi refeita em três
+modelos, um para cada silhueta de mata, e cada um entrou no mapa pelo `MultiMesh` de
+`scripts/arvores.gd`. As tabelas das seções 4.1, 4.2 e 5 continuam sendo a medição da fase 14,
+quando a árvore era uma peça de 50 triângulos e 0,448 de altura; esta seção é o retrato novo.
+
+### 23.1 A forma
+
+São três arquivos, na mesma convenção do resto do `forma`: base em z=0, comprimento no eixo x e
+nenhum `mat`. A folhosa (`ferramentas/forma/arvore_folhosa.forma:1-8`) tem tronco de seis lados com
+0,21 de altura, miolo de revolução em cinco pontos e sete lados, e dois lobos laterais de seis
+lados deslocados; a copa são três volumes altos, e é isso que separa a silhueta dela da outra
+peça de copa cheia. O pinheiro (`ferramentas/forma/arvore_pinheiro.forma:1-11`) tem tronco de 0,22
+e cinco cones de seis lados empilhados de 0,17 a 0,405, cada um girado 28, 12, 35 e 20 graus, o
+que quebra a aresta reta da copa e faz a conífera ler como conífera. A baixa
+(`ferramentas/forma/arvore_baixa.forma:1-7`) tem tronco curto de 0,13 e uma copa larga e achatada
+de oito lados, com um lobo ao lado deslocado 0,13, para a mata de planície não ser a folhosa
+menor.
+
+A primeira versão desta frente ainda era o ovo de cinco lados com 36 triângulos e tronco
+escondido. O que mudou não foi só o número: o tronco passou a aparecer entre 0,13 e 0,22 de
+altura, a copa ficou estreita, entre 0,31 e 0,42 de largura, e cada peça ganhou uma silhueta
+distinta. A folhosa resolve a copa cheia de três lobos, o pinheiro resolve a silhueta alta e
+pontuda, e a baixa resolve a copa larga e baixa da planície, que não repete a folhosa menor.
+
+### 23.2 A medida
+
+| peça | arquivo | triângulos | larg/prof/alt | teto |
+|---|---|---|---|---|
+| folhosa | `ferramentas/forma/arvore_folhosa.forma` | 208 | 0,365/0,312/0,460 | 220 |
+| pinheiro | `ferramentas/forma/arvore_pinheiro.forma` | 130 | 0,310/0,268/0,480 | 220 |
+| baixa | `ferramentas/forma/arvore_baixa.forma` | 134 | 0,420/0,380/0,340 | 220 |
+
+As três medidas da tabela são em metros. As três somam 472 triângulos. A folhosa é a mais cara e
+ainda cabe 12 abaixo do teto; o pinheiro é a mais alta, com 0,48 no `.forma` e 0,495 medidos no
+`.glb`; a baixa é a mais larga, com 0,42, e a mais baixa, com 0,34. A diferença de 0,015 na altura
+do pinheiro não muda a faixa de prova.
+
+O teto de 220 é por peça e fica em `scripts/arvores.gd:28`, separado do `TETO_CENARIO` de 60 de
+`scripts/modelos3d.gd:19`, que continua valendo para pedra, fazenda, mina, serraria e construções.
+A razão é o `MultiMesh`: o custo que pesa é triângulo por instância, não chamada de desenho. Com
+60, a copa saía como poliedro sem face e a árvore lia como pedra verde da câmera de cima.
+
+A altura final é a da peça mais alta vezes a escala sorteada. A escala da casa vai de 0,82 a 1,30
+e o sorteio individual de 0,92 a 1,08, então a conta dá 0,36 a 0,67, dentro da faixa de 0,15 a
+0,70 que `tools/teste_arvores.gd:326` cobra. A árvore cresce junto com o tampo que ela pisa, e as
+duas travas impedem que a mata de planície vire arbusto e a de serra vire torre.
+
+### 23.3 A cor
+
+Quem pinta é `scripts/arvores.gd`, não o `.glb`. `COR_COPA` é 0,24/0,38/0,19 e `COR_TRONCO` é
+0,33/0,24/0,16 (`:60-61`), e cada face recebe fator de topo 1,06, lado 0,82 e fundo 0,52
+(`:62-64`), convertidos de sRGB para linear. A regra que separa tronco de copa usa altura
+relativa abaixo de 0,40 e raio abaixo de 0,075 (`:68-69`); sem o raio, o ápice da copa sairia
+marrom, e sem a altura o colo do tronco sairia verde. A cor de instância multiplica o albedo do
+vértice: 0,88 na árvore de dentro da mata e 1,14 na que pegou a beirada (`:73-74`), e é isso que
+tira o verde chapado que a vegetação antiga tinha.
+
+### 23.4 A prova
+
+`tools/teste_arvores.gd` tem 92 provas e `TOTAL_ESPERADO := 92` (`:27`). Ela carrega as três
+peças e cobra cada uma abaixo de `ARVORES.TETO_DE_TRIANGULOS` (`:108`), a base em y=0, de três a
+sete árvores por casa de floresta, o sorteio semeado pelo endereço da casa, o raio de 0,62, a
+altura final entre 0,15 e 0,70 (`:326`) e a tinta de tronco e copa contra a paleta do módulo
+(`:365`). Também confere que cada peça tem a própria `MultiMeshInstance3D`, então a mata não
+volta a ser uma malha só.
+
+Na bateria de 08/12/2026, `teste_arvores` entrou com 92 provas, a bateria fechou em 33 suítes e
+13.377 provas com 0 falhas, e o autoteste de cena em 682 provas ok. O detalhe da suíte de
+cobertura está em [50-cobertura-de-prova](50-cobertura-de-prova.md), seção 8.
+
+### 23.5 O que as árvores não resolvem
+
+- O tronco é um cilindro de seis lados, sem casca, sem galho e sem raiz. A distância da câmera
+  esconde isso, mas quem aproximar vê um poste.
+- A silhueta muda entre as três peças e o aperto de copa varia por instância (0,90 a 1,10), mas
+  não há variação dentro da mesma peça: duas folhosas têm a mesma copa.
+- Não existe árvore caída, toco nem tronco no chão. A mata é só de árvore em pé.
+- A peça é estática: o `forma` entrega uma malha, sem osso e sem animação, então o vento não mexe
+  na copa.

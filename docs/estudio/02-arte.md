@@ -323,7 +323,9 @@ pelo jogo e não pela peça: nove na fase 14, onze desde 08/12/2026 com o aéreo
 doze com o blindado, treze com o elefante de guerra, catorze com o carro de guerra, quinze com o
 mecha, dezesseis com o canhão, dezessete com o veleiro, dezoito com o mosquete, dezenove com o
 cavalo leve e vinte com o drone de combate. A galera não muda a conta: ela saiu do barco e o barco
-saiu do catálogo, e a conta ficou em dezenove até o drone entrar como peça nova.
+saiu do catálogo, e a conta ficou em dezenove até o drone entrar como peça nova. A tabela lista as
+unidades e, no fim, as três árvores do cenário; as árvores não entram na conta das vinte unidades,
+porque são peça de terreno e não de exército.
 
 | Peça | Triângulos | Altura | Largura no jogo |
 |---|---|---|---|
@@ -345,8 +347,23 @@ saiu do catálogo, e a conta ficou em dezenove até o drone entrar como peça no
 | veleiro (caravela, nau) | 140 | 0.79 | 0.51 (0.21 de fundo) |
 | mosquete (mosqueteiro, fuzileiro, infantaria) | 144 | 0.78 | 0.29 (0.36 de fundo) |
 | cavalo leve (hussardo, guarda imperial) | 146 | 0.90 | 0.69 (0.25 de fundo) |
-| árvore | 50 | 0.45 | 0.34 |
+| árvore folhosa | 208 | 0.46 | 0.37 (0.31 de fundo) |
+| árvore pinheiro | 130 | 0.48 | 0.31 (0.27 de fundo) |
+| árvore baixa | 134 | 0.34 | 0.42 (0.38 de fundo) |
 | rocha | 36 | 0.20 | 0.27 |
+
+**A árvore deixou de ser um poliedro.** A versão anterior era uma peça só, um ovo de cinco lados
+com 36 triângulos e tronco escondido, que de cima lia como pedra verde. Em 08/12/2026 virou três
+peças com tronco à mostra, escolhidas por casa: a folhosa de três lobos, com 208 triângulos; o
+pinheiro de cinco camadas giradas, com 130; e a baixa, larga e achatada de propósito, com 134. O
+tronco aparece entre 0,13 e 0,22 de altura e a copa fica estreita, entre 0,31 e 0,42 de largura; a
+silhueta muda de peça para peça, e é isso que faz a mata ler como mata. Cada peça tem teto próprio
+de 220 triângulos (`scripts/arvores.gd:28`), separado do teto de 60 do cenário: a árvore entra numa
+`MultiMeshInstance3D`, e o custo que pesa é triângulo por instância, não chamada de desenho. Aos 60
+triângulos a copa virava poliedro sem face e a árvore lia como pedra verde da câmera de cima. O
+teto de 60 continua valendo para pedra, fazenda, mina, serraria e construções
+(`scripts/modelos3d.gd:19`). O detalhe de cada peça está em
+[60-modelos-3d](60-modelos-3d.md), seção 23.
 
 As alturas de montado e de barco mudaram em 07/12/2026: a peça bruta media 0,616 e 0,612 e ficava
 abaixo da infantaria, o que lia errado no mapa, porque cavalo e casco são peças maiores que um
@@ -381,8 +398,10 @@ peças compridas, as duas peças aéreas, o blindado, o elefante, o carro de gue
 canhão, o veleiro, o mosquete, o cavalo leve, a galera, o drone de combate e as 189 provas da suíte.
 
 O teto que a suíte cobra é 160 por unidade e 60 por peça de cenário, logo acima do medido de
-propósito. A conta da cena típica: vinte unidades dão perto de 3.000 triângulos, trezentas árvores
-dão 15.000, e a soma fica perto de 18 mil, num mapa onde o relevo sozinho já custa mais que isso.
+propósito. A árvore não entra nessa conta: ela tem teto próprio de 220 triângulos por peça
+(`scripts/arvores.gd:28`), porque o custo dela é por instância de `MultiMesh` e a mata cheia pesa
+em triângulo, não em chamada de desenho. A conta das unidades continua a mesma: vinte unidades
+dão perto de 3.000 triângulos, num mapa onde o relevo sozinho já custa mais que isso.
 
 **A cor é do jogo, a geometria é da peça.** O `.glb` chega sem cor de vértice, com o material embutido
 descartado na importação, e o módulo `scripts/modelos3d.gd` pinta face por face: tampo mais claro,
@@ -448,7 +467,7 @@ Uma família só, sem serifa, com dois pesos. Tamanho mínimo 14 px na interface
 | Unidade | 300 a 900, medido 142 a 156 na fase 14 | Atlas compartilhado de 1024 px, ou nenhuma: a cor vem de vértice |
 | Edifício de cidade | 200 a 600, medido 148 a 540 em 04/12/2026 | Nenhuma: a cor vem de vértice, aplicada por `scripts/construcao.gd` |
 | Maravilha | 1.500 a 3.000 | Textura própria de 512 px |
-| Prop de terreno (árvore, rocha) | 50 a 200, medido 36 e 50 na fase 14 | Atlas compartilhado |
+| Prop de terreno (árvore, rocha) | 50 a 220, medido 36 a 208 em 08/12/2026 | Nenhuma: a cor vem de vértice |
 | Hexágono de terreno | 12 a 40 | Nenhuma textura de imagem: o padrão é procedural no shader, sem arquivo |
 
 O orçamento escrito na primeira versão desta bíblia pressupunha malha de kit com atlas, e por isso

@@ -242,8 +242,8 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 ## Estado das pendências em 08/12/2026
 
-Escrito na madrugada de 08/12/2026 e atualizado no HEAD `ee29c93`, no mesmo dia, depois da bateria de
-30 suítes com 7.331 provas e 0 falhas, medidos em 08/12/2026. O que segue é o que **depende de decisão
+Escrito na madrugada de 08/12/2026 e atualizado no HEAD `1b15b9c`, no mesmo dia, depois da bateria de
+33 suítes com 13.377 provas e 0 falhas, medidos em 08/12/2026. O que segue é o que **depende de decisão
 do dono** e o que **ainda não existe**, separado do que já está no repositório.
 
 ### Depende do dono
@@ -417,3 +417,41 @@ prova cobre com um catálogo sintético. `teste_escolha` foi de 294 para 330 pro
    continuaram dezenove. `teste_modelos` foi de 164 para 167 provas com ela, e o trirreme e a galera
    deixaram de dividir a mesma peça. O que continua faltando é pá de remo, remador, cordame, leme de
    popa e estado de dano. Ver [60-modelos-3d](60-modelos-3d.md), seção 18.
+
+### Fechado na noite de 08/12/2026
+
+Três frentes entraram depois da madrugada, e a reforma da árvore veio junto, mudando o que o
+jogador vê no mapa e na abertura. A bateria fechou em 33 suítes e 13.377 provas, com 0 falhas, e o
+autoteste de cena em 682 provas ok.
+
+1. **Inspeção da casa no ponteiro.** `scripts/tile_info.gd` classifica a casa em bioma, relevo,
+   rendimento, passagem, dono, unidade e melhoria, e `scripts/ui/inspecao.gd` desenha o cartão na
+   camada 4, com 280 px de largura e teto de 12 linhas (`:25`, `:27` e `:41`). O cartão tem três
+   cabeçalhos, TERRENO, RENDIMENTO e OCUPAÇÃO (`:45-49`), mostra a melhoria dentro de OCUPAÇÃO
+   quando ela existe, e não intercepta clique nem ponteiro. O gancho `_inspecionar` mora em
+   `scripts/main.gd:3115` e é chamado por `_realce_do_ponteiro`. `tools/teste_inspecao.gd` cobre
+   816 casas, sete provas por casa mais 61 fixas, 5.773 provas. Continua em aberto o gosto: o dono
+   ainda não aprovou enxugar o cartão.
+2. **Floresta de árvore de verdade no mapa.** `scripts/arvores.gd` monta a mata com três peças,
+   de três a sete árvores por casa de floresta, uma `MultiMeshInstance3D` por peça e semente
+   tirada do endereço da casa, então a mesma casa desenha a mesma mata em toda execução. A peça
+   nasce dentro de 0,62 do centro do hexágono e cresce junto com o tampo, com a altura final presa
+   entre 0,15 e 0,70. `tools/teste_arvores.gd` cobre a montagem, a altura, a tinta e o teto, em 92
+   provas. O que continua faltando é casca, galho, árvore caída e variação de copa dentro da mesma
+   peça. Ver [60-modelos-3d](60-modelos-3d.md), seção 23.
+3. **A reforma da árvore.** A primeira versão da frente ainda era o ovo de cinco lados com 36
+   triângulos e tronco escondido, que a câmera de cima lia como pedra verde. O dono duvidou da
+   captura e a peça foi refeita em três modelos com tronco à mostra: a folhosa de três lobos, com
+   208 triângulos; o pinheiro de cinco camadas giradas, com 130; e a baixa, larga e achatada de
+   propósito, com 134. O teto próprio é 220 triângulos por peça (`scripts/arvores.gd:28`), separado
+   do teto de 60 do cenário, porque o custo do `MultiMesh` é por instância e não por chamada de
+   desenho. Continua em aberto o gosto: o dono ainda não decidiu o tom de verde.
+4. **Consulta de atualização na abertura.** `scripts/atualizacoes.gd` consulta um manifesto JSON
+   por HTTP, com tempo limite de 5 s, e trabalha com cinco estados: ocioso, consultando, atualizado,
+   disponível e falha. O endereço padrão é `https://servidor.tail056d02.ts.net/versao.json`, e o
+   botão "Buscar atualizações" fica na tela de título, fora dos cinco itens do menu e dos seis
+   botões contados dentro da partida. O jogo nunca se substitui: quando há versão nova, o botão só
+   abre o download com `OS.shell_open`, em `scripts/main.gd:638`. `tools/teste_atualizacoes.gd`
+   cobre os cinco estados, o manifesto, o endereço e o tempo limite, em 177 provas. Continua em
+   aberto a publicação: falta a build nova no servidor do dono com a versão do manifesto igual à
+   do jogo.
