@@ -24,11 +24,15 @@ extends SceneTree
 #   RandomNumberGenerator, randi(, randf( nem Time, e o hash dos dezesseis
 #   é o mesmo nas duas execuções da suíte.
 #
-# Não existe semente no retrato: scripts/ui/retrato.gd não recebe semente
-# nenhuma, e nenhum líder em data/sim/lideres.json tem campo de semente. A
-# entrada determinística é o registro do líder, e é ela que a suíte prova.
-# Para provar por semente seria preciso um gancho em retrato.gd, que esta
-# tarefa proíbe inventar; o pedido está registrado no PR.
+# O retrato por semente é o gancho `por_semente()` de retrato.gd, que a tela de
+# partida nova usa para sortear líder: a mesma semente devolve sempre a mesma
+# combinação de cor, adorno, emblema e silhueta, tudo tirado do vocabulário
+# fechado do arquivo, e a mistura espalha o suficiente para 256 sementes darem
+# mais de 200 retratos diferentes. A medida do adorno é o outro gancho,
+# `caixa_do_adorno()`, que passa um gravador de desenho no lugar do CanvasItem:
+# em --headless não sai pixel, mas as coordenadas que o código pede continuam
+# sendo números que se pode conferir, e é assim que a suíte prova que nenhum
+# adorno sai do quadrado da placa.
 #
 # Roda sem tela: Godot --headless --path . --script tools/teste_retrato.gd --quit
 
@@ -39,7 +43,7 @@ const EMBLEMA := preload("res://scripts/ui/emblema.gd")
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 150
+const TOTAL_ESPERADO := 165
 
 var provas := 0
 var falhas := 0
@@ -60,6 +64,7 @@ func _rodar() -> void:
 	_conferir_diferentes()
 	_conferir_invalido()
 	_conferir_placa()
+	_conferir_ganchos()
 	_conferir_humor()
 	_conferir_enquadramento()
 	_conferir_sem_relogio_nem_sorteio()
@@ -330,6 +335,138 @@ func _conferir_placa() -> void:
 			dentro = false
 	_ok(dentro and not placa.is_empty(),
 		"a placa arredondada fica dentro do quadrado de 192 px")
+
+
+# --------------------------------------------------- retrato por semente e adorno medido
+
+# Os dois ganchos que faltavam para a tela de partida nova sortear líder pela semente:
+# `por_semente()` devolve sempre a mesma combinação de cor, adorno, emblema e silhueta, e
+# `caixa_do_adorno()` mede o adorno sem abrir janela. A medida existe porque o primeiro retrato
+# por semente saiu com só oito combinações e o penacho passava do topo da placa em quatro das
+# oito silhuetas: as duas coisas passariam desapercebidas na tela de 62 px.
+func _conferir_ganchos() -> void:
+	# A paleta do sorteio é a dos oito povos do arquivo, na ordem do arquivo: cor sorteada tem
+	# que ser cor de povo, senão o retrato sorteado destoa do resto da tela.
+	var cores_do_arquivo: Array = []
+	var f := FileAccess.open("res://data/sim/povos.json", FileAccess.READ)
+	if f != null:
+		var lista: Variant = JSON.parse_string(f.get_as_text())
+		if lista is Array:
+			for bruto in lista:
+				if bruto is Dictionary:
+					cores_do_arquivo.append(String(bruto.get("cor", "")).to_lower())
+	var cores_do_codigo: Array = []
+	for cor in RETRATO.PALETA_DOS_POVOS:
+		cores_do_codigo.append(String(cor).to_lower())
+	_ok(cores_do_codigo == cores_do_arquivo,
+		"a paleta do retrato sorteado é a mesma dos oito povos, na ordem do arquivo",
+		"%s contra %s" % [str(cores_do_codigo), str(cores_do_arquivo)])
+	# Semente não é sorteio: a mesma semente devolve o mesmo dicionário, valor por valor.
+	var estavel := ""
+	for s in range(0, 32):
+		var um: Dictionary = RETRATO.por_semente(s)
+		var outro: Dictionary = RETRATO.por_semente(s)
+		if str(um) != str(outro):
+			estavel = "semente %d mudou entre duas chamadas" % s
+	_ok(estavel == "", "a mesma semente devolve sempre o mesmo retrato", estavel)
+	# Tudo que sai do sorteio tem que existir no vocabulário fechado: um adorno inventado
+	# cairia no desenho vazio sem aviso nenhum.
+	var cores_sem_cerquilha: Array = []
+	for cor in cores_do_codigo:
+		cores_sem_cerquilha.append(String(cor).trim_prefix("#"))
+	var invalido := ""
+	var vistos := {}
+	for s in range(0, 256):
+		var r: Dictionary = RETRATO.por_semente(s)
+		var adorno := String(r["adorno"])
+		var silhueta := String(r["silhueta"])
+		var emblema := String(r["emblema"])
+		var cor := String(r["cor"].to_html(false)).to_lower()
+		if not RETRATO.ADORNOS.has(adorno):
+			invalido = "adorno %s" % adorno
+		if not RETRATO.SILHUETAS.has(silhueta):
+			invalido = "silhueta %s" % silhueta
+		if not EMBLEMA.FORMAS.has(emblema):
+			invalido = "emblema %s" % emblema
+		if not cores_sem_cerquilha.has(cor):
+			invalido = "cor %s" % cor
+		vistos[str(r)] = true
+	_ok(invalido == "", "todo campo sorteado existe no vocabulário fechado", invalido)
+	# A mistura tem que espalhar: com 256 sementes e 4096 combinações possíveis, menos de 200
+	# combinações distintas quer dizer que a mistura voltou a andar de um em um.
+	_ok(vistos.size() >= 200, "256 sementes dão pelo menos 200 retratos diferentes",
+		"deu %d" % vistos.size())
+	# O defeito medido na sonda: os quatro campos andavam juntos e a nona semente repetia a
+	# primeira. Nenhuma das oito primeiras pode reaparecer na janela seguinte.
+	var repetidas := 0
+	for s in range(0, 8):
+		if str(RETRATO.por_semente(s)) == str(RETRATO.por_semente(s + 8)):
+			repetidas += 1
+	_ok(repetidas == 0, "a nona semente não repete a primeira, nem as sete seguintes",
+		"%d repetições" % repetidas)
+	# Cobertura do vocabulário: sorteio que nunca cai em metade dos adornos não é sorteio.
+	var adornos := {}
+	var silhuetas := {}
+	var cores := {}
+	for s in range(0, 256):
+		var r: Dictionary = RETRATO.por_semente(s)
+		adornos[String(r["adorno"])] = true
+		silhuetas[String(r["silhueta"])] = true
+		cores[String(r["cor"].to_html(false)).to_lower()] = true
+	_ok(adornos.size() == RETRATO.ADORNOS.size(), "o sorteio alcança os oito adornos",
+		"%d de %d" % [adornos.size(), RETRATO.ADORNOS.size()])
+	_ok(silhuetas.size() == RETRATO.SILHUETAS.size(), "o sorteio alcança as oito silhuetas",
+		"%d de %d" % [silhuetas.size(), RETRATO.SILHUETAS.size()])
+	_ok(cores.size() == cores_sem_cerquilha.size(), "o sorteio alcança as oito cores dos povos",
+		"%d de %d" % [cores.size(), cores_sem_cerquilha.size()])
+	# A caixa do adorno: não vazia, sem NaN, dentro do quadrado e encostando na parte de cima,
+	# que é onde o adorno é desenhado. Quatro tamanhos: 62 na escolha de partida, 96 na lista,
+	# 128 no cartão e 192 na diplomacia.
+	var canto := Vector2(10.0, 20.0)
+	var vazias := ""
+	var fora := ""
+	var nan := ""
+	var baixa := ""
+	for lado in [62.0, 96.0, 128.0, 192.0]:
+		var placa := Rect2(canto, Vector2(lado, lado))
+		for adorno in RETRATO.ADORNOS:
+			for silhueta in RETRATO.SILHUETAS.keys():
+				var caixa: Rect2 = RETRATO.caixa_do_adorno(canto, lado, String(adorno),
+					String(silhueta))
+				var nome := "%s/%s/%d" % [String(adorno), String(silhueta), int(lado)]
+				if caixa.size.x <= 0.0 or caixa.size.y <= 0.0:
+					vazias = nome
+				if is_nan(caixa.position.x) or is_nan(caixa.position.y) \
+						or is_nan(caixa.size.x) or is_nan(caixa.size.y):
+					nan = nome
+				if not placa.encloses(caixa):
+					fora = "%s em %s" % [nome, str(caixa)]
+				if caixa.position.y > canto.y + lado * 0.28:
+					baixa = nome
+	_ok(vazias == "", "todo adorno tem caixa de desenho, nas oito silhuetas e nos quatro tamanhos",
+		vazias)
+	_ok(nan == "", "nenhuma caixa de adorno tem coordenada inválida", nan)
+	_ok(fora == "", "nenhum adorno sai do quadrado da placa, nos quatro tamanhos", fora)
+	_ok(baixa == "", "o adorno é desenhado na parte de cima da placa, acima da linha dos olhos",
+		baixa)
+	# A regressão que a sonda achou, presa pelo nome: o penacho passava do topo nas silhuetas
+	# altas, que sobem a base do adorno e crescem a pluma junto.
+	var penacho_fora := ""
+	for lado in [62.0, 192.0]:
+		for silhueta in RETRATO.SILHUETAS.keys():
+			var caixa: Rect2 = RETRATO.caixa_do_adorno(canto, lado, "penacho", String(silhueta))
+			if not Rect2(canto, Vector2(lado, lado)).encloses(caixa):
+				penacho_fora = "%s/%d em %s" % [String(silhueta), int(lado), str(caixa)]
+	_ok(penacho_fora == "", "o penacho das silhuetas altas não passa do topo da placa",
+		penacho_fora)
+	# O gravador também é a prova de que a medida não inventou geometria: sem nenhuma chamada
+	# de desenho ele está vazio, e com uma chamada ele deixa de estar.
+	var pincel := RETRATO.Pincel.new()
+	_ok(pincel.vazia() and pincel.caixa.size == Vector2.ZERO,
+		"o gravador de desenho começa vazio")
+	pincel.draw_circle(Vector2(4.0, 6.0), 2.0, Color.BLACK)
+	_ok(not pincel.vazia() and pincel.caixa.is_equal_approx(Rect2(2.0, 4.0, 4.0, 4.0)),
+		"o gravador anota o círculo com raio, não só o centro", str(pincel.caixa))
 
 
 # ------------------------------------------------------------------ humor do rosto

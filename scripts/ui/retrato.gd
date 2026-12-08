@@ -80,6 +80,14 @@ const SILHUETAS := {
 const ADORNOS := ["veu", "coroa", "coroa_de_louros", "diadema", "turbante", "gorro",
 	"chapeu_de_aba", "penacho"]
 
+## As oito cores dos povos, copiadas de data/sim/povos.json na mesma ordem do arquivo. E a
+## paleta de onde `por_semente` sorteia, para um retrato por semente so usar cor que existe
+## no jogo. `tools/teste_retrato.gd` confere a lista contra o JSON: cor nova no dado sem esta
+## lista quebra a prova em vez de aparecer um retrato cinza na tela.
+const PALETA_DOS_POVOS := [
+	"#45c4c0", "#cf5f5a", "#4cb97c", "#6e9fe4", "#a68ce6", "#de8f49", "#b96ba6", "#d8c468",
+]
+
 # ------------------------------------------------ proporcoes (fracao do lado)
 
 const CENTRO := Vector2(0.470, 0.400)
@@ -216,6 +224,114 @@ static func so_silhueta(alvo: CanvasItem, canto: Vector2, lado: float, tinta: Co
 	var p := perfil(silhueta)
 	var traco := clampf(lado * 0.011, 1.0, 2.5)
 	_corpo(alvo, canto, lado, tinta, p, adorno, traco, true)
+
+
+# ------------------------------------------------- retrato por semente e medida
+
+## Gravador de desenho: recebe as mesmas chamadas que um CanvasItem receberia, anota a caixa
+## de tudo que seria pintado e repassa para o alvo quando existe. Existe para medir a
+## geometria do adorno sem abrir janela: em `--headless` o desenho nao produz pixel, mas as
+## coordenadas que o codigo pede ao CanvasItem continuam sendo numeros que se pode conferir.
+class Pincel:
+	var alvo: CanvasItem = null
+	var caixa := Rect2()
+	var _tem := false
+
+	func vazia() -> bool:
+		return not _tem
+
+	func _anotar(ponto: Vector2) -> void:
+		if _tem:
+			caixa = caixa.expand(ponto)
+		else:
+			caixa = Rect2(ponto, Vector2.ZERO)
+			_tem = true
+
+	# Traco tem espessura: o ponto vale meia largura para cada lado, senao a caixa da borda
+	# do chapeu sai menor do que a tinta que aparece na tela.
+	func _anotar_traco(ponto: Vector2, largura: float) -> void:
+		var m := maxf(largura, 0.0) * 0.5
+		_anotar(ponto - Vector2(m, m))
+		_anotar(ponto + Vector2(m, m))
+
+	func draw_colored_polygon(poligono: PackedVector2Array, cor: Color) -> void:
+		for ponto in poligono:
+			_anotar(ponto)
+		if alvo != null:
+			alvo.draw_colored_polygon(poligono, cor)
+
+	func draw_polyline(pontos: PackedVector2Array, cor: Color, largura: float = -1.0,
+			antialiased: bool = false) -> void:
+		for ponto in pontos:
+			_anotar_traco(ponto, maxf(largura, 1.0))
+		if alvo != null:
+			alvo.draw_polyline(pontos, cor, largura, antialiased)
+
+	func draw_line(de: Vector2, ate: Vector2, cor: Color, largura: float = -1.0,
+			antialiased: bool = false) -> void:
+		_anotar_traco(de, maxf(largura, 1.0))
+		_anotar_traco(ate, maxf(largura, 1.0))
+		if alvo != null:
+			alvo.draw_line(de, ate, cor, largura, antialiased)
+
+	func draw_arc(centro: Vector2, raio: float, inicio: float, fim: float, pontos: int,
+			cor: Color, largura: float = -1.0, antialiased: bool = false) -> void:
+		var passos := maxi(pontos, 2)
+		for k in passos:
+			var ang := lerpf(inicio, fim, float(k) / float(passos - 1))
+			_anotar_traco(centro + Vector2(cos(ang), sin(ang)) * raio, maxf(largura, 1.0))
+		if alvo != null:
+			alvo.draw_arc(centro, raio, inicio, fim, pontos, cor, largura, antialiased)
+
+	func draw_circle(centro: Vector2, raio: float, cor: Color) -> void:
+		_anotar(centro - Vector2(raio, raio))
+		_anotar(centro + Vector2(raio, raio))
+		if alvo != null:
+			alvo.draw_circle(centro, raio, cor)
+
+
+## Mistura da semente em inteiro nao negativo. Aritmetica inteira propria, de proposito: o
+## `hash()` do motor muda com a versao, e o retrato sorteado por semente precisa ser o mesmo
+## em qualquer maquina e em qualquer versao do Godot. A mistura e a lowbias32: sem ela, com
+## sementes pequenas o resto da divisao andava de um em um e so davam oito combinacoes.
+static func _misturar(valor: int) -> int:
+	var x := (valor + 0x9E37) & 0x7FFFFFFF
+	x = (x ^ (x >> 15)) & 0x7FFFFFFF
+	x = (x * 0x2C1B3C6D) & 0x7FFFFFFF
+	x = (x ^ (x >> 12)) & 0x7FFFFFFF
+	x = (x * 0x297A2D39) & 0x7FFFFFFF
+	return (x ^ (x >> 15)) & 0x7FFFFFFF
+
+
+## O gancho do retrato por semente: a mesma semente devolve sempre a mesma combinacao de cor,
+## adorno, emblema e silhueta, tudo tirado do vocabulario fechado do arquivo. Serve para a
+## tela de partida nova, que sorteia lider pela semente: sem isso o rosto mudava de povo a
+## cada redesenho.
+static func por_semente(semente: int) -> Dictionary:
+	var s := _misturar(semente)
+	var cor := Color.from_string(String(PALETA_DOS_POVOS[s % PALETA_DOS_POVOS.size()]),
+		Color(0.647, 0.647, 0.647))
+	s = _misturar(s + 1)
+	var adorno := String(ADORNOS[s % ADORNOS.size()])
+	s = _misturar(s + 1)
+	var emblema := String(EMBLEMA.FORMAS[s % EMBLEMA.FORMAS.size()])
+	s = _misturar(s + 1)
+	var nomes: Array = SILHUETAS.keys()
+	var silhueta := String(nomes[s % nomes.size()])
+	return {"cor": cor, "adorno": adorno, "emblema": emblema, "silhueta": silhueta}
+
+
+## A caixa do adorno em pixels, medida no desenho de verdade: o `Pincel` recebe as mesmas
+## chamadas que o CanvasItem receberia. Antes desta funcao a caixa do adorno so existia na
+## leitura do codigo, e um chapeu de aba larga podia sair da placa sem ninguem medir.
+static func caixa_do_adorno(canto: Vector2, lado: float, adorno: String,
+		silhueta: String = "ereto") -> Rect2:
+	var p := perfil(silhueta)
+	var tons := _tons(Color(0.647, 0.647, 0.647))
+	var traco := clampf(lado * 0.011, 1.0, 2.5)
+	var pincel := Pincel.new()
+	_adorno(pincel, canto, lado, p, adorno, tons, traco, float(p["escala"]))
+	return pincel.caixa
 
 
 static func _corpo(alvo: CanvasItem, canto: Vector2, lado: float, cor: Color, p: Dictionary,
@@ -513,7 +629,9 @@ static func _barba(alvo: CanvasItem, canto: Vector2, lado: float, p: Dictionary,
 
 # ------------------------------------------------------------------- adornos
 
-static func _adorno(alvo: CanvasItem, canto: Vector2, lado: float, p: Dictionary,
+## O mesmo desenho do adorno, mas num alvo qualquer que responda as chamadas de desenho: com
+## o `Pincel` daqui ele so mede a caixa, e com um CanvasItem de verdade ele pinta.
+static func _adorno(alvo, canto: Vector2, lado: float, p: Dictionary,
 		adorno: String, tons: Dictionary, traco: float, esc: float) -> void:
 	match adorno:
 		"veu":
@@ -536,7 +654,7 @@ static func _adorno(alvo: CanvasItem, canto: Vector2, lado: float, p: Dictionary
 
 # Nemes do Egito: faixa listrada que cobre o cranio, com a aba larga caindo atras,
 # sobre as costas. De perfil a leitura vem do pano que desce da nuca, nao do rosto.
-static func _veu(alvo: CanvasItem, canto: Vector2, lado: float, tons: Dictionary,
+static func _veu(alvo, canto: Vector2, lado: float, tons: Dictionary,
 		traco: float, esc: float) -> void:
 	var centro := _escala_pt(canto, lado, esc, CENTRO)
 	var banda := PackedVector2Array()
@@ -574,7 +692,7 @@ static func _veu(alvo: CanvasItem, canto: Vector2, lado: float, tons: Dictionary
 
 # Coroa fechada do Brasil: faixa com pontas, dois arcos de frente para tras, globo e
 # cruz no alto. De perfil os arcos aparecem como um arco so, visto de lado.
-static func _coroa(alvo: CanvasItem, canto: Vector2, lado: float, tons: Dictionary,
+static func _coroa(alvo, canto: Vector2, lado: float, tons: Dictionary,
 		traco: float, esc: float) -> void:
 	var faixa := PackedVector2Array([
 		_escala_pt(canto, lado, esc, Vector2(0.298, 0.238)),
@@ -612,7 +730,7 @@ static func _coroa(alvo: CanvasItem, canto: Vector2, lado: float, tons: Dictiona
 
 # Coroa de louros de Roma: arco de folhas deitadas ao longo do arco, do alto da
 # testa ate a nuca. Folha curta e perpendicular ao aro virava espinho de cerca.
-static func _coroa_de_louros(alvo: CanvasItem, canto: Vector2, lado: float, tons: Dictionary,
+static func _coroa_de_louros(alvo, canto: Vector2, lado: float, tons: Dictionary,
 		traco: float, esc: float) -> void:
 	var centro := _escala_pt(canto, lado, esc, CENTRO)
 	alvo.draw_arc(centro, 0.232 * lado * esc, deg_to_rad(186.0), deg_to_rad(342.0), 20,
@@ -635,7 +753,7 @@ static func _coroa_de_louros(alvo: CanvasItem, canto: Vector2, lado: float, tons
 
 
 # Diadema da Inglaterra: aro baixo atravessado na testa, com tres contas na frente.
-static func _diadema(alvo: CanvasItem, canto: Vector2, lado: float, tons: Dictionary,
+static func _diadema(alvo, canto: Vector2, lado: float, tons: Dictionary,
 		traco: float, esc: float) -> void:
 	var centro := _escala_pt(canto, lado, esc, CENTRO)
 	alvo.draw_arc(centro, 0.228 * lado * esc, deg_to_rad(200.0), deg_to_rad(334.0), 18,
@@ -651,7 +769,7 @@ static func _diadema(alvo: CanvasItem, canto: Vector2, lado: float, tons: Dictio
 
 # Turbante da India: pano enrolado no alto do cranio, com duas dobras curvas, no atras
 # e ponta caindo na nuca.
-static func _turbante(alvo: CanvasItem, canto: Vector2, lado: float, tons: Dictionary,
+static func _turbante(alvo, canto: Vector2, lado: float, tons: Dictionary,
 		traco: float, esc: float) -> void:
 	var centro := _escala_pt(canto, lado, esc, CENTRO)
 	alvo.draw_arc(centro, 0.238 * lado * esc, deg_to_rad(184.0), deg_to_rad(346.0), 24,
@@ -677,7 +795,7 @@ static func _turbante(alvo: CanvasItem, canto: Vector2, lado: float, tons: Dicti
 
 # Gorro frígio dos Estados Unidos: gorro mole que sobe do alto da testa e cai para
 # tras, com a ponta dobrada. E o barrete da liberdade, nao um chapeu de aba.
-static func _gorro(alvo: CanvasItem, canto: Vector2, lado: float, tons: Dictionary,
+static func _gorro(alvo, canto: Vector2, lado: float, tons: Dictionary,
 		traco: float, esc: float) -> void:
 	var gorro := PackedVector2Array([
 		_escala_pt(canto, lado, esc, Vector2(0.606, 0.298)),
@@ -708,7 +826,7 @@ static func _gorro(alvo: CanvasItem, canto: Vector2, lado: float, tons: Dictiona
 
 # Chapeu de aba de Portugal: aba eliptica mais larga que o cranio e copa mais alta
 # que larga, o chapeu de caçador dos retratos de Sagres.
-static func _chapeu_de_aba(alvo: CanvasItem, canto: Vector2, lado: float, tons: Dictionary,
+static func _chapeu_de_aba(alvo, canto: Vector2, lado: float, tons: Dictionary,
 		traco: float, esc: float) -> void:
 	var centro_aba := _escala_pt(canto, lado, esc, Vector2(0.446, 0.290))
 	var aba := _elipse(centro_aba, Vector2(lado * 0.248 * esc, lado * 0.042 * esc), 26)
@@ -735,13 +853,20 @@ static func _chapeu_de_aba(alvo: CanvasItem, canto: Vector2, lado: float, tons: 
 
 # Penacho dos Maias: cinco penas em leque atras do alto do cranio, presas por uma
 # faixa. Pena fina demais virava folha de planta, entao cada pena e larga e rombuda.
-static func _penacho(alvo: CanvasItem, canto: Vector2, lado: float, tons: Dictionary,
+static func _penacho(alvo, canto: Vector2, lado: float, tons: Dictionary,
 		traco: float, esc: float) -> void:
 	var base := _escala_pt(canto, lado, esc, Vector2(0.430, 0.216))
+	# Silhueta alta sobe a base (a escala e em torno do cranio) e cresce a pluma junto, e o
+	# leque passava do topo da placa em quatro das oito silhuetas. O leque inteiro encolhe pelo
+	# espaco que sobra acima da base, entao as cinco penas continuam em leque, so mais curtas.
+	var teto := canto.y + lado * 0.012
+	var sobra := maxf(base.y - teto - lado * 0.050 * esc - maxf(1.0, traco * 0.8) * 0.5,
+		lado * 0.040)
+	var fator := clampf(sobra / maxf(lado * 0.170 * esc, 0.001), 0.35, 1.0)
 	for k in 5:
 		var ang := deg_to_rad(-158.0 + 30.0 * float(k))
 		var dir := Vector2(cos(ang), sin(ang))
-		var comp: float = 0.170 if k == 2 else 0.150
+		var comp: float = (0.170 if k == 2 else 0.150) * fator
 		var ponta := base + dir * lado * comp * esc
 		var perp := Vector2(-dir.y, dir.x) * lado * 0.036 * esc
 		var pena := PackedVector2Array([
