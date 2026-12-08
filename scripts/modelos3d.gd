@@ -30,6 +30,7 @@ const CLASSE := {
 	"barco": "naval",
 	"aereo": "aereo",
 	"helice": "aereo",
+	"blindado": "blindado",
 	"arvore": "cenario",
 	"rocha": "cenario",
 }
@@ -46,6 +47,7 @@ const FAIXA_DE_ALTURA := {
 	"cercado": Vector2(0.42, 0.55),
 	"naval": Vector2(0.70, 0.80),
 	"aereo": Vector2(0.28, 0.42),
+	"blindado": Vector2(0.26, 0.40),
 	"cenario": Vector2(0.15, 0.50),
 }
 
@@ -68,6 +70,7 @@ const ENVELOPE := {
 	"cercado": Vector2(0.42, 0.34),
 	"naval": Vector2(0.56, 0.36),
 	"aereo": Vector2(0.60, 0.46),
+	"blindado": Vector2(0.62, 0.38),
 	"cenario": Vector2(0.45, 0.40),
 }
 
@@ -110,6 +113,7 @@ const TINTA := {
 	"barco": Color(0.072, 0.064, 0.050),
 	"aereo": Color(0.040, 0.044, 0.052),
 	"helice": Color(0.058, 0.068, 0.058),
+	"blindado": Color(0.055, 0.062, 0.048),
 	"arvore": Color(0.030, 0.062, 0.026),
 	"rocha": Color(0.082, 0.079, 0.072),
 }
@@ -120,9 +124,10 @@ const FATOR_DE_TOPO := 1.45
 const FATOR_DE_LATERAL := 1.0
 const FATOR_DE_FUNDO := 0.42
 
-# Os vinte e seis ids de data/sim/unidades.json em nove arquetipos. Mesma ideia da cidade: o catalogo
+# Os vinte e seis ids de data/sim/unidades.json em dez arquetipos. Mesma ideia da cidade: o catalogo
 # cresce, a forma nao precisa crescer junto. As duas pecas aereas sao a oitava e a nona do mapa e
-# entraram em 08/12/2026: ate entao o jato, o helicoptero e o drone desenhavam o arqueiro.
+# entraram em 08/12/2026: ate entao o jato, o helicoptero e o drone desenhavam o arqueiro. O
+# blindado e o decimo: ate 08/12/2026 o carro de combate desenhava o cavalo.
 const ARQUETIPO := {
 	"guerreiro": "guerreiro",
 	"batedor": "guerreiro",
@@ -142,7 +147,7 @@ const ARQUETIPO := {
 	"trabalhador": "civil",
 	"cavaleiro": "montado",
 	"cavalaria_leve": "montado",
-	"blindado": "montado",
+	"blindado": "blindado",
 	"catapulta": "cerco",
 	"bombarda": "cerco",
 	"artilharia": "cerco",

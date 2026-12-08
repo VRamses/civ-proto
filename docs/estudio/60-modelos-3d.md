@@ -17,6 +17,12 @@ prova em `tools/teste_modelos.gd`.
 > seções 1 a 8 continuam sendo a auditoria de 07/12/2026 sobre as nove peças, com os números
 > daquele dia. A suíte saiu de 88 para 100 provas e a bateria de 7.037 para 7.049, e a tabela
 > da seção 5 já traz o total novo.
+>
+> **Segunda atualização, mesmo dia.** O carro de combate deixou de desenhar o cavalo: o id
+> `blindado` ganhou arquétipo, classe, faixa e envelope próprios, e a peça virou a décima
+> segunda do repositório. A seção 10 conta a forma, a medida, a cor e a prova. A suíte foi de
+> 100 para 108 provas e a bateria de 7.049 para 7.057, e as tabelas das seções 4.2 e 5 também
+> já trazem os números novos: dez arquétipos, sete classes de altura e doze peças.
 
 ## 1. Como foi medido
 
@@ -137,6 +143,7 @@ números da fase 14. A escala não cria geometria, só multiplica posição.
 | cercado | cerco | 0,42 a 0,55 | 0,468 | 0,42/0,34 | 0,381/0,296 |
 | naval | barco | 0,70 a 0,80 | 0,771 | 0,56/0,36 | 0,537/0,333 |
 | aéreo | aereo, helice | 0,28 a 0,42 | 0,300 e 0,312 | 0,60/0,46 | 0,550/0,420 e 0,590/0,260 |
+| blindado | blindado | 0,26 a 0,40 | 0,290 | 0,62/0,38 | 0,585/0,300 |
 | cenário | arvore, rocha | 0,15 a 0,50 | 0,448 e 0,200 | 0,45/0,40 | 0,340/0,294 |
 
 A folga do envelope existe porque o hexágono tem 0,867 de apótema: o montado de 0,708 de largura
@@ -151,12 +158,13 @@ constante nova.
 ## 5. O que ficou provado
 
 `tools/teste_modelos.gd` passou de 65 para 85 provas em 07/12/2026, para 88 no mesmo dia com a
-leitura de lado e para 100 em 08/12/2026 com as duas peças aéreas. O `TOTAL_ESPERADO` é
-contrato: se uma prova abortar antes de contar, o total denuncia.
+leitura de lado, para 100 em 08/12/2026 com as duas peças aéreas e para 108 no mesmo dia
+com o blindado. O `TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o
+total denuncia.
 
 | seção | provas | o que cobra |
 |---|---|---|
-| catálogo e cobertura | 9 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos nove com peça, id desconhecido devolve vazio |
+| catálogo e cobertura | 9 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos dez com peça, id desconhecido devolve vazio |
 | carga, cor e teto | 5 | uma superfície, cor de vértice, triângulo dentro do teto do papel |
 | cor por normal | 4 | tampo mais claro que lateral, fundo escuro, faixa de time |
 | cache e material | 6 | cache por arquétipo e cor, material único, sem material embutido |
@@ -164,11 +172,11 @@ contrato: se uma prova abortar antes de contar, o total denuncia.
 | peça ausente | 4 | GLB que falta degrada sem estourar |
 | cenário | 5 | árvore e rocha no MultiMesh, sem faixa de time |
 | arquivo | 4 | md5 distintos, base do GLB em 0, um nó de desenho com o mesmo nome, malha pintada sem material |
-| classe | 4 | todo arquétipo tem classe, unidades usam as seis classes, cenário tem a sua, toda classe tem faixa e envelope |
-| escala | 9 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo e as duas peças aéreas mais baixas e mais largas que o soldado |
-| envelope | 40 | por classe: largura, profundidade, faixa de altura e base em 0 nas nove unidades, base, tile e faixa de altura nas duas de cenário |
-| leitura de lado | 5 | montaria 2,0x, cerco 1,2x, navio 1,5x, aéreo 1,2x e hélice 1,5x de largura sobre profundidade, para a peça não chegar de proa na tela |
-| **total** | **100** | |
+| classe | 4 | todo arquétipo tem classe, unidades usam as sete classes, cenário tem a sua, toda classe tem faixa e envelope |
+| escala | 12 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo, as duas peças aéreas mais baixas e mais largas que o soldado e o blindado em arquétipo próprio, baixo e comprido como veículo |
+| envelope | 44 | por classe: largura, profundidade, faixa de altura e base em 0 nas dez unidades, base, tile e faixa de altura nas duas de cenário |
+| leitura de lado | 6 | montaria 2,0x, cerco 1,2x, navio 1,5x, aéreo 1,2x, hélice 1,5x e blindado 1,2x de largura sobre profundidade, para a peça não chegar de proa na tela |
+| **total** | **108** | |
 
 A tabela medida sai no começo do log, de propósito: qualquer número deste documento tem
 comando que o reproduz.
@@ -195,13 +203,12 @@ TESTE DAS PEÇAS OK
 
 ## 6. O que continua esperando modelador
 
-A escala resolveu proporção entre peças existentes, não cobertura de catálogo. Seis famílias
-de unidade continuam desenhando uma forma que não é a delas, e isso não se conserta em
+A escala resolveu proporção entre peças existentes, não cobertura de catálogo. Cinco famílias
+de unidade ainda desenham uma forma que não é a delas, e isso não se conserta em
 conversão:
 
 | id ou família | desenha hoje | o que precisaria |
 |---|---|---|
-| blindado | montado | casco de veículo, sem pernas |
 | mecha | cerco | silhueta alta e articulada, não catapulta |
 | mosqueteiro, fuzileiro, legiao, guarda_imperial | arqueiro, guerreiro | arma de fogo e formação, se a era pedir estilo |
 | elefante_de_guerra, carro_de_guerra | montado | montaria grande e carro de duas rodas |
@@ -209,7 +216,8 @@ conversão:
 | nau, trirreme, galera, caravela | o mesmo barco | casco por era, remo e vela |
 
 A família aérea saiu desta lista em 08/12/2026: jato e drone desenham `aereo`, helicóptero
-desenha `helice` (seção 9).
+desenha `helice` (seção 9). O carro de combate saiu junto, no mesmo dia: `blindado` desenha a
+peça de esteira, casco e torre (seção 10).
 
 Para cada arquétipo, o que falta de arte de verdade, por camada:
 
@@ -482,3 +490,90 @@ E as duas capturas que o dono vê, com a unidade no mapa:
   outras e as pás ficam paradas em cruz.
 - A folga no teto é de 4 triângulos nas duas peças e no montado. Detalhe novo hoje exige
   `decimate` ou subir o teto com medida.
+
+## 10. O blindado (08/12/2026)
+
+O carro de combate era a mentira mais visível do catálogo: `scripts/modelos3d.gd` mandava o id
+`blindado` para o arquétipo `montado`, então uma unidade da era contemporânea aparecia no mapa
+como um cavalo com cavaleiro. A peça nova é a décima do mapa e abre a sétima classe.
+
+### 10.1 A forma
+
+`ferramentas/forma/blindado.forma` monta sete partes: duas esteiras, uma barriga, um casco
+extrudado, uma torre extrudada e o canhão. Custo medido: **136 triângulos** e 408 vértices,
+contra o teto de 160 por unidade.
+
+| parte | forma | por que está lá |
+|---|---|---|
+| esteira direita e esquerda | `box` de 0,50 x 0,080 x 0,130 | a esteira de perfil é o que faz a peça ler como veículo rastreado |
+| barriga | `box` de 0,40 x 0,150 x 0,060 em z=0,045 | sem ela a peça lia como tampo de mesa com duas pernas |
+| casco | `extrude2d` de seis pontos, 0,48 de comprimento | a frente inclinada tira o tampo grande e chapado que a luz estoura |
+| torre | `extrude2d` de cinco pontos, 0,20 de comprimento | a torre é mais estreita que o casco, recuada 0,03, e o teto dela é inclinado |
+| canhão | `cyl` de seis lados, raio 0,020 e comprimento 0,230 no eixo x | é o que aponta a peça para a frente na tela |
+
+A regra de orientação foi respeitada: a peça corre em **x**, com 0,585 de comprimento, porque a
+câmera olha do sul com giro zero e peça comprida em y chega de proa. A expressão termina em
+`| align(x, center, 0)`.
+
+### 10.2 A medida
+
+| o que | exigido | medido |
+|---|---|---|
+| altura da classe `blindado` | 0,26 a 0,40 | 0,290 |
+| envelope de largura e profundidade | 0,62 e 0,38 | 0,585 e 0,300 |
+| base em z=0 | 0,000 | 0,000 |
+| leitura de lado, largura sobre profundidade | pelo menos 1,2x | 1,95x |
+| triângulos | no máximo 160 | 136 |
+
+### 10.3 A cor
+
+A tinta entrou no terço de baixo da faixa útil, pela mesma razão das peças aéreas: o blindado é
+baixo e quase toda a superfície dele pega luz por cima. Medido na captura de 2560x1440, no
+recorte da unidade selecionada, sem a barra de vida e sem o amarelo do tile:
+
+| versão | tinta | luminância mediana | contraste contra o tile (177,7) | contraste contra a grama (95,5) |
+|---|---|---|---|---|
+| primeira | 0.070/0.078/0.058 | 91,3 | 1,83 | 1,04 |
+| segunda, que fica | 0.055/0.062/0.048 | 83,0 | 1,99 | 1,13 |
+| terceira, descartada | 0.040/0.045/0.034 | 72,7 | 2,23 | 1,27 |
+
+A terceira ficou escura demais para o resto do catálogo, onde a infantaria mede 99 a 102, então
+vale a segunda. A peça não vira silhueta preta e continua lendo sobre grama e sobre o tile
+amarelo da cidade.
+
+### 10.4 A prova
+
+A suíte foi de 100 para 108 provas:
+
+| prova | o que exige | medido |
+|---|---|---|
+| mapeamento | `blindado` em arquétipo próprio | `blindado` |
+| peça baixa | no máximo 55% da altura do soldado | 0,290 contra 0,800 (36%) |
+| peça comprida | ao menos 50% mais larga que o soldado | 0,585 contra 0,349 (1,68x) |
+| leitura de lado | 1,2x de largura sobre profundidade | 1,95x |
+| envelope da classe | faixa de altura, largura e profundidade dentro | dentro |
+
+A mutação confirma que o portão morde: com o mapeamento de volta em `montado` a suíte reprova
+com `FALHA: o blindado desenha peça própria em vez do cavalo (achado montado)`, mais as falhas
+de contagem e de faixa de altura, e o valor voltou para `blindado` depois da medida.
+
+Execução verde de 08/12/2026: `provas: 108 | falhas: 0`, bateria de 30 suítes com 7.057 provas
+e `suites com falha: 0`, bateria de cena com `provas_ok=673 falhas=0` e a linha nova "os vinte
+e seis ids cabem em dez arquétipos (contados 10)".
+
+Para reproduzir:
+
+```
+npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/blindado.glb --render build/blindado.png ferramentas/forma/blindado.forma
+& $godot --headless --path . --import
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+<godot> --path . --shot=cap-blindado-final.png --unidade=blindado
+```
+
+### 10.5 O que o blindado não resolve
+
+- O carro de guerra e o elefante de guerra continuam desenhando o cavalo, e o mecha, a catapulta,
+  a bombarda e a artilharia continuam desenhando o cerco. A lista do que ainda empresta silhueta
+  está na seção 6.
+- Não há recuo de canhão, torre girando nem esteira animada: a peça é estática como as outras.
+- A folga no teto é de 24 triângulos, então detalhe novo ainda cabe sem `decimate`.

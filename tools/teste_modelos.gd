@@ -9,14 +9,14 @@ const CAMINHO_UNIDADES := "res://data/sim/unidades.json"
 const CAMINHO_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const PASTA := "res://assets/modelos/%s.glb"
 
-# Os nove arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco", "aereo", "helice"]
+# Os dez arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco", "aereo", "helice", "blindado"]
 const DE_CENARIO := ["arvore", "rocha"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
 # 08/12/2026 (jato e drone no aéreo, helicóptero na hélice) e a dívida declarada virou prova de
 # cobertura: o mapeamento é conferido contra o esperado, e não mais contra o arqueiro emprestado.
-const CLASSES_DE_UNIDADE := ["aereo", "cercado", "civil", "combate", "montado", "naval"]
+const CLASSES_DE_UNIDADE := ["aereo", "blindado", "cercado", "civil", "combate", "montado", "naval"]
 const AEREAS := ["drone_de_combate", "helicoptero", "jato"]
 
 const DONO_A := Color(0.18, 0.45, 0.22)
@@ -26,7 +26,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 100
+const TOTAL_ESPERADO := 108
 
 var falhas := 0
 var provas := 0
@@ -121,7 +121,7 @@ func _conferir_catalogo() -> void:
 	for id in ids:
 		usados[m.arquetipo_de(String(id))] = true
 	_ok(usados.size() == DE_UNIDADE.size(),
-		"os vinte e seis ids cabem em nove arquétipos (contados %d)" % usados.size())
+		"os vinte e seis ids cabem em dez arquétipos (contados %d)" % usados.size())
 	var fora: Array = []
 	for arquetipo in usados.keys():
 		if not DE_UNIDADE.has(String(arquetipo)):
@@ -145,7 +145,7 @@ func _conferir_catalogo() -> void:
 	_ok(sem_peca_geral.is_empty(),
 		"todo id de ARQUETIPO, inclusive as oito exclusivas, tem GLB em assets/modelos%s" % _lista(" sem %s", sem_peca_geral))
 	_ok(arquivo_inventado.is_empty(),
-		"todo id de ARQUETIPO cai num dos nove arquétipos com peça%s" % _lista(" inventou %s", arquivo_inventado))
+		"todo id de ARQUETIPO cai num dos dez arquétipos com peça%s" % _lista(" inventou %s", arquivo_inventado))
 
 
 # 2. Cada GLB carrega, vira uma superfície com cor de vértice e cabe no teto do papel.
@@ -181,7 +181,7 @@ func _conferir_carga() -> void:
 
 
 # 3. A cor sai da normal medida na malha: tampo mais claro que lateral, lateral mais claro que
-# fundo. A conta é feita nas nove peças juntas para ter face de fundo em quantidade.
+# fundo. A conta é feita nas dez peças juntas para ter face de fundo em quantidade.
 func _conferir_cor_por_normal() -> void:
 	var m = _modelos()
 	var soma_topo := Vector3.ZERO
@@ -208,7 +208,7 @@ func _conferir_cor_por_normal() -> void:
 			else:
 				soma_lateral += linear
 				n_lateral += 1
-	_ok(n_topo > 0 and n_lateral > 0 and n_fundo > 0, "as nove peças têm face de tampo, de lateral e de fundo")
+	_ok(n_topo > 0 and n_lateral > 0 and n_fundo > 0, "as dez peças têm face de tampo, de lateral e de fundo")
 	var topo := _luminancia(soma_topo / maxf(1.0, float(n_topo)))
 	var lateral := _luminancia(soma_lateral / maxf(1.0, float(n_lateral)))
 	var fundo := _luminancia(soma_fundo / maxf(1.0, float(n_fundo)))
@@ -302,17 +302,17 @@ func _conferir_arquivo() -> void:
 		var chave := "%d|%s" % [int(medida["malhas"]), ", ".join(medida["nomes"])]
 		assinaturas[chave] = true
 	_ok(hashes.size() == pecas.size(),
-		"as nove peças são arquivos distintos, sem GLB duplicado com nome trocado (md5 únicos: %d)" % hashes.size())
+		"as doze peças são arquivos distintos, sem GLB duplicado com nome trocado (md5 únicos: %d)" % hashes.size())
 	_ok(base_fora.is_empty(),
 		"todo GLB já vem com a base do AABB em y=0, sem peça flutuando ou enterrada no arquivo%s" % _lista(" fora %s", base_fora))
 	_ok(assinaturas.size() == 1,
-		"todo GLB entrega um nó de desenho só, com o mesmo nome nas nove peças%s" % _lista(" fora %s", assinaturas.keys()))
+		"todo GLB entrega um nó de desenho só, com o mesmo nome nas doze peças%s" % _lista(" fora %s", assinaturas.keys()))
 	var pintada: ArrayMesh = _modelos().malha("guerreiro", DONO_A)
 	var sem_material := pintada.get_surface_count() > 0 and pintada.surface_get_material(0) == null
 	_ok(sem_material, "a malha pintada não carrega material embutido: o material é um só, da cena")
 
 
-# 9. Classe das peças: toda peça tem classe declarada, e as unidades usam as cinco classes de
+# 9. Classe das peças: toda peça tem classe declarada, e as unidades usam as sete classes de
 # altura. Classe sem faixa ou sem envelope seria prova que não cobra nada.
 func _conferir_classe() -> void:
 	var sem_classe: Array = []
@@ -332,7 +332,7 @@ func _conferir_classe() -> void:
 	var classes_das_unidades: Array = das_unidades.keys()
 	classes_das_unidades.sort()
 	_ok(classes_das_unidades == CLASSES_DE_UNIDADE,
-		"as unidades usam as cinco classes de altura (achadas %s)" % ", ".join(classes_das_unidades))
+		"as unidades usam as sete classes de altura (achadas %s)" % ", ".join(classes_das_unidades))
 	_ok(do_cenario.keys() == ["cenario"], "as duas peças de cenário usam a classe cenário")
 	var sem_faixa: Array = []
 	for classe in classes_das_unidades + ["cenario"]:
@@ -393,6 +393,15 @@ func _conferir_escala() -> void:
 	_ok(float(largas.min()) >= 1.50 * mais_largo,
 		"as duas peças aéreas são pelo menos 50%% mais largas que o soldado (%.3f e %.3f contra %.3f)" % [
 			largas.min(), largas.max(), mais_largo])
+	# O blindado é veículo, não montaria: baixo e comprido. Até 08/12/2026 ele desenhava o cavalo, e
+	# era a mentira mais visível do catálogo, porque é unidade comum na era contemporânea.
+	var blindado: AABB = m.malha("blindado", Color.WHITE).get_aabb()
+	_ok(m.arquetipo_de("blindado") == "blindado",
+		"o blindado desenha peça própria em vez do cavalo (achado %s)" % m.arquetipo_de("blindado"))
+	_ok(blindado.size.y <= 0.55 * mais_alto,
+		"o blindado é baixo como veículo (%.3f contra %.3f do soldado)" % [blindado.size.y, mais_alto])
+	_ok(blindado.size.x >= 1.50 * mais_largo,
+		"o blindado é comprido como veículo (%.3f contra %.3f do soldado)" % [blindado.size.x, mais_largo])
 
 
 # 11. Envelope: a peça cabe no hexágono, tem altura na faixa da própria classe e assenta em y=0.
@@ -430,6 +439,7 @@ func _conferir_envelope() -> void:
 const FOLGA_DE_LADO := {
 	"aereo": 1.2,
 	"barco": 1.5,
+	"blindado": 1.2,
 	"cerco": 1.2,
 	"helice": 1.5,
 	"montado": 2.0,

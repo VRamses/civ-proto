@@ -1,0 +1,15 @@
+# Blindado: carro de combate com duas esteiras, casco, torre e canhao. Base em z=0.
+# Custo: 136 triangulos, 0.29 de altura, 0.58 de comprimento e 0.30 de largura.
+# A peca corre em x, e nao em y, pela regra do LEIA.md: a camera olha do sul com giro zero, e o
+# canhao e a esteira de perfil sao o que fazem a peca ler como blindado em vez de cavalo. A barriga
+# entre as duas esteiras existe para a peca nao ler como mesa vista de frente. O casco e a torre sao
+# perfil extrudado, e nao caixa, para a frente inclinada (glacis) tirar o tampo grande e chapado
+# que a luz da cena estoura: face inclinada entra como lateral e nao leva o fator de tampo.
+# Medido em 08/12/2026.
+esteira_d = box(0.50, 0.080, 0.130, z0=0.000) | move(0, 0.110, 0)
+esteira_e = box(0.50, 0.080, 0.130, z0=0.000) | move(0, -0.110, 0)
+barriga = box(0.40, 0.150, 0.060, z0=0.045)
+casco = extrude2d([(-0.24, 0.125), (0.24, 0.125), (0.24, 0.210), (0.14, 0.210), (-0.14, 0.210), (-0.24, 0.185)], -0.125, 0.125) | rot(90, 0, 0)
+torre = extrude2d([(-0.10, 0.205), (0.10, 0.205), (0.10, 0.290), (0.02, 0.290), (-0.10, 0.255)], -0.075, 0.075) | rot(90, 0, 0) | move(-0.03, 0, 0)
+canhao = cyl(0.020, 0.230, segs=6, axis=x) | move(-0.220, 0, 0.250)
+blindado = esteira_d | add(esteira_e) | add(barriga) | add(casco) | add(torre) | add(canhao) | align(x, center, 0)

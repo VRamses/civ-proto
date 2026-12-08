@@ -177,7 +177,7 @@ O primeiro comando pega erro de script. Os seguintes rodam as baterias sem abrir
 (63 provas), simulação (846), diplomacia (1123), salvar e carregar (332), vitória e Legado (204),
 cidade e produção (279), tutorial (113), decisão do rival (114), partida inteira (177),
 território (76), fronteira (60), árvore de tecnologia (93), acessibilidade (424), conteúdo
-integrado (45), economia (78), textura (104), vista de cidade (97), peças de modelo (100), tela de
+integrado (45), economia (78), textura (104), vista de cidade (97), peças de modelo (108), tela de
 título (234), escolha de nação e líder (180), exclusivas (146) e visão e névoa (150): são vinte e
 duas suítes, e a soma das provas
 sai das linhas `provas:` da saída do `rodar_testes.cmd`, porque soma escrita à mão envelhece a cada
@@ -190,7 +190,7 @@ edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 67
 incluindo as onze provas de textura do terreno, as cinco da vegetação (mínimo de quatro árvores por
 casa de mata, teto de árvores por casa, casa cheia, árvore e pedra entregues e a contagem de
 triângulos da vegetação), as trinta e duas das peças 3D (a unidade assenta
-no tampo do hexágono, todo id do catálogo tem peça, os vinte e seis ids cabem em nove arquétipos, a
+no tampo do hexágono, todo id do catálogo tem peça, os vinte e seis ids cabem em dez arquétipos, a
 árvore cabe no teto de triângulo, o mapa abre com cenário espalhado, toda malha de cenário usa o
 material único) e as dezesseis da cidade desenhada (a peça assenta no tampo do hexágono, a praça
 hexagonal de dezoito triângulos, um material só para a cidade inteira, a cidade dentro do teto
