@@ -242,9 +242,9 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 ## Estado das pendências em 08/12/2026
 
-Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.116 provas e 0 falhas. O que
-segue é o que **depende de decisão do dono** e o que **ainda não existe**, separado do que já está no
-repositório.
+Escrito na madrugada de 08/12/2026 e atualizado às 11h52 do mesmo dia, depois da bateria de 30 suítes
+com 7.266 provas e 0 falhas. O que segue é o que **depende de decisão do dono** e o que **ainda não
+existe**, separado do que já está no repositório.
 
 ### Depende do dono
 
@@ -265,12 +265,15 @@ repositório.
    (`scripts/sim/salvar.gd:25`), o botão Cancelar mora no rodapé do painel de tecnologia e as provas
    estão em `_conferir_cancelar()` de `tools/teste_pesquisa.gd`. Falta só o dono jogar e dizer se o
    texto do aviso está claro. Ver [58-eureka-e-desconto](58-eureka-e-desconto.md), seção 3.
-3. **As 12 renomeações do widget do Muse.** Só "Atirador de Funda" foi aplicada. A lista fechada é:
-   Banca para Sistema Bancário, Telecomunicação para Telecomunicações, Imprensa para Tipografia, Nave
-   para Nave Espacial, Usina para Usina Termelétrica, Reator para Reator Nuclear, Domo para Domo
-   Habitacional, Blindado para Tanque, Jato para Caça a Jato, Arqueiro de Pluma para Atlatlista,
-   Jefferson o Explorador para o Fundador, Dom Pedro II o Pacificador para o Magnânimo, Cartago em Roma
-   para Pompeia ou Cápua.
+3. **As treze renomeações do widget do Muse: lista enviada, esperando resposta item por item.** Só
+   "Atirador de Funda" foi aplicada. A lista foi mandada ao dono em 08/12/2026, às 11h47, com o motivo
+   de cada item, e ele pediu para aprovar um por um: Banca para Sistema Bancário, Imprensa para
+   Tipografia (o edifício continua Imprensa), Telecomunicação para Telecomunicações, Nave para Nave
+   Espacial, Usina para Usina Termelétrica, Reator para Reator Nuclear, Domo para Domo Habitacional,
+   Blindado para Tanque, Jato para Caça a Jato, Arqueiro de Pluma para Atlatlista, Thomas Jefferson o
+   Explorador para o Fundador, Dom Pedro II o Pacificador para o Magnânimo, e Cartago para Pompeia ou
+   Cápua na lista de cidades de Roma. São treze e não doze porque a contagem antiga juntava a troca de
+   Cartago com as outras. O id de cada coisa não muda, então nenhuma delas mexe em save.
 4. **O desconto de pesquisa: 10 por cento em todo nó com pré-requisito, decidido pelo dono.** A regra
    está ligada e provada. O ensaio anterior descontava 15 a 25 por cento em cinco nós e economizava 716
    de 26.880 (2,66 por cento); a regra do dono declara 10 por cento nos 45 nós que têm pré-requisito e
@@ -294,11 +297,16 @@ repositório.
    quinze placas nasceram de texto e podem não lembrar a figura histórica. O caminho para corrigir já
    existe e está provado (`ferramentas/retratos/retrato_da_foto.py`), falta a foto de cada um. Ver
    [57-retrato-a-partir-de-foto](57-retrato-a-partir-de-foto.md).
-3. **O modelo de cultura em tela.** Para o caminho de Civ V ser jogável faltam a barra no HUD, a Utopia
-   na lista de edifícios, a IA produzindo a Utopia, `jogo.gd` publicando `modelo` e `utopia_concluida`,
-   o save e a tela de partida nova.
 
 ### Fechado na madrugada de 08/12/2026
+
+O modelo de cultura que o dono escolheu fechou a tela inteira em 08/12/2026: a barra de cultura do HUD
+responde por `texto_da_cultura()` (`scripts/hud.gd:4863`) e tem prova em `teste_acessibilidade`; a
+Utopia está em `data/sim/edificios.json` e entra na lista de construção de quem já é Dominante com
+todos os rivais (`scripts/sim/jogo.gd:2834-2841`), e a IA a produz pela mesma lista de obras; `jogo.gd`
+publica o `modelo` e a lista `utopia_concluida`, que o save carrega e a tela de partida nova mostra. O
+que segue em aberto é só o gosto: o dono ainda não jogou uma partida inteira com essa vitória. Detalhe
+em [59-vitoria-por-cultura](59-vitoria-por-cultura.md).
 
 Três dos ganchos que a [cobertura de prova](50-cobertura-de-prova.md) listava como pendentes passaram a
 existir, cada um com prova na suíte que já existia, sem suíte nova: retrato por semente e caixa do adorno

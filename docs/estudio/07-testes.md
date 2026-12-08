@@ -6,23 +6,23 @@ Duas camadas de teste, com papéis diferentes: a automática prova que a regra n
 
 Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente confere antes de dizer que terminou.
 
-### Contagem medida em 08/12/2026, 10h40
+### Contagem medida em 08/12/2026, 11h52
 
 A tabela abaixo guarda a prosa de cada suíte desde a primeira rodada, e os números dela
-envelheceram: onde a prosa diz 651 provas a suíte já tem 710, onde diz 255 tem 356. Esta é a
-contagem da bateria completa, medida com `.\rodar_testes.cmd` às 10h40 de 08/12/2026, com a vitória
-por cultura ligada: **30 suítes, 7.218 provas, 0 falhas**. A bateria de cena, `--autotest`, é
-contada à parte.
+envelheceram: onde a prosa diz 651 provas a suíte já tem 713, onde diz 255 tem 356. Esta é a
+contagem da bateria completa, medida com `.\rodar_testes.cmd` às 11h52 de 08/12/2026, com a vitória
+por cultura ligada e o desconto por pré-requisito: **30 suítes, 7.266 provas, 0 falhas**. A bateria
+de cena, `--autotest`, é contada à parte.
 
 | suíte | provas | suíte | provas | suíte | provas |
 |---|---|---|---|---|---|
-| teste_acessibilidade | 710 | teste_acoes | 207 | teste_cidade | 559 |
+| teste_acessibilidade | 713 | teste_acoes | 207 | teste_cidade | 559 |
 | teste_combate | 63 | teste_construcao | 131 | teste_conteudo | 55 |
 | teste_diplomacia | 1.183 | teste_economia | 78 | teste_escolha | 330 |
 | teste_eventos | 97 | teste_exclusivas | 146 | teste_fronteira | 60 |
 | teste_ia | 122 | teste_melhoria | 101 | teste_modelos | 199 |
-| teste_painel_cidade | 119 | teste_pesquisa | 154 | teste_partida | 182 |
-| teste_salvar | 390 | teste_sim | 862 | teste_som | 35 |
+| teste_painel_cidade | 119 | teste_pesquisa | 192 | teste_partida | 182 |
+| teste_salvar | 397 | teste_sim | 862 | teste_som | 35 |
 | teste_tecnologias | 96 | teste_territorio | 76 | teste_textura | 104 |
 | teste_titulo | 263 | teste_tutorial | 113 | teste_visao | 150 |
 | teste_vitoria | 356 | teste_config | 112 | teste_retrato | 165 |
