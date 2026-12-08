@@ -282,6 +282,16 @@ void fragment() {
 	// Tom próprio de cada hexágono: diferença de brilho, não de matiz, para não virar xadrez colorido.
 	cor *= 1.0 + (variacao - 0.5) * variacao_tom;
 
+	// Volume da rocha. O que apagava a montanha não era a rampa do sol: era o ambiente do céu, que
+	// entra em toda superfície e é igual em toda faceta, e ele pesa mais que a luz do sol neste
+	// cenário. Aqui a própria inclinação da faceta escurece o albedo da rocha, então ela separa
+	// mesmo no ambiente. O sol deste jogo é fixo, então a direção entra como constante.
+	if (bioma > 4.5) {
+		vec3 para_o_sol = vec3(-0.412, 0.743, 0.527);
+		float sol = dot(normalize(normal_mundo), para_o_sol);
+		cor *= mix(0.52, 1.34, smoothstep(0.10, 0.95, sol));
+	}
+
 	// Mar em três faixas. O alfa do vértice vem de hex_grid.gd com a distância até a costa, então a
 	// borda de cada faixa cai na aresta do hexágono e nenhuma faixa precisa de triângulo próprio.
 	// A água era chapada: um azul só, com o mesmo brilho do tampo da montanha, e o olho não achava
@@ -398,6 +408,18 @@ void light() {
 		fator = forca_media;
 	} else {
 		fator = forca_alta;
+	}
+	// A montanha tem cinco degraus em vez de três. Com três, quase toda encosta de rocha caía na
+	// banda média e o maciço lia chapado, sem sombra nenhuma: o autor apontou isso em 08/12/2026, ao
+	// dizer que a montanha estava sem sombreamento. Cinco degraus separam as facetas do campo de
+	// altura e não tocam na rampa de três bandas do chão plano, que é a que o resto do mapa usa.
+	if (bioma > 4.5) {
+		float q = clamp(n, 0.0, 1.0);
+		float degrau = min(floor(q * 5.0), 4.0) / 4.0;
+		// Os degraus são fundos e vão acima de 1 no topo: a encosta de rocha sempre cai abaixo da
+		// banda alta, então com a faixa do chão ela ficava mais escura que a planície iluminada e o
+		// maciço lia apagado. Aqui a rocha tem luz própria, com cinco saltos bem separados.
+		fator = mix(0.34, 1.25, degrau);
 	}
 	// Enchimento nas faces que ficaram na banda baixa. A rampa manda a face virada para longe do sol
 	// para a banda baixa, e ali a única luz que sobra é o ambiente do céu, que é azul: a parede da
