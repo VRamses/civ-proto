@@ -1,7 +1,11 @@
-# Arvore pinheiro: tronco de quatro lados e tres camadas de piramide de quatro lados. Base em z=0.
-# Custo: 54 triangulos medidos pelo build, 0.48 de altura, 0.28 de largura.
-tronco = cyl(0.04, 0.16, segs=4, z0=0)
-copa1 = cone(0.19, 0.0, 0.19, segs=4, z0=0.10) | rot(0, 0, 45)
-copa2 = cone(0.15, 0.0, 0.16, segs=4, z0=0.235) | rot(0, 0, 22)
-copa3 = cone(0.095, 0.0, 0.14, segs=4, z0=0.345) | rot(0, 0, 40)
-arvore_pinheiro = tronco | add(copa1) | add(copa2) | add(copa3)
+# Conifera estreita: tronco de seis lados a mostra e copa em cinco camadas finas de seis lados. A
+# copa e estreita de proposito: a camera olha de cima, e copa larga e baixa le como pedra, nao como
+# arvore. Base em z=0.
+# Custo: 130 triangulos medidos pelo build, 0.48 de altura, 0.31 de largura.
+tronco = cyl(0.045, 0.22, segs=6, z0=0)
+copa1 = cone(0.155, 0.0, 0.13, segs=6, z0=0.17)
+copa2 = cone(0.125, 0.0, 0.12, segs=6, z0=0.24) | rot(0, 0, 28)
+copa3 = cone(0.098, 0.0, 0.11, segs=6, z0=0.30) | rot(0, 0, 12)
+copa4 = cone(0.070, 0.0, 0.10, segs=6, z0=0.355) | rot(0, 0, 35)
+copa5 = cone(0.040, 0.0, 0.09, segs=6, z0=0.405) | rot(0, 0, 20)
+arvore_pinheiro = tronco | add(copa1) | add(copa2) | add(copa3) | add(copa4) | add(copa5)

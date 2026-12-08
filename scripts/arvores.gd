@@ -21,6 +21,12 @@ const PASTA := "res://assets/modelos/"
 const PECAS := ["arvore_folhosa", "arvore_pinheiro", "arvore_baixa"]
 const NOME := "Arvores"
 
+# Teto por peça, separado do `TETO_CENARIO` de 60: a árvore é desenhada em MultiMesh, então o custo
+# que pesa é triângulo por instância e não chamada de desenho. Com 60 a copa saía como um ovo de cinco
+# lados, sem tronco visível, e o dono leu o resultado como monte verde em vez de árvore. O teto de 220
+# cabe a folhosa de três lobos (214) e trava qualquer peça futura de virar escultura cara.
+const TETO_DE_TRIANGULOS := 220
+
 # O anel antigo cabia em 0,52 e deixava cinturão vazio na borda do hexágono. Com 0,62 a massa de
 # copas cobre o tampo e a borda continua livre para o degrau do terreno aparecer. O disco de 0,62
 # cabe inteiro no hexágono de raio 1,0, então nenhuma árvore passa do lote dela.

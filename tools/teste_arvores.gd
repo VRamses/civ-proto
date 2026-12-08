@@ -105,7 +105,7 @@ func _conferir_pecas(arvores) -> void:
 		_ok(caixa.size.x <= envelope.x + FOLGA and caixa.size.z <= envelope.y + FOLGA,
 				"%s dentro do envelope de cenário, veio %.3f por %.3f" % [peca, caixa.size.x, caixa.size.z])
 		var triangulos := int(_vertices_da(malha).size() / 3)
-		_entre(triangulos, 6, MODELOS.TETO_CENARIO, "%s com triângulos abaixo do teto de cenário" % peca)
+		_entre(triangulos, 6, ARVORES.TETO_DE_TRIANGULOS, "%s com triângulos abaixo do teto da árvore" % peca)
 	var nos: Array = arvores.nos()
 	_igual(ARVORES.PECAS.size(), nos.size(), "um MultiMesh por peça, todos com árvore no mapa")
 	for no_mm in nos:
@@ -440,8 +440,8 @@ func _cores_da(malha: ArrayMesh) -> PackedColorArray:
 func _conferir_custo(arvores) -> void:
 	var postos: Array = arvores.postos()
 	_ok(arvores.triangulos() > 0, "a floresta conta triângulo")
-	_ok(arvores.triangulos() <= postos.size() * MODELOS.TETO_CENARIO,
-			"a floresta fica abaixo do teto de cenário por peça, veio %d" % arvores.triangulos())
+	_ok(arvores.triangulos() <= postos.size() * ARVORES.TETO_DE_TRIANGULOS,
+			"a floresta fica abaixo do teto de triângulos por peça, veio %d" % arvores.triangulos())
 	_ok(arvores.triangulos() >= postos.size() * 6,
 			"a floresta conta ao menos o mínimo por peça, veio %d" % arvores.triangulos())
 	var soma := 0

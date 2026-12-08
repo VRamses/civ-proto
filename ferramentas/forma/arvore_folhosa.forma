@@ -1,3 +1,8 @@
-# Arvore folhosa: tronco e copa redonda de cinco lados num solido so. Base em z=0.
-# Custo: 36 triangulos medidos pelo build, 0.40 de altura, 0.34 de largura.
-arvore_folhosa = revolve([(0.030, 0.00), (0.030, 0.15), (0.13, 0.17), (0.17, 0.25), (0.12, 0.34), (0.0, 0.40)], segs=5)
+# Folhosa estreita: tronco a mostra e copa em tres lobos altos, para a silhueta nao ser um ovo nem
+# uma pedra. Base em z=0.
+# Custo: 205 triangulos medidos pelo build, 0.46 de altura, 0.34 de largura.
+tronco = cyl(0.05, 0.21, segs=6, z0=0)
+miolo = revolve([(0.045, 0.19), (0.13, 0.24), (0.16, 0.31), (0.13, 0.40), (0.00, 0.46)], segs=7)
+lobo_a = revolve([(0.03, 0.25), (0.085, 0.29), (0.09, 0.35), (0.045, 0.39), (0.00, 0.41)], segs=6) | move(0.10, 0.03, 0)
+lobo_b = revolve([(0.03, 0.22), (0.08, 0.26), (0.085, 0.32), (0.04, 0.37), (0.00, 0.39)], segs=6) | move(-0.09, -0.06, 0)
+arvore_folhosa = tronco | add(miolo) | add(lobo_a) | add(lobo_b)
