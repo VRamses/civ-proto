@@ -455,3 +455,14 @@ autoteste de cena em 682 provas ok.
    cobre os cinco estados, o manifesto, o endereço e o tempo limite, em 177 provas. Continua em
    aberto a publicação: falta a build nova no servidor do dono com a versão do manifesto igual à
    do jogo.
+
+5. **Roteiro de publicação.** Publicar à mão era o passo que faltava entre a build e quem testa, e
+   ele virou um comando: `ferramentas/distribuir.ps1 -Versao 1.0.1 -Notas "..."` sobe a versão no
+   `project.godot`, exporta pelo `exportar.cmd`, empacota o zip, escreve o manifesto e envia os dois
+   por `scp` para `/srv/civproto`, e no fim confere o manifesto publicado por HTTP. O manifesto sai
+   escrito à mão, com fim de linha LF e escape de aspas e barra, porque é o arquivo que o jogo lê. O
+   interruptor `-SemEnviar` faz a build inteira e para antes do `scp`, e foi assim que o roteiro foi
+   provado em 08/12/2026: exportou 112,1 MB de executável, zipou 43,5 MB e escreveu o manifesto sem
+   tocar no servidor. O servidor respondeu ao teste de leitura, com o serviço `civproto-release`
+   ativo e o funnel do tailscale de pé. O que falta é só a palavra do dono para rodar sem
+   `-SemEnviar`, porque o envio troca o zip que o amigo dele vai baixar.
