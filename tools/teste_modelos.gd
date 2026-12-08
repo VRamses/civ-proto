@@ -10,13 +10,13 @@ const CAMINHO_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const PASTA := "res://assets/modelos/%s.glb"
 
 # Os arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco", "aereo", "helice", "blindado", "elefante", "carro", "mecha"]
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco", "aereo", "helice", "blindado", "elefante", "carro", "mecha", "canhao"]
 const DE_CENARIO := ["arvore", "rocha"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
 # 08/12/2026 (jato e drone no aéreo, helicóptero na hélice) e a dívida declarada virou prova de
 # cobertura: o mapeamento é conferido contra o esperado, e não mais contra o arqueiro emprestado.
-const CLASSES_DE_UNIDADE := ["aereo", "blindado", "carro", "cercado", "civil", "combate", "elefante", "mecha", "montado", "naval"]
+const CLASSES_DE_UNIDADE := ["aereo", "blindado", "canhao", "carro", "cercado", "civil", "combate", "elefante", "mecha", "montado", "naval"]
 const AEREAS := ["drone_de_combate", "helicoptero", "jato"]
 
 const DONO_A := Color(0.18, 0.45, 0.22)
@@ -26,7 +26,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 132
+const TOTAL_ESPERADO := 140
 
 var falhas := 0
 var provas := 0
@@ -120,11 +120,11 @@ func _conferir_catalogo() -> void:
 	var usados := {}
 	for id in ids:
 		usados[m.arquetipo_de(String(id))] = true
-	# Os vinte e seis ids da base usam onze arquétipos desde 08/12/2026: o mecha saiu do cerco e
-	# ganhou peça própria, um a mais que os dez que a base usava até então. Esta prova existe para
+	# Os vinte e seis ids da base usam doze arquétipos desde 08/12/2026: o mecha e o canhao saíram do
+	# cerco e ganharam peça própria, dois a mais que os dez que a base usava até então. Esta prova existe para
 	# travar fragmentação acidental: arquétipo novo só entra quando uma peça nova entra junto.
-	_ok(usados.size() == 11,
-		"os vinte e seis ids cabem nos onze arquétipos da base (contados %d)" % usados.size())
+	_ok(usados.size() == 12,
+		"os vinte e seis ids cabem nos doze arquétipos da base (contados %d)" % usados.size())
 	var fora: Array = []
 	for arquetipo in usados.keys():
 		if not DE_UNIDADE.has(String(arquetipo)):
@@ -152,8 +152,9 @@ func _conferir_catalogo() -> void:
 	_ok(arquivo_inventado.is_empty(),
 		"todo id de ARQUETIPO cai num dos %d arquétipos com peça%s" % [DE_UNIDADE.size(), _lista(" inventou %s", arquivo_inventado)])
 	# O elefante de guerra é a primeira exclusiva que não se contenta com o arquétipo da base: ele
-	# sai do cavalo e ganha peça própria em 08/12/2026. Por isso o mapeamento inteiro usa onze
-	# arquétipos, um a mais que os vinte e seis ids da base.
+	# sai do cavalo e ganha peça própria em 08/12/2026. O carro de guerra faz o mesmo. Por isso o
+	# mapeamento inteiro usa catorze arquétipos, dois a mais que os doze que os vinte e seis ids da
+	# base usam agora que o canhão saiu do cerco.
 	_ok(usados_gerais.size() == DE_UNIDADE.size(),
 		"o mapeamento inteiro usa os %d arquétipos com peça (contados %d)" % [DE_UNIDADE.size(), usados_gerais.size()])
 
@@ -449,6 +450,23 @@ func _conferir_escala() -> void:
 	_ok(mecha.size.y >= 1.50 * mecha.size.x,
 		"o mecha é vertical, mais alto que largo, e não deitado no eixo da tela (%.3f de altura contra %.3f de largura)" % [mecha.size.y, mecha.size.x])
 
+	# O canhão é a sexta família a ganhar peça própria e a segunda a sair do cerco: até 08/12/2026 a
+	# bombarda e a artilharia desenhavam a catapulta, que é a peça de braço. A peça de tubo é o
+	# contrário do mecha, baixa e deitada no eixo da tela, e o que a separa da catapulta é o tubo
+	# comprido com a boca reforçada em uma ponta e o eixo com as duas rodas na outra. Medido em
+	# 08/12/2026: 0.536 de altura, 0.730 de comprimento e 0.385 de profundidade, contra 0.468 por 0.381
+	# da catapulta.
+	var canhao: AABB = m.malha("canhao", Color.WHITE).get_aabb()
+	var canhao_de: Array = [m.arquetipo_de("bombarda"), m.arquetipo_de("artilharia")]
+	_ok(canhao_de == ["canhao", "canhao"],
+		"a bombarda e a artilharia desenham a peça de tubo em vez da catapulta (achado %s)" % ", ".join(canhao_de))
+	var cerco_largo := m.malha("cerco", Color.WHITE).get_aabb().size.x
+	_ok(canhao.size.x >= 1.20 * cerco_largo,
+		"o canhão é pelo menos 20%% mais comprido que a máquina de cerco (%.3f contra %.3f)" % [canhao.size.x, cerco_largo])
+	_ok(canhao.size.y > m.altura("blindado") and canhao.size.y < mais_alto,
+		"o canhão é mais alto que o blindado e mais baixo que o soldado (%.3f entre %.3f e %.3f)" % [
+			canhao.size.y, m.altura("blindado"), mais_alto])
+
 # 11. Envelope: a peça cabe no hexágono, tem altura na faixa da própria classe e assenta em y=0.
 func _conferir_envelope() -> void:
 	var m = _modelos()
@@ -487,6 +505,7 @@ const FOLGA_DE_LADO := {
 	"blindado": 1.2,
 	"cerco": 1.2,
 	"carro": 2.0,
+	"canhao": 1.8,
 	"elefante": 1.6,
 	"helice": 1.5,
 	"montado": 2.0,

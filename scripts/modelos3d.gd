@@ -34,6 +34,7 @@ const CLASSE := {
 	"elefante": "elefante",
 	"carro": "carro",
 	"mecha": "mecha",
+	"canhao": "canhao",
 	"arvore": "cenario",
 	"rocha": "cenario",
 }
@@ -54,6 +55,7 @@ const FAIXA_DE_ALTURA := {
 	"elefante": Vector2(0.88, 0.98),
 	"carro": Vector2(0.64, 0.76),
 	"mecha": Vector2(0.84, 0.96),
+	"canhao": Vector2(0.46, 0.56),
 	"cenario": Vector2(0.15, 0.50),
 }
 
@@ -80,6 +82,7 @@ const ENVELOPE := {
 	"elefante": Vector2(0.86, 0.44),
 	"carro": Vector2(0.90, 0.34),
 	"mecha": Vector2(0.52, 0.42),
+	"canhao": Vector2(0.78, 0.40),
 	"cenario": Vector2(0.45, 0.40),
 }
 
@@ -130,6 +133,7 @@ const TINTA := {
 	"elefante": Color(0.062, 0.058, 0.050),
 	"carro": Color(0.055, 0.052, 0.046),
 	"mecha": Color(0.056, 0.054, 0.048),
+	"canhao": Color(0.058, 0.056, 0.046),
 	"arvore": Color(0.030, 0.062, 0.026),
 	"rocha": Color(0.082, 0.079, 0.072),
 }
@@ -140,7 +144,7 @@ const FATOR_DE_TOPO := 1.45
 const FATOR_DE_LATERAL := 1.0
 const FATOR_DE_FUNDO := 0.42
 
-# Os vinte e seis ids de data/sim/unidades.json em treze arquetipos. Mesma ideia da cidade: o
+# Os vinte e seis ids de data/sim/unidades.json em catorze arquetipos. Mesma ideia da cidade: o
 # catalogo cresce, a forma nao precisa crescer junto. As duas pecas aereas sao a oitava e a nona do
 # mapa e entraram em 08/12/2026: ate entao o jato, o helicoptero e o drone desenhavam o arqueiro.
 # O blindado e o decimo: ate 08/12/2026 o carro de combate desenhava o cavalo. O elefante e o
@@ -149,7 +153,10 @@ const FATOR_DE_FUNDO := 0.42
 # ate 08/12/2026 ele desenhava a catapulta, que e a peca do cerco, sem nenhuma leitura de maquina
 # articulada. O desenho de frente foi medido em 08/12/2026 e ficou ruim: a camera olha de cima, com 52
 # graus, entao a peca e lida pelo tampo e nao pela frente. Virou um andarilho de quatro pernas abertas
-# para os cantos, que de cima mostra uma planta que nenhuma outra peca do catalogo tem.
+# para os cantos, que de cima mostra uma planta que nenhuma outra peca do catalogo tem. O canhao e
+# o decimo quarto, e sai do cerco no mesmo dia: a bombarda e a artilharia desenhavam a catapulta, e a
+# catapulta e a peca de braco, nao de tubo. A peca de tubo fica baixa e comprida, com o eixo e as duas
+# rodas em uma ponta e a boca reforcada na outra, entao de cima ela le como um T deitado.
 const ARQUETIPO := {
 	"guerreiro": "guerreiro",
 	"batedor": "guerreiro",
@@ -171,8 +178,8 @@ const ARQUETIPO := {
 	"cavalaria_leve": "montado",
 	"blindado": "blindado",
 	"catapulta": "cerco",
-	"bombarda": "cerco",
-	"artilharia": "cerco",
+	"bombarda": "canhao",
+	"artilharia": "canhao",
 	"mecha": "mecha",
 	"trirreme": "barco",
 	"galera": "barco",

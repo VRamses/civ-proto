@@ -1,0 +1,18 @@
+# Canhao: tubo fino inclinado para cima, boca reforcada, duas rodas grandes e carreta baixa.
+# Base em z=0.
+# Custo: ate 160 triangulos.
+# Substitui o desenho do cerco para a bombarda e a artilharia; a catapulta continua com a peca de
+# braco, e o canhao e a peca de tubo. A camera olha do sul com 52 graus de inclinacao, entao a peca e
+# lida de cima e de frente ao mesmo tempo. O tubo deitado no chao virava uma faixa verde comprida na
+# tela (medido em cap-canhao1.png e cap-canhao2.png, ao lado da catapulta em cap-catapulta1.png): a
+# catapulta le porque o braco sobe na diagonal, e a peca de tubo tem de fazer o mesmo. Com 20 graus de
+# elevacao a boca aparece de frente como um disco claro e o tubo le na diagonal.
+# As rodas sao grandes de proposito: com 0.17 de raio elas emolduram a peca e leem como artilharia.
+# O tubo nasce dentro da carreta, no berco, para nao ficar flutuando: e a unica travessia da peca.
+roda_d = cyl(0.170, 0.045, segs=6, axis=x) | move(-0.170, -0.200, 0.170)
+roda_e = cyl(0.170, 0.045, segs=6, axis=x) | move(0.170, -0.200, 0.170)
+eixo = box(0.295, 0.070, 0.070, z0=0.135) | move(0, -0.195, 0)
+carreta = box(0.185, 0.250, 0.090, z0=0.230) | move(0, -0.035, 0)
+tubo = (cyl(0.055, 0.400, segs=8, axis=y) | move(0, 0.200, 0) | rot(20, 0, 0)) | move(0, -0.090, 0.300)
+boca = (cyl(0.078, 0.075, segs=8, axis=y) | move(0, 0.4375, 0) | rot(20, 0, 0)) | move(0, -0.090, 0.300)
+canhao = roda_d | add(roda_e) | add(eixo) | add(carreta) | add(tubo) | add(boca) | rot(0, 0, -90) | align(x, center, 0)
