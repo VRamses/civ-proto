@@ -26,7 +26,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 197
+const TOTAL_ESPERADO := 199
 
 var falhas := 0
 var provas := 0
@@ -703,36 +703,58 @@ func _conferir_sombra() -> void:
 	var disco: ArrayMesh = m.malha_da_sombra()
 	var caixa: AABB = disco.get_aabb()
 	var vertices: PackedVector3Array = disco.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var cores: PackedColorArray = disco.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	var lados: int = Modelos.SOMBRA_LADOS
-	_ok(vertices.size() == lados * 3 and absf(caixa.size.y) < 0.001,
-		"a sombra é um disco plano de %d triângulos (%d vértices, altura %.4f)" % [
-			lados, vertices.size(), caixa.size.y])
-	var envelope: Vector2 = Modelos.ENVELOPE["aereo"]
-	_ok(caixa.size.x <= envelope.x and caixa.size.z <= envelope.y,
-		"a sombra cabe no envelope da classe aérea (%.2f por %.2f contra %.2f por %.2f)" % [
-			caixa.size.x, caixa.size.z, envelope.x, envelope.y])
+	_ok(vertices.size() == lados * 9 and cores.size() == vertices.size() and absf(caixa.size.y) < 0.001,
+		"a sombra é um disco plano de duas coroas (%d vértices, %d triângulos, altura %.4f)" % [
+			vertices.size(), lados * 3, caixa.size.y])
+	# A coroa de fora cai para alfa zero: é o que tira o contorno duro de adesivo, e sem essa queda a
+	# borda do disco aparece como um recorte colado no tile.
+	var transparentes := 0
+	var cheios := 0
+	for i in range(cores.size()):
+		if cores[i].a < 0.05:
+			transparentes += 1
+		elif cores[i].a > 0.95:
+			cheios += 1
+	_ok(transparentes == lados * 3 and cheios == lados * 6,
+		"a borda da sombra dissolve por alfa de vértice (%d vértices apagados, %d cheios)" % [
+			transparentes, cheios])
+	var jato: AABB = m.malha("aereo", Color.WHITE).get_aabb()
+	_ok(caixa.size.x >= jato.size.x and caixa.size.z >= jato.size.z,
+		"o disco cobre a silhueta da peça e sobra sombra em volta (%.2f por %.2f contra %.2f por %.2f)" % [
+			caixa.size.x, caixa.size.z, jato.size.x, jato.size.z])
 	# O disco já foi um hexágono, e o canto reto aparecia na tela e lia como adesivo colado no tile.
-	# A prova mede a área do contorno contra a da elipse que o mesmo raio desenharia: com 6 lados o
-	# contorno perde 17% da área, com 24 perde menos de 1%.
+	# A prova mede a área do contorno de fora contra a da elipse que o mesmo raio desenharia: com 6
+	# lados o contorno perde 17% da área, com 24 perde menos de 1%.
 	var area := 0.0
 	var borda: Array[Vector2] = []
+	var raio_do_meio := Modelos.SOMBRA_RAIO * 0.99
 	for i in range(vertices.size()):
-		if Vector2(vertices[i].x, vertices[i].z).length() > 0.001:
-			if not borda.has(Vector2(vertices[i].x, vertices[i].z)):
-				borda.append(Vector2(vertices[i].x, vertices[i].z))
+		var plano := Vector2(vertices[i].x, vertices[i].z)
+		# O disco é achatado em z, então o raio que vale é o do círculo antes do achatamento.
+		if Vector2(plano.x, plano.y / Modelos.SOMBRA_ACHATADA).length() > raio_do_meio \
+				and not borda.has(plano):
+			borda.append(plano)
 	for i in range(borda.size()):
 		var a := borda[i]
 		var b := borda[(i + 1) % borda.size()]
 		area += a.x * b.y - b.x * a.y
 	area = absf(area) * 0.5
 	var area_da_elipse := PI * Modelos.SOMBRA_RAIO * Modelos.SOMBRA_RAIO * Modelos.SOMBRA_ACHATADA
-	_ok(area > area_da_elipse * 0.98,
-		"o contorno da sombra já lê como círculo, sem canto de polígono (área %.4f contra %.4f)" % [
-			area, area_da_elipse])
+	_ok(area > area_da_elipse * 0.98 and borda.size() == lados,
+		"o contorno da sombra já lê como círculo, sem canto de polígono (área %.4f contra %.4f, %d de borda)" % [
+			area, area_da_elipse, borda.size()])
 	var material: StandardMaterial3D = m.material_da_sombra()
 	_ok(material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED
-			and material.albedo_color.a > 0.12 and material.albedo_color.a < 0.40,
-		"a sombra é sem luz e discreta (alfa %.2f)" % material.albedo_color.a)
+			and material.vertex_color_use_as_albedo
+			and material.albedo_color.a > 0.30 and material.albedo_color.a < 0.55,
+		"a sombra é sem luz, escura o bastante e obedece o alfa do vértice (alfa %.2f)" %
+				material.albedo_color.a)
+	# O tile também é transparente, e sem prioridade de desenho ele saía depois do disco e cobria
+	# quase todo o disco. A prioridade 1 é o que põe a sombra na frente do tampo.
+	_ok(material.render_priority == 1,
+		"a sombra é desenhada depois do tampo do tile (prioridade %d)" % material.render_priority)
 	_ok(m.material_da_sombra() == material,
 		"o material da sombra é montado uma vez e reaproveitado por todas as peças")
 	var fonte := _ler_fonte("res://scripts/main.gd")

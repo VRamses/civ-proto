@@ -338,9 +338,11 @@ que está commitado, e o diff da instalação muda só o cabeçalho que ensina o
    escura que a da infantaria. `teste_modelos` foi de 88 para 100 provas com as duas primeiras e de
    183 para 189 com o drone. Desde 08/12/2026 as duas voam na vista: 0,20 de deslocamento em y e um
    disco de sombra no tampo, porque o sol da cena não desenha sombra de peça desse tamanho. O disco
-   saiu do hexágono: é um círculo de 24 lados, raio 0,28 e alfa 0,28, deslocado 0,10 no sentido do sol
-   para sair de baixo da peça, e a suíte foi de 189 para 197 provas com ele. O que continua faltando é
-   animação de rotor e animação da hélice impulsora do drone. Ver
+   saiu do hexágono: é um círculo de 24 lados, raio 0,34 e alfa 0,45, com a borda dissolvida por alfa de
+   vértice e deslocado 0,10 no sentido do sol para sair de baixo da peça. Em 08/12/2026 descobriu-se que
+   o disco quase não aparecia porque o tampo do tile também é transparente e era desenhado depois dele:
+   `render_priority = 1` no material resolveu, e a suíte foi de 189 para 199 provas. O que continua
+   faltando é animação de rotor e animação da hélice impulsora do drone. Ver
    [60-modelos-3d](60-modelos-3d.md), seções 9, 19, 20 e 21.
 5. **Blindado** existe: `ferramentas/forma/blindado.forma` desenha o carro de combate com duas
    esteiras, casco de frente inclinada, torre e canhão, 136 triângulos, com arquétipo próprio e

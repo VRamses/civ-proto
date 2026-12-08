@@ -1570,9 +1570,10 @@ em `y=0` em todas as peças do catálogo, e o GLB deixaria de ser a peça pousad
 | constante | arquivo | valor | quem consome |
 |---|---|---|---|
 | `DESLOCAMENTO_AEREO` | `scripts/modelos3d.gd` | 0,20 | `deslocamento(arquetipo)` |
-| `SOMBRA_RAIO` | `scripts/modelos3d.gd` | 0,28 | `malha_da_sombra()` |
+| `SOMBRA_RAIO` | `scripts/modelos3d.gd` | 0,34 | `malha_da_sombra()` |
 | `SOMBRA_ACHATADA` | `scripts/modelos3d.gd` | 0,72 | `malha_da_sombra()` |
-| `SOMBRA_ALFA` | `scripts/modelos3d.gd` | 0,28 | `material_da_sombra()` |
+| `SOMBRA_ALFA` | `scripts/modelos3d.gd` | 0,45 | `material_da_sombra()` |
+| `SOMBRA_MIOLO` | `scripts/modelos3d.gd` | 0,85 | `malha_da_sombra()`, o anel de alfa cheio |
 | `SOMBRA_LADOS` | `scripts/modelos3d.gd` | 24 | `malha_da_sombra()` |
 | `SOMBRA_DESLOCAMENTO` | `scripts/modelos3d.gd` | 0,10 | `deslocamento_da_sombra()` |
 | `ALTURA_DO_ANEL` | `scripts/main.gd` | 0,07 | o anel de gasto |
@@ -1626,6 +1627,9 @@ barra de vida é filha da peça e sobe junto, sem conta nova.
 
 ### 19.4 As provas
 
+> Os números desta seção são os do dia em que o disco nasceu. A seção 21 reescreveu quatro
+> delas depois da captura que mostrou o disco escondido atrás do tampo.
+
 A suíte foi de 167 para 183 provas. As dezesseis novas são desta frente: nove do deslocamento e
 sete da sombra.
 
@@ -1665,8 +1669,8 @@ zero e comparar a linha do topo da barra de vida.
 
 - As pás do helicóptero continuam paradas em cruz. Girar exigiria separar a peça em dois GLBs, e o
   `forma` entrega uma malha só.
-- O disco fica centrado na peça, sem deslocar no sentido do sol: não existe sombra projetada para
-  copiar o ângulo, então o disco imita contato e não direção.
+- O disco nasceu centrado na peça, sem deslocar no sentido do sol: não existe sombra projetada para
+  copiar o ângulo, então o disco imita contato e não direção. A seção 21 passou a deslocá-lo pela luz.
 - Não há balanço, inclinação de curva nem subida animada: a peça nasce 0,20 acima do tampo no
   primeiro quadro.
 - O drone de combate deixou de desenhar a asa do jato em 08/12/2026, na seção 20.
@@ -1778,107 +1782,105 @@ python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path .
   mede 1,28 de comprimento sobre envergadura, acima do 1,2 do jato, mas entrar na lista custaria mais
   uma prova e o total fecharia em 190.
 
-## 21. O disco da sombra ganha lado e passa a cair no sentido do sol (08/12/2026)
+## 21. A sombra do voo aparece de fato (08/12/2026)
 
-A seção 19.2 deixou o disco da sombra pronto e aprovado na captura daquele dia: hexágono de seis lados,
-centrado embaixo da peça, alfa 0,26. A captura desta madrugada, feita para conferir outra coisa,
-mostrou dois defeitos nele, e os dois foram medidos antes de qualquer mexida.
+A seção 19.2 fechou o disco da sombra como aprovado, e o disco não aparecia na tela. A captura desta
+madrugada, feita para conferir outra coisa, mostrou uma elipse fraquíssima embaixo do drone: o disco
+existia no arquivo e não existia no jogo. Esta seção conta a causa, que não era o tamanho nem o alfa.
 
-O primeiro é de forma. A casa é hexagonal, e um disco de seis lados repete o mesmo contorno: o canto
-reto do disco fica paralelo ao canto do tile e lê como adesivo colado no tampo, não como sombra. Com
-seis lados a borda do disco é um polígono regular de 0,52 de largura, e a área dele é 83% da elipse do
-mesmo raio, ou seja, 17% de canto perdido aparece na tela como aresta.
+### 21.1 A causa: o tampo do tile também é transparente
 
-O segundo é de tamanho aparente, e é o que mais pesa. O disco fica no chão, embaixo da peça, e a
-câmera olha de cima e de lado: a peça tem 0,30 de altura e 0,60 de envergadura, então ela cobre quase
-todo o disco na projeção da tela. Comparando duas capturas do drone, uma com o disco em alfa zero e
-outra com o disco em alfa 0,26, o que o script achou foram 4.326 pixels alterados, com escurecimento
-médio de 9 níveis, espalhados pelo tile inteiro: a sombra existia, e o que sobrava dela na tela era
-uma borda fina aparecendo de um lado da peça.
+O tampo da casa é um material transparente, e o disco da sombra também. O Godot desenha as superfícies
+transparentes da mais longe para a mais perto, e nesse empate o tampo saía depois do disco e pintava por
+cima dele. Sobrava do disco um fio de meia-lua de um lado da peça.
 
-A correção foi de duas linhas, uma em cada defeito:
-
-| mudança | antes | agora | por que |
-|---|---|---|---|
-| lados do disco | 6 | 24 | o contorno de 24 lados perde menos de 1% da área da elipse e lê como círculo |
-| raio | 0,26 | 0,28 | 0,56 de largura, ainda abaixo dos 0,60 do jato e dos 0,63 de envergadura do drone |
-| alfa do material | 0,26 | 0,28 | o disco maior pediu dois pontos de alfa a mais |
-| posição | centrada | deslocada 0,10 no sentido do sol | sai de baixo da peça sem se soltar |
-
-O deslocamento é o segundo sinal, e ele vem da luz, não de um número escrito à mão. `_direcao_do_sol()`
-lê `-sun.global_transform.basis.z`, que é para onde a luz viaja, e `deslocamento_da_sombra()` guarda só
-a parte horizontal desse vetor, normaliza e multiplica por `SOMBRA_DESLOCAMENTO`. O sol da cena está em
-(-48, -38, 0) graus, então a luz viaja para (0,412, -0,743, -0,527) e o disco cai para (+0,6157,
--0,7880) em x e z, normalizado. Luz a pino devolve zero e o disco volta a ficar centrado, que é o
-comportamento certo: sem lado, não há para onde a sombra cair. Com o sol nulo, `_direcao_do_sol()`
-devolve `Vector3.ZERO` e a vista não quebra.
-
-O valor 0,10 saiu da captura, não da conta. A conta geométrica, com a peça a 0,30 de altura e o sol a 48
-graus acima do horizonte, pediria cerca de 0,3 de deslocamento, e a captura mostrou que 0,3 solta o
-disco da peça e ele passa a ler como segunda peça no tile. Com 0,10 o disco continua encostado na peça e
-a borda aparece de um lado; com 0,18 o disco já se descola e o efeito some do outro lado. Ficou 0,10.
-
-### 21.1 A tentativa de borda dissolvida, medida e descartada
-
-Antes de aceitar o contorno duro, a tentativa foi a borda dissolvida por alfa de vértice, sem textura:
-três anéis, o centro com alfa cheio, um anel a 62% do raio com 92% do alfa e a borda com zero, 21
-vértices e 30 triângulos. A malha montou, a suíte passou, e a tela não mostrou nada.
-
-O caminho para descobrir isso foi por eliminação, com captura em cada passo:
+As pistas que passaram por tamanho, alfa e profundidade antes disso:
 
 | teste | o que forçou | o que a captura mostrou |
 |---|---|---|
-| alfa do vértice em 1,0 | cor branca, alfa cheio | mancha fraca, 11 a 14 níveis |
-| cor do material em vermelho | `albedo_color` com alfa 1,0 | disco laranja chapado, no lugar certo |
-| alfa do vértice em 0,0 contra 0,30 | nada, só o valor | imagens idênticas pixel a pixel |
+| alfa 0,0 contra 0,30 | só o valor | imagens idênticas pixel a pixel |
+| disco em vermelho chapado | `albedo_color` opaco | só a mesma meia-lua, e não o disco inteiro |
+| `no_depth_test` ligado | ignorar a profundidade | nada mudou |
+| raio de 0,28 a 0,55 | o disco maior que a peça | a mancha crescia junto com o tampo, sempre recortada |
 
-A conclusão que ficou: nesta cena o alfa que vem do vértice chega à tela muito menor do que o alfa que
-vem do material, e a diferença é grande o bastante para o disco desaparecer. Corrigir isso custaria
-mexer no material, na ordem de desenho ou numa textura de gradiente, e nenhum dos três compensa para um
-disco de 56 pixels. O disco ficou com alfa uniforme no material, que é o caminho que já desenhava.
+As quatro apontavam para a ordem de desenho, e não para a geometria. A correção é uma linha no material:
+`render_priority = 1` põe o disco depois do tampo. Com o mesmo alfa 0,42 da véspera, o escurecimento
+medido saltou de 4,8 níveis em 362 pixels para 32,2 níveis em 1.368 pixels. O disco estava certo desde a
+seção 19.2; quem estava na frente era o chão.
 
-O que a tentativa deixou de bom: a captura com o disco em vermelho prova que o disco é desenhado, que
-está no lugar certo e que o problema era só o alfa. Ela virou a referência para o script que acha o
-disco na imagem.
+A lição vale para qualquer decalque transparente no tampo: prioridade de desenho maior que a do tile.
 
-### 21.2 As provas
+### 21.2 A borda dissolvida por alfa de vértice, agora sim
 
-A suíte foi de 189 para 197 provas. As oito novas são desta frente:
+A tentativa da seção 19.4 tinha sido descartada com a conclusão de que o alfa de vértice não chega à tela.
+A conclusão estava errada: o que faltava era a prioridade. Com o disco na frente do tampo, a borda
+dissolvida funciona, e o disco passou a ter duas coroas: o centro e um anel interno a 85% do raio com
+alfa cheio, e o anel de fora com alfa zero. São 24 lados, 216 vértices e 72 triângulos, contra 72 vértices
+e 24 triângulos do disco de uma coroa só.
+
+O detalhe que custou uma captura: com `vertex_color_use_as_albedo`, a cor do vértice vira o albedo, então
+vértice branco faz disco branco. A tinta escura tem de ir no RGB do vértice, e o alfa do material fica como
+o botão de intensidade.
+
+### 21.3 Os números finais
+
+| grandeza | valor | por que |
+|---|---|---|
+| raio | 0,34 | 0,28 deixa um fio fora da peça; 0,42 enche o tile e lê como tampo sujo |
+| achatamento em z | 0,72 | a peça aérea é mais comprida do que larga |
+| lados | 24 | o contorno perde menos de 1% da área da elipse |
+| miolo, o anel interno | 0,85 | a dissolução fica nos últimos 15% do raio, cerca de 8 pixels na tela |
+| alfa do material | 0,45 | o centro fica escondido pela peça, então a coroa visível precisa de mais alfa |
+| deslocamento | 0,10 | sai de baixo da peça sem se soltar dela |
+| vértices e triângulos | 216 e 72 | duas coroas de 24 lados cada |
+
+A medida do disco final, na captura do jato em 3440 por 1440 contra a mesma captura com o disco desligado:
+1.780 pixels mudam, numa elipse de 87 por 49 pixels, com escurecimento médio de 23,5 níveis e máximo de
+32,2 sobre o tampo amarelo. Antes do `render_priority` eram 362 pixels a 4,8 níveis, com o mesmo alfa.
+
+O raio e o alfa foram escolhidos na captura, não na conta. Com raio 0,42 a elipse chega à borda do tile e
+lê como tampo sujo; com raio 0,28 a coroa que sobra fora da peça é um fio. Com alfa 0,30 a mancha some
+contra a grama, e a grama é a maior parte do mapa.
+
+As placas `capturas/cap-sombra-jato.png`, `capturas/cap-sombra-drone.png` e
+`capturas/cap-sombra-helicoptero.png` foram refeitas com o disco novo, no mesmo enquadramento de antes.
+
+### 21.4 As provas
+
+A suíte foi de 189 para 199 provas. As novas e as reescritas desta frente:
 
 | prova | o que exige | medido |
 |---|---|---|
-| disco plano | 72 vértices, 24 triângulos, altura zero | 0,0000 |
-| disco dentro do envelope | 0,56 por 0,4032 contra 0,60 por 0,46 | dentro |
-| contorno redondo | área do contorno acima de 98% da elipse | 0,1753 contra 0,1773 |
-| material discreto | sem luz, alfa entre 0,12 e 0,40 | alfa 0,28 |
+| disco plano e duplo | 216 vértices, 72 triângulos, altura zero | 0,0000 |
+| borda dissolvida | 72 vértices com alfa zero e 144 com alfa cheio | os dois |
+| disco cobre a peça | caixa do disco maior que a do jato nos dois eixos | 0,68 por 0,4896 contra 0,55 por 0,42 |
+| contorno redondo | área do contorno acima de 98% da elipse | 98,9% |
+| material da sombra | sem luz, alfa entre 0,30 e 0,55, obedece o vértice | alfa 0,45 |
+| prioridade de desenho | `render_priority` igual a 1 | 1 |
 | sombra no chão | deslocamento com y zero | 0,0000 |
 | deslocamento com medida | comprimento igual a `SOMBRA_DESLOCAMENTO` | 0,10 |
 | deslocamento com lado | x positivo e z negativo com o sol da cena | os dois |
 | luz a pino não move | direção vertical devolve zero | zero |
-| disco dentro do tile | disco mais deslocamento dentro do apótema de 0,87 | 0,38 |
+| disco dentro do tile | disco mais deslocamento dentro do apótema de 0,87 | 0,46 |
 | direção lida do sol | `main.gd` lê `-sun.global_transform.basis.z` | a chamada existe |
-
-Execução verde de 08/12/2026: `provas: 197 | falhas: 0` e `TESTE DAS PEÇAS OK`. A bateria inteira ficou
-em 30 suítes, 7.149 provas e nenhuma falha, e o autoteste da cena em 673 provas.
 
 Para reproduzir:
 
 ```
 python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . \
   --script res://tools/teste_modelos.gd
-<godot> --path . --shot=build/sombra-redondo.png --unidade=drone_de_combate
-python C:\Users\victo\Documents\DSH\dif_sombra.py build\sombra-zero.png build\sombra-redondo.png
+<godot> --path . --shot=capturas/cap-sombra-jato.png --unidade=jato
 ```
 
-### 21.3 O que a sombra não resolve
+### 21.5 O que a sombra não resolve
 
 - O disco é uma elipse desenhada, não sombra projetada: ele não muda de forma com o sol, só de lugar, e
   não recebe a sombra das peças vizinhas.
-- O escurecimento é de cerca de nove níveis no tampo amarelo. É leitura de altura, não buraco no chão:
-  quem olhar de perto vê uma elipse.
-- A borda é dura. A borda dissolvida continua possível, mas por textura, e isso é um arquivo novo em
-  `assets/ui` mais um `--import`, não uma conta no módulo.
-- A hélice impulsora do drone e as pás do helicóptero continuam paradas, e isso é do `forma`, que
-  entrega uma malha por peça, sem osso e sem animação.
-- O disco é desenhado dentro da peça e é filho dela: se a peça girar, o disco gira junto. Hoje nenhuma
-  peça gira na tela, então o deslocamento não muda de sentido em jogo.
+- A coroa visível escurece 23,5 níveis em média. É leitura de altura, não buraco no chão: quem olhar de
+  muito perto vê uma elipse.
+- A borda é dissolvida por alfa de vértice, sem textura, então a transição tem degraus de 24 lados e não
+  um gradiente contínuo.
+- A hélice impulsora do drone e as pás do helicóptero continuam paradas, e isso é do `forma`, que entrega
+  uma malha por peça, sem osso e sem animação.
+- O disco é filho da peça: se a peça girar, o disco gira junto. Hoje nenhuma peça gira na tela, então o
+  deslocamento não muda de sentido em jogo.

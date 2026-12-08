@@ -77,11 +77,13 @@ const DESLOCAMENTO_AEREO := 0.20
 # embaixo da peca mesmo com a chave de sombras ligada, porque a peca e pequena demais para o mapa de
 # sombra de 90 unidades. Sem essa sombra o deslocamento vertical le como peca pintada mais alto no
 # tile, e nao como peca no ar. O disco e redondo, achatado no eixo z porque a peca aerea e mais
-# comprida do que larga, e fica discreto de proposito: 0.28 de raio e 28% de alfa.
-const SOMBRA_RAIO := 0.28
+# comprida do que larga, e tem duas coroas para a borda nao virar contorno de adesivo. O alfa alto
+# compensa a metade do disco que fica escondida embaixo da peca (ver `material_da_sombra()`).
+const SOMBRA_RAIO := 0.34
 const SOMBRA_ACHATADA := 0.72
-const SOMBRA_ALFA := 0.28
+const SOMBRA_ALFA := 0.45
 const SOMBRA_LADOS := 24
+const SOMBRA_MIOLO := 0.85
 
 # Para onde o disco anda. Centrado, ele deixava a peca voando com sombra debaixo dos pes, que le como
 # peca pousada mais alta no tile, e nao como peca no ar. O sol da cena entra em (-48, -38) graus,
@@ -337,27 +339,54 @@ func tem_sombra(arquetipo: String) -> bool:
 	return deslocamento(arquetipo) > 0.0
 
 
+func _ponto_do_disco(angulo: float, raio: float) -> Vector3:
+	return Vector3(cos(angulo) * raio, 0.0, sin(angulo) * raio * SOMBRA_ACHATADA)
+
+
 func malha_da_sombra() -> ArrayMesh:
-	# Disco cheio de 24 lados, plano em y=0, montado uma vez e reaproveitado por todas as pecas
-	# aereas. Era um hexagono, e com 6 lados o canto reto aparecia na tela e lia como adesivo colado
-	# no tile; com 24 lados o contorno ja le como circulo, e o custo e 72 vertices contra 18.
+	# Disco de 24 lados, plano em y=0, montado uma vez e reaproveitado por todas as pecas aereas. Era
+	# um hexagono, e com 6 lados o canto reto aparecia na tela e lia como adesivo colado no tile; com
+	# 24 lados o contorno le como circulo.
 	#
-	# A borda nao dissolve por alfa do vertice: a tentativa de 08/12/2026, com o alfa caindo do centro
-	# para a borda por cor de vertice, desenhou quase nada na tela mesmo com alfa 1.0 no vertice, entao
-	# o caminho ficou o de antes, alfa uniforme no material. O achatamento no eixo z e do disco, nao
-	# do no da cena: a vista so posiciona a sombra.
+	# O disco tem duas coroas. A de dentro, ate `SOMBRA_MIOLO` do raio, sai com alfa de vertice cheio; a
+	# de fora cai para zero na borda, e e isso que tira o contorno duro de adesivo. Fora do meio, a cor
+	# de vertice nao andava porque o disco estava escondido atras do tile (ver a prioridade de desenho
+	# no material), nao por causa da cor de vertice. O achatamento no eixo z e do disco, nao do no da
+	# cena: a vista so posiciona a sombra.
 	if _sombra != null:
 		return _sombra
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tinta := Color(0.03, 0.04, 0.03)
+	var cheio := Color(tinta, 1.0)
+	var some := Color(tinta, 0.0)
 	for lado in range(SOMBRA_LADOS):
 		var a0 := TAU * float(lado) / float(SOMBRA_LADOS)
-		var a1 := TAU * float(lado + 1) / float(SOMBRA_LADOS)
-		var p0 := Vector3(cos(a0) * SOMBRA_RAIO, 0.0, sin(a0) * SOMBRA_RAIO * SOMBRA_ACHATADA)
-		var p1 := Vector3(cos(a1) * SOMBRA_RAIO, 0.0, sin(a1) * SOMBRA_RAIO * SOMBRA_ACHATADA)
+		# O último lado fecha no primeiro vértice pelo módulo: com TAU o cosseno volta 1 mas o seno
+		# volta -2e-16, e a costura virava um vértice de borda a mais.
+		var a1 := TAU * float((lado + 1) % SOMBRA_LADOS) / float(SOMBRA_LADOS)
+		var m0 := _ponto_do_disco(a0, SOMBRA_RAIO * SOMBRA_MIOLO)
+		var m1 := _ponto_do_disco(a1, SOMBRA_RAIO * SOMBRA_MIOLO)
+		var p0 := _ponto_do_disco(a0, SOMBRA_RAIO)
+		var p1 := _ponto_do_disco(a1, SOMBRA_RAIO)
+		st.set_color(cheio)
 		st.add_vertex(Vector3.ZERO)
+		st.set_color(cheio)
+		st.add_vertex(m0)
+		st.set_color(cheio)
+		st.add_vertex(m1)
+		st.set_color(cheio)
+		st.add_vertex(m0)
+		st.set_color(some)
 		st.add_vertex(p0)
+		st.set_color(some)
 		st.add_vertex(p1)
+		st.set_color(cheio)
+		st.add_vertex(m0)
+		st.set_color(some)
+		st.add_vertex(p1)
+		st.set_color(cheio)
+		st.add_vertex(m1)
 	st.generate_normals()
 	_sombra = st.commit() as ArrayMesh
 	return _sombra
@@ -374,14 +403,18 @@ func deslocamento_da_sombra(direcao_da_luz: Vector3) -> Vector3:
 
 func material_da_sombra() -> StandardMaterial3D:
 	# Sem luz e sem recorte: a sombra nao pode escurecer com o sol nem sumir de perfil. O alfa baixo
-	# deixa o capim e a estrada aparecerem por baixo do disco.
+	# deixa o capim e a estrada aparecerem por baixo do disco. A cor de vertice do disco manda no
+	# alfa, e a prioridade 1 poe o disco na frente do tile: o tile tambem e transparente, e sem a
+	# prioridade ele era desenhado depois e cobria o disco quase inteiro (medido em 08/12/2026).
 	if _material_da_sombra != null:
 		return _material_da_sombra
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(0.03, 0.04, 0.03, SOMBRA_ALFA)
+	mat.vertex_color_use_as_albedo = true
+	mat.render_priority = 1
+	mat.albedo_color = Color(1.0, 1.0, 1.0, SOMBRA_ALFA)
 	_material_da_sombra = mat
 	return _material_da_sombra
 
