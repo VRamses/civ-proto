@@ -32,6 +32,7 @@ const CLASSE := {
 	"helice": "aereo",
 	"blindado": "blindado",
 	"elefante": "elefante",
+	"carro": "carro",
 	"arvore": "cenario",
 	"rocha": "cenario",
 }
@@ -50,12 +51,13 @@ const FAIXA_DE_ALTURA := {
 	"aereo": Vector2(0.28, 0.42),
 	"blindado": Vector2(0.26, 0.40),
 	"elefante": Vector2(0.88, 0.98),
+	"carro": Vector2(0.64, 0.76),
 	"cenario": Vector2(0.15, 0.50),
 }
 
 # Envelope (largura, profundidade) maxima por classe. O hexagono tem 0.87 de apotema, entao a
-# peca mais larga (o elefante, com 0.81) ainda fica com 0.40 de meia largura e nao encosta na
-# fronteira do tile.
+# peca mais larga (o carro de guerra, com 0.85) ainda fica com 0.43 de meia largura e nao
+# encosta na fronteira do tile.
 #
 # A montaria, o cerco e o navio sao compridos de proposito no eixo x: a camera olha do sul com
 # giro zero, e peca comprida em z chega na tela de proa. Medido em 08/12/2026 nas capturas: o
@@ -74,6 +76,7 @@ const ENVELOPE := {
 	"aereo": Vector2(0.60, 0.46),
 	"blindado": Vector2(0.62, 0.38),
 	"elefante": Vector2(0.86, 0.44),
+	"carro": Vector2(0.90, 0.34),
 	"cenario": Vector2(0.45, 0.40),
 }
 
@@ -122,6 +125,7 @@ const TINTA := {
 	"helice": Color(0.058, 0.068, 0.058),
 	"blindado": Color(0.055, 0.062, 0.048),
 	"elefante": Color(0.062, 0.058, 0.050),
+	"carro": Color(0.055, 0.052, 0.046),
 	"arvore": Color(0.030, 0.062, 0.026),
 	"rocha": Color(0.082, 0.079, 0.072),
 }
@@ -132,11 +136,12 @@ const FATOR_DE_TOPO := 1.45
 const FATOR_DE_LATERAL := 1.0
 const FATOR_DE_FUNDO := 0.42
 
-# Os vinte e seis ids de data/sim/unidades.json em onze arquetipos. Mesma ideia da cidade: o catalogo
-# cresce, a forma nao precisa crescer junto. As duas pecas aereas sao a oitava e a nona do mapa e
-# entraram em 08/12/2026: ate entao o jato, o helicoptero e o drone desenhavam o arqueiro. O
-# blindado e o decimo: ate 08/12/2026 o carro de combate desenhava o cavalo. O elefante e o
-# decimo primeiro, no mesmo dia: ate entao o elefante de guerra desenhava o mesmo cavalo.
+# Os vinte e seis ids de data/sim/unidades.json em doze arquetipos. Mesma ideia da cidade: o
+# catalogo cresce, a forma nao precisa crescer junto. As duas pecas aereas sao a oitava e a nona do
+# mapa e entraram em 08/12/2026: ate entao o jato, o helicoptero e o drone desenhavam o arqueiro.
+# O blindado e o decimo: ate 08/12/2026 o carro de combate desenhava o cavalo. O elefante e o
+# decimo primeiro e o carro de guerra o decimo segundo, no mesmo dia: ate entao o elefante de
+# guerra e o carro de guerra desenhavam o mesmo cavalo do cavaleiro.
 const ARQUETIPO := {
 	"guerreiro": "guerreiro",
 	"batedor": "guerreiro",
@@ -165,10 +170,9 @@ const ARQUETIPO := {
 	"galera": "barco",
 	"caravela": "barco",
 	# As oito unidades exclusivas de data/sim/unidades-exclusivas.json entram no mesmo
-	# arquetipo da base que elas substituem, com o desvio que a peça pede: carro de guerra
-	# continua montado, o elefante de guerra tem peça própria desde 08/12/2026, o resto
-	# segue a forma da base.
-	"carro_de_guerra": "montado",
+	# arquetipo da base que elas substituem, com o desvio que a peça pede: o carro de guerra
+	# e o elefante de guerra tem peça própria desde 08/12/2026, o resto segue a forma da base.
+	"carro_de_guerra": "carro",
 	"legiao": "guerreiro",
 	"arqueiro_de_pluma": "arqueiro",
 	"fuzileiro": "arqueiro",

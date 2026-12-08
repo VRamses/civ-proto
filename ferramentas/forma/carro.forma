@@ -1,0 +1,23 @@
+# Carro de guerra: cavalo, vara, caixote com condutor e duas rodas de seis lados. Base em z=0.
+# Custo: 154 triangulos, 0.69 de altura, 0.85 de comprimento e 0.31 de largura.
+# A peca corre em x pela regra do LEIA.md: a camera olha do sul com giro zero, e a roda de perfil e
+# o que faz a peca ler como carro em vez de cavalo. O cavalo aqui e menor que o do montado, e o
+# condutor de pe no caixote separa o carro do cavaleiro na distancia de jogo. O pescoco e a cabeca
+# sao duas caixas em L, e nao perfil extrudado: em quarenta pixels o L le como cavalo e o perfil
+# fino some. O caixote passa da roda de proposito: sem isso a roda e o condutor viram uma torre so.
+# O caixote e mais estreito que as rodas (0.18 contra 0.31 de eixo) para a roda aparecer de lado na
+# vista de tras em vez de sumir dentro da caixa. As duas rodas sao disco de seis lados, e nao toro,
+# porque o teto conta triangulo. A cabeca do condutor fica com 0.10 de lado, e nao 0.07: em 0.07 a
+# decimacao colapsa a caixa num bico de vela, medido em 08/12/2026 no render de quatro vistas.
+roda_d = cyl(0.18, 0.05, segs=6, axis=y) | move(0.16, 0.13, 0.18)
+roda_e = cyl(0.18, 0.05, segs=6, axis=y) | move(0.16, -0.13, 0.18)
+caixote = extrude2d([(0.00, 0.28), (0.34, 0.28), (0.34, 0.44), (0.00, 0.44)], -0.09, 0.09) | rot(90, 0, 0)
+condutor = box(0.11, 0.11, 0.18, z0=0.44) | move(0.24, 0, 0)
+cabeca_c = box(0.10, 0.09, 0.07, z0=0.62) | move(0.24, 0, 0)
+vara = box(0.36, 0.04, 0.04, z0=0.32) | move(-0.14, 0, 0)
+corpo_cavalo = box(0.28, 0.13, 0.17, z0=0.31) | move(-0.26, 0, 0)
+patas = box(0.06, 0.12, 0.31, z0=0) | move(-0.34, 0, 0)
+patas_t = box(0.06, 0.12, 0.31, z0=0) | move(-0.18, 0, 0)
+pescoco = box(0.10, 0.10, 0.22, z0=0.46) | move(-0.34, 0, 0)
+cabeca_cavalo = box(0.18, 0.08, 0.09, z0=0.60) | move(-0.42, 0, 0)
+carro = roda_d | add(roda_e) | add(caixote) | add(condutor) | add(cabeca_c) | add(vara) | add(corpo_cavalo) | add(patas) | add(patas_t) | add(pescoco) | add(cabeca_cavalo) | align(x, center, 0) | decimate(0.82)

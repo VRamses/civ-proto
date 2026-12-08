@@ -29,6 +29,12 @@ prova em `tools/teste_modelos.gd`.
 > décima terceira do repositório. A seção 11 conta a forma, a medida, a cor e a prova. A suíte foi
 > de 108 para 117 provas e a bateria de 7.057 para 7.066, e as tabelas das seções 4.2 e 5 também
 > já trazem os números novos: onze arquétipos, oito classes de altura e treze peças.
+>
+> **Quarta atualização, mesma madrugada.** O carro de guerra egípcio deixou de desenhar o
+> cavalo do cavaleiro: o id `carro_de_guerra` ganhou arquétipo, classe, faixa e envelope
+> próprios, e a peça virou a décima quarta do repositório. A seção 12 conta a forma, a medida, a
+> cor e a prova. A suíte foi de 117 para 125 provas, e as tabelas das seções 4.2 e 5 já trazem os
+> números novos: doze arquétipos, nove classes de altura e catorze peças.
 
 ## 1. Como foi medido
 
@@ -151,15 +157,17 @@ números da fase 14. A escala não cria geometria, só multiplica posição.
 | aéreo | aereo, helice | 0,28 a 0,42 | 0,300 e 0,312 | 0,60/0,46 | 0,550/0,420 e 0,590/0,260 |
 | blindado | blindado | 0,26 a 0,40 | 0,290 | 0,62/0,38 | 0,585/0,300 |
 | elefante | elefante | 0,88 a 0,98 | 0,924 | 0,86/0,44 | 0,836/0,396 |
+| carro | carro | 0,64 a 0,76 | 0,690 | 0,90/0,34 | 0,850/0,310 |
 | cenário | arvore, rocha | 0,15 a 0,50 | 0,448 e 0,200 | 0,45/0,40 | 0,340/0,294 |
 
 A folga do envelope existe porque o hexágono tem 0,867 de apótema: o montado de 0,708 de largura
-ocupa 0,354 para cada lado, 41% do apótema, o barco de 0,537 ocupa 0,268, 31%, e o elefante de
-0,836 é a peça mais larga do mapa: 0,418 para cada lado, 48%. Nenhuma peça encosta na fronteira
-do tile.
+ocupa 0,354 para cada lado, 41% do apótema, o barco de 0,537 ocupa 0,268, 31%, e o carro de
+guerra de 0,850 é a peça mais larga do mapa: 0,425 para cada lado, 49%. O elefante vinha sendo a
+mais larga com 0,836, 48%. Nenhuma peça encosta na fronteira do tile.
 
 Na cena a unidade é montada com escala 1,28 (`ESCALA_DA_UNIDADE` em `main.gd`), então a altura
-de jogo fica: montado 1,175 no mundo, barco 0,987, soldado 1,015, cerco 0,599 e elefante 1,183. A barra de vida
+de jogo fica: montado 1,175 no mundo, barco 0,987, soldado 1,015, cerco 0,599, elefante 1,183 e
+carro 0,883. A barra de vida
 é posicionada em `altura() * 1,28 + 0,10`, portanto continua acima da peça mais alta sem
 constante nova.
 
@@ -167,12 +175,12 @@ constante nova.
 
 `tools/teste_modelos.gd` passou de 65 para 85 provas em 07/12/2026, para 88 no mesmo dia com a
 leitura de lado, para 100 em 08/12/2026 com as duas peças aéreas, para 108 no mesmo dia com o
-blindado e para 117 na mesma madrugada com o elefante de guerra. O `TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o
-total denuncia.
+blindado, para 117 na mesma madrugada com o elefante de guerra e para 125 com o carro de guerra. O
+`TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o total denuncia.
 
 | seção | provas | o que cobra |
 |---|---|---|
-| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos onze com peça e a base coberta por dez, id desconhecido devolve vazio |
+| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos doze com peça e a base coberta por dez, id desconhecido devolve vazio |
 | carga, cor e teto | 5 | uma superfície, cor de vértice, triângulo dentro do teto do papel |
 | cor por normal | 4 | tampo mais claro que lateral, fundo escuro, faixa de time |
 | cache e material | 6 | cache por arquétipo e cor, material único, sem material embutido |
@@ -180,11 +188,11 @@ total denuncia.
 | peça ausente | 4 | GLB que falta degrada sem estourar |
 | cenário | 5 | árvore e rocha no MultiMesh, sem faixa de time |
 | arquivo | 4 | md5 distintos, base do GLB em 0, um nó de desenho com o mesmo nome, malha pintada sem material |
-| classe | 4 | todo arquétipo tem classe, unidades usam as oito classes, cenário tem a sua, toda classe tem faixa e envelope |
-| escala | 15 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo, as duas peças aéreas mais baixas e mais largas que o soldado, o blindado em arquétipo próprio, baixo e comprido como veículo, e o elefante em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo |
-| envelope | 48 | por classe: largura, profundidade, faixa de altura e base em 0 nas onze unidades, base, tile e faixa de altura nas duas de cenário |
-| leitura de lado | 7 | montaria 2,0x, cerco 1,2x, navio 1,5x, aéreo 1,2x, hélice 1,5x, blindado 1,2x e elefante 1,6x de largura sobre profundidade, para a peça não chegar de proa na tela |
-| **total** | **117** | |
+| classe | 4 | todo arquétipo tem classe, unidades usam as nove classes, cenário tem a sua, toda classe tem faixa e envelope |
+| escala | 18 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo, as duas peças aéreas mais baixas e mais largas que o soldado, o blindado em arquétipo próprio, baixo e comprido como veículo, o elefante em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo, e o carro de guerra em arquétipo próprio, entre o cerco e o soldado em altura e mais comprido que o cavalo |
+| envelope | 52 | por classe: largura, profundidade, faixa de altura e base em 0 nas doze unidades, base, tile e faixa de altura nas duas de cenário |
+| leitura de lado | 8 | montaria e carro de guerra 2,0x, cerco 1,2x, navio 1,5x, aéreo 1,2x, hélice 1,5x, blindado 1,2x e elefante 1,6x de largura sobre profundidade, para a peça não chegar de proa na tela |
+| **total** | **125** | |
 
 A tabela medida sai no começo do log, de propósito: qualquer número deste documento tem
 comando que o reproduz.
@@ -219,14 +227,15 @@ conversão:
 |---|---|---|
 | mecha | cerco | silhueta alta e articulada, não catapulta |
 | mosqueteiro, fuzileiro, legiao, guarda_imperial | arqueiro, guerreiro | arma de fogo e formação, se a era pedir estilo |
-| carro_de_guerra | montado | carro de duas rodas |
 | catapulta, bombarda, artilharia | o mesmo cerco | três silhuetas de máquina, uma por era |
 | nau, trirreme, galera, caravela | o mesmo barco | casco por era, remo e vela |
 
 A família aérea saiu desta lista em 08/12/2026: jato e drone desenham `aereo`, helicóptero
 desenha `helice` (seção 9). O carro de combate saiu junto, no mesmo dia: `blindado` desenha a
 peça de esteira, casco e torre (seção 10). O elefante de guerra saiu logo depois, na mesma
-madrugada: `elefante_de_guerra` desenha corpo, howdah, tromba e presa (seção 11).
+madrugada: `elefante_de_guerra` desenha corpo, howdah, tromba e presa (seção 11). O carro de
+guerra fechou a rodada: `carro_de_guerra` desenha cavalo, vara, caixote, condutor e duas rodas
+(seção 12).
 
 Para cada arquétipo, o que falta de arte de verdade, por camada:
 
@@ -686,8 +695,114 @@ foto sai da tela errada.
 
 ### 11.5 O que o elefante não resolve
 
-- O carro de guerra continua desenhando o cavalo, e o mecha, a catapulta, a bombarda e a artilharia
-  continuam desenhando o cerco. A lista do que ainda empresta silhueta está na seção 6.
+- O mecha, a catapulta, a bombarda e a artilharia continuam desenhando o cerco, e as quatro
+  unidades navais continuam desenhando o barco. A lista do que ainda empresta silhueta está na
+  seção 6.
 - A tromba é uma caixa reta e as presas são barras retas: não há orelha dobrada nem presa curva.
 - Não há marcha, orelha batendo nem tromba animada: a peça é estática como as outras.
 - A folga no teto é de 8 triângulos, então detalhe novo ainda cabe sem `decimate`.
+## 12. O carro de guerra (08/12/2026)
+
+O carro de guerra era a terceira mentira da mesma família. O id `carro_de_guerra` é a exclusiva do
+Egito, substitui o `batedor` (22 de força, 9 de ataque, 1 de alcance, 3 de movimento, era medieval),
+e aparecia no mapa como o mesmo cavalo com cavaleiro que o blindado e o elefante desenhavam. A peça
+nova é a décima quarta do repositório e abre a nona classe de altura.
+
+### 12.1 A forma
+
+`ferramentas/forma/carro.forma` monta doze partes: duas rodas de seis lados, caixote, condutor,
+cabeça do condutor, vara, corpo do cavalo, duas patas, pescoço, cabeça do cavalo e a união. Custo
+medido: **154 triângulos** e 462 vértices, contra o teto de 160 por unidade.
+
+| parte | forma | por que está lá |
+|---|---|---|
+| rodas | `cyl(0.18, 0.05, segs=6, axis=y)`, uma em y de 0,13 e outra em y de -0,13 | a roda de perfil é o que faz a peça ler como carro: sem ela o conjunto é cavalo com caixa |
+| caixote | `extrude2d` de quatro pontos, 0,34 x 0,18, de z=0,28 a z=0,44 | a caçamba em prancha, mais estreita que o eixo das rodas para a roda aparecer de lado |
+| condutor | `box` de 0,11 x 0,11 x 0,18 em z=0,44 | o homem de pé na caçamba separa o carro do cavaleiro; no cavaleiro a massa vertical fica sobre o cavalo |
+| cabeça do condutor | `box` de 0,10 x 0,09 x 0,07 em z=0,62 | fecha a figura do condutor e leva a peça a 0,69 de altura |
+| vara | `box` de 0,36 x 0,04 x 0,04 em z=0,32 | a lança que liga o caixote ao cavalo desenhada como peça, e não como vão |
+| corpo do cavalo | `box` de 0,28 x 0,13 x 0,17 em z=0,31 | menor que o corpo do `montado`, de 0,24 x 0,30 x 0,18, porque aqui o cavalo é animal de tração |
+| patas | duas `box` de 0,06 x 0,12 x 0,31 em z=0 | duas caixas atravessando a largura leem como quatro patas de lado |
+| pescoço e cabeça do cavalo | `box` de 0,10 x 0,10 x 0,22 em z=0,46 e `box` de 0,18 x 0,08 x 0,09 em z=0,60 | duas caixas em L; perfil extrudado fino some na distância de jogo |
+
+A peça corre em **x**, com 0,85 de comprimento, pela mesma razão do montado, do blindado e do
+elefante: a câmera olha do sul com giro zero, e o perfil de carro (cavalo à frente, roda no meio,
+caixote atrás) só lê de lado. A expressão termina em `| align(x, center, 0)`.
+
+Três decisões vieram da captura no jogo, e não do desenho de gabinete:
+
+1. O caixote passa da roda de propósito. Na primeira versão o caixote era mais baixo que a roda e o
+   conjunto virava uma torre só na tela.
+2. O caixote é mais estreito que o eixo: 0,18 contra 0,31. Com o caixote da largura do eixo, a roda
+   ficava embutida na caixa e a peça perdia a leitura de roda.
+3. A cabeça do condutor tem 0,10 de lado, e não 0,07. Com 0,07 o `decimate` colapsava a caixa num
+   bico de vela inclinado, visível no render de quatro vistas; com 0,10 a caixa sobrevive.
+
+A união das doze partes dá 186 triângulos crus, com as retalhadas que o booleano deixa. O
+`decimate(0.82)` fecha em 154 e deixa 6 de folga sob o teto.
+
+O que é fino na peça, e fica dito: as rodas são disco de seis lados, não toro, e não têm raio
+desenhado. O condutor é uma caixa com outra caixa em cima, sem braço nem rédea. Não há cauda no
+cavalo nem arreio. De lado a peça lê, e é isso que a distância de jogo pede; detalhe de raio e rédea
+pede modelador, não `decimate`.
+
+### 12.2 A medida
+
+| o que | exigido | medido |
+|---|---|---|
+| altura da classe `carro` | 0,64 a 0,76 | 0,690 |
+| envelope de largura e profundidade | 0,90 e 0,34 | 0,850 e 0,310 |
+| base em z=0 | 0,000 | 0,000 |
+| leitura de lado, largura sobre profundidade | pelo menos 2,0x | 2,74x |
+| triângulos | no máximo 160 | 154 |
+
+A classe `carro` não tem entrada em `ESCALA_POR_ARQUETIPO`: o arquivo entra no jogo com a escala que
+já tem. De 0,69 de altura contra 0,599 do cerco e 0,800 do soldado a pé, ele fica entre os dois, que
+é o lugar de um veículo leve antigo. A largura de 0,850 o faz a peça mais larga do mapa, 0,425 para
+cada lado do centro, 49% do apótema de 0,867, um ponto acima do elefante.
+
+### 12.3 A cor
+
+A tinta entrou no terço de baixo da faixa útil, como no blindado e no elefante, e por um motivo
+medido: o carro tem muito tampo (teto do caixote, lombo do cavalo, topo das patas) e tampo leva
+fator 1,45. A tinta final, `0.055/0.052/0.046`, mede 79,3 de luminância mediana contra 177,7 do tile
+amarelo, 2,07:1, acima do padrão de 1,99 do catálogo, e 1,17:1 contra a grama de 95,6, o mesmo
+patamar da infantaria.
+
+### 12.4 A prova
+
+A suíte foi de 117 para 125 provas, oito delas com o carro: quatro de envelope, três de escala e uma
+de leitura de lado. A prova de catálogo que contava dez arquétipos para a base continua em dez; o
+mapa passou a contar doze, e `main.gd` passou a exigir doze arquétipos na cena.
+
+| prova | o que exige | medido |
+|---|---|---|
+| mapeamento | `carro_de_guerra` em arquétipo próprio | `carro` |
+| peça entre cerco e soldado | mais alto que a máquina de cerco e mais baixo que o soldado a pé | 0,690 entre 0,599 e 0,800 |
+| peça comprida | ao menos 10% mais comprida que o cavalo | 0,850 contra 0,708 (1,20x) |
+| leitura de lado | 2,0x de largura sobre profundidade | 2,74x |
+| envelope e faixa | largura, profundidade, altura e base em 0 | dentro |
+
+Execução verde de 08/12/2026, 02h: `provas: 125 | falhas: 0`.
+
+Para reproduzir:
+
+```
+npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/carro.glb --render build/carro.png ferramentas/forma/carro.forma
+& $godot --headless --path . --import
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+<godot> --path . --shot=cap-carro.png --unidade=carro_de_guerra
+```
+
+A captura não leva `--partida-nova`, pela mesma razão da seção 11: com esse argumento o jogo abre a
+tela de escolha de líder.
+
+### 12.5 O que o carro não resolve
+
+- O mecha, a catapulta, a bombarda e a artilharia continuam desenhando o cerco, e as quatro unidades
+  navais continuam desenhando o barco. A lista está na seção 6.
+- A roda não tem raio nem cubo desenhado, e o condutor não tem braço nem rédea.
+- Não há cauda, arreio nem roda girando: a peça é estática como as outras.
+- De perto o lado escuro do caixote encosta no lado escuro da roda e as duas massas se juntam. Em
+  100 pixels de tela a roda lê pelo contorno de baixo; a separação cheia pede cor por face, que o
+  catálogo não tem.

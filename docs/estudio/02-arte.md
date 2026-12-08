@@ -244,7 +244,7 @@ Até a fase 13 a unidade no mapa era uma `CapsuleMesh` colorida: um guerreiro ve
 floresta, e o terreno não tinha objeto nenhum além da textura do solo. A fase 14 troca as duas coisas
 por peças autorais, escritas à mão em texto `.forma` e convertidas em `.glb`, com a cor pintada
 pelo jogo e não pela peça: nove na fase 14, onze desde 08/12/2026 com o aéreo e a hélice,
-doze com o blindado e treze com o elefante de guerra.
+doze com o blindado, treze com o elefante de guerra e catorze com o carro de guerra.
 
 | Peça | Triângulos | Altura | Largura no jogo |
 |---|---|---|---|
@@ -259,6 +259,7 @@ doze com o blindado e treze com o elefante de guerra.
 | hélice (helicóptero) | 156 | 0.31 | 0.59 (0.26 de fundo) |
 | blindado (carro de combate) | 136 | 0.29 | 0.58 (0.30 de fundo) |
 | elefante (elefante de guerra) | 152 | 0.92 | 0.84 (0.40 de fundo) |
+| carro (carro de guerra) | 154 | 0.69 | 0.85 (0.31 de fundo) |
 | árvore | 50 | 0.45 | 0.34 |
 | rocha | 36 | 0.20 | 0.27 |
 
@@ -271,9 +272,12 @@ foram giradas para o eixo x, e a largura passou a ser 0,71 no montado e 0,54 no 
 primeiras com altura abaixo de 0,32. No mesmo dia entrou o blindado, com 0,29 de altura,
 0,58 de comprimento e arquétipo próprio: até então o carro de combate desenhava o cavalo. Logo
 depois entrou o elefante de guerra, com 0,92 de altura, 0,84 de comprimento e arquétipo próprio,
-que desenhava o mesmo cavalo, e a suíte foi para 117 provas. Ver
+que desenhava o mesmo cavalo. Por último entrou o carro de guerra, com 0,69 de altura, 0,85 de
+comprimento e duas rodas, que desenhava o cavalo do cavaleiro sem a roda, e a suíte foi para 125
+provas. Ver
 `docs/estudio/60-modelos-3d.md`, que traz a tabela antes e depois dos arquétipos, o giro das
-peças compridas, as duas peças aéreas, o blindado, o elefante e as 117 provas da suíte.
+peças compridas, as duas peças aéreas, o blindado, o elefante, o carro de guerra e as 125 provas
+da suíte.
 
 O teto que a suíte cobra é 160 por unidade e 60 por peça de cenário, logo acima do medido de
 propósito. A conta da cena típica: vinte unidades dão perto de 3.000 triângulos, trezentas árvores

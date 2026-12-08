@@ -242,7 +242,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 ## Estado das pendências em 08/12/2026
 
-Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.066 provas e 0 falhas. O que
+Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.074 provas e 0 falhas. O que
 segue é o que **depende de decisão do dono** e o que **ainda não existe**, separado do que já está no
 repositório.
 
@@ -274,12 +274,14 @@ repositório.
 
 ### Ainda não existe
 
-1. **Geometria nova das peças 3D.** As treze peças continuam as de `forma-core 0.4`, um nó único
-   `forma_mesh`, sem material, 1.698 triângulos. O que mudou em 08/12 foi a proporção, o portão de
-   envelope por classe, as duas peças aéreas (jato/drone e helicóptero), o blindado e o elefante de
-   guerra, que tiraram a família aérea, o carro de combate e o elefante da lista de silhueta
-   emprestada. Falta desenho novo para o mecha e o carro de guerra, que hoje desenham outra forma, e
-   faltam enfeite, estado de dano e animação. Detalhe em [60-modelos-3d](60-modelos-3d.md).
+1. **Geometria nova das peças 3D.** As catorze peças continuam as de `forma-core 0.4`, um nó único
+   `forma_mesh`, sem material, 1.852 triângulos. O que mudou em 08/12 foi a proporção, o portão de
+   envelope por classe, as duas peças aéreas (jato/drone e helicóptero), o blindado, o elefante de
+   guerra e o carro de guerra, que tiraram a família aérea, o carro de combate, o elefante e o carro
+   de guerra da lista de silhueta emprestada. Falta desenho novo para o mecha, a catapulta, a
+   bombarda e a artilharia, que hoje desenham o cerco, e para as quatro unidades navais, que hoje
+   desenham o barco; faltam também enfeite, estado de dano e animação. Detalhe em
+   [60-modelos-3d](60-modelos-3d.md).
 2. **Retrato a partir de foto para os outros 15 líderes.** Só o Vargas tem foto de referência. As outras
    quinze placas nasceram de texto e podem não lembrar a figura histórica. O caminho para corrigir já
    existe e está provado (`ferramentas/retratos/retrato_da_foto.py`), falta a foto de cada um. Ver
@@ -322,3 +324,8 @@ no filtro de notificação em `teste_eventos` (95 para 97).
    próprio, mais alto que o cavalo e com contraste de 2,00 contra o tile da cidade. `teste_modelos`
    foi de 108 para 117 provas com ele. O que continua faltando é tromba articulada, orelha dobrada
    e marcha animada. Ver [60-modelos-3d](60-modelos-3d.md), seção 11.
+7. **Carro de guerra** existe: `ferramentas/forma/carro.forma` desenha o cavalo, a vara, o caixote,
+   o condutor e as duas rodas de seis lados, 154 triângulos, com arquétipo próprio, entre o cerco e
+   o soldado em altura, e contraste de 2,07 contra o tile da cidade. `teste_modelos` foi de 117 para
+   125 provas com ele. O que continua faltando é raio na roda, rédea no condutor e roda girando.
+   Ver [60-modelos-3d](60-modelos-3d.md), seção 12.

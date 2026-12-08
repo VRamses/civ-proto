@@ -9,14 +9,14 @@ const CAMINHO_UNIDADES := "res://data/sim/unidades.json"
 const CAMINHO_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const PASTA := "res://assets/modelos/%s.glb"
 
-# Os dez arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco", "aereo", "helice", "blindado", "elefante"]
+# Os arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco", "aereo", "helice", "blindado", "elefante", "carro"]
 const DE_CENARIO := ["arvore", "rocha"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
 # 08/12/2026 (jato e drone no aéreo, helicóptero na hélice) e a dívida declarada virou prova de
 # cobertura: o mapeamento é conferido contra o esperado, e não mais contra o arqueiro emprestado.
-const CLASSES_DE_UNIDADE := ["aereo", "blindado", "cercado", "civil", "combate", "elefante", "montado", "naval"]
+const CLASSES_DE_UNIDADE := ["aereo", "blindado", "carro", "cercado", "civil", "combate", "elefante", "montado", "naval"]
 const AEREAS := ["drone_de_combate", "helicoptero", "jato"]
 
 const DONO_A := Color(0.18, 0.45, 0.22)
@@ -26,7 +26,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 117
+const TOTAL_ESPERADO := 125
 
 var falhas := 0
 var provas := 0
@@ -147,12 +147,12 @@ func _conferir_catalogo() -> void:
 	_ok(sem_peca_geral.is_empty(),
 		"todo id de ARQUETIPO, inclusive as oito exclusivas, tem GLB em assets/modelos%s" % _lista(" sem %s", sem_peca_geral))
 	_ok(arquivo_inventado.is_empty(),
-		"todo id de ARQUETIPO cai num dos onze arquétipos com peça%s" % _lista(" inventou %s", arquivo_inventado))
+		"todo id de ARQUETIPO cai num dos %d arquétipos com peça%s" % [DE_UNIDADE.size(), _lista(" inventou %s", arquivo_inventado)])
 	# O elefante de guerra é a primeira exclusiva que não se contenta com o arquétipo da base: ele
 	# sai do cavalo e ganha peça própria em 08/12/2026. Por isso o mapeamento inteiro usa onze
 	# arquétipos, um a mais que os vinte e seis ids da base.
 	_ok(usados_gerais.size() == DE_UNIDADE.size(),
-		"o mapeamento inteiro usa os onze arquétipos com peça (contados %d)" % usados_gerais.size())
+		"o mapeamento inteiro usa os %d arquétipos com peça (contados %d)" % [DE_UNIDADE.size(), usados_gerais.size()])
 
 
 # 2. Cada GLB carrega, vira uma superfície com cor de vértice e cabe no teto do papel.
@@ -309,11 +309,11 @@ func _conferir_arquivo() -> void:
 		var chave := "%d|%s" % [int(medida["malhas"]), ", ".join(medida["nomes"])]
 		assinaturas[chave] = true
 	_ok(hashes.size() == pecas.size(),
-		"as doze peças são arquivos distintos, sem GLB duplicado com nome trocado (md5 únicos: %d)" % hashes.size())
+		"as %d peças são arquivos distintos, sem GLB duplicado com nome trocado (md5 únicos: %d)" % [pecas.size(), hashes.size()])
 	_ok(base_fora.is_empty(),
 		"todo GLB já vem com a base do AABB em y=0, sem peça flutuando ou enterrada no arquivo%s" % _lista(" fora %s", base_fora))
 	_ok(assinaturas.size() == 1,
-		"todo GLB entrega um nó de desenho só, com o mesmo nome nas doze peças%s" % _lista(" fora %s", assinaturas.keys()))
+		"todo GLB entrega um nó de desenho só, com o mesmo nome nas %d peças%s" % [pecas.size(), _lista(" fora %s", assinaturas.keys())])
 	var pintada: ArrayMesh = _modelos().malha("guerreiro", DONO_A)
 	var sem_material := pintada.get_surface_count() > 0 and pintada.surface_get_material(0) == null
 	_ok(sem_material, "a malha pintada não carrega material embutido: o material é um só, da cena")
@@ -339,7 +339,7 @@ func _conferir_classe() -> void:
 	var classes_das_unidades: Array = das_unidades.keys()
 	classes_das_unidades.sort()
 	_ok(classes_das_unidades == CLASSES_DE_UNIDADE,
-		"as unidades usam as sete classes de altura (achadas %s)" % ", ".join(classes_das_unidades))
+		"as unidades usam as %d classes de altura (achadas %s)" % [CLASSES_DE_UNIDADE.size(), ", ".join(classes_das_unidades)])
 	_ok(do_cenario.keys() == ["cenario"], "as duas peças de cenário usam a classe cenário")
 	var sem_faixa: Array = []
 	for classe in classes_das_unidades + ["cenario"]:
@@ -420,6 +420,17 @@ func _conferir_escala() -> void:
 		"o elefante é pelo menos 10%% mais alto que o soldado a pé (%.3f contra %.3f)" % [elefante.size.y, mais_alto])
 	_ok(elefante.size.x >= 1.10 * montado.size.x,
 		"o elefante é mais comprido que o cavalo (%.3f contra %.3f)" % [elefante.size.x, montado.size.x])
+	# O carro de guerra é a terceira silhueta emprestada a sair do cavalo, depois do blindado e do
+	# elefante. Ele é veículo leve: passa a máquina de cerco em altura (0.55) e fica abaixo do
+	# soldado (0.80), e é mais comprido que o cavalo porque o animal e o caixote somam no eixo da
+	# tela. Medido em 08/12/2026: 0.700 de altura por 0.850 de comprimento e 0.288 de profundidade.
+	var carro: AABB = m.malha("carro", Color.WHITE).get_aabb()
+	_ok(m.arquetipo_de("carro_de_guerra") == "carro",
+		"o carro de guerra desenha peça própria em vez do cavalo (achado %s)" % m.arquetipo_de("carro_de_guerra"))
+	_ok(carro.size.y > m.altura("cerco") and carro.size.y < mais_alto,
+		"o carro é mais alto que a máquina de cerco e mais baixo que o soldado (%.3f entre %.3f e %.3f)" % [carro.size.y, m.altura("cerco"), mais_alto])
+	_ok(carro.size.x >= 1.10 * montado.size.x,
+		"o carro é mais comprido que o cavalo (%.3f contra %.3f)" % [carro.size.x, montado.size.x])
 
 
 # 11. Envelope: a peça cabe no hexágono, tem altura na faixa da própria classe e assenta em y=0.
@@ -459,6 +470,7 @@ const FOLGA_DE_LADO := {
 	"barco": 1.5,
 	"blindado": 1.2,
 	"cerco": 1.2,
+	"carro": 2.0,
 	"elefante": 1.6,
 	"helice": 1.5,
 	"montado": 2.0,
