@@ -2732,17 +2732,35 @@ func _alguem_tem_colono() -> bool:
 
 func visao_rival(dono: int) -> Dictionary:
 	# Retrato somente leitura para a IA: ela não conhece este objeto nem a regra de vizinhança do hexágono.
+	# Dono da casa e centro de cidade viram mapa antes da varredura: o retrato fala de toda casa
+	# do mapa e é montado a cada turno de cada dono, então a varredura de cidade por casa aqui
+	# seria o custo mais caro da visão.
+	var dono_da_casa := {}
+	var centros := {}
+	for c in cidades:
+		centros[c.tile] = true
+		for casa_bruta in c.get("tiles", []):
+			# Mesma resposta de dono_do_tile: a primeira cidade da lista responde pela casa.
+			if not dono_da_casa.has(casa_bruta):
+				dono_da_casa[casa_bruta] = int(c.dono)
 	var grade := {}
 	var vizinhos := {}
 	for linha in range(mapa.altura):
 		for coluna in range(mapa.largura):
 			var p := Vector2i(coluna, linha)
+			var tipo := String(mapa.tipo(p))
 			# `passavel` e `custo` são a leitura de terra, que é a que a IA usa para as peças de
 			# terra. `agua` e `custo_navio` dizem o outro lado do domínio: a IA não manda navio
 			# por terra, e a grade é quem guarda essa resposta para quem quiser planejar mar.
+			# O resto é o que a IA precisa saber da casa para decidir obra de terreno: de quem
+			# é, que terreno é, que melhoria já tem e se ali é centro de cidade, que não recebe
+			# obra. A regra de onde cabe não vem por aqui: vem do catálogo de melhorias.
 			grade[p] = {
 				"passavel": mapa.passavel(p), "custo": mapa.custo_movimento(p),
-				"agua": String(mapa.tipo(p)) == "água", "custo_navio": CUSTO_NAVIO,
+				"agua": tipo == "água", "custo_navio": CUSTO_NAVIO,
+				"dono": int(dono_da_casa.get(p, -1)), "tipo": tipo,
+				"melhoria": String(melhorias_das_casas.get(p, "")),
+				"centro": centros.has(p),
 			}
 	for p in grade.keys():
 		if not bool(grade[p].passavel):
@@ -2761,6 +2779,10 @@ func visao_rival(dono: int) -> Dictionary:
 			"tile": u.tile, "movimentos": int(u.movimentos),
 			"movimentos_max": int(u.movimentos_max), "vida": int(u.vida),
 			"forca": int(u.forca), "alcance": int(u.alcance),
+			# Obra em curso: a IA precisa saber que a peça está ocupada, porque sair da casa
+			# cancela o trabalho, e em que casa ela está. Unidade sem obra leva id vazio.
+			"obra_id": String(u.get("obra_id", "")),
+			"obra_casa": u.get("obra_casa", Vector2i(-1, -1)),
 		})
 
 	var cs := []
@@ -2801,6 +2823,13 @@ func visao_rival(dono: int) -> Dictionary:
 		"unidades": us, "cidades": cs,
 		"producao_disponivel": prod,
 		"tecnologias": disponiveis(dono),
+		# Tecnologias concluídas do dono, que é o que abre a melhoria. A lista acima é a das
+		# que ainda podem ser escolhidas: são coisas diferentes, e a IA precisa das duas.
+		"tecnologias_concluidas": tecnologias_concluidas(dono).duplicate(),
+		# Tabela de melhorias com id, nome, tecnologia que exige, turnos, onde cabe e o que
+		# soma. A IA escolhe a obra por estes campos: não lê o arquivo do jogo nem conhece a
+		# regra de onde cabe, que continua numa versão só, a de MELHORIAS.pode_construir.
+		"melhorias": catalogo_melhorias,
 		"pesquisa_atual": atual,
 		# Teto de unidades do dono, para a IA parar de pedir unidade que a regra vai recusar
 		# e passar a pedir edifício. Zero significa sem teto.
@@ -2896,7 +2925,7 @@ func _jogar_ia(dono: int) -> Array:
 	})
 	if not aplicados.is_empty():
 		var partes := PackedStringArray()
-		for t in ["fundar", "produzir", "mover", "atacar", "pesquisar"]:
+		for t in ["fundar", "produzir", "melhorar", "mover", "atacar", "pesquisar"]:
 			if tipos.has(t):
 				partes.append("%s %d" % [t, int(tipos[t])])
 		# O dono 1 é "o rival" de sempre; os outros se apresentam pelo nome do povo, senão a

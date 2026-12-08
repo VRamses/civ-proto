@@ -7,11 +7,13 @@ extends SceneTree
 const Modelos := preload("res://scripts/modelos3d.gd")
 const CAMINHO_UNIDADES := "res://data/sim/unidades.json"
 const CAMINHO_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
+const CAMINHO_MELHORIAS := "res://data/sim/melhorias.json"
 const PASTA := "res://assets/modelos/%s.glb"
 
-# Os arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
+# Os arquétipos de unidade e as cinco peças de cenário, na ordem em que o módulo os trata: a
+# árvore, a rocha e as três melhorias de terreno que a casa erguida desenha no mapa.
 const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete"]
-const DE_CENARIO := ["arvore", "rocha"]
+const DE_CENARIO := ["arvore", "rocha", "fazenda", "mina", "serraria"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
 # 08/12/2026 (jato e drone no aéreo, helicóptero na hélice) e a dívida declarada virou prova de
@@ -26,7 +28,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 199
+const TOTAL_ESPERADO := 220
 
 var falhas := 0
 var provas := 0
@@ -49,6 +51,7 @@ func _initialize() -> void:
 	_conferir_leitura_de_lado()
 	_conferir_voo()
 	_conferir_sombra()
+	_conferir_melhoria()
 	print("")
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: MODELOS: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -237,7 +240,8 @@ func _conferir_cor_por_normal() -> void:
 			else:
 				soma_lateral += linear
 				n_lateral += 1
-	_ok(n_topo > 0 and n_lateral > 0 and n_fundo > 0, "as dez peças têm face de tampo, de lateral e de fundo")
+	_ok(n_topo > 0 and n_lateral > 0 and n_fundo > 0,
+		"as %d peças têm face de tampo, de lateral e de fundo" % (DE_UNIDADE.size() + DE_CENARIO.size()))
 	var topo := _luminancia(soma_topo / maxf(1.0, float(n_topo)))
 	var lateral := _luminancia(soma_lateral / maxf(1.0, float(n_lateral)))
 	var fundo := _luminancia(soma_fundo / maxf(1.0, float(n_fundo)))
@@ -297,7 +301,8 @@ func _conferir_peca_ausente() -> void:
 	_ok(depois.get_surface_count() == 1, "o módulo continua servindo peça boa depois da ausente")
 
 
-# 7. Cenário: árvore e rocha dentro do teto próprio e com altura de enfeite, não de unidade.
+# 7. Cenário: a árvore, a rocha e as três melhorias de terreno dentro do teto próprio e com altura
+# de enfeite, não de unidade.
 func _conferir_cenario() -> void:
 	var m = _modelos()
 	for peca in DE_CENARIO:
@@ -362,7 +367,7 @@ func _conferir_classe() -> void:
 	classes_das_unidades.sort()
 	_ok(classes_das_unidades == CLASSES_DE_UNIDADE,
 		"as unidades usam as %d classes de altura (achadas %s)" % [CLASSES_DE_UNIDADE.size(), ", ".join(classes_das_unidades)])
-	_ok(do_cenario.keys() == ["cenario"], "as duas peças de cenário usam a classe cenário")
+	_ok(do_cenario.keys() == ["cenario"], "as %d peças de cenário usam a classe cenário" % DE_CENARIO.size())
 	var sem_faixa: Array = []
 	for classe in classes_das_unidades + ["cenario"]:
 		if not Modelos.FAIXA_DE_ALTURA.has(String(classe)) or not Modelos.ENVELOPE.has(String(classe)):
@@ -785,6 +790,42 @@ func _conferir_sombra() -> void:
 	_ok(fonte.contains("modelos.deslocamento_da_sombra(") and fonte.contains("func _direcao_do_sol(")
 			and fonte.contains("-sun.global_transform.basis.z"),
 		"a vista posiciona o disco pela direção em que o sol da cena caminha")
+
+
+# 15. Melhoria de terreno na casa: o id de data/sim/melhorias.json escolhe a peça pela tabela do
+# módulo, e a vista pergunta o arquétipo ao módulo em vez de repetir nome de peça. As três peças
+# entram em DE_CENARIO, então as provas de cenário já cobram base em y=0, teto e envelope; aqui
+# fica a costura que os dados sozinhos não provam.
+func _conferir_melhoria() -> void:
+	var m = _modelos()
+	var ids := _ids_do_arquivo(CAMINHO_MELHORIAS)
+	_ok(ids.size() == 3, "o catálogo de melhorias tem as três obras de terreno (contadas %d)" % ids.size())
+	var sem_peca: Array = []
+	var pecas := {}
+	for id in ids:
+		var arquetipo: String = m.arquetipo_da_melhoria(String(id))
+		pecas[arquetipo] = true
+		if not DE_CENARIO.has(arquetipo):
+			sem_peca.append("%s=%s" % [id, arquetipo])
+	_ok(sem_peca.is_empty(),
+		"toda melhoria do catálogo escolhe uma peça de cenário com GLB%s" % _lista(" sem %s", sem_peca))
+	_ok(pecas.size() == ids.size() and not pecas.has(""),
+		"cada melhoria desenha peça própria, sem cair na árvore nem na rocha (achadas %d)" % pecas.size())
+	_ok(String(m.arquetipo_da_melhoria("casa_limpa")) == "",
+		"melhoria fora do catálogo devolve peça vazia em vez de chutar uma")
+	var quebradas: Array = []
+	for chave in Modelos.PECA_DA_MELHORIA.keys():
+		var alvo := String(Modelos.PECA_DA_MELHORIA[chave])
+		if not DE_CENARIO.has(alvo) or m.triangulos(alvo) <= 0:
+			quebradas.append("%s->%s" % [chave, alvo])
+	_ok(quebradas.is_empty(),
+		"toda peça apontada pela tabela existe, carrega e tem triângulo%s" % _lista(" quebrou %s", quebradas))
+	# A vista não pode ter segunda tabela nem posicionar a peça no centro da cidade: ela pergunta o
+	# arquétipo ao módulo e usa o ponto do tampo da casa, com o nó da melhoria como `top_level`.
+	var fonte := _ler_fonte("res://scripts/main.gd")
+	_ok(fonte.contains("modelos.arquetipo_da_melhoria(") and fonte.contains("func _montar_melhorias(")
+			and fonte.contains("peca.top_level = true"),
+		"a cena monta a peça da melhoria pela tabela do módulo, no tampo da casa")
 
 
 func _ler_fonte(caminho: String) -> String:

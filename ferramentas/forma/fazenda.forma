@@ -1,0 +1,8 @@
+# Fazenda: casa e celeiro com telhado de duas aguas e silo de quatro lados. Base em z=0.
+# Custo: 56 triangulos, 0.185 de altura, 0.415 de largura por 0.320 de profundidade.
+casa = box(0.24, 0.15, 0.11, z0=0) | move(-0.06, 0.05, 0)
+telhado_casa = extrude2d([(-0.095, 0.0), (0.095, 0.0), (0.0, 0.075)], -0.15, 0.15) | rot(90, 0, 0) | rot(0, 0, 90) | move(-0.06, 0.05, 0.11)
+celeiro = box(0.15, 0.12, 0.085, z0=0) | move(0.12, -0.10, 0)
+telhado_celeiro = extrude2d([(-0.075, 0.0), (0.075, 0.0), (0.0, 0.06)], -0.085, 0.085) | rot(90, 0, 0) | rot(0, 0, 90) | move(0.12, -0.10, 0.085)
+silo = cyl(0.045, 0.17, segs=4, z0=0) | move(0.16, 0.075, 0)
+fazenda = casa | add(telhado_casa) | add(celeiro) | add(telhado_celeiro) | add(silo)

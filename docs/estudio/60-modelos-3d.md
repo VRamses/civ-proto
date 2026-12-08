@@ -210,7 +210,7 @@ números da fase 14. A escala não cria geometria, só multiplica posição.
 | carro | carro | 0,64 a 0,76 | 0,690 | 0,90/0,34 | 0,850/0,310 |
 | mecha | mecha | 0,84 a 0,96 | 0,900 | 0,52/0,42 | 0,500/0,400 |
 | canhao | canhao | 0,46 a 0,56 | 0,536 | 0,78/0,40 | 0,730/0,385 |
-| cenário | arvore, rocha | 0,15 a 0,50 | 0,448 e 0,200 | 0,45/0,40 | 0,340/0,294 |
+| cenário | arvore, rocha, fazenda, mina, serraria | 0,15 a 0,50 | 0,448, 0,200, 0,185, 0,220 e 0,200 | 0,45/0,40 | 0,415/0,347 |
 
 A folga do envelope existe porque o hexágono tem 0,867 de apótema: o montado de 0,708 de largura
 ocupa 0,354 para cada lado, 41% do apótema, a galera de 0,538 ocupa 0,269, 31%, e o carro de
@@ -1884,3 +1884,74 @@ python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path .
   uma malha por peça, sem osso e sem animação.
 - O disco é filho da peça: se a peça girar, o disco gira junto. Hoje nenhuma peça gira na tela, então o
   deslocamento não muda de sentido em jogo.
+
+## 22. As três peças de melhoria de terreno (08/12/2026)
+
+A casa que recebia uma melhoria erguida era o último tampo liso do mapa. O dado, a regra e a
+interface existiam desde a frente 55, e a casa melhorada continuava idêntica à casa limpa: nenhuma
+peça aparecia. Esta seção cobre a arte e a vista, e não a IA, que é a outra metade declarada em 55.
+
+### 22.1 O que cada peça desenha
+
+As três entram na família do cenário, ao lado da árvore e da rocha: ficam dentro do hexágono, são
+lidas de cima pela câmera de 52 graus, não recebem faixa de time, sombra nem deslocamento de voo,
+nascem com a base em z=0 no `.forma` (y=0 na cena) e cabem no teto de 60 triângulos do papel.
+
+| peça | o que desenha | triângulos | larg/prof/alt | teto |
+|---|---|---|---|---|
+| fazenda | casa e celeiro com telhado de duas águas e silo de quatro lados | 56 | 0,415/0,320/0,185 | 60 |
+| mina | maciço de pedra com pico, boca funda e viga de madeira | 54 | 0,380/0,347/0,220 | 60 |
+| serraria | galpão com telhado de duas águas e duas toras na frente | 56 | 0,320/0,329/0,200 | 60 |
+
+Nenhuma das três entra em `ESCALA_POR_ARQUETIPO`, então a medida da malha pintada é a mesma do
+arquivo e a altura de jogo é a do `.forma`. A mais larga é a fazenda, 0,415 de 0,45 do envelope, e a
+mais funda é a mina, 0,347 de 0,40; nenhuma encosta na borda do tile.
+
+### 22.2 O custo só não estoura porque as partes não se tocam
+
+O teto de cenário é 60 triângulos, e a conta que vale é a do part `union` do `forma`, não a soma das
+partes: peça que encosta ou atravessa outra ganha triângulo novo na união. A fazenda fechou em 56 e
+a serraria em 56 depois de separar as toras do galpão; a mina fechou em 54 com o maciço em prisma de
+seis lados, o pico em cone de seis lados e a boca cortada dentro do prisma. As versões em que as
+partes se tocavam chegaram a 62 e a 76 e foram descartadas. A técnica de modelar é a mesma da árvore
+e da rocha: uma linha por parte, uma linha final com a união, cabeçalho de duas linhas com descrição
+e custo, e nenhum `mat`.
+
+### 22.3 A vista e o redesenho
+
+`PECA_DA_MELHORIA` em `scripts/modelos3d.gd` é a única tabela que junta o id de
+`data/sim/melhorias.json` ao arquétipo desenhado, e `arquetipo_da_melhoria` devolve vazio para id
+desconhecido, então melhoria nova sem peça desenha nada em vez de chutar a árvore. `scripts/main.gd`
+monta a peça como filha da vista da cidade, com `top_level` e posição em `grid.tile_to_world` mais
+`grid.tile_top` da casa, o mesmo ponto que a unidade usa. A assinatura da cidade ganhou o texto das
+melhorias erguidas, então a conclusão da obra refaz a cidade e a peça nasce uma vez só; cidade sem
+obra mantém a assinatura de antes e não é refeita à toa.
+
+### 22.4 As provas
+
+A suíte foi de 199 para 220 provas: quinze das três peças novas nas provas de cenário (teto, altura,
+envelope com base em y=0 e cor do dono) e seis da costura nova, que cobra o catálogo de
+`melhorias.json`, o id desconhecido devolvendo vazio e a vista perguntando o arquétipo ao módulo. O
+autoteste de cena cobra a peça no tampo da casa melhorada, fora da escala de 1,30 da praça, com o
+triângulo do módulo. A seção 5 registra a conta de 189 provas; a 21 levou para 199 e esta leva para
+220.
+
+Tabela medida do log:
+
+```
+fazenda   0.415/0.185/0.320      0.415/0.185/0.320     0.0000   56  168   1   cenario
+mina      0.380/0.220/0.347      0.380/0.220/0.347     0.0000   54  162   1   cenario
+serraria  0.320/0.200/0.329      0.320/0.200/0.329     0.0000   56  168   1   cenario
+```
+
+### 22.5 O que as três peças não resolvem
+
+- A mina e a serraria dividem o tile com a vegetação procedural: `scripts/vegetacao3d.gd` põe cinco a
+  sete árvores em toda floresta e pedra em toda colina, e `_cenario_livre` não exclui a casa
+  melhorada, então a peça pode aparecer encostada numa árvore. Excluir a casa melhorada do cenário
+  natural exige olhar o estado da simulação dentro de `_cenario_livre` e na assinatura do cenário, e
+  ficou fora desta entrega.
+- A peça é do terreno, não do prédio: ela não cresce com a população e não muda quando a casa troca
+  de dono.
+- A peça é estática, como toda peça do mapa: o `forma` entrega uma malha, sem animação, e a obra em
+  andamento não aparece no tile.

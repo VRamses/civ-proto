@@ -2,7 +2,9 @@ extends RefCounted
 # Vista das unidades e do cenario. A peca autoral em ferramentas/forma entrega so a geometria
 # (assets/modelos/<arquetipo>.glb, gerada por `npx forma-3d`); a cor, o material e o assentamento
 # no hexagono sao do jogo. Nada aqui decide regra: o modelo de simulacao diz qual unidade existe,
-# esta vista so sabe com que forma ela aparece.
+# esta vista so sabe com que forma ela aparece. A mesma familia desenha a melhoria de terreno
+# erguida na casa: PECA_DA_MELHORIA e a unica tabela que junta o id de data/sim/melhorias.json ao
+# arquetipo que aparece no mapa.
 #
 # A cor nao vem de textura nem de tabela de arte: sai de uma regra legivel, medida na propria
 # malha. Tampo mais claro que lateral, fundo escuro, e a faixa de time no alto da peca para a
@@ -41,6 +43,9 @@ const CLASSE := {
 	"canhao": "canhao",
 	"arvore": "cenario",
 	"rocha": "cenario",
+	"fazenda": "cenario",
+	"mina": "cenario",
+	"serraria": "cenario",
 }
 
 # Faixa de altura pintada por classe, em unidade de jogo (antes da escala da cena, 1.28). A
@@ -182,6 +187,12 @@ const TINTA := {
 	"canhao": Color(0.058, 0.056, 0.046),
 	"arvore": Color(0.030, 0.062, 0.026),
 	"rocha": Color(0.082, 0.079, 0.072),
+	# A melhoria de terreno entra como cenario, nao como unidade: madeira e palha na fazenda e na
+	# serraria, pedra na mina. Ficam na mesma faixa de brilho da arvore e da rocha, porque dividem o
+	# mesmo tampo e a mesma luz de mapa.
+	"fazenda": Color(0.086, 0.070, 0.046),
+	"mina": Color(0.070, 0.068, 0.062),
+	"serraria": Color(0.078, 0.062, 0.042),
 }
 
 # Fator da regra por direcao da face. A luz da cena e forte e a cor de vertice e linear: sem esta
@@ -266,8 +277,20 @@ const ARQUETIPO := {
 	"guarda_imperial": "cavalo_leve",
 }
 
-# Arquetipos que nao recebem faixa de time: cenario nao tem dono.
-const CENARIO := ["arvore", "rocha"]
+# Arquetipos que nao recebem faixa de time: cenario nao tem dono. A melhoria erguida tambem nao:
+# ela e terreno, e quem diz de quem e a casa e a praca da cidade, nao uma faixa na peca.
+const CENARIO := ["arvore", "rocha", "fazenda", "mina", "serraria"]
+
+# A melhoria de terreno escolhe a peca que aparece na casa. A chave e o id de
+# data/sim/melhorias.json e o valor e o arquetipo desenhado; hoje os dois nomes coincidem, e a
+# tabela existe para essa coincidencia nao virar regra espalhada na vista. Fica aqui porque e o
+# unico ponto que junta id de simulacao com nome de peca: jogo.gd nao sabe de desenho e a vista
+# nao le data/sim.
+const PECA_DA_MELHORIA := {
+	"fazenda": "fazenda",
+	"mina": "mina",
+	"serraria": "serraria",
+}
 
 var _construcao = ConstrucaoScript.new()
 var _malhas := {}
@@ -280,6 +303,14 @@ var _material_da_sombra: StandardMaterial3D = null
 func arquetipo_de(id_da_unidade: String) -> String:
 	if ARQUETIPO.has(id_da_unidade):
 		return String(ARQUETIPO[id_da_unidade])
+	return ""
+
+
+func arquetipo_da_melhoria(melhoria_id: String) -> String:
+	# Peca que desenha a melhoria, ou "" quando o id nao tem desenho proprio (melhoria nova do
+	# catalogo, casa limpa). Quem chama trata "" como casa sem peca, e nao como erro.
+	if PECA_DA_MELHORIA.has(melhoria_id):
+		return String(PECA_DA_MELHORIA[melhoria_id])
 	return ""
 
 

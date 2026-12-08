@@ -990,8 +990,8 @@ func _sincronizar_pecas() -> void:
 	for c in jogo.cidades:
 		var id := int(c.id)
 		cidades_vivas[id] = true
-		# A cidade cresce: mais população e mais edifício mudam o desenho, então a peça é refeita
-		# quando a assinatura muda. É barato, são poucas cidades.
+		# A cidade cresce: mais população, mais edifício e a melhoria erguida numa casa dela mudam
+		# o desenho, então a peça é refeita quando a assinatura muda. É barato, são poucas cidades.
 		var assinatura := _assinatura_da_cidade(c)
 		if not cidades_view.has(id) or cidades_assinatura.get(id, "") != assinatura:
 			if cidades_view.has(id):
@@ -1182,16 +1182,54 @@ func _criar_cidade_view(c: Dictionary) -> Node3D:
 	var predios := Node3D.new()
 	node.add_child(predios)
 	construcao.montar(predios, c, cor_do_dono)
+
+	# Peças das casas com melhoria erguida. O nó existe sempre, com obra ou sem, para a contagem
+	# da vista não depender de a cidade ter melhoria.
+	var melhorias := Node3D.new()
+	melhorias.name = "Melhorias"
+	node.add_child(melhorias)
+	_montar_melhorias(melhorias, c)
 	return node
+
+
+func _montar_melhorias(pai: Node3D, c: Dictionary) -> void:
+	# A peça da melhoria é do terreno, não da praça: fica no tampo da casa que tem a obra. Nasce
+	# como filha da vista da cidade, então a reconstrução da cidade leva a peça junto e nunca
+	# duplica, e é `top_level` para o ponto de apoio não passar pela escala de 1.30 da praça.
+	for casa_bruta in c.get("tiles", []):
+		var casa: Vector2i = casa_bruta
+		var arquetipo: String = modelos.arquetipo_da_melhoria(String(jogo.melhoria_da_casa(casa)))
+		if arquetipo.is_empty() or modelos.triangulos(arquetipo, Color.WHITE) <= 0:
+			continue
+		var peca: MeshInstance3D = modelos.montar(pai, arquetipo, _cor_do_dono(int(c.get("dono", -1))))
+		peca.top_level = true
+		peca.position = grid.tile_to_world(casa.x, casa.y) + Vector3(0.0, grid.tile_top(casa), 0.0)
+
+
+func _melhorias_em_texto(c: Dictionary) -> String:
+	# O que muda o desenho de uma casa com obra: a casa e a melhoria erguida nela. Casa sem
+	# melhoria não entra, então cidade sem obra nenhuma fica com a assinatura de antes e não é
+	# refeita à toa; melhoria concluída entra e a cidade é refeita para a peça nascer.
+	var partes := PackedStringArray()
+	for casa_bruta in c.get("tiles", []):
+		var casa: Vector2i = casa_bruta
+		var melhoria_id := String(jogo.melhoria_da_casa(casa))
+		if melhoria_id.is_empty():
+			continue
+		partes.append("%d,%d:%s" % [casa.x, casa.y, melhoria_id])
+	partes.sort()
+	return "|".join(partes)
 
 func _assinatura_da_cidade(c: Dictionary) -> String:
 	# O que muda o desenho de uma cidade: quem é o dono (a cor da praça e do telhado sai dele),
-	# a população (vira casa) e a lista de edifícios (vira arquétipo). Sem o dono na assinatura a
-	# cidade tomada pelo adversário continuava com a cor do dono anterior.
-	return "%d|%d|%s" % [
+	# a população (vira casa), a lista de edifícios (vira arquétipo) e as melhorias já erguidas nas
+	# casas dela (viram peça no tampo). Sem o dono na assinatura a cidade tomada pelo adversário
+	# continuava com a cor do dono anterior; sem as melhorias a obra concluída nunca aparecia.
+	return "%d|%d|%s|%s" % [
 		int(c.get("dono", 0)),
 		int(c.get("populacao", 1)),
 		str(c.get("edificios", [])),
+		_melhorias_em_texto(c),
 	]
 
 func _caixa(tamanho: Vector3, cor: Color) -> MeshInstance3D:
@@ -5213,8 +5251,8 @@ func _autotest_cidade() -> void:
 		"a peça da cidade assenta no tampo do hexágono, sem flutuar")
 	_ok_print(is_equal_approx(node.scale.x, 1.30) and is_equal_approx(node.scale.y, node.scale.z),
 		"a cidade é desenhada maior que a casa, com escala uniforme")
-	_ok_print(node.get_child_count() == 2, "a peça da cidade tem a praça e o nó dos prédios")
-	if node.get_child_count() < 2:
+	_ok_print(node.get_child_count() == 3, "a peça da cidade tem a praça, o nó dos prédios e o nó das melhorias")
+	if node.get_child_count() < 3:
 		return
 	var praca := node.get_child(0) as MeshInstance3D
 	_ok_print(praca != null and praca.mesh != null, "a cidade tem a praça hexagonal no chão")
@@ -5258,6 +5296,38 @@ func _autotest_cidade() -> void:
 	maior["populacao"] = int(c.get("populacao", 1)) + 1
 	_ok_print(_assinatura_da_cidade(maior) != _assinatura_da_cidade(c),
 		"a assinatura da cidade muda quando a população cresce")
+	# A melhoria erguida numa casa da cidade é a mesma história da população: se ela não mexer na
+	# assinatura, a obra concluída nunca aparece no mapa. E a vista tem de montar uma peça por casa
+	# melhorada, no tampo da própria casa e não no da praça.
+	var sem_melhoria := _assinatura_da_cidade(c)
+	var casa_da_obra := Vector2i(-1, -1)
+	for casa_bruta in c.get("tiles", []):
+		var casa: Vector2i = casa_bruta
+		if casa != tile and String(jogo.melhoria_da_casa(casa)).is_empty():
+			casa_da_obra = casa
+			break
+	_ok_print(casa_da_obra != Vector2i(-1, -1), "há casa livre no território para a prova da melhoria")
+	if casa_da_obra != Vector2i(-1, -1):
+		jogo.melhorias_das_casas[casa_da_obra] = "fazenda"
+		_ok_print(_assinatura_da_cidade(c) != sem_melhoria,
+			"a assinatura da cidade muda quando uma melhoria é erguida")
+		var com_obra := _criar_cidade_view(c)
+		var nos: Node3D = com_obra.get_child(2) as Node3D
+		_ok_print(nos != null and nos.get_child_count() == 1,
+			"a cidade desenha uma peça para a casa melhorada")
+		if nos != null and nos.get_child_count() > 0:
+			var peca := nos.get_child(0) as MeshInstance3D
+			var topo_da_casa: Vector3 = grid.tile_to_world(casa_da_obra.x, casa_da_obra.y)
+			topo_da_casa += Vector3(0.0, grid.tile_top(casa_da_obra), 0.0)
+			_ok_print(peca != null and peca.top_level and peca.position.distance_to(topo_da_casa) < 0.001,
+				"a peça da melhoria assenta no tampo da casa, fora da escala da praça")
+			var da_peca := 0
+			if peca != null and peca.mesh != null:
+				da_peca = peca.mesh.get_faces().size() / 3
+			_ok_print(da_peca > 0 and da_peca <= ModelosScript.TETO_CENARIO,
+				"a peça da melhoria sai do módulo dentro do teto de cenário (medido %d)" % da_peca)
+		com_obra.free()
+		jogo.melhorias_das_casas.erase(casa_da_obra)
 	# A vista de outra cidade nasce com o mesmo contrato, sem depender da peça que já está na cena.
 	var extra := _criar_cidade_view(maior)
 	_ok_print(extra.get_child(1).get_child_count() == construcao.predios(maior).size(),

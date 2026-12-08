@@ -1,9 +1,11 @@
 extends SceneTree
 # Prova da IA rival contra o contrato docs/estudio/08-contrato-combate-ia.md, secao 2.
-# Só preload da IA: nenhuma visão vem de jogo.gd, todas são montadas à mão aqui.
+# Preload da IA e da tabela de melhorias: nenhuma visão vem de jogo.gd, todas são montadas à mão
+# aqui, e a prova de obra confere a decisão contra a mesma regra que a simulação consulta.
 # Rodar: Godot --headless --path . --script tools/teste_ia.gd --quit
 
 const IA := preload("res://scripts/sim/ia_rival.gd")
+const MELHORIAS := preload("res://scripts/sim/melhorias.gd")
 const CAMINHO_IA := "res://scripts/sim/ia_rival.gd"
 const LARGURA := 8
 const ALTURA := 8
@@ -13,14 +15,18 @@ const LONGE := 9999
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 122
+const TOTAL_ESPERADO := 155
 
 var falhas := 0
 var provas := 0
+# Tabela real de melhorias: a prova de obra não escreve a tabela de novo, ela lê a do jogo.
+var catalogo: Dictionary = {}
 
 
 func _initialize() -> void:
 	print("== teste da IA rival ==")
+	catalogo = MELHORIAS.carregar()
+	_ok(not catalogo.is_empty(), "a tabela de melhorias carrega para as provas de obra")
 	_conferir_pureza()
 	_conferir_determinismo()
 	_conferir_visao_vazia()
@@ -50,6 +56,25 @@ func _initialize() -> void:
 	_conferir_navio_nao_marcha()
 	_conferir_casa_do_inimigo()
 	_conferir_trabalhador_anda()
+	_conferir_trabalhador_caminha_para_obra()
+	_conferir_trabalhador_divide_casas()
+	_conferir_producao_de_trabalhador()
+	_conferir_producao_sem_obra_para_trabalhador()
+	_conferir_producao_de_trabalhador_no_teto()
+	_conferir_producao_de_trabalhador_um_por_turno()
+	_conferir_producao_de_trabalhador_na_fila()
+	_conferir_producao_de_trabalhador_com_ameaca()
+	_conferir_obra_com_tecnologia()
+	_conferir_obra_sem_tecnologia()
+	_conferir_obra_na_agua()
+	_conferir_obra_na_montanha()
+	_conferir_obra_na_casa_com_melhoria()
+	_conferir_obra_em_curso()
+	_conferir_obra_no_centro()
+	_conferir_obra_fora_do_territorio()
+	_conferir_obra_escolhida()
+	_conferir_obra_do_colono()
+	_conferir_obra_regra_unica()
 	_conferir_guarnicao()
 	_conferir_guarnicao_por_unidade()
 	_conferir_pesquisa()
@@ -142,6 +167,72 @@ func _visao(grade: Dictionary, vizinhos: Dictionary, unidades: Array, cidades: A
 		"producao_disponivel": producao, "tecnologias": tecnologias,
 		"pesquisa_atual": pesquisa_atual,
 	}
+
+
+# Grade de um só terreno: toda casa do mapa é do mesmo tipo e do mesmo dono. É o cenário da
+# prova de obra, que precisa da casa onde o trabalhador está e não do resto do mapa.
+func _grade_do_tipo(tipo: String, dono: int = 1) -> Dictionary:
+	var g := {}
+	var passavel := tipo != "água" and tipo != "montanha"
+	for y in range(ALTURA):
+		for x in range(LARGURA):
+			g[Vector2i(x, y)] = {
+				"passavel": passavel, "custo": 1, "agua": tipo == "água",
+				"custo_navio": 1, "dono": dono, "tipo": tipo, "melhoria": "",
+				"centro": false,
+			}
+	return g
+
+
+# Visão do trabalhador parado na casa da obra: um dono, uma cidade longe e o catálogo real de
+# melhorias, no mesmo formato que jogo.gd entrega. O que a prova varia é o terreno, a tecnologia
+# concluída, o dono da casa, a melhoria que a casa já tem, o centro e a obra em curso.
+func _visao_de_obra(tipo: String, concluidas: Array = [], dono_da_casa: int = 1, melhoria_da_casa: String = "", centro: bool = false, obra_id: String = "") -> Dictionary:
+	var casa := Vector2i(6, 6)
+	var grade := _grade_do_tipo(tipo, dono_da_casa)
+	var info: Dictionary = grade[casa]
+	info["melhoria"] = melhoria_da_casa
+	info["centro"] = centro
+	var trabalhador := _unidade(8, 1, "trabalhador", "civil", casa, 2, 100, 0)
+	if not obra_id.is_empty():
+		trabalhador["obra_id"] = obra_id
+		trabalhador["obra_casa"] = casa
+	var visao := _visao(grade, _vizinhos_de(grade), [trabalhador],
+		[_cidade(10, 1, Vector2i(2, 2), 2, -1, "")])
+	visao["tecnologias_concluidas"] = concluidas
+	visao["melhorias"] = catalogo
+	return visao
+
+
+# Mapa de um terreno só, menos nas casas "boas", que viram planície: é o cenário de "existe uma casa
+# que aceita obra no meio do mapa", que a produção do trabalhador e a marcha dele precisam. Colina
+# fica de fora da agricultura, então ela é o terreno de quem não aceita obra neste cenário.
+func _grade_mista(boas: Array, tipo_do_resto: String = "colina", dono: int = 1) -> Dictionary:
+	var g := {}
+	for y in range(ALTURA):
+		for x in range(LARGURA):
+			var p := Vector2i(x, y)
+			var tipo := "planície" if boas.has(p) else tipo_do_resto
+			g[p] = {
+				"passavel": true, "custo": 1, "agua": false, "custo_navio": 1,
+				"dono": dono, "tipo": tipo, "melhoria": "", "centro": false,
+			}
+	return g
+
+
+# Visão de campo com o catálogo real e as casas da cidade marcadas como centro, que é como o jogo
+# entrega: a IA não pode erguer obra no centro nem usar o centro como casa boa.
+func _visao_de_campo(boas: Array, concluidas: Array, unidades: Array, cidades: Array, producao: Dictionary = {}) -> Dictionary:
+	var grade := _grade_mista(boas)
+	for bruto in cidades:
+		var cidade: Dictionary = bruto
+		var tile: Vector2i = cidade.get("tile", Vector2i(-1, -1))
+		if grade.has(tile):
+			grade[tile]["centro"] = true
+	var visao := _visao(grade, _vizinhos_de(grade), unidades, cidades, producao)
+	visao["tecnologias_concluidas"] = concluidas
+	visao["melhorias"] = catalogo
+	return visao
 
 
 func _comandos(lista: Array, tipo: String) -> Array:
@@ -697,7 +788,9 @@ func _conferir_casa_do_inimigo() -> void:
 
 
 func _conferir_trabalhador_anda() -> void:
-	# Trabalhador é civil e tem força 0: não ataca, mas não pode ficar sem ordem nenhuma.
+	# Trabalhador é civil e tem força 0: não ataca, mas não pode ficar sem ordem nenhuma. Esta visão
+	# não traz a tabela de melhorias, então não existe casa boa: a peça recolhe para a cidade, que é
+	# o caminho que a decisão do dono preservou para o trabalhador sem casa para trabalhar.
 	var grade := _grade()
 	var viz := _vizinhos_de(grade)
 	var cidades := [_cidade(10, 1, Vector2i(2, 2), 2, -1, "")]
@@ -709,6 +802,293 @@ func _conferir_trabalhador_anda() -> void:
 	if mov.size() == 1:
 		var destino: Vector2i = mov[0].get("destino", Vector2i(-1, -1))
 		_ok(_passos(viz, destino, Vector2i(2, 2)) < _passos(viz, Vector2i(6, 6), Vector2i(2, 2)), "o trabalhador volta para a própria cidade mais próxima")
+
+
+# ------------------------------------------------------------------- obra de terreno
+
+
+func _conferir_obra_com_tecnologia() -> void:
+	# Planície com agricultura concluída: o trabalhador parado na casa ergue a fazenda, e não
+	# anda no mesmo turno, senão a obra morreria na virada seguinte.
+	var r: Array = IA.planejar(_visao_de_obra("planície", ["agricultura"]))
+	var mel := _comandos(r, "melhorar")
+	_ok(mel.size() == 1, "trabalhador em planície com a tecnologia recebe ordem de obra")
+	if mel.size() == 1:
+		_ok(int(mel[0].get("unidade", -1)) == 8, "a ordem de obra é da unidade que está na casa")
+		_ok(String(mel[0].get("melhoria", "")) == "fazenda",
+			"em planície a obra pedida é a fazenda, veio %s" % str(mel[0].get("melhoria", "")))
+	_ok(_comandos(r, "mover").is_empty(), "quem recebe obra não anda no mesmo turno")
+
+
+func _conferir_obra_sem_tecnologia() -> void:
+	# Sem agricultura o motor recusa a fazenda: a IA não pode pedir. O trabalhador continua no
+	# caminho de antes, que é voltar para a cidade, para a mudança não mexer no resto do plano.
+	var r: Array = IA.planejar(_visao_de_obra("planície", []))
+	_ok(_comandos(r, "melhorar").is_empty(), "sem a tecnologia concluída a IA não pede obra")
+	_ok(_comandos(r, "mover").size() == 1, "sem obra o trabalhador segue o caminho de antes")
+
+
+func _conferir_obra_na_agua() -> void:
+	_ok(_comandos(IA.planejar(_visao_de_obra("água", ["agricultura"])), "melhorar").is_empty(),
+		"a IA não pede obra na água")
+
+
+func _conferir_obra_na_montanha() -> void:
+	_ok(_comandos(IA.planejar(_visao_de_obra("montanha", ["mineracao"])), "melhorar").is_empty(),
+		"a IA não pede obra na montanha")
+
+
+func _conferir_obra_na_casa_com_melhoria() -> void:
+	_ok(_comandos(IA.planejar(_visao_de_obra("planície", ["agricultura"], 1, "fazenda")), "melhorar").is_empty(),
+		"a IA não pede obra em casa que já tem melhoria")
+
+
+func _conferir_obra_em_curso() -> void:
+	# Obra em curso ocupa a peça: pedir outra é recusa, e andar cancela a obra, então o turno do
+	# trabalhador é não pedir nada. Sem isso a marcha levava a peça embora e a obra morria.
+	var r: Array = IA.planejar(_visao_de_obra("planície", ["agricultura"], 1, "", false, "fazenda"))
+	_ok(_comandos(r, "melhorar").is_empty(), "trabalhador em obra não recebe outra obra")
+	_ok(_comandos(r, "mover").is_empty(), "trabalhador em obra fica parado na casa")
+
+
+func _conferir_obra_no_centro() -> void:
+	# Centro de cidade não recebe obra: essa regra é do motor, e não da tabela de melhorias, então
+	# a IA só acerta porque a grade diz que a casa é centro.
+	_ok(_comandos(IA.planejar(_visao_de_obra("planície", ["agricultura"], 1, "", true)), "melhorar").is_empty(),
+		"a IA não pede obra no centro da cidade")
+
+
+func _conferir_obra_fora_do_territorio() -> void:
+	_ok(_comandos(IA.planejar(_visao_de_obra("planície", ["agricultura"], 2)), "melhorar").is_empty(),
+		"a IA não pede obra em casa de outro dono")
+	_ok(_comandos(IA.planejar(_visao_de_obra("planície", ["agricultura"], -1)), "melhorar").is_empty(),
+		"a IA não pede obra em casa sem dono")
+
+
+func _conferir_obra_escolhida() -> void:
+	# Três melhorias na tabela e uma só cabe na colina: a escolha sai da tabela que a visão
+	# carrega, e não de uma lista escrita dentro da IA.
+	var mel := _comandos(IA.planejar(_visao_de_obra("colina",
+		["agricultura", "mineracao", "alvenaria"])), "melhorar")
+	_ok(mel.size() == 1 and String(mel[0].get("melhoria", "")) == "mina",
+		"em colina a obra pedida é a mina, veio %s" % str(mel))
+
+
+func _conferir_obra_do_colono() -> void:
+	# Colono não ergue melhoria: o motor recusa. A ordem de obra é só do trabalhador.
+	var grade := _grade_do_tipo("planície")
+	var visao := _visao(grade, _vizinhos_de(grade),
+		[_unidade(8, 1, "colono", "civil", Vector2i(6, 6), 2)],
+		[_cidade(10, 1, Vector2i(2, 2), 2, -1, "")])
+	visao["tecnologias_concluidas"] = ["agricultura"]
+	visao["melhorias"] = catalogo
+	_ok(_comandos(IA.planejar(visao), "melhorar").is_empty(), "colono não recebe ordem de obra")
+
+
+func _conferir_producao_de_trabalhador() -> void:
+	# Decisão do dono: o rival constrói melhoria como o jogador. Para isso a cidade precisa pedir
+	# trabalhador, e pede mesmo custando mais caro que o guerreiro, desde que exista casa própria
+	# limpa que aceite obra. Sem essa peça a obra planejada nunca teria quem erguesse.
+	var visao := _visao_de_campo([Vector2i(4, 4)], ["agricultura"], [],
+		[_cidade(100, 1, Vector2i(2, 2), 2, -1, "")],
+		{100: [_item("guerreiro", "unidade", 15, "militar"),
+			_item("monumento", "edificio", 20),
+			_item("trabalhador", "unidade", 25, "civil")]})
+	var prod := _comandos(IA.planejar(visao), "produzir")
+	_ok(prod.size() == 1 and String(prod[0].get("item", "")) == "trabalhador",
+		"cidade com casa que aceita obra pede trabalhador, veio %s" % str(prod))
+
+
+func _conferir_producao_sem_obra_para_trabalhador() -> void:
+	# Sem casa limpa que aceite obra (o mapa é todo colina e só há agricultura), a cidade não gasta
+	# produção num civil parado: volta a escolher o item mais barato, que é o caminho de antes.
+	var visao := _visao_de_campo([], ["agricultura"], [],
+		[_cidade(100, 1, Vector2i(2, 2), 2, -1, "")],
+		{100: [_item("guerreiro", "unidade", 15, "militar"),
+			_item("trabalhador", "unidade", 25, "civil")]})
+	var prod := _comandos(IA.planejar(visao), "produzir")
+	_ok(prod.size() == 1 and String(prod[0].get("item", "")) == "guerreiro",
+		"sem casa que aceite obra a cidade continua pedindo o item mais barato, veio %s" % str(prod))
+
+
+func _conferir_producao_de_trabalhador_no_teto() -> void:
+	# Teto do dono: um trabalhador por cidade, no máximo dois vivos. Duas cidades com dois
+	# trabalhadores na estrada não pedem o terceiro, e uma cidade com um trabalhador vivo não pede
+	# o segundo.
+	var cidades := [
+		_cidade(100, 1, Vector2i(2, 2), 2, -1, ""),
+		_cidade(101, 1, Vector2i(1, 5), 2, -1, ""),
+	]
+	var producao := {
+		100: [_item("guerreiro", "unidade", 15, "militar"), _item("trabalhador", "unidade", 25, "civil")],
+		101: [_item("guerreiro", "unidade", 15, "militar"), _item("trabalhador", "unidade", 25, "civil")],
+	}
+	var dois := [
+		_unidade(8, 1, "trabalhador", "civil", Vector2i(6, 6), 3, 100, 0),
+		_unidade(9, 1, "trabalhador", "civil", Vector2i(6, 7), 3, 100, 0),
+	]
+	var prod_dois := _comandos(IA.planejar(_visao_de_campo([Vector2i(4, 4)], ["agricultura"],
+		dois, cidades, producao)), "produzir")
+	var pediu := false
+	for bruto in prod_dois:
+		var cmd: Dictionary = bruto
+		if String(cmd.get("item", "")) == "trabalhador":
+			pediu = true
+	_ok(not pediu, "com dois trabalhadores vivos a cidade não pede o terceiro")
+	var prod_um := _comandos(IA.planejar(_visao_de_campo([Vector2i(4, 4)], ["agricultura"],
+		[_unidade(8, 1, "trabalhador", "civil", Vector2i(6, 6), 3, 100, 0)],
+		[_cidade(100, 1, Vector2i(2, 2), 2, -1, "")], producao)), "produzir")
+	var pediu_um := false
+	for bruto in prod_um:
+		var cmd: Dictionary = bruto
+		if String(cmd.get("item", "")) == "trabalhador":
+			pediu_um = true
+	_ok(not pediu_um, "uma cidade com um trabalhador vivo já está no teto de um por cidade")
+
+
+func _conferir_producao_de_trabalhador_um_por_turno() -> void:
+	# O teto vale também para o que o próprio plano pediu: duas cidades de fila vazia com um
+	# trabalhador vivo pedem um trabalhador, não dois. Sem essa conta a sonda de 60 turnos mediu
+	# 5 trabalhadores vivos com teto de 2, porque cada cidade contava o zero da visão.
+	var cidades := [
+		_cidade(100, 1, Vector2i(2, 2), 2, -1, ""),
+		_cidade(101, 1, Vector2i(1, 5), 2, -1, ""),
+	]
+	var producao := {
+		100: [_item("guerreiro", "unidade", 15, "militar"), _item("trabalhador", "unidade", 25, "civil")],
+		101: [_item("guerreiro", "unidade", 15, "militar"), _item("trabalhador", "unidade", 25, "civil")],
+	}
+	var visao := _visao_de_campo([Vector2i(4, 4)], ["agricultura"],
+		[_unidade(8, 1, "trabalhador", "civil", Vector2i(6, 6), 3, 100, 0)], cidades, producao)
+	var prod := _comandos(IA.planejar(visao), "produzir")
+	var pedidos := 0
+	for bruto in prod:
+		var cmd: Dictionary = bruto
+		if String(cmd.get("item", "")) == "trabalhador":
+			pedidos += 1
+	_ok(pedidos == 1, "duas cidades com um trabalhador vivo pedem só um trabalhador, pediram %d" % pedidos)
+	_ok(prod.size() == 2, "as duas cidades continuam produzindo alguma coisa, veio %s" % str(prod))
+
+
+func _conferir_producao_de_trabalhador_na_fila() -> void:
+	# Cidade que já está pagando um trabalhador ocupa vaga no teto: com um vivo e um na fila, a
+	# outra cidade de fila vazia não pede o terceiro. Sem essa conta o teto de dois virava cinco
+	# vivos na sonda de 60 turnos, porque a fila leva vários turnos para pagar os 25 de custo.
+	var cidades := [
+		_cidade(100, 1, Vector2i(2, 2), 2, -1, "trabalhador"),
+		_cidade(101, 1, Vector2i(1, 5), 2, -1, ""),
+	]
+	var producao := {
+		100: [_item("guerreiro", "unidade", 15, "militar"), _item("trabalhador", "unidade", 25, "civil")],
+		101: [_item("guerreiro", "unidade", 15, "militar"), _item("trabalhador", "unidade", 25, "civil")],
+	}
+	var visao := _visao_de_campo([Vector2i(4, 4)], ["agricultura"],
+		[_unidade(8, 1, "trabalhador", "civil", Vector2i(6, 6), 3, 100, 0)], cidades, producao)
+	var prod := _comandos(IA.planejar(visao), "produzir")
+	_ok(prod.size() == 1 and String(prod[0].get("item", "")) == "guerreiro",
+		"trabalhador na fila ocupa vaga no teto e a outra cidade pede o mais barato, veio %s" % str(prod))
+
+
+func _conferir_producao_de_trabalhador_com_ameaca() -> void:
+	# Cidade sob ameaça compra militar antes de qualquer outra coisa: a obra espera o inimigo sair.
+	var visao := _visao_de_campo([Vector2i(4, 4)], ["agricultura"],
+		[_unidade(20, 0, "guerreiro", "militar", Vector2i(3, 2), 2, 100, 8)],
+		[_cidade(100, 1, Vector2i(2, 2), 2, -1, "")],
+		{100: [_item("guerreiro", "unidade", 15, "militar"),
+			_item("trabalhador", "unidade", 25, "civil")]})
+	var prod := _comandos(IA.planejar(visao), "produzir")
+	_ok(prod.size() == 1 and String(prod[0].get("item", "")) == "guerreiro",
+		"cidade ameaçada continua comprando militar, veio %s" % str(prod))
+
+
+func _conferir_trabalhador_caminha_para_obra() -> void:
+	# Decisão do dono: trabalhador sem obra e sem casa boa debaixo dele anda até a casa própria que
+	# aceita obra, em vez de recolher para a cidade. Sem isso ele nunca chegava na casa e a obra
+	# planejada não saía do papel.
+	var casa_boa := Vector2i(0, 0)
+	var visao := _visao_de_campo([casa_boa], ["agricultura"],
+		[_unidade(8, 1, "trabalhador", "civil", Vector2i(3, 3), 2, 100, 0)],
+		[_cidade(10, 1, Vector2i(7, 7), 2, -1, "")])
+	var r: Array = IA.planejar(visao)
+	_ok(_comandos(r, "melhorar").is_empty(), "trabalhador longe da casa boa não ergue nada neste turno")
+	var mov := _comandos(r, "mover")
+	_ok(mov.size() == 1, "trabalhador com casa boa recebe ordem de marcha, veio %d" % mov.size())
+	if mov.size() == 1:
+		var vizinhos: Dictionary = visao["vizinhos"]
+		var destino: Vector2i = mov[0].get("destino", Vector2i(-1, -1))
+		_ok(_passos(vizinhos, destino, casa_boa) < _passos(vizinhos, Vector2i(3, 3), casa_boa),
+			"o destino do trabalhador encurta a distância até a casa da obra")
+
+
+func _conferir_trabalhador_divide_casas() -> void:
+	# Uma casa boa e duas peças: só a primeira reserva a obra, porque duas ordens para o mesmo tile
+	# fazem o jogo recusar a segunda. A peça que sobra sem casa recolhe para a cidade, como antes.
+	# A casa fica num canto e a cidade no outro, senão andar para a cidade também encurtava a
+	# distância até a casa e a prova não distinguia os dois destinos.
+	var casa_boa := Vector2i(0, 0)
+	var visao := _visao_de_campo([casa_boa], ["agricultura"],
+		[_unidade(8, 1, "trabalhador", "civil", Vector2i(3, 3), 2, 100, 0),
+			_unidade(9, 1, "trabalhador", "civil", Vector2i(3, 4), 2, 100, 0)],
+		[_cidade(10, 1, Vector2i(7, 7), 2, -1, "")])
+	var mov := _comandos(IA.planejar(visao), "mover")
+	_ok(mov.size() == 2, "as duas peças recebem ordem de marcha, veio %d" % mov.size())
+	var vizinhos: Dictionary = visao["vizinhos"]
+	var para_obra := 0
+	var para_cidade := 0
+	for bruto in mov:
+		var cmd: Dictionary = bruto
+		var origem := _tile_da_unidade(visao["unidades"], int(cmd.get("unidade", -1)))
+		var destino: Vector2i = cmd.get("destino", Vector2i(-1, -1))
+		if _passos(vizinhos, destino, casa_boa) < _passos(vizinhos, origem, casa_boa):
+			para_obra += 1
+		elif _passos(vizinhos, destino, Vector2i(7, 7)) < _passos(vizinhos, origem, Vector2i(7, 7)):
+			para_cidade += 1
+	_ok(para_obra == 1, "só uma peça vai para a casa da obra, foram %d" % para_obra)
+	_ok(para_cidade == 1, "a outra peça recolhe para a cidade, foram %d" % para_cidade)
+
+
+func _conferir_obra_regra_unica() -> void:
+	# A IA não pode pedir obra que a regra recusa, nem deixar de pedir a que a regra aceita. A
+	# conferência é contra MELHORIAS.pode_construir, a mesma função que a simulação consulta: se
+	# esta prova passar, ordem de obra recusada no jogo é impossível.
+	var terrenos := ["água", "planície", "campo", "floresta", "colina", "montanha"]
+	var tecnologias := [[], ["agricultura"], ["mineracao"], ["alvenaria"],
+		["agricultura", "mineracao", "alvenaria"]]
+	var ids: Array = MELHORIAS.ids(catalogo)
+	var ocupadas := [""]
+	ocupadas.append_array(ids)
+	var divergencias: Array = []
+	var conferidos := 0
+	for tipo in terrenos:
+		for concluidas in tecnologias:
+			for ja_tem in ocupadas:
+				# A pergunta é da casa, não da melhoria: alguma da tabela cabe aqui?
+				var cabe := ""
+				for melhoria_id in ids:
+					if bool(MELHORIAS.pode_construir(catalogo, melhoria_id, tipo, concluidas,
+							ja_tem).get("pode", false)):
+						cabe = String(melhoria_id)
+				var mel := _comandos(IA.planejar(_visao_de_obra(tipo, concluidas, 1, ja_tem)),
+					"melhorar")
+				conferidos += 1
+				if cabe.is_empty():
+					if not mel.is_empty():
+						divergencias.append("%s com %s e casa '%s': a regra recusa toda melhoria e a IA pediu %s" % [
+							tipo, str(concluidas), ja_tem, str(mel)])
+					continue
+				if mel.size() != 1:
+					divergencias.append("%s com %s e casa '%s': a regra aceita %s e a IA pediu %s" % [
+						tipo, str(concluidas), ja_tem, cabe, str(mel)])
+					continue
+				var escolhida := String(mel[0].get("melhoria", ""))
+				if not bool(MELHORIAS.pode_construir(catalogo, escolhida, tipo, concluidas,
+						ja_tem).get("pode", false)):
+					divergencias.append("%s: a IA pediu %s, que a regra recusa" % [tipo, escolhida])
+	_ok(conferidos == terrenos.size() * tecnologias.size() * ocupadas.size(),
+		"a matriz da obra cobre todo terreno, tecnologia e casa ocupada, cobriu %d" % conferidos)
+	_ok(divergencias.is_empty(),
+		"a IA pede obra exatamente quando a regra aceita, divergiu em %d: %s" % [
+			divergencias.size(), str(divergencias.slice(0, 4))])
 
 
 func _conferir_guarnicao() -> void:
@@ -794,7 +1174,7 @@ func _conferir_comandos_validos() -> void:
 	var tecnologias: Array = visao["tecnologias"]
 	var r: Array = IA.planejar(visao)
 	_ok(not r.is_empty(), "a visão rica gera comandos para conferir")
-	var permitidos := ["fundar", "mover", "atacar", "produzir", "pesquisar"]
+	var permitidos := ["fundar", "mover", "atacar", "produzir", "pesquisar", "melhorar"]
 	_ok(r.size() <= 8, "o plano não repete comandos para as mesmas unidades e cidades")
 	for bruto in r:
 		if typeof(bruto) != TYPE_DICTIONARY:
@@ -832,6 +1212,10 @@ func _conferir_comandos_validos() -> void:
 				_ok(int(unidade.get("forca", 0)) > 0, "unidade civil não recebe ordem de atacar")
 			elif tipo == "fundar":
 				_ok(String(unidade.get("tipo", "")) == "colono", "só colono recebe ordem de fundar")
+			elif tipo == "melhorar":
+				# A regra de onde cabe é conferida na prova da matriz da obra; aqui basta o
+				# comando ser de quem ergue melhoria no motor.
+				_ok(String(unidade.get("tipo", "")) == "trabalhador", "só trabalhador recebe ordem de obra")
 
 # A fase 11 obriga a IA a olhar o teto de unidades: pedir unidade no teto é recusado e a
 # produção da cidade se perde. Aqui a visão diz que o dono tem teto 2 e já tem 2 unidades.

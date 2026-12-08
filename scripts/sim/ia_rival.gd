@@ -1,15 +1,17 @@
 extends RefCounted
 # Decisão do rival para um turno, contra docs/estudio/08-contrato-combate-ia.md, seção 2.
 #
-# Entrada: a visão que a partida monta (grade, vizinhos, unidades, cidades,
-# produção disponível, tecnologias e pesquisa atual). Saída: a lista de comandos
-# do turno. Sem estado, sem sorteio, sem relógio, sem arquivo e sem ler o jogo.
+# Entrada: a visão que a partida monta (grade com dono, terreno e melhoria de cada
+# casa, vizinhos, unidades, cidades, produção disponível, tecnologias concluídas
+# e a tabela de melhorias). Saída: a lista de comandos do turno. Sem estado, sem
+# sorteio, sem relógio, sem arquivo e sem ler o jogo.
 #
 # A visão é a única fonte de verdade: a IA não conhece a regra de vizinhança do
 # hexágono nem tabela de custo. Distância de alcance é contada em passos de
 # "vizinhos"; orçamento de movimento é contado no "custo" de entrada da grade.
 
 const MAX_CIDADES := 4
+const MAX_TRABALHADORES := 2
 const RAIO_AMEACA := 4
 const RAIO_GUARNICAO := 3
 const VIDA_PARA_ATACAR := 60
@@ -33,6 +35,9 @@ static func planejar(visao: Dictionary) -> Array:
 		saida.append_array(_ataques(visao, unidades, cidades_inimigas, inimigos, usados))
 	saida.append_array(_fundacoes(visao, unidades, cidades, cidades_inimigas, usados))
 	saida.append_array(_caminhadas(visao, unidades, cidades, cidades_inimigas, usados))
+	# Obra de terreno vem antes da marcha: é a marcha que levava o trabalhador embora da casa e
+	# cancelava a obra no turno seguinte, então quem ganha obra neste turno não anda neste turno.
+	saida.append_array(_melhorias(visao, unidades, usados))
 	saida.append_array(_marchas(visao, unidades, cidades, cidades_inimigas, inimigos, usados))
 	saida = _uma_casa_por_movimento(saida)
 	var pesquisa := _pesquisa(visao, dono)
@@ -69,6 +74,7 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, inimig
 	var teto := int(visao.get("teto_unidades", 0))
 	var minhas := 0
 	var colono_vivo := false
+	var trabalhadores := 0
 	for bruto in unidades:
 		var u: Dictionary = bruto
 		if dono >= 0 and int(u.get("dono", dono)) != dono:
@@ -76,6 +82,20 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, inimig
 		minhas += 1
 		if String(u.get("tipo", "")) == "colono":
 			colono_vivo = true
+		if String(u.get("tipo", "")) == "trabalhador":
+			trabalhadores += 1
+	# Trabalhador na fila conta como vivo: a cidade leva vários turnos para pagar os 25 de custo, e
+	# sem esta conta cada cidade com fila vazia pedia o seu no mesmo turno e o teto de dois virava
+	# cinco vivos. Medido na sonda de 60 turnos antes desta linha.
+	for bruto in cidades:
+		if String((bruto as Dictionary).get("fila", "")) == "trabalhador":
+			trabalhadores += 1
+	# Decisão do dono: o rival constrói melhoria como o jogador. Para isso precisa de trabalhador, e
+	# trabalhador só é pedido quando existe obra para ele: casa do próprio dono, fora do centro,
+	# ainda limpa, com terreno e tecnologia que aceitam alguma melhoria da tabela. Sem essa conta a
+	# cidade gastava produção num civil parado na praça. Teto: um por cidade, no máximo dois vivos.
+	var casas_de_obra := _casas_de_obra(visao)
+	var teto_trabalhadores := mini(cidades.size(), MAX_TRABALHADORES)
 	# Teto zero quer dizer sem teto: o espaço livre fica grande em vez de virar caso especial.
 	var livre := LONGE
 	if teto > 0:
@@ -118,6 +138,10 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, inimig
 			item = _melhor_edificio(itens, false)
 		if item == "" and cidades.size() < MAX_CIDADES and not colono_vivo:
 			item = _por_id(itens, "colono")
+		# Trabalhador entra depois do colono e antes do mais barato: sem obra para fazer, a cidade
+		# continua escolhendo a peça mais barata como sempre escolheu.
+		if item == "" and livre > 0 and trabalhadores < teto_trabalhadores and not casas_de_obra.is_empty():
+			item = _por_id(itens, "trabalhador")
 		if item == "" and livre > 0:
 			item = _mais_barato(itens, "")
 		if item == "":
@@ -131,6 +155,11 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, inimig
 		saida.append({"tipo": "produzir", "cidade": id, "item": item})
 		if item == "colono":
 			colono_vivo = true
+		# O teto de trabalhador vale para o que já existe e para o que este plano pediu: sem esta
+		# linha quatro cidades com fila vazia pediam trabalhador no mesmo turno e o teto de dois
+		# virava quatro vivos. Medido na sonda de 60 turnos: 5 trabalhadores vivos com teto 2.
+		if item == "trabalhador":
+			trabalhadores += 1
 	return saida
 
 
@@ -398,6 +427,152 @@ static func _caminhadas(visao: Dictionary, unidades: Array, cidades: Array, cida
 	return saida
 
 
+# ---------------------------------------------------------------- melhorias
+
+static func _melhorias(visao: Dictionary, unidades: Array, usados: Dictionary) -> Array:
+	# Obra de terreno é ordem de uma casa só: o trabalhador ergue a melhoria na casa em que está,
+	# e o motor não deixa ele escolher outra. Por isso o passo olha a casa da peça, e não o mapa:
+	# trabalhador parado em casa que a regra não aceita não recebe ordem de obra, e a marcha o leva
+	# até uma casa que aceita (decisão do dono: o rival constrói melhoria como o jogador). O que a
+	# regra aceita vem do catálogo que a visão carrega, e não de uma tabela escrita de novo aqui.
+	var saida: Array = []
+	var catalogo: Dictionary = visao.get("melhorias", {})
+	if catalogo.is_empty():
+		return saida
+	var dono := int(visao.get("dono", 1))
+	var grade: Dictionary = visao.get("grade", {})
+	var concluidas: Array = visao.get("tecnologias_concluidas", [])
+	for bruto in unidades:
+		var u: Dictionary = bruto
+		var id := int(u.get("id", -1))
+		if usados.has(id):
+			continue
+		if String(u.get("tipo", "")) != "trabalhador":
+			continue
+		# Obra em curso ocupa a peça: sair da casa cancela o trabalho, então o turno dela é
+		# ficar parada. Sem esta marca a marcha levava o trabalhador embora e a obra morria todo
+		# turno, que era o trabalhador andando e dormindo sem erguer nada.
+		if not String(u.get("obra_id", "")).is_empty():
+			usados[id] = true
+			continue
+		var casa: Vector2i = u.get("tile", Vector2i(-1, -1))
+		var info: Dictionary = grade.get(casa, {})
+		# Casa de outro dono e centro de cidade são recusa do motor: nem chega a pedir.
+		if int(info.get("dono", -1)) != dono:
+			continue
+		if bool(info.get("centro", false)):
+			continue
+		var melhoria := _obra_que_cabe(catalogo, String(info.get("tipo", "")), concluidas,
+			String(info.get("melhoria", "")))
+		if melhoria.is_empty():
+			continue
+		saida.append({"tipo": "melhorar", "unidade": id, "melhoria": melhoria})
+		usados[id] = true
+	return saida
+
+
+static func _obra_que_cabe(catalogo: Dictionary, tipo: String, concluidas: Array, melhoria_da_casa: String) -> String:
+	# A mesma resposta de MELHORIAS.pode_construir, montada com os campos que a visão carrega:
+	# a visão traz o que cada melhoria exige (`requer`), onde cabe (`onde`) e quanto demora
+	# (`turnos`), e o estado da casa vem na grade. A regra continua numa versão só, a do
+	# módulo de melhorias; a prova compara as duas respostas em toda combinação de melhoria,
+	# terreno e tecnologia, então divergência aqui vira falha de prova e não ordem recusada
+	# no jogo. Água e montanha caem sozinhas: não estão no `onde` de melhoria nenhuma.
+	if not melhoria_da_casa.is_empty():
+		return ""
+	var melhor := ""
+	var melhor_turnos := LONGE
+	for chave in catalogo.keys():
+		var no_variante: Variant = catalogo[chave]
+		if typeof(no_variante) != TYPE_DICTIONARY:
+			continue
+		var no: Dictionary = no_variante
+		var onde: Array = no.get("onde", [])
+		if not onde.has(tipo):
+			continue
+		var tecnologia := String(no.get("requer", ""))
+		if not tecnologia.is_empty() and not concluidas.has(tecnologia):
+			continue
+		var id := String(no.get("id", chave))
+		var turnos := int(no.get("turnos", 0))
+		# Obra mais curta primeiro, e o id desempata: a mesma tabela dá sempre a mesma escolha.
+		if melhor.is_empty() or turnos < melhor_turnos or (turnos == melhor_turnos and _antes_texto(id, melhor)):
+			melhor = id
+			melhor_turnos = turnos
+	return melhor
+
+
+static func _casas_de_obra(visao: Dictionary) -> Dictionary:
+	# Censo das casas do próprio dono que aceitam obra: fora do centro, ainda limpas, com terreno e
+	# tecnologia que aceitam alguma melhoria da tabela que a visão carrega. Serve a duas decisões,
+	# a produção do trabalhador (peça sem obra para fazer não se pede) e o destino dele na marcha.
+	var casas := {}
+	var catalogo: Dictionary = visao.get("melhorias", {})
+	if catalogo.is_empty():
+		return casas
+	var dono := int(visao.get("dono", 1))
+	var concluidas: Array = visao.get("tecnologias_concluidas", [])
+	var grade: Dictionary = visao.get("grade", {})
+	for chave in grade.keys():
+		var p: Vector2i = chave
+		var info: Dictionary = grade[p]
+		if int(info.get("dono", -1)) != dono:
+			continue
+		if bool(info.get("centro", false)):
+			continue
+		if not String(info.get("melhoria", "")).is_empty():
+			continue
+		if _obra_que_cabe(catalogo, String(info.get("tipo", "")), concluidas, "").is_empty():
+			continue
+		casas[p] = true
+	return casas
+
+
+static func _casa_de_obra_mais_proxima(visao: Dictionary, pos: Vector2i, ocupados: Dictionary) -> Vector2i:
+	# A casa que aceita obra mais perto da peça, contada em passos. Casa com unidade em cima ou já
+	# reservada por outra peça neste turno não entra: duas peças não disputam a mesma obra.
+	var casas := _casas_de_obra(visao)
+	var passos := _passos(visao, pos)
+	var melhor := Vector2i(-1, -1)
+	var melhor_dist := LONGE
+	for chave in casas.keys():
+		var p: Vector2i = chave
+		if ocupados.has(p):
+			continue
+		var d := int(passos.get(p, LONGE))
+		if d >= LONGE:
+			continue
+		if d < melhor_dist or (d == melhor_dist and _antes(p, melhor)):
+			melhor_dist = d
+			melhor = p
+	return melhor
+
+
+static func _caminho_ate_casa(visao: Dictionary, pos: Vector2i, casa: Vector2i, movimentos: int, ocupados: Dictionary) -> Vector2i:
+	# Caminhada até a casa da obra: o último passo entra na casa, então a reserva que está em
+	# `ocupados` não fecha a porta para a peça que chega primeiro, e só ela.
+	var passos_da_casa := _passos(visao, casa)
+	var atual := int(passos_da_casa.get(pos, LONGE))
+	if atual <= 0 or atual >= LONGE:
+		return pos
+	var alcancaveis := _distancias(visao, pos)
+	var melhor := pos
+	var melhor_dist := atual
+	for chave in alcancaveis.keys():
+		var p: Vector2i = chave
+		if p == pos:
+			continue
+		if int(alcancaveis[p]) > movimentos:
+			continue
+		if ocupados.has(p) and p != casa:
+			continue
+		var d := int(passos_da_casa.get(p, LONGE))
+		if d < melhor_dist:
+			melhor_dist = d
+			melhor = p
+	return melhor
+
+
 # ------------------------------------------------------------------- marcha
 
 static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades_inimigas: Array, inimigos: Array, usados: Dictionary) -> Array:
@@ -426,20 +601,38 @@ static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades
 			continue
 		var pos: Vector2i = u.get("tile", Vector2i(-1, -1))
 		var alvo := Vector2i(-1, -1)
+		var destino := pos
 		if String(u.get("classe", "")) == "militar":
 			var guarnicao := _cidade_ameacada(visao, pos, cidades, inimigos)
 			alvo = _alvo_da_marcha(visao, pos, cidades, cidades_inimigas, inimigos, guarnicao)
+			if alvo.x < 0:
+				continue
+			destino = _aproximar(visao, pos, alvo, movimentos, ocupados)
 		else:
-			# Civil fora do colono (trabalhador) não combate: volta para a cidade mais próxima.
-			alvo = _mais_proximo(visao, pos, cidades)
-		if alvo.x < 0:
-			continue
-		var destino := _aproximar(visao, pos, alvo, movimentos, ocupados)
+			# Civil fora do colono: o trabalhador vai para a casa própria que aceita obra, e o
+			# civil sem casa para trabalhar volta para a cidade mais próxima, que é o de antes.
+			destino = _destino_do_civil(visao, u, pos, cidades, movimentos, ocupados)
 		if destino == pos:
 			continue
 		saida.append({"tipo": "mover", "unidade": id, "destino": destino})
 		usados[id] = true
 	return saida
+
+
+static func _destino_do_civil(visao: Dictionary, u: Dictionary, pos: Vector2i, cidades: Array, movimentos: int, ocupados: Dictionary) -> Vector2i:
+	# Decisão do dono: o rival constrói melhoria como o jogador. O trabalhador sem obra e sem casa
+	# boa debaixo dele anda até a casa própria mais próxima que ainda aceita obra, em vez de
+	# recolher para a cidade. A casa entra na mesma marca de ocupação da marcha (`ocupados`), então
+	# duas peças não reservam a mesma obra no turno; a que sobra sem casa recolhe como antes.
+	if String(u.get("tipo", "")) == "trabalhador":
+		var casa := _casa_de_obra_mais_proxima(visao, pos, ocupados)
+		if casa.x >= 0:
+			ocupados[casa] = true
+			return _caminho_ate_casa(visao, pos, casa, movimentos, ocupados)
+	var alvo := _mais_proximo(visao, pos, cidades)
+	if alvo.x < 0:
+		return pos
+	return _aproximar(visao, pos, alvo, movimentos, ocupados)
 
 
 static func _cidade_ameacada(visao: Dictionary, pos: Vector2i, cidades: Array, inimigos: Array) -> Vector2i:

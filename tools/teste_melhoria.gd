@@ -28,7 +28,7 @@ const ONDE_ESPERADO := {
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 101
+const TOTAL_ESPERADO := 112
 
 var falhas := 0
 var provas := 0
@@ -43,6 +43,7 @@ func _initialize() -> void:
 	_conferir_textos()
 	_conferir_pode_construir()
 	_conferir_simulacao()
+	_conferir_rival_constroi()
 	print("")
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: TESTE DAS MELHORIAS: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -308,6 +309,9 @@ func _casa_util(j, cidade: Dictionary, evitar: Array) -> Vector2i:
 				continue
 			if MELHORIA_DO_TIPO.has(String(j.mapa.tipo(casa))):
 				cidade.tiles = conjunto
+				# O alcance cresce junto com a lista, como no jogo: a conta da cidade soma as casas
+				# do raio, então casa de raio 2 posta sem raio 2 não renderia nada.
+				cidade.raio = maxi(int(cidade.get("raio", TERRITORIO.RAIO_INICIAL)), raio)
 				return casa
 	return Vector2i(-1, -1)
 
@@ -492,3 +496,64 @@ func _conferir_simulacao() -> void:
 	_ok(SALVAR._melhoria_em_texto("3,4:fazenda"), "a conferência aceita a forma casa:id")
 	_ok(not SALVAR._melhoria_em_texto("3,4"), "a conferência recusa melhoria sem id")
 	_ok(not SALVAR._melhoria_em_texto("a,b:fazenda"), "a conferência recusa casa sem número")
+
+
+func _fundar_rival(j) -> Dictionary:
+	# Cidade do rival pelo mesmo comando do dono 0, com o jogador dito: é assim que a prova de
+	# partida já joga pelos outros donos, e o motor lê o dono do próprio comando.
+	var colono := -1
+	for u in j.unidades:
+		if String(u.tipo) == "colono" and int(u.dono) == 1:
+			colono = int(u.id)
+			break
+	_ok(colono >= 0, "o rival começa com colono para fundar a cidade da obra automática")
+	if colono < 0:
+		return {}
+	var fundou: Dictionary = j.executar({"tipo": "fundar", "unidade": colono, "jogador": 1})
+	_ok(bool(fundou.ok), "o colono do rival funda a cidade da obra automática, veio %s" % str(fundou))
+	for c in j.cidades:
+		if int(c.dono) == 1:
+			return c
+	return {}
+
+
+func _conferir_rival_constroi() -> void:
+	# A ponta que faltava: o rival ergue melhoria sozinho. Nenhuma ordem de IA é escrita aqui; a
+	# prova é só virada de turno, e o que entra na casa é o que o planejador do rival pediu.
+	var j = _nova_partida()
+	var cidade: Dictionary = _fundar_rival(j)
+	_ok(not cidade.is_empty(), "a cidade do rival existe na prova da obra automática")
+	if cidade.is_empty():
+		return
+	var casa := _casa_util(j, cidade, [])
+	_ok(casa.x >= 0, "o território do rival tem casa onde cabe melhoria")
+	if casa.x < 0:
+		return
+	_ok(int(j.dono_do_tile(casa)) == 1, "a casa da obra automática está no território do rival")
+	var tipo := String(j.mapa.tipo(casa))
+	var melhoria := String(MELHORIA_DO_TIPO.get(tipo, ""))
+	var tecnologia := MELHORIAS.requer(melhorias, melhoria)
+	_ok(not tecnologia.is_empty(), "a melhoria de %s exige tecnologia na tabela" % tipo)
+	# A tecnologia entra pelo mesmo campo que a pesquisa do rival usa. A prova é da obra, não da
+	# escolha de pesquisa, então não se espera o rival pesquisar a árvore inteira.
+	if not j.tecnologias_concluidas(1).has(tecnologia):
+		j.pesquisa[1]["concluidas"].append(tecnologia)
+	var trabalhador: int = j._criar_unidade(1, "trabalhador", casa, 3)
+	_ok(trabalhador >= 0, "o trabalhador do rival nasce na casa da obra")
+	var comida_antes := int(j.rendimento_da_cidade(int(cidade.id)).comida)
+	j.avancar_turno()
+	_ok(String(j.unidade_por_id(trabalhador).obra_id) == melhoria,
+		"a virada de turno põe o trabalhador do rival em obra, veio '%s'" % String(j.unidade_por_id(trabalhador).obra_id))
+	var turnos := MELHORIAS.turnos(melhorias, melhoria)
+	for i in range(turnos + 1):
+		if not String(j.melhoria_da_casa(casa)).is_empty():
+			break
+		j.avancar_turno()
+	_ok(String(j.melhoria_da_casa(casa)) == melhoria,
+		"a virada de turno termina a obra do rival, e a casa ficou '%s'" % String(j.melhoria_da_casa(casa)))
+	# A conta da cidade é a outra ponta da prova: melhoria erguida tem que aparecer no rendimento,
+	# senão o rival trabalha e não colhe.
+	var comida_depois := int(j.rendimento_da_cidade(int(cidade.id)).comida)
+	_ok(comida_depois > comida_antes,
+		"a cidade do rival rende mais comida com a melhoria erguida, veio %d e antes %d" % [
+			comida_depois, comida_antes])
