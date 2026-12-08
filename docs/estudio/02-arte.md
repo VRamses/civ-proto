@@ -245,23 +245,25 @@ floresta, e o terreno não tinha objeto nenhum além da textura do solo. A fase 
 por nove peças autorais, escritas à mão em texto `.forma` e convertidas em `.glb`, com a cor pintada
 pelo jogo e não pela peça.
 
-| Peça | Triângulos | Altura | Largura |
+| Peça | Triângulos | Altura | Largura no jogo |
 |---|---|---|---|
 | guerreiro | 152 | 0.79 | 0.29 |
 | lanceiro | 152 | 0.80 | 0.29 |
 | arqueiro | 146 | 0.80 | 0.29 |
 | civil | 142 | 0.77 | 0.29 |
-| montado | 156 | 0.92 | 0.30 por 0.71 de perfil |
-| cerco | 140 | 0.47 | 0.30 |
-| barco | 148 | 0.73 | 0.36 |
+| montado | 156 | 0.92 | 0.71 (0.30 de fundo) |
+| cerco | 140 | 0.47 | 0.38 (0.30 de fundo) |
+| barco | 148 | 0.77 | 0.54 (0.33 de fundo) |
 | árvore | 50 | 0.45 | 0.34 |
 | rocha | 36 | 0.20 | 0.27 |
 
 As alturas de montado e de barco mudaram em 07/12/2026: a peça bruta media 0,616 e 0,612 e ficava
 abaixo da infantaria, o que lia errado no mapa, porque cavalo e casco são peças maiores que um
 soldado a pé. O arquétipo passou a ter escala própria (`scripts/modelos3d.gd`, `ESCALA_POR_ARQUETIPO`:
-montado 1,15 e barco 1,20) e a medida virou 0,92 e 0,73. Ver `docs/estudio/60-modelos-3d.md`, que
-traz a tabela antes e depois dos sete arquétipos e as 85 provas da suíte.
+montado 1,15 e barco 1,26) e a medida virou 0,92 e 0,77. Em 08/12/2026 as três peças compridas
+foram giradas para o eixo x, e a largura passou a ser 0,71 no montado e 0,54 no barco. Ver
+`docs/estudio/60-modelos-3d.md`, que traz a tabela antes e depois dos sete arquétipos, o giro das
+peças compridas e as 88 provas da suíte.
 
 O teto que a suíte cobra é 160 por unidade e 60 por peça de cenário, logo acima do medido de
 propósito. A conta da cena típica: vinte unidades dão perto de 3.000 triângulos, trezentas árvores

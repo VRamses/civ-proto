@@ -25,7 +25,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 85
+const TOTAL_ESPERADO := 88
 
 var falhas := 0
 var provas := 0
@@ -45,6 +45,7 @@ func _initialize() -> void:
 	_conferir_classe()
 	_conferir_escala()
 	_conferir_envelope()
+	_conferir_leitura_de_lado()
 	print("")
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: MODELOS: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -404,6 +405,30 @@ func _conferir_envelope() -> void:
 			"cenário %s assenta em y=0 e cabe no tile (base %.4f, largura %.3f, profundidade %.3f)" % [nome, caixa.position.y, caixa.size.x, caixa.size.z])
 		_ok(caixa.end.y >= faixa.x and caixa.end.y <= faixa.y,
 			"cenário %s tem altura na faixa de cenário (%.3f entre %.2f e %.2f)" % [nome, caixa.end.y, faixa.x, faixa.y])
+
+
+# 12. Leitura de lado: as três peças compridas (montaria, cerco, navio) são deitadas no eixo x da
+# tela, e não no eixo z, porque a câmera olha do sul com giro zero. Peça comprida em z chega de
+# proa: o cavalo lê como soldado gordo e o casco lê como balde. A folga é o mínimo de largura sobre
+# profundidade por peça, medido em 08/12/2026 nas capturas do jogo.
+const FOLGA_DE_LADO := {
+	"montado": 2.0,
+	"cerco": 1.2,
+	"barco": 1.5,
+}
+
+
+func _conferir_leitura_de_lado() -> void:
+	var m = _modelos()
+	var nomes: Array = FOLGA_DE_LADO.keys()
+	nomes.sort()
+	for arquetipo in nomes:
+		var nome := String(arquetipo)
+		var caixa: AABB = m.malha(nome, Color.WHITE).get_aabb()
+		var razao := caixa.size.x / maxf(0.0001, caixa.size.z)
+		_ok(razao >= float(FOLGA_DE_LADO[nome]),
+			"%s chega de lado na tela, largura sobre profundidade (%.3f sobre %.3f = %.2fx, minimo %.2fx)" % [
+				nome, caixa.size.x, caixa.size.z, razao, float(FOLGA_DE_LADO[nome])])
 
 
 func _tem_cor(malha: ArrayMesh) -> bool:

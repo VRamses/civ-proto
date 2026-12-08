@@ -100,9 +100,9 @@ então a escala entra uma vez e tudo que dependia da altura acompanha sem mudar 
 | lanceiro | combate | 0,294/0,235/0,800 | igual | 1,00 |
 | arqueiro | combate | 0,294/0,349/0,798 | igual | 1,00 |
 | civil | civil | 0,294/0,265/0,766 | igual | 1,00 |
-| montado | montado | 0,260/0,616/0,798 | 0,299/0,708/0,918 | 1,15 |
-| cerco | cercado | 0,296/0,381/0,468 | igual | 1,00 |
-| barco | naval | 0,300/0,426/0,612 | 0,360/0,512/0,734 | 1,20 |
+| montado | montado | 0,260/0,616/0,798 | 0,708/0,299/0,918 | 1,15 |
+| cerco | cercado | 0,296/0,381/0,468 | 0,381/0,296/0,468 | 1,00 |
+| barco | naval | 0,300/0,426/0,612 | 0,537/0,333/0,771 | 1,26 |
 | arvore | cenário | 0,340/0,294/0,448 | igual | 1,00 |
 | rocha | cenário | 0,271/0,286/0,200 | igual | 1,00 |
 
@@ -111,8 +111,8 @@ O que as razões passaram a valer, e o que a suíte cobra:
 | razão | antes | depois | prova |
 |---|---|---|---|
 | montaria sobre o soldado a pé mais alto | 0,9975 | 1,147 | pelo menos 1,10 |
-| barco sobre o soldado mais largo | 1,020 | 1,224 | pelo menos 1,15 |
-| caixa do barco sobre a maior caixa de infante | 0,955 | 1,653 | pelo menos 1,50 |
+| barco sobre o soldado mais largo | 1,020 | 1,827 | pelo menos 1,15 |
+| caixa do barco sobre a maior caixa de infante | 0,955 | 1,683 | pelo menos 1,50 |
 | soldados a pé entre si | 0,793 a 0,800 | igual | dentro de 5% |
 | civil sobre o soldado mais alto | 0,958 | igual | entre 0,90 e 1,00 |
 | cerco sobre o soldado mais alto | 0,585 | igual | entre 0,50 e 0,75 |
@@ -126,24 +126,25 @@ números da fase 14. A escala não cria geometria, só multiplica posição.
 |---|---|---|---|---|---|
 | combate | guerreiro, lanceiro, arqueiro | 0,75 a 0,82 | 0,793 a 0,800 | 0,31/0,63 | 0,294/0,349 |
 | civil | civil | 0,72 a 0,80 | 0,766 | 0,31/0,63 | 0,294/0,265 |
-| montado | montado | 0,85 a 0,95 | 0,918 | 0,32/0,72 | 0,299/0,708 |
-| cercado | cerco | 0,42 a 0,55 | 0,468 | 0,32/0,63 | 0,296/0,381 |
-| naval | barco | 0,70 a 0,80 | 0,734 | 0,40/0,56 | 0,360/0,512 |
+| montado | montado | 0,85 a 0,95 | 0,918 | 0,74/0,32 | 0,708/0,299 |
+| cercado | cerco | 0,42 a 0,55 | 0,468 | 0,42/0,34 | 0,381/0,296 |
+| naval | barco | 0,70 a 0,80 | 0,771 | 0,56/0,36 | 0,537/0,333 |
 | cenário | arvore, rocha | 0,15 a 0,50 | 0,448 e 0,200 | 0,45/0,40 | 0,340/0,294 |
 
-A folga do envelope existe porque o hexágono tem 0,867 de apótema: o montado de 0,708 de
-profundidade ocupa 0,453 para cada lado, 52% do apótema, e o barco de 0,512 ocupa 0,328, 38%.
-Nenhuma peça encosta na fronteira do tile.
+A folga do envelope existe porque o hexágono tem 0,867 de apótema: o montado de 0,708 de largura
+ocupa 0,354 para cada lado, 41% do apótema, e o barco de 0,537 ocupa 0,268, 31%. Nenhuma peça
+encosta na fronteira do tile.
 
 Na cena a unidade é montada com escala 1,28 (`ESCALA_DA_UNIDADE` em `main.gd`), então a altura
-de jogo fica: montado 1,175 no mundo, barco 0,939, soldado 1,015, cerco 0,599. A barra de vida
+de jogo fica: montado 1,175 no mundo, barco 0,987, soldado 1,015, cerco 0,599. A barra de vida
 é posicionada em `altura() * 1,28 + 0,10`, portanto continua acima da peça mais alta sem
 constante nova.
 
 ## 5. O que ficou provado
 
-`tools/teste_modelos.gd` passou de 65 para 85 provas. O `TOTAL_ESPERADO` é contrato: se uma
-prova abortar antes de contar, o total denuncia.
+`tools/teste_modelos.gd` passou de 65 para 85 provas em 07/12/2026, e para 88 em 08/12/2026 com
+a leitura de lado. O `TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o total
+denuncia.
 
 | seção | provas | o que cobra |
 |---|---|---|
@@ -158,7 +159,8 @@ prova abortar antes de contar, o total denuncia.
 | classe | 4 | todo arquétipo tem classe, unidades usam as cinco classes, cenário tem a sua, toda classe tem faixa e envelope |
 | escala | 7 | montaria, barco, soldados entre si, civil, cerco e a dívida aérea declarada |
 | envelope | 32 | por classe: largura, profundidade, faixa de altura e base em 0 nas sete unidades, base, tile e faixa de altura nas duas de cenário |
-| **total** | **85** | |
+| leitura de lado | 3 | montaria 2,0x, cerco 1,2x e navio 1,5x de largura sobre profundidade, para a peça não chegar de proa na tela |
+| **total** | **88** | |
 
 A tabela medida sai no começo do log, de propósito: qualquer número deste documento tem
 comando que o reproduz.
@@ -169,9 +171,9 @@ guerreiro 0.294/0.793/0.219      0.294/0.793/0.219     0.0000  152  456   1   co
 lanceiro  0.294/0.800/0.235      0.294/0.800/0.235     0.0000  152  456   1   combate
 arqueiro  0.294/0.798/0.349      0.294/0.798/0.349     0.0000  146  438   1   combate
 civil     0.294/0.766/0.265      0.294/0.766/0.265     0.0000  142  426   1   civil
-montado   0.260/0.798/0.616      0.299/0.918/0.708     0.0000  156  468   1   montado
-cerco     0.296/0.468/0.381      0.296/0.468/0.381     0.0000  140  420   1   cercado
-barco     0.300/0.612/0.426      0.360/0.734/0.512     0.0000  148  444   1   naval
+montado   0.616/0.798/0.260      0.708/0.918/0.299     0.0000  156  468   1   montado
+cerco     0.381/0.468/0.296      0.381/0.468/0.296     0.0000  140  420   1   cercado
+barco     0.426/0.612/0.264      0.537/0.771/0.333     0.0000  148  444   1   naval
 arvore    0.340/0.448/0.294      0.340/0.448/0.294     0.0000   50  150   1   cenario
 rocha     0.271/0.200/0.286      0.271/0.200/0.286     0.0000   36  108   1   cenario
 ```
@@ -179,7 +181,7 @@ rocha     0.271/0.200/0.286      0.271/0.200/0.286     0.0000   36  108   1   ce
 Final do log, na execução verde:
 
 ```
-provas: 85 | falhas: 0
+provas: 88 | falhas: 0
 TESTE DAS PEÇAS OK
 ```
 
@@ -212,13 +214,17 @@ Para cada arquétipo, o que falta de arte de verdade, por camada:
 Por que nada disso foi feito hoje: modelar é autoria, e a frente proibia arte nova. A fonte
 `ferramentas/forma/*.forma` é texto versionado de dono arte, e reescrever a peça para mudar
 silhueta é exatamente o que não cabia. O que cabia era entregar ao modelador o número que ele
-precisa: base em `z=0` na fonte e `y=0` no GLB, alvo de 0,30 de largura por 0,80 de altura do
-`LEIA.md`, teto de 160 triângulos por unidade, sem textura e sem material, e o comando de
+precisa: base em `z=0` na fonte e `y=0` no GLB, alvo de largura e altura por classe da tabela
+4.2, teto de 160 triângulos por unidade, sem textura e sem material, e o comando de
 conversão com `--strict`.
+
+Em 08/12/2026 o dono liberou a autoria de peça para esta frente, e as três peças compridas
+foram reescritas (seção 8). As sete famílias de cobertura continuam pendentes: o que mudou foi a
+leitura das três peças que já existiam, e não uma silhueta nova por era.
 
 Quem for modelar precisa também saber que a escala de jogo multiplica a peça: uma montaria
 nova com 0,80 de altura no arquivo vira 0,92 no jogo, e a prova de classe falha se ela sair
-da faixa de 0,85 a 0,95. O mesmo vale para o barco em 1,20. Se arte preferir a peça maior no
+da faixa de 0,85 a 0,95. O mesmo vale para o barco em 1,26. Se arte preferir a peça maior no
 arquivo e o fator menor no jogo, é decisão de arte, e a prova continua sendo o portão.
 
 ## 7. Riscos e dívidas registradas
@@ -228,14 +234,107 @@ arquivo e o fator menor no jogo, é decisão de arte, e a prova continua sendo o
   0,31, 0,63 e 0,40 a 0,85. Os dois estão fora do escopo desta frente e ficam desatualizados
   nesses números. Este documento é a medida vigente.
 - `docs/estudio/05-backlog.md` e `docs/estudio/07-testes.md` citam "teste_modelos ... 65"
-  provas. O número agora é 85.
+  provas. O número agora é 88.
 - A escala está na conversão, então o `.glb` continua no tamanho do autor. Quem olhar o
-  arquivo no visualizador vê o barco de 0,30 de largura, não o de 0,36 do jogo.
-- O `LEIA.md` pede 0,30 de largura na autoria, e o barco convertido fica com 0,36 no jogo. A
-  peça cabe no hexágono e no envelope de 0,40 da classe naval, mas o manual de autoria
-  continua valendo para o arquivo: é a conversão que amplia.
+  arquivo no visualizador vê o barco de 0,426 de largura, não o de 0,537 do jogo.
+- O `LEIA.md` passou a pedir a peça comprida deitada no eixo x, com o comprimento até 0,74, e
+  o barco convertido fica com 0,537. A peça cabe no hexágono e no envelope de 0,56 da classe
+  naval, mas o manual de autoria continua valendo para o arquivo: é a conversão que amplia.
 - A suíte carrega GLB por `ResourceLoader`, então depende do cache de importação em
   `.godot`. Clone novo sem `--import` antes da suíte falha por recurso ausente, e não por
   peça errada. A bateria já roda `--import` primeiro; a suíte sozinha não.
 - A dívida aérea está declarada em prova: se alguém mapear jato, helicóptero ou drone para
   outro arquétipo sem peça aérea nova, a prova de escala falha de propósito.
+- O giro foi feito na fonte `.forma` e vale para as três peças compridas. Peça nova de outra
+  família (elefante, carro de guerra) nasce na mesma convenção: comprida em x.
+
+## 8. O giro das peças compridas (08/12/2026)
+
+A queixa era de arte: as unidades em 3D estavam feias. A causa não era polígono de menos nem
+cor, era o eixo em que a peça estava deitada.
+
+### 8.1 O que a câmera faz
+
+`scripts/camera_rig.gd` põe a câmera no lado **+z** (sul), com `pitch_deg = -52` e
+`yaw_deg = 0`, e `scripts/main.gd:1016` monta a unidade sem `rotation`: nenhuma peça gira no
+mundo. A convenção do `forma` é frente em **-y**, que chega no glTF como **+z**, o mesmo lado
+da câmera. Então toda peça entrega a frente para a tela, sempre.
+
+Isso está certo para um soldado, que é alto e estreito. Fica errado para peça comprida em y:
+o comprimento aponta para a câmera, a profundidade se anula na projeção e a silhueta que
+sobra é a seção transversal. Medido nas capturas de 2560x1440, recorte da unidade
+selecionada:
+
+| peça | lia como | o que estava escondido atrás do corpo |
+|---|---|---|
+| cavaleiro | soldado com chapéu | pescoço, cabeça e cauda do cavalo |
+| trirreme | balde com mastro | proa, popa e o comprimento do casco |
+| catapulta | caixa com uma tábua | o braço de lançamento era a tábua de frente |
+
+### 8.2 A correção
+
+O comprimento passou para o eixo **x**, que é o eixo da tela, e a frente continuou em -y:
+
+- `montado.forma` e `cerco.forma` fecham com `| rot(0, 0, -90)`: a peça gira 90 graus no
+  plano do chão, então a cabeça do cavalo vai para a esquerda e o braço do cerco aparece de
+  perfil.
+- `barco.forma` foi reescrito com as seções do casco ao longo de x (proa em x negativo), e o
+  mastro, a verga e a vela continuam virados para a câmera, porque esses três são altos e
+  finos e ganham com a frente.
+- As três fecham com `| align(x, center, 0)` porque a cabeça do cavalo sobra para um lado: sem
+  centralizar, a peça sai do centro do tile.
+
+| peça | triângulos | larg/prof/alt no jogo | largura sobre profundidade | antes |
+|---|---|---|---|---|
+| montado | 156 | 0,708/0,299/0,918 | 2,37x | 0,42x |
+| cerco | 140 | 0,381/0,296/0,468 | 1,29x | 0,78x |
+| barco | 148 | 0,537/0,333/0,771 | 1,61x | 0,70x |
+
+O custo em geometria não mudou: 156, 140 e 148 triângulos, os mesmos de antes do giro, e a
+soma das nove peças continua em 1.122.
+
+### 8.3 O barco subiu de escala por causa da caixa
+
+Com o casco deitado, a caixa do barco perdeu profundidade e caiu para 0,119 de volume. A prova
+que exige 50% a mais que a maior caixa de infante (0,0818 do arqueiro) reprovou com 1,456x.
+A escala do barco foi de 1,20 para 1,26: a altura vai a 0,771, ainda dentro da faixa naval de
+0,70 a 0,80, e o volume a 0,138, que dá 1,68x. O envelope da classe naval subiu de 0,40/0,56
+para 0,56/0,36, e o do montado de 0,32/0,72 para 0,74/0,32, o do cerco de 0,32/0,63 para
+0,42/0,34.
+
+### 8.4 A prova
+
+`tools/teste_modelos.gd` ganhou três provas (`_conferir_leitura_de_lado`): montaria pelo menos
+2,0x de largura sobre profundidade, cerco 1,2x e navio 1,5x. O mínimo é por peça porque o cerco
+tem as rodas para os lados e é o menos comprido dos três. O total foi de 85 para 88 provas.
+
+A orientação antiga reprova pelo número, não por opinião: com as medidas de 07/12/2026 a
+montaria dava 0,42x contra o mínimo de 2,0x, o cerco 0,78x contra 1,2x e o barco 0,70x contra
+1,5x.
+
+Para reproduzir:
+
+```
+npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/montado.glb --render build/montado.png ferramentas/forma/montado.forma
+& $godot --headless --path . --import
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+```
+
+E a captura que o dono vê, com a unidade comprida no mapa:
+
+```
+<godot> --path . --shot=cap-giro-cavaleiro.png --unidade=cavaleiro
+<godot> --path . --shot=cap-giro-trirreme.png --unidade=trirreme
+<godot> --path . --shot=cap-giro-catapulta.png --unidade=catapulta
+```
+
+Na execução verde: `provas: 88 | falhas: 0`, bateria de 30 suítes com `suites com falha: 0`, e
+a bateria de cena com `provas_ok=673 falhas=0`.
+
+### 8.5 O que o giro não resolve
+
+A silhueta das sete famílias sem peça própria (seção 6) continua a mesma: jato, helicóptero e
+drone desenham o arqueiro, blindado desenha o montado, mecha desenha o cerco, elefante e carro
+de guerra desenham o montado, e as quatro famílias de navio desenham o mesmo casco. O giro
+deixou as três peças existentes legíveis; não criou peça nova, ornamento, estado de dano nem
+animação.

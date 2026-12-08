@@ -45,14 +45,19 @@ const FAIXA_DE_ALTURA := {
 }
 
 # Envelope (largura, profundidade) maxima por classe. O hexagono tem 0.87 de apotema, entao a
-# peca mais funda (a montaria, com 0.72) ainda fica com 0.36 de meia profundidade e nao encosta
-# na fronteira do tile.
+# peca mais larga (o montado, com 0.74) ainda fica com 0.37 de meia largura e nao encosta na
+# fronteira do tile.
+#
+# A montaria, o cerco e o navio sao compridos de proposito no eixo x: a camera olha do sul com
+# giro zero, e peca comprida em z chega na tela de proa. Medido em 08/12/2026 nas capturas: o
+# cavalo de frente lia como soldado e o casco de proa lia como balde. Por isso a largura dessas
+# tres classes passa da largura da infantaria, e a profundidade cai.
 const ENVELOPE := {
 	"combate": Vector2(0.31, 0.63),
 	"civil": Vector2(0.31, 0.63),
-	"montado": Vector2(0.32, 0.72),
-	"cercado": Vector2(0.32, 0.63),
-	"naval": Vector2(0.40, 0.56),
+	"montado": Vector2(0.74, 0.32),
+	"cercado": Vector2(0.42, 0.34),
+	"naval": Vector2(0.56, 0.36),
 	"cenario": Vector2(0.45, 0.40),
 }
 
@@ -61,9 +66,13 @@ const ENVELOPE := {
 # cor. Medido em 07/12/2026: o montado vinha com 0.798 de altura, abaixo do lanceiro (0.800), e
 # o barco com 0.300 de largura, a mesma de um soldado. As duas pecas chegavam sem silhueta de
 # cavalo e de navio na distancia de jogo.
+# Em 08/12/2026 o barco passou de 1.20 para 1.26 porque o casco deitado no eixo da tela perdeu
+# profundidade: a caixa caiu para 0.119 de volume contra 0.0818 do arqueiro, e a prova que exige
+# 50% a mais reprovava. A altura com 1.26 fica em 0.771, ainda dentro da faixa naval de 0.70 a
+# 0.80, e o volume vai a 0.138.
 const ESCALA_POR_ARQUETIPO := {
 	"montado": 1.15,
-	"barco": 1.20,
+	"barco": 1.26,
 }
 
 # Faixa de time: a partir de que altura relativa a cor do dono entra, e com que peso. O dono

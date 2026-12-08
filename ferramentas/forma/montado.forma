@@ -1,5 +1,8 @@
 # Montado: cavalo com pescoco e cabeca em uma peca, quatro patas, cauda e cavaleiro. Base em z=0.
-# Custo: 156 triangulos, 0.80 de altura, 0.26 de largura.
+# Custo: 156 triangulos, 0.80 de altura, 0.30 de comprimento.
+# O cavalo corre em x, e nao em y, porque a camera olha do sul com giro zero: peca comprida em y
+# chega na tela de frente, e de frente um cavalo com cavaleiro e um soldado gordo. Medido em
+# 08/12/2026.
 pata_fd = box(0.055, 0.06, 0.26, z0=0) | move(-0.075, -0.11, 0)
 pata_fe = box(0.055, 0.06, 0.26, z0=0) | move(0.075, -0.11, 0)
 pata_td = box(0.055, 0.06, 0.26, z0=0) | move(-0.075, 0.11, 0)
@@ -11,4 +14,5 @@ sela = box(0.26, 0.16, 0.03, z0=0.444)
 torso_c = box(0.16, 0.11, 0.156, z0=0.476)
 cabeca_c = box(0.09, 0.09, 0.09, z0=0.634)
 capacete_c = cone(0.07, 0.0, 0.072, segs=6, z0=0.726)
-montado = corpo | add(pata_fd) | add(pata_fe) | add(pata_td) | add(pata_te) | add(pescoco_cabeca) | add(cauda) | add(sela) | add(torso_c) | add(cabeca_c) | add(capacete_c)
+conjunto = corpo | add(pata_fd) | add(pata_fe) | add(pata_td) | add(pata_te) | add(pescoco_cabeca) | add(cauda) | add(sela) | add(torso_c) | add(cabeca_c) | add(capacete_c)
+montado = (conjunto | rot(0, 0, -90)) | align(x, center, 0)

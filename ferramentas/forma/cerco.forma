@@ -1,5 +1,8 @@
 # Cerco: catapulta com duas rodas grandes, braco de lancamento e cesto. Base em z=0.
-# Custo: 140 triangulos, 0.47 de altura, 0.30 de largura.
+# Custo: 140 triangulos, 0.47 de altura, 0.30 de comprimento.
+# A maquina corre em x, e nao em y, pela mesma razao do montado e do barco: a camera olha do sul com
+# giro zero, e o braco de lancamento de perfil e o que faz a peca ler como maquina de guerra.
+# Medido em 08/12/2026.
 roda_d = cyl(0.09, 0.028, segs=6, axis=x) | move(-0.134, -0.02, 0.09)
 roda_e = cyl(0.09, 0.028, segs=6, axis=x) | move(0.134, -0.02, 0.09)
 base = box(0.18, 0.30, 0.06, z0=0.10)
@@ -7,4 +10,5 @@ trilho_d = box(0.025, 0.30, 0.035, z0=0.162) | move(-0.10, 0, 0)
 trilho_e = box(0.025, 0.30, 0.035, z0=0.162) | move(0.10, 0, 0)
 poste = box(0.06, 0.06, 0.20, z0=0.199) | move(0, 0.10, 0)
 braco = extrude2d([(0.018, 0.18), (0.018, -0.17), (0.05, -0.17), (0.05, -0.26), (-0.05, -0.26), (-0.05, -0.17), (-0.018, -0.17), (-0.018, 0.18)], 0, 0.035) | rot(-35, 0, 0) | move(0, 0.0, 0.29)
-cerco = base | add(roda_d) | add(roda_e) | add(trilho_d) | add(trilho_e) | add(poste) | add(braco)
+conjunto = base | add(roda_d) | add(roda_e) | add(trilho_d) | add(trilho_e) | add(poste) | add(braco)
+cerco = (conjunto | rot(0, 0, -90)) | align(x, center, 0)

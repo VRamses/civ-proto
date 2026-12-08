@@ -61,8 +61,8 @@ somando 1.122 triângulos, com `scripts/modelos3d.gd` pintando face por face (ta
 média, fundo escuro, faixa na cor do dono acima de 58% da altura) sobre o mesmo material único da
 cidade. O mapa ganhou cenário em `MultiMesh` (duas árvores por floresta, uma pedra por colina, duas por
 montanha) e a cena abriu com 338 peças. A escala foi medida na captura: em 0,92 a unidade lia como
-caroço de 20 px no hexágono de 120 px e subiu para 1,28. Entraram a suíte `tools/teste_modelos.gd` (65
-provas) e trinta e duas provas de cena, e a bateria ficou em 2.516 provas nas dezoito suítes mais as 256
+caroço de 20 px no hexágono de 120 px e subiu para 1,28. Entraram a suíte `tools/teste_modelos.gd`
+(65 provas na entrega, 88 em 08/12/2026) e trinta e duas provas de cena, e a bateria ficou em 2.516 provas nas dezoito suítes mais as 256
 do `--autotest`. O contrato está em `27-contrato-fase-14.md`.
 
 Em 02/12/2026 fechou a fase 15, a névoa de guerra: `scripts/sim/visao.gd` com a regra pura
@@ -242,7 +242,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 ## Estado das pendências em 08/12/2026
 
-Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.034 provas e 0 falhas. O que
+Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.037 provas e 0 falhas. O que
 segue é o que **depende de decisão do dono** e o que **ainda não existe**, separado do que já está no
 repositório.
 
