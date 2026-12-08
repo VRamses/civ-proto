@@ -321,19 +321,24 @@ o primeiro escreve as três direções em `build/` e, com `--instalar`, grava a 
 `scripts/ui/tokens.gd`. A prova é o próprio `tokens.gd`: rodar o gerador outra vez devolve o arquivo
 que está commitado, e o diff da instalação muda só o cabeçalho que ensina o comando.
 
-1. **Retrato por semente** existe em `RETRATO.por_semente()` e ainda **não tem quem chame**: a tela de
-   partida nova sorteia nação e líder pela semente pelo caminho dela, e o retrato de 62 px mostra a placa
-   gravada do líder quando a nação está escolhida, mais nada quando está no modo sorteio. Ligar o gancho
-   é decidir o que a placa do líder sorteado mostra. Ver
-   [50-cobertura-de-prova](50-cobertura-de-prova.md), seção 7.
-2. **Caixa do adorno** existe em `RETRATO.caixa_do_adorno()`. A medida pegou uma regressão real: o
+O gancho do retrato por semente ganhou consumidor em 08/12/2026: a tela de partida nova mostra, antes
+de o jogador escolher a nação, o líder que a semente sorteia. A regra do sorteio mora numa função só,
+`Jogo.povo_do_sorteio(ids, semente)`, que a tela e o motor chamam, então o cartão não pode mostrar um
+líder e a partida começar com outro. O cartão é um `Panel` fora de `_botoes_lider` e fora do Tab,
+porque mostra o sorteio e não é uma escolha; com a nação escolhida ele dá lugar aos cartões de líder de
+verdade. A placa que ele desenha é a do catálogo; a reserva documentada, `Retrato.por_semente`, vale
+quando a nação sorteada não tem líder no catálogo, caso que os 16 líderes de hoje não alcançam e que a
+prova cobre com um catálogo sintético. `teste_escolha` foi de 294 para 330 provas. Ver
+[50-cobertura-de-prova](50-cobertura-de-prova.md), seção 7, e [07-testes](07-testes.md).
+
+1. **Caixa do adorno** existe em `RETRATO.caixa_do_adorno()`. A medida pegou uma regressão real: o
    penacho passava do topo da placa em quatro das oito silhuetas altas. O conserto está dentro do
    desenho, e a placa gravada cobre o busto vetorial na tela de partida nova, então a mudança não
    aparece nas 16 placas instaladas.
-3. **Aviso de fim de era** está ligado no avanço do turno: quando a última tecnologia da era conclui, sai
+2. **Aviso de fim de era** está ligado no avanço do turno: quando a última tecnologia da era conclui, sai
    uma notícia `"<povo> entrou na era <nome>."`, com o nome da era como a tela escreve. O estado é
    derivado da lista de concluídas, então o save não mudou de versão.
-4. **Peças aéreas** existem: `ferramentas/forma/aereo.forma` desenha o jato,
+3. **Peças aéreas** existem: `ferramentas/forma/aereo.forma` desenha o jato,
    `ferramentas/forma/helice.forma` desenha o helicóptero e `ferramentas/forma/drone.forma` desenha o
    drone de combate desde 08/12/2026, 156, 156 e 152 triângulos, com arquétipo próprio e tinta mais
    escura que a da infantaria. `teste_modelos` foi de 88 para 100 provas com as duas primeiras e de
@@ -345,49 +350,49 @@ que está commitado, e o diff da instalação muda só o cabeçalho que ensina o
    `render_priority = 1` no material resolveu, e a suíte foi de 189 para 199 provas. O que continua
    faltando é animação de rotor e animação da hélice impulsora do drone. Ver
    [60-modelos-3d](60-modelos-3d.md), seções 9, 19, 20 e 21.
-5. **Blindado** existe: `ferramentas/forma/blindado.forma` desenha o carro de combate com duas
+4. **Blindado** existe: `ferramentas/forma/blindado.forma` desenha o carro de combate com duas
    esteiras, casco de frente inclinada, torre e canhão, 136 triângulos, com arquétipo próprio e
    contraste de 1,99 contra o tile da cidade. `teste_modelos` foi de 100 para 108 provas com ele. O
    que continua faltando é recuo de canhão, torre girando e esteira animada. Ver
    [60-modelos-3d](60-modelos-3d.md), seção 10.
-6. **Elefante de guerra** existe: `ferramentas/forma/elefante.forma` desenha o corpo, duas patas
+5. **Elefante de guerra** existe: `ferramentas/forma/elefante.forma` desenha o corpo, duas patas
    largas, cabeça, orelhas, tromba, presas e o howdah com torre, 152 triângulos, com arquétipo
    próprio, mais alto que o cavalo e com contraste de 2,00 contra o tile da cidade. `teste_modelos`
    foi de 108 para 117 provas com ele. O que continua faltando é tromba articulada, orelha dobrada
    e marcha animada. Ver [60-modelos-3d](60-modelos-3d.md), seção 11.
-7. **Carro de guerra** existe: `ferramentas/forma/carro.forma` desenha o cavalo, a vara, o caixote,
+6. **Carro de guerra** existe: `ferramentas/forma/carro.forma` desenha o cavalo, a vara, o caixote,
    o condutor e as duas rodas de seis lados, 154 triângulos, com arquétipo próprio, entre o cerco e
    o soldado em altura, e contraste de 2,07 contra o tile da cidade. `teste_modelos` foi de 117 para
    125 provas com ele. O que continua faltando é raio na roda, rédea no condutor e roda girando.
    Ver [60-modelos-3d](60-modelos-3d.md), seção 12.
-8. **Mecha** existe: `ferramentas/forma/mecha.forma` desenha o andarilho de quatro pernas, o corpo baixo
+7. **Mecha** existe: `ferramentas/forma/mecha.forma` desenha o andarilho de quatro pernas, o corpo baixo
    de 0,52, a torre, os dois motores, a cabeça e a viseira, 158 triângulos, com arquétipo próprio, mais
    alto que o soldado e contraste de 1,99 contra o tile da cidade. `teste_modelos` foi de 125 para 132
    provas com ele. O que continua faltando é canhão, joelho nas pernas e marcha animada.
    Ver [60-modelos-3d](60-modelos-3d.md), seção 13.
-9. **Canhão** existe: `ferramentas/forma/canhao.forma` desenha o tubo em 20 graus, a alma, a munição
+8. **Canhão** existe: `ferramentas/forma/canhao.forma` desenha o tubo em 20 graus, a alma, a munição
    e as duas rodas de seis lados, 144 triângulos, com arquétipo próprio, mais largo que o cerco e
    contraste de 2,02 contra o tile da cidade. `teste_modelos` foi de 132 para 140 provas com ele. O
    que continua faltando é recuo, reparo, criados, cavalos e fumaça. Ver
    [60-modelos-3d](60-modelos-3d.md), seção 14.
-10. **Veleiro** existe: `ferramentas/forma/veleiro.forma` desenha o casco de sete pontos, o castelo
+9. **Veleiro** existe: `ferramentas/forma/veleiro.forma` desenha o casco de sete pontos, o castelo
    de popa, dois mastros e dois panos em alturas diferentes, 140 triângulos, com arquétipo próprio e
    contraste de 1,85 contra o tile, o mais claro do catálogo de propósito. `teste_modelos` foi de 140
    para 148 provas com ele. O que continua faltando é cordame, bandeira, escotilha e portal de
    canhão. Ver [60-modelos-3d](60-modelos-3d.md), seção 15.
-11. **Mosquete** existe: `ferramentas/forma/mosquete.forma` desenha o soldado de arma de fogo, com o
+10. **Mosquete** existe: `ferramentas/forma/mosquete.forma` desenha o soldado de arma de fogo, com o
    cano na diagonal cruzando o peito, o helmo largo e a mochila atrás, 144 triângulos, com arquétipo
    próprio e contraste de 1,59 contra o tile da cidade. `teste_modelos` foi de 148 para 155 provas
    com ele. O que continua faltando é baioneta, correia, fecho de pederneira e estado de tiro. Ver
    [60-modelos-3d](60-modelos-3d.md), seção 16.
-12. **Cavalo leve** existe: `ferramentas/forma/cavalo_leve.forma` desenha o cavalo com o cavaleiro de
+11. **Cavalo leve** existe: `ferramentas/forma/cavalo_leve.forma` desenha o cavalo com o cavaleiro de
    tronco estreito, a coluna de topo reto no lugar do helmo e o sabre deitado a 40 graus, 146
    triângulos, com arquétipo próprio e escala 1,12, o que dá 0,90 de altura no jogo. `teste_modelos`
    foi de 155 para 164 provas com ele, e o hussardo e o guarda imperial deixaram de desenhar o
    guerreiro. O que continua faltando é sela, plume, mão no sabre, galope e estado de dano. Ver
    [60-modelos-3d](60-modelos-3d.md), seção 17.
 
-13. **Galera** existe: `ferramentas/forma/galera.forma` desenha o casco de nove pontos, o esporão na
+12. **Galera** existe: `ferramentas/forma/galera.forma` desenha o casco de nove pontos, o esporão na
    proa, o convés de popa, um mastro e a vela latina triangular, com três remos de cada lado, 150
    triângulos, com arquétipo próprio e escala 1,20, o que dá 0,74 de altura no jogo. Ela substituiu o
    arquétipo do barco em vez de nascer ao lado, então o barco saiu do catálogo e as dezenove peças

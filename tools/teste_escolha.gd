@@ -32,6 +32,7 @@ extends SceneTree
 const ESCOLHA := preload("res://scripts/ui/escolha_de_partida.gd")
 const SIM := preload("res://scripts/sim/jogo.gd")
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
+const RETRATO := preload("res://scripts/ui/retrato.gd")
 const T := preload("res://scripts/ui/tokens.gd")
 
 const SEMENTE := 147011
@@ -48,7 +49,7 @@ const TETO_PEQUENO := 3
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 294
+const TOTAL_ESPERADO := 330
 
 var provas := 0
 var falhas := 0
@@ -68,6 +69,7 @@ func _rodar() -> void:
 	_conferir_teto(povos)
 	_conferir_resumo_e_pedido(povos)
 	_conferir_cartoes(povos)
+	_conferir_previa_do_sorteio(povos)
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: ESCOLHA: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
 		falhas += 1
@@ -126,7 +128,10 @@ func _rotulo_de(b: Button, nome: String) -> String:
 
 
 func _cabe(b: Button, nome: String) -> bool:
-	var l: Label = b.get_node_or_null(nome) as Label
+	return _cabe_rotulo(b.get_node_or_null(nome) as Label)
+
+
+func _cabe_rotulo(l: Label) -> bool:
 	if l == null:
 		return false
 	var fonte := l.get_theme_font("font")
@@ -487,6 +492,135 @@ func _conferir_cartoes(povos: Array) -> void:
 			_ok(largura_do_eixo <= eixo.size.x,
 					"o eixo do cartão %d de %s cabe no rótulo (%.1f de %.1f)"
 					% [j, nacao, largura_do_eixo, eixo.size.x])
+
+
+# ------------------------------------------------------------------ o cartão do sorteio
+#
+# 11. O gancho do retrato por semente não tinha consumidor: `Retrato.por_semente` só era
+#     chamado pela prova dele mesmo. Agora a tela mostra, antes de o jogador escolher a nação,
+#     o líder que a semente sorteia. A regra do sorteio mora no motor (`Jogo.povo_do_sorteio`)
+#     e a tela chama essa função, então a prova confere os dois lados: o que o cartão diz e a
+#     nação em que uma partida da mesma semente realmente cai. Com uma cópia da conta em cada
+#     lado, o cartão poderia mostrar um líder e a partida começar com outro.
+#
+#     A face vem do catálogo quando o líder existe. Quando a nação sorteada não tem líder, ela
+#     vem de `Retrato.por_semente`, e a prova de catálogo sintético confere as quatro peças do
+#     rosto contra a própria função: é a reserva do gancho, e ela não pode ficar só no papel.
+func _conferir_previa_do_sorteio(povos: Array) -> void:
+	var tela = _tela(povos)
+	var ids: Array[String] = []
+	for p in povos:
+		ids.append(String((p as Dictionary).get("id", "")))
+	var previa: Dictionary = tela.previa_do_sorteio()
+	_ok(not previa.is_empty(), "sem nação escolhida a tela sabe o líder que a semente sorteia")
+	if previa.is_empty():
+		return
+	var esperado := SIM.povo_do_sorteio(ids, SEMENTE)
+	_ok(String(previa.get("povo", "")) == esperado,
+			"o sorteio do cartão é o da regra do motor: esperado %s, achou %s"
+			% [esperado, String(previa.get("povo", ""))])
+	_ok(ids.has(esperado), "e a nação sorteada existe no catálogo da tela (%s)" % esperado)
+	_ok(tela.povo() == "" and tela.lider() == "",
+			"o cartão do sorteio não escolhe nação nem líder")
+	_ok(tela.botao_do_lider(0) == null, "e ele não entra na lista de cartões de líder")
+
+	# A regra do motor e a partida de verdade, com a mesma semente.
+	var partida = SIM.new()
+	_ok(partida.iniciar(SEMENTE, 34, 24), "a partida de prova da semente %d inicia" % SEMENTE)
+	_ok(String(partida.povo_jogador) == esperado,
+			"a partida da mesma semente cai na nação que o cartão mostrou: esperado %s, achou %s"
+			% [esperado, String(partida.povo_jogador)])
+	_ok(String(previa.get("lider", "")) == String(partida.lider_jogador),
+			"e no mesmo líder que o cartão desenhou: esperado %s, achou %s"
+			% [String(partida.lider_jogador), String(previa.get("lider", ""))])
+
+	# O cartão ocupa o lugar do cartão de líder, com o retrato e as três linhas.
+	var cartao: Panel = tela.cartao_da_previa()
+	_ok(cartao != null, "a coluna do líder mostra o cartão do sorteio")
+	if cartao == null:
+		return
+	_ok(is_equal_approx(cartao.position.x, ESCOLHA.X_LIDER)
+			and is_equal_approx(cartao.size.x, ESCOLHA.COLUNA_LIDER)
+			and is_equal_approx(cartao.position.y, ESCOLHA.Y_LINHAS),
+			"o cartão do sorteio ocupa a coluna do líder em (%.0f, %.0f)"
+			% [cartao.position.x, cartao.position.y])
+	_ok(is_equal_approx(cartao.size.y, ESCOLHA.ALTURA_CARTAO_LIDER),
+			"e tem a altura de um cartão de líder (%.0f)" % cartao.size.y)
+	_ok(cartao.focus_mode == Control.FOCUS_NONE,
+			"o cartão do sorteio fica fora da ordem de Tab, porque não é escolha")
+	_ok(cartao.mouse_filter != Control.MOUSE_FILTER_STOP,
+			"e não responde a clique, para não parecer uma terceira opção")
+	var nome_da_previa := cartao.get_node_or_null("Nome") as Label
+	var titulo_da_previa := cartao.get_node_or_null("Titulo") as Label
+	var eixo_da_previa := cartao.get_node_or_null("Eixo") as Label
+	_ok(nome_da_previa != null and nome_da_previa.text != "",
+			"o cartão do sorteio escreve o nome: %s" % ("" if nome_da_previa == null else nome_da_previa.text))
+	_ok(titulo_da_previa != null and titulo_da_previa.text != "",
+			"o cartão do sorteio escreve o título: %s" % ("" if titulo_da_previa == null else titulo_da_previa.text))
+	_ok(eixo_da_previa != null and eixo_da_previa.text != "",
+			"o cartão do sorteio escreve o eixo: %s" % ("" if eixo_da_previa == null else eixo_da_previa.text))
+	_ok(_cabe_rotulo(nome_da_previa), "o nome do sorteio cabe no cartão")
+	_ok(_cabe_rotulo(titulo_da_previa), "e o título também")
+	_ok(nome_da_previa != null and (nome_da_previa.text == String(previa.get("nome_do_lider", ""))),
+			"o nome é o do líder que o sorteio devolveu")
+	var lideres_da_sorteada: Array = (povos[ids.find(esperado)] as Dictionary).get("lideres", [])
+	_ok(String(previa.get("lider", "")) == String((lideres_da_sorteada[0] as Dictionary).get("id", "")),
+			"o líder do cartão é o primeiro da nação sorteada, que é o que a partida usa")
+	_ok(String(previa.get("face", "")) == "catalogo",
+			"com líder no catálogo a face vem do catálogo (%s)" % String(previa.get("face", "")))
+
+	# A nota do sorteio desce para baixo do cartão e não encosta na chave da regra.
+	_ok(tela.nota_do_lider().contains("semente"),
+			"a nota do sorteio explica de onde vem o líder: %s" % tela.nota_do_lider())
+	_ok(tela.nota_do_lider_cabe(),
+			"e ela cabe em duas linhas acima da chave da regra: %s" % tela.nota_do_lider())
+	_ok(cartao.position.y + cartao.size.y <= tela.botao_da_construcao().position.y,
+			"o cartão do sorteio termina acima da chave da regra")
+
+	# Trocar a semente troca o cartão. A conta da vizinha sai do próprio motor, não do teste.
+	var outra := SEMENTE + 1
+	var tentativas := 0
+	while SIM.povo_do_sorteio(ids, outra) == esperado and tentativas < ids.size():
+		outra += 1
+		tentativas += 1
+	_ok(SIM.povo_do_sorteio(ids, outra) != esperado,
+			"há semente vizinha que sorteia outra nação (%d)" % outra)
+	tela.campo().text = str(outra)
+	tela.campo().text_changed.emit(str(outra))
+	_ok(tela.semente() == outra, "digitar a semente nova atualiza o estado (%d)" % tela.semente())
+	var previa_nova: Dictionary = tela.previa_do_sorteio()
+	_ok(String(previa_nova.get("povo", "")) == SIM.povo_do_sorteio(ids, outra),
+			"e o cartão passa a mostrar a nação da semente nova (%s)"
+			% String(previa_nova.get("povo", "")))
+	_ok(String(previa_nova.get("povo", "")) != esperado,
+			"que é uma nação diferente da anterior")
+	tela.esconder()
+
+	# A reserva: catálogo sintético com as mesmas nações e sem líder nenhum. A face então sai
+	# da semente, e não de um líder que não existe.
+	var sem_lider: Array = []
+	for p in povos:
+		var copia: Dictionary = (p as Dictionary).duplicate(true)
+		copia["lideres"] = []
+		sem_lider.append(copia)
+	var tela_sem = _tela(sem_lider)
+	var previa_sem: Dictionary = tela_sem.previa_do_sorteio()
+	_ok(String(previa_sem.get("face", "")) == "semente",
+			"sem líder no catálogo a face vem da semente (%s)" % String(previa_sem.get("face", "")))
+	_ok(String(previa_sem.get("lider", "")) == "",
+			"e o cartão não inventa id de líder para uma nação sem líder")
+	var face := RETRATO.por_semente(SEMENTE)
+	_ok(String(previa_sem.get("adorno", "")) == String(face["adorno"]),
+			"o adorno do rosto é o que a semente desenha: %s" % String(previa_sem.get("adorno", "")))
+	_ok(String(previa_sem.get("silhueta", "")) == String(face["silhueta"]),
+			"a silhueta também: %s" % String(previa_sem.get("silhueta", "")))
+	_ok(String(previa_sem.get("emblema", "")) == String(face["emblema"]),
+			"e o emblema: %s" % String(previa_sem.get("emblema", "")))
+	_ok(String(previa_sem.get("povo", "")) == SIM.povo_do_sorteio(ids, SEMENTE),
+			"a nação sorteada não muda quando o catálogo está sem líder")
+	_ok(tela_sem.cartao_da_previa() != null, "e o cartão continua sendo desenhado")
+	_ok(tela_sem.nota_do_lider_cabe(), "com a nota do sorteio cabendo na caixa")
+	tela_sem.esconder()
 
 
 # ------------------------------------------------------------------ utilidade

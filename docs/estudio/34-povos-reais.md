@@ -288,3 +288,51 @@ O que fica frágil:
   Rio, que foi capital do país antes de Brasília; nenhuma delas é uma cronologia rigorosa.
 - **Nome de cidade continua livre para renomear**, inclusive para o nome de outra nação: a regra
   vale para o batismo automático, não para o que o jogador digita em `Renomear`.
+
+## 12. O cartão do sorteio, em 08/12/2026
+
+A tela de partida nova sorteia nação, líder e adversária pela semente, mas não dizia nada antes de o
+jogador escolher: no modo sorteio a coluna "Seu líder" ficava vazia, com a nota dizendo que nenhuma
+nação estava escolhida. O cartão do sorteio preenche esse vazio com a resposta que interessa antes do
+clique: quem a semente sorteia.
+
+O cartão mostra o retrato de 62 px, o nome do líder, o título e o eixo. O título leva a nação na frente,
+"Egito, a Rainha do Nilo", e isso é de propósito: é ele que liga o rosto à linha que o jogador precisa
+clicar na coluna "Sua nação". No cartão de líder de verdade, com a nação já escolhida, o título é só o
+epíteto, porque a nação está escolhida ali mesmo.
+
+Três decisões que a prova sustenta:
+
+- **Uma regra de sorteio só.** `Jogo.povo_do_sorteio(ids, semente)` é a função que o motor usa em
+  `_escolher_lider` e é a mesma que a tela chama. A tela não guarda cópia da regra: se guardasse, o
+  cartão podia mostrar um líder e a partida começar com outro. A prova chama as duas pontas com a
+  mesma semente e compara nação e líder.
+- **O cartão não é uma escolha.** É um `Panel` que não entra em `_botoes_lider`, não pega foco de Tab e
+  usa `MOUSE_FILTER_PASS`, para a dica continuar aparecendo. Clicar nele não escolhe nada: quem escolhe
+  é a linha da nação. Com a nação escolhida ele sai de cena e dão lugar a ele os dois cartões de líder.
+- **A placa é a do catálogo, não a da semente.** São 16 líderes para 8 nações, duas por nação, então a
+  nação sorteada sempre tem líder e ele sempre tem placa gravada. `Retrato.por_semente` fica como
+  reserva documentada para nação sem líder no catálogo, que hoje não existe; a prova cobre esse caminho
+  com um catálogo sintético, e é ali que a face sai da semente e bate campo a campo com a função.
+
+Geometria, em pixel de projeto: o cartão ocupa `(318, 132)`, mede 268 por 124, o retrato fica em
+`(10, 29)`, e nome, título e eixo usam os mesmos 180 px de largura do cartão de líder. A placa sai na
+cor da nação, porque o líder do catálogo não tem cor própria. A nota do sorteio desce para `y=266`,
+abaixo do cartão: na altura de 142, onde ela mora quando não há cartão, seria desenhada por cima do
+retrato, e a chave "Vitória por obras" em `y=400` fica livre.
+
+Verificação em 08/12/2026:
+
+- `teste_escolha`: `provas: 330 | falhas: 0` (eram 294), com as 36 provas do cartão do sorteio.
+- `cmd /c rodar_testes.cmd`: 30 suítes, 7.218 provas, `suites com falha: 0`.
+- `--autotest`: 673 provas de cena, `falhas=0`, `AUTOTEST OK`.
+- `validar.cmd`: `RESULTADO: ok, 0 aviso(s)`.
+- A imagem é `capturas/partida-nova-sorteio.png`, 3440 por 1440, tirada com Vulkan na máquina do autor:
+  com a semente 722136 o cartão lê "Hatshepsut", "Egito, a Rainha do Nilo" e "comércio", com a nota do
+  sorteio embaixo e a chave "Vitória por obras" logo abaixo. A escolhida, com os dois cartões de líder
+  no lugar do cartão do sorteio, é `capturas/partida-escolhida.png`.
+
+O que fica frágil: o cartão mostra o líder clássico porque `povo_do_sorteio` sorteia só a nação e
+`_lider_padrao` devolve o primeiro líder dela; se um dia a semente sortear também o líder dentro da
+nação, o cartão passa a precisar da segunda ponta. E o cartão não desenha humor, porque a tela de
+partida nova não tem relação diplomática de onde tirar faixa.

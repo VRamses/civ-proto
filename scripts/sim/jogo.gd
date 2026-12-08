@@ -3626,6 +3626,17 @@ func lideres_da_nacao(id_da_nacao: String) -> Array:
 	return lista
 
 
+# Nação que a semente sorteia quando o jogador não escolhe nenhuma: a lista de ids que chegou,
+# em ordem, e o passo de um, que é a regra que a partida já usava antes de a tela mostrar o
+# sorteio. Fica aqui, e não na tela, porque a tela e o motor precisam responder igual: duas
+# cópias da conta divergiriam no dia em que uma delas mudasse. A tela de partida nova chama
+# esta mesma função para desenhar o cartão do líder sorteado.
+static func povo_do_sorteio(ids: Array, semente_pedida: int) -> String:
+	if ids.is_empty():
+		return ""
+	return String(ids[(absi(semente_pedida) % ids.size() + 1) % ids.size()])
+
+
 # Sorteia o povo do jogador e os oponentes, e decide o líder de cada lado. O sorteio é sempre
 # pela semente e pela lista de ids de POVO em ordem, então a mesma semente dá a mesma partida.
 # `quantos` é o número de oponentes que já foi validado pelo mapa; zero deixa a decisão com os
@@ -3638,14 +3649,13 @@ func _escolher_lider(quantos := 0) -> void:
 	oponentes = []
 	if ids.is_empty():
 		return
-	var indice := absi(semente) % ids.size()
 	# Pedido de povo manda; pedido de líder escolhe o povo dele. Sem pedido, o jogador fica
 	# com o povo seguinte ao sorteado, que é o que a partida de antes fazia.
 	var meu_povo := povo_do_dado(povo_pedido)
 	if meu_povo == "":
 		meu_povo = povo_do_dado(lider_pedido)
 	if meu_povo == "":
-		meu_povo = String(ids[(indice + 1) % ids.size()])
+		meu_povo = povo_do_sorteio(ids, semente)
 	povo_jogador = meu_povo
 	var pedido_de_lider := lider_pedido
 	# O líder pedido só vale se for da nação do jogador. Pedido que briga com a nação perde para

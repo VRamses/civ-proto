@@ -84,6 +84,10 @@ var _botoes_mapa: Array[Button] = []
 var _botoes_nacao: Array[Button] = []
 var _botoes_lider: Array[Button] = []
 var _botoes_adversaria: Array[Button] = []
+# O cartão que mostra o líder sorteado enquanto nenhuma nação foi escolhida. Não é botão:
+# fica fora de `_botoes_lider` porque não é uma escolha, e sim o retrato do que a semente
+# vai entregar quando a partida começar.
+var _cartao_previa: Panel
 
 var _povos: Array = []
 var _tamanho := "normal"
@@ -432,15 +436,16 @@ func _construir_nacoes() -> void:
 func _construir_lideres() -> void:
 	_limpar(_grupo_lideres)
 	_botoes_lider.clear()
+	_cartao_previa = null
 	_lbl_lider_nota.visible = false
 	if _povo == "":
-		_lbl_lider_nota.text = "O líder vem junto com a nação sorteada. Escolha uma nação para ver os líderes dela."
-		_lbl_lider_nota.visible = true
+		_construir_previa()
 		return
 	var lideres := _lideres_do_povo(_povo)
 	if lideres.is_empty():
-		_lbl_lider_nota.text = "Esta nação não tem líder no catálogo."
-		_lbl_lider_nota.visible = true
+		# Sem cartão nenhum a nota sobe para o lugar do primeiro cartão, onde o olho a
+		# encontra sem procurar embaixo do vazio.
+		_nota_do_lider("Esta nação não tem líder no catálogo.", 142.0, 74.0)
 		return
 	for i in lideres.size():
 		var lider: Dictionary = lideres[i]
@@ -487,6 +492,67 @@ func _construir_lideres() -> void:
 		b.pressed.connect(_escolher_lider.bind(String(lider.get("id", ""))))
 		_grupo_lideres.add_child(b)
 		_botoes_lider.append(b)
+
+
+# O cartão do líder que a semente sorteia, no lugar em que o cartão de líder fica quando uma
+# nação está escolhida. Antes dele a coluna ficava com uma nota e nenhum retrato, e o jogador
+# só conhecia o líder depois de começar a partida, com a semente decidindo um rosto que ele
+# nunca tinha visto. Painel e não botão: este cartão mostra o sorteio, não é uma escolha, e por
+# isso fica fora do Tab e fora de `_botoes_lider`.
+func _construir_previa() -> void:
+	var previa := previa_do_sorteio()
+	if previa.is_empty():
+		_nota_do_lider("O catálogo está sem nações para sortear.", 142.0, 74.0)
+		return
+	_cartao_previa = Panel.new()
+	_cartao_previa.name = "PreviaDoSorteio"
+	_cartao_previa.position = Vector2(X_LIDER, Y_LINHAS)
+	_cartao_previa.size = Vector2(COLUNA_LIDER, ALTURA_CARTAO_LIDER)
+	# PASS e não STOP: o cartão não responde a clique, mas o ponteiro continua lendo a dica
+	# que diz de onde vem aquele rosto.
+	_cartao_previa.mouse_filter = Control.MOUSE_FILTER_PASS
+	_cartao_previa.add_theme_stylebox_override("panel",
+		_estilo(T.CARTAO, T.BORDA, 1, T.RAIO_CARTAO))
+	_cartao_previa.tooltip_text = "Líder que a semente sorteia. Para jogar com a nação dele, clique nela na coluna Sua nação."
+	var retrato := Control.new()
+	retrato.position = Vector2(10.0, 29.0)
+	retrato.size = Vector2(62.0, 62.0)
+	retrato.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	retrato.draw.connect(_desenhar_retrato_da_previa.bind(retrato))
+	_cartao_previa.add_child(retrato)
+	var nome := _rotulo(String(previa["nome_do_lider"]), T.TEXTO_3, T.TEXTO)
+	nome.name = "Nome"
+	nome.position = Vector2(80.0, 2.0)
+	nome.size = Vector2(180.0, 56.0)
+	nome.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nome.max_lines_visible = 2
+	nome.clip_text = true
+	_cartao_previa.add_child(nome)
+	var titulo := _rotulo(String(previa["titulo"]), T.TEXTO_1, T.FRACO)
+	titulo.name = "Titulo"
+	titulo.position = Vector2(80.0, 58.0)
+	titulo.size = Vector2(180.0, 42.0)
+	titulo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	titulo.max_lines_visible = 2
+	titulo.clip_text = true
+	_cartao_previa.add_child(titulo)
+	var eixo := _rotulo(String(previa["eixo"]), T.TEXTO_1, T.AMBAR)
+	eixo.name = "Eixo"
+	eixo.position = Vector2(80.0, 102.0)
+	eixo.size = Vector2(180.0, 16.0)
+	_cartao_previa.add_child(eixo)
+	_grupo_lideres.add_child(_cartao_previa)
+	# A nota desce para baixo do cartão do sorteio, e não fica na altura do cabeçalho: com o
+	# cartão em 132 a 256, uma nota em 142 seria desenhada por cima do retrato.
+	_nota_do_lider("Sem nação escolhida, a semente sorteia o líder. O cartão mostra quem sai.",
+		266.0, 62.0)
+
+
+func _nota_do_lider(texto: String, y: float, altura: float) -> void:
+	_lbl_lider_nota.text = texto
+	_lbl_lider_nota.position = Vector2(X_LIDER, y)
+	_lbl_lider_nota.size = Vector2(COLUNA_LIDER, altura)
+	_lbl_lider_nota.visible = true
 
 
 func _construir_adversarias() -> void:
@@ -732,6 +798,7 @@ func _mudar_semente(texto: String) -> void:
 		_campo.caret_column = limpo.length()
 		_semeando = false
 	_semente = clampi(int(limpo), 0, SEMENTE_MAX)
+	_atualizar_previa()
 	_atualizar_resumo()
 
 
@@ -740,6 +807,7 @@ func _entregar_semente(texto: String) -> void:
 	_semeando = true
 	_campo.text = str(_semente)
 	_semeando = false
+	_atualizar_previa()
 	_atualizar_resumo()
 	_btn_comecar.grab_focus()
 
@@ -749,7 +817,15 @@ func _sortear_semente() -> void:
 	_semeando = true
 	_campo.text = str(_semente)
 	_semeando = false
+	_atualizar_previa()
 	_atualizar_resumo()
+
+
+# A semente decide o líder sorteado, então o cartão da prévia é refeito a cada troca de número.
+# Sem isso a tela continuaria mostrando o líder do número anterior ao que está no campo.
+func _atualizar_previa() -> void:
+	if _povo == "":
+		_construir_lideres()
 
 
 func _comecar() -> void:
@@ -997,6 +1073,22 @@ func nota_cabe_na_caixa() -> bool:
 	return cabe_na_largura and cabe_na_altura
 
 
+# A nota da coluna do líder pode descer para baixo do cartão do sorteio. Ela não pode encostar
+# na chave da regra, que começa em 400, e não pode passar de duas linhas: a caixa de 62 px
+# comporta 42 (duas linhas de 21) e a terceira ficaria desenhada por cima do botão.
+func nota_do_lider_cabe() -> bool:
+	if _lbl_lider_nota == null or not _lbl_lider_nota.visible:
+		return true
+	var fonte := _lbl_lider_nota.get_theme_font("font")
+	var tamanho_da_fonte := _lbl_lider_nota.get_theme_font_size("font_size")
+	var largura: float = fonte.get_string_size(_lbl_lider_nota.text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho_da_fonte).x
+	var cabe_na_largura := largura <= 2.0 * _lbl_lider_nota.size.x + 1.0
+	var fim := _lbl_lider_nota.position.y + _lbl_lider_nota.size.y
+	var limite := 400.0 if _btn_construcao != null else 442.0
+	return cabe_na_largura and fim <= limite
+
+
 func resumo_cabe_na_linha() -> bool:
 	if _lbl_resumo == null:
 		return false
@@ -1005,6 +1097,57 @@ func resumo_cabe_na_linha() -> bool:
 	var largura: float = fonte.get_string_size(
 		_lbl_resumo.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho_da_fonte).x
 	return largura <= _lbl_resumo.size.x + 1.0
+
+
+# O líder que a semente sorteia enquanto nenhuma nação está escolhida. A regra é do motor
+# (`Jogo.povo_do_sorteio`) e a tela não guarda uma segunda cópia dela: se as duas divergissem,
+# o cartão mostraria um líder e a partida começaria com outro. O dicionário devolve também as
+# quatro peças do retrato, para a prova conferir que o rosto desenhado é o do líder sorteado.
+#
+# Sem líder no catálogo da nação sorteada, o rosto sai da própria semente, por
+# `Retrato.por_semente`: é a reserva do gancho, a mesma face a cada redesenho da tela.
+func previa_do_sorteio() -> Dictionary:
+	var ids: Array[String] = []
+	for p in _povos:
+		ids.append(String(p.get("id", "")))
+	var id := SIM.povo_do_sorteio(ids, _semente)
+	if id == "":
+		return {}
+	var povo := _povo_por_id(id)
+	var nome_do_povo := String(povo.get("nome", id))
+	var lideres := _lideres_do_povo(id)
+	if lideres.is_empty():
+		var face := RETRATO.por_semente(_semente)
+		return {
+			"povo": id,
+			"nome_do_povo": nome_do_povo,
+			"lider": "",
+			"nome_do_lider": "Líder da semente",
+			"titulo": nome_do_povo,
+			"eixo": "sorteio",
+			"face": "semente",
+			"cor": face["cor"],
+			"adorno": String(face["adorno"]),
+			"emblema": String(face["emblema"]),
+			"silhueta": String(face["silhueta"]),
+		}
+	var lider: Dictionary = lideres[0]
+	var epiteto := _epiteto(String(lider.get("titulo", "")))
+	return {
+		"povo": id,
+		"nome_do_povo": nome_do_povo,
+		"lider": String(lider.get("id", "")),
+		"nome_do_lider": _nome_curto(lider),
+		"titulo": (nome_do_povo + ", " + epiteto) if epiteto != "" else nome_do_povo,
+		"eixo": _eixo_do_lider(lider),
+		"face": "catalogo",
+		# A cor e o emblema caem para os da nação sorteada, e não para os da nação escolhida:
+		# aqui `_povo` está vazio, e `_cor_do_lider` iria buscar a cor de ninguém.
+		"cor": _cor_do_texto(lider.get("cor", povo.get("cor", ""))),
+		"adorno": String(lider.get("adorno", "diadema")),
+		"emblema": String(lider.get("emblema", povo.get("emblema", ""))),
+		"silhueta": String(lider.get("silhueta", "ereto")),
+	}
 
 
 func campo() -> LineEdit:
@@ -1038,6 +1181,14 @@ func botao_da_adversaria(indice: int) -> Button:
 
 func botao_do_sorteio() -> Button:
 	return _btn_sorteio
+
+
+func cartao_da_previa() -> Panel:
+	return _cartao_previa
+
+
+func nota_do_lider() -> String:
+	return _lbl_lider_nota.text if _lbl_lider_nota != null else ""
 
 
 func botao_do_comecar() -> Button:
@@ -1114,7 +1265,10 @@ func _titulo_do_lider(lider: Dictionary) -> String:
 # "a Rainha do Nilo"). O cartão já escreve o nome na primeira linha, então repetir o nome
 # na segunda gastava a largura toda e cortava o texto.
 func _epiteto_do_lider(lider: Dictionary) -> String:
-	var titulo := _titulo_do_lider(lider)
+	return _epiteto(_titulo_do_lider(lider))
+
+
+func _epiteto(titulo: String) -> String:
 	var corte := titulo.find(",")
 	if corte < 0:
 		return titulo
@@ -1206,6 +1360,18 @@ func _desenhar_retrato(controle: Control, lider: Dictionary) -> void:
 	var silhueta := String(lider.get("silhueta", "ereto"))
 	RETRATO.desenhar(controle, Vector2.ZERO, 62.0, _cor_do_lider(lider), adorno,
 		_emblema_do_lider(lider), silhueta, String(lider.get("id", "")))
+
+
+# O retrato do cartão do sorteio desenha exatamente as peças que `previa_do_sorteio` devolveu:
+# as do líder do catálogo quando existe um, e as da semente quando a nação sorteada não tem
+# líder. As duas rotas passam pela mesma chamada, então o rosto do cartão e a prova do teste
+# olham o mesmo dicionário.
+func _desenhar_retrato_da_previa(controle: Control) -> void:
+	var previa := previa_do_sorteio()
+	if previa.is_empty():
+		return
+	RETRATO.desenhar(controle, Vector2.ZERO, 62.0, previa["cor"], String(previa["adorno"]),
+		String(previa["emblema"]), String(previa["silhueta"]), String(previa["lider"]))
 
 
 # ------------------------------------------------------------------ peças

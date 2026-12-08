@@ -227,9 +227,10 @@ passaria como verde.
   `scripts/main.gd`, em `_pedir_pesquisa`, e já são cobertos pelo
   `--autotest` de cena (631 provas), então não foram repetidos em
   `teste_pesquisa.gd`.
-- **`scripts/ui/escolha_de_partida.gd` (1.251 linhas).** A tela que sorteia
-  líderes pela semente e desenha os retratos ficou fora do escopo desta
-  tarefa e continua sem suíte própria.
+- **Pixels da tela de partida nova.** `tools/teste_escolha.gd` (330 provas)
+  lê geometria, texto e estado dos controles de `escolha_de_partida.gd`, mas
+  não pixel: a suíte roda em `--headless` e o retrato de 62 px só é julgado na
+  captura manual, com o jogo aberto.
 
 ## 7. O que saiu da lista em 08/12/2026
 
@@ -247,6 +248,14 @@ que subiu junto.
   quatro campos de 256 sementes existem no vocabulário, 256 sementes dão pelo
   menos 200 retratos diferentes (deram 246), a nona não repete a primeira, e
   o sorteio alcança os oito adornos, as oito silhuetas e as oito cores.
+  Em 08/12/2026 o gancho ganhou consumidor: a tela de partida nova mostra,
+  antes da escolha da nação, o líder que a semente sorteia. A regra do sorteio
+  mora numa função só, `Jogo.povo_do_sorteio(ids, semente)`, que a tela e o
+  motor chamam, e a prova é cruzada: `teste_escolha` (294 para 330) compara o
+  cartão com uma partida de verdade da mesma semente, confere que o cartão não
+  escolhe nação nem líder e não entra em `_botoes_lider`, e prova a reserva com
+  um catálogo sintético sem líder, onde a face sai de `por_semente` e bate
+  campo a campo com a função.
 - **Extensão dos adornos na placa.** `RETRATO.caixa_do_adorno(canto, lado,
   adorno, silhueta)` mede o desenho de verdade: um `Pincel` recebe as mesmas
   chamadas que um `CanvasItem` receberia, anota a caixa de cada primitiva com

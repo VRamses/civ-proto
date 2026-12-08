@@ -232,7 +232,7 @@ linhas com a corrida científica. O modelo vem do JSON, que é dado.
 | `tools/teste_vitoria.gd` | 356 |
 | `tools/teste_acessibilidade.gd` | 710 |
 | `tools/teste_salvar.gd` | 390 |
-| `tools/teste_escolha.gd` | 294 |
+| `tools/teste_escolha.gd` | 330 |
 | `tools/teste_construcao.gd` | 131 |
 | `tools/teste_conteudo.gd` | 55 |
 
