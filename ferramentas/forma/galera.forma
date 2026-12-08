@@ -1,0 +1,31 @@
+# Galera: casco comprido e baixo, banco de remos de cada lado, esporao na proa, mastro com vela latina.
+# Base em z=0.
+# O comprimento fica em x, e nao em y, pela mesma razao do barco e do veleiro: a camera olha do sul
+# com 52 graus de inclinacao, e peca comprida em y chega na tela de proa, e um casco de proa e um
+# balde (medido em 08/12/2026).
+#
+# O que separa a galera das outras duas pecas navais na tela: o casco e o mais baixo dos tres, sem
+# castelo de popa alto; os remos saem para os dois lados em tres pares, o que nenhuma outra peca tem;
+# a vela e latina, um triangulo de hipotenusa na diagonal, em vez das duas velas redondas do veleiro
+# e da vela quadrada do barco; e a proa tem esporao em bico, nao tem a borda reta.
+#
+# O remo fica 0.002 fora do casco, e nao entrando nele: peca que atravessa outra faz a uniao cortar
+# as faces das duas, e cada corte vira triangulo. O mesmo vale para o convoo, o mastro e a verga, que
+# ficam em y na frente e atras do mastro, sem atravessar. Medido em 08/12/2026: com a verga
+# atravessando o mastro a peca fechava em 174 triangulos; com ela so encostada, em 150.
+
+ponto = [(0.200, 0.000), (0.160, 0.044), (0.050, 0.068), (-0.140, 0.068), (-0.195, 0.038), (-0.195, -0.038), (-0.140, -0.068), (0.050, -0.068), (0.160, -0.044)]
+casco = extrude2d(ponto, 0, 0.115)
+esporao = cone(0.026, 0.0, 0.050, segs=4, axis=x) | move(0.228, 0, 0.065)
+convoo_pop = box(0.080, 0.100, 0.045, z0=0.117) | move(-0.150, 0, 0)
+mastro = cyl(0.010, 0.500, segs=3, z0=0.117) | move(-0.030, 0, 0)
+vela = extrude2d([(0.0, 0.0), (0.220, 0.0), (0.0, 0.285)], 0, 0.012) | rot(90, 0, 0) | move(-0.055, -0.048, 0.300)
+verga = box(0.400, 0.012, 0.012) | rot(0, 52, 0) | move(0.055, -0.030, 0.443)
+remo_1e = box(0.020, 0.072, 0.014, z0=0.045) | move(0.085, 0.106, 0)
+remo_1d = box(0.020, 0.072, 0.014, z0=0.045) | move(0.085, -0.106, 0)
+remo_2e = box(0.020, 0.072, 0.014, z0=0.045) | move(-0.020, 0.106, 0)
+remo_2d = box(0.020, 0.072, 0.014, z0=0.045) | move(-0.020, -0.106, 0)
+remo_3e = box(0.020, 0.072, 0.014, z0=0.045) | move(-0.125, 0.106, 0)
+remo_3d = box(0.020, 0.072, 0.014, z0=0.045) | move(-0.125, -0.106, 0)
+galera = casco | add(esporao) | add(convoo_pop) | add(mastro) | add(vela) | add(verga) | add(remo_1e) | add(remo_1d) | add(remo_2e) | add(remo_2d) | add(remo_3e) | add(remo_3d)
+galera = galera | align(x, center, 0)

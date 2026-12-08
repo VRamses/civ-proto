@@ -18,7 +18,7 @@ const TETO_CENARIO := 60
 
 # Classe de cada arquetipo. A altura e cobrada por classe, e nao numa faixa unica para tudo:
 # soldado a pe, montaria, maquina de cerco, casco e enfeite nao competem entre si. A faixa unica
-# de 0.40 a 0.85 que existia aqui deixava passar montaria da altura de soldado e barco da
+# de 0.40 a 0.85 que existia aqui deixava passar montaria da altura de soldado e casco da
 # largura de homem. Medido em 07/12/2026: ver docs/estudio/60-modelos-3d.md.
 const CLASSE := {
 	"guerreiro": "combate",
@@ -29,7 +29,7 @@ const CLASSE := {
 	"montado": "montado",
 	"cavalo_leve": "montado",
 	"cerco": "cercado",
-	"barco": "naval",
+	"galera": "naval",
 	"veleiro": "naval",
 	"aereo": "aereo",
 	"helice": "aereo",
@@ -43,8 +43,8 @@ const CLASSE := {
 }
 
 # Faixa de altura pintada por classe, em unidade de jogo (antes da escala da cena, 1.28). A
-# montaria tem de passar o soldado a pe mais alto, que hoje mede 0.80, e o barco fica na faixa
-# do casco com mastro em vez de na faixa de infante. O aereo e a unica classe baixa e chata: o
+# montaria tem de passar o soldado a pe mais alto, que hoje mede 0.80, e o casco com mastro fica
+# na faixa do navio em vez de na faixa de infante. O aereo e a unica classe baixa e chata: o
 # jato assenta no tile como no patio, e o que o distingue a distancia e a asa em delta, nao a
 # altura. Medido em 08/12/2026 nas duas pecas novas: jato 0.30, helicoptero 0.31.
 const FAIXA_DE_ALTURA := {
@@ -92,25 +92,25 @@ const ENVELOPE := {
 # Escala relativa entre pecas, aplicada na conversao do GLB. O .forma entrega a forma no tamanho
 # do autor e continua sendo a fonte; a proporcao que faz a peca ler no mapa e do jogo, como a
 # cor. Medido em 07/12/2026: o montado vinha com 0.798 de altura, abaixo do lanceiro (0.800), e
-# o barco com 0.300 de largura, a mesma de um soldado. As duas pecas chegavam sem silhueta de
+# o casco com 0.300 de largura, a mesma de um soldado. As duas pecas chegavam sem silhueta de
 # cavalo e de navio na distancia de jogo.
-# Em 08/12/2026 o barco passou de 1.20 para 1.26 porque o casco deitado no eixo da tela perdeu
-# profundidade: a caixa caiu para 0.119 de volume contra 0.0818 do arqueiro, e a prova que exige
-# 50% a mais reprovava. A altura com 1.26 fica em 0.771, ainda dentro da faixa naval de 0.70 a
-# 0.80, e o volume vai a 0.138.
+# Em 08/12/2026 a galera entra no lugar do barco com 1.20: o .forma entrega 0.617 de altura e
+# 0.284 de boca, entao a 1.20 a peca chega a 0.740 de altura, 0.538 de comprimento e 0.341 de
+# boca, dentro da faixa naval de 0.70 a 0.80 e do envelope de 0.56 por 0.36. O volume fica em
+# 0.136, acima dos 0.123 que a prova exige.
 # Em 08/12/2026 o elefante entrou com 1.10: o .forma entrega 0.84 de altura, e a 1.00 ele ficaria
 # abaixo do cavalo (0.92 na escala de 1.15) apesar de ser a peca terrestre mais pesada. Com 1.10
 # ele chega a 0.924 de altura e 0.814 de comprimento, o que ainda cabe no apotema de 0.87.
-# Em 08/12/2026 o veleiro entra com o mesmo 1.26 do barco: o .forma entrega 0.63 de altura, entao a
-# peca chega a 0.794, ainda dentro da faixa naval de 0.70 a 0.80 e acima do barco (0.771). A altura
-# e o que separa as duas pecas navais na tela, junto com o segundo mastro.
+# Em 08/12/2026 o veleiro entra com 1.26: o .forma entrega 0.63 de altura, entao a peca chega a
+# 0.794, ainda dentro da faixa naval de 0.70 a 0.80 e acima da galera (0.740). A altura e o que
+# separa as duas pecas navais na tela, junto com o segundo mastro.
 # Em 08/12/2026 o cavalo leve entra com 1.12: o .forma entrega 0.80 de altura, e a 1.00 ele
 # ficaria abaixo da faixa de montaria (0.85 a 0.95). Com 1.12 chega a 0.896, dentro da faixa e
 # abaixo do cavaleiro (0.918), que e o que separa o cavalo de hussardo do cavalo de armadura.
 const ESCALA_POR_ARQUETIPO := {
 	"montado": 1.15,
 	"cavalo_leve": 1.12,
-	"barco": 1.26,
+	"galera": 1.20,
 	"veleiro": 1.26,
 	"elefante": 1.10,
 }
@@ -139,7 +139,7 @@ const TINTA := {
 	"montado": Color(0.110, 0.096, 0.078),
 	"cavalo_leve": Color(0.100, 0.094, 0.086),
 	"cerco": Color(0.094, 0.080, 0.062),
-	"barco": Color(0.072, 0.064, 0.050),
+	"galera": Color(0.072, 0.064, 0.050),
 	"veleiro": Color(0.076, 0.068, 0.052),
 	"aereo": Color(0.040, 0.044, 0.052),
 	"helice": Color(0.058, 0.068, 0.058),
@@ -171,10 +171,10 @@ const FATOR_DE_FUNDO := 0.42
 # o decimo quarto, e sai do cerco no mesmo dia: a bombarda e a artilharia desenhavam a catapulta, e a
 # catapulta e a peca de braco, nao de tubo. A peca de tubo fica baixa e comprida, com o eixo e as duas
 # rodas em uma ponta e a boca reforcada na outra, entao de cima ela le como um T deitado. O veleiro
-# e o decimo quinto, e sai do barco: a caravela e a nau, as duas navais de vela redonda, desenhavam o
-# barco, que tem escudo na borda e um mastro so. O veleiro tem casco de convoo com castelo de popa e
-# dois mastros com duas velas, e a boca e mais estreita que a do barco, entao de cima ele mostra dois
-# panos ao longo do casco em vez de um pano no meio. O mosquete e o decimo sexto, e sai do arqueiro:
+# e o decimo quinto, e sai do barco, que a galera substituiu: a caravela e a nau, as duas navais de
+# vela redonda, desenhavam o barco, que tem escudo na borda e um mastro so. O veleiro tem casco de
+# convoo com castelo de popa e dois mastros com duas velas, e a boca e mais estreita que a da
+# galera, entao de cima ele mostra dois panos ao longo do casco em vez de um pano no meio. O mosquete e o decimo sexto, e sai do arqueiro:
 # o mosqueteiro e o fuzileiro, as duas unidades de arma de fogo, desenhavam o arco recurvo e o capuz
 # do arqueiro, e a infantaria moderna desenhava o escudo e a lanca do guerreiro. O mosquete tem helmo
 # de aba curta, mochila atras e o fuzil comprido atravessado no peito, que de cima e uma linha reta
@@ -183,7 +183,12 @@ const FATOR_DE_FUNDO := 0.42
 # imperial, as duas unidades montadas que nao eram o cavaleiro, apareciam no mapa como soldado a
 # pe com escudo. A peca usa o mesmo cavalo de perfil do montado, com manta curta, shako alto no
 # lugar do elmo e o sabre erguido na diagonal para tras: de cima o sabre vira uma faixa clara
-# atravessada, que nenhuma outra peca do catalogo tem.
+# atravessada, que nenhuma outra peca do catalogo tem. A galera e a decima oitava peca e a
+# primeira que substitui uma peca em vez de sair dela: o trirreme e a galera desenhavam o barco,
+# que tinha escudo na borda e um pano so, e o barco saiu do catalogo. O casco de convoo baixo, os
+# tres pares de remo de cada lado e a vela latina de hipotenusa na diagonal passam a ser a peca
+# naval antiga, na frente do veleiro, que e a de dois mastros e vela redonda. De cima a galera
+# mostra o banco de remos atravessado e o bico do esporao, que nenhuma outra peca tem.
 const ARQUETIPO := {
 	"guerreiro": "guerreiro",
 	"batedor": "guerreiro",
@@ -208,8 +213,8 @@ const ARQUETIPO := {
 	"bombarda": "canhao",
 	"artilharia": "canhao",
 	"mecha": "mecha",
-	"trirreme": "barco",
-	"galera": "barco",
+	"trirreme": "galera",
+	"galera": "galera",
 	"caravela": "veleiro",
 	# As oito unidades exclusivas de data/sim/unidades-exclusivas.json entram no mesmo
 	# arquetipo da base que elas substituem, com o desvio que a peça pede: o carro de guerra,

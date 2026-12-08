@@ -173,15 +173,16 @@ godot --path . --bench --resolution 1600x900
 validar.cmd
 ```
 
-O primeiro comando pega erro de script. Os seguintes rodam as baterias sem abrir janela: combate
-(63 provas), simulação (846), diplomacia (1123), salvar e carregar (332), vitória e Legado (204),
-cidade e produção (279), tutorial (113), decisão do rival (114), partida inteira (177),
-território (76), fronteira (60), árvore de tecnologia (93), acessibilidade (424), conteúdo
-integrado (45), economia (78), textura (104), vista de cidade (97), peças de modelo (164), tela de
-título (234), escolha de nação e líder (180), exclusivas (146) e visão e névoa (150): são vinte e
-duas suítes, e a soma das provas
-sai das linhas `provas:` da saída do `rodar_testes.cmd`, porque soma escrita à mão envelhece a cada
-suíte nova. O validador da proposta de conteúdo soma mais 25 provas de script. A partida inteira
+O primeiro comando pega erro de script. Os seguintes rodam as baterias sem abrir janela, uma suíte por
+comando: combate (63 provas), simulação (862), diplomacia (1.183), salvar e carregar (378), vitória
+e Legado (349), cidade (559) e construção (131), tutorial (113), decisão do rival (122), partida
+inteira (182), território (76), fronteira (60), árvore de tecnologia (96), acessibilidade (700),
+conteúdo integrado (52), economia (78), textura (104), vista de cidade (119), peças de modelo (167),
+tela de título (263), escolha de nação e líder (292), exclusivas (146), visão e névoa (150), ações
+(207), eventos (97), melhoria (101), pesquisa (154), som (35), configuração (112) e retrato (165):
+são trinta suítes, e a soma das provas sai das linhas `provas:` da saída do `rodar_testes.cmd`, porque
+soma escrita à mão envelhece a cada suíte nova. O validador da proposta de conteúdo soma mais 25
+provas de script. A partida inteira
 inclui o rival fundando cidade e produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem
 recusada, e duas partidas com a mesma semente terminando com a mesma assinatura. Salvar e carregar
 prova ida e volta do retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o

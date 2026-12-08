@@ -1,6 +1,6 @@
 # Helice: helicoptero de cabine baixa, cauda comprida, patins e rotor de quatro pas. Base em z=0.
 # Custo: 0.31 de altura, 0.59 de comprimento, contado pela ferramenta na geracao.
-# A peca corre em x pela mesma razao do montado, do cerco e do barco: a camera olha do sul com
+# A peca corre em x pela mesma razao do montado, do cerco e da galera: a camera olha do sul com
 # giro zero, e a cauda comprida com o rotor so le como helicoptero com o comprimento deitado no
 # eixo da tela. O rotor fica em cruz, e nao em disco, para nao estourar a profundidade do tile.
 # Medido em 08/12/2026.

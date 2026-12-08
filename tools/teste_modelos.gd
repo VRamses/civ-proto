@@ -10,7 +10,7 @@ const CAMINHO_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const PASTA := "res://assets/modelos/%s.glb"
 
 # Os arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cavalo_leve", "cerco", "barco", "aereo", "helice", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete"]
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete"]
 const DE_CENARIO := ["arvore", "rocha"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
@@ -26,7 +26,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 164
+const TOTAL_ESPERADO := 167
 
 var falhas := 0
 var provas := 0
@@ -121,9 +121,9 @@ func _conferir_catalogo() -> void:
 	for id in ids:
 		usados[m.arquetipo_de(String(id))] = true
 	# Os vinte e seis ids da base usam quinze arquétipos desde 08/12/2026: o mecha e o canhão saíram
-	# do cerco, a caravela saiu do barco, o mosqueteiro e a infantaria saíram do arqueiro e do
-	# guerreiro, e o hussardo saiu do guerreiro para o cavalo leve, cinco a mais que os dez que a
-	# base usava até então. Esta prova existe para travar fragmentação acidental: arquétipo novo só
+	# do cerco, a caravela saiu do barco, que a galera substituiu, o mosqueteiro e a infantaria saíram
+	# do arqueiro e do guerreiro, e o hussardo saiu do guerreiro para o cavalo leve, cinco a mais que
+	# os dez que a base usava até então. Esta prova existe para travar fragmentação acidental: arquétipo novo só
 	# entra quando uma peça nova entra junto.
 	_ok(usados.size() == 15,
 		"os vinte e seis ids cabem nos quinze arquétipos da base (contados %d)" % usados.size())
@@ -155,7 +155,8 @@ func _conferir_catalogo() -> void:
 		"todo id de ARQUETIPO cai num dos %d arquétipos com peça%s" % [DE_UNIDADE.size(), _lista(" inventou %s", arquivo_inventado)])
 	# O elefante de guerra é a primeira exclusiva que não se contenta com o arquétipo da base: ele
 	# sai do cavalo e ganha peça própria em 08/12/2026. O carro de guerra faz o mesmo, a nau sai do
-	# barco junto com a caravela e o guarda imperial sai do guerreiro junto com o hussardo. Por isso o
+	# barco, que a galera substituiu, junto com a caravela, e o guarda imperial sai do guerreiro junto
+	# com o hussardo. Por isso o
 	# mapeamento inteiro usa dezessete arquétipos, dois a mais que os quinze que os vinte e seis ids
 	# da base usam agora que o canhão, o veleiro, o mosquete e o cavalo leve entraram.
 	_ok(usados_gerais.size() == DE_UNIDADE.size(),
@@ -355,7 +356,7 @@ func _conferir_classe() -> void:
 	_ok(sem_faixa.is_empty(), "toda classe tem faixa de altura e envelope%s" % _lista(" faltou %s", sem_faixa))
 
 
-# 10. Proporção entre peças parecidas: soldado a pé não pode passar a montaria, barco não pode ser
+# 10. Proporção entre peças parecidas: soldado a pé não pode passar a montaria, casco não pode ser
 # do tamanho de um homem, e a máquina de cerco fica baixa sem virar enfeite. É a medida que a
 # escala por arquétipo do módulo existe para satisfazer.
 func _conferir_escala() -> void:
@@ -374,12 +375,12 @@ func _conferir_escala() -> void:
 	var montado: AABB = m.malha("montado", Color.WHITE).get_aabb()
 	_ok(montado.size.y >= 1.10 * mais_alto,
 		"a montaria é pelo menos 10%% mais alta que o soldado a pé mais alto (%.3f contra %.3f)" % [montado.size.y, mais_alto])
-	var barco: AABB = m.malha("barco", Color.WHITE).get_aabb()
-	_ok(barco.size.x >= 1.15 * mais_largo,
-		"o barco é pelo menos 15%% mais largo que o soldado mais largo (%.3f contra %.3f)" % [barco.size.x, mais_largo])
-	_ok(barco.size.x * barco.size.y * barco.size.z >= 1.5 * maior_volume,
-		"a caixa do barco é pelo menos 50%% maior em volume que a do soldado mais volume (%.4f contra %.4f)" % [
-			barco.size.x * barco.size.y * barco.size.z, maior_volume])
+	var galera: AABB = m.malha("galera", Color.WHITE).get_aabb()
+	_ok(galera.size.x >= 1.15 * mais_largo,
+		"a galera é pelo menos 15%% mais larga que o soldado mais largo (%.3f contra %.3f)" % [galera.size.x, mais_largo])
+	_ok(galera.size.x * galera.size.y * galera.size.z >= 1.5 * maior_volume,
+		"a caixa da galera é pelo menos 50%% maior em volume que a do soldado mais volume (%.4f contra %.4f)" % [
+			galera.size.x * galera.size.y * galera.size.z, maior_volume])
 	_ok(float(alturas.max()) / maxf(0.0001, float(alturas.min())) <= 1.05,
 		"os quatro soldados a pé têm altura dentro de 5%% (%.3f a %.3f)" % [alturas.min(), alturas.max()])
 	_ok(m.altura("civil") <= mais_alto and m.altura("civil") >= 0.90 * mais_alto,
@@ -472,18 +473,18 @@ func _conferir_escala() -> void:
 
 	# O veleiro é a sétima família a ganhar peça própria e a primeira a sair do barco: até 08/12/2026
 	# a caravela e a nau, as duas navais de vela redonda, desenhavam o barco, que tem escudo na borda
-	# e um mastro só. O veleiro é o barco com convoo, castelo de popa e dois mastros com duas velas,
+	# e um mastro só. O veleiro é aquele casco com convoo, castelo de popa e dois mastros com duas velas,
 	# e a boca estreita deixa os dois panos aparecerem de cima. Medido em 08/12/2026: 0.794 de altura,
-	# 0.510 de comprimento e 0.214 de profundidade, contra 0.771 por 0.537 por 0.333 do barco.
+	# 0.510 de comprimento e 0.214 de profundidade, contra 0.740 por 0.538 por 0.341 da galera.
 	var veleiro: AABB = m.malha("veleiro", Color.WHITE).get_aabb()
 	var veleiro_de: Array = [m.arquetipo_de("caravela"), m.arquetipo_de("nau")]
 	_ok(veleiro_de == ["veleiro", "veleiro"],
-		"a caravela e a nau desenham o veleiro em vez do barco (achado %s)" % ", ".join(veleiro_de))
-	var barco_caixa: AABB = m.malha("barco", Color.WHITE).get_aabb()
-	_ok(veleiro.size.y >= 1.02 * barco_caixa.size.y,
-		"o veleiro é mais alto que o barco, e a altura separa as duas peças navais na tela (%.3f contra %.3f)" % [veleiro.size.y, barco_caixa.size.y])
-	_ok(veleiro.size.z <= 0.80 * barco_caixa.size.z,
-		"o veleiro tem boca mais estreita que o barco, então de cima os dois panos aparecem ao longo do casco (%.3f contra %.3f)" % [veleiro.size.z, barco_caixa.size.z])
+		"a caravela e a nau desenham o veleiro em vez da galera (achado %s)" % ", ".join(veleiro_de))
+	var galera_caixa: AABB = m.malha("galera", Color.WHITE).get_aabb()
+	_ok(veleiro.size.y >= 1.02 * galera_caixa.size.y,
+		"o veleiro é mais alto que a galera, e a altura separa as duas peças navais na tela (%.3f contra %.3f)" % [veleiro.size.y, galera_caixa.size.y])
+	_ok(veleiro.size.z <= 0.80 * galera_caixa.size.z,
+		"o veleiro tem boca mais estreita que a galera, então de cima os dois panos aparecem ao longo do casco (%.3f contra %.3f)" % [veleiro.size.z, galera_caixa.size.z])
 
 	# O mosqueteiro, o fuzileiro e a infantaria desenhavam o arqueiro e o guerreiro até 08/12/2026: a
 	# infantaria de arma de fogo aparecia no mapa com arco recurvo ou com escudo e lança. O mosquete
@@ -524,6 +525,20 @@ func _conferir_escala() -> void:
 		"o hussardo é mais comprido em relação à própria largura que o cavaleiro (%.2fx contra %.2fx)" % [
 			folga_hussardo, folga_cavaleiro])
 
+	# A galera é a primeira peça que substitui outra em vez de sair dela: até 08/12/2026 o trirreme e
+	# a galera desenhavam o barco, que tinha escudo na borda, um pano só e nenhum remo. O barco saiu
+	# do catálogo e a galera entra como décima oitava peça, com o casco mais baixo que o veleiro e a
+	# boca mais larga, que é o banco de remos atravessado. É o par que separa as duas peças navais de
+	# longe: a antiga lê baixa e larga, a de vela redonda lê alta e estreita. Medido em 08/12/2026.
+	_ok(m.arquetipo_de("trirreme") == "galera" and m.arquetipo_de("galera") == "galera",
+		"o trirreme e a galera desenham a galera em vez do barco")
+	_ok(galera_caixa.size.y <= 0.96 * veleiro.size.y,
+		"a galera é mais baixa que o veleiro, e o casco de convoo baixo é o que se lê como peça antiga (%.3f contra %.3f)" % [
+			galera_caixa.size.y, veleiro.size.y])
+	_ok(galera_caixa.size.z >= 1.30 * veleiro.size.z,
+		"a galera tem boca pelo menos 30%% mais larga que a do veleiro, que é o banco de remos atravessado (%.3f contra %.3f)" % [
+			galera_caixa.size.z, veleiro.size.z])
+
 # 11. Envelope: a peça cabe no hexágono, tem altura na faixa da própria classe e assenta em y=0.
 func _conferir_envelope() -> void:
 	var m = _modelos()
@@ -558,7 +573,7 @@ func _conferir_envelope() -> void:
 # largura sobre profundidade por peça, medido em 08/12/2026 nas capturas do jogo.
 const FOLGA_DE_LADO := {
 	"aereo": 1.2,
-	"barco": 1.5,
+	"galera": 1.5,
 	"veleiro": 1.5,
 	"blindado": 1.2,
 	"cerco": 1.2,

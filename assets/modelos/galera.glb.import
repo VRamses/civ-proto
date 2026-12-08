@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://272oc4d268mc"
-path="res://.godot/imported/barco.glb-df3f6ea8c9b74213ea1718c38f49907a.scn"
+uid="uid://br2vcfqnyba37"
+path="res://.godot/imported/galera.glb-7efaf61d48915db7e5dc5d4f947a2606.scn"
 
 [deps]
 
-source_file="res://assets/modelos/barco.glb"
-dest_files=["res://.godot/imported/barco.glb-df3f6ea8c9b74213ea1718c38f49907a.scn"]
+source_file="res://assets/modelos/galera.glb"
+dest_files=["res://.godot/imported/galera.glb-7efaf61d48915db7e5dc5d4f947a2606.scn"]
 
 [params]
 
