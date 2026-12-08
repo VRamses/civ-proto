@@ -5,17 +5,21 @@ render_mode cull_disabled, specular_disabled, diffuse_burley;
 // A cor vem do vértice, já em espaço linear, então aqui só se decide quanto de luz cada banda recebe
 // e quanto de cor sobra depois de tirar saturação.
 //
-// A textura é procedural: não existe arquivo de imagem de terreno neste projeto. Ela faz duas coisas,
-// e a segunda é a que dá forma ao mapa:
-//   1. mancha de cor do bioma, em escala grande, projetada em três planos pela normal de mundo;
-//   2. falso relevo: o gradiente de um grão vira luz multiplicada no albedo, então o topo plano do
-//      hexágono ganha sombra e brilho de terreno acidentado sem custar um triângulo a mais.
-// Nada disso pinta cor nova: tudo multiplica a cor do vértice, então mudar a paleta em hex_grid.gd
+// A textura é procedural: não existe arquivo de imagem de terreno neste projeto. Ela é uma marca por
+// bioma, com direção própria e entre 8 e 40 px na câmera de abertura (o hexágono tem uns 160 px ali),
+// projetada em três planos pela normal de mundo. A amplitude do albedo fica em ±27 %, que mede uns
+// ±12 % de brilho em sRGB: marca de 100 px com ±45 % de amplitude, que era a de 03/12, lia como
+// camuflagem de pântano e é o defeito que esta rodada corrige.
+// O falso relevo (gradiente do grão virando luz) saiu: somado à marca, ele era metade da mancha.
+// Nada aqui pinta cor nova: tudo multiplica a cor do vértice, então mudar a paleta em hex_grid.gd
 // acompanha sem ajuste.
 
 uniform float banda_baixa : hint_range(0.0, 1.0) = 0.30;
 uniform float banda_alta : hint_range(0.0, 1.0) = 0.68;
-uniform float forca_baixa : hint_range(0.0, 1.5) = 0.50;
+// A face na sombra não pode passar da metade da face iluminada. Com 0.50 de força e 0.55 de
+// enchimento ela somava 1.05, mais que o tampo plano (0.80): a serra inteira lia como chapa cinza
+// sem face escura, que é o defeito apontado pelo autor em 08/12/2026.
+uniform float forca_baixa : hint_range(0.0, 1.5) = 0.34;
 uniform float forca_media : hint_range(0.0, 1.5) = 0.80;
 uniform float forca_alta : hint_range(0.0, 1.5) = 0.96;
 uniform float aspereza : hint_range(0.0, 1.0) = 0.92;
@@ -27,25 +31,32 @@ uniform float ganho_cor : hint_range(0.8, 1.2) = 1.0;
 
 // Quanto o detalhe mexe no albedo. Zero devolve o terreno chapado de antes desta rodada.
 uniform float textura_forca : hint_range(0.0, 1.0) = 0.98;
-// Repetições do padrão por unidade de mundo. O hexágono tem raio 1, então 1.6 põe uma mancha grande
-// a cada terço de hexágono, que é a escala que sobrevive na câmera de abertura.
+// Repetições do padrão por unidade de mundo. Com 1.9 a marca de 25 px e o grão fino de 8 px cabem na
+// câmera de abertura, onde o hexágono ocupa uns 160 px. Marca de 100 px, que era a de 03/12, volta a
+// ler como mancha de nuvem.
 uniform float textura_escala : hint_range(0.05, 4.0) = 1.9;
-// Abre ou fecha o contraste da mancha sem mexer na cor.
-uniform float textura_contraste : hint_range(0.2, 3.0) = 1.60;
+// Amplitude total do albedo: 0.55 faz a marca clara chegar a 1.275 e a escura a 0.725, que mede uns
+// ±12 % de brilho em sRGB na captura de abertura. O teto da faixa é 1.2 porque daí para cima a marca
+// de 25 px começa a ler como camuflagem de novo.
+uniform float textura_contraste : hint_range(0.0, 1.2) = 0.64;
 // Quanto do detalhe sobrevive ao longe, para o mapa aberto não virar chuvisco.
-uniform float textura_longe : hint_range(0.0, 1.0) = 0.40;
+uniform float textura_longe : hint_range(0.0, 1.0) = 0.30;
 // Água: deslocamento lento do marulho, em unidade por segundo. Zero congela a superfície.
 uniform float ondulacao : hint_range(0.0, 0.5) = 0.16;
-// Falso relevo: quanto o gradiente do grão vira luz no albedo. Zero deixa o topo liso e chapado.
-uniform float relevo : hint_range(0.0, 0.4) = 0.10;
-// Frequência do grão do falso relevo, em repetições por unidade de mundo.
+// O falso relevo foi aposentado em 08/12/2026: o gradiente do grão virando luz, somado à marca de
+// 100 px, era metade da mancha que o autor leu como pântano. O uniforme continua declarado porque é
+// do contrato com tools/teste_textura.gd e com hex_grid.gd, e virou o atenuador do grão: em 1 o
+// terreno fica chapado. O jogo manda zero.
+uniform float relevo : hint_range(0.0, 0.4) = 0.0;
+// Frequência do grão do falso relevo. Sem uso no desenho de hoje, mantida pelo mesmo contrato.
 uniform float relevo_escala : hint_range(0.5, 8.0) = 3.4;
 // Exposição da rampa de luz do terreno. A medição na captura de abertura mostrava planície em 69% de
 // valor, acima da faixa de 25% a 55% que docs/estudio/02-arte.md fixa; este ajuste traz o render para
 // dentro da faixa sem mexer na paleta de hex_grid.gd.
 // Luz mínima nas faces inclinadas. Sem ela a face na sombra fica com a cor do ambiente do céu, que
-// é azul, e a serra inteira puxa para o azul-escuro em vez de cinza de rocha.
-uniform float piso_de_luz : hint_range(0.0, 1.0) = 0.55;
+// é azul, e a serra inteira puxa para o azul-escuro em vez de cinza de rocha. Com 0.20 o enchimento
+// só completa a banda baixa até 0.54, abaixo do tampo plano em 0.80: a sombra continua sombra.
+uniform float piso_de_luz : hint_range(0.0, 1.0) = 0.20;
 uniform float exposicao : hint_range(0.2, 2.0) = 1.0;
 // Diferença de brilho entre dois hexágonos vizinhos: dá identidade a cada casa sem virar xadrez.
 uniform float variacao_tom : hint_range(0.0, 0.4) = 0.20;
@@ -120,19 +131,50 @@ float fbm2(vec2 p) {
 	return a * 0.68 + b * 0.32;
 }
 
-// Grão do falso relevo: uma oitava manda nas formas e a segunda só firma a borda do brilho.
+// Grão fino de superfície: duas oitavas para o brilho não ficar com cara de ruído de televisão.
 float grao(vec2 p) {
 	float a = valor(p);
 	float b = valor(p * 2.3 + vec2(3.7, 9.1));
 	return a * 0.78 + b * 0.22;
 }
 
-// Padrão de um bioma numa projeção plana, recebendo p já escalado. A saída fica perto de 0,5 e é o
-// multiplicador no fim do fragmento que devolve 1,0 para "sem efeito". Todas as frequências aqui são
-// de mancha grande de propósito: a menor marca tem cerca de um terço de hexágono, porque na câmera de
-// abertura (distância 24) o hexágono tem uns 70 px e a marca de 3 px do primeiro ajuste virava textura
-// de tecido.
-float padrao_do_bioma(vec2 p, float camada) {
+// Marca de um bioma numa projeção plana, recebendo p já escalado. Sai perto de 0.5, e é o
+// multiplicador do fragmento que converte o desvio em albedo.
+//
+// A escala é a decisão desta rodada. Na câmera de abertura o hexágono ocupa uns 160 px, então
+// - marca de 25 a 40 px (frequência 1 a 2 aqui) lê como terreno;
+// - marca de 100 px (frequência 0.4, a de 03/12) lia como mancha de nuvem sobreposta, que é o
+//   "aspecto camuflagem" apontado pelo autor;
+// - marca de 3 px vira textura de tecido.
+// `nitidez` vem da pegada do pixel: 1 de perto, 0 no fim do mapa. Ela segura o grão fino ao longe,
+// senão a marca de 8 px vira chuvisco no mapa aberto.
+// Lado do bloco de direção da marca, na escala em que o padrão é amostrado (mundo vezes
+// textura_escala). Com 4,6 o talhão fica em uns 2,4 de mundo, pouco mais de um hexágono: a diagonal
+// vale dentro do talhão e muda de talhão para talhão.
+const float BLOCO_DA_MARCA = 4.6;
+
+// Direção da marca do bioma. Duas tentativas anteriores falharam na captura: o vetor fixo punha a
+// mesma diagonal em todo o mapa, e o campo de direção que girava com ruído lento desenhava anel
+// concêntrico em volta de cada nó do ruído, porque o ângulo vinha do próprio ruído e o sulco seguia
+// a sua curva de nível. Agora a direção é sorteada por talhão e fica reta dentro dele. Quem tira a
+// emenda é `borda_do_talhao`, que apaga a marca antes da divisa entre dois talhões.
+vec2 direcao_do_bioma(vec2 p) {
+	vec2 talhao = floor(p / BLOCO_DA_MARCA);
+	float ang = valor(talhao + vec2(17.0, 41.0)) * 6.283185
+		+ valor(talhao * 0.37 + vec2(3.0, 29.0)) * 1.1;
+	return vec2(cos(ang), sin(ang));
+}
+
+// Máscara de 0 na divisa do talhão e 1 no miolo dele. Ela existe para o sulco morrer antes de a
+// direção virar: sem ela a troca de diagonal cai num risco reto de valor, e a captura mostra a
+// emenda do talhão em vez da lavoura.
+float borda_do_talhao(vec2 p) {
+	vec2 f = fract(p / BLOCO_DA_MARCA);
+	vec2 d = min(f, vec2(1.0) - f);
+	return smoothstep(0.0, 0.16, min(d.x, d.y));
+}
+
+float padrao_do_bioma(vec2 p, float camada, float nitidez) {
 	if (camada < 0.5) {
 		// Água: marulho largo e lento, e uma mancha de fundo em escala de dezenas de hexágonos para o
 		// oceano não ser uma cor só. Nada de onda curta: em duas direções ela virava hachura de tecido.
@@ -142,67 +184,77 @@ float padrao_do_bioma(vec2 p, float camada) {
 		return 0.5 + (marulho - 0.5) * 0.30 + (fundo - 0.5) * 0.26;
 	}
 	if (camada < 1.5) {
-		// Planície: capim quase uniforme com tufo escuro escasso. Marca esparsa lê como tufo; mancha
-		// densa de dois tons lê como camuflagem, que foi o que apareceu na primeira tentativa.
-		float tufo = smoothstep(0.58, 0.65, fbm2(p * 2.4 + vec2(13.0, 7.0)));
-		float capim = fbm2(p * 6.5 + vec2(2.0, 5.0));
-		return 0.5 - tufo * 0.30 + (capim - 0.5) * 0.12;
+		// Planície: capim em tufo curto, esticado na direção local do vento, com grão de folha por
+		// cima. O tufo só aparece onde a máscara lenta deixa, então a marca tem trecho curto e some no
+		// meio do campo em vez de correr a casa inteira.
+		vec2 vento = direcao_do_bioma(p);
+		vec2 q = vec2(dot(p, vento) * 1.05, dot(p, vec2(-vento.y, vento.x)) * 3.2);
+		float onde = smoothstep(0.34, 0.60, valor(p * 0.52 + vec2(31.0, 19.0)));
+		float tufo = smoothstep(0.38, 0.66, valor(q + vec2(41.0, 7.0)));
+		float folha = grao(p * 5.4 + vec2(3.0, 11.0));
+		return 0.5 + (tufo - 0.5) * 0.52 * mix(0.30, 1.0, onde) * borda_do_talhao(p)
+			+ (folha - 0.5) * 0.22 * nitidez;
 	}
 	if (camada < 2.5) {
-		// Campo: sulco de lavoura reto e fino, só em parte do campo. É a única marca do mapa com
-		// direção, e é ela que separa o campo da planície de longe, sem precisar de matiz diferente.
-		float m = fbm2(p * 0.70);
-		float lavrado = smoothstep(0.42, 0.50, fbm2(p * 0.8 + vec2(3.0, 9.0)));
-		float sulco = 1.0 - abs(sin(p.x * 5.0 + m * 0.9));
-		return 0.5 + (sulco - 0.36) * 0.42 * lavrado + (m - 0.5) * 0.10;
+		// Campo: sulco de lavoura com trecho lavrado e trecho de restolho por cima. É a marca com
+		// direção mais forte do mapa, e é ela que separa campo de planície de longe. O sulco corre na
+		// direção local e só dentro do trecho lavrado, com a fase desalinhando de um trecho para o
+		// outro: reto de ponta a ponta na diagonal de sempre, ele lia como tecido.
+		vec2 arado = direcao_do_bioma(p);
+		vec2 travessa = vec2(-arado.y, arado.x);
+		// A frequência do sulco é fixa dentro do talhão, e não sorteada por posição: com o passo vindo
+		// de ruído lento a fase se integrava nesse ruído e a captura de 08/12/2026 mostrou arco
+		// concêntrico atravessando três casas, que é o mesmo defeito do sulco da colina. Quem varia de
+		// trecho para trecho é o lavrado, não o passo.
+		float passo = 22.0;
+		float sulco = sin(dot(p, arado) * passo + dot(p, travessa) * 2.6);
+		float lavrado = smoothstep(0.30, 0.60, valor(p * 0.50 + vec2(13.0, 29.0)));
+		float restolho = valor(p * 4.2 + vec2(5.0, 2.0));
+		return 0.5 + sulco * 0.26 * (0.18 + 0.82 * lavrado) * borda_do_talhao(p)
+			+ (restolho - 0.5) * 0.24 * nitidez;
 	}
 	if (camada < 3.5) {
-		// Floresta: copa clara com vão escuro entre as copas. O vão é o que dá a sensação de dossel
-		// visto de cima, e é ele que faz a floresta pesar mais que a planície no mapa.
-		float copa = smoothstep(0.42, 0.50, fbm2(p * 1.6 + vec2(21.0, 4.0)));
-		float vao = smoothstep(0.58, 0.64, fbm2(p * 2.6 + vec2(4.0, 12.0)));
-		return 0.5 + (copa - 0.45) * 0.36 - vao * 0.22;
+		// Floresta: copa cheia com vão fino e escuro entre as copas. O vão é o que dá dossel visto de
+		// cima; sem ele a floresta vira mancha verde lisa.
+		float copa = valor(p * 1.5 + vec2(23.0, 5.0));
+		float vao = smoothstep(0.52, 0.80, valor(p * 2.6 + vec2(7.0, 19.0)));
+		float folha = valor(p * 6.0 + vec2(2.0, 9.0));
+		return 0.5 + (copa - 0.5) * 0.70 - vao * 0.42 + (folha - 0.5) * 0.18 * nitidez;
 	}
 	if (camada < 4.5) {
-		// Colina: terra com pedra escassa aparecendo. Pedra em mancha pequena e separada, não em veio.
-		float pedra = smoothstep(0.58, 0.65, fbm2(p * 1.9 + vec2(8.0, 2.0)));
-		float terra = fbm2(p * 3.5);
-		return 0.5 - pedra * 0.26 + (terra - 0.5) * 0.20;
+		// Colina: terra com pedra miúda solta e sulco curto de encosta. Pedra pequena e separada, não
+		// veio: veio é da montanha, aqui a terra é o que manda. O sulco já foi um seno sobre o campo de
+		// direção que girava, e na captura virava anel concêntrico em volta de cada nó do ruído, o
+		// padrão mais chamativo do mapa. Agora é curto, reto dentro do talhão e some na divisa.
+		float terra = valor(p * 1.15 + vec2(4.0, 17.0));
+		float pedra = smoothstep(0.52, 0.74, valor(p * 3.4 + vec2(11.0, 3.0)));
+		// O risco é reto dentro do talhão e a fase não leva ruído lento. A versão anterior somava
+		// `terra * 3.0` à fase e a captura de 08/12/2026 mostrou a curva de nível desse ruído: anel
+		// concêntrico em volta de cada nodo, o padrão mais chamativo do mapa. Agora o ruído entra na
+		// altura do risco, que quebra o traço sem curvar a fase.
+		float risco = sin(dot(p, direcao_do_bioma(p)) * 7.0);
+		return 0.5 + (terra - 0.5) * 0.52 + (pedra - 0.30) * 0.52
+			+ risco * 0.07 * nitidez * borda_do_talhao(p) * (0.25 + 0.75 * terra);
 	}
-	// Montanha: crista de rocha com direção marcada e falha escura cortando. A direção é o que faz o
-	// relevo ser lido como rocha em vez de nuvem.
-	float m = fbm2(p * 0.90);
-	// Face de rocha: pouca crista e grande, uma falha só, fundo neutro. Com 3,4 de frequência a
-	// crista dava duas ondas por casa e virava papel amassado.
-	float crista = 1.0 - abs(sin((p.x + p.y) * 1.6 + m * 3.0));
-	float falha = smoothstep(0.62, 0.70, fbm2(p * 1.1 + vec2(4.0, 17.0)));
-	return 0.5 + (crista - 0.36) * 0.34 - falha * 0.10;
-}
-// Quanto o falso relevo pesa em cada bioma: água é quase lisa, lavoura e rocha têm relevo forte.
-float peso_do_relevo(float camada) {
-	if (camada < 0.5) {
-		return 0.35;
-	}
-	if (camada < 1.5) {
-		return 0.65;
-	}
-	if (camada < 2.5) {
-		return 1.30;
-	}
-	if (camada < 3.5) {
-		return 0.95;
-	}
-	if (camada < 4.5) {
-		return 1.15;
-	}
-	return 1.45;
+	// Montanha: rocha fraturada. A primeira versão tinha estrato alto e contínuo, um seno de amplitude
+	// larga correndo a encosta inteira na mesma direção, e na captura de perto isso lia como sarja de
+	// tecido, não como pedra. Depois o estrato ficou fraco e quebrado, mas a fase ainda levava ruído
+	// lento (`+ valor(p * 0.9) * 2.6`), e a captura de 08/12/2026 mostrou de novo anel concêntrico: a
+	// curva de nível do ruído. Agora a fase é limpa e a quebra vem da altura do veio. O pó fino dá a
+	// granulação. Quem faz a montanha parecer montanha é a geometria: a textura só tira o plástico.
+	float estrato = sin(dot(p, direcao_do_bioma(p)) * 9.0);
+	float quebra_do_veio = 0.25 + 0.75 * valor(p * 0.75 + vec2(23.0, 12.0));
+	float falha = smoothstep(0.62, 0.80, valor(p * 0.70 + vec2(31.0, 8.0)));
+	float po = valor(p * 4.6 + vec2(9.0, 2.0));
+	return 0.5 + estrato * 0.16 * quebra_do_veio * borda_do_talhao(p)
+		- falha * 0.14 + (po - 0.5) * 0.26 * nitidez;
 }
 
 // Três projeções ponderadas pela normal de mundo: o tampo do hexágono pesa no plano XZ e a parede
 // vertical pesa no plano que contém a altura. Sem isso a textura escorrega na lateral do morro.
 // O domínio é contínuo no mapa inteiro, sem deslocamento por hexágono, para o padrão não cortar na
 // divisa entre duas casas de mesmo bioma.
-float detalhe_triplanar(vec3 p, vec3 n) {
+float detalhe_triplanar(vec3 p, vec3 n, float nitidez) {
 	vec3 w = pow(abs(n), vec3(4.0));
 	float soma = w.x + w.y + w.z;
 	if (soma < 0.0001) {
@@ -210,9 +262,9 @@ float detalhe_triplanar(vec3 p, vec3 n) {
 		soma = 1.0;
 	}
 	w /= soma;
-	float x = padrao_do_bioma(p.zy, bioma);
-	float y = padrao_do_bioma(p.xz, bioma);
-	float z = padrao_do_bioma(p.xy, bioma);
+	float x = padrao_do_bioma(p.zy, bioma, nitidez);
+	float y = padrao_do_bioma(p.xz, bioma, nitidez);
+	float z = padrao_do_bioma(p.xy, bioma, nitidez);
 	return x * w.x + y * w.y + z * w.z;
 }
 
@@ -232,35 +284,33 @@ void fragment() {
 	float cinza = dot(linear, vec3(0.2126, 0.7152, 0.0722));
 	vec3 cor = mix(vec3(cinza), linear, saturacao) * ganho_cor;
 
-	float detalhe = detalhe_triplanar(mundo * textura_escala, normal_mundo);
-	// Contraste em torno de 0.5, e o resultado vira multiplicador em torno de 1.0.
-	detalhe = clamp(0.5 + (detalhe - 0.5) * textura_contraste, 0.0, 1.0);
-	float multiplicador = 0.55 + detalhe * 0.90;
+	// Pegada do pixel no mundo. É ela que decide até onde a marca fina sobrevive: com o grão de 8 px
+	// na câmera de abertura a pegada é 0.012, e no fim do mapa passa de 0.08. Sem essa conta o grão
+	// vira chuvisco de moiré lá longe, e o mapa aberto fica sujo em vez de texturado.
+	float pegada = max(length(fwidth(mundo.xz)), 0.0005);
+	float nitidez = 1.0 - smoothstep(0.03, 0.10, pegada);
+	float detalhe = detalhe_triplanar(mundo * textura_escala, normal_mundo, nitidez);
+	// Micro-relevo: grão fino de 3 a 5 px na câmera de abertura, em duas escalas, para o tampo ter
+	// material sem trazer de volta a mancha grande. Nada de seno com fase de ruído lento: a primeira
+	// versão desta linha era `sin(dot(p, fio) * 12.5 + embaco * 4.0)` e a captura de 08/12/2026
+	// mostrou anel concêntrico em volta de cada nó do ruído, o mesmo defeito que o sulco da colina
+	// tinha. Grão de valor não tem fase, então não tem anel.
+	float micro_fino = grao(mundo.xz * textura_escala * 11.0 + vec2(5.0, 37.0));
+	float micro_medio = valor(mundo.xz * textura_escala * 4.6 + vec2(13.0, 3.0));
+	detalhe += ((micro_fino - 0.5) * 0.36 + (micro_medio - 0.5) * 0.20) * nitidez;
+	// `relevo` virou atenuador do grão: em 1 o terreno fica chapado. O material manda zero, então no
+	// jogo o grão entra inteiro; o uniforme continua existindo porque é do contrato com a prova.
+	detalhe = mix(detalhe, 0.5, relevo);
+	// A marca entra em torno de 1.0, com a amplitude declarada em textura_contraste. Não existe mais
+	// degrau, e também não existe mais gradiente virando luz: era o par marca grande + gradiente que
+	// lia como camuflagem de pântano.
+	float multiplicador = 1.0 + (detalhe - 0.5) * textura_contraste;
 
 	// Ao longe o detalhe some para o multiplicador 1.0 e o mapa não fica granuloso.
 	float perto = clamp(1.0 - length(VERTEX) / 85.0, 0.0, 1.0);
 	float forca = textura_forca * mix(textura_longe, 1.0, perto);
 
-	// A marca é contínua de propósito. Quantizar em três degraus foi testado e piorou: o ruído se
-	// concentra perto de 0,5, então quase tudo caía no degrau do meio e o terreno ficava mais liso.
-
-	// Falso relevo: o gradiente do grão no plano do tampo, projetado na direção do sol. O sol de
-	// scripts/main.gd está em (-48°, -38°), então a luz chega de -x e +z no mundo: o declive que
-	// olha para lá clareia e o que olha para o lado oposto escurece.
-	float tampo = clamp(normal_mundo.y, 0.0, 1.0);
-	// O gradiente sai do próprio padrão do bioma, e não de um ruído à parte: assim a luz acompanha a
-	// marca que existe (sulco de lavoura, copa, crista) em vez de criar uma mancha nova por cima, que
-	// foi o que virou camuflagem na primeira tentativa.
-	vec2 pw = mundo.xz * textura_escala;
-	float passo = 0.25;
-	float d0 = padrao_do_bioma(pw, bioma);
-	float ddx = padrao_do_bioma(pw + vec2(passo, 0.0), bioma);
-	float ddz = padrao_do_bioma(pw + vec2(0.0, passo), bioma);
-	float inclinacao = (0.62 * (ddx - d0) - 0.79 * (ddz - d0)) / passo;
-	float brilho = 1.0 + clamp(inclinacao * relevo * peso_do_relevo(bioma) * tampo, -0.32, 0.32);
-
 	cor *= mix(1.0, multiplicador, forca);
-	cor *= mix(1.0, brilho, forca);
 	// Mancha regional: uns 18 hexágonos de diâmetro, para o mapa não ser um tapete de cor só.
 	cor *= 1.0 + (fbm2(mundo.xz * 0.055) - 0.5) * mancha_regional * 2.0;
 	// Tom próprio de cada hexágono: diferença de brilho, não de matiz, para não virar xadrez colorido.
@@ -287,7 +337,7 @@ void fragment() {
 		// brilho: lê como nuvem sobre o azul, não como superfície. A marca que faltava não era essa.
 		// O peso largo volta ao de sempre e a superfície entra separada, três vezes mais curta, que é
 		// a escala em que o olho lê água em vez de névoa. Toda ela respeita a força da textura.
-		float marulho = padrao_do_bioma(mundo.xz * textura_escala * 2.6, 0.0);
+		float marulho = padrao_do_bioma(mundo.xz * textura_escala * 2.6, 0.0, nitidez);
 		vec2 q_fino = mundo.xz * textura_escala * 7.8
 			+ vec2(TIME * ondulacao * 0.85, -TIME * ondulacao * 0.55);
 		float fino = fbm2(q_fino);

@@ -115,34 +115,175 @@ func _cumes(t: Dictionary) -> Array:
 	var n1 := absf(detail.get_noise_2d(c.x * 2.0, c.z * 2.0))
 	var n2 := absf(detail.get_noise_2d(c.x * 4.7 + 31.0, c.z * 4.7 - 9.0))
 	var n3 := absf(detail.get_noise_2d(c.x * 6.1 - 13.0, c.z * 6.1 + 47.0))
-	var quantos := CUMES_MIN + (1 if n2 > 0.44 else 0)
+	var quantos := 1
+	if n2 > 0.55:
+		quantos += 1
+	if n2 > 0.82:
+		quantos += 1
 	quantos = mini(quantos, CUMES_MAX)
-	# A crista segue um dos três eixos do hexágono (0, 60 ou 120 graus): os cumes de casas vizinhas
-	# alinham e a serra lê como cordilheira, em vez de fileira de cones soltos.
+	# O eixo da serra segue um dos três eixos do hexágono (0, 60 ou 120 graus). É dele que sai o
+	# lado em que nascem os contrafortes, e é o que faz duas casas vizinhas concordarem na direção
+	# da cordilheira em vez de cada uma apontar para onde quis.
 	var angulo := deg_to_rad(60.0 * float(int(n3 * 2.999)))
 	var dir := Vector3(cos(angulo), 0.0, sin(angulo))
 	var perp := Vector3(-dir.z, 0.0, dir.x)
-	var altura_alta := CUME_BAIXO + (CUME_ALTO - CUME_BAIXO) * (0.55 + 0.45 * n1)
-	var meio := float(quantos - 1) * 0.5
-	var principal := int(round(meio))
+	# A altura do cume leva uma parcela sorteada por casa além da tendência lenta do ruído. Antes ela
+	# era só a tendência: o ruído de escala 2.0 muda pouco de uma casa para a vizinha, então vinte
+	# casas de serra saíam com a mesma altura e a captura de 08/12/2026 mostrou um campo de capacetes
+	# iguais em vez de cordilheira. A soma das três parcelas fecha em 1.0, então o cume continua
+	# dentro de CUME_BAIXO e CUME_ALTO, que é o que a prova da serra confere.
+	var sorteio_da_casa := absf(sin(c.x * 12.9898 + c.z * 78.233))
+	var altura_alta := CUME_BAIXO + (CUME_ALTO - CUME_BAIXO) \
+		* (0.18 + 0.44 * n1 + 0.38 * sorteio_da_casa)
 	for k in range(quantos):
 		# Semente própria de cada cume: altura, raio, giro e desvio do ápice não podem andar juntos,
-		# senão os três cumes da mesma casa ficam idênticos e a serra volta a parecer carimbo.
+		# senão toda casa de montanha vira o mesmo carimbo e a serra vira dente de serrote regular.
 		var semente := absf(sin(float(k) * 12.9898 + n3 * 78.233 + c.x * 3.7 + c.z * 5.1))
-		var deslocamento := (float(k) - meio) * PASSO_DO_CUME
-		var fora := (n3 - 0.5) * 0.10 * (float(k) - meio)
-		var centro := c + dir * deslocamento + perp * fora
+		# O ombro de cada cume sai em altura diferente: com o ombro sempre no mesmo ponto do cume
+		# todos os picos tinham a mesma silhueta, que é o "carimbo" apontado na revisão. O ombro baixo
+		# deixa um chifre de rocha comprido em cima, o alto deixa um domo curto.
+		var ombro := ALTURA_DO_OMBRO * (0.58 + 0.34 * semente)
+		var centro := c
 		var altura := altura_alta
-		if k != principal:
-			altura = altura_alta * (0.64 + 0.22 * semente)
+		var raio := RAIO_DO_CUME * (0.66 + 0.30 * semente)
+		var desvio := Vector3.ZERO
+		if k == 0:
+			# O ápice sai do eixo do cume: a silhueta fica assimétrica e duas casas vizinhas não
+			# mostram a mesma montanha espelhada. Aqui só o ápice anda, o pé fica no miolo da casa, e
+			# ele nunca anda além do anel do ombro, senão o cone tomba e a face vira para baixo.
+			var giro_do_apice := n1 * TAU + n3 * 2.4
+			desvio = Vector3(cos(giro_do_apice), 0.0, sin(giro_do_apice)) \
+				* DESVIO_DO_APICE * (0.50 + 0.50 * semente)
+		else:
+			# Contraforte: menor, deitado de lado do eixo da serra e nascendo dentro do cume
+			# principal. É ombro da mesma montanha, não segundo pico: cume do mesmo tamanho ao lado
+			# do outro virava ouriço e a serra perdia o pico que dá a silhueta.
+			var lado := 1.0 if (k % 2) == 1 else -1.0
+			if n2 > 0.5:
+				lado = -lado
+			centro = c + perp * (PASSO_DO_CUME * lado) + dir * ((semente - 0.5) * 0.20)
+			altura = altura_alta * (0.52 + 0.24 * semente)
+			raio = RAIO_DO_CUME * (0.50 + 0.22 * semente)
+			desvio = dir * ((semente - 0.5) * 2.0 * DESVIO_DO_APICE)
 		cumes.append({
 			"centro": centro,
 			"altura": altura,
-			"raio": RAIO_DO_CUME * (0.86 + 0.26 * semente),
-			"giro": n1 * TAU + float(k) * 0.7,
-			"desvio": perp * ((semente - 0.5) * 2.0 * DESVIO_DO_APICE),
+			"raio": raio,
+			"ombro": ombro,
+			"giro": n1 * TAU + float(k) * 0.9 + semente * 0.7,
+			"desvio": desvio,
+			"principal": k == 0,
 		})
 	return cumes
+
+
+func _cume_principal(cumes: Array) -> Dictionary:
+	# O cume mais alto é o dono do ombro: é dele que a crista sai para cada aresta dividida, e é a
+	# posição dele que o miolo do tampo usa como cumeira. Empate resolve pelo primeiro, que sai da
+	# mesma semente em toda execução, então as duas casas que dividem a aresta chegam ao mesmo número.
+	var melhor: Dictionary = {}
+	var maior := -1.0
+	for cume in cumes:
+		var altura := float(cume["altura"])
+		if altura > maior:
+			maior = altura
+			melhor = cume
+	return melhor
+
+
+func _cristas(t: Dictionary) -> Array:
+	# Uma muralha de rocha por aresta dividida com outra casa de montanha. A linha de cume corre ao
+	# longo da própria aresta, uma meia-água em cada casa: as duas casas desenham a mesma cumeira no
+	# mesmo lugar e a cordilheira fica contínua. A crista radial de antes saía do pico e virava uma
+	# lâmina iluminada saindo da montanha: na captura de 08/12/2026 as seis lâminas faziam um
+	# guarda-chuva em volta de cada cume, e ainda por cima a casa vizinha não as encontrava.
+	var cristas := []
+	if String(t.get("type", "")) != "montanha":
+		return cristas
+	var cumes := _cumes(t)
+	if cumes.is_empty():
+		return cristas
+	var c: Vector3 = t.center
+	var h := float(t.height)
+	var y_anel := h + BISEL_ALTURA
+	# As seis casas em volta, na ordem das arestas. Só a vizinha de montanha entra na conta: muralha
+	# precisa de rocha dos dois lados da aresta, senão ela ficaria de pé sobre uma planície.
+	var ao_redor := []
+	for i in range(6):
+		var viz = tiles.get(t.pos + Vector2i(DIRS[(6 - i) % 6]))
+		if viz == null:
+			ao_redor.append({})
+		else:
+			ao_redor.append(viz)
+	# Primeiro mede o colo de cada uma das seis arestas, porque a altura do canto depende das duas
+	# arestas que se encontram nele: com o canto mais alto numa e mais baixo na outra a muralha
+	# ficaria com um degrau em cima do vértice do hexágono.
+	var colos := {}
+	for i in range(6):
+		if _e_montanha(ao_redor[i]):
+			colos[i] = _altura_do_colo(t, ao_redor[i])
+	for i in range(6):
+		if not colos.has(i):
+			continue
+		var a := _corner(c, i)
+		var b := _corner(c, i + 1)
+		var meio := Vector3((a.x + b.x) * 0.5, 0.0, (a.z + b.z) * 0.5)
+		var dentro := Vector3(c.x - meio.x, 0.0, c.z - meio.z)
+		if dentro.length() < 0.0001:
+			continue
+		dentro = dentro.normalized()
+		cristas.append({
+			"a": a,
+			"b": b,
+			"meio": meio,
+			"dentro": dentro,
+			"largura": MURALHA_LARGURA,
+			"colo": float(colos[i]),
+			"canto_a": _altura_do_canto(t, ao_redor, (i + 5) % 6, i),
+			"canto_b": _altura_do_canto(t, ao_redor, i, (i + 1) % 6),
+			"y_anel": y_anel,
+			# O pé afunda abaixo do chão mais baixo das duas casas: no canto a cumeira desce até o
+			# anel, e o pé tem de ficar abaixo disso para a água não virar de cabeça para baixo.
+			"y_fim": minf(h, float(ao_redor[i].get("height", h))) - 0.06,
+		})
+	return cristas
+
+
+func _e_montanha(t) -> bool:
+	return t != null and not t.is_empty() and String(t.get("type", "")) == "montanha"
+
+
+func _altura_do_colo(t: Dictionary, viz: Dictionary) -> float:
+	# Altura da cumeira no colo entre duas casas de montanha. A conta é simétrica: o anel mais alto e
+	# o cume mais baixo dos dois lados, então as duas casas chegam ao mesmo número e o encontro na
+	# aresta não tem degrau.
+	var y_anel := float(t.height) + BISEL_ALTURA
+	var y_anel_v := float(viz.height) + BISEL_ALTURA
+	var altura_p := float(_cume_principal(_cumes(t))["altura"])
+	var altura_v := float(_cume_principal(_cumes(viz))["altura"])
+	var baixo := maxf(y_anel, y_anel_v)
+	var colo := baixo + SELA * minf(altura_p, altura_v)
+	# O colo não pode passar do cume mais baixo dos dois, senão o passo da cordilheira ficaria mais
+	# alto que a montanha de nível menor e a altura deixaria de contar o nível da casa.
+	var teto := minf(y_anel + altura_p, y_anel_v + altura_v) - 0.12
+	return clampf(colo, baixo + 0.10, maxf(teto, baixo + 0.10))
+
+
+func _altura_do_canto(t: Dictionary, ao_redor: Array, e1: int, e2: int) -> float:
+	# Altura da cumeira no vértice do hexágono onde se encontram as arestas e1 e e2. O vértice é
+	# dividido por três casas, e as três calculam o mesmo trio de colos (as duas arestas desta casa
+	# mais a aresta entre as duas vizinhas), então a cumeira fecha no mesmo ponto vista de qualquer
+	# lado. Se uma das arestas do vértice não é de montanha a cumeira acaba ali: ela desce até o chão
+	# da aresta que continua, conta simétrica das duas casas, então as duas pontas fecham juntas em
+	# vez de uma ficar mais alta que a outra e o canto virar degrau.
+	var n1: Dictionary = ao_redor[e1]
+	var n2: Dictionary = ao_redor[e2]
+	var m1 := _e_montanha(n1)
+	var m2 := _e_montanha(n2)
+	if m1 and m2:
+		return minf(_altura_do_colo(t, n1), minf(_altura_do_colo(t, n2), _altura_do_colo(n1, n2)))
+	var viz: Dictionary = n1 if m1 else n2
+	return minf(float(t.height), float(viz.get("height", t.height))) + BISEL_ALTURA + 0.02
 
 
 func _rebuild_meshes() -> void:
@@ -195,12 +336,15 @@ const CAMADAS := {
 # headless conseguir ler o que de fato chega ao material e para o ajuste fino acontecer em um lugar só.
 const TEXTURA_FORCA := 0.98
 const TEXTURA_ESCALA := 1.9
-const TEXTURA_CONTRASTE := 1.60
+# Amplitude total do albedo. 0.55 é a marca clara em 1.275 e a escura em 0.725: ±12 % de brilho em
+# sRGB na captura de abertura, que é o teto de 08/12/2026. A de 03/12 era 1.60 sobre uma mancha de
+# 100 px e media ±45 % de albedo: era ela a camuflagem de pântano que o autor apontou.
+const TEXTURA_CONTRASTE := 0.64
 const TEXTURA_LONGE := 0.30
 const ONDULACAO := 0.16
-# Falso relevo: o gradiente de um grão de luz entra no albedo e o topo plano do hexágono ganha sombra
-# e brilho de terreno acidentado. É o que dá forma ao mapa enquanto não existe altura por casa.
-const RELEVO := 0.30
+# Falso relevo aposentado em 08/12/2026. O gradiente do grão virando luz somava com a marca grande e
+# a mancha virava camuflagem. O uniforme é do contrato com tools/teste_textura.gd; o jogo manda zero.
+const RELEVO := 0.0
 const RELEVO_ESCALA := 4.2
 # Diferença de brilho entre hexágonos vizinhos: identidade de cada casa, sem virar xadrez colorido.
 const VARIACAO_TOM := 0.08
@@ -209,8 +353,11 @@ const MANCHA_REGIONAL := 0.06
 # Exposição da rampa de luz do terreno. Com 1.0 a captura de abertura media planície em 69% de valor;
 # com 0.45 a mesma casa cai para 53%, que é a faixa de Civilization V e a que 02-arte.md pede no render.
 const EXPOSICAO := 0.45
-# Enchimento quente nas faces viradas para longe do sol: sem ele a face na sombra fica azul-céu.
-const PISO_DE_LUZ := 0.55
+# Enchimento quente nas faces viradas para longe do sol: sem ele a face na sombra fica azul-céu. Com
+# 0.20 o enchimento fecha a banda baixa em 0.54, abaixo do tampo plano em 0.80: a face na sombra da
+# serra fica escura de verdade. Com 0.55 ela somava 1.05 e era mais clara que o tampo, que é o
+# "chapa cinza sem face escura" apontado em 08/12/2026.
+const PISO_DE_LUZ := 0.20
 # Escurecimento das duas faces da parede lateral do hexágono, em fração da cor do topo.
 const BISEL_ALTURA := 0.03          # quanto o miolo do tampo sobe em relação à borda da casa
 const BISEL_RAIO := 0.88            # raio do miolo, em fração do raio do hexágono
@@ -218,25 +365,47 @@ const ESCURECE_BISEL := 0.0         # a face do bisel entra com a cor do miolo: 
 const ESCURECE_LATERAL := 0.0
 const ESCURECE_LATERAL2 := 0.0
 
-# Serra. Cada casa de montanha desenha dois ou três cumes numa crista curta, em vez de um cone só.
+# Serra. Cada casa de montanha desenha um cume principal e, conforme o ruído, até dois contrafortes.
 # A leitura de serra em Civilization V não vem da cor do pico, vem da silhueta: vários cumes
 # alinhados, uma face iluminada contra uma face na sombra, e o cinza da rocha escurecendo só na base.
-# O cone único de antes lia como "tenda pálida com parede preta", que foi o defeito apontado.
-const CUMES_MIN := 2                # cumes por casa de montanha, no mínimo
-const CUMES_MAX := 3                # e no máximo, para a casa não virar formigueiro de picos
-const PASSO_DO_CUME := 0.30         # distância entre dois cumes, em raio de casa: as bases se sobrepõem
-const RAIO_DO_CUME := 0.48          # raio da base de um cume, em raio de casa
-const LADOS_DO_CUME := 5            # cinco lados: cada face pega um ângulo de luz próprio
-const OMBRO_DO_CUME := 0.54         # raio do ombro, em fração do raio da base
-const ALTURA_DO_OMBRO := 0.52       # altura do ombro, em fração da altura do cume
-const CUME_BAIXO := 0.40            # altura do cume mais baixo, acima do tampo da casa
-const CUME_ALTO := 1.06             # altura do cume mais alto: base larga e cume baixo lê como serra, não como espeto
-const DESVIO_DO_APICE := 0.09       # o ápice sai do eixo do cume, para a serra não virar fileira de tendas
-const ROCHA_BAIXA := 0.42           # escurecimento da base do cume, em fração da cor da casa
-const ROCHA_ALTA := 0.16            # clareamento do ápice: a rocha é cinza, não é preta
-const ESCURECE_MONTANHA := 0.45     # o tampo da casa de montanha é rocha, não é o cinza claro do mapa
+# O cone único de antes lia como "tenda pálida com parede preta", que foi o defeito apontado; depois
+# a casa virou fileira de tendas iguais, com o mesmo barrete de neve, que foi o defeito seguinte.
+const CUMES_MIN := 1                # cumes por casa de montanha: um cume principal
+const CUMES_MAX := 3                # e até dois contrafortes menores, contados pelo ruído da casa
+const PASSO_DO_CUME := 0.24         # distância do contraforte ao cume, em raio de casa
+# A razão entre altura e raio é o que decide se a silhueta lê como montanha ou como dente. Com raio
+# 0,48 e altura 1,06 a inclinação era de 2,2 e o cume virava uma chapa cinza com facetas visíveis; com
+# raio 0,34 e altura 1,18 o cume virou agulha de ouriço. Base quase do tamanho da casa (0,82, logo
+# abaixo do raio inscrito 0,866) com cume de 1,17 dá inclinação 1,4: a montanha cobre a casa inteira, o
+# tampo cinza some atrás dela e as bases dos cumes vizinhos quase se encostam.
+const RAIO_DO_CUME := 0.82          # raio da base de um cume, em raio de casa
+const LADOS_DO_CUME := 8            # oito lados: com cinco o contorno ainda mostrava facetas de tenda
+const OMBRO_DO_CUME := 0.34         # raio do ombro, em fração do raio da base: largo, para ler cume de pedra
+const ALTURA_DO_OMBRO := 0.70       # altura do ombro, em fração da altura do cume
+# A faixa de 0,72 a 1,17 tem exatamente PASSO_DE_NIVEL (0,45) de largura: assim o cume da casa de
+# nível 3 nunca alcança o pé do cume da casa de nível 4 e a altura continua contando o nível.
+const CUME_BAIXO := 0.72            # altura do cume mais baixo, acima do tampo da casa
+const CUME_ALTO := 1.17             # altura do cume mais alto, acima do tampo da casa
+const DESVIO_DO_APICE := 0.13       # o ápice sai do eixo do cume, para a serra não virar fileira de tendas
+const ROCHA_BAIXA := 0.50           # escurecimento da base do cume, em fração da cor da casa
+const ROCHA_ALTA := 0.14            # clareamento do ápice: a rocha é cinza, não é branca
+const ESCURECE_MONTANHA := 0.42     # o tampo da casa de montanha é rocha, não é o cinza claro do mapa
 const NIVEL_DA_NEVE := 4            # só a montanha de nível 4 ganha neve, senão vira bolo de açúcar
-const NEVE := Color(0.82, 0.86, 0.92)
+# Neve só no cume mais alto da casa mais alta, e num branco puxado para o cinza: com o branco puro do
+# começo o que aparecia na captura era um gorro liso e claro, e a neve virava o elemento mais forte
+# do quadro em vez de um detalhe do topo.
+const NEVE := Color(0.68, 0.72, 0.78)
+const NEVE_ALTURA_MINIMA := 0.985   # acima disto o cume já é dos mais altos: só esses ganham neve
+# Crista entre casas de montanha vizinhas. Sem ela cada casa desenhava a própria serra e a divisa
+# ficava com um vale de chapa entre uma e outra: a cordilheira não se lia como cordilheira. Agora toda
+# aresta dividida com outra montanha ganha uma linha de cume que corre sobre a própria aresta, uma
+# meia-água em cada casa, e as duas casas calculam o mesmo colo: o passo que junta os dois picos. O
+# colo fica alto de propósito. Com ele baixo (0,22) a serra virava fileira de domos separados, dá para
+# contar casa por casa pela silhueta; com ele alto a rocha vira uma massa contínua e o que aparece é o
+# pico, que é o que o autor pediu numa cadeia de montanhas.
+const SELA := 0.68                  # altura da sela acima do anel mais alto, em fração da altura do cume
+const CRISTA_PASSOS := 2            # dois trechos de muralha: canto, colo e canto
+const MURALHA_LARGURA := 0.32       # quanto a muralha entra na casa, do fio da aresta até o pé
 const ESCURECE_PE_DA_PAREDE := 0.30 # faixa de rocha escura no pé de cada degrau
 const CLAREIA_TOPO_DA_PAREDE := 0.10 # aresta clara no topo do degrau: é ela que desenha o degrau
 const FAIXAS_DA_AGUA := 4           # faixas de profundidade contadas a partir da costa
@@ -349,16 +518,14 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 		var faixa := faixa_da_agua(tile.pos)
 		top.a = clampf(float(faixa) / float(FAIXAS_DA_AGUA + 1), 0.2, 0.8)
 
-	# Pico no centro: montanha vira cone, colina vira domo suave. O pico da montanha é baixo de
-	# propósito: com 0,85 a 1,55 por cima do nível 3 a serra ficava com 2,9 de altura, o dobro do
-	# degrau, e a silhueta deixava de dizer qual casa é nível 3 e qual é nível 4. Agora a altura de
-	# uma montanha é quase toda o nível dela, e o miolo desconta as encostas.
-	# Pico no centro: colina vira domo suave. Montanha deixou de ser pico único: o tampo dela é plano
-	# e a serra nasce dos cumes desenhados no fim desta função, para a casa ter crista e não tenda.
+	# Miolo do tampo. Colina vira domo suave; a montanha fica com o tampo plano de propósito, porque o
+	# volume dela é o cume desenhado no fim desta função. Levantar o miolo da montanha (a tentativa de
+	# 08/12/2026) deixava um hexágono claro em relevo com um pico no meio: placa com dente, pior que a
+	# laje que o autor reclamou. Nenhum pico daqui pode passar de CUME_ALTO, senão a casa de nível 3 e
+	# a de nível 4 empatam na silhueta.
 	var peak := 0.0
 	if tile.type == "colina":
 		peak = 0.14
-	var desvio := Vector3.ZERO
 
 	# Tampo com bisel: o miolo sobe BISEL_ALTURA e o anel da borda fica no nível da casa, então cada
 	# um dos seis lados do tampo ganha normal inclinada própria. Sem o bisel todo topo é horizontal,
@@ -413,7 +580,7 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(top)
-		st.add_vertex(Vector3(c.x + desvio.x, y_centro, c.z + desvio.z))
+		st.add_vertex(Vector3(c.x, y_centro, c.z))
 		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(top)
@@ -423,11 +590,12 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 		st.set_color(top)
 		st.add_vertex(b)
 
-	# Serra da casa: dois ou três cumes sobre o tampo plano, cada um com base, ombro e ápice, e com
-	# cor própria por altura. A base pousa no plano do miolo (y_anel), então a casa continua fechada
-	# e o cume não precisa de fundo.
+	# Serra da casa: dois ou três cumes sobre o ombro de rocha, cada um com base, ombro e ápice, e com
+	# cor própria por altura. A base pousa no plano do anel (y_anel), então a casa continua fechada e o
+	# cume não precisa de fundo: o ombro do tampo enterra a base dele.
 	if tile.type == "montanha":
 		_desenhar_cumes(st, tile, y_anel, uv, casa, top)
+		_desenhar_cristas(st, tile, uv, casa, top)
 
 	# Paredes laterais: só onde a casa vizinha é mais baixa. Antes toda casa desenhava as seis
 	# paredes desde o nível do mar, e mesmo num planalto plano as duas paredes de cada divisa
@@ -487,7 +655,7 @@ func _desenhar_cumes(st: SurfaceTool, tile: Dictionary, y_anel: float, uv: Vecto
 	var maior := 0.0
 	for cume in cumes:
 		maior = maxf(maior, float(cume["altura"]))
-	var neve := int(tile.get("level", 3)) >= NIVEL_DA_NEVE
+	var neve := int(tile.get("level", 3)) >= NIVEL_DA_NEVE and maior >= NEVE_ALTURA_MINIMA
 	var cor_base: Color = top.darkened(ROCHA_BAIXA)
 	var cor_ombro: Color = top.darkened(ROCHA_BAIXA * 0.4)
 	var cor_topo: Color = top.lightened(ROCHA_ALTA)
@@ -497,33 +665,112 @@ func _desenhar_cumes(st: SurfaceTool, tile: Dictionary, y_anel: float, uv: Vecto
 		var raio: float = float(cume["raio"])
 		var giro: float = float(cume["giro"])
 		var desvio: Vector3 = cume["desvio"]
+		var ombro := float(cume.get("ombro", ALTURA_DO_OMBRO))
 		var apice := Vector3(centro.x + desvio.x, y_anel + altura, centro.z + desvio.z)
 		# Neve só no cume mais alto das casas de nível alto: no resto a rocha fica cinza, porque neve
-		# em toda montanha vira bolo de açúcar e apaga a diferença entre nível 3 e nível 4.
-		var cor_do_apice := cor_topo
-		if neve and absf(altura - maior) < 0.02:
+		# em toda montanha vira bolo de açúcar e apaga a diferença entre nível 3 e nível 4. A borda é
+		# quebrada lado a lado (cada uma das oito faces entra ou não na neve) porque barrete liso
+		# fazia todo pico parecer o mesmo pico com um chapéu branco.
+		var neve_neste_cume := neve and absf(altura - maior) < 0.02
+		var cor_do_apice: Color = cor_topo
+		if neve_neste_cume:
+			cor_do_apice = NEVE.srgb_to_linear()
 			# Alfa zero de propósito: o canal alfa da cor do vértice é a marca de água do terreno, e a
 			# neve entrava com alfa 1, então o cume nevado saía com o tom do mar em vez de branco.
-			cor_do_apice = NEVE.srgb_to_linear()
 			cor_do_apice.a = 0.0
+		var cor_neve: Color = NEVE.srgb_to_linear()
+		cor_neve.a = 0.0
 		for i in range(LADOS_DO_CUME):
-			var a0 := _ponto_do_cume(centro, raio, giro, i, y_anel)
-			var b0 := _ponto_do_cume(centro, raio, giro, i + 1, y_anel)
-			var a1 := _ponto_do_cume(centro, raio * OMBRO_DO_CUME, giro, i,
-				y_anel + altura * ALTURA_DO_OMBRO)
-			var b1 := _ponto_do_cume(centro, raio * OMBRO_DO_CUME, giro, i + 1,
-				y_anel + altura * ALTURA_DO_OMBRO)
+			var sorte := absf(sin(float(i) * 7.13 + centro.x * 3.1 + centro.z * 5.7))
+			# A altura do ombro agora é do vértice, e não da face. Antes a face inteira subia junto, o
+			# que deixava a coroa lisa e ainda abria uma fresta de um lado só na emenda com a face
+			# vizinha, que começava naquele mesmo ponto com outra altura. Vértice a vértice a coroa sai
+			# serrilhada e fechada, que é o que dá cume de pedra em vez de chapéu.
+			var y_a := y_anel + altura * ombro * _onda_do_ombro(centro, i)
+			var y_b := y_anel + altura * ombro * _onda_do_ombro(centro, i + 1)
+			var a0 := _ponto_do_cume(centro, _raio_do_lado(raio, centro, i), giro, i, y_anel)
+			var b0 := _ponto_do_cume(centro, _raio_do_lado(raio, centro, i + 1), giro, i + 1, y_anel)
+			var a1 := _ponto_do_cume(centro, _raio_do_ombro(raio, centro, i), giro, i, y_a)
+			var b1 := _ponto_do_cume(centro, _raio_do_ombro(raio, centro, i + 1), giro, i + 1, y_b)
+			var cor_a1 := cor_ombro
+			var cor_b1 := cor_ombro
+			var cor_apice := cor_do_apice
+			if neve_neste_cume and sorte > 0.52:
+				# Neve de aresta em aresta: umas oito faces entram no manto e outras ficam na rocha,
+				# então o que se vê é um gorro com a borda quebrada, e não um anel branco liso.
+				cor_a1 = cor_neve
+				cor_b1 = cor_neve
+				cor_apice = cor_neve
 			# Encosta: base escura embaixo, ombro médio em cima. O gradiente de cor por altura é o
 			# que deixa a altitude legível sem contar casa por casa, e a face fica com normal própria
 			# para a rampa de três bandas separar o lado iluminado do lado na sombra.
-			_face(st, uv, casa, [a0, b0, b1], [cor_base, cor_base, cor_ombro])
-			_face(st, uv, casa, [a0, b1, a1], [cor_base, cor_ombro, cor_ombro])
-			_face(st, uv, casa, [a1, b1, apice], [cor_ombro, cor_ombro, cor_do_apice])
+			_face(st, uv, casa, [a0, b0, b1], [cor_base, cor_base, cor_b1])
+			_face(st, uv, casa, [a0, b1, a1], [cor_base, cor_b1, cor_a1])
+			_face(st, uv, casa, [a1, b1, apice], [cor_a1, cor_b1, cor_apice])
 
 
 func _ponto_do_cume(centro: Vector3, raio: float, giro: float, i: int, y: float) -> Vector3:
 	var angulo := giro + TAU * float(i) / float(LADOS_DO_CUME)
 	return Vector3(centro.x + raio * cos(angulo), y, centro.z + raio * sin(angulo))
+
+
+func _onda_do_ombro(centro: Vector3, i: int) -> float:
+	# Altura do ombro naquele vértice, em fração da altura do cume. O intervalo é largo de propósito:
+	# com o ombro quase reto a coroa de cada cume saía igual e a serra lia como fileira de capacetes.
+	var h := absf(sin(float(i) * 9.73 + centro.x * 3.1 + centro.z * 5.7))
+	return 0.80 + 0.36 * h
+
+
+func _raio_do_lado(raio: float, centro: Vector3, i: int) -> float:
+	# O pé do cume cai um pouco para dentro do círculo em cada vértice, e nunca para fora: o pé tem de
+	# caber no miolo da casa, que é o que a prova da serra confere. O contorno deixa de ser circular e
+	# duas casas vizinhas param de mostrar a mesma montanha espelhada.
+	var h := absf(sin(float(i) * 12.9898 + centro.x * 7.13 + centro.z * 3.71))
+	return raio * (0.87 + 0.13 * h)
+
+
+func _raio_do_ombro(raio: float, centro: Vector3, i: int) -> float:
+	# O ombro é mais largo do que era (era 0.24 do raio da base): ombro estreito fazia ponta de tenda,
+	# ombro largo faz cume de pedra. A variação por vértice deixa a coroa irregular sem abrir fresta.
+	var h := absf(sin(float(i) * 5.71 + centro.x * 4.37 + centro.z * 9.13))
+	return raio * OMBRO_DO_CUME * (0.80 + 0.55 * h)
+
+
+func _desenhar_cristas(st: SurfaceTool, tile: Dictionary, uv: Vector2, casa: Vector2,
+		top: Color) -> void:
+	# Cada muralha é meia-água: sobe do pé enterrado dentro da casa até a linha de cume, que corre
+	# exatamente sobre a aresta dividida. A casa vizinha desenha a outra meia-água no mesmo lugar, e
+	# as duas juntas formam o telhado de rocha do colo. A normal de cada face é própria, então a rampa
+	# de três bandas separa o lado iluminado do lado na sombra também aqui.
+	var cristas := _cristas(tile)
+	if cristas.is_empty():
+		return
+	var cor_pe: Color = top.darkened(ROCHA_BAIXA)
+	# O fio é o mesmo cinza do ombro do cume: rocha batida, nem a base escura nem o ápice claro.
+	var cor_fio: Color = top.darkened(ROCHA_BAIXA * 0.4)
+	for crista in cristas:
+		var a: Vector3 = crista["a"]
+		var b: Vector3 = crista["b"]
+		var dentro: Vector3 = crista["dentro"]
+		var largura := float(crista["largura"])
+		var y_fim := float(crista["y_fim"])
+		var colo := float(crista["colo"])
+		var altura_do_canto := [float(crista["canto_a"]), colo, float(crista["canto_b"])]
+		var estacoes := []
+		for k in range(CRISTA_PASSOS + 1):
+			var t := float(k) / float(CRISTA_PASSOS)
+			var ponto := a.lerp(b, t)
+			var y_cume: float = altura_do_canto[k]
+			estacoes.append({
+				"cume": Vector3(ponto.x, y_cume, ponto.z),
+				"pe": Vector3(ponto.x + dentro.x * largura, y_fim, ponto.z + dentro.z * largura),
+			})
+		for k in range(CRISTA_PASSOS):
+			var p: Dictionary = estacoes[k]
+			var q: Dictionary = estacoes[k + 1]
+			_face_para_cima(st, uv, casa, [p["pe"], q["cume"], p["cume"]], [cor_pe, cor_fio, cor_fio])
+			_face_para_cima(st, uv, casa, [p["pe"], q["pe"], q["cume"]], [cor_pe, cor_pe, cor_fio])
+
 
 
 func _face(st: SurfaceTool, uv: Vector2, casa: Vector2, pontos: Array, cores: Array) -> void:
@@ -532,6 +779,18 @@ func _face(st: SurfaceTool, uv: Vector2, casa: Vector2, pontos: Array, cores: Ar
 		st.set_uv2(uv)
 		st.set_color(cores[i])
 		st.add_vertex(pontos[i])
+
+
+func _face_para_cima(st: SurfaceTool, uv: Vector2, casa: Vector2, pontos: Array,
+		cores: Array) -> void:
+	# Triângulo de rampa: a muralha é montada com coordenadas giradas junto com a casa, então o
+	# sentido do giro da aresta não é fixo e a ordem certa depende do lado. Em vez de deduzir o
+	# sentido, mede a normal e troca dois vértices quando ela sai virada para baixo.
+	var normal: Vector3 = (pontos[2] - pontos[0]).cross(pontos[1] - pontos[0])
+	if normal.y < 0.0:
+		_face(st, uv, casa, [pontos[0], pontos[2], pontos[1]], [cores[0], cores[2], cores[1]])
+	else:
+		_face(st, uv, casa, pontos, cores)
 
 
 func _add_grid_lines() -> void:
@@ -638,6 +897,22 @@ func cumes_da_casa(p: Vector2i) -> Array:
 func faces_do_cume() -> int:
 	# Cada cume custa LADOS_DO_CUME faces de encosta (dois triângulos) mais LADOS_DO_CUME de ápice.
 	return LADOS_DO_CUME * 3
+
+
+func cristas_da_casa(p: Vector2i) -> Array:
+	# Uma crista por aresta dividida com outra casa de montanha. Vazio em qualquer outro bioma e no
+	# caso de montanha cercada de terra ou de mar. Serve à prova headless, que confere a conta de
+	# triângulos da cordilheira sem reconstruir a malha.
+	var t = tiles.get(p)
+	if t == null:
+		return []
+	return _cristas(t)
+
+
+func faces_da_crista() -> int:
+	# A muralha custa CRISTA_PASSOS trechos, e cada trecho gasta dois triângulos: uma meia-água só,
+	# porque a outra metade é desenhada pela casa vizinha do outro lado da aresta.
+	return CRISTA_PASSOS * 2
 
 
 func tile_at_ray(origem: Vector3, direcao: Vector3) -> Vector2i:

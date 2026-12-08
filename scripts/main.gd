@@ -307,6 +307,9 @@ var medindo_escala := false
 # Ligada pelo --autotest: a bateria roda na base de 1600x900, em vez de herdar a tela do dono.
 # É membro e não local do _ready porque o _aplicar_tela() também precisa dela.
 var no_autoteste := false
+# Verdadeiro só durante a chamada que injeta um evento da prova: separa o mouse sintético do
+# mouse de verdade, que o sistema entrega no meio do gesto (main.gd:3064).
+var _entrada_da_prova := false
 
 # Quantas provas do --autotest falharam: qualquer uma derruba o código de saída.
 var autotest_falhas := 0
@@ -3065,6 +3068,16 @@ func _input(event: InputEvent) -> void:
 	# O movimento do mouse do arrasto entra por aqui, e não pelo _unhandled_input: depois do
 	# aperto no mapa, um painel do HUD que apareça no caminho não pode roubar o meio do gesto.
 	# O aperto continua no _unhandled_input, que é onde o painel tem a vez primeiro.
+	#
+	# No --autotest o mouse de verdade fica de fora: o sistema manda um movimento sozinho
+	# quando a janela troca de foco, com button_mask zerado e o cursor onde ele estiver, e esse
+	# evento chega entre o aperto e o soltar da prova sintética. Ele cancela o arrasto armado
+	# (main.gd:3120) e tira o ponteiro de cima do botão apertado, então o soltar não emite
+	# `pressed` e a prova reprova sem que nada do jogo esteja errado. Quem alimenta o jogo
+	# durante a bateria é só o evento que a prova injeta, marcado em `_injetar_mouse`.
+	if no_autoteste and not _entrada_da_prova and event is InputEventMouse:
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseMotion:
 		# O meio tem prioridade: se os dois botões estiverem apertados, o pan simples manda, e
 		# o arrasto de esquerda (que carrega clique e linha da rota) fica parado até soltar.
@@ -3773,6 +3786,13 @@ func _regenerate() -> void:
 	# R sorteia semente nova e recomeça na mesma configuração escolhida na tela T17 (mapa e
 	# adversário): a tecla continua sendo o atalho que não passa pela tela.
 	seed_value = int(Time.get_unix_time_from_system()) % 100000
+	if no_autoteste:
+		# A bateria não pode depender do relógio. O R trocava a semente a cada rodada e daí
+		# para frente o mapa inteiro mudava, então toda prova que lê o terreno valia um
+		# sorteio: em 08/12/2026 a prova do anel de gasto reprovou porque a unidade do
+		# jogador nasceu cercada de casa que custa mais do que o movimento do turno. No
+		# --autotest a semente do R é fixa, como o tamanho da janela.
+		seed_value = 20261208
 	_reiniciar_partida()
 	if hud != null:
 		hud.avisar("Partida nova, semente %d." % seed_value)
@@ -5871,14 +5891,14 @@ func _clicar(botao: Control) -> void:
 	aperta.button_mask = MOUSE_BUTTON_MASK_LEFT
 	aperta.position = centro
 	aperta.global_position = centro
-	Input.parse_input_event(aperta)
+	_injetar_mouse(aperta)
 	await get_tree().process_frame
 	var solta := InputEventMouseButton.new()
 	solta.button_index = MOUSE_BUTTON_LEFT
 	solta.pressed = false
 	solta.position = centro
 	solta.global_position = centro
-	Input.parse_input_event(solta)
+	_injetar_mouse(solta)
 	# Dois quadros: o botão solta no release e o sinal pode abrir outra tela, que precisa
 	# estar montada antes da conferência da prova.
 	await get_tree().process_frame
@@ -6096,12 +6116,19 @@ func _autotest_vitoria() -> void:
 		# acusava "nada" sem nada na frente do botão. O evento sintético entra pela mesma
 		# porta do movimento real, então a prova mede o que quer medir (a camada de cima) e
 		# não o foco do sistema.
+		#
+		# Os dois quadros vêm antes do evento: o painel de fim acabou de ser montado, e o passo
+		# de layout que assenta a posição dos controles só roda no fim do quadro. Com o evento
+		# entregue na hora pelo `push_input`, disparar antes do layout fazia a prova procurar o
+		# botão na posição velha e responder "nada" (aconteceu em 08/12/2026, uma rodada em
+		# quatro); depois do layout o botão já está onde a prova vai ler.
+		await get_tree().process_frame
+		await get_tree().process_frame
+		centro_fim = _no_ponteiro(btn_fim.get_global_rect().get_center())
 		var movimento_do_ponteiro := InputEventMouseMotion.new()
 		movimento_do_ponteiro.position = centro_fim
 		movimento_do_ponteiro.global_position = centro_fim
-		Input.parse_input_event(movimento_do_ponteiro)
-		await get_tree().process_frame
-		await get_tree().process_frame
+		_injetar_mouse(movimento_do_ponteiro)
 		var sob_o_ponteiro: Control = get_viewport().gui_get_hovered_control()
 		_ok_print(sob_o_ponteiro == btn_fim,
 			"o ponteiro em %s encontra o botão Nova partida, encontrou %s" % [
@@ -8665,6 +8692,15 @@ func _ultimo_aviso(pilha: VBoxContainer) -> String:
 
 # ------------------------------------ provas do arrasto e da linha da rota (fase 17)
 
+func _injetar_mouse(evento: InputEvent) -> void:
+	# `Input.parse_input_event` guarda o evento e o entrega no quadro seguinte, e é essa espera
+	# que deixava o mouse do sistema entrar no meio do gesto. `push_input` entrega na hora, pela
+	# mesma porta do evento real, então a marca vale exatamente para ele e mais nada.
+	_entrada_da_prova = true
+	get_viewport().push_input(evento)
+	_entrada_da_prova = false
+
+
 func _mouse_apertado(pos: Vector2) -> void:
 	# Aperto de esquerda de verdade na fila de entrada do Godot: é o mesmo evento que o mouse
 	# do jogador entrega, com o botão marcado como apertado.
@@ -8674,7 +8710,7 @@ func _mouse_apertado(pos: Vector2) -> void:
 	evento.button_mask = MOUSE_BUTTON_MASK_LEFT
 	evento.position = pos
 	evento.global_position = pos
-	Input.parse_input_event(evento)
+	_injetar_mouse(evento)
 
 
 func _mouse_solto(pos: Vector2) -> void:
@@ -8683,7 +8719,7 @@ func _mouse_solto(pos: Vector2) -> void:
 	evento.pressed = false
 	evento.position = pos
 	evento.global_position = pos
-	Input.parse_input_event(evento)
+	_injetar_mouse(evento)
 
 
 func _mouse_arrastado(de: Vector2, para: Vector2) -> void:
@@ -8694,7 +8730,7 @@ func _mouse_arrastado(de: Vector2, para: Vector2) -> void:
 	evento.global_position = para
 	evento.relative = para - de
 	evento.button_mask = MOUSE_BUTTON_MASK_LEFT
-	Input.parse_input_event(evento)
+	_injetar_mouse(evento)
 
 
 func _mouse_meio_apertado(pos: Vector2) -> void:
@@ -8705,7 +8741,7 @@ func _mouse_meio_apertado(pos: Vector2) -> void:
 	evento.button_mask = MOUSE_BUTTON_MASK_MIDDLE
 	evento.position = pos
 	evento.global_position = pos
-	Input.parse_input_event(evento)
+	_injetar_mouse(evento)
 
 
 func _mouse_meio_solto(pos: Vector2) -> void:
@@ -8714,7 +8750,7 @@ func _mouse_meio_solto(pos: Vector2) -> void:
 	evento.pressed = false
 	evento.position = pos
 	evento.global_position = pos
-	Input.parse_input_event(evento)
+	_injetar_mouse(evento)
 
 
 func _mouse_meio_arrastado(de: Vector2, para: Vector2) -> void:
@@ -8724,7 +8760,7 @@ func _mouse_meio_arrastado(de: Vector2, para: Vector2) -> void:
 	evento.global_position = para
 	evento.relative = para - de
 	evento.button_mask = MOUSE_BUTTON_MASK_MIDDLE
-	Input.parse_input_event(evento)
+	_injetar_mouse(evento)
 
 
 func _ponto_da_casa(casa: Vector2i) -> Vector3:
@@ -9260,12 +9296,25 @@ func _autotest_anel_de_gasto() -> void:
 	# A unidade gasta anda até zerar os movimentos pela mesma ordem do mouse e a cena tem de
 	# desenhar o anel sem ninguém pedir. O outro lado também entra: quem tem movimento não
 	# desenha anel, senão o anel não diria nada.
+	# A unidade escolhida tem de ter para onde ir: quem nasce cercado de casa que custa mais do
+	# que o movimento do turno não gasta movimento nenhum, e a prova reprovava por causa do
+	# terreno e não da ordem do mouse. Prefere a que tem vizinha de custo 1, que é a que zera o
+	# movimento em passos inteiros e deixa o anel aparecer.
 	var gasta := -1
+	var gasta_barato := -1
 	for unidade in jogo.unidades:
 		if int(unidade.dono) != DONO_HUMANO or String(unidade.tipo) == "colono":
 			continue
-		gasta = int(unidade.id)
-		break
+		var vizinha: Vector2i = _vizinho_livre_para_ordem(unidade)
+		if vizinha.x < 0:
+			continue
+		if gasta < 0:
+			gasta = int(unidade.id)
+		if jogo.mapa.custo_movimento(vizinha) == 1:
+			gasta_barato = int(unidade.id)
+			break
+	if gasta_barato >= 0:
+		gasta = gasta_barato
 	_ok_print(gasta >= 0, "há unidade do jogador para a prova do anel de gasto")
 	if gasta < 0:
 		return
@@ -9411,6 +9460,12 @@ func _so_construcao() -> void:
 func _so_textura() -> void:
 	# Roda só a prova de quadro da textura e sai: o ajuste da prova acontece em segundos, sem esperar
 	# o autoteste inteiro. A partida já está montada; o menu fica fechado.
+	# A névoa tem de ficar desligada aqui também, como no autoteste: com ela ligada a faixa medida cai
+	# em casa não explorada, que o shader pinta de escuro, e a conta compara duas imagens quase
+	# pretas. Medido em 08/12/2026 na primeira rodada deste modo: razão 1.0002, faixa no escuro.
+	sem_nevoa = true
+	_nevoa_digital = ""
+	_sincronizar_pecas()
 	await get_tree().create_timer(0.6).timeout
 	await _autotest_textura()
 	print("log provas_ok=", autotest_oks, " falhas=", autotest_falhas)

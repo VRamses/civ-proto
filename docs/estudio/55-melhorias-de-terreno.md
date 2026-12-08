@@ -118,8 +118,8 @@ Pronto neste commit:
   que completa as chaves vazias em vez de recusar o arquivo antigo;
 - interface: botão Construir M no cartão do trabalhador, apagado com o motivo na linha de
   ajuda, tecla M e ordem `melhorar` encaminhada pela cena com o id da melhoria sugerida;
-- suíte própria `tools/teste_melhoria.gd` com 101 provas (tabela e jogo), no
-  `rodar_testes.cmd`;
+- suíte própria `tools/teste_melhoria.gd` com 112 provas (tabela e jogo), no
+  `rodar_testes.cmd`; o número sai da própria suíte, rodada em 08/12/2026;
 - `tools/teste_acoes.gd` com 207 provas: a fileira do trabalhador e o cartão montado num HUD
   de verdade, aceso com "Fazenda: 4 turnos de obra", apagado com o motivo da regra e também
   com um trabalhador de partida real, que é o caminho que a cena usa;
@@ -128,9 +128,13 @@ Pronto neste commit:
   lida do estado da simulação a cada redesenho; prova na suíte de modelos (220 provas, 21 a mais)
   e no autoteste de cena (peça no tampo da casa melhorada).
 
-Falta, nesta ordem:
+O adversário construir com a mesma regra do jogador entrou no commit `ee29c93`, com 155 provas em
+`tools/teste_ia.gd`, então o item que estava nesta lista saiu. O que continua fora do escopo desta
+frente, e não é dívida dela:
 
-1. IA: o adversário construindo como o jogador.
+1. As três peças 3D da melhoria são malha estática, sem osso e sem parte separada, então não existe
+   como animar obra em andamento. Animar exige refazer a peça em partes e montar a peça na cena, que
+   é a frente de movimento das peças 3D.
 
 Cada passo entra com prova na suíte que já cobre aquele assunto, e o total esperado da
 suíte sobe junto.

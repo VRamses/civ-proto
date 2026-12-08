@@ -110,15 +110,15 @@ ganharam direção, e a planície passou a ter tufo escasso em vez de mancha por
 
 | Uniforme | Valor | Constante em `scripts/hex_grid.gd` | Para que serve |
 |---|---|---|---|
-| `textura_forca` | 0,85 | `TEXTURA_FORCA` | quanto da textura entra no albedo; 0 devolve o visual chapado anterior |
-| `textura_escala` | 1,6 | `TEXTURA_ESCALA` | tamanho do padrão no mundo |
-| `textura_contraste` | 1,0 | `TEXTURA_CONTRASTE` | quanto o padrão pesa na cor |
+| `textura_forca` | 0,98 | `TEXTURA_FORCA` | quanto da textura entra no albedo; 0 devolve o visual chapado anterior |
+| `textura_escala` | 1,9 | `TEXTURA_ESCALA` | tamanho do padrão no mundo |
+| `textura_contraste` | 0,64 | `TEXTURA_CONTRASTE` | quanto o padrão pesa na cor |
 | `textura_longe` | 0,30 | `TEXTURA_LONGE` | quanto da textura fica no fundo do mapa, longe da câmera |
 | `ondulacao` | 0,16 | `ONDULACAO` | velocidade da ondulação da água: desloca o padrão com o tempo, e 0 congela a superfície |
-| `relevo` | 0,30 | `RELEVO` | força do falso relevo que a marca do bioma projeta na luz |
-| `relevo_escala` | 4,2 | `RELEVO_ESCALA` | escala do campo de grão usado na ondulação do tampo |
-| `variacao_tom` | 0,20 | `VARIACAO_TOM` | diferença de tom entre um hexágono e o vizinho |
-| `mancha_regional` | 0,12 | `MANCHA_REGIONAL` | brilho em escala de província, uns 18 hexágonos de diâmetro |
+| `relevo` | 0,00 | `RELEVO` | falso relevo aposentado em 08/12/2026: agora é atenuador do grão, e o material manda zero |
+| `relevo_escala` | 4,2 | `RELEVO_ESCALA` | frequência do grão do falso relevo; sem uso no desenho de hoje, mantida pelo contrato |
+| `variacao_tom` | 0,08 | `VARIACAO_TOM` | diferença de tom entre um hexágono e o vizinho |
+| `mancha_regional` | 0,06 | `MANCHA_REGIONAL` | brilho em escala de província, uns 18 hexágonos de diâmetro |
 | `exposicao` | 0,45 | `EXPOSICAO` | exposição da rampa de luz; 1,0 devolve o valor que deixava a planície em 69% |
 
 O termo albedo é a cor base que o objeto devolve à luz, antes de a luz entrar na conta. O shader multiplica o albedo por `0,55 + detalhe * 0,90`, aplica saturação 0,78 (a mesma da fase anterior) e mantém as três bandas de luz.
@@ -141,10 +141,14 @@ Com `textura_forca` em 0 o terreno volta a ser chapado, que é o visual anterior
 
 | Medida | Resultado |
 |---|---|
-| Pixels da faixa que mudam de cor acima de 0,008 | 62,7% |
-| Diferença média de cor | 0,0173 |
-| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 1,41 vezes |
+| Pixels da faixa que mudam de cor acima de 0,008 | 43,2% |
+| Diferença média de cor | 0,0114 |
+| Variação fina (diferença média entre pixels vizinhos) com textura, contra o mesmo terreno chapado | 1,36 vezes |
 | Bench com vsync desligado | 461 quadros por segundo sem textura e 473 com textura |
+
+Os três primeiros números são de 08/12/2026, depois do rework da marca, e substituem os da captura
+da fase 12 (62,7%, 0,0173 e 1,41 vezes), que eram de quando a marca grande e o falso relevo ainda
+estavam no desenho. O limiar da prova é 1,3 e o autoteste mediu 1,3571.
 
 O limiar de 0,008 está acima do ruído de dithering da tela, que é de 1/255. A diferença de 461 para 473 quadros por segundo fica dentro do ruído da medida e não é ganho de velocidade. O custo veio em duas parcelas: o bisel levou o tampo plano de 540 para 480 quadros por segundo com os doze triângulos a mais por casa de terra, e o relevo por hex levou de 480 para 461 porque o mapa passou de 24% para 56,6% de terra, e terra desenha 30 triângulos contra 6 da água. Os três números de quadro subiram na mesma captura porque mais casa de terra e mais parede de degrau entram na conta da variação fina.
 
@@ -160,8 +164,80 @@ Valor medido no render, a maior componente do pixel médio em sRGB, contra a fai
 
 A montanha não estava na tabela porque o mapa não gerava nenhuma casa de montanha antes da correção da forma do continente. Com o mapa novo ela entra com 52% de albedo, logo abaixo do campo, e é a casa de terra mais clara do quadro: rocha clara lê melhor que cinza neutro, que lia como gelo.
 
+### O rework da textura do terreno em 08/12/2026
 
-### A cidade em 3D no mapa, feita em código
+A textura continua procedural: não existe arquivo de imagem no projeto. O padrão mora em
+`shaders/terreno.gdshader`, com os uniforms de controle, e as cores de bioma chegam de
+`scripts/hex_grid.gd` pela cor de vértice da malha. Nesta rodada mudou o desenho da marca:
+
+| Ajuste | Antes | Depois |
+|---|---|---|
+| Amplitude da marca grande | mais ou menos 45% | mais ou menos 27% |
+| Grão fino por cima da marca | não existia | duas escalas, 3 a 5 px na câmera de abertura |
+| `textura_contraste` | 1,60 | 0,64 |
+| `textura_escala` | 1,6 | 1,9 |
+| Marca do bioma | uma marca grande, de 100 px | marca por bioma, de 8 a 40 px, com direção própria |
+| Falso relevo | o gradiente do grão virava luz | retirado |
+
+O motivo declarado pelo autor: a marca anterior lia como camuflagem de pântano. A marca nova é
+menor e entra dentro de cada talhão, com divisa reta de 1,5 px, em vez de atravessar a casa
+vizinha. É a mesma ideia que a revisão de 2 de dezembro fixou, levada ao tamanho da marca: marca
+densa lê como camuflagem, marca esparsa e com direção lê como terreno.
+
+Cada bioma tem padrão próprio: veio de rocha na montanha, sulco curto na colina e folha miúda na
+floresta. O falso relevo saiu junto: o gradiente do grão não vira mais luz, então a marca é só cor
+e não finge volume.
+
+**O defeito que a captura pegou: anel concêntrico.** Três padrões somavam ruído lento à fase de um
+seno, e a curva de nível desse ruído virava anel em volta de cada nodo: no campo o passo do sulco
+era sorteado (`18 + 10 * valor(p * 0,34)`, então a fase se integrava no ruído e o arco atravessava
+três casas), na colina o risco somava `terra * 3,0` à fase e na montanha o estrato somava
+`valor(p * 0,9) * 2,6`. A regra que ficou: **ruído lento nunca entra na fase de um seno, entra na
+altura dele**. Hoje a fase é limpa nos três e a quebra vem da amplitude, que não desenha curva de
+nível. O campo ficou com passo fixo de 22 dentro do talhão.
+
+**A correção da prova.** A prova da cena em `scripts/main.gd` captura o enquadramento de abertura e
+mede a razão entre a variação fina do terreno com textura e sem textura. O limiar é 1,3 e a razão
+tinha caído para 1,1745 depois do rework, porque a marca grande perdeu amplitude e o falso relevo
+saiu, e as duas coisas eram metade da variação medida. O que devolveu o número foi o grão fino: duas
+escalas de ruído de valor por cima da marca, com amplitude de 0,36 e 0,20 multiplicada por
+`nitidez`, sem seno e portanto sem anel. Medido em 08/12/2026 no autoteste, 3440x1440: pixels
+diferentes 43,2%, diferença média 0,0114, variação fina **1,3571 vezes**, com a prova verde e 681
+provas sem falha.
+
+### O cume da montanha em 08/12/2026
+
+A textura não conserta silhueta. A captura de 08/12/2026, no mapa aberto, mostrou a serra inteira
+como um campo de capacetes iguais: cada casa de montanha desenhava um cone liso com a mesma altura
+e a mesma coroa, então vinte casas vizinhas liam como vinte objetos repetidos, e não como uma
+cordilheira. Três coisas mudaram em `scripts/hex_grid.gd`, todas na geometria:
+
+| Ajuste | Antes | Depois |
+|---|---|---|
+| Altura do cume | só a tendência do ruído lento, que muda pouco de casa para casa | tendência lenta mais um sorteio por casa |
+| Coroa do cume | face inteira na mesma altura e ombro estreito, 0,24 do raio | altura por vértice e ombro de 0,34 do raio |
+| Pé do cume | círculo perfeito | cada vértice cai um pouco para dentro do círculo |
+
+A altura era `CUME_BAIXO + (CUME_ALTO - CUME_BAIXO) * (0,25 + 0,75 * n1)`, com `n1` de ruído de
+escala 2,0: como o passo entre casas é pequeno, casas vizinhas recebiam quase o mesmo número e a
+serra ficava plana no topo. Agora a conta é `0,18 + 0,44 * n1 + 0,38 * sorteio`, com o sorteio saindo
+de `abs(sin(c.x * 12,9898 + c.z * 78,233))`, e as três parcelas somam 1,0, então o cume continua
+dentro de `CUME_BAIXO` e `CUME_ALTO`, que é o que a prova da serra confere.
+
+A coroa era uma face só com a mesma altura nos dois cantos e largura fixa de 0,24 do raio. Com
+ombro estreito o cume vira ponta de tenda. Agora a altura do ombro é do vértice
+(`_onda_do_ombro`, de 0,80 a 1,16 da altura declarada) e a largura também (`_raio_do_ombro`, de 0,80
+a 1,35 de `OMBRO_DO_CUME`, que subiu para 0,34): a coroa sai serrilhada e o cume lê como pedra. Altura
+por vértice também fecha uma fresta que existia antes, porque a face vizinha começava no mesmo ponto
+com outra altura.
+
+O pé ganhou a mesma ideia em `_raio_do_lado`, de 0,87 a 1,00 do raio, sempre para dentro, porque a
+prova da serra exige que o pé de cada cume caiba no miolo da casa (`BISEL_RAIO`).
+
+O que isso não resolve: cada casa continua sendo um pedestal hexagonal com o cume dentro, e a aresta
+entre duas casas de montanha continua visível como degrau. É de propósito, porque é o que faz a
+montanha ler como peça de tabuleiro em vez de paisagem contínua, mas quem quiser uma cordilheira sem
+degrau vai ter de mexer na prova do pé, que hoje prende o cume dentro da casa.
 
 A cidade entrou no mapa na fase 13: fundar cidade passou a desenhar um povoado de três dimensões
 sobre o hexágono, em vez de só acender um ícone no painel. A vista mora em `scripts/construcao.gd` e

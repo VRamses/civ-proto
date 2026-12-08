@@ -16,7 +16,7 @@ const TIPOS := ["água", "planície", "campo", "floresta", "colina", "montanha"]
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 104
+const TOTAL_ESPERADO := 111
 
 var falhas := 0
 var provas := 0
@@ -112,7 +112,9 @@ func _malha(g) -> Array:
 
 func _conferir_malha() -> void:
 	var g := HEX_GRID.new()
-	g.generate(SEMENTE, 20, 14)
+	# Mapa do tamanho do que o jogo sorteia. Num mapa pequeno podia n�o sobrar nenhuma dupla de
+	# montanhas vizinhas, e a� a conta das cristas passava sem exercitar crista nenhuma.
+	g.generate(SEMENTE, 34, 24)
 	var mesh := g.land_mesh.mesh as ArrayMesh
 	_ok(mesh.get_surface_count() == 1, "o terreno continua numa superfície só")
 	var arr := _malha(g)
@@ -161,45 +163,61 @@ func _conferir_malha() -> void:
 	_ok(faces_chapadas == total, "toda face tem normal única, sem média entre tampo e parede")
 
 	# Bisel do tampo. Sem ele o tampo é horizontal, a normal é a mesma em toda a cena e a rampa de
-	# três bandas entrega o mesmo valor em quase toda a tela. A conta é exata, e não um piso solto:
-	# cada casa de terra entrega doze faces de bisel (seis lados do anel, dois triângulos cada) e,
-	# quando o miolo tem pico (colina ou montanha), mais seis do leque. Água não tem bisel nem pico,
-	# então fica plana de propósito e não entra na conta.
+	# três bandas entrega o mesmo valor em quase toda a tela. Cada casa de terra entrega doze faces de
+	# bisel (seis lados do anel, dois triângulos cada); água não tem bisel de propósito.
 	#
-	# A janela da normal separa as três famílias de face do terreno: parede lateral é vertical
-	# (normal em y zero), tampo é horizontal (normal em y um) e bisel fica no meio. A janela antiga
-	# era 0,25 a 0,95 e passou a falhar em 03/12/2026 sem nada quebrar: com o bisel baixo que tirou
-	# a borda escura das casas, a face do anel ficou em 0,97, acima do teto da janela. O que a prova
-	# cobra é a existência do bisel, não o ângulo dele, e por isso o teto agora é 0,999.
+	# A conta abaixo é de triângulos, e é exata: doze do bisel, seis do leque do tampo em toda casa,
+	# seis vezes o número de lados por cume, quatro triângulos por trecho de crista, e dois por parede
+	# de degrau. Contar por janela de normal deixou de servir quando a montanha ganhou crista: a face
+	# de crista pode ficar quase de pé ou quase deitada, e aí ela saía da janela e a conta virava
+	# ruído. A janela continua aqui só para provar que o bisel inclina mesmo as faces da casa.
 	var casas_de_terra := 0
-	var com_pico := 0
 	for tile in g.tiles.values():
 		if not tile.water:
 			casas_de_terra += 1
-			if str(tile.type) == "montanha" or str(tile.type) == "colina":
-				com_pico += 1
 	var inclinadas := 0
 	for f in range(total):
 		var ny := ns[f * 3].y
 		if ny > 0.05 and ny < 0.999:
 			inclinadas += 1
-	# A conta da serra: colina continua com o domo de seis faces, montanha agora entrega dois ou três
-	# cumes, cada cume com cinco encostas (dois triângulos cada) e cinco triângulos de ápice. Os
-	# parâmetros saem da mesma função que desenha, então a prova pega qualquer cume que suma do
-	# desenho, mas não recalcula a silhueta por conta própria.
-	var esperadas_inclinadas := 12 * casas_de_terra
+	# Cumes, cristas e paredes entram na conta a partir das mesmas funções que desenham, então a prova
+	# pega qualquer peça que suma da malha, mas não recalcula a silhueta por conta própria.
+	var tri_esperados := 6 * g.tiles.size() + 12 * casas_de_terra
 	var cumes_por_casa := {}
+	var cristas_por_casa := {}
+	var paredes := 0
 	for tile in g.tiles.values():
 		if str(tile.type) == "montanha":
 			var quantos: int = g.cumes_da_casa(tile.pos).size()
 			cumes_por_casa[quantos] = int(cumes_por_casa.get(quantos, 0)) + 1
-			esperadas_inclinadas += g.faces_do_cume() * quantos
-		elif str(tile.type) == "colina":
-			esperadas_inclinadas += 6
-	_ok(inclinadas == esperadas_inclinadas,
-		"cada casa de terra tem as faces inclinadas do bisel e do relevo (contadas %d, esperadas %d)" % [inclinadas, esperadas_inclinadas])
+			tri_esperados += g.faces_do_cume() * quantos
+			var quantas: int = g.cristas_da_casa(tile.pos).size()
+			cristas_por_casa[quantas] = int(cristas_por_casa.get(quantas, 0)) + 1
+			tri_esperados += g.faces_da_crista() * quantas
+		var h := float(tile.height)
+		for i in range(6):
+			var viz: Vector2i = Vector2i(tile.pos) + Vector2i(HEX_GRID.DIRS[(6 - i) % 6])
+			var base := 0.0
+			if g.has_tile(viz):
+				base = float(g.tile_at(viz).height)
+			if base < h - 0.001 and h - base > 0.001:
+				paredes += 1
+	tri_esperados += 2 * paredes
+	_ok(total == tri_esperados,
+		"a malha tem os triângulos do tampo, do bisel, dos cumes, das cristas e das paredes (contados %d, esperados %d)" % [total, tri_esperados])
+	_ok(inclinadas >= 12 * casas_de_terra,
+		"o bisel inclina as faces de toda casa de terra (inclinadas %d)" % inclinadas)
+	# Nenhuma normal virada para baixo: no terreno em degraus toda face olha para cima ou fica de pé.
+	# É a prova de que a ordem dos vértices da crista não inverteu a face para o lado da sombra.
+	var de_cabeca_para_baixo := 0
+	for f in range(total):
+		if ns[f * 3].y < -0.0001:
+			de_cabeca_para_baixo += 1
+	_ok(de_cabeca_para_baixo == 0, "nenhuma face do terreno tem normal virada para baixo")
 	_ok(g.faces_do_cume() == HEX_GRID.LADOS_DO_CUME * 3,
-		"o cume custa cinco encostas de dois triângulos mais cinco triângulos de ápice")
+		"o cume custa uma encosta de dois triângulos e um ápice por lado")
+	_ok(g.faces_da_crista() == HEX_GRID.CRISTA_PASSOS * 2,
+		"cada casa gasta uma meia-água de dois triângulos por trecho de muralha")
 	_ok(HEX_GRID.BISEL_ALTURA > 0.0 and HEX_GRID.BISEL_RAIO > 0.5 and HEX_GRID.BISEL_RAIO < 1.0,
 		"o bisel sobe e o miolo é menor que a casa")
 	_conferir_serra(g, cumes_por_casa)
@@ -277,6 +295,81 @@ func _conferir_serra(g, cumes_por_casa: Dictionary) -> void:
 		if absf(float(g.altura_do_relevo(tile.pos)) - float(tile.relief)) > 0.0001:
 			relevo_errado += 1
 	_ok(relevo_errado == 0, "a altura de relevo de cada casa acompanha a geometria dela")
+	# A cordilheira. Cada aresta dividida com outra montanha ganha uma muralha, e a linha de cume dela
+	# corre sobre a própria aresta: as duas casas desenham meia-água cada uma e as duas concordam no
+	# colo do meio e nos dois cantos, senão sobra degrau na divisa e dá para contar as casas pelo
+	# serrilhado. A cumeira também não pode passar dos dois cumes, senão a casa de nível menor
+	# exibiria um pico mais alto que o dela e a altura deixaria de contar o nível.
+	var cristas_esperadas := 0
+	var cristas_contadas := 0
+	var fio_fora := 0
+	var sela_diferente := 0
+	var sela_alta := 0
+	var crista_solta := 0
+	for tile in g.tiles.values():
+		if str(tile.type) != "montanha":
+			continue
+		var minhas: Array = g.cristas_da_casa(tile.pos)
+		cristas_contadas += minhas.size()
+		var apice := float(tile.height) + HEX_GRID.BISEL_ALTURA + _pico(g, tile.pos)
+		for i in range(6):
+			var viz: Vector2i = Vector2i(tile.pos) + Vector2i(HEX_GRID.DIRS[(6 - i) % 6])
+			if not g.has_tile(viz) or str(g.tile_at(viz).type) != "montanha":
+				continue
+			cristas_esperadas += 1
+			var alvo: Vector3 = (Vector3(tile.center) + Vector3(g.tile_at(viz).center)) * 0.5
+			var achei := {}
+			for crista in minhas:
+				var meio: Vector3 = crista["meio"]
+				if absf(meio.x - alvo.x) < 0.0001 and absf(meio.z - alvo.z) < 0.0001:
+					achei = crista
+					break
+			if achei.is_empty():
+				fio_fora += 1
+				continue
+			# A cumeira é a aresta: o meio do trecho cai no meio entre os dois centros e o
+			# comprimento é o lado do hexágono.
+			var pa: Vector3 = achei["a"]
+			var pb: Vector3 = achei["b"]
+			var meio_do_trecho: Vector3 = (pa + pb) * 0.5
+			if absf(meio_do_trecho.x - alvo.x) > 0.0001 or absf(meio_do_trecho.z - alvo.z) > 0.0001 \
+					or absf(Vector2(pa.x - pb.x, pa.z - pb.z).length() - HEX_GRID.R) > 0.0001:
+				fio_fora += 1
+			if float(achei["colo"]) <= float(achei["y_anel"]) + 0.0001 \
+					or float(achei["canto_a"]) < float(achei["y_fim"]) - 0.0001 \
+					or float(achei["canto_b"]) < float(achei["y_fim"]) - 0.0001:
+				crista_solta += 1
+			var apice_viz := float(g.tile_at(viz).height) + HEX_GRID.BISEL_ALTURA + _pico(g, viz)
+			if float(achei["colo"]) >= minf(apice, apice_viz) - 0.0001:
+				sela_alta += 1
+			for outra in g.cristas_da_casa(viz):
+				var m2: Vector3 = outra["meio"]
+				if absf(m2.x - alvo.x) < 0.0001 and absf(m2.z - alvo.z) < 0.0001:
+					if absf(float(outra["colo"]) - float(achei["colo"])) > 0.0001:
+						sela_diferente += 1
+					# Os cantos são a mesma cota de propósito, mas cada casa os nomeia pelo lado
+					# dela: a ordem pode trocar, os dois valores não.
+					var meus := [float(achei["canto_a"]), float(achei["canto_b"])]
+					var dela := [float(outra["canto_a"]), float(outra["canto_b"])]
+					meus.sort()
+					dela.sort()
+					if absf(float(meus[0]) - float(dela[0])) > 0.0001 \
+							or absf(float(meus[1]) - float(dela[1])) > 0.0001:
+						sela_diferente += 1
+	_ok(cristas_esperadas > 0 and cristas_contadas == cristas_esperadas,
+		"toda aresta dividida com outra montanha tem uma muralha de rocha (contadas %d, esperadas %d)" % [cristas_contadas, cristas_esperadas])
+	_ok(fio_fora == 0, "a linha de cume de cada muralha corre sobre a aresta dividida com a vizinha")
+	_ok(sela_diferente == 0, "as duas casas da aresta põem a cumeira na mesma cota, colo e cantos")
+	_ok(sela_alta == 0 and crista_solta == 0,
+		"a cumeira fica acima do pé e abaixo dos dois cumes (colos altos %d, cumeiras soltas %d)" % [sela_alta, crista_solta])
+
+
+func _pico(g, p: Vector2i) -> float:
+	# Altura do cume mais alto da casa, acima do tampo dela. Sai do mesmo lugar que desenha.
+	var maior := 0.0
+	for cume in g.cumes_da_casa(p):
+		maior = maxf(maior, float(cume["altura"]))
+	return maior
 
 
 func _conferir_nevoa() -> void:
@@ -284,7 +377,7 @@ func _conferir_nevoa() -> void:
 	# de estado do tamanho do mapa. A prova lê os uniformes do shader, o material do terreno e a
 	# imagem, e não a conta que pinta, para não repetir a fórmula que está conferindo.
 	var g := HEX_GRID.new()
-	g.generate(SEMENTE, 20, 14)
+	g.generate(SEMENTE, 34, 24)
 	var nevoa = NEVOA.new()
 	nevoa.construir(g)
 	nevoa.atualizar(g, {}, {})
@@ -410,7 +503,7 @@ func _conferir_nevoa_explorada() -> void:
 	# o relevo que o jogador já conhece continua desenhando por baixo. Não existe segunda camada, nem
 	# segundo material: é o mesmo shader, com um caminho por estado da casa.
 	var g := HEX_GRID.new()
-	g.generate(SEMENTE, 20, 14)
+	g.generate(SEMENTE, 34, 24)
 	var nevoa = NEVOA.new()
 	nevoa.construir(g)
 	var visivel := {}

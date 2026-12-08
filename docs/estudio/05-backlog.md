@@ -242,9 +242,9 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 ## Estado das pendências em 08/12/2026
 
-Escrito na madrugada de 08/12/2026 e atualizado às 11h52 do mesmo dia, depois da bateria de 30 suítes
-com 7.266 provas e 0 falhas. O que segue é o que **depende de decisão do dono** e o que **ainda não
-existe**, separado do que já está no repositório.
+Escrito na madrugada de 08/12/2026 e atualizado no HEAD `ee29c93`, no mesmo dia, depois da bateria de
+30 suítes com 7.331 provas e 0 falhas, medidos em 08/12/2026. O que segue é o que **depende de decisão
+do dono** e o que **ainda não existe**, separado do que já está no repositório.
 
 ### Depende do dono
 
@@ -354,7 +354,8 @@ prova cobre com um catálogo sintético. `teste_escolha` foi de 294 para 330 pro
    aparece nas 16 placas instaladas.
 2. **Aviso de fim de era** está ligado no avanço do turno: quando a última tecnologia da era conclui, sai
    uma notícia `"<povo> entrou na era <nome>."`, com o nome da era como a tela escreve. O estado é
-   derivado da lista de concluídas, então o save não mudou de versão.
+   derivado da lista de concluídas, então este gancho não mudou a versão do save, que subiu para 6
+   pelo cancelar pesquisa.
 3. **Peças aéreas** existem: `ferramentas/forma/aereo.forma` desenha o jato,
    `ferramentas/forma/helice.forma` desenha o helicóptero e `ferramentas/forma/drone.forma` desenha o
    drone de combate desde 08/12/2026, 156, 156 e 152 triângulos, com arquétipo próprio e tinta mais

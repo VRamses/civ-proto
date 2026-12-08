@@ -12,6 +12,12 @@
 > tocam `tools/` e o documento, e o `rodar_testes.cmd` ganha duas palavras no
 > fim da lista da linha 16.
 
+**Nota de 08/12/2026.** A medição abaixo continua sendo a de 06/12/2026, no `5f18a94`, e é
+história, não o retrato de hoje. No HEAD `ee29c93`, medido em 08/12/2026, a bateria tem 30
+suítes, 7.331 provas e 0 falhas, número que sai da soma das constantes `TOTAL_ESPERADO` de cada
+suíte; o autoteste de cena deu 681 provas ok e 0 falhas em duas rodadas consecutivas; o
+`checar_mortos.py` não achou constante sem uso e o `validar.cmd` fechou com 0 aviso.
+
 ## 1. Como foi medido
 
 Linhas: `find scripts -name "*.gd" -exec wc -l {} +`, no `5f18a94`. Provas:
@@ -42,6 +48,9 @@ config, 93 da pesquisa, 54 do retrato), acima do piso de 6.400 da tarefa.
 O `rodar_testes.cmd` passou de 27 para **29 suítes**.
 
 ## 3. O que cada suíte prova
+
+Contagens desta medição de 06/12/2026: `teste_config` 112, `teste_retrato` 54 e `teste_pesquisa`
+100. No HEAD `ee29c93`, em 08/12/2026, são 112, 165 e 192 provas, na tabela do `07-testes.md`.
 
 ### `tools/teste_config.gd` — 112 provas, `TESTE DE CONFIG OK`
 
@@ -201,9 +210,9 @@ a suíte foi rodada duas vezes, sem arquivo antes e com um arquivo
 pré-existente (`[som] som_volume=30`, restaurado byte a byte no fim),
 e deu `112 | falhas: 0`, sem `SCRIPT ERROR`, nas duas. As 29 suítes
 foram rodadas de novo depois da correção: total `6.417`, todas com
-`falhas: 0`, sem `SCRIPT ERROR` em nenhum log. As outras 28 suítes
-continuam sem guarda de total; o mesmo modo de falha nelas ainda
-passaria como verde.
+`falhas: 0`, sem `SCRIPT ERROR` em nenhum log. Naquela medição, as outras
+28 suítes continuavam sem guarda de total; no HEAD `ee29c93`, em
+08/12/2026, as 30 declaram `TOTAL_ESPERADO`.
 
 ## 6. O que continua sem prova
 
@@ -216,17 +225,12 @@ passaria como verde.
   `scripts/main.gd`, em `_aplicar_configuracao`, e não foi provada aqui.
   Parte dela já é coberta pelo `--autotest` de cena (volume em decibéis e
   o mudo no barramento Master).
-- **Cancelar a pesquisa.** Não existe ordem de cancelar em
-  `scripts/sim/jogo.gd`: a escolha só sai por troca (que zera o acumulado)
-  ou por conclusão. Precisa de gancho em `scripts/sim/jogo.gd` (um comando
-  de cancelar, ou um caminho em `_comando_pesquisar`) e do aviso
-  correspondente em `scripts/main.gd`, em `_pedir_pesquisa`.
 - **Confirmação da troca e avisos da pesquisa.** O primeiro clique que
   pergunta antes de zerar o acumulado, o segundo que troca, e os avisos
   com o turno em andamento e com a partida encerrada moram em
   `scripts/main.gd`, em `_pedir_pesquisa`, e já são cobertos pelo
-  `--autotest` de cena (631 provas), então não foram repetidos em
-  `teste_pesquisa.gd`.
+  `--autotest` de cena (681 provas no HEAD `ee29c93`, medido em 08/12/2026),
+  então não foram repetidos em `teste_pesquisa.gd`.
 - **Pixels da tela de partida nova.** `tools/teste_escolha.gd` (330 provas)
   lê geometria, texto e estado dos controles de `escolha_de_partida.gd`, mas
   não pixel: a suíte roda em `--headless` e o retrato de 62 px só é julgado na
@@ -234,7 +238,7 @@ passaria como verde.
 
 ## 7. O que saiu da lista em 08/12/2026
 
-Quatro dos itens acima ganharam gancho e prova. A prova mora nas suítes que
+Cinco dos itens acima ganharam gancho e prova. A prova mora nas suítes que
 já existiam, sem suíte nova: quem conta é o `TOTAL_ESPERADO` de cada uma,
 que subiu junto.
 
@@ -272,10 +276,31 @@ que subiu junto.
   Orbital 1580 para 1264. A prova está em `teste_pesquisa` e em
   `teste_tecnologias`, com a Cerâmica como contraprova, que não tem campo de
   pré-requisito e por isso não desconta.
+- **Cancelar pesquisa.** A ordem `cancelar_pesquisa` entrou em
+  `scripts/sim/jogo.gd:1324`, despachada para `_comando_cancelar_pesquisa`
+  (`:2143`): guarda o `acumulado` no mapa `progresso` do dono, zera o acumulado
+  corrente e deixa `atual` vazio. Na tela, `scripts/hud.gd:18` declara o sinal
+  `pedido_cancelar_pesquisa`, `:3067` liga o botão do rodapé do cartão ao sinal
+  e `:3223` expõe `cancelar_pesquisa_em_exibicao()`; `scripts/main.gd:1733`
+  liga o sinal, `:2646` é o `_cancelar_pesquisa` e `:2662` monta o comando. A
+  prova mora em `tools/teste_pesquisa.gd:960` a `:1091`: o botão aparece só
+  com pesquisa em andamento, fica dentro do cartão, termina antes da dica e
+  não encosta no fechar; o clique emite o sinal uma vez e o botão some quando
+  não há pesquisa; o comando é aceito, zera o acumulado corrente e guarda o
+  acumulado no nó; cancelar sem pesquisa é recusado com o motivo `nenhuma
+  pesquisa em andamento` e não perde a sobra; voltar ao nó retoma o guardado;
+  trocar de pesquisa guarda os dois lados; o turno sem pesquisa não come a
+  sobra; a tecnologia concluída apaga a sobra; o mapa sobrevive ao save na
+  versão 6 e um arquivo da versão 5 carrega com o mapa vazio. O que a prova não
+  cobre: o aviso `Nenhuma pesquisa em andamento para cancelar.` que
+  `_cancelar_pesquisa` dispara quando ninguém pesquisou, porque nesse estado o
+  botão não existe na tela e a suíte não chama a função da cena direto.
 - **Evento de fim de era.** `jogo.era_fechada_por(dono, tec_id)` deriva a era
   da lista de concluídas, então não existe campo novo para salvar nem carimbo
-  para manter (a versão do arquivo continua 5). Quando a última tecnologia da
-  era conclui, o turno publica `"<povo> entrou na era <nome>."`, uma vez só, e
-  o tipo `"era"` entrou na lista do império em `scripts/sim/eventos.gd`: a era
-  fechada pelo jogador vira notícia na tela dele, a do outro povo não. Provas
-  em `teste_pesquisa` (148 para 154) e em `teste_eventos` (95 para 97).
+  para manter (a versão do arquivo é 6, subiu pelo cancelar e não pelo evento).
+  Quando a última tecnologia da era conclui, o turno publica `"<povo> entrou na
+  era <nome>."`, uma vez só, e o tipo `"era"` entrou na lista do império em
+  `scripts/sim/eventos.gd`: a era fechada pelo jogador vira notícia na tela
+  dele, a do outro povo não. Provas em `teste_pesquisa` (148 para 154 naquele
+  gancho; a suíte fechou o HEAD `ee29c93` com 192 provas) e em `teste_eventos`
+  (95 para 97).

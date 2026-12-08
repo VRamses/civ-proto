@@ -6,13 +6,18 @@ Duas camadas de teste, com papéis diferentes: a automática prova que a regra n
 
 Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente confere antes de dizer que terminou.
 
-### Contagem medida em 08/12/2026, 11h52
+### Contagem medida em 08/12/2026, no HEAD ee29c93
 
 A tabela abaixo guarda a prosa de cada suíte desde a primeira rodada, e os números dela
 envelheceram: onde a prosa diz 651 provas a suíte já tem 713, onde diz 255 tem 356. Esta é a
-contagem da bateria completa, medida com `.\rodar_testes.cmd` às 11h52 de 08/12/2026, com a vitória
-por cultura ligada e o desconto por pré-requisito: **30 suítes, 7.266 provas, 0 falhas**. A bateria
-de cena, `--autotest`, é contada à parte.
+contagem da bateria completa no HEAD `ee29c93`, medida em 08/12/2026, com a vitória por cultura
+ligada, o desconto por pré-requisito, o cancelar pesquisa e a IA rival construindo melhoria:
+**30 suítes, 7.331 provas, 0 falhas**. O total sai da soma das constantes `TOTAL_ESPERADO` de
+cada suíte; a mensagem do commit `ee29c93` registra a mesma contagem e 0 falhas. A bateria impressa
+no working tree em 08/12/2026 somou 7.338 linhas `provas:`, 7 a mais que a soma das constantes,
+porque alguma suíte imprime prova por caso encontrado além do que declara. A bateria de
+cena, `--autotest`, deu **681 provas ok e 0 falhas em duas rodadas consecutivas**, contada à
+parte; o `validar.cmd` fechou com 0 aviso e o `checar_mortos.py` não achou constante sem uso.
 
 | suíte | provas | suíte | provas | suíte | provas |
 |---|---|---|---|---|---|
@@ -20,7 +25,7 @@ de cena, `--autotest`, é contada à parte.
 | teste_combate | 63 | teste_construcao | 131 | teste_conteudo | 55 |
 | teste_diplomacia | 1.183 | teste_economia | 78 | teste_escolha | 330 |
 | teste_eventos | 97 | teste_exclusivas | 146 | teste_fronteira | 60 |
-| teste_ia | 122 | teste_melhoria | 101 | teste_modelos | 199 |
+| teste_ia | 155 | teste_melhoria | 112 | teste_modelos | 220 |
 | teste_painel_cidade | 119 | teste_pesquisa | 192 | teste_partida | 182 |
 | teste_salvar | 397 | teste_sim | 862 | teste_som | 35 |
 | teste_tecnologias | 96 | teste_territorio | 76 | teste_textura | 104 |
@@ -29,9 +34,10 @@ de cena, `--autotest`, é contada à parte.
 
 Quatro suítes cresceram em 08/12/2026, com os ganchos que faltavam: `teste_retrato` de 150 para
 165 (o retrato por semente, a caixa do adorno nos quatro tamanhos e o penacho das silhuetas
-altas), `teste_pesquisa` de 148 para 154 (o aviso de fim de era, que só sai quando a última
-tecnologia da era conclui e sai uma vez só), `teste_eventos` de 95 para 97 (o tipo `"era"`
-entrando na lista do império, então a era do outro povo não vira notícia na tela do dono) e
+altas), `teste_pesquisa` de 148 para 154 naquele gancho (o aviso de fim de era, que só sai
+quando a última tecnologia da era conclui e sai uma vez só), `teste_eventos` de 95 para 97
+(o tipo `"era"` entrando na lista do império, então a era do outro povo não vira notícia na
+tela do dono) e
 `teste_modelos` de 85 para 199 (as três peças compridas passam a chegar de lado na tela, com
 largura sobre profundidade mínima por peça, e as duas peças aéreas novas, com mapeamento das três
 unidades aéreas, teto de altura, piso de largura e leitura de lado, o blindado, com arquétipo
@@ -45,6 +51,13 @@ próprio, mais alto que o soldado a pé e mais estreito e mais comprido em rela�
 que o cavaleiro, a galera em arquétipo próprio, mais baixa e mais larga que o veleiro, e as dezesseis
 últimas do voo das peças aéreas: nove do deslocamento de 0,20 na vista, sete do disco de sombra que
 vai no tampo e as seis do drone de combate, com peça própria, asa reta de 0,44 e hélice impulsora).
+
+No HEAD `ee29c93`, três suítes cresceram mais: `teste_ia` de 122 para 155 (o rival construindo
+melhoria de terreno), `teste_melhoria` de 101 para 112 (a virada de turno do rival erguendo a
+obra e o rendimento colhido) e `teste_modelos` de 199 para 220 (as três peças de melhoria
+novas). São 65 provas a mais, que levam a bateria de 7.266 para 7.331, medido em 08/12/2026. O
+desconto por pré-requisito e o cancelar pesquisa também entraram em `teste_pesquisa`, que fechou
+o HEAD `ee29c93` com 192 provas.
 
 O disco de sombra rendeu oito provas a mais na manhã de 08/12/2026: as do deslocamento no sentido
 do sol, a do contorno de 24 lados que perde menos de 1% da área da elipse e a do material com alfa
@@ -105,9 +118,10 @@ larga que o veleiro, que substituiu o barco no catálogo, e o drone de combate e
 | `... --headless --path . --script tools/teste_som.gd` | 35 provas do som gerado em código (decisão 002): o contrato das nove receitas, o PCM 16 bits mono a 22.050 Hz com ataque e saída, o pico normalizado e finito, duração positiva em todas, a chamada de uma receita inexistente recusada sem derrubar nada, o nó com as quatro vozes e o cache do pré-aquecimento, o pedido fora da árvore respondendo `false` em vez de erro de áudio, o mudo calando o pedido, e a varredura que falha se aparecer `.wav`, `.ogg`, `.mp3` ou `.flac` em qualquer pasta de `res://`, termina com `TESTE DO SOM OK` | passa, 05/12/2026 |
 
 Somadas, as trinta suítes headless rodam em sequência e cada uma imprime a própria contagem.
-A medição de 07/12/2026, 23h27, deu **7.011 provas em 30 suítes, 0 falhas**; a de 08/12/2026, que é
-a tabela do topo, fechou em 7.132 com as duas peças aéreas, o blindado, o elefante de guerra, o carro
-de guerra, o mecha, o canhão, o veleiro, o mosquete, o cavalo leve, a galera e o voo das duas aéreas,
+A medição de 07/12/2026, 23h27, deu **7.011 provas em 30 suítes, 0 falhas**; a de
+08/12/2026, antes da medição das 11h52, fechou em 7.132 com as duas peças aéreas, o blindado, o
+elefante de guerra, o carro de guerra, o mecha, o canhão, o veleiro, o mosquete, o cavalo leve, a
+galera e o voo das duas aéreas,
 que levou a soma de 7.116 para 7.132, o drone de combate levou a soma para 7.138, três
 provas do cartão do dossiê a levaram para 7.141 e o disco de sombra do voo para 7.149, e a segunda
 rodada do disco, com a borda dissolvida, para 7.151. A medição
@@ -117,8 +131,9 @@ o gancho do desconto (pesquisa de 7 para 148), a vitória por cultura (255 para 
 painel da cidade (85 para 119). O
 total não fica escrito como verdade eterna, porque número somado à mão envelhece a cada suíte nova: a
 soma sai das linhas `provas:` da saída do `rodar_testes.cmd`. Com as **25 provas** do validador da
-proposta e o autoteste de cena, que dá mais **673 provas** do caminho de entrada, do
-painel da cidade, da tela de tecnologia, do painel da casa, da fronteira 3D, da névoa pintada no
+proposta e o autoteste de cena, que dá mais **681 provas** no HEAD `ee29c93`, medido em
+08/12/2026, do caminho de entrada, do painel da cidade, da tela de tecnologia, do painel da casa,
+da fronteira 3D, da névoa pintada no
 shader do terreno, do tutorial, do painel de fim, da tela de diplomacia, do menu, da economia na
 tela, da textura do terreno, das peças 3D no mapa, da vegetação, da barra do topo, da tecla da grade
 e da linha da rota e do arrasto com o botão do meio, e da cobertura do ponteiro, do disco de seleção
@@ -244,8 +259,8 @@ lugares. Agora `teste_sim.gd` lê `JOGO.DISTANCIA_MINIMA_DOS_INICIOS`, então o 
 só e o teste não pode cobrar um piso diferente do que o jogo usa.
 
 O comando é `python ferramentas/checar_mortos.py`, e com `--falhar` ele sai com código 1 quando
-acha morto, que é a forma de rodar antes de commit. A varredura de 08/12/2026 mediu 1.034
-constantes de arquivo e **zero** sem uso. O catálogo `scripts/ui/tokens.gd` fica de fora de
+acha morto, que é a forma de rodar antes de commit. A varredura de 08/12/2026, no HEAD
+`ee29c93`, não achou constante de arquivo sem uso. O catálogo `scripts/ui/tokens.gd` fica de fora de
 propósito: é arquivo gerado, com a paleta inteira, então constante sem uso ali é vocabulário, não
 sobra. A varredura conta 25 nomes nessa situação e não os reporta como defeito.
 
