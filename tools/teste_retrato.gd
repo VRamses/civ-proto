@@ -451,9 +451,12 @@ func _conferir_sem_relogio_nem_sorteio() -> void:
 # o contrato das medidas e o PNG que está no jogo, inclusive as 48 chapas de humor, que
 # nasceram de um bruto com outro enquadramento e ficariam com a cara em outro lugar.
 const ENQUADRAMENTO := "res://ferramentas/retratos/enquadramento.json"
-# Coroa com pelo menos 8% de papel acima e queixo com pelo menos 8% de papel abaixo.
-const COROA_MINIMA := 0.08
-const QUEIXO_MAXIMO := 0.92
+# Coroa com papel acima e queixo com folga abaixo. O dono recusou a placa duas vezes: na
+# primeira o queixo saía pela borda de baixo, na segunda o queixo caía em 0,88 do lado e o
+# rosto lia como se não tivesse queixo. O enquadrar.py põe a coroa em 0,08 e o queixo em 0,80,
+# então 0,04 e 0,84 fecham a porta para os dois defeitos sem apertar o desenho de hoje.
+const COROA_MINIMA := 0.04
+const QUEIXO_MAXIMO := 0.84
 # O busto tem de ocupar a maior parte da altura, senão a "placa inteira" virou um selo no papel.
 const TINTA_MINIMA := 0.62
 

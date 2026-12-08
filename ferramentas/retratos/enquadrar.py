@@ -51,11 +51,13 @@ from travar_sdxl import travar  # noqa: E402
 
 LADO = 832
 PLACA = 512
-# Quanto do lado do quadro o busto (coroa ao queixo) ocupa. 0,78 deixa 10% de papel acima da
-# coroa e 12% abaixo do queixo: o rosto continua sendo o assunto, e nada toca a borda. O busto
-# do bruto continua para baixo e sangra na borda de baixo de proposito, como num retrato.
-FRACAO_DO_BUSTO = 0.78
-MARGEM_DE_CIMA = 0.10
+# Quanto do lado do quadro o busto (coroa ao queixo) ocupa. 0,72 com 8% de papel acima da coroa
+# poe o queixo em 0,80 do lado: sobra pescoco e ombro abaixo dele, que e o que faz o rosto ler
+# como rosto. Na primeira tentativa a fracao era 0,78 com o queixo medido errado e a placa
+# terminava na boca (reclamação do dono no turno 59). O busto do bruto continua para baixo e
+# sangra na borda de baixo de proposito, como num retrato.
+FRACAO_DO_BUSTO = 0.72
+MARGEM_DE_CIMA = 0.08
 # Tinta 12% mais escura que o fundo: a parede dos brutos fica de 4 a 10% abaixo do papel, o
 # rosto e o adorno ficam bem abaixo disso.
 LIMIAR = 0.12
@@ -67,27 +69,29 @@ ESPELHAR = {"general_de_ferro", "guardia_do_bosque"}
 FONTE = ImageFont.truetype(r"C:\Windows\Fonts\segoeui.ttf", 20)
 TINTA_TEXTO = (31, 25, 20)
 
-# Topo da coroa e queixo lidos a olho na regua_do_queixo.png (linhas de 50 em 50 px sobre o
-# bruto de 832x1216). A deteccao automatica do topo serve de conferencia, nao de fonte: as
-# paredes dos brutos tem vinheta fraca nas quinas e o colar escurece a mesma faixa do pescoco.
-# Queixo a mais aqui so encolhe o busto dentro do quadro, nunca corta.
+# Topo da coroa e queixo lidos na regua_queixos2.png, regua de 1:1 recortada em volta do rosto
+# com o valor em px do bruto impresso em cada linha. A regua anterior era uma reducao do bruto
+# com as linhas ja em px do bruto, e por isso todo queixo saiu cerca de 20% acima do lugar: a
+# placa terminava na boca. O queixo daqui e o fim da massa do queixo, barba incluida, e o da
+# deteccao automatica do rosto (YuNet) serve de conferencia, nao de fonte: a caixa do detector
+# fecha acima do queixo. Queixo a mais aqui so encolhe o busto dentro do quadro, nunca corta.
 MEDIDO = {
-    "arauto_do_templo": (30, 700),
-    "defensor_da_ilha": (46, 810),
-    "forjador_do_vale": (81, 660),
-    "general_de_ferro": (44, 740),
-    "guardia_do_bosque": (20, 790),
-    "imperador_do_estandarte": (49, 710),
-    "mestre_dos_astros": (46, 740),
-    "pai_dos_pobres": (82, 740),
-    "patrono_das_artes": (74, 700),
-    "peregrino_do_sal": (54, 710),
-    "presidente_da_lua": (35, 750),
-    "rainha_do_rio": (39, 710),
-    "reformador_do_reino": (22, 670),
-    "senhor_do_canal": (43, 700),
-    "senhora_das_estradas": (109, 720),
-    "voz_das_aldeias": (51, 630),
+    "arauto_do_templo": (30, 770),
+    "defensor_da_ilha": (46, 845),
+    "forjador_do_vale": (81, 665),
+    "general_de_ferro": (44, 700),
+    "guardia_do_bosque": (20, 845),
+    "imperador_do_estandarte": (49, 690),
+    "mestre_dos_astros": (46, 745),
+    "pai_dos_pobres": (35, 655),
+    "patrono_das_artes": (74, 790),
+    "peregrino_do_sal": (54, 840),
+    "presidente_da_lua": (35, 815),
+    "rainha_do_rio": (39, 880),
+    "reformador_do_reino": (22, 800),
+    "senhor_do_canal": (43, 705),
+    "senhora_das_estradas": (109, 800),
+    "voz_das_aldeias": (51, 835),
 }
 
 
