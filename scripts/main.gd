@@ -1016,6 +1016,14 @@ func _cor_do_dono(dono: int) -> Color:
 	return Color(0.6, 0.6, 0.6)
 
 
+func _direcao_do_sol() -> Vector3:
+	# A luz caminha no sentido de menos z da propria base, e a sombra cai para onde ela caminha. Sem
+	# sol montado, a vista devolve zero e o disco fica centrado, que e o desenho de antes.
+	if sun == null:
+		return Vector3.ZERO
+	return -sun.global_transform.basis.z
+
+
 func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var cor := _cor_do_dono(int(u.dono))
@@ -1039,7 +1047,10 @@ func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 			var sombra := MeshInstance3D.new()
 			sombra.mesh = modelos.malha_da_sombra()
 			sombra.material_override = modelos.material_da_sombra()
-			sombra.position = Vector3(0.0, (0.04 - voo) / ESCALA_DA_UNIDADE, 0.0)
+			# O disco anda no sentido em que a luz caminha, e nao mais debaixo dos pes da peca: com
+			# sombra centrada a peca no ar lia como peca pousada mais alta no tile.
+			var sombra_deslocada: Vector3 = modelos.deslocamento_da_sombra(_direcao_do_sol())
+			sombra.position = Vector3(sombra_deslocada.x, (0.04 - voo) / ESCALA_DA_UNIDADE, sombra_deslocada.z)
 			mi.add_child(sombra)
 		var barra := _criar_barra_vida()
 		barra.raiz.position = Vector3(0.0, modelos.altura(arquetipo) * ESCALA_DA_UNIDADE + 0.10, 0.0)

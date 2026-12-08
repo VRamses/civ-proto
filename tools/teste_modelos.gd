@@ -26,7 +26,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 189
+const TOTAL_ESPERADO := 197
 
 var falhas := 0
 var provas := 0
@@ -684,8 +684,8 @@ func _tem_cor(malha: ArrayMesh) -> bool:
 # 14. Sombra no tampo da peça aérea. O sol da cena não desenha sombra de unidade (medido nas
 # capturas do cavaleiro e do jato: o tampo fica limpo embaixo da peça), então o disco escuro que a
 # vista monta é o segundo sinal de que a peça está no ar. A prova cobra o disco em si: plano,
-# dentro do envelope da classe, escuro mas discreto, montado uma vez só e usado pela vista apenas
-# para quem voa.
+# redondo, dentro do envelope da classe, escuro mas discreto, montado uma vez só e usado pela vista
+# apenas para quem voa.
 func _conferir_sombra() -> void:
 	var m = _modelos()
 	var com_sombra := 0
@@ -703,13 +703,32 @@ func _conferir_sombra() -> void:
 	var disco: ArrayMesh = m.malha_da_sombra()
 	var caixa: AABB = disco.get_aabb()
 	var vertices: PackedVector3Array = disco.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	_ok(vertices.size() == 18 and absf(caixa.size.y) < 0.001,
-		"a sombra é um disco plano de 6 triângulos (%d vértices, altura %.4f)" % [
-			vertices.size(), caixa.size.y])
+	var lados: int = Modelos.SOMBRA_LADOS
+	_ok(vertices.size() == lados * 3 and absf(caixa.size.y) < 0.001,
+		"a sombra é um disco plano de %d triângulos (%d vértices, altura %.4f)" % [
+			lados, vertices.size(), caixa.size.y])
 	var envelope: Vector2 = Modelos.ENVELOPE["aereo"]
 	_ok(caixa.size.x <= envelope.x and caixa.size.z <= envelope.y,
 		"a sombra cabe no envelope da classe aérea (%.2f por %.2f contra %.2f por %.2f)" % [
 			caixa.size.x, caixa.size.z, envelope.x, envelope.y])
+	# O disco já foi um hexágono, e o canto reto aparecia na tela e lia como adesivo colado no tile.
+	# A prova mede a área do contorno contra a da elipse que o mesmo raio desenharia: com 6 lados o
+	# contorno perde 17% da área, com 24 perde menos de 1%.
+	var area := 0.0
+	var borda: Array[Vector2] = []
+	for i in range(vertices.size()):
+		if Vector2(vertices[i].x, vertices[i].z).length() > 0.001:
+			if not borda.has(Vector2(vertices[i].x, vertices[i].z)):
+				borda.append(Vector2(vertices[i].x, vertices[i].z))
+	for i in range(borda.size()):
+		var a := borda[i]
+		var b := borda[(i + 1) % borda.size()]
+		area += a.x * b.y - b.x * a.y
+	area = absf(area) * 0.5
+	var area_da_elipse := PI * Modelos.SOMBRA_RAIO * Modelos.SOMBRA_RAIO * Modelos.SOMBRA_ACHATADA
+	_ok(area > area_da_elipse * 0.98,
+		"o contorno da sombra já lê como círculo, sem canto de polígono (área %.4f contra %.4f)" % [
+			area, area_da_elipse])
 	var material: StandardMaterial3D = m.material_da_sombra()
 	_ok(material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED
 			and material.albedo_color.a > 0.12 and material.albedo_color.a < 0.40,
@@ -719,6 +738,31 @@ func _conferir_sombra() -> void:
 	var fonte := _ler_fonte("res://scripts/main.gd")
 	_ok(fonte.contains("modelos.malha_da_sombra()") and fonte.contains("modelos.tem_sombra("),
 		"a vista monta a sombra só para a peça que voa")
+	# O disco deixou de ficar debaixo dos pés em 08/12/2026: centrado, ele lia como peça pousada mais
+	# alta no tile, e não como peça no ar. O disco anda no sentido em que a luz caminha, e só a parte
+	# horizontal da luz conta, porque o disco está no plano do chão.
+	var luz := Vector3(0.412, -0.743, -0.527)
+	var deslocamento: Vector3 = m.deslocamento_da_sombra(luz)
+	_ok(absf(deslocamento.y) < 0.001,
+		"o disco anda no plano do chão, sem subir nem descer (y %.3f)" % deslocamento.y)
+	_ok(absf(deslocamento.length() - Modelos.SOMBRA_DESLOCAMENTO) < 0.001,
+		"o disco anda %.2f do pé da peça (andou %.2f)" % [
+			Modelos.SOMBRA_DESLOCAMENTO, deslocamento.length()])
+	_ok(deslocamento.x > 0.0 and deslocamento.z < 0.0,
+		"o disco sai para o lado escuro, e não para o lado do sol (%.2f, %.2f)" % [
+			deslocamento.x, deslocamento.z])
+	var sol_a_leste: Vector3 = m.deslocamento_da_sombra(Vector3(1.0, -0.35, 0.0))
+	_ok(absf(sol_a_leste.x - Modelos.SOMBRA_DESLOCAMENTO) < 0.001 and absf(sol_a_leste.z) < 0.001,
+		"com o sol a leste o disco anda só em x, seguindo a luz (%.2f, %.2f)" % [
+			sol_a_leste.x, sol_a_leste.z])
+	_ok(m.deslocamento_da_sombra(Vector3(0.0, -1.0, 0.0)) == Vector3.ZERO,
+		"sol a pino não desloca o disco: sem lado, não há sombra caída")
+	var alcance := Vector2(caixa.size.x, caixa.size.z).length() / 2.0 + Modelos.SOMBRA_DESLOCAMENTO
+	_ok(alcance < 0.87,
+		"o disco deslocado continua dentro da casa (%.2f de alcance contra 0.87 de apótema)" % alcance)
+	_ok(fonte.contains("modelos.deslocamento_da_sombra(") and fonte.contains("func _direcao_do_sol(")
+			and fonte.contains("-sun.global_transform.basis.z"),
+		"a vista posiciona o disco pela direção em que o sol da cena caminha")
 
 
 func _ler_fonte(caminho: String) -> String:

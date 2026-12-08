@@ -76,11 +76,20 @@ const DESLOCAMENTO_AEREO := 0.20
 # sombra de unidade: medido em 08/12/2026 nas capturas do cavaleiro e do jato, o tampo fica limpo
 # embaixo da peca mesmo com a chave de sombras ligada, porque a peca e pequena demais para o mapa de
 # sombra de 90 unidades. Sem essa sombra o deslocamento vertical le como peca pintada mais alto no
-# tile, e nao como peca no ar. O disco e um hexagono cheio, achatado no eixo z porque a peca aerea e
-# mais comprida do que larga, e fica discreto de proposito: 0.26 de raio e 26% de alfa sobre o capim.
-const SOMBRA_RAIO := 0.26
+# tile, e nao como peca no ar. O disco e redondo, achatado no eixo z porque a peca aerea e mais
+# comprida do que larga, e fica discreto de proposito: 0.28 de raio e 28% de alfa.
+const SOMBRA_RAIO := 0.28
 const SOMBRA_ACHATADA := 0.72
-const SOMBRA_ALFA := 0.26
+const SOMBRA_ALFA := 0.28
+const SOMBRA_LADOS := 24
+
+# Para onde o disco anda. Centrado, ele deixava a peca voando com sombra debaixo dos pes, que le como
+# peca pousada mais alta no tile, e nao como peca no ar. O sol da cena entra em (-48, -38) graus,
+# entao a luz caminha para (+0.62, -0.79) no plano do chao e a sombra cai para esse lado, o oposto do
+# sol. O disco anda um terco da projecao real: com 0.34 de altura media e o sol a 48 graus de
+# inclinacao, a sombra verdadeira cairia a 0.31 do pe da peca, mais longe que o proprio raio do disco,
+# e o contato sumia. 0.10 poe o lado escuro para fora sem soltar o disco de baixo da peca.
+const SOMBRA_DESLOCAMENTO := 0.10
 
 # Envelope (largura, profundidade) maxima por classe. O hexagono tem 0.87 de apotema, entao a
 # peca mais larga (o carro de guerra, com 0.85) ainda fica com 0.43 de meia largura e nao
@@ -329,15 +338,21 @@ func tem_sombra(arquetipo: String) -> bool:
 
 
 func malha_da_sombra() -> ArrayMesh:
-	# Hexagono cheio, plano em y=0, montado uma vez e reaproveitado por todas as pecas aereas. O
-	# achatamento no eixo z e do disco, nao do no da cena: assim a vista so posiciona a sombra.
+	# Disco cheio de 24 lados, plano em y=0, montado uma vez e reaproveitado por todas as pecas
+	# aereas. Era um hexagono, e com 6 lados o canto reto aparecia na tela e lia como adesivo colado
+	# no tile; com 24 lados o contorno ja le como circulo, e o custo e 72 vertices contra 18.
+	#
+	# A borda nao dissolve por alfa do vertice: a tentativa de 08/12/2026, com o alfa caindo do centro
+	# para a borda por cor de vertice, desenhou quase nada na tela mesmo com alfa 1.0 no vertice, entao
+	# o caminho ficou o de antes, alfa uniforme no material. O achatamento no eixo z e do disco, nao
+	# do no da cena: a vista so posiciona a sombra.
 	if _sombra != null:
 		return _sombra
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for lado in range(6):
-		var a0 := deg_to_rad(60.0 * float(lado) - 30.0)
-		var a1 := deg_to_rad(60.0 * float(lado + 1) - 30.0)
+	for lado in range(SOMBRA_LADOS):
+		var a0 := TAU * float(lado) / float(SOMBRA_LADOS)
+		var a1 := TAU * float(lado + 1) / float(SOMBRA_LADOS)
 		var p0 := Vector3(cos(a0) * SOMBRA_RAIO, 0.0, sin(a0) * SOMBRA_RAIO * SOMBRA_ACHATADA)
 		var p1 := Vector3(cos(a1) * SOMBRA_RAIO, 0.0, sin(a1) * SOMBRA_RAIO * SOMBRA_ACHATADA)
 		st.add_vertex(Vector3.ZERO)
@@ -346,6 +361,15 @@ func malha_da_sombra() -> ArrayMesh:
 	st.generate_normals()
 	_sombra = st.commit() as ArrayMesh
 	return _sombra
+
+
+func deslocamento_da_sombra(direcao_da_luz: Vector3) -> Vector3:
+	# So a parte horizontal da luz manda, porque o disco esta no plano do chao. Luz a pino nao move
+	# o disco: sem lado, nao ha para onde a sombra cair, e o desenho de antes fica valendo.
+	var plano := Vector3(direcao_da_luz.x, 0.0, direcao_da_luz.z)
+	if plano.length() < 0.001:
+		return Vector3.ZERO
+	return plano.normalized() * SOMBRA_DESLOCAMENTO
 
 
 func material_da_sombra() -> StandardMaterial3D:

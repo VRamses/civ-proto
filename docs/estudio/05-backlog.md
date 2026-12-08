@@ -336,10 +336,12 @@ que está commitado, e o diff da instalação muda só o cabeçalho que ensina o
    `ferramentas/forma/helice.forma` desenha o helicóptero e `ferramentas/forma/drone.forma` desenha o
    drone de combate desde 08/12/2026, 156, 156 e 152 triângulos, com arquétipo próprio e tinta mais
    escura que a da infantaria. `teste_modelos` foi de 88 para 100 provas com as duas primeiras e de
-   183 para 189 com o drone. Desde 08/12/2026 as duas voam na vista: 0,20 de deslocamento em y e um disco de sombra no
-   tampo, porque o sol da cena não desenha sombra de peça desse tamanho. O que continua faltando é
-   animação de rotor, animação da hélice impulsora do drone e o disco deslocado no sentido do sol.
-   Ver [60-modelos-3d](60-modelos-3d.md), seções 9, 19 e 20.
+   183 para 189 com o drone. Desde 08/12/2026 as duas voam na vista: 0,20 de deslocamento em y e um
+   disco de sombra no tampo, porque o sol da cena não desenha sombra de peça desse tamanho. O disco
+   saiu do hexágono: é um círculo de 24 lados, raio 0,28 e alfa 0,28, deslocado 0,10 no sentido do sol
+   para sair de baixo da peça, e a suíte foi de 189 para 197 provas com ele. O que continua faltando é
+   animação de rotor e animação da hélice impulsora do drone. Ver
+   [60-modelos-3d](60-modelos-3d.md), seções 9, 19, 20 e 21.
 5. **Blindado** existe: `ferramentas/forma/blindado.forma` desenha o carro de combate com duas
    esteiras, casco de frente inclinada, torre e canhão, 136 triângulos, com arquétipo próprio e
    contraste de 1,99 contra o tile da cidade. `teste_modelos` foi de 100 para 108 provas com ele. O

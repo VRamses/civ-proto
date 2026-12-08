@@ -423,7 +423,7 @@ Para reproduzir:
 ```
 npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/montado.glb --render build/montado.png ferramentas/forma/montado.forma
 & $godot --headless --path . --import
-python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd
 ```
 
 E a captura que o dono vê, com a unidade comprida no mapa:
@@ -558,7 +558,7 @@ Para reproduzir:
 npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/aereo.glb --render build/aereo.png ferramentas/forma/aereo.forma
 npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/helice.glb --render build/helice.png ferramentas/forma/helice.forma
 & $godot --headless --path . --import
-python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd
 ```
 
 E as duas capturas que o dono vê, com a unidade no mapa:
@@ -652,7 +652,7 @@ Para reproduzir:
 ```
 npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/blindado.glb --render build/blindado.png ferramentas/forma/blindado.forma
 & $godot --headless --path . --import
-python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd
 <godot> --path . --shot=cap-blindado-final.png --unidade=blindado
 ```
 
@@ -754,7 +754,7 @@ Para reproduzir:
 ```
 npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/elefante.glb --render build/elefante.png ferramentas/forma/elefante.forma
 & $godot --headless --path . --import
-python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd
 <godot> --path . --shot=cap-elefante6.png --unidade=elefante_de_guerra
 ```
 
@@ -858,7 +858,7 @@ Para reproduzir:
 ```
 npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/carro.glb --render build/carro.png ferramentas/forma/carro.forma
 & $godot --headless --path . --import
-python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd
 <godot> --path . --shot=cap-carro.png --unidade=carro_de_guerra
 ```
 
@@ -951,7 +951,7 @@ Para reproduzir:
 ```
 npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/mecha.glb --render build/mecha.png ferramentas/forma/mecha.forma
 & $godot --headless --path . --import
-python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd
 <godot> --path . --shot=cap-mecha.png --unidade=mecha
 ```
 
@@ -1050,7 +1050,7 @@ Para reproduzir:
 ```
 npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/canhao.glb --render build/canhao.png ferramentas/forma/canhao.forma
 & $godot --headless --path . --import
-python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd
 <godot> --path . --shot=cap-canhao.png --unidade=bombarda
 ```
 
@@ -1153,7 +1153,7 @@ Para reproduzir:
 ```
 npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/veleiro.glb --render build/veleiro.png ferramentas/forma/veleiro.forma
 & $godot --headless --path . --import
-python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd
 <godot> --path . --shot=cap-veleiro.png --unidade=caravela
 <godot> --path . --shot=capturas/cap-galeria.png --unidade=galera
 ```
@@ -1277,7 +1277,7 @@ Para reproduzir:
 ```
 npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/mosquete.glb --render build/mosquete.png ferramentas/forma/mosquete.forma
 & $godot --headless --path . --import
-python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd
 <godot> --path . --shot=cap-mosquete.png --unidade=mosqueteiro
 <godot> --path . --shot=cap-arqueiro.png --unidade=arqueiro
 ```
@@ -1533,7 +1533,7 @@ Para reproduzir:
 ```
 npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/galera.glb --render build/galera.png ferramentas/forma/galera.forma
 & $godot --headless --path . --import
-python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd
 <godot> --path . --shot=capturas/cap-galeria.png --unidade=galera
 ```
 
@@ -1570,10 +1570,15 @@ em `y=0` em todas as peças do catálogo, e o GLB deixaria de ser a peça pousad
 | constante | arquivo | valor | quem consome |
 |---|---|---|---|
 | `DESLOCAMENTO_AEREO` | `scripts/modelos3d.gd` | 0,20 | `deslocamento(arquetipo)` |
-| `SOMBRA_RAIO` | `scripts/modelos3d.gd` | 0,26 | `malha_da_sombra()` |
+| `SOMBRA_RAIO` | `scripts/modelos3d.gd` | 0,28 | `malha_da_sombra()` |
 | `SOMBRA_ACHATADA` | `scripts/modelos3d.gd` | 0,72 | `malha_da_sombra()` |
-| `SOMBRA_ALFA` | `scripts/modelos3d.gd` | 0,26 | `material_da_sombra()` |
+| `SOMBRA_ALFA` | `scripts/modelos3d.gd` | 0,28 | `material_da_sombra()` |
+| `SOMBRA_LADOS` | `scripts/modelos3d.gd` | 24 | `malha_da_sombra()` |
+| `SOMBRA_DESLOCAMENTO` | `scripts/modelos3d.gd` | 0,10 | `deslocamento_da_sombra()` |
 | `ALTURA_DO_ANEL` | `scripts/main.gd` | 0,07 | o anel de gasto |
+
+A seção 21 conta por que o disco deixou o hexágono de seis lados e passou a cair no sentido do sol:
+os valores desta tabela são os de hoje, e os da seção 19.2 são os do dia em que o disco nasceu.
 
 `deslocamento(arquetipo)` devolve 0,20 para a classe `aereo` e zero para as outras dezessete
 classes, então a regra é a classe e não a peça. `_posicao_da_peca(u)` soma o valor ao ponto do chão
@@ -1588,6 +1593,9 @@ um degrau de relevo e o bastante para a peça não encostar no tampo; mais que i
 do tile e a peça passaria a disputar espaço com a barra da unidade da casa de cima.
 
 ### 19.2 A sombra que o sol não desenha
+
+> Os números desta seção são os do dia em que o disco nasceu, com seis lados e centrado na peça. A
+> seção 21 conta o que a captura de 08/12/2026 desmentiu neles e como o disco está hoje.
 
 A expectativa era ganhar a sombra de graça: `main.gd:723` liga `sun.shadow_enabled` e a chave
 "Sombras" da configuração já nasce ligada. A captura desmentiu. Em 08/12/2026, o cavaleiro no mapa e
@@ -1644,7 +1652,7 @@ Execução verde de 08/12/2026: `provas: 183 | falhas: 0`.
 Para reproduzir:
 
 ```
-python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd
 <godot> --path . --shot=cap-voo-jato.png --unidade=jato
 <godot> --path . --shot=cap-voo-helice.png --unidade=helicoptero
 ```
@@ -1753,7 +1761,7 @@ Para reproduzir:
 ```
 npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/drone.glb --render build/drone.png ferramentas/forma/drone.forma
 & $godot --headless --path . --import
-python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd
 <godot> --path . --shot=capturas/cap-drone.png --unidade=drone_de_combate
 <godot> --path . --shot=capturas/cap-jato.png --unidade=jato
 ```
@@ -1769,3 +1777,108 @@ python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path .
 - O drone fica fora da lista de leitura de lado (`FOLGA_DE_LADO`), que ainda cobra onze peças. Ele
   mede 1,28 de comprimento sobre envergadura, acima do 1,2 do jato, mas entrar na lista custaria mais
   uma prova e o total fecharia em 190.
+
+## 21. O disco da sombra ganha lado e passa a cair no sentido do sol (08/12/2026)
+
+A seção 19.2 deixou o disco da sombra pronto e aprovado na captura daquele dia: hexágono de seis lados,
+centrado embaixo da peça, alfa 0,26. A captura desta madrugada, feita para conferir outra coisa,
+mostrou dois defeitos nele, e os dois foram medidos antes de qualquer mexida.
+
+O primeiro é de forma. A casa é hexagonal, e um disco de seis lados repete o mesmo contorno: o canto
+reto do disco fica paralelo ao canto do tile e lê como adesivo colado no tampo, não como sombra. Com
+seis lados a borda do disco é um polígono regular de 0,52 de largura, e a área dele é 83% da elipse do
+mesmo raio, ou seja, 17% de canto perdido aparece na tela como aresta.
+
+O segundo é de tamanho aparente, e é o que mais pesa. O disco fica no chão, embaixo da peça, e a
+câmera olha de cima e de lado: a peça tem 0,30 de altura e 0,60 de envergadura, então ela cobre quase
+todo o disco na projeção da tela. Comparando duas capturas do drone, uma com o disco em alfa zero e
+outra com o disco em alfa 0,26, o que o script achou foram 4.326 pixels alterados, com escurecimento
+médio de 9 níveis, espalhados pelo tile inteiro: a sombra existia, e o que sobrava dela na tela era
+uma borda fina aparecendo de um lado da peça.
+
+A correção foi de duas linhas, uma em cada defeito:
+
+| mudança | antes | agora | por que |
+|---|---|---|---|
+| lados do disco | 6 | 24 | o contorno de 24 lados perde menos de 1% da área da elipse e lê como círculo |
+| raio | 0,26 | 0,28 | 0,56 de largura, ainda abaixo dos 0,60 do jato e dos 0,63 de envergadura do drone |
+| alfa do material | 0,26 | 0,28 | o disco maior pediu dois pontos de alfa a mais |
+| posição | centrada | deslocada 0,10 no sentido do sol | sai de baixo da peça sem se soltar |
+
+O deslocamento é o segundo sinal, e ele vem da luz, não de um número escrito à mão. `_direcao_do_sol()`
+lê `-sun.global_transform.basis.z`, que é para onde a luz viaja, e `deslocamento_da_sombra()` guarda só
+a parte horizontal desse vetor, normaliza e multiplica por `SOMBRA_DESLOCAMENTO`. O sol da cena está em
+(-48, -38, 0) graus, então a luz viaja para (0,412, -0,743, -0,527) e o disco cai para (+0,6157,
+-0,7880) em x e z, normalizado. Luz a pino devolve zero e o disco volta a ficar centrado, que é o
+comportamento certo: sem lado, não há para onde a sombra cair. Com o sol nulo, `_direcao_do_sol()`
+devolve `Vector3.ZERO` e a vista não quebra.
+
+O valor 0,10 saiu da captura, não da conta. A conta geométrica, com a peça a 0,30 de altura e o sol a 48
+graus acima do horizonte, pediria cerca de 0,3 de deslocamento, e a captura mostrou que 0,3 solta o
+disco da peça e ele passa a ler como segunda peça no tile. Com 0,10 o disco continua encostado na peça e
+a borda aparece de um lado; com 0,18 o disco já se descola e o efeito some do outro lado. Ficou 0,10.
+
+### 21.1 A tentativa de borda dissolvida, medida e descartada
+
+Antes de aceitar o contorno duro, a tentativa foi a borda dissolvida por alfa de vértice, sem textura:
+três anéis, o centro com alfa cheio, um anel a 62% do raio com 92% do alfa e a borda com zero, 21
+vértices e 30 triângulos. A malha montou, a suíte passou, e a tela não mostrou nada.
+
+O caminho para descobrir isso foi por eliminação, com captura em cada passo:
+
+| teste | o que forçou | o que a captura mostrou |
+|---|---|---|
+| alfa do vértice em 1,0 | cor branca, alfa cheio | mancha fraca, 11 a 14 níveis |
+| cor do material em vermelho | `albedo_color` com alfa 1,0 | disco laranja chapado, no lugar certo |
+| alfa do vértice em 0,0 contra 0,30 | nada, só o valor | imagens idênticas pixel a pixel |
+
+A conclusão que ficou: nesta cena o alfa que vem do vértice chega à tela muito menor do que o alfa que
+vem do material, e a diferença é grande o bastante para o disco desaparecer. Corrigir isso custaria
+mexer no material, na ordem de desenho ou numa textura de gradiente, e nenhum dos três compensa para um
+disco de 56 pixels. O disco ficou com alfa uniforme no material, que é o caminho que já desenhava.
+
+O que a tentativa deixou de bom: a captura com o disco em vermelho prova que o disco é desenhado, que
+está no lugar certo e que o problema era só o alfa. Ela virou a referência para o script que acha o
+disco na imagem.
+
+### 21.2 As provas
+
+A suíte foi de 189 para 197 provas. As oito novas são desta frente:
+
+| prova | o que exige | medido |
+|---|---|---|
+| disco plano | 72 vértices, 24 triângulos, altura zero | 0,0000 |
+| disco dentro do envelope | 0,56 por 0,4032 contra 0,60 por 0,46 | dentro |
+| contorno redondo | área do contorno acima de 98% da elipse | 0,1753 contra 0,1773 |
+| material discreto | sem luz, alfa entre 0,12 e 0,40 | alfa 0,28 |
+| sombra no chão | deslocamento com y zero | 0,0000 |
+| deslocamento com medida | comprimento igual a `SOMBRA_DESLOCAMENTO` | 0,10 |
+| deslocamento com lado | x positivo e z negativo com o sol da cena | os dois |
+| luz a pino não move | direção vertical devolve zero | zero |
+| disco dentro do tile | disco mais deslocamento dentro do apótema de 0,87 | 0,38 |
+| direção lida do sol | `main.gd` lê `-sun.global_transform.basis.z` | a chamada existe |
+
+Execução verde de 08/12/2026: `provas: 197 | falhas: 0` e `TESTE DAS PEÇAS OK`. A bateria inteira ficou
+em 30 suítes, 7.149 provas e nenhuma falha, e o autoteste da cena em 673 provas.
+
+Para reproduzir:
+
+```
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . \
+  --script res://tools/teste_modelos.gd
+<godot> --path . --shot=build/sombra-redondo.png --unidade=drone_de_combate
+python C:\Users\victo\Documents\DSH\dif_sombra.py build\sombra-zero.png build\sombra-redondo.png
+```
+
+### 21.3 O que a sombra não resolve
+
+- O disco é uma elipse desenhada, não sombra projetada: ele não muda de forma com o sol, só de lugar, e
+  não recebe a sombra das peças vizinhas.
+- O escurecimento é de cerca de nove níveis no tampo amarelo. É leitura de altura, não buraco no chão:
+  quem olhar de perto vê uma elipse.
+- A borda é dura. A borda dissolvida continua possível, mas por textura, e isso é um arquivo novo em
+  `assets/ui` mais um `--import`, não uma conta no módulo.
+- A hélice impulsora do drone e as pás do helicóptero continuam paradas, e isso é do `forma`, que
+  entrega uma malha por peça, sem osso e sem animação.
+- O disco é desenhado dentro da peça e é filho dela: se a peça girar, o disco gira junto. Hoje nenhuma
+  peça gira na tela, então o deslocamento não muda de sentido em jogo.
