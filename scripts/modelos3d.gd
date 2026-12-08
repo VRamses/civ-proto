@@ -28,6 +28,7 @@ const CLASSE := {
 	"montado": "montado",
 	"cerco": "cercado",
 	"barco": "naval",
+	"veleiro": "naval",
 	"aereo": "aereo",
 	"helice": "aereo",
 	"blindado": "blindado",
@@ -98,9 +99,13 @@ const ENVELOPE := {
 # Em 08/12/2026 o elefante entrou com 1.10: o .forma entrega 0.84 de altura, e a 1.00 ele ficaria
 # abaixo do cavalo (0.92 na escala de 1.15) apesar de ser a peca terrestre mais pesada. Com 1.10
 # ele chega a 0.924 de altura e 0.814 de comprimento, o que ainda cabe no apotema de 0.87.
+# Em 08/12/2026 o veleiro entra com o mesmo 1.26 do barco: o .forma entrega 0.63 de altura, entao a
+# peca chega a 0.794, ainda dentro da faixa naval de 0.70 a 0.80 e acima do barco (0.771). A altura
+# e o que separa as duas pecas navais na tela, junto com o segundo mastro.
 const ESCALA_POR_ARQUETIPO := {
 	"montado": 1.15,
 	"barco": 1.26,
+	"veleiro": 1.26,
 	"elefante": 1.10,
 }
 
@@ -127,6 +132,7 @@ const TINTA := {
 	"montado": Color(0.110, 0.096, 0.078),
 	"cerco": Color(0.094, 0.080, 0.062),
 	"barco": Color(0.072, 0.064, 0.050),
+	"veleiro": Color(0.076, 0.068, 0.052),
 	"aereo": Color(0.040, 0.044, 0.052),
 	"helice": Color(0.058, 0.068, 0.058),
 	"blindado": Color(0.055, 0.062, 0.048),
@@ -144,7 +150,7 @@ const FATOR_DE_TOPO := 1.45
 const FATOR_DE_LATERAL := 1.0
 const FATOR_DE_FUNDO := 0.42
 
-# Os vinte e seis ids de data/sim/unidades.json em catorze arquetipos. Mesma ideia da cidade: o
+# Os vinte e seis ids de data/sim/unidades.json em quinze arquetipos. Mesma ideia da cidade: o
 # catalogo cresce, a forma nao precisa crescer junto. As duas pecas aereas sao a oitava e a nona do
 # mapa e entraram em 08/12/2026: ate entao o jato, o helicoptero e o drone desenhavam o arqueiro.
 # O blindado e o decimo: ate 08/12/2026 o carro de combate desenhava o cavalo. O elefante e o
@@ -156,7 +162,11 @@ const FATOR_DE_FUNDO := 0.42
 # para os cantos, que de cima mostra uma planta que nenhuma outra peca do catalogo tem. O canhao e
 # o decimo quarto, e sai do cerco no mesmo dia: a bombarda e a artilharia desenhavam a catapulta, e a
 # catapulta e a peca de braco, nao de tubo. A peca de tubo fica baixa e comprida, com o eixo e as duas
-# rodas em uma ponta e a boca reforcada na outra, entao de cima ela le como um T deitado.
+# rodas em uma ponta e a boca reforcada na outra, entao de cima ela le como um T deitado. O veleiro
+# e o decimo quinto, e sai do barco: a caravela e a nau, as duas navais de vela redonda, desenhavam o
+# barco, que tem escudo na borda e um mastro so. O veleiro tem casco de convoo com castelo de popa e
+# dois mastros com duas velas, e a boca e mais estreita que a do barco, entao de cima ele mostra dois
+# panos ao longo do casco em vez de um pano no meio.
 const ARQUETIPO := {
 	"guerreiro": "guerreiro",
 	"batedor": "guerreiro",
@@ -183,7 +193,7 @@ const ARQUETIPO := {
 	"mecha": "mecha",
 	"trirreme": "barco",
 	"galera": "barco",
-	"caravela": "barco",
+	"caravela": "veleiro",
 	# As oito unidades exclusivas de data/sim/unidades-exclusivas.json entram no mesmo
 	# arquetipo da base que elas substituem, com o desvio que a peça pede: o carro de guerra
 	# e o elefante de guerra tem peça própria desde 08/12/2026, o resto segue a forma da base.
@@ -191,7 +201,7 @@ const ARQUETIPO := {
 	"legiao": "guerreiro",
 	"arqueiro_de_pluma": "arqueiro",
 	"fuzileiro": "arqueiro",
-	"nau": "barco",
+	"nau": "veleiro",
 	"elefante_de_guerra": "elefante",
 	"arqueiro_longo": "arqueiro",
 	"guarda_imperial": "guerreiro",

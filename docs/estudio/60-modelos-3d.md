@@ -47,8 +47,14 @@ prova em `tools/teste_modelos.gd`.
 > `bombarda` e `artilharia` ganharam arquétipo, classe, faixa e envelope próprios, e a peça virou a
 > décima sexta do repositório. A seção 14 conta a forma, as duas tentativas de tubo deitado que foram
 > medidas e descartadas, a cor e a prova. A suíte foi de 132 para 140 provas e a bateria de 7.081 para
-> 7.089, e as tabelas das seções 4.2 e 5 já trazem os números novos: catorze arquétipos, onze classes
-> de altura e dezesseis peças.
+> 7.089.
+
+> **Sétima atualização, mesma madrugada.** A caravela e a nau deixaram de desenhar o barco do trirreme:
+> o arquétipo `veleiro` nasceu com classe `naval` emprestada, escala e tinta próprias, e a peça virou a
+> décima sétima do repositório. A seção 15 conta a forma, as três versões até caber no teto de
+> triângulos, a captura que mostrou os dois panos virando um bloco só, a cor e a prova. A suíte foi de
+> 140 para 148 provas e a bateria de 7.089 para 7.097, e as tabelas das seções 4.2 e 5 já trazem os
+> números novos: quinze arquétipos, onze classes de altura e dezessete peças.
 
 ## 1. Como foi medido
 
@@ -167,7 +173,7 @@ números da fase 14. A escala não cria geometria, só multiplica posição.
 | civil | civil | 0,72 a 0,80 | 0,766 | 0,31/0,63 | 0,294/0,265 |
 | montado | montado | 0,85 a 0,95 | 0,918 | 0,74/0,32 | 0,708/0,299 |
 | cercado | cerco | 0,42 a 0,55 | 0,468 | 0,42/0,34 | 0,381/0,296 |
-| naval | barco | 0,70 a 0,80 | 0,771 | 0,56/0,36 | 0,537/0,333 |
+| naval | barco, veleiro | 0,70 a 0,80 | 0,771 e 0,794 | 0,56/0,36 | 0,537/0,333 e 0,510/0,214 |
 | aéreo | aereo, helice | 0,28 a 0,42 | 0,300 e 0,312 | 0,60/0,46 | 0,550/0,420 e 0,590/0,260 |
 | blindado | blindado | 0,26 a 0,40 | 0,290 | 0,62/0,38 | 0,585/0,300 |
 | elefante | elefante | 0,88 a 0,98 | 0,924 | 0,86/0,44 | 0,836/0,396 |
@@ -185,7 +191,7 @@ de guerra: 0,365 para cada lado, 42% do apótema. Nenhuma peça encosta na
 fronteira do tile.
 
 Na cena a unidade é montada com escala 1,28 (`ESCALA_DA_UNIDADE` em `main.gd`), então a altura
-de jogo fica: montado 1,175 no mundo, barco 0,987, soldado 1,015, cerco 0,599, elefante 1,183,
+de jogo fica: montado 1,175 no mundo, barco 0,987, veleiro 1,016, soldado 1,015, cerco 0,599, elefante 1,183,
 carro 0,883, mecha 1,152 e canhão 0,686. A barra de vida
 é posicionada em `altura() * 1,28 + 0,10`, portanto continua acima da peça mais alta sem
 constante nova.
@@ -195,12 +201,12 @@ constante nova.
 `tools/teste_modelos.gd` passou de 65 para 85 provas em 07/12/2026, para 88 no mesmo dia com a
 leitura de lado, para 100 em 08/12/2026 com as duas peças aéreas, para 108 no mesmo dia com o
 blindado, para 117 na mesma madrugada com o elefante de guerra, para 125 com o carro de guerra,
-para 132 com o mecha e para 140 com o canhão. O
+para 132 com o mecha, para 140 com o canhão e para 148 com o veleiro. O
 `TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o total denuncia.
 
 | seção | provas | o que cobra |
 |---|---|---|
-| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos catorze com peça e a base coberta por doze, id desconhecido devolve vazio |
+| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos quinze com peça e a base coberta por treze, id desconhecido devolve vazio |
 | carga, cor e teto | 5 | uma superfície, cor de vértice, triângulo dentro do teto do papel |
 | cor por normal | 4 | tampo mais claro que lateral, fundo escuro, faixa de time |
 | cache e material | 6 | cache por arquétipo e cor, material único, sem material embutido |
@@ -209,11 +215,11 @@ para 132 com o mecha e para 140 com o canhão. O
 | cenário | 5 | árvore e rocha no MultiMesh, sem faixa de time |
 | arquivo | 4 | md5 distintos, base do GLB em 0, um nó de desenho com o mesmo nome, malha pintada sem material |
 | classe | 4 | todo arquétipo tem classe, unidades usam as onze classes, cenário tem a sua, toda classe tem faixa e envelope |
-| escala | 24 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo, as duas peças aéreas mais baixas e mais largas que o soldado, o blindado em arquétipo próprio, baixo e comprido como veículo, o elefante em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo, o carro de guerra em arquétipo próprio, entre o cerco e o soldado em altura e mais comprido que o cavalo, e o mecha em arquétipo próprio, mais alto que o soldado e mais alto do que largo, e o canhão em arquétipo próprio, mais largo que o cerco e mais alto que
-o blindado |
-| envelope | 60 | por classe: largura, profundidade, faixa de altura e base em 0 nas catorze unidades, base, tile e faixa de altura nas duas de cenário |
-| leitura de lado | 9 | montaria e carro de guerra 2,0x, canhão 1,8x, cerco 1,2x, navio 1,5x, aéreo 1,2x, hélice 1,5x, blindado 1,2x e elefante 1,6x de largura sobre profundidade, para a peça não chegar de proa na tela |
-| **total** | **140** | |
+| escala | 27 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo, as duas peças aéreas mais baixas e mais largas que o soldado, o blindado em arquétipo próprio, baixo e comprido como veículo, o elefante em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo, o carro de guerra em arquétipo próprio, entre o cerco e o soldado em altura e mais comprido que o cavalo, o mecha em arquétipo próprio, mais alto que o soldado e mais alto do que largo, o canhão em arquétipo próprio, mais largo que o cerco e mais alto que
+o blindado, e o veleiro em arquétipo próprio, mais alto que o barco e mais estreito que ele |
+| envelope | 64 | por classe: largura, profundidade, faixa de altura e base em 0 nas quinze unidades, base, tile e faixa de altura nas duas de cenário |
+| leitura de lado | 10 | montaria e carro de guerra 2,0x, canhão 1,8x, cerco 1,2x, barco e veleiro 1,5x, aéreo 1,2x, hélice 1,5x, blindado 1,2x e elefante 1,6x de largura sobre profundidade, para a peça não chegar de proa na tela |
+| **total** | **148** | |
 
 A tabela medida sai no começo do log, de propósito: qualquer número deste documento tem
 comando que o reproduz.
@@ -227,6 +233,7 @@ civil     0.294/0.766/0.265      0.294/0.766/0.265     0.0000  142  426   1   ci
 montado   0.616/0.798/0.260      0.708/0.918/0.299     0.0000  156  468   1   montado
 cerco     0.381/0.468/0.296      0.381/0.468/0.296     0.0000  140  420   1   cercado
 barco     0.426/0.612/0.264      0.537/0.771/0.333     0.0000  148  444   1   naval
+veleiro   0.405/0.630/0.170      0.510/0.794/0.214     0.0000  140  420   1   naval
 arvore    0.340/0.448/0.294      0.340/0.448/0.294     0.0000   50  150   1   cenario
 rocha     0.271/0.200/0.286      0.271/0.200/0.286     0.0000   36  108   1   cenario
 ```
@@ -234,20 +241,19 @@ rocha     0.271/0.200/0.286      0.271/0.200/0.286     0.0000   36  108   1   ce
 Final do log, na execução verde:
 
 ```
-provas: 88 | falhas: 0
+provas: 148 | falhas: 0
 TESTE DAS PEÇAS OK
 ```
 
 ## 6. O que continua esperando modelador
 
-A escala resolveu proporção entre peças existentes, não cobertura de catálogo. Duas famílias
-de unidade ainda desenham uma forma que não é a delas, e isso não se conserta em
+A escala resolveu proporção entre peças existentes, não cobertura de catálogo. Uma família
+de unidade ainda desenha uma forma que não é a dela, e isso não se conserta em
 conversão:
 
 | id ou família | desenha hoje | o que precisaria |
 |---|---|---|
 | mosqueteiro, fuzileiro, legiao, guarda_imperial | arqueiro, guerreiro | arma de fogo e formação, se a era pedir estilo |
-| nau, trirreme, galera, caravela | o mesmo barco | casco por era, remo e vela |
 
 A família aérea saiu desta lista em 08/12/2026: jato e drone desenham `aereo`, helicóptero
 desenha `helice` (seção 9). O carro de combate saiu junto, no mesmo dia: `blindado` desenha a
@@ -257,8 +263,10 @@ guerra fechou a rodada: `carro_de_guerra` desenha cavalo, vara, caixote, conduto
 (seção 12). O mecha saiu na sequência: `mecha` desenha o andarilho de quatro pernas, o corpo baixo e
 a torre de comando (seção 13), e com ele a lista de silhueta emprestada ficou só com a catapulta, a
 bombarda, a artilharia, as quatro unidades navais e a infantaria de arma de fogo. O canhão saiu na
-mesma madrugada: `bombarda` e `artilharia` desenham a peça de tubo (seção 14), a catapulta fica com a
-peça de braço, e a lista fica só com as quatro unidades navais e a infantaria de arma de fogo.
+mesma madrugada: `bombarda` e `artilharia` desenham a peça de tubo (seção 14). A vela redonda saiu em
+seguida: `caravela` e `nau` desenham o veleiro de dois panos (seção 15), e a lista fica só com a
+infantaria de arma de fogo. A catapulta fica com a peça de braço de propósito, porque é a única
+máquina de braço do catálogo.
 
 Para cada arquétipo, o que falta de arte de verdade, por camada:
 
@@ -1021,3 +1029,110 @@ abre a tela de escolha de líder.
   aberta, porque a boca é um tampo e não um furo.
 - As rodas são discos de seis lados, sem raio e sem aro, como as do carro de guerra.
 - Não há recuo, fumaça nem animação de tiro, como em nenhuma peça do catálogo.
+
+## 15. O veleiro (08/12/2026)
+
+Os ids `caravela`, da era renascentista, e `nau`, exclusiva de Portugal, desenhavam o barco, a mesma
+peça do `trirreme` e da `galera`. A caravela custa 120, tem 10 de força e 4 de movimento; a nau
+substitui a caravela, custa 138 e tem 14 de força. As quatro são navais e todas precisam de costa,
+mas as duas primeiras são de vela redonda e as duas últimas são de remo com escudo na borda: o
+empréstimo fazia a caravela parecer um trirreme até a era industrial.
+
+### 15.1 A forma
+
+A peça do barco tem um mastro, um pano e uma fileira de escudos na borda. O veleiro precisava mudar o
+que a câmera vê de cima, e o que ela vê é a sombra do casco e a ponta dos mastros: mais um mastro não
+muda nada se os dois panos caírem no mesmo lugar da tela.
+
+A primeira versão usava `loft` para o casco, com duas seções de sete pontos, e deu 200 triângulos: o
+`loft` sozinho custa 92, mais do que o casco inteiro do barco. A segunda trocou o `loft` por um
+`extrude2d` de sete pontos, que é um prisma de 24 triângulos, e ainda assim deu 180, porque tinha
+proa, castelo e quatro mastros de quatro lados. A terceira cortou a proa, baixou os mastros para três
+lados e fechou em 148. Essa versão foi para o mapa antes de entrar no repositório, e a captura de
+08/12/2026 (`cap-veleiro1.png`) mostrou o defeito que só a tela mostra: os dois panos se sobrepunham
+em x e em altura, e os dois viravam um bloco verde só, com as vergas parecendo telhado.
+
+A versão que ficou separa os panos em x e em altura. São oito partes: casco de sete pontos extrudado
+até 0,16, castelo de popa em cima da popa, dois mastros de três lados e duas vergas, e as duas velas
+são caixas de 0,012 de espessura penduradas na frente do mastro. O mastro de proa fica em x −0,110 e o
+de popa em x +0,100, 0,210 de distância; o pano de proa vai de 0,25 a 0,41 e o de popa de 0,44 a 0,60,
+com 0,03 de folga vertical entre os dois. Nenhuma parte atravessa outra: todas se encostam, porque
+travessia na união booleana custa retalho.
+
+O comprimento fica em x, e não em y, pela mesma razão do barco e das outras peças compridas (seção
+8): peça comprida em y chega na tela de proa, e um casco de proa é um balde.
+
+### 15.2 A medida
+
+| medida | exigência | veleiro |
+|---|---|---|
+| arquivo x, y, z | livre | 0,405 por 0,170 por 0,630 |
+| escala do arquétipo | `ESCALA_POR_ARQUETIPO` | 1,26 |
+| jogo x, y, z | envelope `naval` de 0,56 e 0,36 | 0,510 por 0,214 por 0,794 |
+| altura da classe `naval` | 0,70 a 0,80 | 0,794 |
+| base em z=0 | 0,000 | 0,000 |
+| triângulos | no máximo 160 | 140 |
+
+O veleiro é 3% mais alto que o barco, 0,794 contra 0,771, e essa é a margem que a prova de escala
+cobra com piso de 2%: as duas peças navais precisam se separar pela altura, senão o mapa mostra a
+mesma silhueta duas vezes. A boca é 36% mais estreita que a do barco, 0,214 contra 0,333, e com isso
+os dois panos ficam ao longo do casco em vez de disputar a mesma faixa.
+
+A razão de 2,38 entre largura e profundidade é o que a prova de leitura de lado cobra, com piso de
+1,5: o veleiro é comprido, mas não chega de proa na tela. No tile, 0,510 de largura é 0,255 para cada
+lado, 29% do apótema de 0,867.
+
+### 15.3 A cor
+
+A tinta entrou no terço de baixo da faixa útil, como no blindado, no elefante, no carro, no mecha e no
+canhão: `0.076/0.068/0.052` mede 90,3 de luminância mediana contra 177,7 do tile amarelo, **1,85:1**, e
+1,05:1 contra a grama de 95,5. É o número mais claro do catálogo, e ele é claro de propósito: o casco
+fica na água, que é escura, e um casco escuro sumiria nela. A faixa de time começa em 0,58 da altura,
+0,365, então o casco e o castelo ficam na tinta escura e os dois panos inteiros pegam a cor do dono,
+que é o que separa o veleiro do barco a distância: duas velas verdes em alturas diferentes.
+
+### 15.4 A prova
+
+A suíte foi de 140 para 148 provas, oito delas com o veleiro: quatro de envelope, uma de leitura de
+lado e três de escala. A prova de catálogo que contava doze arquétipos para a base passou a contar
+treze, porque o veleiro é o terceiro arquétipo próprio que sai de um empréstimo; o mapa passou a
+contar quinze, e `main.gd` passou a exigir quinze arquétipos na cena.
+
+| prova | o que exige | medido |
+|---|---|---|
+| mapeamento | `caravela` e `nau` no arquétipo `veleiro` | `veleiro` e `veleiro` |
+| altura naval | ao menos 2% mais alto que o barco | 0,794 contra 0,771 (1,03x) |
+| boca estreita | no máximo 80% da profundidade do barco | 0,214 contra 0,333 (0,64x) |
+| lado na tela | ao menos 1,5x mais larga do que funda | 0,510 contra 0,214 (2,38x) |
+| envelope e faixa | largura, profundidade, altura e base em 0 | dentro |
+
+Execução verde de 08/12/2026, 03h20: `provas: 148 | falhas: 0`. A bateria completa fechou em **30
+suítes, 7.097 provas e 0 falhas**, e a de cena, `--autotest`, em 673 provas, com a linha `os vinte e
+seis ids cabem em quinze arquétipos (contados 15)`.
+
+Para reproduzir:
+
+```
+npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/veleiro.glb --render build/veleiro.png ferramentas/forma/veleiro.forma
+& $godot --headless --path . --import
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+<godot> --path . --shot=cap-veleiro.png --unidade=caravela
+<godot> --path . --shot=cap-barco.png --unidade=trirreme
+```
+
+A captura não leva `--partida-nova`, pela mesma razão das seções 11 a 14: com esse argumento o jogo
+abre a tela de escolha de líder. A captura da caravela e a da nau saem idênticas, byte a byte, porque
+as duas caem no mesmo arquétipo; a comparação com a captura do trirreme é que mostra a diferença: o
+barco tem um pano grande e uma fileira de escudos, o veleiro tem dois panos em alturas diferentes e o
+castelo de popa, e os dois se distinguem a 2560 de largura sem zoom.
+
+### 15.5 O que o veleiro não resolve
+
+- Não tem cordame, bandeira, escotilha nem portal de canhão: são oito caixas e dois prismas, e cada
+  parte nova custa triângulo do mesmo teto de 160.
+- As velas são caixas planas, não panos curvos: de perto a vela é um retângulo de 0,012 de espessura.
+- O casco é um prisma de sete pontos com fundo reto, sem quilha, leme nem borda alta.
+- O trirreme e a galera continuam com o barco, e o barco continua sendo a única peça com escudo na
+  borda: quem separa as duas famílias hoje é a vela, não o remo.
+- Não há balanço, esteira nem estado de dano, como em nenhuma peça do catálogo.
+

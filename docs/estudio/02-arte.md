@@ -245,7 +245,7 @@ floresta, e o terreno não tinha objeto nenhum além da textura do solo. A fase 
 por peças autorais, escritas à mão em texto `.forma` e convertidas em `.glb`, com a cor pintada
 pelo jogo e não pela peça: nove na fase 14, onze desde 08/12/2026 com o aéreo e a hélice,
 doze com o blindado, treze com o elefante de guerra, catorze com o carro de guerra, quinze com o
-mecha e dezesseis com o canhão.
+mecha, dezesseis com o canhão e dezessete com o veleiro.
 
 | Peça | Triângulos | Altura | Largura no jogo |
 |---|---|---|---|
@@ -263,6 +263,7 @@ mecha e dezesseis com o canhão.
 | carro (carro de guerra) | 154 | 0.69 | 0.85 (0.31 de fundo) |
 | mecha | 158 | 0.90 | 0.50 (0.40 de fundo) |
 | canhão (bombarda, artilharia) | 144 | 0.54 | 0.73 (0.38 de fundo) |
+| veleiro (caravela, nau) | 140 | 0.79 | 0.51 (0.21 de fundo) |
 | árvore | 50 | 0.45 | 0.34 |
 | rocha | 36 | 0.20 | 0.27 |
 
@@ -280,9 +281,11 @@ comprimento e duas rodas, que desenhava o cavalo do cavaleiro sem a roda, e a su
 provas. Por último entrou o mecha, com 0,90 de altura e 0,50 de largura, o primeiro andarilho de
 quatro pernas do catálogo, e a suíte foi para 132 provas. Na mesma madrugada entrou o canhão, com
 0,54 de altura e 0,73 de comprimento, a primeira peça de tubo, que elevou o tubo em 20 graus para não
-chegar deitado na tela, e a suíte foi para 140 provas. Ver
+chegar deitado na tela, e a suíte foi para 140 provas. Fechou a madrugada o veleiro, com 0,79 de
+altura e 0,51 de comprimento, a primeira peça de dois panos: a caravela e a nau deixaram de
+desenhar o barco do trirreme, e a suíte foi para 148 provas. Ver
 `docs/estudio/60-modelos-3d.md`, que traz a tabela antes e depois dos arquétipos, o giro das
-peças compridas, as duas peças aéreas, o blindado, o elefante, o carro de guerra, o mecha, o canhão e as 140
+peças compridas, as duas peças aéreas, o blindado, o elefante, o carro de guerra, o mecha, o canhão, o veleiro e as 148
 provas da suíte.
 
 O teto que a suíte cobra é 160 por unidade e 60 por peça de cenário, logo acima do medido de

@@ -10,7 +10,7 @@ const CAMINHO_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const PASTA := "res://assets/modelos/%s.glb"
 
 # Os arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco", "aereo", "helice", "blindado", "elefante", "carro", "mecha", "canhao"]
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco", "aereo", "helice", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro"]
 const DE_CENARIO := ["arvore", "rocha"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
@@ -26,7 +26,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 140
+const TOTAL_ESPERADO := 148
 
 var falhas := 0
 var provas := 0
@@ -120,11 +120,12 @@ func _conferir_catalogo() -> void:
 	var usados := {}
 	for id in ids:
 		usados[m.arquetipo_de(String(id))] = true
-	# Os vinte e seis ids da base usam doze arquétipos desde 08/12/2026: o mecha e o canhao saíram do
-	# cerco e ganharam peça própria, dois a mais que os dez que a base usava até então. Esta prova existe para
-	# travar fragmentação acidental: arquétipo novo só entra quando uma peça nova entra junto.
-	_ok(usados.size() == 12,
-		"os vinte e seis ids cabem nos doze arquétipos da base (contados %d)" % usados.size())
+	# Os vinte e seis ids da base usam treze arquétipos desde 08/12/2026: o mecha e o canhão saíram
+	# do cerco e a caravela saiu do barco, três a mais que os dez que a base usava até então. Esta
+	# prova existe para travar fragmentação acidental: arquétipo novo só entra quando uma peça nova
+	# entra junto.
+	_ok(usados.size() == 13,
+		"os vinte e seis ids cabem nos treze arquétipos da base (contados %d)" % usados.size())
 	var fora: Array = []
 	for arquetipo in usados.keys():
 		if not DE_UNIDADE.has(String(arquetipo)):
@@ -152,9 +153,9 @@ func _conferir_catalogo() -> void:
 	_ok(arquivo_inventado.is_empty(),
 		"todo id de ARQUETIPO cai num dos %d arquétipos com peça%s" % [DE_UNIDADE.size(), _lista(" inventou %s", arquivo_inventado)])
 	# O elefante de guerra é a primeira exclusiva que não se contenta com o arquétipo da base: ele
-	# sai do cavalo e ganha peça própria em 08/12/2026. O carro de guerra faz o mesmo. Por isso o
-	# mapeamento inteiro usa catorze arquétipos, dois a mais que os doze que os vinte e seis ids da
-	# base usam agora que o canhão saiu do cerco.
+	# sai do cavalo e ganha peça própria em 08/12/2026. O carro de guerra faz o mesmo, e a nau sai do
+	# barco junto com a caravela. Por isso o mapeamento inteiro usa quinze arquétipos, dois a mais que
+	# os treze que os vinte e seis ids da base usam agora que o canhão e o veleiro entraram.
 	_ok(usados_gerais.size() == DE_UNIDADE.size(),
 		"o mapeamento inteiro usa os %d arquétipos com peça (contados %d)" % [DE_UNIDADE.size(), usados_gerais.size()])
 
@@ -467,6 +468,21 @@ func _conferir_escala() -> void:
 		"o canhão é mais alto que o blindado e mais baixo que o soldado (%.3f entre %.3f e %.3f)" % [
 			canhao.size.y, m.altura("blindado"), mais_alto])
 
+	# O veleiro é a sétima família a ganhar peça própria e a primeira a sair do barco: até 08/12/2026
+	# a caravela e a nau, as duas navais de vela redonda, desenhavam o barco, que tem escudo na borda
+	# e um mastro só. O veleiro é o barco com convoo, castelo de popa e dois mastros com duas velas,
+	# e a boca estreita deixa os dois panos aparecerem de cima. Medido em 08/12/2026: 0.794 de altura,
+	# 0.510 de comprimento e 0.214 de profundidade, contra 0.771 por 0.537 por 0.333 do barco.
+	var veleiro: AABB = m.malha("veleiro", Color.WHITE).get_aabb()
+	var veleiro_de: Array = [m.arquetipo_de("caravela"), m.arquetipo_de("nau")]
+	_ok(veleiro_de == ["veleiro", "veleiro"],
+		"a caravela e a nau desenham o veleiro em vez do barco (achado %s)" % ", ".join(veleiro_de))
+	var barco_caixa: AABB = m.malha("barco", Color.WHITE).get_aabb()
+	_ok(veleiro.size.y >= 1.02 * barco_caixa.size.y,
+		"o veleiro é mais alto que o barco, e a altura separa as duas peças navais na tela (%.3f contra %.3f)" % [veleiro.size.y, barco_caixa.size.y])
+	_ok(veleiro.size.z <= 0.80 * barco_caixa.size.z,
+		"o veleiro tem boca mais estreita que o barco, então de cima os dois panos aparecem ao longo do casco (%.3f contra %.3f)" % [veleiro.size.z, barco_caixa.size.z])
+
 # 11. Envelope: a peça cabe no hexágono, tem altura na faixa da própria classe e assenta em y=0.
 func _conferir_envelope() -> void:
 	var m = _modelos()
@@ -502,6 +518,7 @@ func _conferir_envelope() -> void:
 const FOLGA_DE_LADO := {
 	"aereo": 1.2,
 	"barco": 1.5,
+	"veleiro": 1.5,
 	"blindado": 1.2,
 	"cerco": 1.2,
 	"carro": 2.0,

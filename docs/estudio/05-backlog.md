@@ -242,7 +242,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 ## Estado das pendências em 08/12/2026
 
-Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.089 provas e 0 falhas. O que
+Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.097 provas e 0 falhas. O que
 segue é o que **depende de decisão do dono** e o que **ainda não existe**, separado do que já está no
 repositório.
 
@@ -274,13 +274,14 @@ repositório.
 
 ### Ainda não existe
 
-1. **Geometria nova das peças 3D.** As dezesseis peças continuam as de `forma-core 0.4`, um nó único
-   `forma_mesh`, sem material, 2.178 triângulos. O que mudou em 08/12 foi a proporção, o portão de
+1. **Geometria nova das peças 3D.** As dezessete peças continuam as de `forma-core 0.4`, um nó único
+   `forma_mesh`, sem material, 2.318 triângulos. O que mudou em 08/12 foi a proporção, o portão de
    envelope por classe, as duas peças aéreas (jato/drone e helicóptero), o blindado, o elefante de
-   guerra, o carro de guerra, o mecha e o canhão, que tiraram a família aérea, o carro de combate, o
-   elefante, o carro de guerra, o mecha e as duas armas de tubo da lista de silhueta emprestada. Falta
-   desenho novo para as quatro unidades navais, que hoje desenham o barco; faltam também enfeite,
-   estado de dano e animação. Detalhe em
+   guerra, o carro de guerra, o mecha, o canhão e o veleiro, que tiraram a família aérea, o carro de
+   combate, o elefante, o carro de guerra, o mecha, as duas armas de tubo e as duas unidades de vela
+   da lista de silhueta emprestada. Falta desenho novo para a infantaria de arma de fogo, que hoje
+   desenha arqueiro e guerreiro, e para o trirreme e a galera, que dividem o barco; faltam também
+   enfeite, estado de dano e animação. Detalhe em
    [60-modelos-3d](60-modelos-3d.md).
 2. **Retrato a partir de foto para os outros 15 líderes.** Só o Vargas tem foto de referência. As outras
    quinze placas nasceram de texto e podem não lembrar a figura histórica. O caminho para corrigir já

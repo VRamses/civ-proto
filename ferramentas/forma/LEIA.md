@@ -47,11 +47,12 @@ o comando acima e commita a fonte e o `.glb` no mesmo commit.
   a peça para a base em `y=0` de qualquer forma.
 - Unidade cabe em 0.30 de largura e 0.80 de altura, com a massa principal entre 0.22 e 0.26 de
   largura: a leitura no mapa vem do contraste entre massa grossa e detalhe fino.
-- Peça comprida (montaria, cerco, navio) deita no **eixo x**, com o comprimento até 0.74, e
+- Peça comprida (montaria, cerco, barco, veleiro) deita no **eixo x**, com o comprimento até 0.74, e
   nunca no eixo y: a câmera do jogo olha do sul com giro zero, então peça comprida em y chega
   na tela de proa e perde a silhueta. A frente continua em -y. Depois de girar, fecha com
   `| align(x, center, 0)` para a peça ficar no centro do tile. Medido em 08/12/2026.
-  O envelope por classe está em `scripts/modelos3d.gd`.
+  O barco e o veleiro passam do 0.30 de largura da regra acima porque o eixo comprido é o deles
+  (0.426 e 0.405), e quem cobra o limite é o envelope da classe `naval` em `scripts/modelos3d.gd`.
 - Teto cobrado pela suíte: 160 triângulos por unidade e 60 por peça de cenário (árvore e pedra, a pedra medida em 36). Passou, simplifica segmento
   (`segs=6`) ou usa `| decimate(0.6)` antes de aceitar.
 - Comentário no topo do arquivo dizendo o que a peça é e o custo em triângulos.

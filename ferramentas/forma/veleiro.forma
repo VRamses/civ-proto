@@ -1,0 +1,23 @@
+# Veleiro: casco de convoo com castelo de popa, dois mastros e duas velas quadradas.
+# Base em z=0.
+# Custo: 140 triangulos, 0.63 de altura, 0.405 de comprimento.
+# Substitui o desenho do barco para a caravela e a nau, que sao as duas unidades navais de vela
+# redonda; o trirreme e a galera continuam com o barco, que tem escudo na borda e um mastro so.
+# A camera olha do sul com 52 graus de inclinacao, entao a peca e lida pelo tampo e de perfil ao
+# mesmo tempo: o que separa o veleiro do barco na tela sao os dois mastros com duas velas altas e o
+# castelo de popa, nao o comprimento do casco, que as duas pecas ja tem.
+# Os dois panos ficam em x diferentes e em alturas diferentes (0.25 a 0.40 na proa, 0.44 a 0.60 na
+# popa): na primeira versao os dois se sobrepunham na tela e viravam um bloco verde so.
+# O comprimento fica em x, e nao em y, pela mesma razao do barco: peca comprida em y chega na tela
+# de proa, e um casco de proa e um balde (medido em 08/12/2026).
+convoo = [(0.17, -0.050), (0.17, 0.050), (0.10, 0.085), (-0.14, 0.075), (-0.21, 0.000), (-0.14, -0.075), (0.10, -0.085)]
+casco = extrude2d(convoo, 0, 0.16)
+castelo = box(0.065, 0.110, 0.080, z0=0.16) | move(0.140, 0, 0)
+mastro_1 = cyl(0.011, 0.28, segs=3) | move(-0.110, 0, 0.300)
+mastro_2 = cyl(0.012, 0.47, segs=3) | move(0.100, 0, 0.395)
+verga_1 = box(0.190, 0.014, 0.012, z0=0.405) | move(-0.110, -0.028, 0)
+verga_2 = box(0.190, 0.014, 0.012, z0=0.600) | move(0.100, -0.030, 0)
+vela_1 = box(0.150, 0.012, 0.155, z0=0.250) | move(-0.110, -0.040, 0)
+vela_2 = box(0.150, 0.012, 0.160, z0=0.440) | move(0.100, -0.042, 0)
+veleiro = casco | add(castelo) | add(mastro_1) | add(mastro_2) | add(verga_1) | add(verga_2) | add(vela_1) | add(vela_2)
+veleiro = veleiro | align(x, center, 0)
