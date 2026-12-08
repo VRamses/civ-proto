@@ -11,6 +11,7 @@ const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
 const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
 const VISAO := preload("res://scripts/sim/visao.gd")
+const TECNOLOGIAS := preload("res://scripts/sim/tecnologias.gd")
 const ARQUIVO_TECNOLOGIAS := "res://data/sim/tecnologias.json"
 const ARQUIVO_UNIDADES := "res://data/sim/unidades.json"
 const ARQUIVO_UNIDADES_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
@@ -1136,9 +1137,11 @@ func cidade_detalhe(cidade_id: int) -> Dictionary:
 	}
 
 
-func custo_pesquisa(tec_id: String) -> int:
-	var t: Dictionary = tecnologias.get(tec_id, {})
-	return int(t.get("custo", 0))
+func custo_pesquisa(tec_id: String, dono: int = 0) -> int:
+	# O desconto por pré-requisito é derivado do que o dono já conhece, não é estado salvo: a
+	# mesma tecnologia pode custar diferente para cada jogador na mesma partida. O padrão zero
+	# existe porque quem desenha o painel é o humano; a virada de turno passa o dono de propósito.
+	return TECNOLOGIAS.custo_com_desconto(tecnologias, tec_id, tecnologias_concluidas(dono))
 
 
 func tecnologias_concluidas(dono: int) -> Array:
@@ -2863,7 +2866,7 @@ func avancar_turno() -> Dictionary:
 				var atual := String(p.get("atual", ""))
 				if atual == "" or not tecnologias.has(atual):
 					break
-				var custo := custo_pesquisa(atual)
+				var custo := custo_pesquisa(atual, dono)
 				if int(p.acumulado) < custo:
 					break
 				p.acumulado = int(p.acumulado) - custo
@@ -3213,6 +3216,7 @@ func _carregar_tecnologias() -> bool:
 			"era": String(item.era),
 			"custo": int(item.custo),
 			"requer": item.get("requer", []),
+			"desconto_por_requisito": clampi(int(item.get("desconto_por_requisito", 0)), 0, 100),
 			"desbloqueia": item.get("desbloqueia", []),
 		}
 		tecnologias[t.id] = t

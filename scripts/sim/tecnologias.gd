@@ -3,6 +3,11 @@ extends RefCounted
 ## Funções puras sobre a árvore de tecnologia.
 ## Não conhece dono, não conhece nó de cena, não guarda estado: recebe o
 ## dicionário devolvido por carregar() e responde. Quem pesquisa é o jogo.
+##
+## O desconto por pré-requisito é derivado, não é estado: custo_com_desconto()
+## recebe a lista de tecnologias conhecidas e devolve o preço do turno. Sem o
+## campo no JSON, ou sem pré-requisito conhecido, o preço é o do catálogo, que
+## é o comportamento de antes do campo existir.
 
 const TECNOLOGIAS := "res://data/sim/tecnologias.json"
 
@@ -63,6 +68,10 @@ static func carregar(caminho: String) -> Dictionary:
 			"nome": String(item.get("nome", tec_id)),
 			"era": String(item.get("era", "")).strip_edges(),
 			"custo": int(item.get("custo", 0)),
+			# Ensaio do Civ V: quem declara o campo fica mais barato quando um
+			# pré-requisito já foi pesquisado. Ausente ou fora da faixa vale zero,
+			# e zero é o custo do catálogo, sem desconto nenhum.
+			"desconto_por_requisito": clampi(int(item.get("desconto_por_requisito", 0)), 0, 100),
 			"requer": requer,
 			"desbloqueia": desbloqueia,
 		}
@@ -135,6 +144,37 @@ static func disponivel(tecno: Dictionary, tec_id: String, concluidas: Array) -> 
 	if not tecno.has(tec_id) or concluidas.has(tec_id):
 		return false
 	return requisitos_faltando(tecno, tec_id, concluidas).is_empty()
+
+
+## Desconto declarado no nó, preso entre 0 e 100. Campo ausente, texto ou número
+## fora da faixa vale zero, que é o mesmo que dizer "esta tecnologia não desconta".
+static func desconto_de(no: Dictionary) -> int:
+	return clampi(int(no.get("desconto_por_requisito", 0)), 0, 100)
+
+
+## Preço que o jogador paga agora pela tecnologia, derivado das conhecidas.
+## Sem desconto declarado, ou sem nenhum pré-requisito conhecido, devolve o custo
+## do catálogo, exatamente como antes do campo existir. Com desconto, é
+## custo * (100 - desconto) / 100, arredondado para baixo pela divisão inteira e
+## nunca abaixo de 1. A conta é pura: o mesmo par (catálogo, conhecidas) devolve
+## sempre o mesmo número, e repetir o pré-requisito na lista não desconta de novo.
+static func custo_com_desconto(tecno: Dictionary, tec_id: String, conhecidas: Array) -> int:
+	if not tecno.has(tec_id):
+		return 0
+	var no: Dictionary = tecno[tec_id]
+	var custo: int = int(no.get("custo", 0))
+	var desconto: int = desconto_de(no)
+	if custo <= 0 or desconto <= 0:
+		return custo
+	var tem_requisito_conhecido: bool = false
+	for req_variante in no.get("requer", []):
+		var req: String = String(req_variante)
+		if not req.is_empty() and conhecidas.has(req):
+			tem_requisito_conhecido = true
+			break
+	if not tem_requisito_conhecido:
+		return custo
+	return maxi(1, (custo * (100 - desconto)) / 100)
 
 
 ## Pré-requisitos transitivos em ordem de pesquisa, terminando no próprio id.

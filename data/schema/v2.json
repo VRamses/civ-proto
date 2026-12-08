@@ -26,6 +26,7 @@
           }
         },
         "requer": { "tipo": "lista_texto", "obrigatorio": true, "ref": "tecnologia", "max_itens": 2 },
+        "desconto_por_requisito": { "tipo": "inteiro", "min": 0, "max": 100 },
         "desbloqueia": { "tipo": "lista_texto", "obrigatorio": true, "ref": ["edificio", "unidade"], "max_itens": 3 }
       },
       "checagens": ["sem_ciclo_em_requer", "era_nao_regride"]
