@@ -336,9 +336,6 @@ const DIP_LIDER_ALTURA := 226.0
 # O PNG do retrato é 512x512 com o busto inteiro dentro do papel: a placa mostra a folha toda.
 # O recorte de 86 por cento que existia aqui cortava o queixo nas dezesseis placas, e o defeito
 # aparecia em 168 px: coroa no topo, queixo fora do quadro. Quem enquadra agora é o PNG.
-const DIP_LIDER_RECORTE_X := 0.0
-const DIP_LIDER_RECORTE_Y := 0.0
-const DIP_LIDER_RECORTE := 1.0
 
 var _lbl_turno: Label
 # O teto de turnos da partida, escrito miúdo ao lado do número. Sem ele a placa dizia "1" e
@@ -1147,12 +1144,9 @@ func _area_avisos(raiz: Control) -> void:
 
 # Medidas do cartão da unidade, tiradas dos tokens: a linha de ações reflui quando um
 # botão some, então a altura do cartão muda com ela e nada pode ser pixel solto por botão.
-# A ação ocupa metade da área interna, que é a largura do cartão menos as duas margens:
-# dois botões lado a lado preenchem a linha inteira com o respiro de ESPACO_3 no meio.
 const UNIDADE_X := T.MARGEM_TELA
 const UNIDADE_LARGURA := 380.0
 const UNIDADE_INTERNA := UNIDADE_LARGURA - 2.0 * T.MARGEM_CARTAO
-const UNIDADE_LARGURA_DA_ACAO := (UNIDADE_INTERNA - T.ESPACO_3) * 0.5
 # A fileira passou a ser uma grade de três colunas quando cada tipo de unidade ganhou as ações
 # dele: cinco ações (batedor) cabem em duas fileiras de três, sem botão cortado nem cartão
 # mais largo que a coluna do mapa.
@@ -1166,7 +1160,6 @@ const UNIDADE_Y_DAS_ACOES := 78.0
 const UNIDADE_Y_DA_AJUDA := UNIDADE_Y_DAS_ACOES + UNIDADE_PASSO_DA_FILEIRA
 const UNIDADE_ALTURA_DA_AJUDA := 20.0
 const UNIDADE_ALTURA := UNIDADE_Y_DA_AJUDA + UNIDADE_ALTURA_DA_AJUDA + T.ESPACO_2
-const UNIDADE_ALTURA_SEM_ACOES := UNIDADE_Y_DAS_ACOES + UNIDADE_ALTURA_DA_AJUDA + T.ESPACO_2
 # O topo fica na linha de base do cartão da prévia: encolher só a altura mantém os dois
 # cartões alinhados em cima, que é como eles se leem juntos.
 const UNIDADE_Y := ALTURA - T.MARGEM_TELA - UNIDADE_ALTURA
@@ -3732,8 +3725,7 @@ func _pintar_placa_do_lider() -> void:
 	var textura: Texture2D = RETRATO.textura(String(_lider_dip.get("id", "")), humor)
 	if textura != null:
 		var fonte := textura.get_size()
-		var recorte := Rect2(fonte * Vector2(DIP_LIDER_RECORTE_X, DIP_LIDER_RECORTE_Y),
-			fonte * DIP_LIDER_RECORTE)
+		var recorte := Rect2(Vector2.ZERO, fonte)
 		# Sem campo de cor atrás do busto: o campo tingido transformava o estêncil num
 		# negativo de foto, com a massa escura lendo como buraco no papel. A placa é a folha,
 		# e a cor do povo fica na faixa e no emblema da base.

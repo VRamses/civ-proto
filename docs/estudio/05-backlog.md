@@ -290,6 +290,13 @@ repositório.
 3. **O modelo de cultura em tela.** Para o caminho de Civ V ser jogável faltam a barra no HUD, a Utopia
    na lista de edifícios, a IA produzindo a Utopia, `jogo.gd` publicando `modelo` e `utopia_concluida`,
    o save e a tela de partida nova.
+4. **O gerador dos tokens dentro do repositório.** `scripts/ui/tokens.gd` se declara arquivo gerado e
+   manda rodar `python build/gerar_tokens.py`, mas esse script não está no repositório nem em `build/`,
+   que o git ignora. Ele existe fora, em `Projetos/CivProto-papel/build/paleta/`, junto de `paletas.py`,
+   que prova os 21 pares de contraste antes de escrever. Sem ele o arquivo de tokens não pode ser
+   refeito a partir do que está commitado. O que falta é trazer os dois scripts para
+   `ferramentas/paleta/` e dar a eles uma opção que escreva `scripts/ui/tokens.gd`, provando que o
+   resultado sai igual byte a byte ao de hoje.
 
 ### Fechado na madrugada de 08/12/2026
 
@@ -304,6 +311,13 @@ base_neutra.py` refaz só essa chapa pela receita das outras, carimba o md5 em `
 no repositório para as próximas. A prova de tela são as três capturas de diplomacia da mesma partida
 (`capturas/cap-dip-neutra.png`, `-cordial.png`, `-guerra.png`), com o log dizendo a faixa armada e o
 humor que o HUD escolheu. Detalhe em [56-retrato-enquadrado](56-retrato-enquadrado.md).
+
+A limpeza técnica da mesma madrugada achou dez constantes de arquivo que nenhum `.gd` lia, com
+`ferramentas/checar_mortos.py`, e resolveu as dez: nove eram sobra de tela que mudou de ideia e
+saíram, e `DISTANCIA_MINIMA_DOS_INICIOS` era regra viva que morava no jogo e estava escrita como
+literal duas vezes em `teste_sim.gd`, que agora lê o número do jogo. A limpeza não mexeu em nenhum
+pixel: as três capturas de diplomacia refeitas depois dela saíram com o mesmo MD5 das commitadas.
+Detalhe em [07-testes](07-testes.md), seção "O que a bateria não vê".
 
 1. **Retrato por semente** existe em `RETRATO.por_semente()` e ainda **não tem quem chame**: a tela de
    partida nova sorteia nação e líder pela semente pelo caminho dela, e o retrato de 62 px mostra a placa

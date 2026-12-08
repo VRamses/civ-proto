@@ -1073,7 +1073,8 @@ func _conferir_inicios_dos_tamanhos() -> void:
 		_ok(j.mapa.passavel(a) and j.mapa.passavel(b),
 			"os dois inícios do mapa %s são passáveis, %s e %s" % [nome, str(a), str(b)])
 		var d := _distancia_da_formula(a, b)
-		_ok(d >= 6, "os inícios do mapa %s ficam a %d casas, mínimo 6" % [nome, d])
+		var minimo := int(JOGO.DISTANCIA_MINIMA_DOS_INICIOS)
+		_ok(d >= minimo, "os inícios do mapa %s ficam a %d casas, mínimo %d" % [nome, d, minimo])
 		# A conta do contrato e a max(|dq|, |dr|, |dq + dr|) que o projeto já usa são a mesma.
 		_ok(d == _distancia_hex(a, b),
 			"a fórmula do contrato bate com a distância do projeto no mapa %s" % nome)
@@ -1093,10 +1094,10 @@ func _conferir_inicios_dos_tamanhos() -> void:
 			var casa_b: Vector2i = par[1]
 			var dk := _distancia_da_formula(casa_a, casa_b)
 			menor = mini(menor, dk)
-			if casa_a == casa_b or not k.mapa.passavel(casa_a) or not k.mapa.passavel(casa_b) or dk < 6:
+			if casa_a == casa_b or not k.mapa.passavel(casa_a) or not k.mapa.passavel(casa_b) or dk < minimo:
 				todas_boas = false
-		_ok(todas_boas, "os inícios do mapa %s ficam a 6 casas ou mais em %d sementes, menor %d" % [
-			nome, SEMENTES_DE_INICIO.size(), menor])
+		_ok(todas_boas, "os inícios do mapa %s ficam a %d casas ou mais em %d sementes, menor %d" % [
+			nome, minimo, SEMENTES_DE_INICIO.size(), menor])
 
 
 # Requisito 3: povo e líder são duas escolhas. O catálogo oferece oito NAÇÕES, cada uma com os

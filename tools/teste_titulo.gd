@@ -36,9 +36,6 @@ const GRADE := preload("res://scripts/hex_grid.gd")
 # O viewport lógico do projeto: 1600x900 com stretch "canvas_items". O autoload Escala força
 # este tamanho quando o servidor é headless, que é o caso desta suíte.
 const TELA := Vector2(1600.0, 900.0)
-# Faixa do alto da tela onde nenhuma palavra pode aparecer: 10% da altura. É onde ficam a marca
-# e a régua, e é a prova de que o topo não tem logotipo escrito.
-const FAIXA_DO_ALTO := 90.0
 const CAMINHO_DO_SAVE := "user://partida.json"
 # Um quadro a 60 Hz: a transição de 240 ms tem 15 quadros e o meio cai entre o sétimo e o oitavo.
 const QUADRO := 1.0 / 60.0

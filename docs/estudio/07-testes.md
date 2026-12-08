@@ -206,6 +206,31 @@ O que o teste da simulação cobre, por grupo:
     depois das recusas antigas e com o rival isento, porque `visivel_para` responde sempre
     verdadeiro para ele.
 
+### O que a bateria não vê: código morto
+
+A suíte prova que a regra funciona; ela não prova que o código ainda serve. Em 08/12/2026 a
+varredura `ferramentas/checar_mortos.py` achou dez constantes de arquivo que nenhum `.gd` lia.
+Nove eram sobra de telas que mudaram de ideia: `UNIDADE_LARGURA_DA_ACAO` e
+`UNIDADE_ALTURA_SEM_ACOES` (a fileira de ações virou grade de três colunas),
+`PESO_TRATADO_ROMPIDO` (o tratado rompido virou trava de 20 turnos), `DIP_LIDER_RECORTE_X`,
+`DIP_LIDER_RECORTE_Y` e `DIP_LIDER_RECORTE` (o enquadramento passou a morar no PNG, e os três
+valores neutros, 0, 0 e 1,0, desenhavam a folha inteira), mais `CAMERA`, `FAIXA_DO_ALTO` e
+`ROTULO`, declaradas em três provas e nunca lidas. A décima, `DISTANCIA_MINIMA_DOS_INICIOS`, era
+regra viva: o piso de 6 casas entre os inícios morava no jogo e o teste repetia o 6 em dois
+lugares. Agora `teste_sim.gd` lê `JOGO.DISTANCIA_MINIMA_DOS_INICIOS`, então o número tem um dono
+só e o teste não pode cobrar um piso diferente do que o jogo usa.
+
+O comando é `python ferramentas/checar_mortos.py`, e com `--falhar` ele sai com código 1 quando
+acha morto, que é a forma de rodar antes de commit. A varredura de 08/12/2026 mediu 1.034
+constantes de arquivo e **zero** sem uso. O catálogo `scripts/ui/tokens.gd` fica de fora de
+propósito: é arquivo gerado, com a paleta inteira, então constante sem uso ali é vocabulário, não
+sobra. A varredura conta 25 nomes nessa situação e não os reporta como defeito.
+
+A limpeza não mudou um pixel: as três capturas de diplomacia refeitas depois dela têm o mesmo MD5
+das commitadas (`cap-dip-neutra.png`, `cap-dip-cordial.png` e `cap-dip-guerra.png`), zero pixel
+diferente em 3.686.400 por imagem. A bateria completa depois da limpeza ficou nos mesmos **30
+suítes, 7.116 provas, 0 falhas**, o que é o esperado: código morto não tem prova para perder.
+
 ## Camada 2: teste de usabilidade
 
 ### Objetivo

@@ -6,7 +6,6 @@ extends SceneTree
 
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
 const JOGO := preload("res://scripts/sim/jogo.gd")
-const ROTULO := "teste da vitoria"
 
 # Total esperado de provas: o N é um contrato, não um acidente da máquina.
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento

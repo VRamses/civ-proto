@@ -8,7 +8,6 @@ const HEX_GRID := preload("res://scripts/hex_grid.gd")
 const NEVOA := preload("res://scripts/nevoa3d.gd")
 const VEGETACAO := preload("res://scripts/vegetacao3d.gd")
 const CAMINHO_SHADER := "res://shaders/terreno.gdshader"
-const CAMERA := preload("res://scripts/camera_rig.gd")
 const SEMENTE := 20261201
 
 const TIPOS := ["água", "planície", "campo", "floresta", "colina", "montanha"]
