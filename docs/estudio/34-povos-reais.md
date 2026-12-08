@@ -30,11 +30,11 @@ ele continua exatamente como estava (`rainha_do_rio`, `general_de_ferro`, `guard
 | `rainha_do_rio` | Egito | Hatshepsut, a Rainha do Nilo | Antiga, século XV a.C. | Comércio 9, Cultura 7 | A rainha que mandou a expedição a Punt trouxe incenso, ébano e ouro de uma terra que ninguém mapeava; o templo de Deir el-Bahari é a mesma mão que financia a cultura, e o Nilo é a rota e a cheia que o perfil chama de ecologia. |
 | `general_de_ferro` | Roma | Júlio César, o Conquistador | Antiga, século I a.C. | Militar 9, Indústria 6 | A legião é o exército que conquista e a estrada é a engenharia que o mantém abastecido: guerra e indústria no mesmo povo, com cultura baixa porque a agenda do rival é a conquista. |
 | `guardia_do_bosque` | Maias | Pakal, o Senhor de Palenque | Medieval, século VII | Ecologia 9, Fé 7 | Palenque é cidade de floresta: o templo de pedra nasce dentro da selva, e a mata que cerca o reino é o que o perfil protege e o que a fé justifica. |
-| `senhora_das_estradas` | Estados Unidos | Thomas Jefferson, o Explorador | Industrial, 1801 a 1809 | Expansão 9, Comércio 6 | A compra da Luisiana dobrou o território sem batalha e a expedição de Lewis e Clark abriu a trilha para o oeste, que é a estrada do id; o exército foi reduzido, o que casa com militar 3. |
+| `senhora_das_estradas` | Estados Unidos | Thomas Jefferson, o Fundador | Industrial, 1801 a 1809 | Expansão 9, Comércio 6 | A compra da Luisiana dobrou o território sem batalha e a expedição de Lewis e Clark abriu a trilha para o oeste, que é a estrada do id; o exército foi reduzido, o que casa com militar 3. |
 | `mestre_dos_astros` | Portugal | Infante Dom Henrique, o Navegador | Renascentista, século XV | Ciência 9, Indústria 6 | Navegar sem costa conhecida é astronomia e cartografia aplicadas: o infante financiou observação, carta e estaleiro, e o segredo das rotas é a mesma espionagem de tecnologia que o id esconde. |
 | `arauto_do_templo` | Índia | Ashoka, o Rei Justo | Antiga, século III a.C. | Fé 9, Cultura 6 | Depois de Kalinga, o imperador trocou a conquista pela lei e pelas colunas de pedra: fé alta, guerra baixa (militar 2) e cultura inscrita em monumento, que é o que o id pede. |
 | `forjador_do_vale` | Inglaterra | Vitória, a Rainha do Império | Industrial, 1837 a 1901 | Indústria 9, Militar 6 | A Inglaterra vitoriana é a própria Revolução Industrial, com forja, ferrovia e carvão, e o `id` é o único com indústria 9; a marinha de guerra escolta o império comercial que paga a conta. |
-| `patrono_das_artes` | Brasil | Dom Pedro II, o Pacificador | Industrial, 1840 a 1889 | Cultura 9, Comércio 6 | O imperador que sustentou a Academia de Belas Artes, o Instituto Histórico e a ópera, e que governou com o epíteto de Pacificador, é o mecenas que troca conquista por tratado. |
+| `patrono_das_artes` | Brasil | Dom Pedro II, o Magnânimo | Industrial, 1840 a 1889 | Cultura 9, Comércio 6 | O imperador que sustentou a Academia de Belas Artes, o Instituto Histórico e a ópera, e que ficou conhecido como o Magnânimo, é o mecenas que troca conquista por tratado. |
 
 ## 3. A escolha, `id` por `id`
 
@@ -58,10 +58,11 @@ templo com relevo de deus: o bosque é território e é culto, e nunca foi derru
 descreve alguém que cresce sem guerra declarada. Jefferson comprou a Luisiana e mandou Lewis e Clark
 cartografarem o oeste; ao mesmo tempo cortou o exército e preferiu o embargo comercial à guerra, o
 que casa com comércio 6, ciência 4 e militar 3. O `id` fala de estradas, e a trilha para o oeste é a
-estrada desse povo. O epíteto ficou só "o Explorador" e não "o Presidente Explorador" porque a coluna
-de rival na T17 tem 400 px: medido com `ThemeDB.fallback_font` em 14 px, o rótulo com o prefixo de
-marca ocupa 340 px e cabe, enquanto "Estados Unidos, Thomas Jefferson, o Presidente Explorador" ocupa
-416 px e sairia cortado com reticências. O cargo presidencial fica registrado aqui, não na tela.
+estrada desse povo. O epíteto era "o Explorador", por causa de Lewis e Clark, e virou "o Fundador" em
+08/12/2026 por decisão do dono: fundador descreve o que ele fez, a declaração que assinou e a Luisiana
+que comprou, e explorador descrevia só a expedição. A conta de largura da coluna de rival na T17
+continua valendo e agora sobra folga: com 400 px disponíveis e `ThemeDB.fallback_font` em 14 px, o
+rótulo antigo com o prefixo de marca ocupava 340 px, e "o Fundador" é mais curto que "o Explorador".
 
 **Portugal, Infante Dom Henrique (`mestre_dos_astros`, ciência 9).** Ciência 9 pede povo que invista
 em conhecimento. O infante montou cartografia, instrumento e estaleiro para transformar estrela em
@@ -78,8 +79,11 @@ o carvão do id, e o império comercial que paga a conta. É também a segunda m
 
 **Brasil, Dom Pedro II (`patrono_das_artes`, cultura 9).** Cultura 9 pede mecenas, e o Brasil entra
 nesse eixo porque o segundo reinado foi o período em que o Estado brasileiro financiou academia,
-instituto histórico, observatório e ópera. O epíteto "o Pacificador" fecha com militar 1 e com a
-promessa de tratado, que é o tipo de promessa que o eixo de cultura gera.
+instituto histórico, observatório e ópera. O epíteto era "o Pacificador", que fechava com militar 1 e
+com a promessa de tratado, e virou "o Magnânimo" em 08/12/2026 por decisão do dono: a Guerra do
+Paraguai foi no reinado dele, então Pacificador pegava mal, e Magnânimo é o apelido que a história
+registra. O eixo de cultura não muda, porque o povo continua sendo o mecenas que troca conquista por
+tratado.
 
 ## 4. O eixo secundário não é a fama do povo
 
@@ -191,11 +195,11 @@ A tabela abaixo é a leitura do arquivo, na ordem em que ele está:
 | Egito | `rainha_do_rio` | Hatshepsut, a Rainha do Nilo | comércio 9, cultura 7 | `senhor_do_canal` | Gamal Abdel Nasser, o Senhor do Canal | expansão 9, indústria 7 |
 | Roma | `general_de_ferro` | Júlio César, o Conquistador | militar 9, indústria 6 | `imperador_do_estandarte` | Constantino, o Imperador Cristão | fé 9, militar 6 |
 | Maias | `guardia_do_bosque` | Pakal, o Senhor de Palenque | ecologia 9, fé 7 | `voz_das_aldeias` | Yohl Ik'nal, a Voz dos Maias | cultura 9, ecologia 7 |
-| Estados Unidos | `senhora_das_estradas` | Thomas Jefferson, o Explorador | expansão 9, comércio 6 | `presidente_da_lua` | John F. Kennedy, o Presidente da Lua | ciência 9, indústria 7 |
+| Estados Unidos | `senhora_das_estradas` | Thomas Jefferson, o Fundador | expansão 9, comércio 6 | `presidente_da_lua` | John F. Kennedy, o Presidente da Lua | ciência 9, indústria 7 |
 | Portugal | `mestre_dos_astros` | Infante Dom Henrique, o Navegador | ciência 9, indústria 6 | `reformador_do_reino` | Marquês de Pombal, o Reformador | comércio 9, indústria 8 |
 | Índia | `arauto_do_templo` | Ashoka, o Rei Justo | fé 9, cultura 6 | `peregrino_do_sal` | Mahatma Gandhi, o Peregrino do Sal | ecologia 9, cultura 8 |
 | Inglaterra | `forjador_do_vale` | Vitória, a Rainha do Império | indústria 9, militar 6 | `defensor_da_ilha` | Winston Churchill, o Defensor da Ilha | militar 9, indústria 7 |
-| Brasil | `patrono_das_artes` | Dom Pedro II, o Pacificador | cultura 9, comércio 6 | `pai_dos_pobres` | Getúlio Vargas, o Pai dos Pobres | indústria 9, comércio 7 |
+| Brasil | `patrono_das_artes` | Dom Pedro II, o Magnânimo | cultura 9, comércio 6 | `pai_dos_pobres` | Getúlio Vargas, o Pai dos Pobres | indústria 9, comércio 7 |
 
 Três ressalvas de honestidade sobre a coluna "contemporâneo": Constantino é do século IV, então Roma
 não tem um líder do século XX na lista, e o segundo romano ficou sendo o que trocou a capital e a
@@ -231,7 +235,7 @@ sorteia só da lista do Brasil.
 | Povo | Capital | Os outros onze nomes |
 |---|---|---|
 | Egito | Mênfis | Tebas, Alexandria, Gizé, Abidos, Sais, Elefantina, Amarna, Heliópolis, Edfu, Bubástis, Assuã |
-| Roma | Roma | Óstia, Ravena, Neápolis, Mediolano, Aquileia, Lugduno, Trier, Verona, Brundísio, Siracusa, Cartago |
+| Roma | Roma | Óstia, Ravena, Neápolis, Mediolano, Aquileia, Lugduno, Trier, Verona, Brundísio, Siracusa, Pompeia |
 | Maias | Tikal | Calakmul, Palenque, Copán, Chichén Itzá, Uxmal, Yaxchilán, Toniná, Bonampak, Piedras Negras, Cobá, Dos Pilas |
 | Estados Unidos | Washington | Nova York, Filadélfia, Boston, Chicago, São Francisco, Nova Orleans, Detroit, Seattle, Denver, Atlanta, Santa Fé |
 | Portugal | Lisboa | Porto, Coimbra, Évora, Braga, Guimarães, Santarém, Setúbal, Funchal, Angra, Aveiro, Viseu |
@@ -281,9 +285,9 @@ O que fica frágil:
 - **Doze nomes por povo é o que o mapa pede hoje.** Uma partida normal funda entre 3 e 8 cidades por
   dono, então sobra folga; mas uma partida longa com expansão alta pode esgotar a lista e cair no
   `Cidade N`. A solução é acrescentar nomes ao arquivo, que já aceita até 16.
-- **Cartago está na lista de Roma** porque foi refundada como colônia romana, e não porque Roma a
-  fundou: é a única entrada que um historiador discutiria. Se o autor preferir, é uma linha do
-  arquivo.
+- **A última cidade de Roma mudou em 08/12/2026.** Era Cartago, com o argumento de que foi refundada
+  como colônia romana, e o dono trocou por Pompeia: Cartago é a rival que Roma destruiu, e Pompeia o
+  jogador reconhece na hora. É uma linha do arquivo se ele quiser outra.
 - **A escolha da ordem é editorial.** A lista do Egito vai de Mênfis a Assuã e a do Brasil começa no
   Rio, que foi capital do país antes de Brasília; nenhuma delas é uma cronologia rigorosa.
 - **Nome de cidade continua livre para renomear**, inclusive para o nome de outra nação: a regra

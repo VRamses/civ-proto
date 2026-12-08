@@ -65,7 +65,7 @@ const NOMES_DAS_OBRAS := {
 	"observatorio": "Observatório",
 	"fabrica": "Fábrica",
 	"estacao_ferroviaria": "Estação Ferroviária",
-	"nave": "Nave",
+	"nave": "Nave Espacial",
 }
 
 # Cultura acumulada que fecha a vitoria cultural. Sai de uma conta de 6 a 8 de cultura

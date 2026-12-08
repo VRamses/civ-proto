@@ -265,15 +265,18 @@ existe**, separado do que já está no repositório.
    (`scripts/sim/salvar.gd:25`), o botão Cancelar mora no rodapé do painel de tecnologia e as provas
    estão em `_conferir_cancelar()` de `tools/teste_pesquisa.gd`. Falta só o dono jogar e dizer se o
    texto do aviso está claro. Ver [58-eureka-e-desconto](58-eureka-e-desconto.md), seção 3.
-3. **As treze renomeações do widget do Muse: lista enviada, esperando resposta item por item.** Só
-   "Atirador de Funda" foi aplicada. A lista foi mandada ao dono em 08/12/2026, às 11h47, com o motivo
-   de cada item, e ele pediu para aprovar um por um: Banca para Sistema Bancário, Imprensa para
-   Tipografia (o edifício continua Imprensa), Telecomunicação para Telecomunicações, Nave para Nave
-   Espacial, Usina para Usina Termelétrica, Reator para Reator Nuclear, Domo para Domo Habitacional,
-   Blindado para Tanque, Jato para Caça a Jato, Arqueiro de Pluma para Atlatlista, Thomas Jefferson o
-   Explorador para o Fundador, Dom Pedro II o Pacificador para o Magnânimo, e Cartago para Pompeia ou
-   Cápua na lista de cidades de Roma. São treze e não doze porque a contagem antiga juntava a troca de
-   Cartago com as outras. O id de cada coisa não muda, então nenhuma delas mexe em save.
+3. **As treze renomeações: feitas, com o aval do dono item por item.** Ele aprovou as treze em
+   08/12/2026, às 11h52, e escolheu Pompeia para a última cidade de Roma. Ficaram assim: Banca virou
+   Sistema Bancário, Imprensa virou Tipografia (o edifício continua Imprensa), Telecomunicação virou
+   Telecomunicações, Nave virou Nave Espacial, Usina virou Usina Termelétrica, Reator virou Reator
+   Nuclear, Domo virou Domo Habitacional, Blindado virou Tanque, Jato virou Caça a Jato, Arqueiro de
+   Pluma virou Atlatlista, Thomas Jefferson saiu de o Explorador para o Fundador, Dom Pedro II saiu de
+   o Pacificador para o Magnânimo, e Cartago virou Pompeia na lista de Roma. São treze e não doze porque
+   a contagem antiga juntava a troca de Cartago com as outras. Nenhum `id` mudou, então nenhuma delas
+   mexe em save, em pré-requisito de tecnologia ou em caminho de modelo 3D. O nome de tela da Nave no
+   painel de vitória (`NOMES_DAS_OBRAS`, em `scripts/sim/vitoria.gd`) acompanhou, e o nome mais largo
+   agora é Usina Termelétrica, com 128 px numa linha de 324 px; o mais largo da tela de pesquisa é
+   Sistema Bancário, com 142 px numa coluna de 224 px.
 4. **O desconto de pesquisa: 10 por cento em todo nó com pré-requisito, decidido pelo dono.** A regra
    está ligada e provada. O ensaio anterior descontava 15 a 25 por cento em cinco nós e economizava 716
    de 26.880 (2,66 por cento); a regra do dono declara 10 por cento nos 45 nós que têm pré-requisito e

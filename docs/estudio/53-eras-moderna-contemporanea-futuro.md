@@ -85,11 +85,11 @@ Tecnologias novas: 18. Custo real: 680 a 1580.
 |---|---|---|---|---|
 | Motor a Combustão | Moderna | 680 | Máquina a Vapor, Eletricidade | Blindado, Usina |
 | Química | Moderna | 705 | Medicina, Pólvora | Infantaria, Hospital |
-| Telecomunicação | Moderna | 745 | Eletricidade, Economia Política | Escola Técnica |
+| Telecomunicações | Moderna | 745 | Eletricidade, Economia Política | Escola Técnica |
 | Aviação | Moderna | 785 | Motor a Combustão, Matemática | nada direto |
 | Física | Moderna | 830 | Astronomia, Eletricidade | nada direto |
 | Propaganda | Moderna | 875 | Nacionalismo, Economia Política | nada direto |
-| Computação | Contemporânea | 950 | Física, Telecomunicação | Laboratório |
+| Computação | Contemporânea | 950 | Física, Telecomunicações | Laboratório |
 | Energia Nuclear | Contemporânea | 1005 | Física, Química | Reator |
 | Satélite | Contemporânea | 1060 | Aviação, Computação | Jato, Helicóptero |
 | Genética | Contemporânea | 1110 | Química, Medicina | nada direto |
@@ -116,7 +116,7 @@ nacionalismo, e existe para o ramo não virar um atalho barato até Computação
 |---|---|---|---|---|---|
 | Usina | Moderna | 340 | ouro 1, produção 5 | 1 | Motor a Combustão |
 | Hospital | Moderna | 350 | ciência 2, felicidade 3 | 1 | Química |
-| Escola Técnica | Moderna | 365 | ciência 5, cultura 1 | 1 | Telecomunicação |
+| Escola Técnica | Moderna | 365 | ciência 5, cultura 1 | 1 | Telecomunicações |
 | Laboratório | Contemporânea | 390 | ciência 5, cultura 1 | 1 | Computação |
 | Reator | Contemporânea | 405 | ouro 2, produção 5 | 1 | Energia Nuclear |
 | Arranha-Céu | Contemporânea | 420 | ouro 4, felicidade 2 | 1 | Internet |

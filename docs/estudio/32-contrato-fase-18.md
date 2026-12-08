@@ -33,7 +33,7 @@ as suítes, faz os commits e o push.
 
 Os `id` dos oito rivais **não mudam**, porque vão para o save e trocá-los quebraria partida
 gravada. O que muda é o texto: `nome` passa a ser o povo e `titulo` passa a ser o líder com
-epíteto, no formato que a tela já usa ("Brasil, Dom Pedro II, o Pacificador").
+epíteto, no formato que a tela já usa ("Brasil, Dom Pedro II, o Magnânimo").
 
 Os `eixos` de personalidade e o `prazo_promessa` de cada id **ficam intactos**: são
 balanceamento medido na fase 11 e remedido na 17, não texto de sabor. A escolha do povo segue
