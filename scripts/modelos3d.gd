@@ -33,6 +33,7 @@ const CLASSE := {
 	"blindado": "blindado",
 	"elefante": "elefante",
 	"carro": "carro",
+	"mecha": "mecha",
 	"arvore": "cenario",
 	"rocha": "cenario",
 }
@@ -52,6 +53,7 @@ const FAIXA_DE_ALTURA := {
 	"blindado": Vector2(0.26, 0.40),
 	"elefante": Vector2(0.88, 0.98),
 	"carro": Vector2(0.64, 0.76),
+	"mecha": Vector2(0.84, 0.96),
 	"cenario": Vector2(0.15, 0.50),
 }
 
@@ -77,6 +79,7 @@ const ENVELOPE := {
 	"blindado": Vector2(0.62, 0.38),
 	"elefante": Vector2(0.86, 0.44),
 	"carro": Vector2(0.90, 0.34),
+	"mecha": Vector2(0.52, 0.42),
 	"cenario": Vector2(0.45, 0.40),
 }
 
@@ -126,6 +129,7 @@ const TINTA := {
 	"blindado": Color(0.055, 0.062, 0.048),
 	"elefante": Color(0.062, 0.058, 0.050),
 	"carro": Color(0.055, 0.052, 0.046),
+	"mecha": Color(0.056, 0.054, 0.048),
 	"arvore": Color(0.030, 0.062, 0.026),
 	"rocha": Color(0.082, 0.079, 0.072),
 }
@@ -136,12 +140,16 @@ const FATOR_DE_TOPO := 1.45
 const FATOR_DE_LATERAL := 1.0
 const FATOR_DE_FUNDO := 0.42
 
-# Os vinte e seis ids de data/sim/unidades.json em doze arquetipos. Mesma ideia da cidade: o
+# Os vinte e seis ids de data/sim/unidades.json em treze arquetipos. Mesma ideia da cidade: o
 # catalogo cresce, a forma nao precisa crescer junto. As duas pecas aereas sao a oitava e a nona do
 # mapa e entraram em 08/12/2026: ate entao o jato, o helicoptero e o drone desenhavam o arqueiro.
 # O blindado e o decimo: ate 08/12/2026 o carro de combate desenhava o cavalo. O elefante e o
 # decimo primeiro e o carro de guerra o decimo segundo, no mesmo dia: ate entao o elefante de
-# guerra e o carro de guerra desenhavam o mesmo cavalo do cavaleiro.
+# guerra e o carro de guerra desenhavam o mesmo cavalo do cavaleiro. O mecha e o decimo terceiro:
+# ate 08/12/2026 ele desenhava a catapulta, que e a peca do cerco, sem nenhuma leitura de maquina
+# articulada. O desenho de frente foi medido em 08/12/2026 e ficou ruim: a camera olha de cima, com 52
+# graus, entao a peca e lida pelo tampo e nao pela frente. Virou um andarilho de quatro pernas abertas
+# para os cantos, que de cima mostra uma planta que nenhuma outra peca do catalogo tem.
 const ARQUETIPO := {
 	"guerreiro": "guerreiro",
 	"batedor": "guerreiro",
@@ -165,7 +173,7 @@ const ARQUETIPO := {
 	"catapulta": "cerco",
 	"bombarda": "cerco",
 	"artilharia": "cerco",
-	"mecha": "cerco",
+	"mecha": "mecha",
 	"trirreme": "barco",
 	"galera": "barco",
 	"caravela": "barco",

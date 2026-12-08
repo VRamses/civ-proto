@@ -36,6 +36,13 @@ prova em `tools/teste_modelos.gd`.
 > cor e a prova. A suíte foi de 117 para 125 provas, e as tabelas das seções 4.2 e 5 já trazem os
 > números novos: doze arquétipos, nove classes de altura e catorze peças.
 
+> **Quinta atualização, mesma madrugada.** O mecha deixou de desenhar a máquina de cerco: o id
+> `mecha` ganhou arquétipo, classe, faixa e envelope próprios, e a peça virou a décima quinta do
+> repositório. A seção 13 conta a forma, a medida, a cor e a prova, e também o desenho de frente que
+> foi medido e descartado. A suíte foi de 125 para 132 provas e a bateria de 7.074 para 7.081, e as
+> tabelas das seções 4.2 e 5 já trazem os números novos: treze arquétipos, dez classes de altura e
+> quinze peças.
+
 ## 1. Como foi medido
 
 Três fontes, nesta ordem:
@@ -158,16 +165,19 @@ números da fase 14. A escala não cria geometria, só multiplica posição.
 | blindado | blindado | 0,26 a 0,40 | 0,290 | 0,62/0,38 | 0,585/0,300 |
 | elefante | elefante | 0,88 a 0,98 | 0,924 | 0,86/0,44 | 0,836/0,396 |
 | carro | carro | 0,64 a 0,76 | 0,690 | 0,90/0,34 | 0,850/0,310 |
+| mecha | mecha | 0,84 a 0,96 | 0,900 | 0,52/0,42 | 0,500/0,400 |
 | cenário | arvore, rocha | 0,15 a 0,50 | 0,448 e 0,200 | 0,45/0,40 | 0,340/0,294 |
 
 A folga do envelope existe porque o hexágono tem 0,867 de apótema: o montado de 0,708 de largura
 ocupa 0,354 para cada lado, 41% do apótema, o barco de 0,537 ocupa 0,268, 31%, e o carro de
 guerra de 0,850 é a peça mais larga do mapa: 0,425 para cada lado, 49%. O elefante vinha sendo a
-mais larga com 0,836, 48%. Nenhuma peça encosta na fronteira do tile.
+mais larga com 0,836, 48%. O mecha é o primeiro que não corre no eixo x: os 0,500 de largura são a
+frente dele para a câmera, 0,250 para cada lado, 29% do apótema. Nenhuma peça encosta na
+fronteira do tile.
 
 Na cena a unidade é montada com escala 1,28 (`ESCALA_DA_UNIDADE` em `main.gd`), então a altura
-de jogo fica: montado 1,175 no mundo, barco 0,987, soldado 1,015, cerco 0,599, elefante 1,183 e
-carro 0,883. A barra de vida
+de jogo fica: montado 1,175 no mundo, barco 0,987, soldado 1,015, cerco 0,599, elefante 1,183,
+carro 0,883 e mecha 1,152. A barra de vida
 é posicionada em `altura() * 1,28 + 0,10`, portanto continua acima da peça mais alta sem
 constante nova.
 
@@ -175,12 +185,13 @@ constante nova.
 
 `tools/teste_modelos.gd` passou de 65 para 85 provas em 07/12/2026, para 88 no mesmo dia com a
 leitura de lado, para 100 em 08/12/2026 com as duas peças aéreas, para 108 no mesmo dia com o
-blindado, para 117 na mesma madrugada com o elefante de guerra e para 125 com o carro de guerra. O
+blindado, para 117 na mesma madrugada com o elefante de guerra, para 125 com o carro de guerra e
+para 132 com o mecha. O
 `TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o total denuncia.
 
 | seção | provas | o que cobra |
 |---|---|---|
-| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos doze com peça e a base coberta por dez, id desconhecido devolve vazio |
+| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos treze com peça e a base coberta por onze, id desconhecido devolve vazio |
 | carga, cor e teto | 5 | uma superfície, cor de vértice, triângulo dentro do teto do papel |
 | cor por normal | 4 | tampo mais claro que lateral, fundo escuro, faixa de time |
 | cache e material | 6 | cache por arquétipo e cor, material único, sem material embutido |
@@ -188,11 +199,11 @@ blindado, para 117 na mesma madrugada com o elefante de guerra e para 125 com o 
 | peça ausente | 4 | GLB que falta degrada sem estourar |
 | cenário | 5 | árvore e rocha no MultiMesh, sem faixa de time |
 | arquivo | 4 | md5 distintos, base do GLB em 0, um nó de desenho com o mesmo nome, malha pintada sem material |
-| classe | 4 | todo arquétipo tem classe, unidades usam as nove classes, cenário tem a sua, toda classe tem faixa e envelope |
-| escala | 18 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo, as duas peças aéreas mais baixas e mais largas que o soldado, o blindado em arquétipo próprio, baixo e comprido como veículo, o elefante em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo, e o carro de guerra em arquétipo próprio, entre o cerco e o soldado em altura e mais comprido que o cavalo |
-| envelope | 52 | por classe: largura, profundidade, faixa de altura e base em 0 nas doze unidades, base, tile e faixa de altura nas duas de cenário |
+| classe | 4 | todo arquétipo tem classe, unidades usam as dez classes, cenário tem a sua, toda classe tem faixa e envelope |
+| escala | 21 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo, as duas peças aéreas mais baixas e mais largas que o soldado, o blindado em arquétipo próprio, baixo e comprido como veículo, o elefante em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo, o carro de guerra em arquétipo próprio, entre o cerco e o soldado em altura e mais comprido que o cavalo, e o mecha em arquétipo próprio, mais alto que o soldado e mais alto do que largo |
+| envelope | 56 | por classe: largura, profundidade, faixa de altura e base em 0 nas treze unidades, base, tile e faixa de altura nas duas de cenário |
 | leitura de lado | 8 | montaria e carro de guerra 2,0x, cerco 1,2x, navio 1,5x, aéreo 1,2x, hélice 1,5x, blindado 1,2x e elefante 1,6x de largura sobre profundidade, para a peça não chegar de proa na tela |
-| **total** | **125** | |
+| **total** | **132** | |
 
 A tabela medida sai no começo do log, de propósito: qualquer número deste documento tem
 comando que o reproduz.
@@ -219,13 +230,12 @@ TESTE DAS PEÇAS OK
 
 ## 6. O que continua esperando modelador
 
-A escala resolveu proporção entre peças existentes, não cobertura de catálogo. Quatro famílias
+A escala resolveu proporção entre peças existentes, não cobertura de catálogo. Três famílias
 de unidade ainda desenham uma forma que não é a delas, e isso não se conserta em
 conversão:
 
 | id ou família | desenha hoje | o que precisaria |
 |---|---|---|
-| mecha | cerco | silhueta alta e articulada, não catapulta |
 | mosqueteiro, fuzileiro, legiao, guarda_imperial | arqueiro, guerreiro | arma de fogo e formação, se a era pedir estilo |
 | catapulta, bombarda, artilharia | o mesmo cerco | três silhuetas de máquina, uma por era |
 | nau, trirreme, galera, caravela | o mesmo barco | casco por era, remo e vela |
@@ -235,7 +245,9 @@ desenha `helice` (seção 9). O carro de combate saiu junto, no mesmo dia: `blin
 peça de esteira, casco e torre (seção 10). O elefante de guerra saiu logo depois, na mesma
 madrugada: `elefante_de_guerra` desenha corpo, howdah, tromba e presa (seção 11). O carro de
 guerra fechou a rodada: `carro_de_guerra` desenha cavalo, vara, caixote, condutor e duas rodas
-(seção 12).
+(seção 12). O mecha saiu na sequência: `mecha` desenha o andarilho de quatro pernas, o corpo baixo e
+a torre de comando (seção 13), e com ele a lista de silhueta emprestada fica só com a catapulta, a
+bombarda, a artilharia, as quatro unidades navais e a infantaria de arma de fogo.
 
 Para cada arquétipo, o que falta de arte de verdade, por camada:
 
@@ -806,3 +818,98 @@ tela de escolha de líder.
 - De perto o lado escuro do caixote encosta no lado escuro da roda e as duas massas se juntam. Em
   100 pixels de tela a roda lê pelo contorno de baixo; a separação cheia pede cor por face, que o
   catálogo não tem.
+
+## 13. O mecha (08/12/2026)
+
+O id `mecha`, da era do futuro, desenhava a máquina de cerco. É a unidade mais cara do catálogo, 420 de
+produção e 42 de força, e só aparece no fim da partida: emprestar a catapulta fazia a peça mais nova do
+jogo parecer a mais velha.
+
+### 13.1 A forma
+
+O primeiro desenho foi um humanoide de frente, com dois pés, tronco trapezoidal, dois ombros, canhão,
+cabeça e viseira. Ele foi para o mapa antes de entrar no repositório, e a captura de 08/12/2026
+(`cap-mecha1.png`) mostrou por que não servia: a câmera olha do sul com 52 graus de inclinação, então a
+peça é lida pelo tampo, e não pela frente. Um humanoide visto de cima vira telhados empilhados, sem
+silhueta, e o pior: os ombros, o peito e a cabeça ficam todos acima de 0,58 da altura, que é onde a cor
+do dono entra, então a peça inteira saía de um verde chapado.
+
+O segundo desenho abriu as pernas para os cantos, mas manteve o corpo alto. De cima já apareciam quatro
+pés, só que o tampo do corpo, com 0,26 por 0,22, caía inteiro dentro da faixa de time e a leitura era um
+telhado verde com quatro postes (`cap-mecha2.png`).
+
+O desenho que ficou é um andarilho com quinze partes: quatro pés de 0,14 nos cantos, quatro pernas retas,
+corpo de 0,26 por 0,22 e 0,18 de altura, torre central, dois motores laterais, cabeça e viseira. O corpo
+termina em 0,52, logo abaixo da faixa de time, então pernas e corpo ficam na tinta escura de metal e só
+a torre, os motores, a cabeça e a viseira pegam a cor do dono. De cima se lê quatro pés escuros abertos,
+um corpo escuro e um bloco colorido no meio: é a única planta assim no catálogo, porque todas as outras
+peças são compridas num eixo só.
+
+O perfil foi descartado antes de medir, e não por orçamento: uma peça comprida no eixo x repete a
+planta do cavalo, massa alta no meio e patas embaixo, que é a leitura que o carro de guerra já usa. A
+decisão foi por quatro pernas e não duas porque duas pernas vistas de cima são dois postes e nada mais.
+
+### 13.2 A medida
+
+| o que | exigido | medido |
+|---|---|---|
+| altura da classe `mecha` | 0,84 a 0,96 | 0,900 |
+| envelope de largura e profundidade | 0,52 e 0,42 | 0,500 e 0,400 |
+| base em z=0 | 0,000 | 0,000 |
+| triângulos | no máximo 160 | 158 |
+
+A classe `mecha` não tem entrada em `ESCALA_POR_ARQUETIPO`: o arquivo entra no jogo com a escala que já
+tem, 1,152 no mundo. De 0,900 de altura ele é a terceira peça mais alta do catálogo, atrás do elefante
+de 0,924 e do montado de 0,918, e fica 1,13x acima do soldado a pé. A largura de 0,500 é a frente da
+peça para a câmera, e não o comprimento: 0,250 para cada lado, 29% do apótema de 0,867, então sobra
+espaço no tile.
+
+### 13.3 A cor
+
+A tinta entrou no terço de baixo da faixa útil, como no blindado, no elefante e no carro, mas aqui a
+primeira tentativa ficou clara demais: `0.060/0.058/0.052` mediu 84,5 de luminância mediana contra 177,0
+do tile amarelo, 1,95:1, abaixo do padrão de 1,99 do catálogo. A tinta final, `0.056/0.054/0.048`, mede
+82,4 contra 177,0, 1,99:1, e 1,14:1 contra a grama de 95,5. O motivo de a peça clarear é o tanto de
+tampo: o tampo do corpo, o da torre, o dos motores e o dos pés levam fator 1,45.
+
+### 13.4 A prova
+
+A suíte foi de 125 para 132 provas, sete delas com o mecha: quatro de envelope e três de escala. A prova
+de catálogo que contava dez arquétipos para a base passou a contar onze, porque o mecha é o primeiro id
+da base que sai do arquétipo emprestado e vira arquétipo próprio; o mapa passou a contar treze, e
+`main.gd` passou a exigir treze arquétipos na cena.
+
+| prova | o que exige | medido |
+|---|---|---|
+| mapeamento | `mecha` em arquétipo próprio | `mecha` |
+| peça alta | ao menos 10% mais alta que o soldado a pé | 0,900 contra 0,800 (1,13x) |
+| peça vertical | ao menos 1,5x mais alta do que larga | 0,900 contra 0,500 (1,80x) |
+| envelope e faixa | largura, profundidade, altura e base em 0 | dentro |
+
+Execução verde de 08/12/2026, 02h32: `provas: 132 | falhas: 0`. A bateria completa fechou em **30
+suítes, 7.081 provas e 0 falhas**, e a de cena, `--autotest`, em 673 provas, com a linha `os vinte e
+seis ids cabem em treze arquétipos (contados 13)`.
+
+Para reproduzir:
+
+```
+npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/mecha.glb --render build/mecha.png ferramentas/forma/mecha.forma
+& $godot --headless --path . --import
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+<godot> --path . --shot=cap-mecha.png --unidade=mecha
+```
+
+A captura não leva `--partida-nova`, pela mesma razão das seções 11 e 12: com esse argumento o jogo abre
+a tela de escolha de líder.
+
+### 13.5 O que o mecha não resolve
+
+- A catapulta, a bombarda e a artilharia continuam desenhando o cerco, e as quatro unidades navais
+  continuam desenhando o barco. A lista está na seção 6.
+- Não tem canhão. O envelope de 0,52 de largura e 0,42 de profundidade não tem folga para um tubo para
+  a frente nem para o lado, e aumentar o envelope para caber arma faria a peça encostar na fronteira do
+  tile.
+- As pernas são caixas retas, sem joelho, e os pés não têm dedo nem garra.
+- De perto o corpo e as pernas se juntam numa massa escura só; em 100 pixels de tela quem separa é o
+  tampo colorido da torre.
+- Não há enfeite, estado de dano nem animação, como em todas as peças.

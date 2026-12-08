@@ -10,13 +10,13 @@ const CAMINHO_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const PASTA := "res://assets/modelos/%s.glb"
 
 # Os arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco", "aereo", "helice", "blindado", "elefante", "carro"]
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco", "aereo", "helice", "blindado", "elefante", "carro", "mecha"]
 const DE_CENARIO := ["arvore", "rocha"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
 # 08/12/2026 (jato e drone no aéreo, helicóptero na hélice) e a dívida declarada virou prova de
 # cobertura: o mapeamento é conferido contra o esperado, e não mais contra o arqueiro emprestado.
-const CLASSES_DE_UNIDADE := ["aereo", "blindado", "carro", "cercado", "civil", "combate", "elefante", "montado", "naval"]
+const CLASSES_DE_UNIDADE := ["aereo", "blindado", "carro", "cercado", "civil", "combate", "elefante", "mecha", "montado", "naval"]
 const AEREAS := ["drone_de_combate", "helicoptero", "jato"]
 
 const DONO_A := Color(0.18, 0.45, 0.22)
@@ -26,7 +26,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 125
+const TOTAL_ESPERADO := 132
 
 var falhas := 0
 var provas := 0
@@ -120,8 +120,11 @@ func _conferir_catalogo() -> void:
 	var usados := {}
 	for id in ids:
 		usados[m.arquetipo_de(String(id))] = true
-	_ok(usados.size() == 10,
-		"os vinte e seis ids cabem nos dez arquétipos da base (contados %d)" % usados.size())
+	# Os vinte e seis ids da base usam onze arquétipos desde 08/12/2026: o mecha saiu do cerco e
+	# ganhou peça própria, um a mais que os dez que a base usava até então. Esta prova existe para
+	# travar fragmentação acidental: arquétipo novo só entra quando uma peça nova entra junto.
+	_ok(usados.size() == 11,
+		"os vinte e seis ids cabem nos onze arquétipos da base (contados %d)" % usados.size())
 	var fora: Array = []
 	for arquetipo in usados.keys():
 		if not DE_UNIDADE.has(String(arquetipo)):
@@ -432,6 +435,19 @@ func _conferir_escala() -> void:
 	_ok(carro.size.x >= 1.10 * montado.size.x,
 		"o carro é mais comprido que o cavalo (%.3f contra %.3f)" % [carro.size.x, montado.size.x])
 
+	# O mecha é a quarta silhueta emprestada a ganhar peça própria e a primeira a sair do cerco: o
+	# blindado, o elefante e o carro de guerra saíram do cavalo, e até 08/12/2026 o mecha desenhava a
+	# catapulta. Duas coisas o separam das outras
+	# peças: ele é vertical (mais alto que largo, ao contrário da máquina de cerco, que é deitada no
+	# eixo da tela) e passa o soldado a pé em altura. Medido em 08/12/2026: 0.900 de altura contra
+	# 0.480 de largura, 0.380 de profundidade e 0.800 do soldado.
+	var mecha: AABB = m.malha("mecha", Color.WHITE).get_aabb()
+	_ok(m.arquetipo_de("mecha") == "mecha",
+		"o mecha desenha peça própria em vez da máquina de cerco (achado %s)" % m.arquetipo_de("mecha"))
+	_ok(mecha.size.y >= 1.10 * mais_alto,
+		"o mecha é pelo menos 10%% mais alto que o soldado a pé (%.3f contra %.3f)" % [mecha.size.y, mais_alto])
+	_ok(mecha.size.y >= 1.50 * mecha.size.x,
+		"o mecha é vertical, mais alto que largo, e não deitado no eixo da tela (%.3f de altura contra %.3f de largura)" % [mecha.size.y, mecha.size.x])
 
 # 11. Envelope: a peça cabe no hexágono, tem altura na faixa da própria classe e assenta em y=0.
 func _conferir_envelope() -> void:

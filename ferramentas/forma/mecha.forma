@@ -1,0 +1,30 @@
+# Mecha: andarilho de quatro pernas, corpo baixo, torre com dois motores e cabeca com viseira.
+# Base em z=0.
+# Custo: ate 160 triangulos, 0.90 de altura, 0.50 de largura e 0.40 de fundo.
+# A camera do jogo olha do sul com 52 graus de inclinacao, entao a face que a peca mais mostra e o
+# tampo, e nao a frente. O primeiro desenho era um humanoide de frente, e na captura cap-mecha1.png
+# ele lia como um bloco verde de duas pernas: visto de cima, peito, ombros e cabeca viram telhados
+# empilhados, sem silhueta. O segundo desenho abriu as pernas para os cantos, mas deixou o corpo
+# alto, e o tampo do corpo caia inteiro dentro da faixa de time: de cima a peca virava um telhado
+# verde com quatro postes, medido em cap-mecha2.png. Aqui o corpo desce para 0.52 de altura, logo
+# abaixo dos 0.58 em que a cor do dono entra, entao pernas e corpo ficam na tinta escura de metal e
+# so a torre, os dois motores, a cabeca e a viseira pegam a cor do dono. De cima a leitura passa a
+# ser quatro pes escuros abertos, um corpo escuro e um bloco verde no meio: nenhuma outra peca do
+# catalogo tem essa planta.
+# As partes se tocam em vez de se atravessar, porque cada travessia custa retalho na uniao
+# booleana e o teto de triangulo e 160.
+pe_ff = box(0.140, 0.140, 0.080, z0=0.000) | move(-0.180, -0.130, 0)
+pe_fd = box(0.140, 0.140, 0.080, z0=0.000) | move(0.180, -0.130, 0)
+pe_tf = box(0.140, 0.140, 0.080, z0=0.000) | move(-0.180, 0.130, 0)
+pe_td = box(0.140, 0.140, 0.080, z0=0.000) | move(0.180, 0.130, 0)
+perna_ff = box(0.100, 0.100, 0.260, z0=0.080) | move(-0.180, -0.130, 0)
+perna_fd = box(0.100, 0.100, 0.260, z0=0.080) | move(0.180, -0.130, 0)
+perna_tf = box(0.100, 0.100, 0.260, z0=0.080) | move(-0.180, 0.130, 0)
+perna_td = box(0.100, 0.100, 0.260, z0=0.080) | move(0.180, 0.130, 0)
+corpo = box(0.260, 0.220, 0.180, z0=0.340)
+torre = box(0.180, 0.180, 0.240, z0=0.520)
+motor_e = box(0.080, 0.120, 0.100, z0=0.560) | move(-0.130, 0, 0)
+motor_d = box(0.080, 0.120, 0.100, z0=0.560) | move(0.130, 0, 0)
+cabeca = box(0.130, 0.140, 0.140, z0=0.760) | move(0, -0.020, 0)
+viseira = box(0.100, 0.050, 0.060, z0=0.800) | move(0, -0.115, 0)
+mecha = pe_ff | add(pe_fd) | add(pe_tf) | add(pe_td) | add(perna_ff) | add(perna_fd) | add(perna_tf) | add(perna_td) | add(corpo) | add(torre) | add(motor_e) | add(motor_d) | add(cabeca) | add(viseira) | align(x, center, 0) | decimate(0.78)

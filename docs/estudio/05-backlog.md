@@ -242,7 +242,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 ## Estado das pendências em 08/12/2026
 
-Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.074 provas e 0 falhas. O que
+Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.081 provas e 0 falhas. O que
 segue é o que **depende de decisão do dono** e o que **ainda não existe**, separado do que já está no
 repositório.
 
@@ -274,11 +274,11 @@ repositório.
 
 ### Ainda não existe
 
-1. **Geometria nova das peças 3D.** As catorze peças continuam as de `forma-core 0.4`, um nó único
-   `forma_mesh`, sem material, 1.852 triângulos. O que mudou em 08/12 foi a proporção, o portão de
+1. **Geometria nova das peças 3D.** As quinze peças continuam as de `forma-core 0.4`, um nó único
+   `forma_mesh`, sem material, 2.010 triângulos. O que mudou em 08/12 foi a proporção, o portão de
    envelope por classe, as duas peças aéreas (jato/drone e helicóptero), o blindado, o elefante de
-   guerra e o carro de guerra, que tiraram a família aérea, o carro de combate, o elefante e o carro
-   de guerra da lista de silhueta emprestada. Falta desenho novo para o mecha, a catapulta, a
+   guerra e o carro de guerra, que tiraram a família aérea, o carro de combate, o elefante, o carro
+   de guerra e o mecha da lista de silhueta emprestada. Falta desenho novo para a catapulta, a
    bombarda e a artilharia, que hoje desenham o cerco, e para as quatro unidades navais, que hoje
    desenham o barco; faltam também enfeite, estado de dano e animação. Detalhe em
    [60-modelos-3d](60-modelos-3d.md).
@@ -329,3 +329,8 @@ no filtro de notificação em `teste_eventos` (95 para 97).
    o soldado em altura, e contraste de 2,07 contra o tile da cidade. `teste_modelos` foi de 117 para
    125 provas com ele. O que continua faltando é raio na roda, rédea no condutor e roda girando.
    Ver [60-modelos-3d](60-modelos-3d.md), seção 12.
+8. **Mecha** existe: `ferramentas/forma/mecha.forma` desenha o andarilho de quatro pernas, o corpo baixo
+   de 0,52, a torre, os dois motores, a cabeça e a viseira, 158 triângulos, com arquétipo próprio, mais
+   alto que o soldado e contraste de 1,99 contra o tile da cidade. `teste_modelos` foi de 125 para 132
+   provas com ele. O que continua faltando é canhão, joelho nas pernas e marcha animada.
+   Ver [60-modelos-3d](60-modelos-3d.md), seção 13.
