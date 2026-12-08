@@ -93,9 +93,10 @@ const CULTURA := "cultura"
 # World: a cultura acumulada do dono vira pressao sobre a cultura acumulada de cada rival,
 # e a partida so fecha quando o dono domina N rivais e conclui a obra Utopia.
 #
-# O modelo novo esta construido e provado aqui, e desligado na partida: ligar sem mexer no
-# HUD, no catalogo de edificios e na producao da IA deixaria a corrida sem painel e sem
-# quem erguesse a Utopia. Quem decide e o dono, olhando os numeros de docs/estudio/59.
+# Os dois modelos de cultura ficam no mesmo arquivo, e o `modelo` de cima diz qual vale. Desde
+# 08/12/2026 o ligado e o de influencia por rival, com a Utopia fechando a corrida: o HUD, o
+# catalogo, a producao da IA e a tela de partida nova passaram a conhecê-lo. A partida prende
+# o modelo que comecou com ela, entao virar o JSON nao troca uma partida em andamento.
 const ARQUIVO_DA_CONFIGURACAO := "res://data/sim/vitoria.json"
 
 const MODELO_CULTURA_900 := "cultura_900"
@@ -132,8 +133,8 @@ const FATOR_CONHECIDO := 0.5
 const OBRA_DA_UTOPIA := "utopia"
 const NOME_DA_UTOPIA := "Utopia"
 const CUSTO_DA_UTOPIA := 600
-const REQUISITO_INFLUENTE_EM_TODOS := "influente_com_todos"
-const REQUISITO_DA_UTOPIA := "Influente com todos os rivais"
+const REQUISITO_DOMINANTE_EM_TODOS := "dominante_com_todos"
+const REQUISITO_DA_UTOPIA := "Dominante com todos os rivais"
 
 # O fator do JSON e uma razao; a comparacao e em pontos percentuais inteiros.
 const POR_CENTO := 100
@@ -338,7 +339,7 @@ static func obra_da_utopia() -> Dictionary:
 		"id": id if id != "" else OBRA_DA_UTOPIA,
 		"nome": String(obra.get("nome", NOME_DA_UTOPIA)),
 		"custo": custo if custo > 0 else CUSTO_DA_UTOPIA,
-		"requisito": requisito if requisito != "" else REQUISITO_INFLUENTE_EM_TODOS,
+		"requisito": requisito if requisito != "" else REQUISITO_DOMINANTE_EM_TODOS,
 		"requisito_texto": String(obra.get("requisito_texto", REQUISITO_DA_UTOPIA)),
 		"requisito_faixa": requisito_faixa if requisito_faixa != "" else FAIXA_INFLUENTE,
 	}
@@ -347,7 +348,7 @@ static func obra_da_utopia() -> Dictionary:
 # O requisito da obra: a faixa minima em cima de todos os rivais, sem rival nenhum nao vale.
 static func requisito_da_utopia(estado: Dictionary, dono: int) -> bool:
 	var obra: Dictionary = obra_da_utopia()
-	if String(obra.get("requisito", "")) != REQUISITO_INFLUENTE_EM_TODOS:
+	if String(obra.get("requisito", "")) != REQUISITO_DOMINANTE_EM_TODOS:
 		return false
 	var minimo: int = _por_cento_da_faixa(_faixa_por_id(String(obra.get("requisito_faixa", ""))))
 	var rivais: Array = influencias(estado, dono)
@@ -374,7 +375,7 @@ static func utopia_do_dono(estado: Dictionary, dono: int) -> Dictionary:
 		"concluida": na_cidade or listada,
 		"na_cidade": na_cidade,
 		"listada": listada,
-		"requisito": String(obra.get("requisito", REQUISITO_INFLUENTE_EM_TODOS)),
+		"requisito": String(obra.get("requisito", REQUISITO_DOMINANTE_EM_TODOS)),
 		"requisito_texto": String(obra.get("requisito_texto", REQUISITO_DA_UTOPIA)),
 		"requisito_cumprido": requisito_da_utopia(estado, dono),
 	}

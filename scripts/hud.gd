@@ -1933,12 +1933,17 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 	var sinal := "+" if liquido >= 0 else ""
 	_texto_do_grupo(0, str(int(j.get("ouro", 0))), sinal + str(liquido))
 	_texto_do_grupo(1, str(int(r.ciencia)), "/turno")
-	# A barra mostra o placar acumulado contra a meta, porque é ele que fecha a vitória
-	# cultural; o (+n) à direita é o que o turno rende. O saldo do jogador não aparece
-	# porque a expansão de território o gasta e ele não serve de progresso.
+	# A barra mostra o progresso da corrida cultural, que muda de modelo. No de 900 é o placar
+	# acumulado contra a meta, porque é ele que fecha a vitória; no de influência é quantos
+	# rivais o dono domina contra quantos precisa dominar, e o resto (o percentual de cada
+	# rival e a Utopia) mora na dica, porque não cabe em 13 px. O saldo do jogador não aparece
+	# em nenhum dos dois porque a expansão de território o gasta e ele não serve de progresso.
 	var placar_cultura := int(j.get("cultura_total", j.get("cultura", 0)))
-	_texto_do_grupo(2, str(placar_cultura),
-		"/%d  +%d" % [int(VITORIA.CULTURA_PARA_VITORIA), int(r.cultura)])
+	var estado_de_vitoria: Dictionary = jogo.estado_para_vitoria()
+	var conta_da_cultura := _linha_da_cultura(estado_de_vitoria, placar_cultura, int(r.cultura))
+	_texto_do_grupo(2, String(conta_da_cultura["valor"]), String(conta_da_cultura["extra"]))
+	_lbl_cultura.tooltip_text = String(conta_da_cultura["dica"])
+	_grupos[2]["extra"].tooltip_text = String(conta_da_cultura["dica"])
 	_texto_do_grupo(3, str(_contar_do_dono(jogo.cidades, 0)), "")
 	# A manutenção só aparece na barra quando ela morde: o extra do ouro vira a conta inteira
 	# e o número fica vermelho, porque um ouro que não sobe é a informação que importa.
@@ -4613,11 +4618,21 @@ func mostrar_meta(dados: Dictionary) -> void:
 	var dom: Dictionary = progresso.get("dominacao", {})
 	var cie: Dictionary = progresso.get("ciencia", {})
 	var cul: Dictionary = progresso.get("cultura", {})
+	# A linha da cultura muda de unidade com o modelo da partida: no de 900 ela mede pontos
+	# acumulados, e no de influência mede rival dominado. Dizer só "0 de 1" sem a unidade
+	# mentiria a conta, e a Utopia entra na mesma linha porque é ela que fecha a corrida.
+	var linha_cultura := "Cultura   %d de %d" % [int(cul.get("tem", 0)), int(cul.get("tem", 0)) + int(cul.get("falta", 0))]
+	if String(cul.get("modelo", "")) == VITORIA.MODELO_INFLUENCIA:
+		var rivais_no_alvo := int(cul.get("tem", 0)) + int(cul.get("falta", 0))
+		var utopia: Dictionary = cul.get("utopia", {})
+		linha_cultura = "Cultura   %d de %d rival%s%s" % [int(cul.get("tem", 0)), rivais_no_alvo,
+			"" if rivais_no_alvo == 1 else "s",
+			"" if bool(utopia.get("concluida", false)) else ", falta a Utopia"]
 	var linhas := [
 		"Dominação   faltam %d do outro povo" % int(dom.get("falta", 0)),
 		"Ciência   %d de %d%s" % [int(cie.get("tem", 0)), int(cie.get("tem", 0)) + int(cie.get("falta", 0)),
 			" obras" if bool(cie.get("construcao", false)) else ""],
-		"Cultura   %d de %d" % [int(cul.get("tem", 0)), int(cul.get("tem", 0)) + int(cul.get("falta", 0))],
+		linha_cultura,
 	]
 	_lbl_prog_texto.text = "\n".join(linhas)
 	_pintar_texto(_lbl_prog_texto, TEXTO)
@@ -4764,19 +4779,72 @@ func titulo_do_progresso() -> String:
 	return "" if _lbl_prog_titulo == null else _lbl_prog_titulo.text
 
 
-# Texto da barra de cultura, para a suíte provar que o placar acumulado aparece contra a
-# meta: é o número que fecha a vitória cultural e ele não pode viver só no painel do fim.
+# A linha da cultura na barra, em cada modelo: o número grande, a nota pequena que fica à
+# direita dele e a dica. No de 900 o número é o placar acumulado contra a meta; no de influência
+# é quantos rivais o dono domina contra quantos precisa dominar, e a dica carrega o percentual
+# de cada rival e o estado da Utopia. Quem decide o modelo é a partida, não o HUD.
+func _linha_da_cultura(estado: Dictionary, placar: int, do_turno: int) -> Dictionary:
+	if String(VITORIA.modelo_ativo(estado)) != VITORIA.MODELO_INFLUENCIA:
+		return {
+			"valor": str(placar),
+			"extra": "/%d  +%d" % [int(VITORIA.CULTURA_PARA_VITORIA), do_turno],
+			"dica": "",
+		}
+	var dominados := int(VITORIA.rivais_dominados(estado, 0))
+	var precisa: int = maxi(1, int(VITORIA.rivais_para_dominar(estado, 0)))
+	return {
+		"valor": "%d/%d" % [dominados, precisa],
+		"extra": "  +%d" % do_turno,
+		"dica": _dica_da_influencia(estado, dominados, precisa),
+	}
+
+
+# A dica da barra no modelo de influência: a cultura acumulada e a faixa contra cada rival, o
+# que falta para dominar os rivais que a partida pede e em que pé está a Utopia. É a única
+# superfície que mostra o percentual, porque ele muda de rival para rival e não cabe na barra.
+func _dica_da_influencia(estado: Dictionary, dominados: int, precisa: int) -> String:
+	var partes := []
+	var pedacos := []
+	for bruto in VITORIA.influencias(estado, 0):
+		var rival: Dictionary = bruto
+		pedacos.append("%s em %d por cento, %s (cultura %d contra %d)" % [
+			String(rival.get("nome", "rival")), int(rival.get("por_cento", 0)),
+			String(rival.get("faixa_nome", "")), int(rival.get("cultura", 0)),
+			int(rival.get("cultura_do_rival", 0))])
+	if not pedacos.is_empty():
+		partes.append("Influência: " + ", ".join(pedacos) + ".")
+	var faltam: int = precisa - dominados
+	if faltam > 0:
+		partes.append("Falta dominar %d rival%s." % [faltam, "" if faltam == 1 else "s"])
+	var utopia: Dictionary = VITORIA.utopia_do_dono(estado, 0)
+	if bool(utopia.get("concluida", false)):
+		partes.append("Utopia erguida.")
+	elif bool(utopia.get("requisito_cumprido", false)):
+		partes.append("Utopia liberada: %d de produção." % int(utopia.get("custo", 0)))
+	else:
+		partes.append("Utopia exige %s." % String(utopia.get("requisito_texto", VITORIA.REQUISITO_DA_UTOPIA)))
+	return " ".join(partes)
+
+
+# Texto da barra de cultura, para a suíte provar que o progresso da vitória cultural aparece
+# contra a régua: é o número que fecha a vitória e ele não pode viver só no painel do fim.
 func texto_da_cultura() -> String:
-	# A barra separa o placar do que o acompanha em dois rótulos (valor grande e nota
+	# A barra separa o número do que o acompanha em dois rótulos (valor grande e nota
 	# pequena), mas quem lê o estado da barra lê a linha inteira: a prova de acessibilidade
-	# cobra "/900" e "900/900" juntos, então a leitura junta os dois pedaços na mesma ordem em
-	# que aparecem na tela.
+	# cobra o progresso e a régua juntos, então a leitura junta os dois pedaços na mesma ordem
+	# em que aparecem na tela.
 	if _lbl_cultura == null:
 		return ""
 	var extra := ""
 	if _grupos.size() > 2 and _grupos[2].has("extra") and _grupos[2]["extra"] != null:
 		extra = String(_grupos[2]["extra"].text)
 	return String(_lbl_cultura.text) + extra
+
+
+# A dica da cultura: no modelo de influência é onde cabem o percentual de cada rival e o estado
+# da Utopia, que não cabem na barra. A prova de acessibilidade lê por aqui.
+func dica_da_cultura() -> String:
+	return "" if _lbl_cultura == null else String(_lbl_cultura.tooltip_text)
 
 
 func texto_do_ouro() -> String:

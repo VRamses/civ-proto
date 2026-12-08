@@ -222,6 +222,11 @@ var multiplicador_de_ciencia := 1.5
 # medido na fase 10. `obras_da_vitoria` vazio vale a lista do módulo de vitória.
 var vitoria_por_construcao := false
 var obras_da_vitoria: Array = []
+# Modelo da vitória por cultura, preso na partida: "cultura_900" é o placar acumulado e
+# "influencia_por_rival" é a influência sobre cada rival fechada pela Utopia. Fica em campo
+# porque virar a chave do JSON no meio de uma partida em curso mudaria a regra debaixo do
+# jogador, e o save guarda o modelo com que a partida começou. Vazio vale o modelo do JSON.
+var modelo_de_vitoria := ""
 # Dois lados sem cidade e sem colono não têm como voltar ao jogo; fechar na hora
 # evita arrastar até o limite de 300 turnos, que era o que acontecia.
 var fim_imediato_por_legado := true
@@ -254,6 +259,15 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 			var id_obra := String(bruto_obra)
 			if catalogo_edificios.has(id_obra) and not obras_da_vitoria.has(id_obra):
 				obras_da_vitoria.append(id_obra)
+	# O modelo da cultura é preso na partida como o modo de vitória: pedido válido na configuração
+	# manda, campo já posto pela criação por código continua valendo, e sem nenhum dos dois vale
+	# o modelo ligado no JSON. Assim a partida criada por ferramenta e pelos testes antigos vê o
+	# modelo do arquivo, e a que começou com um modelo não troca de regra no meio.
+	var modelo_pedido := String(config.get("modelo_vitoria", "")).strip_edges()
+	if VITORIA.MODELOS_CONHECIDOS.has(modelo_pedido):
+		modelo_de_vitoria = modelo_pedido
+	elif not VITORIA.MODELOS_CONHECIDOS.has(modelo_de_vitoria):
+		modelo_de_vitoria = VITORIA.modelo_ativo({})
 	oponentes_pedidos = []
 	quantos_oponentes = -1
 	var pedido_de_oponentes = config.get("oponentes", [])
@@ -1007,6 +1021,13 @@ func _bloqueio_do_catalogo(dono: int, alvo: String, construidos: Dictionary) -> 
 				faltam.append(_nome_do_edificio(obra))
 		if not faltam.is_empty():
 			return "exige %s" % " e ".join(faltam)
+		# Requisito de vitória que o edifício carrega. Hoje só a Utopia tem, e o motor pergunta
+		# à regra de vitória em vez de repetir a conta da influência aqui: quem constrói a
+		# Utopia é quem já é Dominante com todos os rivais, e o motivo do bloqueio sai com o
+		# mesmo texto que o módulo usa na tela, para não existirem duas frases para a faixa.
+		var exige_vitoria := String(catalogo_edificios[alvo].get("requisito_vitoria", ""))
+		if exige_vitoria == VITORIA.REQUISITO_DOMINANTE_EM_TODOS and not VITORIA.requisito_da_utopia(estado_para_vitoria(), dono):
+			return "exige %s" % String(VITORIA.obra_da_utopia().get("requisito_texto", VITORIA.REQUISITO_DA_UTOPIA))
 		return ""
 	if catalogo_unidades.has(alvo):
 		# A unidade é liberada pela tecnologia que a lista em "desbloqueia", do mesmo jeito que
@@ -2394,6 +2415,9 @@ func estado_para_vitoria() -> Dictionary:
 	return {
 		"turno": turno,
 		"meta_ciencia": meta_de_ciencia,
+		# O modelo da cultura vai no retrato porque é a partida que sabe com que regra ela
+		# começou: o módulo de vitória não lê o JSON por baixo do save nem da partida em curso.
+		"modelo": modelo_de_vitoria,
 		"vitoria_construcao": vitoria_por_construcao,
 		"obras_da_corrida": _obras_com_nome(),
 		"jogadores": lista_jogadores,
@@ -2731,13 +2755,10 @@ func visao_rival(dono: int) -> Dictionary:
 	}
 
 
-# Obras da corrida que o dono ainda não ergueu, na ordem da corrida. A cidade que já tem a obra
-# a tem no próprio `edificios`: obra é de cidade, e a vitória conta o conjunto do dono.
+# Obras que fecham a corrida e que o dono ainda não ergueu, na ordem da corrida. A cidade que
+# já tem a obra a tem no próprio `edificios`: obra é de cidade, e a vitória conta o conjunto do
+# dono.
 func _obras_que_faltam(dono: int) -> Array:
-	if not vitoria_por_construcao:
-		return []
-	# Obra é de cidade e a vitória conta o conjunto do dono: o que a IA pode erguer em qualquer
-	# uma das cidades dela é a corrida menos o que já existe em todas elas.
 	var tem := {}
 	for c in cidades:
 		if int(c.dono) != dono:
@@ -2745,10 +2766,19 @@ func _obras_que_faltam(dono: int) -> Array:
 		for id_bruto in _lista_de_strings(c.get("edificios", [])):
 			tem[String(id_bruto)] = true
 	var faltam := []
-	for id_bruto in obras_da_corrida():
-		var id := String(id_bruto)
-		if not tem.has(id):
-			faltam.append(id)
+	if vitoria_por_construcao:
+		for id_bruto in obras_da_corrida():
+			var id := String(id_bruto)
+			if not tem.has(id):
+				faltam.append(id)
+	# A Utopia não está na lista da corrida de ciência: ela é a peça final da cultura, e entra
+	# aqui quando a partida está no modelo de influência. Oferecê-la desde o começo não antecipa
+	# nada, porque ela só aparece na lista de construção de quem já é Dominante com todos os
+	# rivais, e a IA escolhe entre as obras disponíveis da cidade.
+	if VITORIA.modelo_ativo({"modelo": modelo_de_vitoria}) == VITORIA.MODELO_INFLUENCIA:
+		var utopia := String(VITORIA.obra_da_utopia().get("id", ""))
+		if utopia != "" and not tem.has(utopia):
+			faltam.append(utopia)
 	return faltam
 
 
@@ -3883,6 +3913,10 @@ func _carregar_edificios() -> bool:
 			# Peça única da civilização: erguida numa cidade, sai da lista das outras. Só a
 			# Nave é marcada, e a marca vem do dado, não do id.
 			"peca_unica": bool(item.get("peca_unica", false)),
+			# Requisito de vitória que o edifício carrega, vazio em todos menos a Utopia. Sem
+			# esta linha o campo morria no carregamento e o portão da Utopia nunca fechava,
+			# porque o motor lê este dicionário e não o JSON.
+			"requisito_vitoria": String(item.get("requisito_vitoria", "")),
 		}
 		catalogo_edificios[e.id] = e
 	return not catalogo_edificios.is_empty()
@@ -4150,6 +4184,10 @@ func retrato() -> Dictionary:
 		# A lista de obras só existe no modo ligado, e vazia quer dizer a corrida padrão.
 		"vitoria_construcao": vitoria_por_construcao,
 		"obras_da_vitoria": obras_da_vitoria.duplicate(),
+		# O modelo da cultura vai junto pela mesma razão: com ele preso na partida, virar a
+		# chave do JSON não muda a regra de um save em curso. Arquivo antigo não tem a chave e
+		# cai no modelo do JSON ao carregar, que é o que a partida dele já usava.
+		"modelo_de_vitoria": modelo_de_vitoria,
 	}
 
 
@@ -4348,6 +4386,11 @@ func carregar_retrato(novo: Dictionary) -> bool:
 		var id_da_obra := String(bruto_obra)
 		if catalogo_edificios.has(id_da_obra) and not obras_da_vitoria.has(id_da_obra):
 			obras_da_vitoria.append(id_da_obra)
+	# O modelo da cultura vem do arquivo pela mesma razão da regra acima. Arquivo gravado antes
+	# dele não tem a chave e cai no modelo ligado no JSON, que é a regra que aquela partida
+	# estava jogando quando foi gravada.
+	var modelo_do_arquivo := String(novo.get("modelo_de_vitoria", "")).strip_edges()
+	modelo_de_vitoria = modelo_do_arquivo if VITORIA.MODELOS_CONHECIDOS.has(modelo_do_arquivo) else VITORIA.modelo_ativo({})
 
 	jogadores = []
 	for j in novo.get("jogadores", []):

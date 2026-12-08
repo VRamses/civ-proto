@@ -48,7 +48,7 @@ const TETO_PEQUENO := 3
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 292
+const TOTAL_ESPERADO := 294
 
 var provas := 0
 var falhas := 0
@@ -356,6 +356,14 @@ func _conferir_resumo_e_pedido(povos: Array) -> void:
 	tela.botao_da_construcao().pressed.emit()
 	_ok(tela.vitoria_por_construcao(), "o segundo clique religa a regra")
 
+	# A regra da cultura não tem interruptor nesta tela: a caixa de notas já está cheia com a
+	# da ciência. O que a tela faz é levar o modelo ligado no JSON para a partida, para o
+	# motor não ter de adivinhar qual vale.
+	_ok(String(tela.opcoes().get("modelo_vitoria", "")) == VITORIA.MODELO_INFLUENCIA,
+			"as opções levam o modelo de cultura ligado no JSON: %s" % str(tela.opcoes()))
+	_ok(VITORIA.modelo_ativo({}) == VITORIA.MODELO_INFLUENCIA,
+			"e o modelo ligado no JSON é o de influência por rival")
+
 	# O pedido inteiro no sinal.
 	tela.comecar.connect(_ao_comecar)
 	tela.voltar.connect(_ao_voltar)
@@ -373,8 +381,9 @@ func _conferir_resumo_e_pedido(povos: Array) -> void:
 		_ok((pedido[5] as Array).size() == tela.oponentes().size(),
 				"o pedido leva as %d adversárias" % (pedido[5] as Array).size())
 		_ok(pedido.size() == 7 and bool((pedido[6] as Dictionary).get(
-				"vitoria_construcao", false)),
-				"o pedido leva a regra da vitória por obras: %s" % str(pedido[6]))
+				"vitoria_construcao", false))
+				and String((pedido[6] as Dictionary).get("modelo_vitoria", "")) == VITORIA.MODELO_INFLUENCIA,
+				"o pedido leva a regra da vitória por obras e o modelo de cultura: %s" % str(pedido[6]))
 
 	# Esc fecha a tela.
 	var evento := InputEventAction.new()

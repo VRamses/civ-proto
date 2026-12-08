@@ -41,7 +41,7 @@ const PRACA_ALTURA := 0.15          # o miolo do tampo fica em 0,12: a praça te
 # Cada prédio é um dos seis arquétipos abaixo. O id vem do catálogo data/sim/edificios.json.
 const ARQUETIPO := {
 	"monumento": "torre", "catedral": "torre", "templo": "torre", "observatorio": "torre",
-	"aqueduto": "torre", "nave": "torre",
+	"aqueduto": "torre", "nave": "torre", "utopia": "torre",
 	"hospital": "torre", "arranha_ceu": "torre", "domo": "torre",
 	"muralha": "muro", "quartel": "muro",
 	"mercado": "mercado", "celeiro": "mercado", "granja": "mercado", "porto": "mercado",

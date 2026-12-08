@@ -3811,6 +3811,15 @@ func _carregar_partida(caminho: String = CAMINHO_SALVO) -> void:
 	opcoes_da_partida = {"vitoria_construcao": bool(jogo.vitoria_por_construcao)}
 	if not jogo.obras_da_vitoria.is_empty():
 		opcoes_da_partida["obras_da_vitoria"] = jogo.obras_da_vitoria.duplicate()
+	# O modelo da cultura volta do arquivo pelo mesmo motivo: o R de uma partida de 900 não pode
+	# recomeçar medindo influência e vice-versa. Modelo desconhecido não entra, e o recomeço cai
+	# no que o JSON liga hoje, que é o mesmo filtro que o carregamento usa.
+	# O modelo da cultura volta do arquivo pelo mesmo motivo: o R de uma partida de 900 não pode
+	# recomeçar medindo influência e vice-versa. O carregamento já descarta modelo desconhecido,
+	# então aqui basta não mandar campo vazio.
+	var modelo_salvo := String(jogo.modelo_de_vitoria)
+	if modelo_salvo != "":
+		opcoes_da_partida["modelo_vitoria"] = modelo_salvo
 	grid.generate(semente_salva, largura_salva, altura_salva)
 	var bounds: Array = grid.map_bounds()
 	rig.bounds_min = bounds[0]
@@ -4467,7 +4476,7 @@ func _frame_for_shot() -> void:
 		# Mesma porta do menu, com uma pasta de demonstração: a lista abre como o jogador vê.
 		_preparar_salvamentos_para_captura()
 	if fim_na_captura:
-		jogo.jogadores[0]["cultura_total"] = 900
+		_forcar_vitoria_por_cultura()
 		_verificar_fim()
 	if textura_desligada_na_captura:
 		# Par de comparação do documento de arte: o mesmo quadro sem a textura procedural.
@@ -5667,7 +5676,7 @@ func _autotest_partida_nova() -> void:
 	# fica fechado de propósito: aberto, ele fica na frente do painel de fim e o clique da prova
 	# cairia num botão do menu em vez do botão do painel.
 	_menu_continuar()
-	jogo.jogadores[0]["cultura_total"] = 900
+	_forcar_vitoria_por_cultura()
 	_verificar_fim()
 	_ok_print(partida_encerrada, "a partida fecha por cultura para a prova do painel de fim")
 	_mostrar_painel_fim()
@@ -5814,6 +5823,44 @@ func _avancar_tutorial_ate(chave: String) -> bool:
 	return chave == "" and TutorialScript.concluido(tutorial)
 
 
+# A vitória por cultura do modelo de influência não fecha só com número: ela pede a Utopia erguida
+# e o dono dominante sobre cada rival. A cena e a captura forçam a condição inteira para o painel
+# de fim ter o que desenhar. Devolve o que foi mexido, para a prova restaurar a partida.
+func _forcar_vitoria_por_cultura() -> Dictionary:
+	var cultura_antes: int = int(jogo.jogadores[0].get("cultura_total", 0))
+	if _cidade_do_jogador().is_empty():
+		for u in jogo.unidades:
+			if int(u.dono) == DONO_HUMANO and String(u.tipo) == "colono":
+				jogo.executar({"tipo": "fundar", "unidade": int(u.id)})
+				break
+		_sincronizar_pecas()
+	var maior_rival := 0
+	for j in jogo.jogadores:
+		if int(j.get("id", 0)) != DONO_HUMANO:
+			maior_rival = maxi(maior_rival, int(j.get("cultura_total", 0)))
+	# Dominante é 150% do rival: o dobro deixa folga para a prova não depender de arredondamento.
+	jogo.jogadores[0]["cultura_total"] = maxi(3, maior_rival * 2)
+	var utopia_posta := false
+	var cidade: Dictionary = _cidade_do_jogador()
+	if not cidade.is_empty():
+		var edificios: Array = cidade.get("edificios", [])
+		if not edificios.has("utopia"):
+			edificios.append("utopia")
+			utopia_posta = true
+	return {"cultura": cultura_antes, "utopia": utopia_posta}
+
+
+func _desfazer_vitoria_por_cultura(antes: Dictionary) -> void:
+	jogo.jogadores[0]["cultura_total"] = int(antes.get("cultura", 0))
+	if not bool(antes.get("utopia", false)):
+		return
+	var cidade: Dictionary = _cidade_do_jogador()
+	if cidade.is_empty():
+		return
+	var edificios: Array = cidade.get("edificios", [])
+	edificios.erase("utopia")
+
+
 func _autotest_vitoria() -> void:
 	# O tutorial anda pelo que o jogador faz, não por chamada de evento: cada prova aqui
 	# executa a ação de verdade e confere o passo que aparece no cartão do canto.
@@ -5875,10 +5922,9 @@ func _autotest_vitoria() -> void:
 			hud.alternar_progresso()
 
 	# Vitória por cultura pelo caminho da cena: a simulação decide, o painel desenha.
-	var cultura_antes := int(jogo.jogadores[0].get("cultura_total", 0))
-	jogo.jogadores[0]["cultura_total"] = 900
+	var antes_da_cultura: Dictionary = _forcar_vitoria_por_cultura()
 	var estado: Dictionary = jogo.estado_partida()
-	_ok_print(String(estado.get("fase", "")) == "vitoria", "cultura na meta fecha a partida na cena")
+	_ok_print(String(estado.get("fase", "")) == "vitoria", "cultura dominante com a Utopia erguida fecha a partida na cena")
 	_verificar_fim()
 	_ok_print(hud.painel_fim_em_exibicao(), "o painel de fim abre na vitória")
 	_ok_print(hud.titulo_do_fim() == "Vitória", "o título do painel é Vitória")
@@ -5933,7 +5979,7 @@ func _autotest_vitoria() -> void:
 			"e a partida encerrada não foi reiniciada pelo caminho do painel de fim")
 		# O menu fica aberto: a prova do painel de fim termina com a partida clara para o R.
 		hud.esconder_menu()
-	jogo.jogadores[0]["cultura_total"] = cultura_antes
+	_desfazer_vitoria_por_cultura(antes_da_cultura)
 	_esconder_painel_fim()
 	partida_encerrada = false
 	_ok_print(not hud.painel_fim_em_exibicao(), "a prova fecha o painel para o R continuar valendo")

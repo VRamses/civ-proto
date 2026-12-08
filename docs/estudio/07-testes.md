@@ -6,25 +6,26 @@ Duas camadas de teste, com papéis diferentes: a automática prova que a regra n
 
 Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente confere antes de dizer que terminou.
 
-### Contagem medida em 08/12/2026, 09h10
+### Contagem medida em 08/12/2026, 10h40
 
 A tabela abaixo guarda a prosa de cada suíte desde a primeira rodada, e os números dela
-envelheceram: onde a prosa diz 651 provas a suíte já tem 703, onde diz 255 tem 349. Esta é a
-contagem da bateria completa, medida com `.\rodar_testes.cmd` às 09h10 de 08/12/2026: **30 suítes,
-7.151 provas, 0 falhas**. A bateria de cena, `--autotest`, é contada à parte.
+envelheceram: onde a prosa diz 651 provas a suíte já tem 710, onde diz 255 tem 356. Esta é a
+contagem da bateria completa, medida com `.\rodar_testes.cmd` às 10h40 de 08/12/2026, com a vitória
+por cultura ligada: **30 suítes, 7.182 provas, 0 falhas**. A bateria de cena, `--autotest`, é
+contada à parte.
 
 | suíte | provas | suíte | provas | suíte | provas |
 |---|---|---|---|---|---|
-| teste_acessibilidade | 703 | teste_acoes | 207 | teste_cidade | 559 |
-| teste_combate | 63 | teste_construcao | 131 | teste_conteudo | 52 |
-| teste_diplomacia | 1.183 | teste_economia | 78 | teste_escolha | 292 |
+| teste_acessibilidade | 710 | teste_acoes | 207 | teste_cidade | 559 |
+| teste_combate | 63 | teste_construcao | 131 | teste_conteudo | 55 |
+| teste_diplomacia | 1.183 | teste_economia | 78 | teste_escolha | 294 |
 | teste_eventos | 97 | teste_exclusivas | 146 | teste_fronteira | 60 |
 | teste_ia | 122 | teste_melhoria | 101 | teste_modelos | 199 |
 | teste_painel_cidade | 119 | teste_pesquisa | 154 | teste_partida | 182 |
-| teste_salvar | 378 | teste_sim | 862 | teste_som | 35 |
+| teste_salvar | 390 | teste_sim | 862 | teste_som | 35 |
 | teste_tecnologias | 96 | teste_territorio | 76 | teste_textura | 104 |
 | teste_titulo | 263 | teste_tutorial | 113 | teste_visao | 150 |
-| teste_vitoria | 349 | teste_config | 112 | teste_retrato | 165 |
+| teste_vitoria | 356 | teste_config | 112 | teste_retrato | 165 |
 
 Quatro suítes cresceram em 08/12/2026, com os ganchos que faltavam: `teste_retrato` de 150 para
 165 (o retrato por semente, a caixa do adorno nos quatro tamanhos e o penacho das silhuetas

@@ -32,7 +32,7 @@ const CONTRASTE_GRAFICO := 3.0
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 703
+const TOTAL_ESPERADO := 710
 
 var provas := 0
 var falhas := 0
@@ -824,12 +824,13 @@ func _conferir_dica_da_barra() -> void:
 # ------------------------------------------------------------------ barra de cultura
 
 func _conferir_barra_de_cultura() -> void:
-	# A vitória por cultura lê o placar acumulado. Se a barra mostrasse o saldo, que a
-	# expansão de território gasta, o jogador veria o progresso andar para trás: a barra
-	# tem que mostrar o placar contra a meta, e a meta tem que ser a mesma do módulo.
+	# A vitória por cultura lê o placar acumulado no modelo de 900. Se a barra mostrasse o
+	# saldo, que a expansão de território gasta, o jogador veria o progresso andar para trás:
+	# a barra tem que mostrar o placar contra a meta, e a meta tem que ser a mesma do módulo.
 	_preparar()
 	var jogo = JOGO.new()
 	_ok(jogo.iniciar(20261201, 34, 24), "o jogo da partida de prova começou para a barra de cultura")
+	jogo.modelo_de_vitoria = VITORIA.MODELO_CULTURA_900
 	jogo.jogadores[0]["cultura"] = 7
 	jogo.jogadores[0]["cultura_total"] = 700
 	hud.atualizar(jogo, {})
@@ -850,6 +851,29 @@ func _conferir_barra_de_cultura() -> void:
 	hud.atualizar(jogo, {})
 	var antigo: String = hud.texto_da_cultura()
 	_ok(antigo.contains("3/%d" % meta), "sem o placar acumulado a barra usa o saldo, mostrou %s" % antigo)
+
+	# No modelo de influência a barra troca a régua de 900 pelo par rival dominado contra
+	# rival pedido, e o percentual de cada rival vai para a dica, que é onde ele cabe.
+	var influente = JOGO.new()
+	_ok(influente.iniciar(20261201, 34, 24), "o jogo do modelo de influência começou para a barra")
+	_ok(influente.modelo_de_vitoria == VITORIA.MODELO_INFLUENCIA,
+		"a partida nova prende o modelo de influência que está ligado no JSON")
+	influente.jogadores[0]["cultura"] = 40
+	influente.jogadores[0]["cultura_total"] = 140
+	influente.jogadores[1]["cultura_total"] = 100
+	hud.atualizar(influente, {})
+	var barra_nova: String = hud.texto_da_cultura()
+	var precisa: int = maxi(1, int(VITORIA.rivais_para_dominar(influente.estado_para_vitoria(), 0)))
+	_ok(barra_nova.contains("0/%d" % precisa),
+		"no modelo de influência a barra conta rival dominado sobre rival pedido, mostrou %s" % barra_nova)
+	_ok(not barra_nova.contains("/%d" % meta),
+		"e não mostra mais a régua de %d do modelo antigo, mostrou %s" % [meta, barra_nova])
+	_ok(barra_nova.contains("+"), "a barra continua anunciando o ganho do turno, mostrou %s" % barra_nova)
+	var dica: String = hud.dica_da_cultura()
+	_ok(dica.contains("Influência"),
+		"a dica da barra diz o percentual de influência sobre o rival, mostrou %s" % dica)
+	_ok(dica.contains("Utopia"),
+		"a dica da barra diz em que pé está a Utopia, mostrou %s" % dica)
 
 
 # ------------------------------------------------------------------ avisos repetidos

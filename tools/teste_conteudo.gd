@@ -101,7 +101,7 @@ const EDIFICIOS_DE_LARGADA: Array[String] = ["monumento", "celeiro"]
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 52
+const TOTAL_ESPERADO := 55
 
 var provas: int = 0
 var falhas: int = 0
@@ -244,7 +244,7 @@ func _conferir_tamanhos() -> void:
 	_ok(ed.size() == 12 and un.size() == 12 and mar.size() == 6 and rec.size() == 12,
 		"a proposta continua com 12, 12, 6 e 12 itens",
 		"edificios=%d unidades=%d maravilhas=%d recursos=%d" % [ed.size(), un.size(), mar.size(), rec.size()])
-	_ok(edificios.size() == 34, "edificios.json tem 34 itens", "tem %d" % edificios.size())
+	_ok(edificios.size() == 35, "edificios.json tem 35 itens", "tem %d" % edificios.size())
 	_ok(unidades.size() == 26, "unidades.json tem 26 itens", "tem %d" % unidades.size())
 	_ok(tecnologias.size() == 48, "tecnologias.json tem 48 itens", "tem %d" % tecnologias.size())
 
@@ -609,9 +609,14 @@ func _conferir_requisitos() -> void:
 						antigo_da_decisao_errada.append("%s->%s" % [ident, String(item.get("requer_tecnologia", ""))])
 				else:
 					antigo_da_decisao_errada.append(ident + "/sem decisao")
-		elif not item.has("requer_tecnologia"):
+		# A regra existe para nada de era tardia nascer liberado. A Utopia é a exceção pedida:
+		# ela não espera tecnologia, espera influência, e o portão dela é o `requisito_vitoria`
+		# que o esquema só aceita com um valor e que a prova acima restringe à própria Utopia.
+		elif not item.has("requer_tecnologia") and not item.has("requisito_vitoria"):
 			sem_requisito.append(ident)
-	_ok(sem_requisito.is_empty(), "todo edificio de era nao antiga tem requer_tecnologia", _j(sem_requisito))
+	_ok(sem_requisito.is_empty(),
+		"todo edificio de era nao antiga tem requer_tecnologia ou requisito de vitoria",
+		_j(sem_requisito))
 	antigo_com_requisito.sort()
 	var esperados: Array[String] = []
 	for ident_variante: Variant in ANTIGOS_GATEADOS.keys():
@@ -638,9 +643,32 @@ func _conferir_requisitos() -> void:
 		var faixa: Array = faixas_do_esquema.get(era, [])
 		if faixa.size() == 2 and (int(item.get("custo", 0)) <= int(faixa[1]) or int(item.get("custo", 0)) > teto_da_peca):
 			sem_marca.append("%s/%d" % [ident, int(item.get("custo", 0))])
-	_ok(unicas == ["nave"] and sem_marca.is_empty(),
-		"so a nave e peca unica, e o custo dela passa do teto da era sem passar do teto da peca",
+	_ok(unicas == ["nave", "utopia"] and sem_marca.is_empty(),
+		"so a nave e a utopia sao peca unica, e o custo das duas passa do teto da era sem passar do teto da peca",
 		"unicas=%s fora=%s" % [str(unicas), str(sem_marca)])
+
+	# A Utopia é a obra que fecha a corrida da cultura, e o requisito dela é o único campo do
+	# catálogo que fala de vitória: sem ele no JSON o motor teria de saber o id "utopia" de
+	# cor, e o dado deixaria de mandar na regra.
+	var com_requisito_de_vitoria: Array[String] = []
+	for item: Dictionary in edificios:
+		if item.has("requisito_vitoria"):
+			com_requisito_de_vitoria.append(String(item.get("id", "")))
+	_ok(com_requisito_de_vitoria == ["utopia"],
+		"so a utopia declara requisito_vitoria no catalogo",
+		_j(com_requisito_de_vitoria))
+	var campo_do_requisito: Dictionary = _regra_do_esquema("edificio", "requisito_vitoria")
+	_ok(String(campo_do_requisito.get("tipo", "")) == "texto"
+			and bool(campo_do_requisito.get("obrigatorio", true)) == false
+			and String(campo_do_requisito.get("description", "")).length() >= 20,
+		"o esquema declara requisito_vitoria como texto opcional e descrito",
+		_j([String(campo_do_requisito.get("tipo", "")), str(campo_do_requisito.get("obrigatorio", true))]))
+	var valores_do_requisito: Array[String] = []
+	for bruto_valor: Variant in campo_do_requisito.get("enum", []):
+		valores_do_requisito.append(String(bruto_valor))
+	_ok(valores_do_requisito == ["dominante_com_todos"],
+		"o esquema so aceita o requisito de influencia que o motor sabe cobrar",
+		_j(valores_do_requisito))
 
 	var fora_das_obras: Array[String] = []
 	var ids_edificios: Array[String] = _ids(edificios)
@@ -899,7 +927,9 @@ func _conferir_inicio() -> void:
 	var liberados: Array[String] = []
 	for item: Dictionary in edificios:
 		var ident: String = String(item.get("id", ""))
-		if not item.has("requer_tecnologia"):
+		# A Utopia não tem tecnologia e também não nasce liberada: o portão dela é a
+		# influência, então ela fica fora das duas listas.
+		if not item.has("requer_tecnologia") and not item.has("requisito_vitoria"):
 			liberados.append(ident)
 	liberados.sort()
 	var esperados: Array[String] = EDIFICIOS_DE_LARGADA.duplicate()

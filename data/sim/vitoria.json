@@ -1,5 +1,5 @@
 {
-  "modelo": "cultura_900",
+  "modelo": "influencia_por_rival",
   "cultura_900": {
     "nome": "Cultura em 900",
     "cultura_para_vitoria": 900
@@ -17,9 +17,9 @@
       "id": "utopia",
       "nome": "Utopia",
       "custo": 600,
-      "requisito": "influente_com_todos",
-      "requisito_texto": "Influente com todos os rivais",
-      "requisito_faixa": "influente"
+      "requisito": "dominante_com_todos",
+      "requisito_texto": "Dominante com todos os rivais",
+      "requisito_faixa": "dominante"
     }
   }
 }

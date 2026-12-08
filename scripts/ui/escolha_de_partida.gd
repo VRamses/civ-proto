@@ -926,8 +926,17 @@ func oponentes() -> Array:
 # As regras que a partida nova leva além das escolhas de nação. Dicionário, e não mais um
 # argumento solto no sinal, porque é aqui que um ruleset de Civ V, Civ VI ou Humankind entra
 # sem mexer na assinatura outra vez.
+#
+# O modelo da vitória por cultura vai junto porque a partida nova prende a regra que começa
+# valendo: hoje o modelo vem do JSON de dados e não tem interruptor próprio na tela, e a faixa
+# da regra (400 a 504) já está ocupada pela chave da vitória por obras e pela nota dela, que
+# gasta as três linhas que cabem ali. Pedir o modelo do módulo aqui deixa o encaixe pronto
+# para quando a tela ganhar o segundo interruptor: quem começa a partida recebe o modelo dito.
 func opcoes() -> Dictionary:
-	return {"vitoria_construcao": _vitoria_construcao}
+	return {
+		"vitoria_construcao": _vitoria_construcao,
+		"modelo_vitoria": VITORIA.modelo_ativo({}),
+	}
 
 
 func vitoria_por_construcao() -> bool:

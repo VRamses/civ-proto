@@ -54,8 +54,8 @@ que o cartão.
 **Por que as faixas começam onde a industrial termina.** O custo de tecnologia é
 monotônico com a era, e isso é provado em `tools/teste_tecnologias.gd`. A industrial
 fecha em 650 no contrato, então a moderna começa em 660, a contemporânea em 930 e o
-futuro em 1260. Nenhuma faixa nova encosta no `teto_peca_unica` de 480 dos
-edifícios, que continua valendo só para a nave.
+futuro em 1260. Nenhuma faixa nova encosta no `teto_peca_unica` de 600 dos
+edifícios, que continua valendo só para as duas peças finais de corrida, a nave e a Utopia.
 
 **Por que a última era se chama Futuro e não outra coisa.** As outras eras são
 períodos históricos com nome próprio; depois da contemporânea não existe nome
@@ -175,9 +175,9 @@ industrial.
 3. A do edifício ganhou 330 a 370, 380 a 420 e 430 a 470.
 4. A da unidade ganhou 250 a 320, 330 a 400 e 410 a 490.
 
-O `teto_peca_unica` de 480 não mudou: ele continua acima de toda faixa comum de
+O `teto_peca_unica` subiu de 480 para 600: ele continua acima de toda faixa comum de
 edifício, inclusive as novas, e continua valendo só para item marcado `peca_unica`,
-que hoje é a nave.
+que hoje são a nave, de 400, e a Utopia, de 600.
 
 **Um defeito que a extensão expôs.** O validador `tools/validar.gd` tem uma lista
 própria de eras, `const ERAS`, além do enum do esquema, e ela é quem confere a

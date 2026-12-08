@@ -248,13 +248,14 @@ repositório.
 
 ### Depende do dono
 
-1. **Vitória por cultura.** Três caminhos foram oferecidos depois da crítica de que a condição atual é
-   fraca. Hoje o jogo que se joga continua o de **900 de cultura acumulada** (`modelo: cultura_900` em
-   `data/sim/vitoria.json`). O caminho de Civ V, com influência por rival e a obra Utopia, está escrito e
-   medido ao lado (`influencia_por_rival`, 1 rival para dominar, faixas Dominante 150, Influente 100,
-   Conhecido 50, Desconhecido 0, Utopia de 600 de produção exigindo Influente com todos), mas desligado.
-   Medido em 11 partidas e 20 medições: as 7 derrotas ficaram entre 24 e 95 por cento de influência e as
-   4 vitórias entre 137 e 241 por cento, então a faixa de 100 separa todas. Detalhe em
+1. **Vitória por cultura: feita.** O dono escolheu o caminho de Civ V, com influência por rival e a obra
+   Utopia fechando, e ele está ligado (`modelo: influencia_por_rival` em `data/sim/vitoria.json`): 1 rival
+   para dominar, faixas Dominante 150, Influente 100, Conhecido 50, Desconhecido 0, e a Utopia de 600 de
+   produção exigindo Dominante com todos. A medição que separou as faixas foi feita em 11 partidas: as 7
+   derrotas ficaram entre 24 e 95 por cento de influência e as 4 vitórias entre 137 e 241 por cento. O
+   requisito começou em Influente (100) e subiu para Dominante (150) porque no turno 1 os dois lados têm 1
+   de cultura, 1 contra 1 dá 100, e a Utopia nascia liberada: a IA do rival afundava 600 de produção nela e
+   a partida de 60 turnos terminava com o rival em uma cidade e nenhuma unidade. Detalhe em
    [59-vitoria-por-cultura](59-vitoria-por-cultura.md).
 2. **Cancelar pesquisa.** O pedido original citava um gancho de cancelar, e o contrato que os testes
    cobram hoje diz o contrário: o que já entrou no acumulado não volta. Ligar o cancelamento muda

@@ -545,7 +545,9 @@ func _conferir_desbloqueio_e_costa() -> void:
 	var livres: Array = []
 	for chave in j.catalogo_edificios.keys():
 		var edificio: Dictionary = j.catalogo_edificios[chave]
-		if String(edificio.get("requer_tecnologia", "")) != "":
+		# A Utopia tambem nao tem tecnologia, mas nao e de largada: o portao dela e a
+		# influencia, e ela fica fora desta lista pelo mesmo motivo que fica em teste_conteudo.
+		if String(edificio.get("requer_tecnologia", "")) != "" or String(edificio.get("requisito_vitoria", "")) != "":
 			continue
 		livres.append(String(edificio.id))
 	livres.sort()

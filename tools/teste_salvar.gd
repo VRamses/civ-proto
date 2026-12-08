@@ -10,6 +10,7 @@ extends SceneTree
 
 const SALVAR := preload("res://scripts/sim/salvar.gd")
 const JOGO := preload("res://scripts/sim/jogo.gd")
+const VITORIA := preload("res://scripts/sim/vitoria.gd")
 # user:// para a suíte não deixar arquivo temporário dentro do projeto.
 const PASTA := "user://teste_salvar"
 const ARQ := PASTA + "/partida.json"
@@ -21,7 +22,7 @@ const SEMENTE := 20261202
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 378
+const TOTAL_ESPERADO := 390
 
 var falhas := 0
 var provas := 0
@@ -1386,6 +1387,45 @@ func _conferir_corrida_de_obras_no_arquivo() -> void:
 	_ok(com_torto.carregar_retrato(torto), "carregar_retrato aceita corrida com id estranho")
 	_ok(com_torto.obras_da_vitoria == ["universidade"],
 		"o id fora do catálogo é descartado ao carregar, veio %s" % str(com_torto.obras_da_vitoria))
+
+	# O modelo da cultura também é da partida: sem ele no arquivo, a partida salva no modelo de
+	# 900 voltaria medindo influência e o placar acumulado deixaria de fechar a vitória.
+	var em_900 = JOGO.new()
+	_ok(bool(em_900.iniciar(SEMENTE, 34, 24, {"modelo_vitoria": VITORIA.MODELO_CULTURA_900})),
+		"a partida do modelo de 900 inicia")
+	_ok(em_900.modelo_de_vitoria == VITORIA.MODELO_CULTURA_900,
+		"a partida novo prende o modelo de 900 pedido, veio %s" % em_900.modelo_de_vitoria)
+	var estado_900: Dictionary = em_900.retrato_para_arquivo()
+	_ok(String(estado_900.get("modelo_de_vitoria", "")) == VITORIA.MODELO_CULTURA_900,
+		"o retrato de arquivo leva o modelo da cultura")
+	_escrever_e_ler(ARQ, SALVAR.montar(estado_900))
+	var lido_900: Dictionary = SALVAR.ler(ARQ)
+	_ok(bool(lido_900.get("ok", false)),
+		"ler a partida do modelo de 900 funciona: " + String(lido_900.get("motivo", "")))
+	var voltou_900 = JOGO.new()
+	_ok(voltou_900.carregar_retrato(lido_900.get("estado", {})),
+		"carregar_retrato aceita a partida do modelo de 900")
+	_ok(voltou_900.modelo_de_vitoria == VITORIA.MODELO_CULTURA_900,
+		"o modelo de 900 volta do arquivo, veio %s" % voltou_900.modelo_de_vitoria)
+	_ok(String(voltou_900.estado_para_vitoria().get("modelo", "")) == VITORIA.MODELO_CULTURA_900,
+		"e o retrato de vitoria dela segue no modelo de 900")
+
+	# Arquivo antigo, sem o campo, e arquivo com modelo inventado: os dois caem no modelo ligado
+	# no JSON, que é o de hoje, em vez de deixar a partida sem régua de cultura.
+	var sem_modelo: Dictionary = em_900.retrato_para_arquivo()
+	sem_modelo.erase("modelo_de_vitoria")
+	var antigo_modelo = JOGO.new()
+	_ok(antigo_modelo.carregar_retrato(sem_modelo),
+		"carregar_retrato aceita arquivo antigo sem o modelo da cultura")
+	_ok(antigo_modelo.modelo_de_vitoria == VITORIA.modelo_ativo({}),
+		"o arquivo antigo volta no modelo ligado no JSON, veio %s" % antigo_modelo.modelo_de_vitoria)
+	var inventado: Dictionary = em_900.retrato_para_arquivo()
+	inventado["modelo_de_vitoria"] = "modelo_que_nao_existe"
+	var com_inventado = JOGO.new()
+	_ok(com_inventado.carregar_retrato(inventado),
+		"carregar_retrato aceita arquivo com modelo inventado")
+	_ok(com_inventado.modelo_de_vitoria == VITORIA.modelo_ativo({}),
+		"o modelo inventado cai no ligado no JSON, veio %s" % com_inventado.modelo_de_vitoria)
 
 
 # Grava e devolve o texto do arquivo, para provar o que foi escrito sem abrir caminho novo.

@@ -11,7 +11,7 @@ const JOGO := preload("res://scripts/sim/jogo.gd")
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 349
+const TOTAL_ESPERADO := 356
 
 var provas := 0
 var falhas := 0
@@ -83,10 +83,14 @@ func _tecnologias(quantidade: int) -> Array:
 	return saida
 
 
-# Partida de dois jogadores com cidade e unidade de cada lado: ninguem fechou nada.
+# Partida de dois jogadores com cidade e unidade de cada lado: ninguem fechou nada. O modelo
+# vai preso no retrato porque o estado neutro e o mundo do modelo de 900 de cultura, e e sobre
+# ele que dominacao, ciencia, legado e textos foram escritos; o mundo novo tem construtor
+# proprio, `_estado_da_influencia`.
 func _estado_neutro() -> Dictionary:
 	return {
 		"turno": 10,
+		"modelo": VITORIA.MODELO_CULTURA_900,
 		"jogadores": [_jogador(0, "Jogador", 20, 20), _jogador(1, "Rival", 10, 10)],
 		"cidades": [_cidade(0, 2, 7, "Cidade do jogador"), _cidade(1, 2, 7, "Cidade do rival")],
 		"unidades": [_unidade(0), _unidade(1)],
@@ -262,19 +266,25 @@ func _conferir_cultura() -> void:
 
 # ------------------------------------------------------------------ 5: modelos
 
-# A configuracao dos dois modelos, e a garantia de que o modelo ligado continua o de sempre.
+# A configuracao dos dois modelos, e a garantia de que o modelo ligado e o de influencia.
 func _conferir_configuracao() -> void:
 	var conf: Dictionary = VITORIA.carregar_de("res://data/sim/vitoria.json")
 	_ok(not conf.is_empty(), "o JSON da vitoria carrega")
-	_ok(String(conf.get("modelo", "")) == VITORIA.MODELO_CULTURA_900,
-			"o modelo ligado no JSON e o de 900 de cultura: %s" % String(conf.get("modelo", "")))
+	_ok(String(conf.get("modelo", "")) == VITORIA.MODELO_INFLUENCIA,
+			"o modelo ligado no JSON e o de influencia por rival: %s" % String(conf.get("modelo", "")))
 	_ok(conf.has("cultura_900"), "o JSON traz o bloco do modelo antigo")
 	_ok(conf.has("influencia_por_rival"), "o JSON traz o bloco do modelo novo")
-	_ok(VITORIA.modelo_ativo() == VITORIA.MODELO_CULTURA_900, "sem pedido no retrato vale o modelo ligado")
+	_ok(VITORIA.modelo_ativo() == VITORIA.MODELO_INFLUENCIA, "sem pedido no retrato vale o modelo ligado")
 	_ok(VITORIA.modelo_ativo({"modelo": VITORIA.MODELO_INFLUENCIA}) == VITORIA.MODELO_INFLUENCIA,
 			"o retrato pode pedir o modelo novo")
-	_ok(VITORIA.modelo_ativo({"modelo": "nao_existe"}) == VITORIA.MODELO_CULTURA_900,
+	_ok(VITORIA.modelo_ativo({"modelo": VITORIA.MODELO_CULTURA_900}) == VITORIA.MODELO_CULTURA_900,
+			"o retrato tambem pode pedir o modelo antigo de 900")
+	_ok(VITORIA.modelo_ativo({"modelo": "nao_existe"}) == VITORIA.MODELO_INFLUENCIA,
 			"modelo desconhecido cai no ligado")
+	_ok(VITORIA.MODELO_INFLUENCIA in VITORIA.MODELOS_CONHECIDOS
+			and VITORIA.MODELO_CULTURA_900 in VITORIA.MODELOS_CONHECIDOS
+			and VITORIA.MODELOS_CONHECIDOS.size() == 2,
+			"o modulo conhece exatamente os dois modelos do JSON")
 	_ok(VITORIA.cultura_para_vitoria() == 900, "o numero do modelo antigo no JSON e 900")
 	_ok(VITORIA.carregar_de("").is_empty(), "caminho vazio devolve configuracao vazia")
 	_ok(VITORIA.carregar_de("res://project.godot").is_empty(), "arquivo que nao e .json devolve vazio")
@@ -283,7 +293,7 @@ func _conferir_configuracao() -> void:
 
 	var copia: Dictionary = VITORIA.configuracao()
 	copia["modelo"] = "troca_por_engano"
-	_ok(VITORIA.modelo_ativo() == VITORIA.MODELO_CULTURA_900,
+	_ok(VITORIA.modelo_ativo() == VITORIA.MODELO_INFLUENCIA,
 			"a configuracao devolvida e copia: mexer nela nao troca o modelo")
 
 	var faixas: Array = VITORIA.faixas_da_influencia()
@@ -317,7 +327,7 @@ func _conferir_configuracao() -> void:
 	_ok(String(utopia.get("id", "")) == VITORIA.OBRA_DA_UTOPIA, "a obra se chama utopia no id")
 	_ok(String(utopia.get("nome", "")) == VITORIA.NOME_DA_UTOPIA, "e Utopia no nome de tela")
 	_ok(int(utopia.get("custo", 0)) == VITORIA.CUSTO_DA_UTOPIA, "a Utopia custa 600 de producao")
-	_ok(String(utopia.get("requisito", "")) == VITORIA.REQUISITO_INFLUENTE_EM_TODOS,
+	_ok(String(utopia.get("requisito", "")) == VITORIA.REQUISITO_DOMINANTE_EM_TODOS,
 			"o requisito dela e a faixa influente em todos os rivais")
 
 
@@ -453,20 +463,22 @@ func _conferir_influencia() -> void:
 	VITORIA.utopia_do_dono(vitoria, 0)
 	_ok(str(vitoria) == antes, "influencia, influencias e utopia nao mutam o estado")
 
-	# O modelo antigo continua vencendo com 900 de cultura, e o novo nao.
+	# O modelo antigo continua vencendo com 900 de cultura, e o novo nao. O retrato desta vez
+	# pede o modelo de 900 na mao, porque o ligado no JSON deixou de ser ele em 08/12/2026.
 	var antigo := _estado_da_influencia([900, 10])
-	antigo.erase("modelo")
-	_ok(bool(VITORIA.avaliar(antigo).get("fim", false)), "o modelo antigo continua vencendo com 900 de cultura")
+	antigo["modelo"] = VITORIA.MODELO_CULTURA_900
+	_ok(bool(VITORIA.avaliar(antigo).get("fim", false)), "pedindo o modelo antigo, 900 de cultura fecham")
 	_ok(String(VITORIA.avaliar(antigo).get("tipo", "")) == "cultura", "e continua sendo cultura")
 	var antigo_quase := _estado_da_influencia([899, 10])
-	antigo_quase.erase("modelo")
+	antigo_quase["modelo"] = VITORIA.MODELO_CULTURA_900
 	_ok(not bool(VITORIA.avaliar(antigo_quase).get("fim", true)), "e 899 ainda nao vencem")
 	var novo_com_900 := _estado_da_influencia([900, 10])
 	_ok(not bool(VITORIA.avaliar(novo_com_900).get("fim", true)),
 			"no modelo novo 900 de cultura sozinho nao fecha")
 
-	# O retrato que a simulacao publica alimenta o modelo novo: 900 de cultura nao basta, e
-	# com a Utopia na cidade do jogador e o rival dominado a partida fecha pelo caminho real.
+	# O retrato que a simulacao publica alimenta o modelo ligado, que agora e o de influencia:
+	# 900 de cultura nao basta, e com a Utopia na cidade do jogador e o rival dominado a
+	# partida fecha pelo caminho real.
 	var jogo = JOGO.new()
 	jogo.iniciar(20261202, 34, 24)
 	var colono: Dictionary = {}
@@ -478,11 +490,14 @@ func _conferir_influencia() -> void:
 	jogo.executar({"tipo": "fundar", "unidade": int(colono.id), "jogador": 0})
 	jogo.jogadores[0]["cultura_total"] = 900
 	var retrato: Dictionary = jogo.estado_para_vitoria()
-	_ok(bool(VITORIA.avaliar(retrato).get("fim", false)),
-			"o retrato real de 900 de cultura ainda fecha no modelo ligado")
-	retrato["modelo"] = VITORIA.MODELO_INFLUENCIA
+	_ok(String(retrato.get("modelo", "")) == VITORIA.MODELO_INFLUENCIA,
+			"a simulacao publica no retrato o modelo ligado, o de influencia")
 	_ok(not bool(VITORIA.avaliar(retrato).get("fim", true)),
-			"o mesmo retrato pedindo o modelo novo nao fecha com 900 de cultura")
+			"o retrato real nao fecha com 900 de cultura no modelo de influencia")
+	retrato["modelo"] = VITORIA.MODELO_CULTURA_900
+	_ok(bool(VITORIA.avaliar(retrato).get("fim", false)),
+			"o mesmo retrato pedindo o modelo antigo fecha com 900 de cultura")
+	retrato["modelo"] = VITORIA.MODELO_INFLUENCIA
 	retrato["jogadores"][0]["cultura_total"] = 750
 	retrato["jogadores"][1]["cultura_total"] = 500
 	var cidade_do_retrato: Dictionary = {}
@@ -717,27 +732,55 @@ func _conferir_integracao() -> void:
 	_ok(str(resumo.get("progresso", {})) == str(inicial.get("progresso", {})),
 		"o resumo e o estado de partida contam o mesmo progresso")
 
-	# Cultura acima da meta fecha a partida pelo caminho real da simulação. O placar é a
-	# cultura acumulada (cultura_total), e não o saldo (cultura), que a expansão consome.
+	# No modelo de influência a cultura acumulada sozinha não fecha a partida: o placar serve
+	# para medir a influência sobre cada rival, e a Utopia é que fecha a corrida. O caminho
+	# real é fundar a cidade, passar o rival em cultura acumulada e erguer a Utopia nela.
 	var culto = JOGO.new()
 	culto.iniciar(20261202, 34, 24)
 	culto.jogadores[0]["cultura_total"] = VITORIA.CULTURA_PARA_VITORIA
 	var por_cultura: Dictionary = culto.estado_partida()
-	_ok(String(por_cultura.get("fase", "")) == "vitoria", "cultura na meta vence pela simulação")
-	_ok(String(por_cultura.get("tipo", "")) == "cultura", "e o tipo é cultura")
-	_ok(String(por_cultura.get("motivo", "")).contains("cultura"), "e o motivo fala de cultura")
-	_ok(int(por_cultura.get("vencedor", -1)) == 0, "e o vencedor é o jogador")
+	_ok(String(por_cultura.get("fase", "")) == "jogando",
+		"900 de cultura não vence no modelo de influência")
+	_ok(not bool(((por_cultura.get("progresso", {}) as Dictionary)["cultura"] as Dictionary)
+			.get("utopia", {}).get("concluida", true)),
+		"e sem a Utopia a corrida da cultura continua aberta")
+	var colono_do_culto: Dictionary = {}
+	for u in culto.unidades:
+		if String(u.tipo) == "colono" and int(u.dono) == 0:
+			colono_do_culto = u
+			break
+	_ok(not colono_do_culto.is_empty(), "a prova acha o colono do jogador para fundar a cidade")
+	culto.executar({"tipo": "fundar", "unidade": int(colono_do_culto.get("id", 0)), "jogador": 0})
+	culto.jogadores[0]["cultura_total"] = 750
+	culto.jogadores[1]["cultura_total"] = 500
+	for cidade_do_culto: Dictionary in culto.cidades:
+		if int(cidade_do_culto.get("dono", -1)) == 0:
+			var feitos: Array = []
+			if cidade_do_culto.get("edificios", []) is Array:
+				feitos = cidade_do_culto["edificios"]
+			feitos.append(VITORIA.OBRA_DA_UTOPIA)
+			cidade_do_culto["edificios"] = feitos
+			break
+	var dominando: Dictionary = culto.estado_partida()
+	_ok(String(dominando.get("fase", "")) == "vitoria",
+		"dominante com a Utopia vence pela simulação")
+	_ok(String(dominando.get("tipo", "")) == "cultura", "e o tipo é cultura")
+	_ok(String(dominando.get("motivo", "")).contains("Utopia"), "e o motivo fala da Utopia")
+	_ok(int(dominando.get("vencedor", -1)) == 0, "e o vencedor é o jogador")
+	_ok(int((dominando.get("progresso", {}) as Dictionary)["cultura"]["tem"]) == 1,
+		"e o progresso conta o rival dominado")
 
-	# Saldo alto com placar baixo não vence: é o saldo que a expansão gasta, então ele não
-	# pode ser o número da vitória, senão a barra do HUD anda para trás.
+	# Saldo alto não conta para a corrida: é o placar que mede a influência, e o saldo a
+	# expansão gasta. Com placar zerado o rival não é dominado, por mais ouro cultural que
+	# exista no saldo.
 	var so_saldo = JOGO.new()
 	so_saldo.iniciar(20261202, 34, 24)
 	so_saldo.jogadores[0]["cultura"] = VITORIA.CULTURA_PARA_VITORIA * 2
-	so_saldo.jogadores[0]["cultura_total"] = 10
+	so_saldo.jogadores[0]["cultura_total"] = 0
 	var com_saldo: Dictionary = so_saldo.estado_partida()
-	_ok(String(com_saldo.get("fase", "")) == "jogando", "saldo alto com placar baixo não vence")
-	_ok(int((com_saldo.get("progresso", {}) as Dictionary)["cultura"]["tem"]) == 10,
-		"e o progresso conta o placar, não o saldo")
+	_ok(String(com_saldo.get("fase", "")) == "jogando", "saldo alto com placar zerado não vence")
+	_ok(int((com_saldo.get("progresso", {}) as Dictionary)["cultura"]["tem"]) == 0,
+		"e o progresso da cultura conta rival dominado, não o saldo")
 
 	# O placar só cresce: mesmo gastando cultura na expansão, o acumulado não cai.
 	var acumulando = JOGO.new()
