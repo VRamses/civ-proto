@@ -26,7 +26,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 167
+const TOTAL_ESPERADO := 183
 
 var falhas := 0
 var provas := 0
@@ -47,6 +47,8 @@ func _initialize() -> void:
 	_conferir_escala()
 	_conferir_envelope()
 	_conferir_leitura_de_lado()
+	_conferir_voo()
+	_conferir_sombra()
 	print("")
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: MODELOS: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -599,6 +601,63 @@ func _conferir_leitura_de_lado() -> void:
 				nome, caixa.size.x, caixa.size.z, razao, float(FOLGA_DE_LADO[nome])])
 
 
+# 13. Voo da peça aérea. Até 08/12/2026 o jato e o helicóptero assentavam no tampo como o barco, e o
+# limite estava escrito na seção 9.7 do doc: dar altitude exigia uma constante nova de deslocamento
+# consumida pela vista. Agora ela existe (`DESLOCAMENTO_AEREO` em modelos3d.gd) e a prova cobra as
+# duas pontas: o módulo devolve o voo só para a classe aérea, e a vista do main.gd pergunta o número
+# ao módulo em vez de repetir 0.20, nas duas chamadas que posicionam peça e no anel.
+func _conferir_voo() -> void:
+	var m = _modelos()
+	var por_id: Array = []
+	var baixas := 0
+	for id in AEREAS:
+		var nome := String(id)
+		var voo: float = m.deslocamento(m.arquetipo_de(nome))
+		por_id.append("%s=%.2f" % [nome, voo])
+		if voo <= 0.0:
+			baixas += 1
+	_ok(baixas == 0,
+		"as três unidades aéreas sobem do tampo (achado %s)" % ", ".join(por_id))
+	var levantadas: Array = []
+	for nome in ["aereo", "helice"]:
+		levantadas.append(m.deslocamento(String(nome)))
+	_ok(float(levantadas.min()) > 0.0,
+		"as duas famílias aéreas têm voo positivo (%.3f e %.3f)" % [
+			float(levantadas.min()), float(levantadas.max())])
+	_ok(absf(float(levantadas.min()) - Modelos.DESLOCAMENTO_AEREO) < 0.0001
+			and absf(float(levantadas.max()) - Modelos.DESLOCAMENTO_AEREO) < 0.0001,
+		"as duas famílias aéreas usam o mesmo voo de %.3f" % Modelos.DESLOCAMENTO_AEREO)
+	var presas: Array = []
+	for arquetipo in DE_UNIDADE:
+		if arquetipo == "aereo" or arquetipo == "helice":
+			continue
+		if absf(m.deslocamento(String(arquetipo))) > 0.0001:
+			presas.append(String(arquetipo))
+	for peca in DE_CENARIO:
+		if absf(m.deslocamento(String(peca))) > 0.0001:
+			presas.append(String(peca))
+	_ok(presas.is_empty(),
+		"só a classe aérea voa: %s" % ("nenhuma outra levantada" if presas.is_empty() else "levantadas " + ", ".join(presas)))
+	# O voo não é decoração: ele tem de ser metade da altura da própria peça, senão o aviso de vida
+	# espreme a peça no tampo, mas não pode passar de meia altura de soldado, senão a peça sai da
+	# faixa de altura do tile e passa a brigar com a copa da árvore na leitura do mapa.
+	var altura_do_jato: float = m.altura("aereo")
+	var soldado: float = m.altura("guerreiro")
+	_ok(Modelos.DESLOCAMENTO_AEREO >= altura_do_jato * 0.5,
+		"o voo é pelo menos metade da altura da peça aérea (%.3f contra %.3f)" % [
+			Modelos.DESLOCAMENTO_AEREO, altura_do_jato])
+	_ok(Modelos.DESLOCAMENTO_AEREO < soldado * 0.5,
+		"o voo fica abaixo de meia altura de soldado (%.3f contra %.3f)" % [
+			Modelos.DESLOCAMENTO_AEREO, soldado])
+	var fonte := _ler_fonte("res://scripts/main.gd")
+	_ok(fonte.contains("modelos.deslocamento("),
+		"a vista pergunta o voo ao módulo em vez de repetir o número")
+	_ok(fonte.count("_posicao_da_peca(u)") >= 3,
+		"as três chamadas que montam peça passam pela posição com voo (achei %d)" % fonte.count("_posicao_da_peca(u)"))
+	_ok(fonte.contains("ALTURA_DO_ANEL - voo / ESCALA_DA_UNIDADE"),
+		"o anel de gasto desconta o voo e continua marcando a casa")
+
+
 func _tem_cor(malha: ArrayMesh) -> bool:
 	if malha.get_surface_count() == 0:
 		return false
@@ -607,6 +666,55 @@ func _tem_cor(malha: ArrayMesh) -> bool:
 		return false
 	var cores: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 	return cores.size() > 0
+
+
+# 14. Sombra no tampo da peça aérea. O sol da cena não desenha sombra de unidade (medido nas
+# capturas do cavaleiro e do jato: o tampo fica limpo embaixo da peça), então o disco escuro que a
+# vista monta é o segundo sinal de que a peça está no ar. A prova cobra o disco em si: plano,
+# dentro do envelope da classe, escuro mas discreto, montado uma vez só e usado pela vista apenas
+# para quem voa.
+func _conferir_sombra() -> void:
+	var m = _modelos()
+	var com_sombra := 0
+	for id in AEREAS:
+		if m.tem_sombra(m.arquetipo_de(String(id))):
+			com_sombra += 1
+	_ok(com_sombra == AEREAS.size(),
+		"as três unidades aéreas ganham sombra no tampo (%d de %d)" % [com_sombra, AEREAS.size()])
+	var marcadas: Array = []
+	for arquetipo in DE_UNIDADE:
+		if m.tem_sombra(String(arquetipo)):
+			marcadas.append(String(arquetipo))
+	_ok(marcadas.size() == 2 and marcadas.has("aereo") and marcadas.has("helice"),
+		"só as duas famílias aéreas ganham sombra (achei %s)" % ", ".join(marcadas))
+	var disco: ArrayMesh = m.malha_da_sombra()
+	var caixa: AABB = disco.get_aabb()
+	var vertices: PackedVector3Array = disco.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	_ok(vertices.size() == 18 and absf(caixa.size.y) < 0.001,
+		"a sombra é um disco plano de 6 triângulos (%d vértices, altura %.4f)" % [
+			vertices.size(), caixa.size.y])
+	var envelope: Vector2 = Modelos.ENVELOPE["aereo"]
+	_ok(caixa.size.x <= envelope.x and caixa.size.z <= envelope.y,
+		"a sombra cabe no envelope da classe aérea (%.2f por %.2f contra %.2f por %.2f)" % [
+			caixa.size.x, caixa.size.z, envelope.x, envelope.y])
+	var material: StandardMaterial3D = m.material_da_sombra()
+	_ok(material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED
+			and material.albedo_color.a > 0.12 and material.albedo_color.a < 0.40,
+		"a sombra é sem luz e discreta (alfa %.2f)" % material.albedo_color.a)
+	_ok(m.material_da_sombra() == material,
+		"o material da sombra é montado uma vez e reaproveitado por todas as peças")
+	var fonte := _ler_fonte("res://scripts/main.gd")
+	_ok(fonte.contains("modelos.malha_da_sombra()") and fonte.contains("modelos.tem_sombra("),
+		"a vista monta a sombra só para a peça que voa")
+
+
+func _ler_fonte(caminho: String) -> String:
+	var arquivo := FileAccess.open(caminho, FileAccess.READ)
+	if arquivo == null:
+		return ""
+	var texto := arquivo.get_as_text()
+	arquivo.close()
+	return texto
 
 
 func _cor_media(malha: ArrayMesh) -> Color:

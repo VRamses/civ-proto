@@ -44,9 +44,10 @@ const CLASSE := {
 
 # Faixa de altura pintada por classe, em unidade de jogo (antes da escala da cena, 1.28). A
 # montaria tem de passar o soldado a pe mais alto, que hoje mede 0.80, e o casco com mastro fica
-# na faixa do navio em vez de na faixa de infante. O aereo e a unica classe baixa e chata: o
-# jato assenta no tile como no patio, e o que o distingue a distancia e a asa em delta, nao a
-# altura. Medido em 08/12/2026 nas duas pecas novas: jato 0.30, helicoptero 0.31.
+# na faixa do navio em vez de na faixa de infante. O aereo e a unica classe baixa e chata: a peca e
+# um planador de 0.30 de altura, e quem diz que ela nao esta no chao e o deslocamento vertical da
+# vista mais a sombra no tampo, nao a altura da malha. Medido em 08/12/2026 nas duas pecas novas:
+# jato 0.30, helicoptero 0.31.
 const FAIXA_DE_ALTURA := {
 	"combate": Vector2(0.75, 0.82),
 	"civil": Vector2(0.72, 0.80),
@@ -61,6 +62,24 @@ const FAIXA_DE_ALTURA := {
 	"canhao": Vector2(0.46, 0.56),
 	"cenario": Vector2(0.15, 0.50),
 }
+
+# Altura de voo das pecas aereas, em unidade de jogo (a mesma do mundo antes da escala da cena). A
+# classe aerea e a unica que nao assenta no tampo: no forma a peca nasce com a base em y=0 como as
+# outras, e quem levanta a peca no mapa e a vista. Sem esse deslocamento o jato le como maquete
+# pousada no tile e a unica dica de que aquela unidade voa some. Escolhido em 08/12/2026 na captura a
+# 2560x1440: 0.20 poe a base da peca acima da sombra que o sol projeta no tampo, e a peca com alarme
+# de vida continua dentro da faixa de altura do tile.
+const DESLOCAMENTO_AEREO := 0.20
+
+# Sombra no tampo das pecas aereas, o segundo sinal de que a peca voa. O sol da cena nao desenha
+# sombra de unidade: medido em 08/12/2026 nas capturas do cavaleiro e do jato, o tampo fica limpo
+# embaixo da peca mesmo com a chave de sombras ligada, porque a peca e pequena demais para o mapa de
+# sombra de 90 unidades. Sem essa sombra o deslocamento vertical le como peca pintada mais alto no
+# tile, e nao como peca no ar. O disco e um hexagono cheio, achatado no eixo z porque a peca aerea e
+# mais comprida do que larga, e fica discreto de proposito: 0.26 de raio e 26% de alfa sobre o capim.
+const SOMBRA_RAIO := 0.26
+const SOMBRA_ACHATADA := 0.72
+const SOMBRA_ALFA := 0.26
 
 # Envelope (largura, profundidade) maxima por classe. O hexagono tem 0.87 de apotema, entao a
 # peca mais larga (o carro de guerra, com 0.85) ainda fica com 0.43 de meia largura e nao
@@ -237,6 +256,8 @@ var _construcao = ConstrucaoScript.new()
 var _malhas := {}
 var _alturas := {}
 var _ausentes := {}
+var _sombra: ArrayMesh = null
+var _material_da_sombra: StandardMaterial3D = null
 
 
 func arquetipo_de(id_da_unidade: String) -> String:
@@ -285,6 +306,54 @@ func altura(arquetipo: String) -> float:
 		h = m.get_aabb().size.y
 	_alturas[arquetipo] = h
 	return h
+
+
+func deslocamento(arquetipo: String) -> float:
+	# Deslocamento vertical que a vista aplica ao montar a peca. Nao entra na malha: o GLB guarda a
+	# peca com a base em y=0, e a suite cobra isso peca por peca. Aqui so a classe aerea levanta.
+	if String(CLASSE.get(arquetipo, "")) == "aereo":
+		return DESLOCAMENTO_AEREO
+	return 0.0
+
+
+func tem_sombra(arquetipo: String) -> bool:
+	# So a peca que voa ganha sombra no tampo. As outras classes assentam na casa e a sombra delas
+	# seria um segundo desenho do mesmo contato, que o sol da cena ja nao faz.
+	return deslocamento(arquetipo) > 0.0
+
+
+func malha_da_sombra() -> ArrayMesh:
+	# Hexagono cheio, plano em y=0, montado uma vez e reaproveitado por todas as pecas aereas. O
+	# achatamento no eixo z e do disco, nao do no da cena: assim a vista so posiciona a sombra.
+	if _sombra != null:
+		return _sombra
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for lado in range(6):
+		var a0 := deg_to_rad(60.0 * float(lado) - 30.0)
+		var a1 := deg_to_rad(60.0 * float(lado + 1) - 30.0)
+		var p0 := Vector3(cos(a0) * SOMBRA_RAIO, 0.0, sin(a0) * SOMBRA_RAIO * SOMBRA_ACHATADA)
+		var p1 := Vector3(cos(a1) * SOMBRA_RAIO, 0.0, sin(a1) * SOMBRA_RAIO * SOMBRA_ACHATADA)
+		st.add_vertex(Vector3.ZERO)
+		st.add_vertex(p0)
+		st.add_vertex(p1)
+	st.generate_normals()
+	_sombra = st.commit() as ArrayMesh
+	return _sombra
+
+
+func material_da_sombra() -> StandardMaterial3D:
+	# Sem luz e sem recorte: a sombra nao pode escurecer com o sol nem sumir de perfil. O alfa baixo
+	# deixa o capim e a estrada aparecerem por baixo do disco.
+	if _material_da_sombra != null:
+		return _material_da_sombra
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(0.03, 0.04, 0.03, SOMBRA_ALFA)
+	_material_da_sombra = mat
+	return _material_da_sombra
 
 
 func montar(pai: Node3D, arquetipo: String, cor_do_dono: Color, escala := 1.0) -> MeshInstance3D:

@@ -40,6 +40,9 @@ const CORES_DONO := [
 # de 120 px, então sobe para 1.28 (0,79 de altura vira 1,01, ainda abaixo da colina de nível 1).
 const ESCALA_DA_UNIDADE := 1.28
 const UNIDADE_BASE := 0.02
+# Altura do anel de gasto sobre o tampo. Fica solta numa constante porque a peça aérea voa: o anel
+# marca a casa, não a altura da peça, então ele desconta o voo antes de desenhar.
+const ALTURA_DO_ANEL := 0.07
 # Árvore, pedra, silhueta e raio do cenário moram em scripts/vegetacao3d.gd: a cena só monta o nó
 # e entrega as duas perguntas que o módulo não pode responder sozinho (já explorado, já ocupado).
 const Vegetacao3D := preload("res://scripts/vegetacao3d.gd")
@@ -963,7 +966,7 @@ func _sincronizar_pecas() -> void:
 		if not unidades_view.has(id):
 			unidades_view[id] = _criar_unidade_view(u)
 		else:
-			unidades_view[id].position = _unit_position(u.tile)
+			unidades_view[id].position = _posicao_da_peca(u)
 		# Peça do adversário fora de visão some da tela, com a barra de vida que é filha dela.
 		unidades_view[id].visible = _peca_visivel(int(u.dono), u.tile)
 		_atualizar_barra_vida(id, int(u.vida))
@@ -1018,6 +1021,7 @@ func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 	var cor := _cor_do_dono(int(u.dono))
 	var tipo := String(u.tipo)
 	var arquetipo: String = modelos.arquetipo_de(tipo)
+	var voo: float = modelos.deslocamento(arquetipo)
 	# Civil leva um tom de palha na tinta: colono e trabalhador não podem se confundir com militar
 	# à distância, nem quando o dono é o mesmo.
 	if arquetipo == "civil":
@@ -1027,7 +1031,16 @@ func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 		mi.material_override = modelos.material_unico()
 		mi.scale = Vector3.ONE * ESCALA_DA_UNIDADE
 		add_child(mi)
-		mi.position = _unit_position(u.tile)
+		mi.position = _posicao_da_peca(u)
+		# A peça aérea não encosta no tampo, e o sol da cena não desenha sombra de unidade: o disco
+		# escuro no chão é o que conta que ela está no ar. Ele fica na altura do chão, não na do voo,
+		# e o filho é escalado pela peça, daí a divisão pela escala da unidade.
+		if modelos.tem_sombra(arquetipo):
+			var sombra := MeshInstance3D.new()
+			sombra.mesh = modelos.malha_da_sombra()
+			sombra.material_override = modelos.material_da_sombra()
+			sombra.position = Vector3(0.0, (0.04 - voo) / ESCALA_DA_UNIDADE, 0.0)
+			mi.add_child(sombra)
 		var barra := _criar_barra_vida()
 		barra.raiz.position = Vector3(0.0, modelos.altura(arquetipo) * ESCALA_DA_UNIDADE + 0.10, 0.0)
 		mi.add_child(barra.raiz)
@@ -1036,6 +1049,9 @@ func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 		# do outro povo já andou, que é informação que a tela não dá.
 		if int(u.dono) == DONO_HUMANO:
 			var anel := _criar_anel_gasto(_cor_do_dono(int(u.dono)))
+			# O anel marca a casa e não a altura da peça: na unidade aérea ele fica no chão, então
+			# desconta o voo. O filho é escalado pela peça, daí a divisão pela escala da unidade.
+			anel.position.y = ALTURA_DO_ANEL - voo / ESCALA_DA_UNIDADE
 			mi.add_child(anel)
 			aneis_gasto[int(u.id)] = anel
 			_atualizar_anel_gasto(int(u.id), int(u.movimentos))
@@ -1052,13 +1068,13 @@ func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 	mi.material_override = mat
 	add_child(mi)
 	# A cápsula é centrada na origem, então sobe metade da altura para pousar no tampo.
-	mi.position = _unit_position(u.tile) + Vector3(0.0, corpo.height * 0.5, 0.0)
+	mi.position = _posicao_da_peca(u) + Vector3(0.0, corpo.height * 0.5, 0.0)
 	var barra_capsula := _criar_barra_vida()
 	mi.add_child(barra_capsula.raiz)
 	barras_vida[int(u.id)] = barra_capsula
 	if int(u.dono) == DONO_HUMANO:
 		var anel_capsula := _criar_anel_gasto(_cor_do_dono(int(u.dono)))
-		anel_capsula.position = Vector3(0.0, -corpo.height * 0.5 + 0.07, 0.0)
+		anel_capsula.position = Vector3(0.0, -corpo.height * 0.5 + ALTURA_DO_ANEL - voo, 0.0)
 		mi.add_child(anel_capsula)
 		aneis_gasto[int(u.id)] = anel_capsula
 		_atualizar_anel_gasto(int(u.id), int(u.movimentos))
@@ -1080,7 +1096,7 @@ func _criar_anel_gasto(cor: Color) -> MeshInstance3D:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = mat
-	mi.position = Vector3(0.0, 0.07, 0.0)
+	mi.position = Vector3(0.0, ALTURA_DO_ANEL, 0.0)
 	mi.visible = false
 	return mi
 
@@ -1177,6 +1193,14 @@ func _unit_position(tile: Vector2i) -> Vector3:
 	# _criar_unidade_view).
 	var world: Vector3 = grid.tile_to_world(tile.x, tile.y)
 	return world + Vector3(0.0, grid.tile_top(tile) + UNIDADE_BASE, 0.0)
+
+
+func _posicao_da_peca(u: Dictionary) -> Vector3:
+	# A peça aérea voa: o deslocamento é da vista, não da malha, então entra aqui e não no
+	# `_unit_position`, que continua sendo o ponto do chão. A barra de vida é filha da peça e sobe
+	# junto sem conta; o anel desconta o voo na hora de montar.
+	var arquetipo: String = modelos.arquetipo_de(String(u.tipo))
+	return _unit_position(u.tile) + Vector3(0.0, modelos.deslocamento(arquetipo), 0.0)
 
 
 func _centralizar_no_inicio() -> void:

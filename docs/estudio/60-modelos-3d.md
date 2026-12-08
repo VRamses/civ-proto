@@ -494,11 +494,10 @@ modificação pede `segs=6`, `decimate` ou uma decisão medida de subir o `TETO_
 | `ARQUETIPO` | `jato` e `drone_de_combate` em `aereo`, `helicoptero` em `helice` |
 | `ESCALA_POR_ARQUETIPO` | sem entrada nova: as duas peças já nascem no tamanho de jogo |
 
-A faixa de altura é baixa porque a peça aérea é a única que não tem como subir. `main.gd:1016`
-monta a unidade em `_unit_position(tile)`, sem deslocamento em y e sem `rotation`, e a barra de
-vida usa `altura() * 1,28 + 0,10`. Dar altitude ao avião exigiria uma constante nova de
-deslocamento consumida pela vista e pela barra; ficou fora desta frente, então a peça assenta
-no chão como o barco.
+A faixa de altura é baixa porque a peça aérea é um planador chato de 0,30, e não porque ela não
+pudesse subir. Até 08/12/2026 `main.gd:1016` montava toda unidade em `_unit_position(tile)`, sem
+deslocamento em y; desde a seção 19 a classe aérea sobe na vista, com a constante
+`DESLOCAMENTO_AEREO`, e o disco de sombra que acompanha o voo. A malha continua com a base em y=0.
 
 ### 9.5 A tinta teve de ser mais escura que a da infantaria
 
@@ -563,8 +562,8 @@ E as duas capturas que o dono vê, com a unidade no mapa:
 
 - O drone de combate desenha a mesma asa do jato. Silhueta própria para ele continua na
   seção 6.
-- Não há altitude, sombra deslocada nem animação de rotor: a peça assenta no chão como as
-  outras e as pás ficam paradas em cruz.
+- O rotor continua parado, como em toda peça do catálogo: uma pose só, sem animação. A altitude e
+  a sombra no tampo entraram em 08/12/2026, na seção 19.
 - A folga no teto é de 4 triângulos nas duas peças e no montado. Detalhe novo hoje exige
   `decimate` ou subir o teto com medida.
 
@@ -1544,3 +1543,112 @@ caem no mesmo arquétipo.
 - O teto de 160 deixa 10 triângulos de margem, então detalhe novo na peça pede corte em outro lugar.
 - O barco saiu do catálogo. Script antigo que carregue `res://assets/modelos/barco.glb` quebra, e não há
   id no mapa que peça essa peça de volta.
+
+## 19. As peças aéreas voam (08/12/2026)
+
+A seção 9 entregou a geometria das duas peças aéreas e deixou a dívida registrada no fim: a peça
+assentava no tampo como o barco, porque `main.gd` montava toda unidade em `_unit_position(tile)`.
+Esta frente fecha a altitude e o disco de sombra que a acompanha. O rotor continua parado, e agora
+com o motivo dito.
+
+### 19.1 O deslocamento é da vista, não da malha
+
+Levantar a peça dentro do `forma`, empurrando a geometria em y, quebraria a prova que cobra a base
+em `y=0` em todas as peças do catálogo, e o GLB deixaria de ser a peça pousada que o render do
+`forma` mostra. A altitude ficou onde ela pertence: na montagem da cena.
+
+| constante | arquivo | valor | quem consome |
+|---|---|---|---|
+| `DESLOCAMENTO_AEREO` | `scripts/modelos3d.gd` | 0,20 | `deslocamento(arquetipo)` |
+| `SOMBRA_RAIO` | `scripts/modelos3d.gd` | 0,26 | `malha_da_sombra()` |
+| `SOMBRA_ACHATADA` | `scripts/modelos3d.gd` | 0,72 | `malha_da_sombra()` |
+| `SOMBRA_ALFA` | `scripts/modelos3d.gd` | 0,26 | `material_da_sombra()` |
+| `ALTURA_DO_ANEL` | `scripts/main.gd` | 0,07 | o anel de gasto |
+
+`deslocamento(arquetipo)` devolve 0,20 para a classe `aereo` e zero para as outras dezessete
+classes, então a regra é a classe e não a peça. `_posicao_da_peca(u)` soma o valor ao ponto do chão
+e virou o único lugar que posiciona peça: os três chamadores (`_criar_unidade_view`,
+`_sincronizar_pecas` e a cápsula de emergência) leem dele, e `_unit_position` continua sendo o ponto
+do chão, que é o que o resto do mapa usa.
+
+O valor saiu da captura, não da conta. Com a escala de 1,28, 0,20 de unidade de jogo viram 12
+pixels na captura de 2560x1440: a barra de vida é filha da peça e sobe com ela, então a linha do
+topo dela saiu de 93 com o deslocamento em zero e foi para 81 com 0,20. Doze pixels é a altura de
+um degrau de relevo e o bastante para a peça não encostar no tampo; mais que isso afastaria a barra
+do tile e a peça passaria a disputar espaço com a barra da unidade da casa de cima.
+
+### 19.2 A sombra que o sol não desenha
+
+A expectativa era ganhar a sombra de graça: `main.gd:723` liga `sun.shadow_enabled` e a chave
+"Sombras" da configuração já nasce ligada. A captura desmentiu. Em 08/12/2026, o cavaleiro no mapa e
+o jato com o deslocamento ligado ficaram com o tampo limpo embaixo da peça: o mapa de sombra
+direcional alcança 90 unidades e a peça tem 30 centímetros de altura, então o que sobra é ruído.
+
+Sem sombra, o deslocamento lê como peça pintada mais alto no tile, e não como peça no ar. O disco
+escuro entrou como segundo sinal de voo:
+
+| propriedade | valor | por que |
+|---|---|---|
+| forma | hexágono cheio, 6 triângulos, plano em y=0 | a casa é hexagonal e o disco acompanha o tampo |
+| raio | 0,26 de unidade de jogo | 0,52 de largura contra 0,55 do jato: não passa da peça na tela |
+| achatamento | 0,72 no eixo z | a peça aérea é mais comprida do que funda, e o disco redondo lia como bola |
+| tinta | `Color(0.03, 0.04, 0.03)` com alfa 0,26 | o capim e a estrada continuam aparecendo por baixo |
+| material | `SHADING_MODE_UNSHADED`, sem recorte | sombra não escurece de perfil nem some quando o sol vira |
+
+Na captura o disco mede 52 por 23 pixels, contra 63 de largura do avião e 98 do tile amarelo, e
+escurece o tampo de (197, 181, 74) para (178, 161, 62). É esse degrau de tom, e não a peça mais
+alta, que faz o avião ler como no ar. O disco fica na altura do chão, 0,04, e não na do voo, então é
+filho da peça com o deslocamento descontado, como o anel.
+
+### 19.3 O anel e a barra não mudaram de lugar
+
+O anel de gasto marca a casa, não a altura da peça: ele continua no tampo, agora com
+`ALTURA_DO_ANEL - voo / 1,28`, então o gasto de uma unidade aérea lê igual ao de um lanceiro. A
+barra de vida é filha da peça e sobe junto, sem conta nova.
+
+### 19.4 As provas
+
+A suíte foi de 167 para 183 provas. As dezesseis novas são desta frente: nove do deslocamento e
+sete da sombra.
+
+| prova | o que exige | medido |
+|---|---|---|
+| voo na classe aérea | deslocamento positivo em jato, drone e helicóptero | 0,20 nos três |
+| chão nas outras | deslocamento zero nas outras dezessete peças de unidade e de cenário | zero |
+| valor da constante | 0,20 é exatamente `DESLOCAMENTO_AEREO` | igual, com tolerância de 0,0001 |
+| proporção do voo | ao menos metade da altura da peça aérea | 0,20 contra 0,300 e 0,312 |
+| voo menor que o soldado | menos de metade da altura do guerreiro | 0,20 contra 0,793 |
+| vista usa a regra | `main.gd` chama `modelos.deslocamento(` | a chamada existe |
+| um único lugar posiciona | `_posicao_da_peca(u)` aparece ao menos três vezes | três chamadores |
+| anel no chão | `main.gd` desconta o voo do anel | `ALTURA_DO_ANEL - voo / ESCALA_DA_UNIDADE` |
+| sombra na classe aérea | `tem_sombra()` verdadeiro nos três ids aéreos | três de três |
+| sombra só nela | verdadeiro apenas em `aereo` e `helice` | duas de dezessete |
+| disco plano | 18 vértices, 6 triângulos, altura zero | 0,0000 |
+| disco dentro do envelope | 0,52 por 0,3744 contra 0,60 por 0,46 | dentro |
+| material da sombra | sem luz, alfa entre 0,12 e 0,40 | alfa 0,26 |
+| material único | a segunda chamada devolve a mesma instância | mesma |
+| vista monta a sombra | `main.gd` chama `tem_sombra(` e `malha_da_sombra()` | as duas |
+
+Execução verde de 08/12/2026: `provas: 183 | falhas: 0`.
+
+Para reproduzir:
+
+```
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+<godot> --path . --shot=cap-voo-jato.png --unidade=jato
+<godot> --path . --shot=cap-voo-helice.png --unidade=helicoptero
+```
+
+A captura abre direto no mapa com a unidade no tile amarelo, sem `--partida-nova`, pela mesma razão
+das seções 11 a 18. Para medir o deslocamento em pixel, basta capturar com `DESLOCAMENTO_AEREO` em
+zero e comparar a linha do topo da barra de vida.
+
+### 19.5 O que a altitude não resolve
+
+- As pás do helicóptero continuam paradas em cruz. Girar exigiria separar a peça em dois GLBs, e o
+  `forma` entrega uma malha só.
+- O disco fica centrado na peça, sem deslocar no sentido do sol: não existe sombra projetada para
+  copiar o ângulo, então o disco imita contato e não direção.
+- Não há balanço, inclinação de curva nem subida animada: a peça nasce 0,20 acima do tampo no
+  primeiro quadro.
+- O drone de combate continua com a asa do jato, como já dizia a seção 9.7.

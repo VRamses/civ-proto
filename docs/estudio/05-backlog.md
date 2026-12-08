@@ -335,8 +335,10 @@ que está commitado, e o diff da instalação muda só o cabeçalho que ensina o
 4. **Peças aéreas** existem: `ferramentas/forma/aereo.forma` desenha o jato e o drone e
    `ferramentas/forma/helice.forma` desenha o helicóptero, 156 triângulos cada uma, com arquétipo
    próprio e tinta mais escura que a da infantaria. `teste_modelos` foi de 88 para 100 provas com
-   elas. O que continua faltando é altitude, sombra deslocada e animação de rotor. Ver
-   [60-modelos-3d](60-modelos-3d.md), seção 9.
+   elas. Desde 08/12/2026 as duas voam na vista: 0,20 de deslocamento em y e um disco de sombra no
+   tampo, porque o sol da cena não desenha sombra de peça desse tamanho. O que continua faltando é
+   animação de rotor e o disco deslocado no sentido do sol. Ver
+   [60-modelos-3d](60-modelos-3d.md), seções 9 e 19.
 5. **Blindado** existe: `ferramentas/forma/blindado.forma` desenha o carro de combate com duas
    esteiras, casco de frente inclinada, torre e canhão, 136 triângulos, com arquétipo próprio e
    contraste de 1,99 contra o tile da cidade. `teste_modelos` foi de 100 para 108 provas com ele. O
