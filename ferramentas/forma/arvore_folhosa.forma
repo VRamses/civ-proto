@@ -1,0 +1,3 @@
+# Arvore folhosa: tronco e copa redonda de cinco lados num solido so. Base em z=0.
+# Custo: 36 triangulos medidos pelo build, 0.40 de altura, 0.34 de largura.
+arvore_folhosa = revolve([(0.030, 0.00), (0.030, 0.15), (0.13, 0.17), (0.17, 0.25), (0.12, 0.34), (0.0, 0.40)], segs=5)

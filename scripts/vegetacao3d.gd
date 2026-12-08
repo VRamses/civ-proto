@@ -49,6 +49,10 @@ var _pai: Node3D = null
 var _material: Material = null
 var _casa_mostravel := Callable()
 var _casa_livre := Callable()
+# A mata de árvore saiu daqui: quem desenha floresta agora é scripts/arvores.gd, com os modelos
+# do forma. Este módulo continua dono da pedra. O chamador diz se ainda quer a árvore antiga, e o
+# padrão fica verdadeiro para quem só quer a vegetação inteira, como a prova de textura.
+var _com_arvores := true
 
 var _arvores: MultiMeshInstance3D = null
 var _pedras: MultiMeshInstance3D = null
@@ -64,7 +68,7 @@ var _clareira := FastNoiseLite.new()
 # ------------------------------------------------------------------ construção
 
 func construir(pai: Node3D, grade, material: Material = null, casa_mostravel := Callable(),
-		casa_livre := Callable()) -> void:
+		casa_livre := Callable(), com_arvores := true) -> void:
 	# Mesma forma dos outros módulos de vista: `construir` cria o nó uma vez e `atualizar` troca o
 	# conteúdo. O material chega de fora para a vegetação usar exatamente o mesmo das construções.
 	_grade = grade
@@ -72,6 +76,7 @@ func construir(pai: Node3D, grade, material: Material = null, casa_mostravel := 
 	_material = material
 	_casa_mostravel = casa_mostravel
 	_casa_livre = casa_livre
+	_com_arvores = com_arvores
 	_grupo.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_grupo.seed = 20261129
 	_grupo.frequency = 0.11
@@ -104,7 +109,8 @@ func atualizar(assinatura := "", forcar := false) -> void:
 		var base: Vector3 = _grade.tile_to_world(p.x, p.y)
 		base.y = _grade.tile_top(p)
 		if tipo == "floresta":
-			_espalhar_arvores(p, base, dos_arvores, cores_das_arvores, silhuetas)
+			if _com_arvores:
+				_espalhar_arvores(p, base, dos_arvores, cores_das_arvores, silhuetas)
 		else:
 			_espalhar_pedras(p, tipo, base, das_pedras, cores_das_pedras)
 	_arvores = _montar_multimesh("Arvores", _malhas, dos_arvores, cores_das_arvores, silhuetas)

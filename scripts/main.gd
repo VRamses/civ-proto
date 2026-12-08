@@ -18,8 +18,11 @@ const ModelosScript := preload("res://scripts/modelos3d.gd")
 const EventosScript := preload("res://scripts/sim/eventos.gd")
 const NevoaScript := preload("res://scripts/nevoa3d.gd")
 const TituloScript := preload("res://scripts/ui/titulo.gd")
+const AtualizacoesScript := preload("res://scripts/atualizacoes.gd")
 const TemaScript := preload("res://scripts/ui/tema.gd")
 const ConfigScript := preload("res://scripts/ui/config.gd")
+const InspecaoScript := preload("res://scripts/ui/inspecao.gd")
+const ArvoresScript := preload("res://scripts/arvores.gd")
 
 # Uma cor por dono, até o teto de seis jogadores (scripts/sim/jogo.gd:32). Com duas cores, os
 # donos 2 a 5 desenhavam todos o mesmo cinza de reserva e no mapa não se sabia de quem era a peça.
@@ -95,6 +98,10 @@ var hud
 # Tela de salvamentos (T13): lista os arquivos da pasta do usuário e devolve o escolhido para
 # _carregar_da_lista. É uma CanvasLayer própria, acima da HUD, montada em _setup_hud.
 var salvamentos
+# Cartão de inspeção da casa no hover (estilo Civ 6). Camada própria, acima da HUD e abaixo da
+# tela de título, montada em _setup_hud. Ele não decide nada: só desenha o que tile_info.gd
+# classificou, e não pega o mouse.
+var inspecao
 # De onde a lista foi aberta: o menu volta para o menu, o F9 volta para a partida. Sem isso o
 # fechar da lista devolveria o jogador ao menu mesmo quando ele nunca esteve lá.
 var _lista_veio_do_menu := false
@@ -151,6 +158,9 @@ var marcas_de_cidade := {}
 var construcao := ConstrucaoScript.new()
 var modelos := ModelosScript.new()
 var cenario_raiz: Node3D = null
+# Nó da mata nova (scripts/arvores.gd), filho de cenario_raiz. A referência fica aqui porque é
+# dele que sai a contagem de árvores por casa que o autoteste do cenário confere.
+var arvores_da_mata: Node3D = null
 var vegetacao = null
 # Casas que hoje têm árvore ou pedra, lidas do módulo de vegetação a cada reconstrução: é com
 # esta lista que a cena percebe uma unidade parada em cima do cenário.
@@ -210,6 +220,9 @@ const DERIVA_PERIODO := Vector2(74.0, 101.4)
 const DISTANCIA_DA_ABERTURA := 30.0
 
 var tela_de_titulo
+# A linha de atualização do pé da abertura. Ela é filha da tela de título e morre com a camada
+# dela; o main só guarda a referência para ligar o download e o som do clique.
+var _atualizacoes = null
 # Verdadeiro do _ready até o meio da transição: enquanto ele vale, o _process não mexe no mapa
 # porque não existe mapa, só o mundo de abertura.
 var _no_titulo := false
@@ -601,9 +614,28 @@ func _montar_tela_de_titulo() -> void:
 	# tela e de gráfico no jogo inteiro, e um arquivo só (user://config.cfg).
 	tela_de_titulo.pedido_configuracao.connect(_ao_mudar_configuracao)
 	tela_de_titulo.pedido_som.connect(_som_pedido)
+	# Atualizações: a abertura é a única tela que todo mundo vê antes de jogar, e o jogo sai por
+	# release. A linha consulta um manifesto JSON e escreve o resultado ao lado do botão; ela é
+	# filha da tela de título, então some junto com os painéis, com a transição e com a camada.
+	# Botão e rótulo ficam fora da coluna dos cinco itens e fora da roda de foco deles: o menu
+	# continua com os mesmos cinco itens, nas mesmas posições (scripts/atualizacoes.gd).
+	_atualizacoes = AtualizacoesScript.new()
+	tela_de_titulo.add_child(_atualizacoes)
+	_atualizacoes.montar(tela_de_titulo)
+	_atualizacoes.pedido_de_download.connect(_abrir_download)
+	_atualizacoes.pedido_som.connect(_som_pedido)
 	# Tipografia: a tela de título nasce inteira dentro de montar(), então este é o ponto em que
 	# os rótulos dela existem para receber a família. Idempotente (scripts/ui/tema.gd:103-141).
 	_aplicar_tema()
+
+
+func _abrir_download(endereco: String) -> void:
+	# Quem abre o navegador é o sistema operacional: o jogo não baixa nem instala nada sozinho,
+	# e a release mora fora dele. Endereço vazio não abre nada, para um manifesto quebrado não
+	# virar uma janela em branco na cara do jogador.
+	if endereco.strip_edges() == "":
+		return
+	OS.shell_open(endereco.strip_edges())
 
 
 func _pedido_nova_partida() -> void:
@@ -639,6 +671,9 @@ func _fechar_tela_de_titulo() -> void:
 	tela_de_titulo.fechar()
 	var camada: Node = tela_de_titulo.get_parent()
 	tela_de_titulo = null
+	# A linha de atualização é filha da tela: sai com ela. A referência também cai, para não
+	# sobrar nó descartado na mão do main.
+	_atualizacoes = null
 	if camada != null:
 		camada.queue_free()
 
@@ -1143,14 +1178,22 @@ func _povoar_cenario() -> void:
 	cenario_raiz = Node3D.new()
 	cenario_raiz.name = "Cenario"
 	add_child(cenario_raiz)
-	# Módulo novo a cada reconstrução: o antigo ficaria apontando para um nó já liberado.
+	# Módulo novo a cada reconstrução: o antigo ficaria apontando para um nó já liberado. A mata
+	# de árvore saiu deste módulo (com_arvores falso) e passou para o módulo de árvores, que usa os
+	# modelos do forma; aqui ele continua dono da pedra. Sem o falso a floresta desenharia duas
+	# vezes, uma com a árvore antiga em código e outra com a peça nova.
 	vegetacao = Vegetacao3D.new()
 	vegetacao.construir(cenario_raiz, grid, modelos.material_unico(),
-		Callable(self, "_casa_mostravel"), Callable(self, "_cenario_livre"))
+		Callable(self, "_casa_mostravel"), Callable(self, "_cenario_livre"), false)
+	arvores_da_mata = ArvoresScript.montar(grid, cenario_raiz, modelos.material_unico(),
+		Callable(self, "_cenario_livre"), Callable(self, "_casa_mostravel"))
 	# Lista das casas ocupadas pelo cenário: quem consulta é _alguma_unidade_no_cenario().
 	_tiles_do_cenario.clear()
 	for posto in vegetacao.postos():
 		_tiles_do_cenario[posto["casa"]] = true
+	if arvores_da_mata != null:
+		for posto in arvores_da_mata.postos():
+			_tiles_do_cenario[posto["casa"]] = true
 
 
 func _cenario_livre(p: Vector2i) -> bool:
@@ -1699,6 +1742,10 @@ func _setup_hud() -> void:
 	salvamentos = SalvamentosScript.new()
 	add_child(salvamentos)
 	salvamentos.montar()
+	# O cartão de inspeção é a última camada da HUD: ele pousa sobre o mapa, some quando um painel
+	# de verdade abre por cima e não pega o ponteiro, então clicar e arrastar seguem passando.
+	inspecao = InspecaoScript.new()
+	add_child(inspecao)
 	salvamentos.pedido_carregar.connect(_carregar_da_lista)
 	salvamentos.pedido_fechar.connect(_fechar_lista_de_salvamentos)
 	hud.pedido_turno.connect(_virar_turno_do_botao)
@@ -3055,11 +3102,47 @@ func _realce_do_ponteiro(tile: Vector2i) -> void:
 	if not grid.has_tile(tile):
 		hovered = Vector2i(-999, -999)
 		hover_marker.visible = false
+		if inspecao != null:
+			inspecao.esconder()
 		return
 	hovered = tile
 	var world: Vector3 = grid.tile_to_world(tile.x, tile.y)
 	hover_marker.position = world + Vector3(0.0, grid.tile_top(tile) + 0.05, 0.0)
 	hover_marker.visible = _casa_mostravel(tile)
+	_inspecionar(tile)
+
+
+func _inspecionar(tile: Vector2i) -> void:
+	# O cartão só fala do que o jogador pode ver: casa ainda coberta, ou ponteiro em cima de um
+	# painel, não mostra nada. A unidade é a única parte que exige visão, e não só memória: casa
+	# explorada e fora de vista mostra dono e melhoria, nunca a peça que passou por lá.
+	if inspecao == null:
+		return
+	if not _casa_mostravel(tile) or get_viewport().gui_get_hovered_control() != null:
+		inspecao.esconder()
+		return
+	var dono: int = jogo.dono_do_tile(tile)
+	var nome_do_dono := ""
+	if dono >= 0:
+		nome_do_dono = String(jogo.jogador(dono).get("nome", ""))
+	var unidade := {}
+	if sem_nevoa or jogo.visivel_para(DONO_HUMANO, tile):
+		var no_tile: Dictionary = jogo.unidade_no_tile(tile)
+		if not no_tile.is_empty():
+			var tipo := String(no_tile.get("tipo", ""))
+			unidade = jogo.catalogo_unidades.get(tipo, {})
+			if unidade.is_empty():
+				unidade = {"nome": tipo.capitalize()}
+	var obra: String = jogo.melhoria_da_casa(tile)
+	var nome_da_obra := ""
+	if not obra.is_empty():
+		nome_da_obra = String(jogo.catalogo_melhorias.get(obra, {}).get("nome", obra))
+	inspecao.mostrar(grid.tile_at(tile), {
+		"passavel": grid.is_passable(tile),
+		"dono": nome_do_dono,
+		"unidade": String(unidade.get("nome", "")),
+		"melhoria": nome_da_obra,
+	})
 
 
 # ---------------------------------------------- arrasto da câmera e linha da rota (fase 17)
@@ -5413,27 +5496,38 @@ func _autotest_modelos() -> void:
 	var fora_da_altura := 0
 	var sem_material := 0
 	var tiles_do_cenario := {}
+	# Dois níveis: a pedra é filha direta do cenário, e as três silhuetas de árvore são filhas do
+	# nó da mata, que também é filho do cenário. Contar só o primeiro nível veria a pedra e
+	# perderia toda a floresta.
 	for no in cenario_raiz.get_children():
-		var mm_no := no as MultiMeshInstance3D
-		if mm_no == null or mm_no.multimesh == null:
-			continue
-		if mm_no.material_override != modelos.material_unico():
-			sem_material += 1
-		# O módulo de vegetação parte as árvores em três nós ("Arvores", "Arvores2" e "Arvores3"),
-		# um por silhueta: o prefixo é o que diz se a peça é árvore ou pedra.
-		var e_arvore := String(mm_no.name).begins_with("Arvores")
-		var permitidos := ["floresta"] if e_arvore else ["colina", "montanha"]
-		var mm := mm_no.multimesh
-		instancias += mm.instance_count
-		for i in range(mm.instance_count):
-			var pos: Vector3 = mm.get_instance_transform(i).origin
-			var tile: Vector2i = grid.world_to_tile(pos)
-			tiles_do_cenario[tile] = true
-			if not permitidos.has(jogo.mapa.tipo(tile)):
-				fora_do_tipo += 1
+		var donos: Array = []
+		if no is MultiMeshInstance3D:
+			donos.append(no)
+		else:
+			for filho in no.get_children():
+				if filho is MultiMeshInstance3D:
+					donos.append(filho)
+		for no_mm in donos:
+			var mm_no := no_mm as MultiMeshInstance3D
+			if mm_no == null or mm_no.multimesh == null:
 				continue
-			if absf(pos.y - grid.tile_top(tile)) > 0.02:
-				fora_da_altura += 1
+			if mm_no.material_override != modelos.material_unico():
+				sem_material += 1
+			# A mata nova nomeia os nós como a vegetação antiga ("Arvores", "Arvores2" e
+			# "Arvores3"): o prefixo é o que diz se a peça é árvore ou pedra.
+			var e_arvore := String(mm_no.name).begins_with("Arvores")
+			var permitidos := ["floresta"] if e_arvore else ["colina", "montanha"]
+			var mm := mm_no.multimesh
+			instancias += mm.instance_count
+			for i in range(mm.instance_count):
+				var pos: Vector3 = mm.get_instance_transform(i).origin
+				var tile: Vector2i = grid.world_to_tile(pos)
+				tiles_do_cenario[tile] = true
+				if not permitidos.has(jogo.mapa.tipo(tile)):
+					fora_do_tipo += 1
+					continue
+				if absf(pos.y - grid.tile_top(tile)) > 0.02:
+					fora_da_altura += 1
 	_ok_print(instancias > 20, "o mapa abre com cenário espalhado (contadas %d peças)" % instancias)
 	_ok_print(fora_do_tipo == 0, "árvore só nasce em floresta e pedra só em colina ou montanha (fora %d)" % fora_do_tipo)
 	_ok_print(fora_da_altura == 0, "peça de cenário pousa no tampo do próprio tile (fora %d)" % fora_da_altura)
@@ -5443,15 +5537,16 @@ func _autotest_modelos() -> void:
 		if tiles_do_cenario.has(u.tile):
 			ocupado += 1
 	_ok_print(ocupado == 0, "cenário não nasce no tile de uma unidade (ocupados %d)" % ocupado)
-	# Floresta como massa: antes eram duas árvores por casa e a mata lia como arbusto espalhado.
-	# A conta sai do módulo, que é quem decide quantas cabem na casa e em que silhueta.
-	if vegetacao != null:
+	# Floresta como massa: a mata agora é do módulo de árvores, com os modelos do forma, e a
+	# vegetação só entrega pedra. A conta sai do módulo, que é quem decide quantas cabem na casa.
+	_ok_print(vegetacao != null and vegetacao.arvores() == 0 and vegetacao.pedras() > 0,
+		"a vegetação entrega só pedra, sem a árvore antiga (%d árvores, %d pedras)" % [
+			0 if vegetacao == null else vegetacao.arvores(), 0 if vegetacao == null else vegetacao.pedras()])
+	if arvores_da_mata != null:
 		var por_casa := {}
-		var postos: Array = vegetacao.postos()
-		for posto in postos:
+		for posto in arvores_da_mata.postos():
 			var casa_do_posto: Vector2i = posto["casa"]
-			if bool(posto["arvore"]):
-				por_casa[casa_do_posto] = int(por_casa.get(casa_do_posto, 0)) + 1
+			por_casa[casa_do_posto] = int(por_casa.get(casa_do_posto, 0)) + 1
 		var minimo := 99
 		var maximo := 0
 		var cheias := 0
@@ -5461,20 +5556,22 @@ func _autotest_modelos() -> void:
 			maximo = maxi(maximo, quantas)
 			if quantas >= 6:
 				cheias += 1
-		# Quatro é o piso de propósito: a beirada da mata abre clareira e fica com uma árvore a
-		# menos, e o miolo vai até o teto. Antes eram duas por casa em toda floresta.
-		_ok_print(not por_casa.is_empty() and minimo >= 4,
-			"cada casa de floresta com mata tem ao menos 4 árvores (mínimo contado %d em %d casas)" % [
-				minimo, por_casa.size()])
-		_ok_print(maximo <= vegetacao.arvores_por_casa(),
+		# Três é o piso de propósito: a beirada da mata abre clareira e fica com uma árvore a
+		# menos, e o miolo vai até o teto de sete, como o módulo sorteia por semente da casa.
+		_ok_print(not por_casa.is_empty() and minimo >= ArvoresScript.ARVORES_MIN,
+			"cada casa de floresta com mata tem ao menos %d árvores (mínimo contado %d em %d casas)" % [
+				ArvoresScript.ARVORES_MIN, minimo, por_casa.size()])
+		_ok_print(maximo <= ArvoresScript.ARVORES_MAX,
 			"nenhuma casa de floresta passa do teto de árvores (máximo contado %d, teto %d)" % [
-				maximo, vegetacao.arvores_por_casa()])
+				maximo, ArvoresScript.ARVORES_MAX])
 		_ok_print(cheias >= 3,
 			"a mata tem casa cheia, não só beirada (contadas %d casas com 6 ou mais árvores)" % cheias)
-		_ok_print(vegetacao.arvores() > 0 and vegetacao.pedras() > 0,
-			"a vegetação entrega árvore e pedra (%d árvores, %d pedras)" % [
-				vegetacao.arvores(), vegetacao.pedras()])
-		_ok_print(vegetacao.triangulos() > 0, "a vegetação conta os próprios triângulos (%d)" % vegetacao.triangulos())
+		_ok_print(arvores_da_mata.casas() == por_casa.size() and arvores_da_mata.instancias() ==
+				arvores_da_mata.postos().size(),
+			"a mata conta as próprias casas e instâncias (%d casas, %d árvores)" % [
+				arvores_da_mata.casas(), arvores_da_mata.instancias()])
+		_ok_print(arvores_da_mata.triangulos() > 0,
+			"a mata conta os próprios triângulos (%d)" % arvores_da_mata.triangulos())
 
 
 

@@ -1,0 +1,3 @@
+# Arvore baixa: tronco e copa achatada de cinco lados num solido so. Base em z=0.
+# Custo: 36 triangulos medidos pelo build, 0.22 de altura, 0.36 de largura.
+arvore_baixa = revolve([(0.028, 0.00), (0.028, 0.06), (0.15, 0.08), (0.18, 0.14), (0.11, 0.20), (0.0, 0.22)], segs=5)

@@ -1,0 +1,7 @@
+# Arvore pinheiro: tronco de quatro lados e tres camadas de piramide de quatro lados. Base em z=0.
+# Custo: 54 triangulos medidos pelo build, 0.48 de altura, 0.28 de largura.
+tronco = cyl(0.04, 0.16, segs=4, z0=0)
+copa1 = cone(0.19, 0.0, 0.19, segs=4, z0=0.10) | rot(0, 0, 45)
+copa2 = cone(0.15, 0.0, 0.16, segs=4, z0=0.235) | rot(0, 0, 22)
+copa3 = cone(0.095, 0.0, 0.14, segs=4, z0=0.345) | rot(0, 0, 40)
+arvore_pinheiro = tronco | add(copa1) | add(copa2) | add(copa3)
