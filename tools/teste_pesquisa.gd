@@ -7,25 +7,23 @@ extends SceneTree
 # ordem "pesquisar") e a tela (scripts/hud.gd com o fluxograma de
 # scripts/ui/fluxo_pesquisa.gd, que só desenha o que a simulação oferece).
 #
-# Duas coisas que o pedido nomeia e o código não tem, provadas pelo que
-# existe em volta e registradas no PR como gancho:
+# Duas coisas que o pedido nomeia e o código não tinha, resolvidas depois e provadas aqui:
 # - Desconto por pré-requisito: a regra mora pura em scripts/sim/tecnologias.gd
-#   (custo_com_desconto) e jogo.gd delega desde a rodada do gancho, passando o
-#   dono na virada de turno. Cinco tecnologias, uma por era, declaram o campo
-#   (docs/estudio/58-eureka-e-desconto.md). O que continua existindo no painel
-#   é outro desconto, o do acumulado no que falta: o cabeçalho escreve
-#   "X de Y acumulados" e os turnos que faltam são
-#   ceil((custo - acumulado) / ciência). É isso que _conferir_custo_restante
+#   (custo_com_desconto) e jogo.gd delega, passando o dono na virada de turno. Todo nó com
+#   pré-requisito declara 10 por cento desde 08/12/2026, que é a decisão do dono
+#   (docs/estudio/58-eureka-e-desconto.md). O que continua existindo no painel é outro
+#   desconto, o do acumulado no que falta: o cabeçalho escreve "X de Y acumulados" e os turnos
+#   que faltam são ceil((custo - acumulado) / ciência). É isso que _conferir_custo_restante
 #   prova, nos dois lados.
-# - Não há ordem de cancelar a pesquisa em jogo.gd: a escolha só sai por
-#   troca (que zera o acumulado) ou por conclusão. O que existe é o clique
-#   que não vira ordem (nó fora da lista, na tela) e o segundo clique na
-#   mesma tecnologia, que não zera o acumulado. É isso que
-#   _conferir_cancelar prova.
-# - Não há evento de fim de era na simulação: a era é só o agrupamento do
-#   catálogo. O que existe é concluir a última tecnologia da era e ver as
-#   da era seguinte entrarem na lista de disponíveis, com o cabeçalho da era
-#   marcando "6 de 6". É isso que _conferir_fim_de_era prova.
+# - Cancelar a pesquisa: a ordem "cancelar_pesquisa" para de investir sem perder o que já
+#   rendeu. A ciência acumulada fica guardada no nó, no mapa "progresso" de cada dono, e volta
+#   quando o jogador escolher aquela tecnologia de novo, como no Civ V. Trocar de pesquisa usa
+#   o mesmo mapa. Na tela, o botão "Cancelar pesquisa" só aparece no rodapé do cartão quando há
+#   pesquisa em andamento. É isso que _conferir_cancelar prova, da tela ao save.
+# - Evento de fim de era: era só o agrupamento do catálogo. O que existe é concluir a última
+#   tecnologia da era e ver as da era seguinte entrarem na lista de disponíveis, com o
+#   cabeçalho da era marcando "6 de 6", mais o aviso "entrou na era" que a virada de turno
+#   emite. É isso que _conferir_fim_de_era prova.
 #
 # A tela cresceu de 5 para 8 eras: o catálogo tem 48 tecnologias e o grafo mede 2270 px de
 # largura contra os 1440 da faixa do cartão, então ele mora num ScrollContainer de rolagem
@@ -52,7 +50,7 @@ const SEMENTE := 20261201
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 154
+const TOTAL_ESPERADO := 192
 
 var provas := 0
 var falhas := 0
@@ -416,18 +414,19 @@ func _conferir_custo_restante() -> void:
 	_ok(_custo_de("escrita") == "Custo 45 · 9 turnos",
 		"o nó em pesquisa escreve o custo cheio, 45 a 5 por turno: %s"
 			% _custo_de("escrita"))
-	# E na simulação o pré-requisito só dá desconto em quem declara o campo:
-	# cerâmica não declara, então custa 35 antes e depois de concluir agricultura.
-	# Quem declara é navegação, mecânica, ferrovia, satélite e colônia orbital,
-	# cobertas por _conferir_desconto_por_requisito.
+	# E na simulação o pré-requisito desconta dez por cento em quem o declara: cerâmica custa 35
+	# enquanto a agricultura não entra e 31 depois dela, 35 menos 3,5 arredondados para baixo.
 	var j = _jogo_novo()
 	_ok(j.custo_pesquisa("ceramica") == 35,
 		"cerâmica custa 35 sem o pré-requisito")
 	j.executar({"tipo": "pesquisar", "tecnologia": "agricultura", "jogador": 0})
 	j.estado_pesquisa(0)["acumulado"] = 21
 	j.avancar_turno()
-	_ok(j.custo_pesquisa("ceramica") == 35,
-		"cerâmica continua custando 35 com agricultura concluída")
+	_ok(j.tecnologias_concluidas(0).has("agricultura"),
+		"a agricultura conclui no turno para a prova do desconto")
+	_ok(j.custo_pesquisa("ceramica") == 31,
+		"cerâmica cai de 35 para 31 com agricultura concluída, veio %d"
+			% j.custo_pesquisa("ceramica"))
 
 
 # ------------------------------------------------------------------ desconto por pre-requisito
@@ -436,78 +435,82 @@ func _conferir_desconto_por_requisito() -> void:
 	# A regra mora em Tecnologias.custo_com_desconto e e pura: o custo sai do par
 	# (catalogo, tecnologias conhecidas), sem estado novo e sem segundo desconto.
 	var tecno: Dictionary = TEC.carregar(CAMINHO_TECNOLOGIAS)
-	# O ensaio no dado: cinco tecnologias declaram o campo, uma por era, cada uma com
-	# pre-requisito da propria era para o efeito aparecer no meio da partida.
-	var ensaio := {
-		"navegacao": 20, "mecanica": 20, "ferrovia": 15, "satelite": 25,
-		"colonia_orbital": 20,
-	}
+	# O dado: todo no com pre-requisito declara 10 por cento, e nenhum no sem pre-requisito
+	# declara nada. A conta nao olha a era nem o numero de pre-requisitos.
 	var declaradas := 0
-	var fora_do_ensaio := ""
+	var sem_pre_requisito_declarando := ""
+	var valor_divergente := ""
 	for chave_variante in tecno.keys():
 		var chave: String = String(chave_variante)
-		var valor: int = TEC.desconto_de(tecno[chave])
-		if valor <= 0:
-			continue
-		declaradas += 1
-		if not ensaio.has(chave) or int(ensaio[chave]) != valor:
-			fora_do_ensaio = chave
-	_ok(declaradas == ensaio.size(),
-		"o ensaio declara desconto em 5 tecnologias, veio %d" % declaradas)
-	_ok(fora_do_ensaio == "",
-		"so as cinco do ensaio declaram, e com o valor combinado; sobrou %s"
-			% fora_do_ensaio)
-	var fora_da_era := ""
-	for chave_variante in ensaio.keys():
-		var chave: String = String(chave_variante)
-		var no: Dictionary = tecno.get(chave, {})
-		var era: String = String(no.get("era", ""))
-		var mesma_era := false
-		for req_variante in no.get("requer", []):
-			var req: String = String(req_variante)
-			if tecno.has(req) and String(tecno[req].get("era", "")) == era:
-				mesma_era = true
-		if not mesma_era:
-			fora_da_era = chave
-	_ok(fora_da_era == "",
-		"cada uma das cinco tem pre-requisito na propria era; %s nao tem"
-			% fora_da_era)
-	# Prova 2: tecnologia sem o campo custa o custo do JSON, com ou sem pre-requisito.
-	var sem_campo_ok := true
+		var no: Dictionary = tecno[chave]
+		var valor: int = TEC.desconto_de(no)
+		var tem_requer: bool = not (no.get("requer", []) as Array).is_empty()
+		if valor > 0:
+			declaradas += 1
+			if valor != 10:
+				valor_divergente = "%s com %d" % [chave, valor]
+		if valor > 0 and not tem_requer:
+			sem_pre_requisito_declarando = chave
+		if valor == 0 and tem_requer:
+			valor_divergente = "%s sem desconto" % chave
+	_ok(declaradas == 45,
+		"o catalogo declara desconto em 45 tecnologias, as que tem pre-requisito; veio %d"
+			% declaradas)
+	_ok(valor_divergente == "",
+		"todo no com pre-requisito declara 10 por cento e nenhum fica sem; sobrou %s"
+			% valor_divergente)
+	_ok(sem_pre_requisito_declarando == "",
+		"no raiz nao declara desconto, porque nao tem o que descontar: %s"
+			% sem_pre_requisito_declarando)
+	# Prova 2: no raiz custa o custo do catalogo mesmo com a lista de conhecidas cheia, e no
+	# com pre-requisito pendente tambem: o desconto so aparece quando ele conhece o que pedia.
+	var sem_desconto_ok := true
 	var com_pre_requisito := ["agricultura", "ceramica", "escrita"]
-	for chave_variante in ["agricultura", "ceramica", "escrita", "computacao"]:
+	for chave_variante in ["agricultura", "mineracao", "pastoreio"]:
 		var chave: String = String(chave_variante)
 		var bruto: int = int(tecno[chave].get("custo", 0))
 		if TEC.custo_com_desconto(tecno, chave, []) != bruto:
-			sem_campo_ok = false
+			sem_desconto_ok = false
 		if TEC.custo_com_desconto(tecno, chave, com_pre_requisito) != bruto:
-			sem_campo_ok = false
-	_ok(sem_campo_ok,
-		"tecnologia sem o campo custa o custo do JSON, com ou sem pre-requisito conhecido")
-	# Prova 1: antes e depois de conhecer o pre-requisito, na formula do pedido.
+			sem_desconto_ok = false
+	_ok(sem_desconto_ok,
+		"no raiz custa o custo do catalogo, com ou sem outras tecnologias conhecidas")
+	_ok(TEC.custo_com_desconto(tecno, "ceramica", []) == 35,
+		"ceramica custa os 35 do catalogo enquanto a agricultura nao entra")
+	# Prova 1: antes e depois de conhecer o pre-requisito, na formula do pedido. 10 por cento
+	# de 110 sao 11, e o custo cai para 99.
 	var antes: int = TEC.custo_com_desconto(tecno, "navegacao", [])
 	var depois: int = TEC.custo_com_desconto(tecno, "navegacao", ["comercio"])
 	_ok(antes == 110, "navegacao custa 110 antes do pre-requisito, veio %d" % antes)
-	_ok(depois == 110 * (100 - 20) / 100,
-		"navegacao custa 88 com comercio conhecido, veio %d" % depois)
+	_ok(depois == 110 * (100 - 10) / 100,
+		"navegacao custa 99 com comercio conhecido, veio %d" % depois)
 	_ok(depois < antes, "o desconto derruba o custo de %d para %d" % [antes, depois])
-	# Os outros quatro numeros do ensaio, incluindo o arredondamento para baixo de
-	# 470 * 85 / 100 = 399,5, que vira 399.
-	_ok(TEC.custo_com_desconto(tecno, "ferrovia", ["banca"]) == 399,
-		"ferrovia com 15 por cento vira 399, arredondando 399,5 para baixo")
-	_ok(TEC.custo_com_desconto(tecno, "mecanica", ["engenharia"]) == 168,
-		"mecanica com 20 por cento vira 168")
-	_ok(TEC.custo_com_desconto(tecno, "satelite", ["computacao"]) == 795,
-		"satelite com 25 por cento vira 795")
-	_ok(TEC.custo_com_desconto(tecno, "colonia_orbital", ["biotecnologia"]) == 1264,
-		"colonia orbital com 20 por cento vira 1264")
-	# Prova 3: o desconto e um so, mesmo com pre-requisito repetido ou varios conhecidos.
-	_ok(TEC.custo_com_desconto(tecno, "navegacao", ["comercio", "comercio"]) == 88,
+	# As outras contas do catalogo, incluindo o arredondamento para baixo de 423,0 e de
+	# 40,5 (escrita) e 31,5 (ceramica), que viram 40 e 31.
+	_ok(TEC.custo_com_desconto(tecno, "ferrovia", ["banca"]) == 423,
+		"ferrovia com 10 por cento vira 423")
+	_ok(TEC.custo_com_desconto(tecno, "mecanica", ["engenharia"]) == 189,
+		"mecanica com 10 por cento vira 189")
+	_ok(TEC.custo_com_desconto(tecno, "satelite", ["computacao"]) == 954,
+		"satelite com 10 por cento vira 954")
+	_ok(TEC.custo_com_desconto(tecno, "colonia_orbital", ["biotecnologia"]) == 1422,
+		"colonia orbital com 10 por cento vira 1422")
+	_ok(TEC.custo_com_desconto(tecno, "escrita", ["ceramica"]) == 40,
+		"escrita de 45 com 10 por cento vira 40, arredondando 40,5 para baixo")
+	_ok(TEC.custo_com_desconto(tecno, "ceramica", ["agricultura"]) == 31,
+		"ceramica de 35 com 10 por cento vira 31, arredondando 31,5 para baixo")
+	# Prova 3: o desconto e um so, mesmo com pre-requisito repetido ou varios conhecidos. Dois
+	# pre-requisitos conhecidos valem 10 por cento, nao 20: e um desconto por no, nao por chave.
+	_ok(TEC.custo_com_desconto(tecno, "navegacao", ["comercio", "comercio"]) == 99,
 		"pre-requisito repetido na lista nao desconta duas vezes")
-	_ok(TEC.custo_com_desconto(tecno, "navegacao", ["comercio", "alvenaria"]) == 88,
+	_ok(TEC.custo_com_desconto(tecno, "navegacao", ["comercio", "alvenaria"]) == 99,
 		"dois pre-requisitos conhecidos nao descontam duas vezes")
-	_ok(TEC.custo_com_desconto(tecno, "navegacao", ["alvenaria"]) == 88,
+	_ok(TEC.custo_com_desconto(tecno, "ferrovia", ["maquina_a_vapor", "banca"]) == 423,
+		"a ferrovia de dois pre-requisitos com os dois conhecidos custa os mesmos 423")
+	_ok(TEC.custo_com_desconto(tecno, "navegacao", ["alvenaria"]) == 99,
 		"qualquer pre-requisito conhecido ja vale o desconto inteiro")
+	_ok(TEC.custo_com_desconto(tecno, "navegacao", ["agricultura"]) == 110,
+		"tecnologia conhecida que nao e pre-requisito nao desconta nada")
 	var conhecidas := ["comercio"]
 	var primeira: int = TEC.custo_com_desconto(tecno, "navegacao", conhecidas)
 	var segunda: int = TEC.custo_com_desconto(tecno, "navegacao", conhecidas)
@@ -515,6 +518,19 @@ func _conferir_desconto_por_requisito() -> void:
 		"consultar o custo duas vezes devolve o mesmo numero: %d" % primeira)
 	_ok(conhecidas == ["comercio"],
 		"a funcao nao altera a lista de conhecidas: o save nao ganha estado")
+	# A economia do catalogo inteiro: 2.690 de 26.880, que e 10,01 por cento.
+	var total_do_catalogo := 0
+	var economia := 0
+	for chave_variante in tecno.keys():
+		var chave: String = String(chave_variante)
+		var bruto: int = int(tecno[chave].get("custo", 0))
+		total_do_catalogo += bruto
+		var barato: int = TEC.custo_com_desconto(tecno, chave, tecno[chave].get("requer", []))
+		economia += bruto - barato
+	_ok(total_do_catalogo == 26880,
+		"o catalogo soma 26.880 de custo, veio %d" % total_do_catalogo)
+	_ok(economia == 2690,
+		"conhecendo todos os pre-requisitos o catalogo economiza 2.690, veio %d" % economia)
 	# Piso de 1 e faixa do campo: dado torto nao vira custo zero nem desconto negativo.
 	var sintetico := {
 		"x": {"id": "x", "custo": 3, "requer": ["y"], "desconto_por_requisito": 100},
@@ -530,9 +546,6 @@ func _conferir_desconto_por_requisito() -> void:
 		"desconto negativo vale zero, que e sem desconto")
 	_ok(TEC.custo_com_desconto(tecno, "nao_existe", []) == 0,
 		"tecnologia inexistente custa 0 tambem com o desconto")
-	# O save nao muda de formato: a versao continua 5 porque nada de novo e gravado.
-	_ok(SALVAR.versao() == 5,
-		"o save continua na versao 5: o desconto e derivado, nao estado")
 
 
 # ------------------------------------------------------------------ painel do desconto
@@ -553,10 +566,10 @@ func _conferir_painel_do_desconto() -> void:
 	_ok(String(hud._lbl_tec_status.text).contains("0 de %d acumulados" % custo),
 		"o cabecalho escreve o custo que jogo.custo_pesquisa devolve (%d): %s"
 			% [custo, String(hud._lbl_tec_status.text)])
-	# O rotulo do no aceita o preco com desconto e calcula o tempo a partir dele: 399 a
-	# 5 por turno sao 80 turnos, nao os 94 do catalogo.
+	# O rotulo do no aceita o preco com desconto e calcula o tempo a partir dele: 423 a
+	# 5 por turno sao 85 turnos, nao os 94 do catalogo.
 	_abrir(5, [_no("ferrovia", TEC.custo_com_desconto(tecno, "ferrovia", ["banca"]))])
-	_ok(_custo_de("ferrovia") == "Custo 399 · 80 turnos",
+	_ok(_custo_de("ferrovia") == "Custo 423 · 85 turnos",
 		"o no escreve o preco com desconto e o tempo dele: %s" % _custo_de("ferrovia"))
 	# A simulacao delega o desconto: o mesmo pedido custa menos depois de o pre-requisito entrar
 	# nas concluidas do dono, sem campo novo no save. Se jogo.gd parar de delegar, esta prova cai.
@@ -565,7 +578,7 @@ func _conferir_painel_do_desconto() -> void:
 	var ja_conhecidas: Array = d.estado_pesquisa(0).get("concluidas", [])
 	ja_conhecidas.append("comercio")
 	var barato: int = d.custo_pesquisa("navegacao")
-	_ok(cheio == 110 and barato == 88,
+	_ok(cheio == 110 and barato == 99,
 		"jogo.custo_pesquisa cai de %d para %d com o pre-requisito conhecido" % [cheio, barato])
 	# A simulacao cobra o numero da funcao: com um a menos que o preco o turno nao fecha,
 	# com o preco cheio fecha. E o mesmo numero que o painel escreveu acima.
@@ -918,8 +931,7 @@ func _conferir_janela_de_oito_eras() -> void:
 # ------------------------------------------------------------------ cancelar
 
 func _conferir_cancelar() -> void:
-	# Não há ordem de cancelar a pesquisa: o que a tela faz é não mandar
-	# ordem quando o nó não está na lista da simulação.
+	# O clique num nó bloqueado chega ao grafo, explica na tela e não vira pedido de pesquisa.
 	_abrir_com_atual(
 		{"id": "agricultura", "nome": "Agricultura", "acumulado": 0, "custo": 22, "turnos": 8},
 		["agricultura"],
@@ -942,16 +954,138 @@ func _conferir_cancelar() -> void:
 	hud._fluxo_tec._ao_apertar("agricultura")
 	_ok(_pedidos.has("agricultura"),
 		"o clique no nó disponível vira pedido de pesquisa")
-	# Na simulação, o segundo clique na mesma tecnologia não cancela nada:
-	# a escolha continua e o acumulado fica onde estava.
+	# O botão do rodapé existe quando há pesquisa em andamento, fica à esquerda da dica e pede
+	# o cancelamento pelo mesmo caminho de sinal da escolha.
+	var cancelamentos: Array = []
+	hud.pedido_cancelar_pesquisa.connect(func() -> void: cancelamentos.append(true))
+	_abrir_com_atual(
+		{"id": "agricultura", "nome": "Agricultura", "acumulado": 0, "custo": 22, "turnos": 8},
+		["agricultura"],
+		[
+			{"nome": "Antiguidade", "tecnologias": [
+				_no_completo("agricultura", "Agricultura", 22, "em_pesquisa", "Em pesquisa"),
+				_no_completo("escrita", "Escrita", 45, "bloqueada", "Falta Cerâmica"),
+			]},
+		], 3)
+	_ok(hud.cancelar_pesquisa_em_exibicao(),
+		"com pesquisa em andamento o botão de cancelar aparece no cartão")
+	var bbox: Rect2 = hud._btn_tec_cancelar.get_global_rect()
+	var cartao: Rect2 = hud._cartao_tec.get_global_rect()
+	_ok(bbox.position.x >= cartao.position.x and bbox.position.y >= cartao.position.y
+		and bbox.end.x <= cartao.end.x and bbox.end.y <= cartao.end.y,
+		"o botão de cancelar fica dentro do cartão: %s em %s" % [bbox, cartao])
+	_ok(bbox.end.x <= 312.0,
+		"o botão de cancelar termina antes da dica, que começa em 312: termina em %.1f"
+			% bbox.end.x)
+	_ok(bbox.intersects(hud._btn_tec_fechar.get_global_rect()) == false,
+		"o botão de cancelar não encosta no fechar")
+	cancelamentos.clear()
+	hud._btn_tec_cancelar.pressed.emit()
+	_ok(cancelamentos.size() == 1,
+		"o clique no botão de cancelar emite o pedido de cancelar pesquisa")
+	# Sem pesquisa, o botão desaparece: não há o que cancelar.
+	_abrir(3, [_no("agricultura", 22)])
+	_ok(not hud.cancelar_pesquisa_em_exibicao(),
+		"sem pesquisa em andamento o botão de cancelar não aparece")
+	# Na simulação, cancelar guarda o acumulado no nó e para de investir.
 	var j = _jogo_novo()
 	j.executar({"tipo": "pesquisar", "tecnologia": "agricultura", "jogador": 0})
 	j.estado_pesquisa(0)["acumulado"] = 10
-	var r: Dictionary = j.executar({"tipo": "pesquisar",
-		"tecnologia": "agricultura", "jogador": 0})
-	_ok(bool(r.get("ok", false)) and j.pesquisa_atual(0) == "agricultura"
+	var r: Dictionary = j.executar({"tipo": "cancelar_pesquisa", "jogador": 0})
+	_ok(bool(r.get("ok", false)), "cancelar a pesquisa em andamento é aceito")
+	_ok(j.pesquisa_atual(0) == "",
+		"depois de cancelar o dono não tem pesquisa escolhida")
+	_ok(int(j.estado_pesquisa(0).get("acumulado", -1)) == 0,
+		"o acumulado da pesquisa atual volta a zero, porque não há pesquisa atual")
+	_ok(j.progresso_pesquisa("agricultura") == 10,
+		"os 10 acumulados ficam guardados no nó, veio %d"
+			% j.progresso_pesquisa("agricultura"))
+	# Cancelar sem pesquisa não é aceito e não mexe em nada.
+	var sem_pesquisa: Dictionary = j.executar({"tipo": "cancelar_pesquisa", "jogador": 0})
+	_ok(not bool(sem_pesquisa.get("ok", true)),
+		"cancelar sem pesquisa em andamento é recusado")
+	_ok(String(sem_pesquisa.get("motivo", "")) == "nenhuma pesquisa em andamento",
+		"a recusa diz por quê: %s" % String(sem_pesquisa.get("motivo", "")))
+	_ok(j.progresso_pesquisa("agricultura") == 10,
+		"a recusa não perde a sobra que já estava guardada")
+	# Escolher de novo o mesmo nó retoma de onde parou, em vez de começar do zero.
+	j.executar({"tipo": "pesquisar", "tecnologia": "agricultura", "jogador": 0})
+	_ok(j.pesquisa_atual(0) == "agricultura"
 		and int(j.estado_pesquisa(0).get("acumulado", -1)) == 10,
-		"o segundo clique na mesma tecnologia não cancela e não zera o acumulado")
-	# Fechar a tela também não cancela a pesquisa em andamento.
-	_ok(j.pesquisa_atual(0) == "agricultura",
-		"a pesquisa continua escolhida depois dos cliques, sem ordem de cancelar")
+		"escolher o nó cancelado retoma os 10 acumulados")
+	_ok(j.progresso_pesquisa("agricultura") == 10,
+		"enquanto o nó é a pesquisa atual a leitura devolve o próprio acumulado")
+	# Trocar de pesquisa também guarda: a sobra da agricultura não some quando a mineração entra.
+	j.executar({"tipo": "pesquisar", "tecnologia": "mineracao", "jogador": 0})
+	_ok(j.pesquisa_atual(0) == "mineracao"
+		and int(j.estado_pesquisa(0).get("acumulado", -1)) == 0,
+		"trocar de pesquisa entra no nó novo sem sobra")
+	_ok(j.progresso_pesquisa("agricultura") == 10,
+		"a sobra da agricultura continua guardada depois da troca")
+	j.estado_pesquisa(0)["acumulado"] = 5
+	j.executar({"tipo": "cancelar_pesquisa", "jogador": 0})
+	_ok(j.progresso_pesquisa("mineracao") == 5,
+		"o segundo nó cancelado guarda os 5 dele")
+	_ok(j.progresso_pesquisa("agricultura") == 10,
+		"as sobras de nós diferentes convivem no mesmo mapa")
+	# Turno sem pesquisa escolhida não acumula e não come a sobra guardada.
+	var antes_do_turno: int = j.progresso_pesquisa("agricultura")
+	j.avancar_turno()
+	_ok(j.pesquisa_atual(0) == "",
+		"o turno passa sem pesquisa escolhida depois do cancelamento")
+	_ok(j.progresso_pesquisa("agricultura") == antes_do_turno,
+		"o turno sem pesquisa não mexe na sobra guardada")
+	# Voltar aos dois nós devolve a sobra de cada um.
+	j.executar({"tipo": "pesquisar", "tecnologia": "agricultura", "jogador": 0})
+	_ok(int(j.estado_pesquisa(0).get("acumulado", -1)) == 10,
+		"a agricultura volta com os 10 que ela tinha")
+	j.executar({"tipo": "pesquisar", "tecnologia": "mineracao", "jogador": 0})
+	_ok(int(j.estado_pesquisa(0).get("acumulado", -1)) == 5,
+		"a mineração volta com os 5 que ela tinha")
+	# Tecnologia concluída não guarda sobra: o nó sai do mapa quando entra na lista.
+	var k = _jogo_novo()
+	k.executar({"tipo": "pesquisar", "tecnologia": "agricultura", "jogador": 0})
+	var custo: int = k.custo_pesquisa("agricultura")
+	k.estado_pesquisa(0)["acumulado"] = custo - 1
+	k.executar({"tipo": "cancelar_pesquisa", "jogador": 0})
+	_ok(k.progresso_pesquisa("agricultura") == custo - 1,
+		"a sobra de um nó a um ponto de concluir fica guardada")
+	k.executar({"tipo": "pesquisar", "tecnologia": "agricultura", "jogador": 0})
+	k.avancar_turno()
+	_ok(k.tecnologias_concluidas(0).has("agricultura"),
+		"retomando a sobra a tecnologia conclui no turno")
+	_ok(k.pesquisa_atual(0) == "" and k.progresso_pesquisa("agricultura") == 0,
+		"tecnologia concluída não guarda sobra nenhuma")
+	# O mapa sobrevive ao retrato que o save grava: é estado, e estado que não volta não existe.
+	var m = _jogo_novo()
+	m.executar({"tipo": "pesquisar", "tecnologia": "agricultura", "jogador": 0})
+	m.estado_pesquisa(0)["acumulado"] = 7
+	m.executar({"tipo": "cancelar_pesquisa", "jogador": 0})
+	m.executar({"tipo": "pesquisar", "tecnologia": "mineracao", "jogador": 0})
+	m.estado_pesquisa(0)["acumulado"] = 4
+	var arquivo: Dictionary = m.retrato_para_arquivo()
+	var salvo: Dictionary = arquivo.duplicate(true)
+	var n = _jogo_novo()
+	_ok(bool(n.carregar_retrato(salvo)), "o retrato com sobras guardadas carrega")
+	_ok(n.progresso_pesquisa("agricultura") == 7,
+		"a sobra de 7 volta do arquivo, veio %d" % n.progresso_pesquisa("agricultura"))
+	_ok(n.pesquisa_atual(0) == "mineracao"
+		and int(n.estado_pesquisa(0).get("acumulado", -1)) == 4,
+		"a pesquisa atual e o acumulado dela voltam do arquivo")
+	n.executar({"tipo": "cancelar_pesquisa", "jogador": 0})
+	_ok(n.progresso_pesquisa("mineracao") == 4,
+		"cancelar depois de carregar guarda a sobra do nó que estava em pesquisa")
+	# O save sobe para 6 porque o mapa passa a ser gravado; arquivo de 5 para trás não tem o
+	# campo e carrega com o mapa vazio, que é o que aqueles arquivos sabiam.
+	_ok(SALVAR.versao() == 6,
+		"o save sobe para a versão 6, a primeira que grava a sobra por nó")
+	var velho: Dictionary = m.retrato_para_arquivo()
+	var pesquisa_velha: Dictionary = velho.get("pesquisa", {})
+	var entrada: Dictionary = pesquisa_velha.get(0, {})
+	if entrada.has("progresso"):
+		entrada.erase("progresso")
+	var antigo = _jogo_novo()
+	_ok(bool(antigo.carregar_retrato(velho)),
+		"retrato sem o mapa de sobras carrega, como um arquivo da versão 5")
+	_ok(antigo.progresso_pesquisa("agricultura") == 0,
+		"arquivo antigo volta com o mapa vazio e não inventa sobra")

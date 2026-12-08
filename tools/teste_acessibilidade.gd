@@ -32,7 +32,7 @@ const CONTRASTE_GRAFICO := 3.0
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 710
+const TOTAL_ESPERADO := 713
 
 var provas := 0
 var falhas := 0

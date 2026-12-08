@@ -257,21 +257,27 @@ repositório.
    de cultura, 1 contra 1 dá 100, e a Utopia nascia liberada: a IA do rival afundava 600 de produção nela e
    a partida de 60 turnos terminava com o rival em uma cidade e nenhuma unidade. Detalhe em
    [59-vitoria-por-cultura](59-vitoria-por-cultura.md).
-2. **Cancelar pesquisa.** O pedido original citava um gancho de cancelar, e o contrato que os testes
-   cobram hoje diz o contrário: o que já entrou no acumulado não volta. Ligar o cancelamento muda
-   `tools/teste_pesquisa.gd` e o desenho da tela de tecnologia. Falta a palavra do dono.
+2. **Cancelar pesquisa: feita.** O dono escolheu guardar a sobra no nó, como o Civ V faz: cancelar para a
+   ciência de entrar naquele nó, e o que já entrou fica esperando lá, sem sumir. É o que
+   `cancelar_pesquisa` faz: guarda o `acumulado` no mapa `progresso` do dono, zera o acumulado corrente e
+   deixa `atual` vazio. Voltar ao nó retoma o valor guardado, trocar de nó guarda os dois lados, e a
+   tecnologia concluída apaga a entrada do mapa. O save subiu para a versão 6 por causa desse mapa
+   (`scripts/sim/salvar.gd:25`), o botão Cancelar mora no rodapé do painel de tecnologia e as provas
+   estão em `_conferir_cancelar()` de `tools/teste_pesquisa.gd`. Falta só o dono jogar e dizer se o
+   texto do aviso está claro. Ver [58-eureka-e-desconto](58-eureka-e-desconto.md), seção 3.
 3. **As 12 renomeações do widget do Muse.** Só "Atirador de Funda" foi aplicada. A lista fechada é:
    Banca para Sistema Bancário, Telecomunicação para Telecomunicações, Imprensa para Tipografia, Nave
    para Nave Espacial, Usina para Usina Termelétrica, Reator para Reator Nuclear, Domo para Domo
    Habitacional, Blindado para Tanque, Jato para Caça a Jato, Arqueiro de Pluma para Atlatlista,
    Jefferson o Explorador para o Fundador, Dom Pedro II o Pacificador para o Magnânimo, Cartago em Roma
    para Pompeia ou Cápua.
-4. **Os 15 a 25 por cento do desconto de pesquisa são palpite, e o palpite é pequeno.** A regra está
-   ligada e provada (Navegação 110 para 88, Mecânica 210 para 168, Ferrovia 470 para 399, Satélite
-   1060 para 795, Colônia Orbital 1580 para 1264). Medido em 08/12/2026: a economia soma 716 de
-   26.880 de ciência da árvore, ou 2,66 por cento, e entre 2,2 e 4,1 por cento dentro de cada era,
-   então o número não tem como desbalancear a partida e não precisa de rodada de balance. Ver
-   [58-eureka-e-desconto](58-eureka-e-desconto.md), seção 9.
+4. **O desconto de pesquisa: 10 por cento em todo nó com pré-requisito, decidido pelo dono.** A regra
+   está ligada e provada. O ensaio anterior descontava 15 a 25 por cento em cinco nós e economizava 716
+   de 26.880 (2,66 por cento); a regra do dono declara 10 por cento nos 45 nós que têm pré-requisito e
+   economiza 2.690 de 26.880, ou 10,01 por cento. A opção foi apresentada a ele com 9,94 por cento, a
+   diferença é de sete centésimos. A outra leitura de "10 por cento por nó de pré-requisito", que
+   multiplicaria o desconto pelo número de pré-requisitos, daria 19,62 por cento e não é a que está no
+   código. Ver [58-eureka-e-desconto](58-eureka-e-desconto.md), seções 2.1 e 9.
 
 ### Ainda não existe
 

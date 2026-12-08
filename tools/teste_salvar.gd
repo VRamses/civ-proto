@@ -22,7 +22,7 @@ const SEMENTE := 20261202
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 390
+const TOTAL_ESPERADO := 397
 
 var falhas := 0
 var provas := 0
@@ -101,7 +101,8 @@ func _estado_exemplo() -> Dictionary:
 				"raio": 1, "cultura_gasta": 4,
 			},
 		],
-		"pesquisa": {"0": {"atual": "escrita", "acumulado": 3, "concluidas": []}},
+		"pesquisa": {"0": {"atual": "escrita", "acumulado": 3, "progresso": {"escrita": 2},
+			"concluidas": []}},
 		"eventos": ["turno 1: fundação da capital"],
 	}
 
@@ -187,7 +188,7 @@ func _apagar(caminho: String) -> void:
 func _conferir_versao() -> void:
 	var script: GDScript = SALVAR
 	_ok(String(script.get_global_name()) == "Salvar", "o modulo registra class_name Salvar")
-	_ok(SALVAR.versao() == 5, "versao() devolve 5, veio %d" % SALVAR.versao())
+	_ok(SALVAR.versao() == 6, "versao() devolve 6, veio %d" % SALVAR.versao())
 	_ok(typeof(SALVAR.versao()) == TYPE_INT, "versao() devolve int")
 	_ok(SALVAR.VERSAO_MINIMA == 1, "VERSAO_MINIMA vale 1, veio %d" % SALVAR.VERSAO_MINIMA)
 	_ok(typeof(SALVAR.VERSAO_MINIMA) == TYPE_INT, "VERSAO_MINIMA e int")
@@ -207,7 +208,7 @@ func _conferir_montar() -> void:
 	var antes: int = hash(estado)
 	var envelope: Dictionary = SALVAR.montar(estado)
 	_ok(envelope.size() == 3, "o envelope tem as tres chaves, veio %d" % envelope.size())
-	_ok(int(envelope.get("versao", 0)) == 5, "o envelope nasce com versao 5")
+	_ok(int(envelope.get("versao", 0)) == 6, "o envelope nasce com versao 6")
 	_ok(int(envelope.get("versao", 0)) == SALVAR.versao(), "a versao do envelope e a de versao()")
 	_ok(typeof(envelope.get("estado", null)) == TYPE_DICTIONARY, "o envelope carrega o estado")
 	_ok(_mesmo(envelope.get("estado", {}), estado), "o estado do envelope e igual ao recebido")
@@ -366,7 +367,7 @@ func _conferir_ida_e_volta() -> void:
 	_ok(bool(lido.get("ok", false)), "ler devolve ok=true, motivo: " + String(lido.get("motivo", "")))
 	_ok(String(lido.get("motivo", "x")).is_empty(), "ler com sucesso devolve motivo vazio")
 	_ok(lido.size() == 4, "ler devolve ok, motivo, estado e versao_origem, veio %d" % lido.size())
-	_ok(int(lido.get("versao_origem", -1)) == 5, "ler um envelope v5 devolve versao_origem 5, veio %d" % int(lido.get("versao_origem", -1)))
+	_ok(int(lido.get("versao_origem", -1)) == 6, "ler um envelope v6 devolve versao_origem 6, veio %d" % int(lido.get("versao_origem", -1)))
 	_ok(typeof(lido.get("versao_origem", null)) == TYPE_INT, "versao_origem e int")
 	_ok(lido.has("ok") and lido.has("estado"), "o chamador antigo continua achando ok e estado")
 	_ok(_mesmo(lido.get("estado", {}), estado), "ida e volta devolve o estado igual ao original")
@@ -387,6 +388,14 @@ func _conferir_ida_e_volta() -> void:
 	_ok(int(cidade.get("cultura_gasta", -1)) == 4, "ida e volta preserva a cultura gasta")
 	var eventos: Array = voltado.get("eventos", [])
 	_ok(not eventos.is_empty() and String(eventos[0]) == "turno 1: fundação da capital", "ida e volta preserva acento de lista")
+	# A versão 6 grava a sobra por nó da pesquisa: o mapa tem que ir e voltar inteiro.
+	var pesquisa_volta: Dictionary = voltado.get("pesquisa", {})
+	var dono_volta: Dictionary = pesquisa_volta.get(0, pesquisa_volta.get("0", {}))
+	_ok(typeof(dono_volta.get("progresso", null)) == TYPE_DICTIONARY,
+		"o dono da pesquisa volta com o mapa de sobras")
+	_ok(int((dono_volta.get("progresso", {}) as Dictionary).get("escrita", 0)) == 2,
+		"a sobra de 2 na escrita vai e volta pelo arquivo, veio %s"
+			% str((dono_volta.get("progresso", {}) as Dictionary).get("escrita", "nada")))
 
 
 func _conferir_envelope_v1() -> void:
@@ -467,18 +476,18 @@ func _conferir_lixo() -> void:
 func _conferir_versao_diferente() -> void:
 	# Acima da atual continua recusado, dizendo a versão encontrada e a esperada.
 	var futura: Dictionary = SALVAR.montar(_estado_exemplo())
-	futura["versao"] = 6
-	var caminho_futura: String = PASTA + "/versao6.json"
+	futura["versao"] = 7
+	var caminho_futura: String = PASTA + "/versao7.json"
 	var g: Dictionary = SALVAR.gravar(caminho_futura, futura)
-	_ok(bool(g.get("ok", false)), "gravar envelope de versao 6 funciona")
+	_ok(bool(g.get("ok", false)), "gravar envelope de versao 7 funciona")
 	var r: Dictionary = SALVAR.ler(caminho_futura)
 	_ok(not bool(r.get("ok", true)), "envelope de versao acima da atual e recusado")
 	var motivo: String = r.get("motivo", "")
-	_ok(motivo.contains("6"), "o motivo da versao diz o numero encontrado 6, veio: " + motivo)
-	_ok(motivo.contains("5"), "o motivo da versao diz a versao esperada 5, veio: " + motivo)
+	_ok(motivo.contains("7"), "o motivo da versao diz o numero encontrado 7, veio: " + motivo)
+	_ok(motivo.contains("6"), "o motivo da versao diz a versao esperada 6, veio: " + motivo)
 	var vazio: Dictionary = r.get("estado", {})
 	_ok(vazio.is_empty(), "envelope recusado nao devolve estado")
-	_ok(int(r.get("versao_origem", -1)) == 6, "a recusa informa a versao encontrada, veio %d" % int(r.get("versao_origem", -1)))
+	_ok(int(r.get("versao_origem", -1)) == 7, "a recusa informa a versao encontrada, veio %d" % int(r.get("versao_origem", -1)))
 
 	var zero: Dictionary = SALVAR.montar(_estado_v1())
 	zero["versao"] = 0
@@ -682,6 +691,20 @@ func _conferir_partida_real() -> void:
 	# O placar de cultura é um campo novo: tem que ir e voltar do arquivo, e save antigo
 	# sem ele tem que carregar usando o saldo, sem perder a partida.
 	jogo.jogadores[0]["cultura_total"] = 777
+	# A sobra por nó da pesquisa, que a v6 passou a gravar, também tem que voltar do arquivo e
+	# entrar na assinatura: é estado da partida, não conveniência de tela.
+	var escolhida := ""
+	for candidata in ["agricultura", "mineracao", "pastoreio"]:
+		if jogo.tecnologias_concluidas(0).has(candidata):
+			continue
+		if bool(jogo.executar({"tipo": "pesquisar", "tecnologia": candidata, "jogador": 0}).get("ok", false)):
+			escolhida = candidata
+			break
+	_ok(escolhida != "", "a partida real aceita escolher uma tecnologia para guardar sobra")
+	jogo.estado_pesquisa(0)["acumulado"] = 5
+	jogo.executar({"tipo": "cancelar_pesquisa", "jogador": 0})
+	_ok(jogo.progresso_pesquisa(escolhida) == 5,
+		"a partida real guarda 5 de sobra em %s, veio %d" % [escolhida, jogo.progresso_pesquisa(escolhida)])
 	var assinatura_antes: String = jogo.assinatura()
 	var estado: Dictionary = jogo.retrato_para_arquivo()
 	_ok(typeof(estado.get("cidades", null)) == TYPE_ARRAY, "o retrato da partida tem a lista de cidades")
@@ -690,7 +713,7 @@ func _conferir_partida_real() -> void:
 	_ok(bool(r_gravar.get("ok", false)), "gravar a partida real funciona, motivo: " + String(r_gravar.get("motivo", "")))
 	var lido: Dictionary = SALVAR.ler(ARQ)
 	_ok(bool(lido.get("ok", false)), "ler a partida real funciona, motivo: " + String(lido.get("motivo", "")))
-	_ok(int(lido.get("versao_origem", -1)) == 5, "a partida real foi lida como versao 5, veio %d" % int(lido.get("versao_origem", -1)))
+	_ok(int(lido.get("versao_origem", -1)) == 6, "a partida real foi lida como versao 6, veio %d" % int(lido.get("versao_origem", -1)))
 	var estado_lido: Dictionary = lido.get("estado", {})
 	var conferido: Dictionary = SALVAR.conferir(estado_lido)
 	_ok(bool(conferido.get("ok", false)), "conferir aceita a partida real lida do disco, motivo: " + String(conferido.get("motivo", "")))
@@ -706,6 +729,9 @@ func _conferir_partida_real() -> void:
 	_ok(novo.tiles_da_cidade(cidade_id).size() == casas_antes + 1, "depois de carregar, a cidade mantem as casas")
 	_ok(novo.assinatura() == assinatura_antes, "a assinatura da partida sobrevive ao ciclo de salvar e carregar")
 	_ok(int(novo.jogador(0).get("cultura_total", -1)) == 777, "o placar de cultura vai e volta pelo arquivo, veio %d" % int(novo.jogador(0).get("cultura_total", -1)))
+	_ok(novo.progresso_pesquisa(escolhida) == 5,
+		"a sobra de 5 guardada no nó vai e volta pelo arquivo, veio %d"
+			% novo.progresso_pesquisa(escolhida))
 
 	# Névoa de guerra: a memória do mapa vai e volta pelo arquivo. O visível de agora não
 	# precisa ir, porque ele sai da posição das peças quando o retrato volta.
@@ -731,6 +757,20 @@ func _conferir_partida_real() -> void:
 	_ok(carregou_antigo, "carregar retrato sem o placar de cultura funciona")
 	_ok(int(sem_placar.jogador(0).get("cultura_total", -1)) == saldo_do_zero,
 		"sem o placar no arquivo, ele começa no saldo (%d)" % saldo_do_zero)
+
+	# Arquivo da versão 5 para trás não tem o mapa de sobras da pesquisa: carrega com o mapa
+	# vazio, que é tudo o que aqueles arquivos sabiam, e não perde a pesquisa em andamento.
+	var sem_sobras: Dictionary = estado.duplicate(true)
+	var pesquisa_antiga: Dictionary = sem_sobras.get("pesquisa", {})
+	var dono_antigo: Dictionary = pesquisa_antiga.get(0, {})
+	if dono_antigo.has("progresso"):
+		dono_antigo.erase("progresso")
+	var velho = JOGO.new()
+	var carregou_velho: bool = velho.carregar_retrato(sem_sobras)
+	_ok(carregou_velho, "carregar retrato sem o mapa de sobras funciona")
+	_ok(velho.progresso_pesquisa(escolhida) == 0,
+		"arquivo anterior à v6 volta com o mapa vazio, veio %d"
+			% velho.progresso_pesquisa(escolhida))
 
 
 # Partida de seis donos no arquivo: `povo_jogador`, `lider_jogador`, `oponentes` e `relacoes` têm
@@ -1476,7 +1516,7 @@ func _conferir_lista_e_apagar() -> void:
 	var base_v1: Dictionary = _estado_v1()
 	base_v1["turno"] = 6
 	var gravou := true
-	gravou = _gravar_para_lista(pasta + "/partida.json", 5, "2026-12-04T18:00:00Z", _estado_com_turno(24)) and gravou
+	gravou = _gravar_para_lista(pasta + "/partida.json", 6, "2026-12-04T18:00:00Z", _estado_com_turno(24)) and gravou
 	gravou = _gravar_para_lista(pasta + "/v3.json", 3, "2026-12-03T18:00:00Z", _estado_com_turno(18)) and gravou
 	gravou = _gravar_para_lista(pasta + "/v2.json", 2, "2026-12-02T18:00:00Z", _estado_com_turno(12)) and gravou
 	gravou = _gravar_para_lista(pasta + "/v1.json", 1, "2026-12-01T18:00:00Z", base_v1) and gravou
@@ -1513,9 +1553,9 @@ func _conferir_lista_e_apagar() -> void:
 	_ok(completos, "todo item da lista tem as nove chaves do contrato")
 
 	var partida: Dictionary = _achado(itens, "partida")
-	_ok(bool(partida.get("valido", false)), "o envelope v5 de agora entra valido: " + String(partida.get("motivo", "")))
-	_ok(int(partida.get("versao", 0)) == 5, "o item do v5 diz a versao 5, veio %d" % int(partida.get("versao", 0)))
-	_ok(int(partida.get("turno", 0)) == 24, "o item do v5 diz o turno 24, veio %d" % int(partida.get("turno", 0)))
+	_ok(bool(partida.get("valido", false)), "o envelope v6 de agora entra valido: " + String(partida.get("motivo", "")))
+	_ok(int(partida.get("versao", 0)) == 6, "o item do v6 diz a versao 6, veio %d" % int(partida.get("versao", 0)))
+	_ok(int(partida.get("turno", 0)) == 24, "o item do v6 diz o turno 24, veio %d" % int(partida.get("turno", 0)))
 	_ok(String(partida.get("civilizacao", "")) == "Jogador",
 		"o item diz a civilizacao do jogador que gravou, veio \"%s\"" % String(partida.get("civilizacao", "")))
 	_ok(String(partida.get("gravado_em", "")) == "2026-12-04T18:00:00Z",

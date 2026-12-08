@@ -46,78 +46,85 @@ Cada tecnologia pode declarar no JSON o campo opcional `"desconto_por_requisito"
 e sem pré-requisito conhecido o preço é o custo cheio do catálogo. Quatro detalhes que a
 implementação fixa:
 
-1. **O desconto é um só.** Não é por pré-requisito conhecido: Navegação tem dois (`comercio` e
-   `alvenaria`) e continua com 20 por cento com os dois na mão. Dois pré-requisitos não descontam
-   duas vezes.
-2. **Arredonda para baixo**, pela divisão inteira, e nunca desce abaixo de 1. Ferrovia com 15 por
-   cento dá 399,5 e vira 399, não 400.
+1. **O desconto é um só.** Não é por pré-requisito conhecido: Colônia Orbital tem dois
+   (`viagem_espacial` e `biotecnologia`) e paga os mesmos 10 por cento com um ou com os dois na mão.
+   Dois pré-requisitos não descontam duas vezes.
+2. **Arredonda para baixo**, pela divisão inteira, e nunca desce abaixo de 1. Escrita com 10 por
+   cento dá 40,5 e vira 40; Cerâmica dá 31,5 e vira 31.
 3. **É derivado, não estado.** A função recebe a lista de concluídas e devolve o número. Não
    altera o dicionário do catálogo, não altera a lista recebida, não cria campo no save e não
    muda o hash da partida.
-4. **Sem o campo, nada muda.** Tecnologia que não declara, ou que declara 0, devolve exatamente o
-   custo do catálogo, com ou sem pré-requisito conhecido. É o comportamento de antes de o campo
-   existir, e o teste `ceramica` continua valendo 35 antes e depois de Agricultura.
+4. **Sem o campo, nada muda.** Nó que não declara, ou que declara 0, devolve exatamente o custo do
+   catálogo, com ou sem pré-requisito conhecido. É o caso das três raízes da era Antiga, que não têm
+   pré-requisito nenhum e por isso não declaram desconto.
 
 Código em `scripts/sim/tecnologias.gd`:
 
 | linha | o que é |
 |---|---|
-| 74 | `carregar()` lê o campo e prende entre 0 e 100, com padrão 0 |
-| 151 | `desconto_de(no)` devolve o desconto do nó, preso e com padrão |
-| 161 | `custo_com_desconto(tecno, tec_id, conhecidas)` devolve o preço do turno |
+| 41 | `carregar()` lê o campo de cada nó e prende entre 0 e 100, com padrão 0 (`:77`) |
+| 154 | `desconto_de(no)` devolve o desconto do nó, preso e com padrão |
+| 164 | `custo_com_desconto(tecno, tec_id, conhecidas)` devolve o preço do turno |
 
-### 2.1 O ensaio no catálogo
+### 2.1 A decisão do dono: 10 por cento em todo nó com pré-requisito
 
-Cinco tecnologias declaram o campo, uma por era, todas com pré-requisito da própria era, para o
-efeito aparecer no meio da partida e não só no fim da árvore:
+O dono escolheu em 08/12/2026 a opção "10% por nó de pré-requisito", apresentada a ele com a economia
+de 9,94 por cento da árvore. O código implementa essa leitura: **todo nó que declara `"requer"`
+declara também `"desconto_por_requisito": 10`**, e os três nós sem pré-requisito (Agricultura,
+Mineração e Pastoreio) não declaram nada. São 45 dos 48 nós, 36 deles com dois pré-requisitos.
 
-| tecnologia | era | pré-requisito na mesma era | desconto | custo cheio | com desconto | economia | turnos a 3 de ciência |
-|---|---|---|---:|---:|---:|---:|---|
-| Navegação | clássica | Comércio | 20 | 110 | 88 | 22 | 37 para 30 |
-| Mecânica | medieval | Engenharia | 20 | 210 | 168 | 42 | 70 para 56 |
-| Ferrovia | industrial | Máquina a Vapor (Banca é renascentista) | 15 | 470 | 399 | 71 | 157 para 133 |
-| Satélite | contemporânea | Computação (Avião é moderna) | 25 | 1060 | 795 | 265 | 354 para 265 |
-| Colônia Orbital | futuro | Viagem Espacial (Biotecnologia também) | 20 | 1580 | 1264 | 316 | 527 para 422 |
+| era | nós | custo cheio | pago com 10 por cento | economia | parte da era |
+|---|---:|---:|---:|---:|---:|
+| Antiga | 6 | 210 | 195 | 15 | 7,1 por cento |
+| Clássica | 6 | 627 | 562 | 65 | 10,4 por cento |
+| Medieval | 6 | 1.133 | 1.019 | 114 | 10,1 por cento |
+| Renascentista | 6 | 2.030 | 1.826 | 204 | 10,0 por cento |
+| Industrial | 6 | 3.210 | 2.888 | 322 | 10,0 por cento |
+| Moderna | 6 | 4.620 | 4.156 | 464 | 10,0 por cento |
+| Contemporânea | 6 | 6.495 | 5.845 | 650 | 10,0 por cento |
+| Futuro | 6 | 8.555 | 7.699 | 856 | 10,0 por cento |
+| **total** | **48** | **26.880** | **24.190** | **2.690** | **10,01 por cento** |
 
-A última coluna usa a ciência de largada, 3 por turno, só para dar ordem de grandeza: no meio da
-partida o império rende bem mais e a economia em turnos encolhe.
+A Antiga é a única era fora dos dez por cento, porque metade dos nós dela não tem pré-requisito. Nas
+outras sete a economia é quase exatamente um décimo, que é o que a regra promete.
 
-Cerâmica e Escrita ficaram de fora de propósito: o teste de pesquisa já afirma que Cerâmica custa
-35 antes e depois de Agricultura, e as cinco acima já cobrem todas as eras.
+A outra leitura de "10 por cento por nó de pré-requisito" seria multiplicar o desconto pelo número de
+pré-requisitos: como 36 nós têm dois, a economia subiria para 5.274, ou 19,62 por cento. Não é o que
+está no código, e a seção 9 mostra as duas contas lado a lado.
+
+A taxa de 9,94 por cento que o dono viu na opção veio de um ensaio com cinco nós. Com o campo em
+todos os nós que têm pré-requisito, a medida final é 10,01 por cento: a diferença é de sete
+centésimos, não muda a decisão, e fica registrada aqui para a conta bater com o que foi prometido.
 
 ## 3. A prova
 
-Suíte `tools/teste_pesquisa.gd` (só ela; a bateria completa é do lead), pelo wrapper travado:
+Suíte `tools/teste_pesquisa.gd`, com `--quit-after 900` e sem `--quit`, que mata o motor no primeiro
+quadro:
 
-    & "C:\Users\victo\AppData\Local\Programs\Python\Python312\python.exe" ferramentas\godot_travado.py --log C:\Users\victo\Documents\DSH\logs\pesquisa-gancho.txt -- "C:\Users\victo\AppData\Local\Programs\Godot\4.7.2\Godot_v4.7.2-stable_win64_console.exe" --headless --path . --script res://tools/teste_pesquisa.gd --quit-after 900
-
-Fim do log:
-
-    Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
-    provas: 148 | falhas: 0
+    provas: 192 | falhas: 0
     TESTE DE PESQUISA OK
 
-São 27 provas novas, de 121 para 148 (a vigésima sétima é a do gancho, escrita pelo lead). As
-quatro provas pedidas e onde estão:
+O que as provas do desconto medem:
 
 | prova | onde | o que mede |
 |---|---|---|
-| 1. antes e depois do pré-requisito | `tools/teste_pesquisa.gd:489` a `:492` | Navegação 110 sem Comércio, 88 com, e a conta é `110 * 80 / 100` |
-| 2. tecnologia sem o campo | `:484` | Agricultura, Cerâmica, Escrita e Computação custam a coluna do JSON, com e sem pré-requisito conhecido |
-| 3. o desconto não acumula | `:504` a `:515` | pré-requisito repetido, dois pré-requisitos, duas consultas seguidas e a lista de conhecidas intacta depois da chamada |
-| 4. o painel é coerente com a cobrança | `:552` a `:578` | o cabeçalho escreve o número de `jogo.custo_pesquisa`, o nó escreve "Custo 399 · 80 turnos", e a virada de turno só fecha com o preço cheio acumulado |
+| a conta no catálogo | `_conferir_desconto_por_requisito()`, `:434` | Cerâmica 35 sem Agricultura e 31 com, Escrita 40, e a conta é `35 * 90 / 100` |
+| nó sem o campo | o mesmo bloco | Agricultura, Mineração e Pastoreio custam a coluna do JSON com e sem pré-requisito conhecido |
+| o desconto não acumula | o mesmo bloco | pré-requisito repetido, nó com dois pré-requisitos, duas consultas seguidas e a lista de conhecidas intacta depois da chamada |
+| o painel cobra o que mostra | `_conferir_painel_do_desconto()`, `:553` | o cabeçalho escreve `jogo.custo_pesquisa()`, o nó escreve o custo com desconto e a virada de turno fecha nesse preço |
+| a simulação cobra o mesmo | `_conferir_custo_restante()`, `:417` | Cerâmica custa 35 antes de Agricultura e 31 depois, com a concluída conferida na lista |
 
-As demais provas fecham o cerco: as cinco do ensaio e o valor de cada uma (`:495` a `:501`),
-qualquer pré-requisito conhecido vale o desconto inteiro (`:508`), piso de 1 com desconto de 100
-por cento (`:522`), campo acima de 100 preso em 100 (`:526`), campo negativo valendo zero
-(`:528`), id inexistente custando 0 (`:530`) e o save na versão 5 (`:533`).
+As demais provas do bloco fecham o cerco: piso de 1 com desconto de 100 por cento, campo acima de 100
+preso em 100, campo negativo valendo zero, id inexistente custando 0 e a versão do save.
 
-O contrato de cancelamento não foi tocado: as provas de `_conferir_cancelar()`, no fim do
-arquivo, continuam iguais, e nenhuma prova nova mexe em `pesquisa[].atual` para cancelar.
+O contrato de cancelamento, que a mesma rodada entregou, tem provas próprias em
+`_conferir_cancelar()`, `:933`: o botão do rodapé aparece só com pesquisa em andamento, o clique
+emite o sinal, cancelar guarda a sobra no nó e zera o acumulado, trocar de nó não perde sobra de
+nenhum dos dois lados e o mapa `progresso` vai e volta pelo save na versão 6.
 
-O que a prova não mede: nada do desconto em si. A prova do gancho mostra `jogo.custo_pesquisa()`
-caindo de 110 para 88 quando o pré-requisito entra nas concluídas, e o turno fechando nesse preço;
-o que ela não faz é jogar 80 turnos para ver o ritmo das eras, que é a pendência 5.
+O que a prova não mede: o ritmo das eras. Ela mostra o preço caindo no nó e o turno fechando nesse
+preço; não joga a árvore inteira para ver quanto tempo a partida ganha, que continua sendo a
+pendência 5.
 
 ## 4. O gancho para o jogador ver o desconto
 
@@ -245,10 +252,11 @@ para decidir: percentual por era (maior nas eras antigas) ou valor fixo em turno
   população, melhoria erguida, tecnologia conhecida.
 - **Aplicação.** O desconto do acumulado na conclusão já existe (`jogo.gd:2866` a `:2877`); falta
   um caminho para somar progresso fora da ciência do turno, com a sobra tratada do mesmo jeito.
-- **Save.** O campo novo muda o formato persistido: `VERSAO` sobe de 5 para 6 em
-  `scripts/sim/salvar.gd:22`, com migração que crie `eurekas` vazio. A assinatura da partida já
-  percorre `pesquisa` (`jogo.gd:4022`), mas ela escreve só `atual`, `acumulado` e `concluidas`:
-  o campo `eurekas` precisa entrar nessa linha, senão dois estados diferentes assinam igual.
+- **Save.** O campo novo muda o formato persistido. A versão 6 do save já foi usada pela sobra por nó
+  da pesquisa, então `eurekas` exigiria a versão 7 em `scripts/sim/salvar.gd:25`, com migração que
+  crie `eurekas` vazio. A assinatura da partida já percorre `pesquisa` (`jogo.gd:4168`) e desde a v6
+  escreve também o mapa `progresso` (`_progresso_em_texto()`, `jogo.gd:4228`); o campo `eurekas`
+  precisa entrar nessa linha, senão dois estados diferentes assinam igual.
 - **Prova.** Uma suíte nova no molde de `teste_pesquisa.gd`, com `TOTAL_ESPERADO`, provando
   disparo único, percentual arredondado para baixo, sobra e save ida e volta.
 
@@ -268,14 +276,15 @@ para decidir: percentual por era (maior nas eras antigas) ou valor fixo em turno
 
 | arquivo | mudança |
 |---|---|
-| `scripts/sim/tecnologias.gd` | +40 linhas: comentário da regra, leitura do campo em `carregar()` (:74), `desconto_de()` (:151) e `custo_com_desconto()` (:161) |
-| `data/sim/tecnologias.json` | campo novo em Navegação, Mecânica, Ferrovia, Satélite e Colônia Orbital, com 20, 20, 15, 25 e 20 por cento |
-| `tools/teste_pesquisa.gd` | 26 provas novas em `_conferir_desconto_por_requisito()` (:434) e `_conferir_painel_do_desconto()` (:539), `TOTAL_ESPERADO` de 121 para 147 |
+| `scripts/sim/tecnologias.gd` | a regra em comentário no topo, leitura do campo em `carregar()` (`:77`), `desconto_de()` (`:154`) e `custo_com_desconto()` (`:164`) |
+| `data/sim/tecnologias.json` | `"desconto_por_requisito": 10` nos 45 nós com pré-requisito; as três raízes ficam sem o campo |
+| `tools/teste_pesquisa.gd` | provas do desconto reescritas para a regra chapada, provas novas do cancelamento, `TOTAL_ESPERADO` em 192 |
 | `docs/estudio/58-eureka-e-desconto.md` | este documento |
-| `scripts/sim/jogo.gd` | `TECNOLOGIAS` preloaded, `custo_pesquisa()` delegando com dono, campo lido em `_carregar_tecnologias()`, dono passado na virada de turno |
-| `scripts/main.gd` | o custo do nó na árvore de pesquisa agora vem de `custo_com_desconto()` |
+| `scripts/sim/jogo.gd` | `custo_pesquisa()` delegando com dono, mapa `progresso` da sobra, comando `cancelar_pesquisa` |
+| `scripts/main.gd` | o custo do nó vem de `custo_com_desconto()`, troca e cancelamento avisam a sobra guardada |
 | `data/schema/v2.json` | `desconto_por_requisito` declarado no bloco tecnologia |
-| `tools/teste_pesquisa.gd` | prova nova do gancho em `_conferir_painel_do_desconto()`, `TOTAL_ESPERADO` de 147 para 148 |
+| `scripts/hud.gd` | botão Cancelar pesquisa no rodapé do painel, visível só com pesquisa em andamento |
+| `scripts/sim/salvar.gd` | `VERSAO` 6, com o mapa `progresso` por dono |
 
 ## 8. Pendências e riscos
 
@@ -288,38 +297,56 @@ para decidir: percentual por era (maior nas eras antigas) ou valor fixo em turno
    funcionando, e a virada de turno passou a mandar o dono. Aplicado.
 4. **Esquema do validador.** Resolvido: a linha de `data/schema/v2.json` entrou e
    `tools/validar.gd` imprime "ok, 0 aviso(s)".
-5. **Balanceamento.** 15 a 25 por cento é chute de ensaio, não medida. `tools/balance.gd` e a
-   bateria do lead é que dizem se a economia de 22 a 316 de ciência mexe no ritmo das eras.
-   **Medido em 08/12/2026, seção 9:** a economia é 2,66 por cento da árvore inteira, então o
-   chute não tem como desbalancear nada. Fecha a pendência sem precisar de partida.
+5. **Balanceamento.** A regra é a do dono, não um chute: 10 por cento em todo nó com pré-requisito.
+   **Medido em 08/12/2026, seção 9:** a economia é 2.690 de 26.880, ou 10,01 por cento da árvore
+   inteira, 3,8 vezes o que a regra de cinco nós economizava (716, ou 2,66 por cento). É ciência que
+   deixa de ser gasta, não turno que deixa de existir: nenhuma partida jogada do começo ao fim mede
+   se a árvore fecha mais rápido, e essa medida continua aberta.
 6. **Eureka é Civ VI.** A seção 5 mostra a conferência; se o dono quiser mesmo a regra do Civ V, o
    caminho é acordo de pesquisa, não Eureka.
 
 ## 9. Quanto o desconto vale, medido
 
-A pergunta em aberto era se 15 a 25 por cento mexem no ritmo do jogo. A conta abaixo mede o
-tamanho da alavanca, que é a única coisa que o desconto pode mudar: ciência que deixa de ser
-gasta. A árvore inteira custa **26.880** (48 nós, 8 eras de 6 nós cada). Os cinco nós com campo
-economizam o seguinte, com a conta do código (divisão inteira, nunca abaixo de 1):
+A pergunta em aberto era se 10 por cento em todo nó com pré-requisito mexe no ritmo do jogo. A conta
+abaixo mede o tamanho da alavanca, que é a única coisa que o desconto pode mudar: ciência que deixa
+de ser gasta. A árvore inteira custa **26.880** (48 nós, 8 eras de 6 nós cada). Com o campo nos 45 nós
+que têm pré-requisito, ela passa a custar **24.190**. A diferença é **2.690**, ou **10,01 por cento**
+da árvore.
 
-| tecnologia | era | custo | desconto | paga | economia |
-|---|---|---|---|---|---|
-| Navegação | Clássica | 110 | 20 por cento | 88 | 22 |
-| Mecânica | Medieval | 210 | 20 por cento | 168 | 42 |
-| Ferrovia | Industrial | 470 | 15 por cento | 399 | 71 |
-| Satélite | Contemporânea | 1.060 | 25 por cento | 795 | 265 |
-| Colônia Orbital | Futuro | 1.580 | 20 por cento | 1.264 | 316 |
-| **total** | | **3.430** | | **2.714** | **716** |
+| era | custo cheio | pago | economia | parte da era |
+|---|---:|---:|---:|---:|
+| Antiga | 210 | 195 | 15 | 7,1 por cento |
+| Clássica | 627 | 562 | 65 | 10,4 por cento |
+| Medieval | 1.133 | 1.019 | 114 | 10,1 por cento |
+| Renascentista | 2.030 | 1.826 | 204 | 10,0 por cento |
+| Industrial | 3.210 | 2.888 | 322 | 10,0 por cento |
+| Moderna | 4.620 | 4.156 | 464 | 10,0 por cento |
+| Contemporânea | 6.495 | 5.845 | 650 | 10,0 por cento |
+| Futuro | 8.555 | 7.699 | 856 | 10,0 por cento |
+| **total** | **26.880** | **24.190** | **2.690** | **10,01 por cento** |
 
-São **716 de 26.880**, ou **2,66 por cento** da ciência da partida inteira. Dentro da era em que
-cada um cai, a economia é de 2,2 a 4,1 por cento do custo daquela era (22 de 627 na Clássica,
-42 de 1.133 na Medieval, 71 de 3.210 na Industrial, 265 de 6.495 na Contemporânea e 316 de 8.555
-no Futuro). Custo por era, para referência: Antiga 210, Clássica 627, Medieval 1.133,
-Renascentista 2.030, Industrial 3.210, Moderna 4.620, Contemporânea 6.495, Futuro 8.555.
+Uma amostra do que muda no nó, com a conta do código (divisão inteira, nunca abaixo de 1):
 
-O que isso quer dizer na prática: mesmo no nó mais caro, o desconto devolve menos de um terço do
-que uma tecnologia da era seguinte custa. Ele não muda o ritmo das eras, muda o gosto de chegar
-adiantado, que é o que o dono pediu quando o gancho foi criado. Se um dia a intenção for fazer a
-ciência andar mais rápido, o caminho é o custo do catálogo ou o multiplicador de ciência por
-cidade, não este campo: para tirar um turno de uma era de 3.210 seria preciso um desconto de
-cerca de 90 por cento em todos os nós dela.
+| tecnologia | era | custo | paga | economia |
+|---|---|---:|---:|---:|
+| Cerâmica | Antiga | 35 | 31 | 4 |
+| Escrita | Antiga | 45 | 40 | 5 |
+| Ferrovia | Industrial | 470 | 423 | 47 |
+| Satélite | Contemporânea | 1.060 | 954 | 106 |
+| Colônia Orbital | Futuro | 1.580 | 1.422 | 158 |
+
+Cerâmica e Escrita são os dois casos de arredondamento para baixo (31,5 e 40,5). Ferrovia, Satélite e
+Colônia Orbital são os nós que o ensaio antigo descontava mais e que agora descontam dez por cento
+como todos os outros: a regra do dono é uniforme, não tem nó privilegiado.
+
+As duas leituras da opção, para ficar registrado. A que está no código desconta uma vez por nó e
+economiza 2.690 (10,01 por cento). A outra, que multiplicaria o desconto pelo número de
+pré-requisitos, economizaria 5.274 (19,62 por cento), porque 36 dos 45 nós têm dois pré-requisitos. O
+dono viu a primeira na descrição da opção e é a primeira que a suíte prova.
+
+O que isso quer dizer na prática: 2.690 de ciência é o que o império produz em 897 turnos de largada
+(3 por turno), espalhados pela partida inteira e sempre atrás de um pré-requisito que precisa entrar
+antes. Não é alavanca de ritmo: 10 por cento devolve 322 na era Industrial, e para tirar um turno de
+uma era de 3.210 seria preciso um desconto de cerca de 90 por cento em todos os nós dela. Se um dia a
+intenção for fazer a ciência andar mais rápido, o caminho continua sendo o custo do catálogo ou o
+multiplicador de ciência por cidade.

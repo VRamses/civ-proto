@@ -13,13 +13,16 @@ extends RefCounted
 # "obra_id", "obra_turnos" e "obra_casa", a obra em curso do trabalhador. Arquivo v1 a v4
 # continua aceito: sem as chaves a partida volta sem melhoria nenhuma, que é exatamente o que
 # aquelas partidas tinham, e obra nenhuma em curso é o que a unidade delas estava fazendo.
+# v6: a pesquisa de cada dono guarda "progresso", o mapa de tecnologia para ciência já acumulada
+# no nó que ele largou (troca de pesquisa ou cancelamento). Arquivo v1 a v5 continua aceito: sem a
+# chave o mapa volta vazio, que é o que aqueles arquivos sabiam, porque a sobra não era guardada.
 # A lista de salvamentos ("listar") lê a pasta sem abrir partida e classifica cada arquivo com a
 # mesma leitura do carregamento, para a tela não oferecer o que o jogo recusaria; "apagar" some
 # com um arquivo e responde ok e motivo.
 # Formato do envelope e limites: docs/estudio/10-salvar-carregar.md
 # Carregado por preload: const SALVAR := preload("res://scripts/sim/salvar.gd")
 
-const VERSAO := 5
+const VERSAO := 6
 # Versão mais antiga que a leitura ainda aceita. Abaixo disto não existe de onde migrar.
 const VERSAO_MINIMA := 1
 # Catálogo de líderes, lido só para a lista de salvamentos mostrar o povo de cada partida.

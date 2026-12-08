@@ -7,7 +7,9 @@ extends RefCounted
 ## O desconto por pré-requisito é derivado, não é estado: custo_com_desconto()
 ## recebe a lista de tecnologias conhecidas e devolve o preço do turno. Sem o
 ## campo no JSON, ou sem pré-requisito conhecido, o preço é o do catálogo, que
-## é o comportamento de antes do campo existir.
+## é o comportamento de antes do campo existir. Desde 08/12/2026 todo nó com
+## pré-requisito declara 10, então cada tecnologia com pré-requisito custa dez
+## por cento menos a partir do momento em que o primeiro pré-requisito fecha.
 
 const TECNOLOGIAS := "res://data/sim/tecnologias.json"
 
@@ -68,9 +70,10 @@ static func carregar(caminho: String) -> Dictionary:
 			"nome": String(item.get("nome", tec_id)),
 			"era": String(item.get("era", "")).strip_edges(),
 			"custo": int(item.get("custo", 0)),
-			# Ensaio do Civ V: quem declara o campo fica mais barato quando um
-			# pré-requisito já foi pesquisado. Ausente ou fora da faixa vale zero,
-			# e zero é o custo do catálogo, sem desconto nenhum.
+			# Civ V: a tecnologia que exige pré-requisito fica mais barata quando o
+			# pré-requisito já foi pesquisado. Todo nó com requer declara 10 desde
+			# 08/12/2026; ausente ou fora da faixa vale zero, e zero é o custo do
+			# catálogo, sem desconto nenhum.
 			"desconto_por_requisito": clampi(int(item.get("desconto_por_requisito", 0)), 0, 100),
 			"requer": requer,
 			"desbloqueia": desbloqueia,

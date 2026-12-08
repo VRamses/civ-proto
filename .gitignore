@@ -26,6 +26,8 @@ docs/estudio/balance-saida-erro.txt
 parse-*.log
 # Saida do autotest completo: rolando a cada rodada, nao e resultado
 /_autotest.log
+# Saida de uma suite quando roda sozinha na mao: fica na raiz e nao e resultado
+/log_*.txt
 # Mensagem de commit escrita em arquivo: temporaria
 /_msg.txt
 

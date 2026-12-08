@@ -228,6 +228,9 @@ var cidade_na_captura := false
 var povo_na_captura := ""
 # Só serve para a captura: abre a tela de tecnologia antes do quadro.
 var tecnologia_na_captura := false
+# Só serve para a captura: abre a mesma tela com uma pesquisa em andamento, que é o único
+# estado em que o botão Cancelar aparece no rodapé do painel.
+var pesquisa_na_captura := false
 # Só serve para a captura: rola a lista de produção da cidade até os itens travados, para a
 # imagem mostrar o motivo escrito na linha de cada um.
 var lista_na_captura := false
@@ -358,6 +361,11 @@ func _ready() -> void:
 		elif arg == "--tecnologia":
 			# Só serve para a captura: abre a tela de tecnologia antes do quadro.
 			tecnologia_na_captura = true
+		elif arg == "--tecnologia-pesquisando":
+			# Só serve para a captura: a mesma tela com uma pesquisa já escolhida, para a imagem
+			# mostrar o botão Cancelar no rodapé, que só existe nesse estado.
+			tecnologia_na_captura = true
+			pesquisa_na_captura = true
 		elif arg == "--lista":
 			# Só serve para a captura: abre o painel da cidade e rola a lista de produção até os
 			# itens que sobraram. O painel vem junto porque lista sem painel fotografa o mapa.
@@ -1684,6 +1692,7 @@ func _setup_hud() -> void:
 		hud.pedido_cancelar.connect(_cancelar)
 	if hud.has_signal("pedido_pesquisar"):
 		hud.pedido_pesquisar.connect(_pedir_pesquisa)
+	hud.pedido_cancelar_pesquisa.connect(_cancelar_pesquisa)
 	# A escolha da pesquisa é do jogador: o cartão e a tecla T abrem a tela de escolha.
 	if hud.has_signal("pedido_abrir_tecnologia"):
 		hud.pedido_abrir_tecnologia.connect(_abrir_tecnologia)
@@ -2559,13 +2568,18 @@ func _pedir_pesquisa(tec_id: String) -> void:
 			_nomes_das_tecnologias(faltando), nome], COR_RECUSA)
 		return
 	if acumulado > 0 and _tec_confirmacao != tec_id:
-		# Primeiro clique com acumulado só pergunta; o segundo no mesmo nó troca.
+		# Primeiro clique com acumulado só pergunta; o segundo no mesmo nó troca. Trocar não
+		# perde mais nada: o acumulado fica guardado no nó que sai e volta quando ele for
+		# escolhido de novo. A pergunta continua porque a pesquisa do turno muda de lugar.
 		_tec_confirmacao = tec_id
 		_atualizar_tela_tecnologia()
-		hud.avisar("Trocar para %s zera os %d acumulados: clique de novo para confirmar." % [
-			nome, acumulado], COR_ESPERA)
+		hud.avisar("Trocar para %s guarda os %d acumulados em %s: clique de novo para confirmar." % [
+			nome, acumulado, _nome_da_tecnologia(atual)], COR_ESPERA)
 		return
 	_tec_confirmacao = ""
+	# O que já estava guardado neste nó é o que a troca retoma; a mensagem diz o número para o
+	# jogador ver que a ciência gasta antes não sumiu.
+	var retomado: int = int(jogo.progresso_pesquisa(tec_id, DONO_HUMANO))
 	var resposta: Dictionary = jogo.executar({
 		"tipo": "pesquisar", "tecnologia": tec_id, "jogador": DONO_HUMANO})
 	if not bool(resposta.get("ok", false)):
@@ -2578,11 +2592,56 @@ func _pedir_pesquisa(tec_id: String) -> void:
 		return
 	_tocar("pesquisa")
 	_sincronizar_pecas()
-	hud.avisar("Pesquisa agora é %s." % nome)
+	if retomado > 0:
+		hud.avisar("Pesquisa agora é %s, retomando %d acumulados." % [nome, retomado])
+	else:
+		hud.avisar("Pesquisa agora é %s." % nome)
 	# A escolha feita fecha a tela: o cartão de pesquisa passa a mostrar o que foi
 	# escolhido, e o próximo turno acumula nessa tecnologia.
 	_update_hud()
 	_fechar_tecnologia()
+
+
+# Cancelar para de investir sem perder o que já rendeu: a ciência acumulada fica guardada no nó,
+# e a próxima escolha daquela tecnologia retoma de onde parou. A tela não fecha, porque o jogador
+# normalmente cancela para escolher outra na mesma visita.
+func _cancelar_pesquisa() -> void:
+	if hud == null:
+		return
+	if busy:
+		hud.avisar("O turno está em andamento: aguarde a animação terminar.", COR_ESPERA)
+		return
+	if partida_encerrada:
+		hud.avisar("A partida acabou: a pesquisa não muda mais.", COR_RECUSA)
+		return
+	var estado: Dictionary = jogo.estado_pesquisa(DONO_HUMANO)
+	var atual := String(estado.get("atual", ""))
+	if atual == "":
+		hud.avisar("Nenhuma pesquisa em andamento para cancelar.", COR_ESPERA)
+		return
+	var guardado := int(estado.get("acumulado", 0))
+	var resposta: Dictionary = jogo.executar({
+		"tipo": "cancelar_pesquisa", "jogador": DONO_HUMANO})
+	if not bool(resposta.get("ok", false)):
+		var motivo := String(resposta.get("motivo", ""))
+		if motivo == "":
+			motivo = "a simulação não permitiu"
+		_atualizar_tela_tecnologia()
+		hud.avisar("Cancelamento recusado: " + motivo, COR_RECUSA)
+		_tocar("ordem_recusada")
+		return
+	_tec_confirmacao = ""
+	_tocar("ordem_recusada")
+	_sincronizar_pecas()
+	# O número é o que foi guardado: é ele que volta quando o jogador escolher o nó de novo.
+	if guardado > 0:
+		hud.avisar("Pesquisa cancelada. Os %d acumulados ficam guardados em %s." % [
+			guardado, _nome_da_tecnologia(atual)])
+	else:
+		hud.avisar("Pesquisa cancelada. Nada estava acumulado em %s ainda." % [
+			_nome_da_tecnologia(atual)])
+	_update_hud()
+	_atualizar_tela_tecnologia()
 
 
 func _abrir_renomeio() -> void:
@@ -4378,6 +4437,16 @@ func _frame_for_shot() -> void:
 	if nevoa_na_captura:
 		await _perparar_nevoa_para_captura()
 	if tecnologia_na_captura:
+		if pesquisa_na_captura:
+			# Escolhe a pesquisa pela mesma porta do jogador: o botão Cancelar só é montado para
+			# quem tem pesquisa em andamento, e a captura precisa dele visível.
+			for raiz in ["agricultura", "mineracao", "pastoreio"]:
+				var escolha: Dictionary = jogo.executar({
+					"tipo": "pesquisar", "tecnologia": raiz, "jogador": DONO_HUMANO})
+				if bool(escolha.get("ok", false)):
+					print("pesquisa na captura: %s" % raiz)
+					await get_tree().process_frame
+					break
 		# Mesma porta do jogador (T) e o mesmo estado que a tela recebe em partida.
 		_tecla_do_teste(KEY_T)
 		await get_tree().process_frame

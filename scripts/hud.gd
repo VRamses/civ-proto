@@ -13,6 +13,9 @@ signal pedido_comprar_producao(cidade_id: int, item_id: String)
 signal pedido_nova_partida
 signal pedido_cancelar(cidade_id: int)
 signal pedido_pesquisar(tecnologia: String)
+# Cancelar a pesquisa é ordem do jogador: a tela só pede, quem guarda o acumulado no nó é a
+# simulação. O botão vive no rodapé do cartão e só aparece quando há pesquisa em andamento.
+signal pedido_cancelar_pesquisa
 # A escolha da pesquisa é do jogador: o cartão e a tecla T abrem a tela onde ele decide.
 signal pedido_abrir_tecnologia
 # Renomear a cidade e parar a rota agendada são ordens do jogador, não desenho do HUD.
@@ -530,6 +533,9 @@ var _lbl_tec_aviso: Label
 var _lbl_tec_teclas: Label
 var _lbl_tec_rodape: Label
 var _btn_tec_fechar: Button
+# O botão de cancelar só existe no rodapé quando há pesquisa em andamento: sem pesquisa não há
+# o que cancelar, e um botão morto na tela ensina o jogador a clicar no que não faz nada.
+var _btn_tec_cancelar: Button
 var _botoes_tec := {}
 var _estados_tec := {}
 # O que cada nó desenha e se ele pode virar ordem: a prova lê daqui o que a tela oferece.
@@ -1172,6 +1178,10 @@ const UNIDADE_Y := ALTURA - T.MARGEM_TELA - UNIDADE_ALTURA
 # telas (cidade, casa, tecnologia, diplomacia), com a tecla escrita no rótulo.
 const LARGURA_DO_FECHAR := 8.0 * T.ESPACO_4
 const ALTURA_DO_FECHAR := T.ALTURA_ACAO_PADRAO
+# O botão de cancelar a pesquisa fica no rodapé do cartão de tecnologia, à esquerda da dica, que
+# começa em 312: com 176 px ele termina em 200 e sobra folga até a dica. O texto é mais longo que
+# o do fechar, então ele é mais largo, e é o único botão do rodapé que só aparece às vezes.
+const LARGURA_DO_CANCELAR := 11.0 * T.ESPACO_4
 
 # Veredito da unidade de agora, calculado na hora a partir do modelo: a linha de ações só
 # desenha o que já foi julgado. O que é condição de classe (unidade sem força não ataca,
@@ -3049,6 +3059,15 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	_btn_tec_fechar.pressed.connect(esconder_tecnologia)
 	_cartao_tec.add_child(_btn_tec_fechar)
 
+	# Cancelar para de investir sem perder o que já rendeu: o acumulado fica guardado no nó, e a
+	# simulação é quem guarda. A tela só pede, com o mesmo caminho de sinal da escolha.
+	_btn_tec_cancelar = _botao("Cancelar pesquisa", false)
+	_btn_tec_cancelar.position = Vector2(TEC_MARGEM, TEC_RODAPE_Y)
+	_btn_tec_cancelar.size = Vector2(LARGURA_DO_CANCELAR, ALTURA_DO_FECHAR)
+	_btn_tec_cancelar.pressed.connect(func() -> void: pedido_cancelar_pesquisa.emit())
+	_btn_tec_cancelar.visible = false
+	_cartao_tec.add_child(_btn_tec_cancelar)
+
 	# A dica do rodapé ensina os dois caminhos, porque o grafo aceita teclado desde que
 	# virou fluxograma: sem isso o jogador só descobre a seta por acaso.
 	_lbl_tec_teclas = _rotulo("Clique numa tecnologia ou use as setas e o Enter   ·   N vira o turno",
@@ -3195,6 +3214,19 @@ func _desenhar_tecnologia(dados: Dictionary) -> void:
 	_escolhiveis_tec = _fluxo_tec.escolhiveis()
 	_tec_eras_desenhadas = _fluxo_tec.colunas()
 	_lbl_tec_rodape.text = "%d de %d concluídas" % [_fluxo_tec.concluidas(), _fluxo_tec.total_de_nos()]
+	# O botão de cancelar só existe quando há pesquisa em andamento: ele lê o mesmo "atual" que
+	# o cabeçalho escreve, então botão e status nunca discordam.
+	if _btn_tec_cancelar != null:
+		_btn_tec_cancelar.visible = String(atual.get("id", "")) != ""
+
+
+func cancelar_pesquisa_em_exibicao() -> bool:
+	# Porta de leitura da prova: o botão só vale como parte da tela se ele está visível e dentro
+	# do cartão, e quem responde isso é o próprio HUD.
+	if _btn_tec_cancelar == null or _cartao_tec == null:
+		return false
+	return _btn_tec_cancelar.visible and _cartao_tec.get_global_rect().encloses(
+		_btn_tec_cancelar.get_global_rect())
 
 
 func _catalogo_de_tecnologias() -> Dictionary:

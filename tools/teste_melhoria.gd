@@ -488,7 +488,7 @@ func _conferir_simulacao() -> void:
 		"arquivo v4 migrado ganha unidade sem obra")
 	_ok(migrado["unidades"][0].has("obra_casa"), "arquivo v4 migrado ganha a casa da obra marcada")
 	_ok(not (antigo["unidades"] as Array)[0].has("obra_id"), "migrar não altera o estado recebido")
-	_ok(SALVAR.versao() == 5, "a versão do save subiu para 5 junto com a melhoria, veio %d" % SALVAR.versao())
+	_ok(SALVAR.versao() >= 5, "a versão do save não voltou atrás depois da melhoria, veio %d" % SALVAR.versao())
 	_ok(SALVAR._melhoria_em_texto("3,4:fazenda"), "a conferência aceita a forma casa:id")
 	_ok(not SALVAR._melhoria_em_texto("3,4"), "a conferência recusa melhoria sem id")
 	_ok(not SALVAR._melhoria_em_texto("a,b:fazenda"), "a conferência recusa casa sem número")

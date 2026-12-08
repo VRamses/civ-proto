@@ -317,8 +317,9 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 	for j in jogadores:
 		# A pesquisa nasce sem escolha. Quem escolhe é o jogador, pela ordem "pesquisar", e o
 		# adversário, pelo plano da IA no fim do turno. Sem escolha o turno não acumula ciência, e
-		# é isso que faz a escolha valer alguma coisa.
-		pesquisa[j.id] = {"atual": "", "acumulado": 0, "concluidas": []}
+		# é isso que faz a escolha valer alguma coisa. "progresso" guarda a ciência que ficou
+		# parada em cada nó que o jogador largou: trocar de pesquisa ou cancelar não perde nada.
+		pesquisa[j.id] = {"atual": "", "acumulado": 0, "progresso": {}, "concluidas": []}
 
 	# Todo lado tem povo: o jogador o que ele escolheu na tela de partida nova, os outros os
 	# que a semente sortear, e nenhum repete. É o povo que decide a unidade exclusiva de cada
@@ -1159,9 +1160,10 @@ func cidade_detalhe(cidade_id: int) -> Dictionary:
 
 
 func custo_pesquisa(tec_id: String, dono: int = 0) -> int:
-	# O desconto por pré-requisito é derivado do que o dono já conhece, não é estado salvo: a
-	# mesma tecnologia pode custar diferente para cada jogador na mesma partida. O padrão zero
-	# existe porque quem desenha o painel é o humano; a virada de turno passa o dono de propósito.
+	# O desconto por pré-requisito (10 por cento em cada nó que exige pré-requisito, desde
+	# 08/12/2026) é derivado do que o dono já conhece, não é estado salvo: a mesma tecnologia
+	# pode custar diferente para cada jogador na mesma partida. O padrão zero existe porque
+	# quem desenha o painel é o humano; a virada de turno passa o dono de propósito.
 	return TECNOLOGIAS.custo_com_desconto(tecnologias, tec_id, tecnologias_concluidas(dono))
 
 
@@ -1195,9 +1197,42 @@ func tecnologias_disponiveis(jogador: int = 0) -> Array[String]:
 
 
 # Id da tecnologia que o jogador está pesquisando neste momento. Vazio quer dizer que ele ainda
-# não escolheu, ou que a última escolha terminou e ele ainda não escolheu a próxima.
+# não escolheu, que cancelou ou que a última escolha terminou e ele ainda não escolheu a próxima.
 func pesquisa_atual(jogador: int = 0) -> String:
 	return String(pesquisa.get(jogador, {}).get("atual", ""))
+
+
+# Ciência que já está parada numa tecnologia. Se ela é a pesquisa atual, é o próprio acumulado;
+# se o jogador largou o nó (trocou de pesquisa ou cancelou), é o que ficou guardado nele. É leitura
+# pura: não escolhe, não acumula e não perde nada.
+func progresso_pesquisa(tec_id: String, dono: int = 0) -> int:
+	if tec_id == "":
+		return 0
+	var p: Dictionary = pesquisa.get(dono, {})
+	if String(p.get("atual", "")) == tec_id:
+		return int(p.get("acumulado", 0))
+	return _progresso_guardado(p, tec_id)
+
+
+# Ciência guardada no nó que o jogador largou. O mapa é o único lugar onde essa sobra vive:
+# "acumulado" é sempre o da pesquisa atual, para o cabeçalho e o save continuarem com um número.
+func _progresso_guardado(p: Dictionary, tec_id: String) -> int:
+	if not (p.get("progresso") is Dictionary):
+		return 0
+	var mapa: Dictionary = p["progresso"]
+	return int(mapa.get(tec_id, 0))
+
+
+# Guarda no mapa o que a pesquisa atual já rendeu. Chamado antes de largar o nó, na troca e no
+# cancelamento: é o que faz a ciência investida sobreviver em vez de sumir (Civ V faz assim).
+func _guardar_progresso(p: Dictionary) -> void:
+	var atual := String(p.get("atual", ""))
+	if atual == "":
+		return
+	if not (p.get("progresso") is Dictionary):
+		p["progresso"] = {}
+	var mapa: Dictionary = p["progresso"]
+	mapa[atual] = int(p.get("acumulado", 0))
 
 
 # Era que a tecnologia acabou de fechar, ou vazio quando ainda falta alguma da mesma era. Era
@@ -1267,6 +1302,10 @@ func estado_pesquisa(dono: int) -> Dictionary:
 #   jogador, com acento, até 24 caracteres. Recusa cidade inexistente, cidade de outro jogador,
 #   nome vazio ou só de espaços e nome longo demais. O nome novo é o que o painel lê e o que o
 #   arquivo salvo guarda, porque a cidade é gravada inteira.
+# - pesquisar {"tipo": "pesquisar", "tecnologia": id}: escolhe a tecnologia do dono. Trocar de
+#   escolha guarda no nó largado a ciência que já rendeu nele, em vez de zerar.
+# - cancelar_pesquisa {"tipo": "cancelar_pesquisa"}: o dono para de pesquisar sem perder o que já
+#   rendeu: a ciência fica guardada no nó e volta quando ele escolher aquela tecnologia de novo.
 # - pesquisar, produzir, cancelar (fila da cidade), comprar_tile, diplomacia e turno não são
 #   ordens de unidade e não mexem em rota de ninguém.
 func executar(comando: Dictionary) -> Dictionary:
@@ -1282,6 +1321,8 @@ func executar(comando: Dictionary) -> Dictionary:
 			return _comando_renomear(comando)
 		"pesquisar":
 			return _comando_pesquisar(comando)
+		"cancelar_pesquisa":
+			return _comando_cancelar_pesquisa(comando)
 		"produzir":
 			return _comando_produzir(comando)
 		"cancelar":
@@ -2089,8 +2130,27 @@ func _escolher_pesquisa(dono: int, tec_id: String) -> void:
 	# Repetir a escolha da mesma tecnologia não joga fora o que já foi acumulado nela: é o que
 	# impede o jogador de perder o turno por clicar de novo no nó que já está pesquisando.
 	if String(p.get("atual", "")) != tec_id:
-		p.acumulado = 0
+		# Trocar de pesquisa também não joga nada fora: o que rendeu no nó largado fica guardado
+		# nele e o nó que entra retoma o que já tinha, em vez de começar do zero.
+		_guardar_progresso(p)
+		p.acumulado = _progresso_guardado(p, tec_id)
 	p.atual = tec_id
+
+
+# Cancelar para de investir sem perder o que já rendeu: a ciência acumulada fica guardada no nó
+# e volta a valer quando o jogador escolher aquela tecnologia de novo. É a regra do Civ V, e é
+# diferente de trocar de pesquisa, que também guarda: aqui o jogador fica sem pesquisa nenhuma.
+func _comando_cancelar_pesquisa(comando: Dictionary) -> Dictionary:
+	var dono := int(comando.get("jogador", DONO_DA_VEZ))
+	if not pesquisa.has(dono):
+		return _falha("jogador inexistente")
+	var p: Dictionary = pesquisa[dono]
+	if String(p.get("atual", "")) == "":
+		return _falha("nenhuma pesquisa em andamento")
+	_guardar_progresso(p)
+	p.atual = ""
+	p.acumulado = 0
+	return {"ok": true, "motivo": "", "eventos": []}
 
 
 func _comando_produzir(comando: Dictionary) -> Dictionary:
@@ -2934,9 +2994,13 @@ func avancar_turno() -> Dictionary:
 						avisos.append("era")
 				# A escolha acaba junto com a tecnologia. A próxima é do jogador, pela ordem
 				# "pesquisar"; o adversário escolhe a dele no plano dele, no fim deste mesmo turno.
-				# O acumulado volta a zero porque a sobra era da tecnologia que terminou.
+				# O acumulado volta a zero porque a sobra era da tecnologia que terminou, e o nó
+				# sai do mapa de progresso: tecnologia concluída não guarda sobra nenhuma.
 				p.atual = ""
 				p.acumulado = 0
+				if p.get("progresso") is Dictionary:
+					var guardado: Dictionary = p["progresso"]
+					guardado.erase(atual)
 
 	for u in unidades:
 		# Em dívida a tropa não cura; o movimento volta de qualquer jeito, senão o turno
@@ -4100,7 +4164,8 @@ func assinatura() -> String:
 		var p: Dictionary = pesquisa[dono]
 		var concluidas: Array = p.concluidas.duplicate()
 		concluidas.sort()
-		partes.append("p%d:%s:%d:%s" % [int(dono), String(p.atual), int(p.acumulado), ",".join(concluidas)])
+		partes.append("p%d:%s:%d:%s:%s" % [int(dono), String(p.atual), int(p.acumulado),
+			",".join(concluidas), _progresso_em_texto(p)])
 	partes.append("eventos=%d" % eventos.size())
 	# Melhoria erguida muda o que a cidade rende, então entra na assinatura antes das relações.
 	var melhorias_assinatura := melhorias_em_texto()
@@ -4156,6 +4221,20 @@ func assinatura() -> String:
 			nacoes_da_partida.append("%d:%s" % [dono, povo_do_dono(dono)])
 		partes.append("oponentes=" + ",".join(nacoes_da_partida))
 	return "\n".join(partes)
+
+
+# Sobra guardada por nó, em texto ordenado. Entra na assinatura porque muda o que o próximo turno
+# faz: duas partidas com a mesma tecnologia escolhida e sobras diferentes não podem assinar igual.
+func _progresso_em_texto(p: Dictionary) -> String:
+	if not (p.get("progresso") is Dictionary):
+		return ""
+	var mapa: Dictionary = p["progresso"]
+	var chaves: Array = mapa.keys()
+	chaves.sort()
+	var partes := PackedStringArray()
+	for chave in chaves:
+		partes.append("%s:%d" % [String(chave), int(mapa[chave])])
+	return ",".join(partes)
 
 
 func retrato() -> Dictionary:
@@ -4339,6 +4418,29 @@ func _lista_de_strings(lista) -> Array:
 	var saida := []
 	for item in lista:
 		saida.append(String(item))
+	return saida
+
+
+# Sobra guardada por nó volta do arquivo com a chave que já é texto (id de tecnologia) e o valor
+# em ponto flutuante, porque é assim que o JSON devolve número. Zero e lixo ficam de fora: sobra
+# que não vale nada é a mesma coisa que sobra nenhuma, e arquivo antigo não tem o campo.
+func _progresso_do_salvo(bruto) -> Dictionary:
+	var saida := {}
+	if not (bruto is Dictionary):
+		return saida
+	var mapa: Dictionary = bruto
+	for chave in mapa.keys():
+		var tec_id := String(chave)
+		if tec_id == "":
+			continue
+		var valor := 0
+		var numero = mapa[chave]
+		if typeof(numero) == TYPE_INT or typeof(numero) == TYPE_FLOAT:
+			valor = int(numero)
+		elif typeof(numero) == TYPE_STRING:
+			valor = String(numero).to_int()
+		if valor > 0:
+			saida[tec_id] = valor
 	return saida
 
 
@@ -4527,6 +4629,7 @@ func carregar_retrato(novo: Dictionary) -> bool:
 		pesquisa[int(str(chave))] = {
 			"atual": String(p.get("atual", "")),
 			"acumulado": int(p.get("acumulado", 0)),
+			"progresso": _progresso_do_salvo(p.get("progresso", {})),
 			"concluidas": _lista_de_strings(p.get("concluidas", [])),
 		}
 
