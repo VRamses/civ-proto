@@ -33,6 +33,7 @@ const CLASSE := {
 	"veleiro": "naval",
 	"aereo": "aereo",
 	"helice": "aereo",
+	"drone": "aereo",
 	"blindado": "blindado",
 	"elefante": "elefante",
 	"carro": "carro",
@@ -145,7 +146,7 @@ const ESCALA_DE_TIME := 0.50
 # Tinta base por arquetipo, em cor linear. Calibrada na luz da cena (sol 1.25 mais ambiente 0.42):
 # a cor de vertice e linear e a luz multiplica, entao 0.24 de tinta chega a tela perto de branco.
 # Medido em 02/12/2026: com 0.24 o soldado saia da mesma cor da parede da cidade. A faixa util e
-# 0.03 a 0.13: acima de 0.2 estoura, abaixo de 0.02 vira silhueta preta. As duas pecas aereas entram
+# 0.03 a 0.13: acima de 0.2 estoura, abaixo de 0.02 vira silhueta preta. As tres pecas aereas entram
 # no terco de baixo (0.06) porque quase toda a face delas e tampo, e o tampo leva FATOR_DE_TOPO: com
 # a tinta da infantaria a asa e o rotor estouravam para cinza claro no tile de areia, medido em
 # 08/12/2026 nas capturas do jogo.
@@ -162,6 +163,7 @@ const TINTA := {
 	"veleiro": Color(0.076, 0.068, 0.052),
 	"aereo": Color(0.040, 0.044, 0.052),
 	"helice": Color(0.058, 0.068, 0.058),
+	"drone": Color(0.052, 0.056, 0.060),
 	"blindado": Color(0.055, 0.062, 0.048),
 	"elefante": Color(0.062, 0.058, 0.050),
 	"carro": Color(0.055, 0.052, 0.046),
@@ -177,7 +179,7 @@ const FATOR_DE_TOPO := 1.45
 const FATOR_DE_LATERAL := 1.0
 const FATOR_DE_FUNDO := 0.42
 
-# Os vinte e seis ids de data/sim/unidades.json em dezessete arquetipos. Mesma ideia da cidade: o
+# Os vinte e seis ids de data/sim/unidades.json em dezoito arquetipos. Mesma ideia da cidade: o
 # catalogo cresce, a forma nao precisa crescer junto. As duas pecas aereas sao a oitava e a nona do
 # mapa e entraram em 08/12/2026: ate entao o jato, o helicoptero e o drone desenhavam o arqueiro.
 # O blindado e o decimo: ate 08/12/2026 o carro de combate desenhava o cavalo. O elefante e o
@@ -207,7 +209,11 @@ const FATOR_DE_FUNDO := 0.42
 # que tinha escudo na borda e um pano so, e o barco saiu do catalogo. O casco de convoo baixo, os
 # tres pares de remo de cada lado e a vela latina de hipotenusa na diagonal passam a ser a peca
 # naval antiga, na frente do veleiro, que e a de dois mastros e vela redonda. De cima a galera
-# mostra o banco de remos atravessado e o bico do esporao, que nenhuma outra peca tem.
+# mostra o banco de remos atravessado e o bico do esporao, que nenhuma outra peca tem. O drone e a
+# decima nona peca, e a primeira que separa duas unidades que dividiam a mesma malha: ate 08/12/2026
+# o drone de combate desenhava o jato, e as duas unidades aereas chegavam iguais no mapa. A asa reta
+# de 0.44 de envergadura contra a asa em delta de 0.42 do jato separa as silhuetas a distancia de
+# jogo, e a helice impulsora e o sensor sob o nariz sao pecas que nenhuma outra unidade tem.
 const ARQUETIPO := {
 	"guerreiro": "guerreiro",
 	"batedor": "guerreiro",
@@ -221,7 +227,7 @@ const ARQUETIPO := {
 	"besteiro": "arqueiro",
 	"mosqueteiro": "mosquete",
 	"jato": "aereo",
-	"drone_de_combate": "aereo",
+	"drone_de_combate": "drone",
 	"helicoptero": "helice",
 	"colono": "civil",
 	"trabalhador": "civil",

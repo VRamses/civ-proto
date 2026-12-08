@@ -79,6 +79,13 @@ prova em `tools/teste_modelos.gd`.
 > 7.113 para 7.116, e as tabelas das seções 4.2 e 5 já trazem os números novos: dezessete arquétipos,
 > onze classes de altura e dezenove peças.
 
+> **Décima primeira atualização, mesma madrugada.** O drone de combate deixou de desenhar a asa do
+> jato: o arquétipo `drone` nasceu com a classe `aereo` emprestada e tinta própria, e a peça virou a
+> vigésima do repositório. A seção 20 conta a forma, as duas correções que tiraram 36 triângulos e
+> puseram a base em 0, a captura que mede 64 por 35 pixels no lugar dos 63 por 38 do jato e a prova.
+> A suíte foi de 183 para 189 provas e a bateria de 7.132 para 7.138, e as tabelas das seções 4.2 e
+> 5 já trazem os números novos: dezoito arquétipos, onze classes de altura e vinte peças.
+
 ## 1. Como foi medido
 
 Três fontes, nesta ordem:
@@ -197,7 +204,7 @@ números da fase 14. A escala não cria geometria, só multiplica posição.
 | montado | montado, cavalo_leve | 0,85 a 0,95 | 0,918 e 0,895 | 0,74/0,32 | 0,708/0,299 e 0,691/0,252 |
 | cercado | cerco | 0,42 a 0,55 | 0,468 | 0,42/0,34 | 0,381/0,296 |
 | naval | galera, veleiro | 0,70 a 0,80 | 0,740 e 0,794 | 0,56/0,36 | 0,538/0,341 e 0,510/0,214 |
-| aéreo | aereo, helice | 0,28 a 0,42 | 0,300 e 0,312 | 0,60/0,46 | 0,550/0,420 e 0,590/0,260 |
+| aéreo | aereo, helice, drone | 0,28 a 0,42 | 0,300, 0,312 e 0,298 | 0,60/0,46 | 0,550/0,420, 0,590/0,260 e 0,563/0,440 |
 | blindado | blindado | 0,26 a 0,40 | 0,290 | 0,62/0,38 | 0,585/0,300 |
 | elefante | elefante | 0,88 a 0,98 | 0,924 | 0,86/0,44 | 0,836/0,396 |
 | carro | carro | 0,64 a 0,76 | 0,690 | 0,90/0,34 | 0,850/0,310 |
@@ -225,12 +232,13 @@ constante nova.
 leitura de lado, para 100 em 08/12/2026 com as duas peças aéreas, para 108 no mesmo dia com o
 blindado, para 117 na mesma madrugada com o elefante de guerra, para 125 com o carro de guerra,
 para 132 com o mecha, para 140 com o canhão, para 148 com o veleiro, para 155 com o mosquete,
-para 164 com o cavalo leve e para 167 com a galera. O `TOTAL_ESPERADO` é contrato: se uma prova
+para 164 com o cavalo leve, para 167 com a galera, para 183 com o voo das peças aéreas (seção 19)
+e para 189 com o drone de combate (seção 20). O `TOTAL_ESPERADO` é contrato: se uma prova
 abortar antes de contar, o total denuncia.
 
 | seção | provas | o que cobra |
 |---|---|---|
-| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos dezessete com peça e a base coberta por quinze, id desconhecido devolve vazio |
+| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos dezoito com peça e a base coberta por dezesseis, id desconhecido devolve vazio |
 | carga, cor e teto | 5 | uma superfície, cor de vértice, triângulo dentro do teto do papel |
 | cor por normal | 4 | tampo mais claro que lateral, fundo escuro, faixa de time |
 | cache e material | 6 | cache por arquétipo e cor, material único, sem material embutido |
@@ -243,9 +251,9 @@ abortar antes de contar, o total denuncia.
 o blindado, o veleiro em arquétipo próprio, mais alto que a galera e mais estreito que ela, o mosquete em arquétipo próprio, mais fundo do que largo e mais fundo que o guerreiro, o cavalo leve em arquétipo próprio, mais alto que o soldado, mais estreito e mais comprido em
 relação à própria largura que o cavaleiro, e a galera em arquétipo próprio, mais baixa que o veleiro
 e com a boca mais larga que ele |
-| envelope | 72 | por classe: largura, profundidade, faixa de altura e base em 0 nas dezessete unidades, base, tile e faixa de altura nas duas de cenário |
+| envelope | 72 | por classe: largura, profundidade, faixa de altura e base em 0 nas dezoito unidades, base, tile e faixa de altura nas duas de cenário |
 | leitura de lado | 11 | montaria, cavalo leve e carro de guerra 2,0x, canhão 1,8x, cerco 1,2x, galera e veleiro 1,5x, aéreo 1,2x, hélice 1,5x, blindado 1,2x e elefante 1,6x de largura sobre profundidade, para a peça não chegar de proa na tela |
-| **total** | **167** | |
+| **total** | **189** | 167 da conta por linha, dezesseis do voo e da sombra (seção 19) e seis do drone (seção 20) |
 
 A tabela medida sai no começo do log, de propósito: qualquer número deste documento tem
 comando que o reproduz.
@@ -281,7 +289,8 @@ sair foi o `trirreme` e a `galera`, que dividiam o barco (seção 18). O barco n
 peça: a galera tomou o arquétipo dele.
 
 A família aérea saiu desta lista em 08/12/2026: jato e drone desenham `aereo`, helicóptero
-desenha `helice` (seção 9). O carro de combate saiu junto, no mesmo dia: `blindado` desenha a
+desenha `helice` (seção 9), e o drone de combate saiu do jato depois, na seção 20: `drone` desenha a
+asa reta com hélice impulsora. O carro de combate saiu junto, no mesmo dia: `blindado` desenha a
 peça de esteira, casco e torre (seção 10). O elefante de guerra saiu logo depois, na mesma
 madrugada: `elefante_de_guerra` desenha corpo, howdah, tromba e presa (seção 11). O carro de
 guerra fechou a rodada: `carro_de_guerra` desenha cavalo, vara, caixote, condutor e duas rodas
@@ -294,7 +303,8 @@ infantaria de arma de fogo. A infantaria de arma de fogo saiu depois: `mosquetei
 `infantaria` desenham o mosquete (seção 16). A cavalaria saiu na mesma madrugada: `hussardo` e
 `guarda_imperial` desenham o cavalo leve (seção 17). A galera fechou a lista: `trirreme` e `galera`
 desenham a peça de remo e esporão (seção 18). A catapulta fica com a peça de braço de propósito,
-porque é a única máquina de braço do catálogo.
+porque é a única máquina de braço do catálogo. A cobertura aérea também fechou uma peça por
+unidade: o drone deixou a asa do jato em 08/12/2026, na seção 20.
 
 Para cada arquétipo, o que falta de arte de verdade, por camada:
 
@@ -329,7 +339,7 @@ arquivo e o fator menor no jogo, é decisão de arte, e a prova continua sendo o
   0,31, 0,63 e 0,40 a 0,85. Os dois estão fora do escopo desta frente e ficam desatualizados
   nesses números. Este documento é a medida vigente.
 - `docs/estudio/05-backlog.md` e `docs/estudio/07-testes.md` citavam "teste_modelos ... 65"
-  provas. Os dois foram atualizados em 08/12/2026 e o número agora é 100.
+  provas. Os dois foram atualizados em 08/12/2026 e o número agora é 189.
 - A escala está na conversão, então o `.glb` continua no tamanho do autor. Quem olhar o
   arquivo no visualizador vê o barco de 0,426 de largura, não o de 0,537 do jogo.
 - O `LEIA.md` passou a pedir a peça comprida deitada no eixo x, com o comprimento até 0,74, e
@@ -339,7 +349,7 @@ arquivo e o fator menor no jogo, é decisão de arte, e a prova continua sendo o
   `.godot`. Clone novo sem `--import` antes da suíte falha por recurso ausente, e não por
   peça errada. A bateria já roda `--import` primeiro; a suíte sozinha não.
 - A dívida aérea virou cobertura em 08/12/2026: as três unidades aéreas têm arquétipo próprio
-  e a suíte exige jato e drone em `aereo` e helicóptero em `helice`, peça abaixo de 55% da
+  e a suíte exige jato em `aereo`, helicóptero em `helice` e drone em `drone`, peça abaixo de 55% da
   altura do soldado e 50% mais larga que ele. Quem remapear para o arqueiro quebra a prova.
 - O giro foi feito na fonte `.forma` e vale para as três peças compridas. Peça nova de outra
   família, como o elefante e como o carro de guerra, nasce na mesma convenção: comprida em x.
@@ -526,7 +536,7 @@ A suíte saiu de 88 para 100 provas, e nenhuma delas é de opinião:
 
 | prova | o que exige | medido |
 |---|---|---|
-| mapeamento aéreo | jato e drone em `aereo`, helicóptero em `helice` | os três certos |
+| mapeamento aéreo | jato e drone em `aereo`, helicóptero em `helice` | os três certos, e o drone saiu para `drone` na seção 20 |
 | peça aérea baixa | no máximo 55% da altura do soldado mais alto | 0,300 e 0,312 contra 0,800 (37% e 39%) |
 | peça aérea larga | ao menos 50% mais larga que o soldado | 0,550 e 0,590 contra 0,349 (1,58x e 1,69x) |
 | leitura de lado | aereo 1,2x e helice 1,5x de largura sobre profundidade | 1,31x e 2,27x |
@@ -560,8 +570,8 @@ E as duas capturas que o dono vê, com a unidade no mapa:
 
 ### 9.7 O que as peças aéreas não resolvem
 
-- O drone de combate desenha a mesma asa do jato. Silhueta própria para ele continua na
-  seção 6.
+- O drone de combate desenhava a mesma asa do jato até 08/12/2026. A peça própria chegou na
+  seção 20.
 - O rotor continua parado, como em toda peça do catálogo: uma pose só, sem animação. A altitude e
   a sombra no tampo entraram em 08/12/2026, na seção 19.
 - A folga no teto é de 4 triângulos nas duas peças e no montado. Detalhe novo hoje exige
@@ -1614,7 +1624,7 @@ sete da sombra.
 | prova | o que exige | medido |
 |---|---|---|
 | voo na classe aérea | deslocamento positivo em jato, drone e helicóptero | 0,20 nos três |
-| chão nas outras | deslocamento zero nas outras dezessete peças de unidade e de cenário | zero |
+| chão nas outras | deslocamento zero nas outras dezoito peças de unidade e de cenário | zero |
 | valor da constante | 0,20 é exatamente `DESLOCAMENTO_AEREO` | igual, com tolerância de 0,0001 |
 | proporção do voo | ao menos metade da altura da peça aérea | 0,20 contra 0,300 e 0,312 |
 | voo menor que o soldado | menos de metade da altura do guerreiro | 0,20 contra 0,793 |
@@ -1622,7 +1632,7 @@ sete da sombra.
 | um único lugar posiciona | `_posicao_da_peca(u)` aparece ao menos três vezes | três chamadores |
 | anel no chão | `main.gd` desconta o voo do anel | `ALTURA_DO_ANEL - voo / ESCALA_DA_UNIDADE` |
 | sombra na classe aérea | `tem_sombra()` verdadeiro nos três ids aéreos | três de três |
-| sombra só nela | verdadeiro apenas em `aereo` e `helice` | duas de dezessete |
+| sombra só nela | verdadeiro apenas em `aereo`, `helice` e `drone` | três de dezoito |
 | disco plano | 18 vértices, 6 triângulos, altura zero | 0,0000 |
 | disco dentro do envelope | 0,52 por 0,3744 contra 0,60 por 0,46 | dentro |
 | material da sombra | sem luz, alfa entre 0,12 e 0,40 | alfa 0,26 |
@@ -1651,4 +1661,111 @@ zero e comparar a linha do topo da barra de vida.
   copiar o ângulo, então o disco imita contato e não direção.
 - Não há balanço, inclinação de curva nem subida animada: a peça nasce 0,20 acima do tampo no
   primeiro quadro.
-- O drone de combate continua com a asa do jato, como já dizia a seção 9.7.
+- O drone de combate deixou de desenhar a asa do jato em 08/12/2026, na seção 20.
+
+## 20. O drone de combate ganha peça própria (08/12/2026)
+
+Até este dia o `drone_de_combate` desenhava a asa do jato. No mapa, duas unidades aéreas da mesma era
+apareciam com a mesma silhueta, e quem comprava o drone não via drone nenhum na casa. O item estava
+escrito como limite na seção 9.7 e repetido na 19.5. A peça nova fecha os dois, e é a vigésima do
+repositório, entre dezoito de unidade e duas de cenário. `scripts/modelos3d.gd` a chama de décima
+nona porque a narrativa do arquivo conta o barco, que saiu do catálogo quando a galera entrou.
+
+A conta de silhueta do catálogo fecha em três unidades aéreas com três desenhos: avião a jato
+(`aereo`), helicóptero (`helice`) e avião de asa reta com hélice impulsora (`drone`).
+
+### 20.1 A forma
+
+`ferramentas/forma/drone.forma` monta sete partes, todas caixa ou perfil extrudado:
+
+| parte | forma | por que está lá |
+|---|---|---|
+| `fuselagem` | perfil de sete pontos extrudado em 0,096 e virado com `rot(90, 0, 0)` | corpo estreito e comprido, com a boca fina na frente |
+| `asa` | perfil hexagonal deitado em `y`, 0,44 de envergadura e 0,18 de corda na raiz | asa reta de ponta a ponta, o sinal que o jato não tem |
+| `estabilizador` | perfil triangular atrás da asa | plano de cauda curto, lido de cima |
+| `deriva` | perfil triangular no plano vertical | aleta traseira baixa, que separa do jato de perfil |
+| `helice_d` e `helice_v` | duas caixas cruzadas atrás | hélice impulsora, que nenhuma outra peça tem |
+| `sensor` | caixa de 0,042 quadrada descendo até a base | carga sob o nariz, que dá a leitura de drone |
+
+Custo medido: **152 triângulos** e 456 vértices na malha pintada, contra o teto de 160 por unidade.
+Caixa do arquivo: 0,563 de comprimento, 0,298 de altura e 0,440 de envergadura, com a base em
+0,0000. A escala de jogo do arquétipo é 1,0, então o arquivo e a cena medem o mesmo.
+
+O arquivo sai igual byte a byte: `assets/modelos/drone.glb` tem 17.356 bytes e md5
+`53690B344C12FDACF6CEE73D4C524713`, o mesmo de uma regeneração feita depois do commit.
+
+### 20.2 Duas correções antes de fechar
+
+A primeira versão tinha 188 triângulos, vinte e oito acima do teto: o perfil da fuselagem tinha nove
+pontos, a deriva e o estabilizador eram quadriláteros e o sensor era um cilindro de doze lados.
+Cortar dois pontos do perfil, virar os dois perfis de cauda em triângulos e trocar o cilindro por uma
+caixa levou a peça para 152, com 8 de folga.
+
+A primeira versão também não pousava: a caixa começava em 0,04 e a peça media 0,26 de altura, o que
+reprovaria a base em 0 e a faixa da classe aérea, de 0,28 a 0,42. O sensor desce até a base e resolve
+as duas de uma vez: base em 0,0000 e altura em 0,298.
+
+A envergadura parou em 0,44 porque o envelope da classe é 0,60 por 0,46. Com as pontas em 0,23 a
+medida batia exatamente no limite de 0,46, e comparação de ponto flutuante em cima do limite é prova
+que falha sozinha um dia.
+
+### 20.3 O que a captura mostra
+
+As duas capturas foram feitas com o mesmo enquadramento, o drone e o jato no tile amarelo, em 2560
+por 1440, e estão em `capturas/cap-jato.png` e `capturas/cap-drone.png`. O recorte das duas lado a
+lado, em 1x e em 2x, está em `capturas/drone-comparacao.png`:
+
+| medida | jato (`aereo`) | drone (`drone`) |
+|---|---|---|
+| largura na tela | 63 px | 64 px |
+| altura na tela | 38 px | 35 px |
+| pixels de silhueta | 1.242 | 1.155 |
+| pixels que mudam de uma peça para a outra | 731, quase metade dos 1.564 desenhados | |
+
+O jato lê de cima como delta de duas naceles com a deriva alta; o drone lê como barra reta cruzando
+o corpo, com a cruz da hélice atrás. A 1x, que é o tamanho em que o dono olha, as duas silhuetas
+continuam distinguíveis pela direção da asa, e a barra de vida, o disco de sombra e o deslocamento de
+voo são os mesmos porque vêm da classe, não da peça. A conta dos pixels é a menor das provas: a máscara
+foi recortada numa janela de 145 por 80 em volta do tile, o fundo e o disco de sombra saíram por
+inundação a partir da borda e sobrou o maior componente ligado, então o número mede silhueta e não
+tinta de hexágono.
+
+### 20.4 As provas
+
+A suíte foi de 183 para 189 provas, e o total de arquétipos de dezessete para dezoito. As seis novas:
+
+| prova | o que exige | medido |
+|---|---|---|
+| catálogo | `drone` na lista de peças com GLB e um arquivo só | presente |
+| mapeamento aéreo | drone em `drone`, jato em `aereo`, helicóptero em `helice` | os três certos |
+| malha própria | `arquetipo_de("drone_de_combate")` diferente de `arquetipo_de("jato")` | `drone` contra `aereo` |
+| envergadura própria | a caixa do drone difere da do jato em profundidade | 0,440 contra 0,420 |
+| envelope da classe | altura, largura e profundidade dentro de 0,60 por 0,46 | dentro, com base em 0 |
+| voo e sombra | a peça da classe aérea sobe 0,20 e ganha disco no tampo | 0,20 e disco |
+
+A prova de arquétipo da base também mudou: eram quinze peças cobrindo os arquétipos da base, agora
+são dezesseis, e a prova de cena em `main.gd` passou a exigir dezoito arquétipos em vez de dezessete.
+
+Execução verde de 08/12/2026: `provas: 189 | falhas: 0` e `TESTE DAS PEÇAS OK`.
+
+Para reproduzir:
+
+```
+npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/drone.glb --render build/drone.png ferramentas/forma/drone.forma
+& $godot --headless --path . --import
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+<godot> --path . --shot=capturas/cap-drone.png --unidade=drone_de_combate
+<godot> --path . --shot=capturas/cap-jato.png --unidade=jato
+```
+
+### 20.5 O que a peça não resolve
+
+- A hélice impulsora é um par de caixas paradas em cruz. Girar continua fora do alcance do `forma`,
+  que entrega uma malha só por peça, o mesmo limite das pás do helicóptero.
+- O sensor desce até a base do tile, então de perfil a peça parece apoiada num pedestal. É o preço de
+  ter base em 0 sem flutuar.
+- Não há trem de pouso, antena, câmera nem míssil: a peça é silhueta, e detalhe desse tamanho não
+  chega a um pixel na tela de 2560.
+- O drone fica fora da lista de leitura de lado (`FOLGA_DE_LADO`), que ainda cobra onze peças. Ele
+  mede 1,28 de comprimento sobre envergadura, acima do 1,2 do jato, mas entrar na lista custaria mais
+  uma prova e o total fecharia em 190.

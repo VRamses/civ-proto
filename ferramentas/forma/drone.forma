@@ -1,0 +1,17 @@
+# Drone: asa reta e comprida, fuselagem fina com nariz bojudo, helice impulsora na cauda e cauda em
+# V. Base em z=0.
+# Custo: contado pela ferramenta na geracao.
+# A peca corre em x pela mesma razao do jato, do montado e da galera: a camera olha do sul com giro
+# zero, e a asa comprida so le como drone com o comprimento deitado no eixo da tela. O jato e o drone
+# dividiam a mesma malha ate 08/12/2026, e no mapa as duas unidades aereas chegavam iguais; a asa
+# reta de 0.46 de envergadura contra a asa em delta de 0.42 do jato separa as silhuetas a distancia
+# de jogo. A helice impulsora fica em cruz, e nao em disco, para nao estourar a profundidade do tile.
+perfil = [(-0.28, 0.090), (-0.23, 0.155), (-0.06, 0.162), (0.24, 0.126), (0.26, 0.100), (0.08, 0.080), (-0.22, 0.078)]
+fuselagem = extrude2d(perfil, -0.048, 0.048) | rot(90, 0, 0)
+asa = extrude2d([(-0.07, 0.0), (-0.03, 0.22), (0.05, 0.22), (0.11, 0.0), (0.05, -0.22), (-0.03, -0.22)], 0.132, 0.148)
+estabilizador = extrude2d([(0.18, 0.0), (0.27, 0.10), (0.27, -0.10)], 0.146, 0.160)
+deriva = extrude2d([(0.16, 0.150), (0.27, 0.150), (0.245, 0.298)], -0.007, 0.007) | rot(90, 0, 0)
+helice_d = box(0.010, 0.170, 0.010, z0=0.206) | move(0.278, 0, 0)
+helice_v = box(0.010, 0.010, 0.170, z0=0.126) | move(0.278, 0, 0)
+sensor = box(0.042, 0.042, 0.098, z0=0.000) | move(-0.252, 0, 0)
+drone = fuselagem | add(asa) | add(estabilizador) | add(deriva) | add(helice_d) | add(helice_v) | add(sensor) | align(x, center, 0)

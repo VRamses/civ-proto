@@ -10,7 +10,7 @@ const CAMINHO_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const PASTA := "res://assets/modelos/%s.glb"
 
 # Os arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete"]
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete"]
 const DE_CENARIO := ["arvore", "rocha"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
@@ -26,7 +26,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 183
+const TOTAL_ESPERADO := 189
 
 var falhas := 0
 var provas := 0
@@ -122,13 +122,14 @@ func _conferir_catalogo() -> void:
 	var usados := {}
 	for id in ids:
 		usados[m.arquetipo_de(String(id))] = true
-	# Os vinte e seis ids da base usam quinze arquétipos desde 08/12/2026: o mecha e o canhão saíram
+	# Os vinte e seis ids da base usam dezesseis arquétipos desde 08/12/2026: o mecha e o canhão saíram
 	# do cerco, a caravela saiu do barco, que a galera substituiu, o mosqueteiro e a infantaria saíram
-	# do arqueiro e do guerreiro, e o hussardo saiu do guerreiro para o cavalo leve, cinco a mais que
-	# os dez que a base usava até então. Esta prova existe para travar fragmentação acidental: arquétipo novo só
-	# entra quando uma peça nova entra junto.
-	_ok(usados.size() == 15,
-		"os vinte e seis ids cabem nos quinze arquétipos da base (contados %d)" % usados.size())
+	# do arqueiro e do guerreiro, o hussardo saiu do guerreiro para o cavalo leve, e o drone de combate
+	# saiu do jato para a peça própria, seis a mais que os dez que a base usava até então. Esta prova
+	# existe para travar fragmentação acidental: arquétipo novo só entra quando uma peça nova entra
+	# junto.
+	_ok(usados.size() == 16,
+		"os vinte e seis ids cabem nos dezesseis arquétipos da base (contados %d)" % usados.size())
 	var fora: Array = []
 	for arquetipo in usados.keys():
 		if not DE_UNIDADE.has(String(arquetipo)):
@@ -158,11 +159,22 @@ func _conferir_catalogo() -> void:
 	# O elefante de guerra é a primeira exclusiva que não se contenta com o arquétipo da base: ele
 	# sai do cavalo e ganha peça própria em 08/12/2026. O carro de guerra faz o mesmo, a nau sai do
 	# barco, que a galera substituiu, junto com a caravela, e o guarda imperial sai do guerreiro junto
-	# com o hussardo. Por isso o
-	# mapeamento inteiro usa dezessete arquétipos, dois a mais que os quinze que os vinte e seis ids
-	# da base usam agora que o canhão, o veleiro, o mosquete e o cavalo leve entraram.
+	# com o hussardo. Por isso o mapeamento inteiro usa dezoito arquétipos, dois a mais que os dezesseis
+	# que os vinte e seis ids da base usam agora que o canhão, o veleiro, o mosquete, o cavalo leve e
+	# o drone entraram.
 	_ok(usados_gerais.size() == DE_UNIDADE.size(),
 		"o mapeamento inteiro usa os %d arquétipos com peça (contados %d)" % [DE_UNIDADE.size(), usados_gerais.size()])
+	# O drone de combate e o jato chegaram iguais no mapa ate 08/12/2026, porque os dois desenhavam a
+	# peca aerea do jato. A peca propria do drone e a asa reta, e as duas malhas nao podem voltar a ser
+	# a mesma sem que alguem apague o arquetipo novo sem perceber.
+	_ok(m.arquetipo_de("drone_de_combate") != m.arquetipo_de("jato"),
+		"o drone de combate nao desenha mais a peca do jato (drone em %s, jato em %s)" % [
+			m.arquetipo_de("drone_de_combate"), m.arquetipo_de("jato")])
+	var caixa_drone: AABB = m.malha("drone", Color.WHITE).get_aabb()
+	var caixa_jato: AABB = m.malha("aereo", Color.WHITE).get_aabb()
+	_ok(not is_equal_approx(caixa_drone.size.z, caixa_jato.size.z),
+		"as duas pecas aereas tem envergadura propria (drone %.3f contra jato %.3f)" % [
+			caixa_drone.size.z, caixa_jato.size.z])
 
 
 # 2. Cada GLB carrega, vira uma superfície com cor de vértice e cabe no teto do papel.
@@ -393,22 +405,23 @@ func _conferir_escala() -> void:
 	for id in AEREAS:
 		aereas.append("%s->%s" % [String(id), m.arquetipo_de(String(id))])
 	aereas.sort()
-	_ok(aereas == ["drone_de_combate->aereo", "helicoptero->helice", "jato->aereo"],
-		"as três unidades aéreas desenham peça aérea: jato e drone no aéreo, helicóptero na hélice (achado %s)" % ", ".join(aereas))
+	_ok(aereas == ["drone_de_combate->drone", "helicoptero->helice", "jato->aereo"],
+		"as três unidades aéreas desenham peça aérea própria: o jato no aéreo, o drone no drone e o helicóptero na hélice (achado %s)" % ", ".join(aereas))
 	# A unidade aérea é o contrário do soldado: baixa e larga, e é essa diferença que a faz ler no
 	# mapa, onde a altura do infante é o que chama a atenção. Medido em 08/12/2026: jato 0.30 de
-	# altura por 0.55 de largura, hélice 0.31 por 0.59, contra 0.80 por 0.29 do soldado.
+	# altura por 0.55 de largura, hélice 0.31 por 0.59, drone 0.30 por 0.56, contra 0.80 por 0.29 do
+	# soldado.
 	var altas: Array = []
 	var largas: Array = []
-	for nome in ["aereo", "helice"]:
+	for nome in ["aereo", "helice", "drone"]:
 		var caixa: AABB = m.malha(String(nome), Color.WHITE).get_aabb()
 		altas.append(caixa.size.y)
 		largas.append(caixa.size.x)
 	_ok(float(altas.max()) <= 0.55 * mais_alto,
-		"as duas peças aéreas ficam abaixo de 55%% do soldado (%.3f e %.3f contra %.3f)" % [
+		"as três peças aéreas ficam abaixo de 55%% do soldado (%.3f e %.3f contra %.3f)" % [
 			altas.min(), altas.max(), mais_alto])
 	_ok(float(largas.min()) >= 1.50 * mais_largo,
-		"as duas peças aéreas são pelo menos 50%% mais largas que o soldado (%.3f e %.3f contra %.3f)" % [
+		"as três peças aéreas são pelo menos 50%% mais largas que o soldado (%.3f e %.3f contra %.3f)" % [
 			largas.min(), largas.max(), mais_largo])
 	# O blindado é veículo, não montaria: baixo e comprido. Até 08/12/2026 ele desenhava o cavalo, e
 	# era a mentira mais visível do catálogo, porque é unidade comum na era contemporânea.
@@ -619,17 +632,17 @@ func _conferir_voo() -> void:
 	_ok(baixas == 0,
 		"as três unidades aéreas sobem do tampo (achado %s)" % ", ".join(por_id))
 	var levantadas: Array = []
-	for nome in ["aereo", "helice"]:
+	for nome in ["aereo", "helice", "drone"]:
 		levantadas.append(m.deslocamento(String(nome)))
 	_ok(float(levantadas.min()) > 0.0,
-		"as duas famílias aéreas têm voo positivo (%.3f e %.3f)" % [
+		"as três famílias aéreas têm voo positivo (%.3f a %.3f)" % [
 			float(levantadas.min()), float(levantadas.max())])
 	_ok(absf(float(levantadas.min()) - Modelos.DESLOCAMENTO_AEREO) < 0.0001
 			and absf(float(levantadas.max()) - Modelos.DESLOCAMENTO_AEREO) < 0.0001,
-		"as duas famílias aéreas usam o mesmo voo de %.3f" % Modelos.DESLOCAMENTO_AEREO)
+		"as três famílias aéreas usam o mesmo voo de %.3f" % Modelos.DESLOCAMENTO_AEREO)
 	var presas: Array = []
 	for arquetipo in DE_UNIDADE:
-		if arquetipo == "aereo" or arquetipo == "helice":
+		if String(Modelos.CLASSE.get(String(arquetipo), "")) == "aereo":
 			continue
 		if absf(m.deslocamento(String(arquetipo))) > 0.0001:
 			presas.append(String(arquetipo))
@@ -685,8 +698,8 @@ func _conferir_sombra() -> void:
 	for arquetipo in DE_UNIDADE:
 		if m.tem_sombra(String(arquetipo)):
 			marcadas.append(String(arquetipo))
-	_ok(marcadas.size() == 2 and marcadas.has("aereo") and marcadas.has("helice"),
-		"só as duas famílias aéreas ganham sombra (achei %s)" % ", ".join(marcadas))
+	_ok(marcadas.size() == 3 and marcadas.has("aereo") and marcadas.has("helice") and marcadas.has("drone"),
+		"só as três famílias aéreas ganham sombra (achei %s)" % ", ".join(marcadas))
 	var disco: ArrayMesh = m.malha_da_sombra()
 	var caixa: AABB = disco.get_aabb()
 	var vertices: PackedVector3Array = disco.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]

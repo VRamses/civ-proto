@@ -245,9 +245,9 @@ floresta, e o terreno não tinha objeto nenhum além da textura do solo. A fase 
 por peças autorais, escritas à mão em texto `.forma` e convertidas em `.glb`, com a cor pintada
 pelo jogo e não pela peça: nove na fase 14, onze desde 08/12/2026 com o aéreo e a hélice,
 doze com o blindado, treze com o elefante de guerra, catorze com o carro de guerra, quinze com o
-mecha, dezesseis com o canhão, dezessete com o veleiro, dezoito com o mosquete e dezenove com o
-cavalo leve. A galera não muda a conta: ela saiu do barco e o barco saiu do catálogo, então
-continuam dezenove.
+mecha, dezesseis com o canhão, dezessete com o veleiro, dezoito com o mosquete, dezenove com o
+cavalo leve e vinte com o drone de combate. A galera não muda a conta: ela saiu do barco e o barco
+saiu do catálogo, e a conta ficou em dezenove até o drone entrar como peça nova.
 
 | Peça | Triângulos | Altura | Largura no jogo |
 |---|---|---|---|
@@ -258,7 +258,8 @@ continuam dezenove.
 | montado | 156 | 0.92 | 0.71 (0.30 de fundo) |
 | cerco | 140 | 0.47 | 0.38 (0.30 de fundo) |
 | galera (trirreme, galera) | 150 | 0.74 | 0.54 (0.34 de fundo) |
-| aéreo (jato, drone) | 156 | 0.30 | 0.55 (0.42 de fundo) |
+| aéreo (jato) | 156 | 0.30 | 0.55 (0.42 de fundo) |
+| drone (drone de combate) | 152 | 0.30 | 0.56 (0.44 de fundo) |
 | hélice (helicóptero) | 156 | 0.31 | 0.59 (0.26 de fundo) |
 | blindado (carro de combate) | 136 | 0.29 | 0.58 (0.30 de fundo) |
 | elefante (elefante de guerra) | 152 | 0.92 | 0.84 (0.40 de fundo) |
@@ -277,8 +278,8 @@ soldado a pé. O arquétipo passou a ter escala própria (`scripts/modelos3d.gd`
 montado 1,15 e barco 1,26) e a medida virou 0,92 e 0,77. Em 08/12/2026 as três peças compridas
 foram giradas para o eixo x, e a largura passou a ser 0,71 no montado e 0,54 no barco, que a galera
 herdou com 0,34 de fundo. Em
-08/12/2026 entraram mais duas peças, o aéreo do jato e do drone e a hélice do helicóptero, as
-primeiras com altura abaixo de 0,32. No mesmo dia entrou o blindado, com 0,29 de altura,
+08/12/2026 entraram mais duas peças, o aéreo do jato e a hélice do helicóptero, as primeiras com
+altura abaixo de 0,32. No mesmo dia entrou o blindado, com 0,29 de altura,
 0,58 de comprimento e arquétipo próprio: até então o carro de combate desenhava o cavalo. Logo
 depois entrou o elefante de guerra, com 0,92 de altura, 0,84 de comprimento e arquétipo próprio,
 que desenhava o mesmo cavalo. Depois entrou o carro de guerra, com 0,69 de altura, 0,85 de
@@ -296,10 +297,12 @@ suíte foi para 155 provas. A peça que fechou a madrugada foi o cavalo leve, co
 guerreiro e passaram a aparecer a cavalo, com sabre erguido na diagonal, e a suíte foi para 164
 provas. Depois entrou a galera, com 0,74 de altura e 0,34 de fundo, a primeira peça que substitui
 outra em vez de nascer ao lado: o trirreme e a galera dividiam o barco, o barco saiu do catálogo e a
-suíte foi para 167 provas. Ver
+suíte foi para 167 provas. A última peça da madrugada foi o drone de combate, com 0,30 de altura,
+0,56 de comprimento e asa reta de 0,44, que deixou de desenhar a asa do jato, e a suíte foi para 189
+provas. Ver
 `docs/estudio/60-modelos-3d.md`, que traz a tabela antes e depois dos arquétipos, o giro das
 peças compridas, as duas peças aéreas, o blindado, o elefante, o carro de guerra, o mecha, o
-canhão, o veleiro, o mosquete, o cavalo leve, a galera e as 167 provas da suíte.
+canhão, o veleiro, o mosquete, o cavalo leve, a galera, o drone de combate e as 189 provas da suíte.
 
 O teto que a suíte cobra é 160 por unidade e 60 por peça de cenário, logo acima do medido de
 propósito. A conta da cena típica: vinte unidades dão perto de 3.000 triângulos, trezentas árvores
