@@ -273,6 +273,10 @@ família por papel.
 Tudo abaixo roda na cópia `C:\Users\victo\Documents\Projetos\CivProto-paleta`. O Godot é o
 `4.7.2-stable_win64_console.exe` em `C:\Users\victo\AppData\Local\Programs\Godot\4.7.2\`.
 
+Os caminhos `build\...` abaixo são os da cópia de trabalho do dia. Hoje o gerador mora no
+repositório: `ferramentas/paleta/gerar_tokens.py` (com `paletas.py` ao lado) escreve as três
+direções em `build/` e, com `--instalar`, grava a B em `scripts/ui/tokens.gd`.
+
 1. `python build\paletas.py` (saída 0). Termina com `falhas totais depois: 0` e imprime, por direção, a
    saturação do acento, a matiz do fundo e a do cartão.
 2. `python build\gerar_tokens.py` (saída 0). Escreve `build\tokens-a.gd`, `tokens-b.gd` e `tokens-c.gd`,

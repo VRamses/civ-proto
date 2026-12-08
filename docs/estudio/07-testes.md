@@ -226,6 +226,11 @@ constantes de arquivo e **zero** sem uso. O catálogo `scripts/ui/tokens.gd` fic
 propósito: é arquivo gerado, com a paleta inteira, então constante sem uso ali é vocabulário, não
 sobra. A varredura conta 25 nomes nessa situação e não os reporta como defeito.
 
+O gerador do catálogo também entrou no repositório nesta rodada: `ferramentas/paleta/gerar_tokens.py`
+lê `paletas.py`, prova os 21 pares de contraste, escreve as três direções em `build/` e instala a B em
+`scripts/ui/tokens.gd`. A prova é que rodar o gerador devolve o arquivo commitado, e o diff da
+instalação muda só o cabeçalho que ensina o comando.
+
 A limpeza não mudou um pixel: as três capturas de diplomacia refeitas depois dela têm o mesmo MD5
 das commitadas (`cap-dip-neutra.png`, `cap-dip-cordial.png` e `cap-dip-guerra.png`), zero pixel
 diferente em 3.686.400 por imagem. A bateria completa depois da limpeza ficou nos mesmos **30

@@ -7,7 +7,7 @@ Data: 05/12/2026. Papéis: direção de arte (4) e design de UX/UI (3), em revis
 O jogo não tem uma direção de arte. Tem quatro linguagens visuais convivendo, e só uma delas tem regra escrita e provada:
 
 1. o **tabuleiro** 3D, com cor chapada por vértice, textura procedural, nenhum contorno e luz própria;
-2. o **papel**, a interface, com paleta gerada e 21 pares de contraste provados (`scripts/ui/tokens.gd`, gerado por `build/paletas.py`);
+2. o **papel**, a interface, com paleta gerada e 21 pares de contraste provados (`scripts/ui/tokens.gd`, gerado por `ferramentas/paleta/paletas.py`);
 3. a **capa**, a barra do topo e o menu, quase pretos, que pertencem ao papel mas com valor 13 contra 87;
 4. a **placa pintada**, os retratos de líder, ainda fora do jogo, com saturação 104 a 131 contra 28 a 68 de tudo o que está dentro.
 
@@ -155,8 +155,8 @@ Cada passo muda o que aparece na tela e tem prova própria. Nenhum passo depende
 1. **A fronteira vira tinta** (30 min). Tirar o `UNSHADED`, pintar a faixa com a cor do dono escurecida e o contorno em tinta. Prova: a mesma captura de vila, com a escada de valor refeita; a faixa desce de 72 para a faixa da peça.
 2. **O tabuleiro para de fingir textura** (2 h). `TEXTURA_FORCA` para 0,15, `RELEVO` para 0, trama de linhas no lugar do ruído, luz e ambiente na cor do papel. Prova: A/B contra a captura de hoje.
 3. **A peça ganha contorno** (4 h). Uma passada invertida reaproveitável para unidade, prédio e árvore, com tinta de `tokens.gd`. Prova: close da vila com as peças destacadas do chão.
-4. **Uma tabela de dono só** (3 h). `build/paletas.py` passa a emitir as seis cores de dono, e as três camadas leem dela. Prova: `prancha_donos.py` com ΔE zero nas três fileiras.
-5. **Tokens do tabuleiro no gerador** (3 h). Biomas, tinta e papel de luz saem de `build/paletas.py` junto com a interface, com teste de ΔE na captura.
+4. **Uma tabela de dono só** (3 h). `ferramentas/paleta/paletas.py` passa a emitir as seis cores de dono, e as três camadas leem dela. Prova: `prancha_donos.py` com ΔE zero nas três fileiras.
+5. **Tokens do tabuleiro no gerador** (3 h). Biomas, tinta e papel de luz saem de `ferramentas/paleta/paletas.py` junto com a interface, com teste de ΔE na captura.
 6. **A árvore ilustrada** (1 dia). Um glifo por tecnologia, grade com linhas de tinta, era como faixa.
 7. **As placas** (feito em 06/12/2026). As dezesseis no registro travado, aplicadas no painel de diplomacia como placa de papel ao lado do dossiê, com o povo escrito em caixa alta embaixo do retrato. A saturação medida na tela fica entre 40,0 e 58,3, dentro dos 40 a 60 do R9. O que resta é o desenho de cada rosto (três studies pintados continuam fora do jogo, em `ferramentas/retratos/saidas`: `hatshepsut.png`, `nasser.png` e `pakal.png`, mais um recusado), não o registro nem a aplicação. O teto deste pipeline está medido em `42-identidade-dos-lideres.md` §12.
 
@@ -169,7 +169,7 @@ Os passos 1 a 4 cabem em um dia de trabalho e são os que o jogador vê de imedi
 - Contorno na grade de hexágonos. A grade é impressa, a peça é recortada.
 - Segunda luz, sombra colorida, gradiente dentro de face.
 - Asset de terceiro, foto projetada, retrato com saturação acima de 60.
-- Qualquer cor nova fora de `build/paletas.py`.
+- Qualquer cor nova fora de `ferramentas/paleta/paletas.py`.
 
 ## 11. O que este documento pede
 

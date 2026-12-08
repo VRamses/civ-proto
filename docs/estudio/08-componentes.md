@@ -2,7 +2,7 @@
 
 Doze componentes fecham todas as telas previstas em `03-ux.md`. Cada um tem anatomia, estados, medida e teclado definidos aqui; tela nova escolhe entre estes doze em vez de inventar peça. O código de referência é `scripts/hud.gd`, que já usa os tokens abaixo.
 
-**Estado em 05/12/2026:** a biblioteca deixou de ser especificação e virou código na direção "PAPEL". Existem no build os componentes 1 (botão), 2 (cartão com lombada), 4 (barra de recurso), 11 (barra de progresso) e 12 (aviso), todos redesenhados nesta rodada; os outros sete entram junto com a tela que os usa. Os valores de cor e de medida não são mais decididos aqui: eles moram em `scripts/ui/tokens.gd`, gerado por `build/paletas.py` com 21 provas de contraste. Esta página diz o que usar e quando, não o hexadecimal.
+**Estado em 05/12/2026:** a biblioteca deixou de ser especificação e virou código na direção "PAPEL". Existem no build os componentes 1 (botão), 2 (cartão com lombada), 4 (barra de recurso), 11 (barra de progresso) e 12 (aviso), todos redesenhados nesta rodada; os outros sete entram junto com a tela que os usa. Os valores de cor e de medida não são mais decididos aqui: eles moram em `scripts/ui/tokens.gd`, gerado por `ferramentas/paleta/paletas.py` com 21 provas de contraste. Esta página diz o que usar e quando, não o hexadecimal.
 
 ## Cinco regras gerais
 
@@ -37,7 +37,7 @@ A paleta é de papel sobre tabuleiro, não de painel escuro: o mapa é claro e i
 
 A barra do topo é a única superfície escura e tem tinta própria, porque texto de papel sobre `#1C1711` não alcança contraste: `TINTA_DO_TOPO` `#F3EEE6`, `TINTA_SECUNDARIA_DO_TOPO` `#E2D9C8`, `TINTA_FRACA_DO_TOPO` `#CABEA6`, e as tintas de recurso `OURO_DO_TOPO` `#F0C97B`, `CIENCIA_DO_TOPO` `#AFD0E8`, `CULTURA_DO_TOPO` `#D6C1E4`. Fora da barra elas não valem.
 
-Contraste mínimo: 4,5 para 1 em texto normal e 3 para 1 em texto grande, medido sobre `CARTAO` e sobre `FUNDO`. As 21 provas ficam em `build/paletas.py` e rodam ao gerar os tokens; componente que pinta cor fora da tabela não tem prova e a revisão reprova.
+Contraste mínimo: 4,5 para 1 em texto normal e 3 para 1 em texto grande, medido sobre `CARTAO` e sobre `FUNDO`. As 21 provas ficam em `ferramentas/paleta/paletas.py` e rodam ao gerar os tokens; componente que pinta cor fora da tabela não tem prova e a revisão reprova.
 
 ### Medida
 

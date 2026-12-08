@@ -290,13 +290,6 @@ repositório.
 3. **O modelo de cultura em tela.** Para o caminho de Civ V ser jogável faltam a barra no HUD, a Utopia
    na lista de edifícios, a IA produzindo a Utopia, `jogo.gd` publicando `modelo` e `utopia_concluida`,
    o save e a tela de partida nova.
-4. **O gerador dos tokens dentro do repositório.** `scripts/ui/tokens.gd` se declara arquivo gerado e
-   manda rodar `python build/gerar_tokens.py`, mas esse script não está no repositório nem em `build/`,
-   que o git ignora. Ele existe fora, em `Projetos/CivProto-papel/build/paleta/`, junto de `paletas.py`,
-   que prova os 21 pares de contraste antes de escrever. Sem ele o arquivo de tokens não pode ser
-   refeito a partir do que está commitado. O que falta é trazer os dois scripts para
-   `ferramentas/paleta/` e dar a eles uma opção que escreva `scripts/ui/tokens.gd`, provando que o
-   resultado sai igual byte a byte ao de hoje.
 
 ### Fechado na madrugada de 08/12/2026
 
@@ -318,6 +311,14 @@ saíram, e `DISTANCIA_MINIMA_DOS_INICIOS` era regra viva que morava no jogo e es
 literal duas vezes em `teste_sim.gd`, que agora lê o número do jogo. A limpeza não mexeu em nenhum
 pixel: as três capturas de diplomacia refeitas depois dela saíram com o mesmo MD5 das commitadas.
 Detalhe em [07-testes](07-testes.md), seção "O que a bateria não vê".
+
+Ainda na mesma madrugada, o gerador dos tokens entrou no repositório. `scripts/ui/tokens.gd` se dizia
+arquivo gerado e mandava rodar `python build/gerar_tokens.py`, que nunca esteve no repositório nem em
+`build/`, que o git ignora: o arquivo de tokens não podia ser refeito a partir do que estava
+commitado. Agora `ferramentas/paleta/gerar_tokens.py` e `ferramentas/paleta/paletas.py` são versionados;
+o primeiro escreve as três direções em `build/` e, com `--instalar`, grava a direção B em
+`scripts/ui/tokens.gd`. A prova é o próprio `tokens.gd`: rodar o gerador outra vez devolve o arquivo
+que está commitado, e o diff da instalação muda só o cabeçalho que ensina o comando.
 
 1. **Retrato por semente** existe em `RETRATO.por_semente()` e ainda **não tem quem chame**: a tela de
    partida nova sorteia nação e líder pela semente pelo caminho dela, e o retrato de 62 px mostra a placa

@@ -2,9 +2,10 @@ extends RefCounted
 
 # Fonte unica dos tokens visuais do HUD.
 #
-# ARQUIVO GERADO. Nao edite a mao: rode `python build/gerar_tokens.py`, que le
-# DIRECOES de build/paletas.py e escreve as tres direcoes de uma vez. O mesmo script
-# prova os 21 pares de contraste (16 de texto, 5 de grafico) antes de escrever.
+# ARQUIVO GERADO. Nao edite a mao: rode `python ferramentas/paleta/gerar_tokens.py
+# --instalar`, que le DIRECOES de ferramentas/paleta/paletas.py, escreve as tres
+# direcoes em build/ e instala a B aqui. O mesmo script prova os 21 pares de contraste
+# (16 de texto, 5 de grafico) antes de escrever.
 #
 # Esta e a direcao B, PAPEL: Documento de estado sobre o mapa: papel marfim, tinta de nanquim, ocre de carimbo.
 #
@@ -21,7 +22,7 @@ extends RefCounted
 #   6  borda de cartao                  12  texto primario
 
 # Direcao desta paleta. scripts/ui/tema.gd le daqui para escolher a familia dos
-# titulos; build/gerar_tokens.py escreve. Nao e regra de jogo, e etiqueta.
+# titulos; ferramentas/paleta/gerar_tokens.py escreve. Nao e regra de jogo, e etiqueta.
 const DIRECAO := "B"
 const DIRECAO_CONCEITO := "PAPEL"
 

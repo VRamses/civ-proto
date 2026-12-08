@@ -11,7 +11,7 @@ Uso:
     python ferramentas/checar_mortos.py            # relatorio
     python ferramentas/checar_mortos.py --falhar   # codigo 1 se achar morto
 
-`scripts/ui/tokens.gd` fica de fora: e arquivo GERADO (`build/gerar_tokens.py`) e
+`scripts/ui/tokens.gd` fica de fora: e arquivo GERADO (`ferramentas/paleta/gerar_tokens.py`) e
 carrega a paleta inteira de proposito, entao const sem uso ali e vocabulario, nao
 sobra. O relatorio conta quantos nomes do arquivo gerado estao nessa situacao.
 """

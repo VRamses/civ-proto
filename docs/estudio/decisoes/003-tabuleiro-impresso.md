@@ -11,7 +11,7 @@ Registrado por: produção
 | Direção de arte | "Tabuleiro impresso": papel, tinta e peça sobre um mapa iluminado. Fecha a colcha de retalhos de quatro tabelas de cor escritas à mão |
 | Documento da direção | `docs/estudio/31-sistema-de-arte.md`, com as regras R1 a R10, cada uma com a sua prova |
 | Paleta de interface | Papel. `CARTAO` `#F5EEE0` sobre `FUNDO` `#1C1711`; a barra do topo é a única superfície escura |
-| Fonte dos valores | `scripts/ui/tokens.gd`, gerado por `build/paletas.py` na direção "PAPEL" com 21 provas de contraste. Hexágono solto em tela é reprovado na revisão |
+| Fonte dos valores | `scripts/ui/tokens.gd`, gerado por `ferramentas/paleta/paletas.py` na direção "PAPEL" com 21 provas de contraste. Hexágono solto em tela é reprovado na revisão |
 | Iconografia | Desenhada em código, `scripts/ui/icones.gd`, grade de 16 e traço de 1,5. Nenhum pacote de terceiro |
 | Sombra | Dura, deslocamento de 2 a 3 px, sem desfoque. Papel pousa sobre o tabuleiro |
 | Lombada de cartão | 3 px na borda esquerda, na cor da família: âmbar pesquisa, verde unidade, vermelho prévia, cor do aviso nos recados |
@@ -22,7 +22,7 @@ Registrado por: produção
 
 O dono do projeto reprovou a interface em duas frases: "a HUD ainda está bem crua e amadora" e "está parecendo jogo mobile de baixo custo". A reprovação não foi de gosto: a mesma sessão de capturas mostrou que a hierarquia da tela estava invertida. A barra do topo ficava em 13 de valor sobre um terreno de 44 e um cartão de papel de 78, ou seja, o elemento que organiza a leitura era o mais apagado da tela, e a fronteira do território, em `SHADING_MODE_UNSHADED`, era o mais claro e o mais saturado de todos.
 
-A causa não era falta de talento, era falta de uma direção só. Quatro tabelas de cor viviam em paralelo: `data/sim/lideres.json`, `scripts/main.gd:26`, `scripts/fronteira3d.gd:41` e a paleta da interface gerada em `build/paletas.py`. Medido em CIE76, o mesmo dono chegava a ter três cores diferentes: Egito 45,4 e 47,6 de distância entre pares; Maias 84,3 e 76,6. Enquanto isso a interface era a única parte com prova de contraste, e por isso era a única parte coerente. "Colcha de retalhos" era literal: a costura ficava exatamente entre o que era gerado e o que era digitado à mão.
+A causa não era falta de talento, era falta de uma direção só. Quatro tabelas de cor viviam em paralelo: `data/sim/lideres.json`, `scripts/main.gd:26`, `scripts/fronteira3d.gd:41` e a paleta da interface gerada em `ferramentas/paleta/paletas.py`. Medido em CIE76, o mesmo dono chegava a ter três cores diferentes: Egito 45,4 e 47,6 de distância entre pares; Maias 84,3 e 76,6. Enquanto isso a interface era a única parte com prova de contraste, e por isso era a única parte coerente. "Colcha de retalhos" era literal: a costura ficava exatamente entre o que era gerado e o que era digitado à mão.
 
 ## O que mudou na interface
 
