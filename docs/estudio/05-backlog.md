@@ -239,3 +239,48 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 4. **Campo de efeito no contrato dos dados.** Resolvido em parte na fase 11: a versão 2 do schema tem
    `defesa` e `manutencao` no edifício e `manutencao` na unidade, e o validador confere os dois. Continua
    em aberto o `efeito` genérico, que serviria para qualquer campo novo sem mexer no schema outra vez.
+
+## Estado das pendências em 08/12/2026
+
+Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.011 provas e 0 falhas. O que
+segue é o que **depende de decisão do dono** e o que **ainda não existe**, separado do que já está no
+repositório.
+
+### Depende do dono
+
+1. **Vitória por cultura.** Três caminhos foram oferecidos depois da crítica de que a condição atual é
+   fraca. Hoje o jogo que se joga continua o de **900 de cultura acumulada** (`modelo: cultura_900` em
+   `data/sim/vitoria.json`). O caminho de Civ V, com influência por rival e a obra Utopia, está escrito e
+   medido ao lado (`influencia_por_rival`, 1 rival para dominar, faixas Dominante 150, Influente 100,
+   Conhecido 50, Desconhecido 0, Utopia de 600 de produção exigindo Influente com todos), mas desligado.
+   Medido em 11 partidas e 20 medições: as 7 derrotas ficaram entre 24 e 95 por cento de influência e as
+   4 vitórias entre 137 e 241 por cento, então a faixa de 100 separa todas. Detalhe em
+   [59-vitoria-por-cultura](59-vitoria-por-cultura.md).
+2. **Cancelar pesquisa.** O pedido original citava um gancho de cancelar, e o contrato que os testes
+   cobram hoje diz o contrário: o que já entrou no acumulado não volta. Ligar o cancelamento muda
+   `tools/teste_pesquisa.gd` e o desenho da tela de tecnologia. Falta a palavra do dono.
+3. **As 12 renomeações do widget do Muse.** Só "Atirador de Funda" foi aplicada. A lista fechada é:
+   Banca para Sistema Bancário, Telecomunicação para Telecomunicações, Imprensa para Tipografia, Nave
+   para Nave Espacial, Usina para Usina Termelétrica, Reator para Reator Nuclear, Domo para Domo
+   Habitacional, Blindado para Tanque, Jato para Caça a Jato, Arqueiro de Pluma para Atlatlista,
+   Jefferson o Explorador para o Fundador, Dom Pedro II o Pacificador para o Magnânimo, Cartago em Roma
+   para Pompeia ou Cápua.
+4. **Os 15 a 25 por cento do desconto de pesquisa são palpite.** A regra está ligada e provada
+   (Navegação 110 para 88, Mecânica 210 para 168, Ferrovia 470 para 399, Satélite 1060 para 795, Colônia
+   Orbital 1580 para 1264), mas nenhuma partida de balance foi rodada com ela. Ver
+   [58-eureka-e-desconto](58-eureka-e-desconto.md).
+
+### Ainda não existe
+
+1. **Geometria nova das peças 3D.** As nove peças continuam as de `forma-core 0.4`, um nó único
+   `forma_mesh`, sem material, 1.122 triângulos. O que mudou em 08/12 foi só a proporção e o portão de
+   envelope por classe. Falta desenho novo para as aéreas, o blindado, o mecha e o elefante, que hoje
+   desenham outra forma emprestada, e faltam enfeite, estado de dano e animação. Detalhe em
+   [60-modelos-3d](60-modelos-3d.md).
+2. **Retrato a partir de foto para os outros 15 líderes.** Só o Vargas tem foto de referência. As outras
+   quinze placas nasceram de texto e podem não lembrar a figura histórica. O caminho para corrigir já
+   existe e está provado (`ferramentas/retratos/retrato_da_foto.py`), falta a foto de cada um. Ver
+   [57-retrato-a-partir-de-foto](57-retrato-a-partir-de-foto.md).
+3. **O modelo de cultura em tela.** Para o caminho de Civ V ser jogável faltam a barra no HUD, a Utopia
+   na lista de edifícios, a IA produzindo a Utopia, `jogo.gd` publicando `modelo` e `utopia_concluida`,
+   o save e a tela de partida nova.
