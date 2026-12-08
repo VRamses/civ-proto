@@ -9,8 +9,8 @@ extends RefCounted
 # clique.
 #
 # A ordem da lista é a ordem da fileira no cartão: primeiro o que muda o mapa (atacar,
-# fundar, explorar), depois a postura (fortificar, dormir), depois o que desfaz ordem
-# (parar) e por último o que tira a peça do jogo (desbandar).
+# fundar, melhorar, explorar), depois a postura (fortificar, dormir), depois o que desfaz
+# ordem (parar) e por último o que tira a peça do jogo (desbandar).
 #
 # A disponibilidade é julgada com o contexto que a cena entrega. Ação que a classe tem e o
 # momento recusa continua na fileira, apagada e com o motivo escrito na ajuda: é isso que
@@ -18,6 +18,7 @@ extends RefCounted
 
 const ATACAR := "atacar"
 const FUNDAR := "fundar"
+const MELHORAR := "melhorar"
 const EXPLORAR := "explorar"
 const FORTIFICAR := "fortificar"
 const DORMIR := "dormir"
@@ -28,6 +29,7 @@ const DESBANDAR := "desbandar"
 const ROTULOS := {
 	ATACAR: "Atacar  A",
 	FUNDAR: "Fundar  B",
+	MELHORAR: "Construir  M",
 	EXPLORAR: "Explorar  E",
 	FORTIFICAR: "Fortificar  F",
 	DORMIR: "Dormir  Z",
@@ -38,6 +40,7 @@ const ROTULOS := {
 const TECLAS := {
 	ATACAR: "A",
 	FUNDAR: "B",
+	MELHORAR: "M",
 	EXPLORAR: "E",
 	FORTIFICAR: "F",
 	DORMIR: "Z",
@@ -45,12 +48,11 @@ const TECLAS := {
 	DESBANDAR: "X",
 }
 
-# O que o tipo ainda não tem, dito na linha de ajuda quando nenhuma ação está apagada. Existe
-# para não mentir por omissão: o trabalhador não ganha um botão de construir melhoria porque a
-# melhoria não existe no jogo, e o cartão escreve isso em vez de deixar o jogador procurando.
-const NOTAS := {
-	"trabalhador": "Melhoria de terreno ainda não existe no jogo",
-}
+# O que o tipo ainda não tem, dito na linha de ajuda quando nenhuma ação está apagada. Vazio é
+# tipo sem nota. O trabalhador saiu daqui quando ganhou o botão de construir: a frase dizia que
+# a melhoria não existia no jogo, e agora ela existe, então o motivo de qualquer recusa vem de
+# melhorias.pode_construir e a nota só serve para o que ainda não tem ação nenhuma.
+const NOTAS := {}
 
 
 # Lista de ações da unidade, na ordem da fileira. Cada item é
@@ -76,6 +78,13 @@ static func da_unidade(contexto: Dictionary) -> Array:
 	if tipo == "colono":
 		lista.append(_item(FUNDAR, bool(contexto.get("pode_fundar", false)),
 			String(contexto.get("motivo_do_fundar", ""))))
+
+	# Construir é o ofício do trabalhador, como Fundar é o do colono: o botão nasce sempre para
+	# ele e o momento (terreno, tecnologia, obra em andamento) decide se vem aceso. A regra de
+	# onde cabe é de melhorias.pode_construir, e o veredito chega pronto no contexto.
+	if tipo == "trabalhador":
+		lista.append(_item(MELHORAR, bool(contexto.get("pode_melhorar", false)),
+			String(contexto.get("motivo_da_melhoria", ""))))
 
 	# Explorar é do batedor e dos navios: é o que eles fazem além de brigar. O batedor é o
 	# único militar que enxerga longe e é o que o jogador manda para o escuro.

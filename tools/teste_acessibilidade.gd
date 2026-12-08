@@ -32,7 +32,7 @@ const CONTRASTE_GRAFICO := 3.0
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 696
+const TOTAL_ESPERADO := 700
 
 var provas := 0
 var falhas := 0
@@ -710,8 +710,8 @@ func _conferir_acoes_do_cartao() -> void:
 			terceira_da_segunda += 1
 	_ok(terceira_da_segunda == 0, "a segunda fileira não deixa botão na coluna que não tem ação")
 
-	# Trabalhador: sem ação de classe, sobram Dormir e Remover, e a ajuda diz o que ele ainda não
-	# tem. É nota neutra, não erro: 13 px, texto secundário, e nada de acusar o jogador.
+	# Trabalhador: Construir, Dormir e Remover. O Construir nasce apagado quando o terreno não
+	# aceita obra, e o cartão avisa sem acusar o jogador: nota neutra de 13 px, texto secundário.
 	var classe_civil := String(jogo.catalogo_unidades["trabalhador"]["classe"])
 	var civil := {"id": 33, "tipo": "trabalhador", "nome": "Trabalhador 33", "vida": 20,
 		"forca": 0, "movimentos": 1, "movimentos_max": 2, "casa": Vector2i(0, 0),
@@ -719,13 +719,15 @@ func _conferir_acoes_do_cartao() -> void:
 		"motivo_do_fundar": "", "pode_atacar": false,
 		"alvo_do_ataque": Vector2i(-1, -1), "motivo_do_ataque": ""}
 	hud.mostrar_unidade(civil)
-	_ok(hud._btn_dormir.visible and hud._btn_desbandar.visible,
-		"o trabalhador fica com Dormir e Remover")
+	_ok(hud._btn_melhorar.visible and hud._btn_dormir.visible and hud._btn_desbandar.visible,
+		"o trabalhador fica com Construir, Dormir e Remover")
+	_ok(hud._btn_melhorar.disabled,
+		"sem veredito do terreno o Construir nasce apagado")
 	_ok(not atacar.visible and not fundar.visible and not hud._btn_explorar.visible
 		and not hud._btn_fortificar.visible and not parar.visible,
 		"o trabalhador não ganha ação de classe nenhuma")
-	_ok(String(ajuda.text) == "Melhoria de terreno ainda não existe no jogo",
-		"a ajuda do trabalhador diz o que falta no jogo: %s" % String(ajuda.text))
+	_ok(not String(ajuda.text).contains("Melhoria de terreno"),
+		"a ajuda do trabalhador não repete que a melhoria não existe: %s" % String(ajuda.text))
 	_ok(ajuda.get_theme_color("font_color") == hud.SECUNDARIO,
 		"a nota do trabalhador é texto secundário, não vermelho de recusa")
 	_ok(ajuda.get_theme_font_size("font_size") == hud.T.TEXTO_NOTA,

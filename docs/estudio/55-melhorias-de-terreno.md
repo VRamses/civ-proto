@@ -1,8 +1,9 @@
 # 55 - Melhorias de terreno
 
-Contrato da frente que dá ao trabalhador o que fazer. Hoje o trabalhador anda, dorme,
-explora e não constrói nada: o cartão dele escreve "Melhoria de terreno ainda não existe
-no jogo". Este documento é a tabela de dado, a regra e a ordem de implementação.
+Contrato da frente que dá ao trabalhador o que fazer. O trabalhador anda, dorme, explora e,
+desde esta entrega, constrói: o cartão dele tem o botão Construir, apagado com o motivo quando
+a casa não aceita a obra. Este documento é a tabela de dado, a regra, a interface e a ordem de
+implementação.
 
 ## Tabela
 
@@ -26,8 +27,8 @@ Regras do arquivo, cobradas pela prova:
 
 `melhorias.pode_construir(melhorias, id, tipo, concluidas, melhoria_da_casa)` devolve
 `{"pode": bool, "motivo": String}`, no mesmo formato que o painel já lê em outras telas.
-A ordem de comando da simulação e o botão do painel vão chamar essa função, então não
-existe a versão do texto e a versão do clique. Os motivos, escritos para o jogador:
+A ordem de comando da simulação e o botão do cartão chamam essa função, então não existe a
+versão do texto e a versão do clique. Os motivos, escritos para o jogador:
 
 - "melhoria inexistente"
 - "não se constrói aqui"
@@ -35,6 +36,29 @@ existe a versão do texto e a versão do clique. Os motivos, escritos para o jog
 - "<melhoria> não cabe em <terreno>"
 - "a casa já tem <melhoria>"
 - "exige a tecnologia <id>"
+
+## Interface
+
+O jogador vê, no cartão do trabalhador, o botão **Construir  M** na primeira posição da
+fileira, antes de Dormir; a tecla M faz o mesmo que o clique. O botão nunca some: ação que a
+classe tem e o momento recusa continua na fileira, apagada, com o motivo escrito na linha de
+ajuda do cartão, que é a mesma doutrina do Atacar sem alvo e do Fundar sobre cidade.
+
+- aceso, a ajuda diz o que a obra vai ser e quanto custa: "Fazenda: 4 turnos de obra";
+- apagado, a ajuda diz por que não dá: "Exige a tecnologia agricultura", "Não se constrói na
+  água", "A casa já tem Fazenda", "Obra de Fazenda em andamento: faltam 2 turnos", "Não se
+  constrói no centro da cidade", "A casa está fora do território";
+- o motivo do terreno é o da regra única, com a primeira letra em maiúscula porque a linha de
+  ajuda é frase; a tela não reescreve o texto da regra.
+
+O `hud.gd` monta o veredito com o `pode_construir` e com as três recusas que não são do
+terreno (obra em andamento, centro da cidade, fora do território), na mesma ordem do
+`_comando_melhorar` de `jogo.gd`. É a duplicação aceita desta frente: o `jogo.gd` não estava no
+escopo, e a prova do cartão compara a frase da ajuda com o motivo que a regra devolve.
+
+O clique pede `{"tipo": "melhorar", "unidade": id, "melhoria": id}` com o id que o cartão
+sugeriu, e a cena limpa a linha de rota como faz em toda ordem de unidade. Sem melhoria
+sugerida (botão apagado), a cena avisa em vez de mandar ordem vazia.
 
 ## Rendimento
 
@@ -57,14 +81,17 @@ Pronto neste commit:
   melhorias, e `dados_da_casa` mostra a melhoria e o rendimento dela no painel da casa;
 - save: `melhorias` e a obra em andamento entram no retrato, versão de 4 para 5, com migração
   que completa as chaves vazias em vez de recusar o arquivo antigo;
+- interface: botão Construir M no cartão do trabalhador, apagado com o motivo na linha de
+  ajuda, tecla M e ordem `melhorar` encaminhada pela cena com o id da melhoria sugerida;
 - suíte própria `tools/teste_melhoria.gd` com 101 provas (tabela e jogo), no
-  `rodar_testes.cmd`.
+  `rodar_testes.cmd`;
+- `tools/teste_acoes.gd` com 207 provas: a fileira do trabalhador e o cartão montado num HUD
+  de verdade, aceso com "Fazenda: 4 turnos de obra", apagado com o motivo da regra e também
+  com um trabalhador de partida real, que é o caminho que a cena usa.
 
 Falta, nesta ordem:
 
-1. painel: botão de construir com o motivo do `pode_construir` na ajuda, e a ação
-   `melhorar` na fileira do trabalhador (hoje a nota diz que não existe);
-2. 3D e IA: peça da melhoria na casa e o adversário construindo como o jogador.
+1. 3D e IA: peça da melhoria na casa e o adversário construindo como o jogador.
 
 Cada passo entra com prova na suíte que já cobre aquele assunto, e o total esperado da
 suíte sobe junto.

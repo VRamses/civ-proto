@@ -2461,7 +2461,7 @@ func _no_da_arvore(tec_id: String, tecno: Dictionary, concluidas: Array, atual: 
 	return {
 		"id": tec_id,
 		"nome": String(no.get("nome", tec_id)),
-		"custo": int(no.get("custo", 0)),
+		"custo": TecnologiasScript.custo_com_desconto(tecno, tec_id, concluidas),
 		"estado": estado,
 		"detalhe": detalhe,
 		"libera": libera,
@@ -2625,7 +2625,7 @@ func _parar_unidade(unidade_id: int) -> void:
 
 
 func _acao_da_unidade(id: String) -> void:
-	# Ordens de postura do cartão: fortificar, dormir, despertar, explorar e desbandar. A
+	# Ordens do cartão: construir, fortificar, dormir, despertar, explorar e desbandar. A
 	# simulação julga o resto; aqui só se recusa cedo quando a partida já acabou ou o turno
 	# está rodando, e se avisa o motivo devolvido em vez de não acontecer nada.
 	if hud == null or jogo == null:
@@ -2649,8 +2649,16 @@ func _acao_da_unidade(id: String) -> void:
 		_desbandar_armado = -1
 	else:
 		_desbandar_armado = -1
-	var r: Dictionary = jogo.executar({"tipo": id, "unidade": unidade_id,
-		"jogador": DONO_HUMANO})
+	var comando := {"tipo": id, "unidade": unidade_id, "jogador": DONO_HUMANO}
+	# Construir leva o id da melhoria que o cartão julgou possível: a cena não escolhe a obra
+	# por conta própria, senão a tela e a simulação teriam duas opiniões sobre a mesma casa.
+	if id == "melhorar":
+		var melhoria: String = hud.melhoria_do_cartao()
+		if melhoria == "":
+			hud.avisar("Nenhuma melhoria cabe na casa deste trabalhador.", COR_RECUSA)
+			return
+		comando["melhoria"] = melhoria
+	var r: Dictionary = jogo.executar(comando)
 	if not bool(r.get("ok", false)):
 		var motivo := String(r.get("motivo", "")).strip_edges()
 		if motivo == "":
@@ -2662,6 +2670,10 @@ func _acao_da_unidade(id: String) -> void:
 	# Desbandar tira a peça do mapa: o cartão que a mostrava não pode continuar aberto.
 	if id == "desbandar":
 		selecionada = -1
+		_limpar_linha_rota()
+	# Construir apaga a rota da unidade na simulação: a linha desenhada não pode ficar para trás
+	# prometendo um caminho que a obra já cancelou.
+	elif id == "melhorar":
 		_limpar_linha_rota()
 	_publicar_avisos()
 	_sincronizar_pecas()
@@ -3255,6 +3267,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_ordem_do_cartao("fortificar")
 			KEY_Z:
 				_ordem_do_cartao("dormir")
+			KEY_M:
+				# M ergue a melhoria que o cartão do trabalhador está oferecendo: a mesma
+				# ordem do botão Construir, com a obra escolhida pela regra do painel.
+				_ordem_do_cartao("melhorar")
 			KEY_X:
 				_ordem_do_cartao("desbandar")
 			KEY_A:

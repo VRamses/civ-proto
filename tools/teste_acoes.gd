@@ -15,6 +15,7 @@ extends SceneTree
 
 const JOGO := preload("res://scripts/sim/jogo.gd")
 const ACOES := preload("res://scripts/sim/acoes.gd")
+const HUD := preload("res://scripts/hud.gd")
 const ARQUIVO_UNIDADES := "res://data/sim/unidades.json"
 const SEMENTE := 20261206
 
@@ -22,7 +23,7 @@ const SEMENTE := 20261206
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 189
+const TOTAL_ESPERADO := 207
 
 var falhas := 0
 var provas := 0
@@ -30,6 +31,13 @@ var provas := 0
 
 func _initialize() -> void:
 	print("== teste das acoes por unidade ==")
+	# O cartão do trabalhador é montado num HUD de verdade, e HUD só entra na árvore depois do
+	# primeiro quadro: a suíte inteira roda no adiado por causa disso.
+	_rodar.call_deferred()
+
+
+func _rodar() -> void:
+	await process_frame
 	_conferir_tabela()
 	_conferir_motivos()
 	_conferir_contraprova_da_fileira_antiga()
@@ -41,6 +49,7 @@ func _initialize() -> void:
 	_conferir_explorar()
 	_conferir_desbandar()
 	_conferir_dono_errado()
+	await _conferir_cartao_do_trabalhador()
 	print("")
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: TESTE DAS ACOES: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -68,6 +77,7 @@ func _contexto(tipo: String, classe: String, forca: int, extra := {}) -> Diction
 		"tipo": tipo, "classe": classe, "forca": forca, "movimentos": 2,
 		"pode_atacar": true, "motivo_do_ataque": "",
 		"pode_fundar": true, "motivo_do_fundar": "",
+		"pode_melhorar": false, "motivo_da_melhoria": "",
 		"tem_rota": false, "fortificado": false, "dormindo": false, "tem_escuro": true,
 	}
 	for chave in extra.keys():
@@ -102,8 +112,8 @@ func _conferir_tabela() -> void:
 		["fundar", "dormir", "desbandar"]),
 		"colono tem Fundar, Dormir e Desbandar, nessa ordem")
 	_ok(_mesma_lista(_ids(_contexto("trabalhador", "civil", 0)),
-		["dormir", "desbandar"]),
-		"trabalhador tem Dormir e Desbandar e mais nada")
+		["melhorar", "dormir", "desbandar"]),
+		"trabalhador tem Construir, Dormir e Desbandar, nessa ordem")
 	_ok(_mesma_lista(_ids(_contexto("batedor", "militar", 4)),
 		["atacar", "explorar", "fortificar", "dormir", "desbandar"]),
 		"batedor tem Atacar, Explorar, Fortificar, Dormir e Desbandar, nessa ordem")
@@ -177,6 +187,19 @@ func _conferir_motivos() -> void:
 		"Fundar sobre cidade existente fica apagado com motivo")
 	_ok(bool(_item(_contexto("trabalhador", "civil", 0), "desbandar").get("disponivel", false)),
 		"Desbandar nasce aceso para qualquer unidade")
+	# O Construir do trabalhador segue a mesma doutrina do Fundar do colono: o botão é da classe
+	# e existe sempre, aceso quando a casa aceita a obra e apagado com o motivo quando não.
+	var com_obra := _contexto("trabalhador", "civil", 0,
+		{"pode_melhorar": true, "motivo_da_melhoria": ""})
+	_ok(bool(_item(com_obra, "melhorar").get("disponivel", false)),
+		"trabalhador com melhoria possível tem Construir aceso")
+	var sem_obra := _contexto("trabalhador", "civil", 0,
+		{"pode_melhorar": false, "motivo_da_melhoria": "Exige a tecnologia agricultura"})
+	_ok(not bool(_item(sem_obra, "melhorar").get("disponivel", true))
+		and String(_item(sem_obra, "melhorar").get("motivo", "")) == "Exige a tecnologia agricultura",
+		"Construir sem melhoria possível fica apagado com o motivo da regra")
+	_ok(_mesma_lista(_ids(sem_obra), ["melhorar", "dormir", "desbandar"]),
+		"o botão apagado continua na fileira: só o motivo muda")
 
 
 func _fileira_antiga(contexto: Dictionary) -> Array:
@@ -242,6 +265,8 @@ func _conferir_catalogo_real() -> void:
 			civis += 1
 			_ok(not lista.has("atacar") and not lista.has("fortificar"),
 				"tipo civil %s não ataca nem fortifica" % tipo)
+		if tipo == "trabalhador":
+			_ok(lista.has("melhorar"), "trabalhador do catálogo tem Construir")
 		if forca > 0 and classe == "militar":
 			com_forca += 1
 			_ok(lista.has("atacar") and lista.has("fortificar"),
@@ -459,3 +484,57 @@ func _conferir_dono_errado() -> void:
 		_ok(not bool(r.get("ok", true)), "%s recusa unidade de outro jogador" % id)
 		_ok(String(r.get("motivo", "")) == "unidade de outro jogador",
 			"%s nomeia o dono errado" % id)
+
+
+func _conferir_cartao_do_trabalhador() -> void:
+	# O botão do jogador é o do cartão, não o item da tabela: monta o HUD de verdade, entrega o
+	# retrato do trabalhador e mede o que ele recebe. Sem "acoes" no retrato, o cartão reconstrói
+	# a fileira com os campos que vieram, que é o mesmo caminho de `_dados_da_unidade`.
+	var hud = HUD.new()
+	get_root().add_child(hud)
+	hud.montar()
+	await process_frame
+	var dados := {
+		"id": 7, "tipo": "trabalhador", "classe": "civil", "nome": "Trabalhador",
+		"vida": 60, "forca": 0, "movimentos": 2, "movimentos_max": 2,
+		"tem_rota": false, "fortificado": false, "dormindo": false, "tem_escuro": false,
+		"pode_fundar": false, "motivo_do_fundar": "",
+		"pode_atacar": false, "motivo_do_ataque": "",
+		"pode_melhorar": true, "motivo_da_melhoria": "",
+		"melhoria_sugerida": {"id": "fazenda", "nome": "Fazenda", "turnos": 4},
+	}
+	hud.mostrar_unidade(dados)
+	_ok(hud._btn_melhorar != null, "o cartão do trabalhador tem o botão Construir")
+	_ok(hud._btn_melhorar.visible, "o botão Construir entra na fileira do trabalhador")
+	_ok(not hud._btn_melhorar.disabled, "com melhoria possível o Construir nasce aceso")
+	_ok(String(hud._btn_melhorar.text) == String(ACOES.ROTULOS[ACOES.MELHORAR]),
+		"o rótulo do Construir é o da tabela de ações")
+	_ok(hud.melhoria_do_cartao() == "fazenda",
+		"o cartão entrega o id da melhoria para a cena montar a obra")
+	_ok(String(hud._lbl_unid_ajuda.text) == "Fazenda: 4 turnos de obra",
+		"com o botão aceso a ajuda diz o que a obra vai ser e quanto custa")
+	# A casa que não aceita melhoria não esconde o botão: ele fica apagado e o motivo vai para a
+	# linha de ajuda. É o caso que o jogador encontra na maior parte do mapa no começo.
+	dados["pode_melhorar"] = false
+	dados["motivo_da_melhoria"] = "Exige a tecnologia agricultura"
+	dados["melhoria_sugerida"] = {}
+	hud.mostrar_unidade(dados)
+	_ok(hud._btn_melhorar.visible and hud._btn_melhorar.disabled,
+		"sem melhoria possível o Construir fica apagado, e não some")
+	_ok(String(hud._lbl_unid_ajuda.text) == "Exige a tecnologia agricultura",
+		"a linha de ajuda escreve o motivo do Construir apagado")
+	_ok(hud.melhoria_do_cartao() == "",
+		"apagado, o cartão não entrega melhoria nenhuma para a cena")
+	# O caminho da cena: um trabalhador de verdade numa partida de verdade, para o veredito do
+	# cartão ser montado pelas regras (obra, centro, território, catálogo, tecnologia), e não por
+	# um retrato escrito à mão aqui.
+	var j := _novo()
+	var id := int(j._criar_unidade(0, "trabalhador", _livres(j)[0], 2))
+	hud.atualizar(j, j.unidade_por_id(id))
+	_ok(hud._btn_melhorar.visible,
+		"no caminho da cena o trabalhador também ganha o Construir")
+	_ok(hud._btn_melhorar.disabled,
+		"sem tecnologia e na casa errada o Construir fica apagado")
+	_ok(String(hud._lbl_unid_ajuda.text) != "",
+		"o cartão diz por que o Construir está apagado: %s" % String(hud._lbl_unid_ajuda.text))
+	hud.queue_free()

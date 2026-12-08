@@ -54,6 +54,9 @@ const VITORIA := preload("res://scripts/sim/vitoria.gd")
 # A tabela de ações por tipo de unidade mora na simulação: o cartão lê de lá em vez de decidir
 # aqui quais botões nascem, e a prova automática lê a mesma tabela.
 const ACOES := preload("res://scripts/sim/acoes.gd")
+# A regra de onde a melhoria cabe e o que ela rende é do módulo de melhorias: o cartão do
+# trabalhador pergunta a ele em vez de repetir a tabela de terreno e tecnologia.
+const MELHORIAS := preload("res://scripts/sim/melhorias.gd")
 const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
 # Só para ler a tabela de tamanhos de mapa e o nome de cada um: a tabela mora na simulação,
 # e uma segunda cópia aqui divergiria do que o jogo realmente gera.
@@ -1182,15 +1185,20 @@ var _unidade_motivo_do_ataque := ""
 var _unidade_alvo_do_ataque := Vector2i(-1, -1)
 var _unidade_pode_fundar := false
 var _unidade_motivo_do_fundar := ""
+var _unidade_pode_melhorar := false
+var _unidade_motivo_da_melhoria := ""
+# Melhoria que o cartão do trabalhador oferece, como {"id", "nome", "turnos"}: é dela que a
+# cena tira o id da obra, então a tela e a simulação não podem ter opiniões diferentes.
+var _unidade_melhoria := {}
 var _unidade_ataca := false
 var _unidade_funda := false
 var _unidade_classe := ""
-# Tipo da unidade em exibição: a nota da ajuda ("Melhoria de terreno ainda não existe no jogo")
-# é do tipo, não da classe.
+# Tipo da unidade em exibição: a nota da ajuda é do tipo, não da classe.
 var _unidade_tipo := ""
 # A fileira do cartão é a lista que veio da tabela de ações, com o veredito de cada uma já
 # julgado pela simulação. A tela não recalcula nada: mostra a lista e apaga o que está recusado.
 var _acoes_da_unidade: Array = []
+var _btn_melhorar: Button
 var _btn_explorar: Button
 var _btn_fortificar: Button
 var _btn_dormir: Button
@@ -1240,9 +1248,9 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	_lbl_unid_detalhe.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_unidade.add_child(_lbl_unid_detalhe)
 
-	# A grade comporta sete ações: cada botão nasce com o rótulo e a tecla da tabela, sem uma
-	# segunda cópia do texto aqui. Atacar e Fundar são os únicos de classe, então nenhuma unidade
-	# carrega os dois e a grade nunca passa de cinco botões.
+	# A grade comporta oito ações, e a fileira de uma unidade nunca passa de cinco: cada botão
+	# nasce com o rótulo e a tecla da tabela, sem uma segunda cópia do texto aqui. Só o
+	# trabalhador carrega o Construir, então oito slots cobrem todas as combinações.
 	_btn_atacar = _acao(ACOES.ROTULOS[ACOES.ATACAR], false)
 	_btn_atacar.pressed.connect(_pedir_atacar)
 	_btn_atacar.visible = false
@@ -1252,6 +1260,12 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	_btn_fundar = _acao(ACOES.ROTULOS[ACOES.FUNDAR], true)
 	_btn_fundar.pressed.connect(func(): pedido_fundar.emit())
 	_cartao_unidade.add_child(_btn_fundar)
+
+	# Construir é a ação do trabalhador: ele ergue a melhoria que o cartão julgou possível na
+	# casa onde está. A ordem leva o id da melhoria, não um "constrói o que der".
+	_btn_melhorar = _acao(ACOES.ROTULOS[ACOES.MELHORAR], false)
+	_btn_melhorar.pressed.connect(_pedir_acao.bind(ACOES.MELHORAR))
+	_cartao_unidade.add_child(_btn_melhorar)
 
 	# Parar a rota é ordem do jogador: o botão só entra na linha quando a unidade tem rota
 	# agendada, porque sem rota não existe o que parar.
@@ -1357,18 +1371,31 @@ func _linha_de_acoes() -> void:
 
 func _texto_da_ajuda() -> String:
 	# Ajuda do cartão: o motivo do primeiro botão apagado, na ordem da fileira, que é a ordem em
-	# que o jogador os vê. Com tudo aceso, a nota do tipo (o que ele ainda não tem) e, para quem
-	# não tem nota, a frase de movimento. Nenhuma das frases acusa o jogador.
+	# que o jogador os vê. Com tudo aceso, o trabalhador diz o que vai erguer e em quantos turnos
+	# (o clique precisa ter nome e preço na tela), depois a nota do tipo e, para quem não tem
+	# nota, a frase de movimento. Nenhuma das frases acusa o jogador.
 	for item in _acoes_da_unidade:
 		if bool(item.get("disponivel", true)):
 			continue
 		var motivo := String(item.get("motivo", ""))
 		if motivo != "":
 			return motivo
+	if _unidade_pode_melhorar and not _unidade_melhoria.is_empty():
+		return _frase_da_obra()
 	var nota := ACOES.nota(_unidade_tipo)
 	if nota != "":
 		return nota
 	return "Botão direito move"
+
+
+func _frase_da_obra() -> String:
+	# Nome e turnos da melhoria oferecida: "Fazenda: 4 turnos de obra". Singular só para a obra
+	# de um turno, que é o piso de melhorias.gd.
+	var nome := String(_unidade_melhoria.get("nome", ""))
+	var turnos := int(_unidade_melhoria.get("turnos", 0))
+	if nome.is_empty() or turnos <= 0:
+		return "Botão direito move"
+	return "%s: %d %s de obra" % [nome, turnos, "turno" if turnos == 1 else "turnos"]
 
 
 func _botoes_das_acoes() -> Dictionary:
@@ -1377,6 +1404,7 @@ func _botoes_das_acoes() -> Dictionary:
 	return {
 		ACOES.ATACAR: _btn_atacar,
 		ACOES.FUNDAR: _btn_fundar,
+		ACOES.MELHORAR: _btn_melhorar,
 		ACOES.EXPLORAR: _btn_explorar,
 		ACOES.FORTIFICAR: _btn_fortificar,
 		ACOES.DORMIR: _btn_dormir,
@@ -2021,6 +2049,12 @@ func _dados_da_unidade(jogo, u: Dictionary) -> Dictionary:
 	dados["pode_atacar"] = alvos.size() == 1
 	dados["alvo_do_ataque"] = alvos[0] if alvos.size() == 1 else Vector2i(-1, -1)
 	dados["motivo_do_ataque"] = _motivo_do_ataque(jogo, u, alvos)
+	# O Construir do trabalhador: o cartão pergunta a melhorias.gd onde a obra cabe e leva o
+	# veredito pronto, para o botão nascer apagado já com o motivo escrito.
+	var melhoria := _veredito_da_melhoria(jogo, u, tipo)
+	dados["pode_melhorar"] = bool(melhoria.get("pode", false))
+	dados["motivo_da_melhoria"] = String(melhoria.get("motivo", ""))
+	dados["melhoria_sugerida"] = melhoria.get("sugerida", {})
 	# A fileira do cartão vem pronta da tabela de ações: a mesma lista que a prova automática
 	# confere por tipo. Só a exploração é cara de julgar (busca em largura no mapa), então ela
 	# só é perguntada para quem tem a ação.
@@ -2036,12 +2070,72 @@ func _dados_da_unidade(jogo, u: Dictionary) -> Dictionary:
 		"motivo_do_ataque": String(dados["motivo_do_ataque"]),
 		"pode_fundar": pode_fundar,
 		"motivo_do_fundar": String(dados["motivo_do_fundar"]),
+		"pode_melhorar": bool(dados["pode_melhorar"]),
+		"motivo_da_melhoria": String(dados["motivo_da_melhoria"]),
 		"tem_rota": bool(dados["tem_rota"]),
 		"fortificado": bool(u.get("fortificado", false)),
 		"dormindo": bool(u.get("dormindo", false)),
 		"tem_escuro": tem_escuro,
 	})
 	return dados
+
+
+func _veredito_da_melhoria(jogo, u: Dictionary, tipo: String) -> Dictionary:
+	# O que o Construir do trabalhador pode erguer na casa em que ele está. A ordem das
+	# perguntas é a da ordem `melhorar` de jogo.gd, para o painel não escrever um motivo que a
+	# simulação não daria: obra em andamento, centro da cidade, casa fora do território e, por
+	# último, a regra de melhorias.pode_construir (terreno, obra existente e tecnologia).
+	# Devolve {"pode", "motivo", "sugerida": {"id", "nome", "turnos"}}.
+	var sem := {"pode": false, "motivo": "", "sugerida": {}}
+	if tipo != "trabalhador" or not jogo.has_method("melhoria_da_casa"):
+		return sem
+	var casa: Vector2i = u.get("tile", Vector2i(-1, -1))
+	var obra := String(u.get("obra_id", ""))
+	if not obra.is_empty():
+		var faltam := int(u.get("obra_turnos", 0))
+		return {"pode": false,
+			"motivo": _frase("obra de %s em andamento: faltam %d %s" % [
+				MELHORIAS.nome(jogo.catalogo_melhorias, obra), faltam,
+				"turno" if faltam == 1 else "turnos"]),
+			"sugerida": {}}
+	if not jogo.cidade_no_tile(casa).is_empty():
+		return {"pode": false, "motivo": _frase("não se constrói no centro da cidade"),
+			"sugerida": {}}
+	if jogo.dono_do_tile(casa) != int(u.get("dono", 0)):
+		return {"pode": false, "motivo": _frase("a casa está fora do território"), "sugerida": {}}
+	var catalogo: Dictionary = jogo.catalogo_melhorias
+	if catalogo.is_empty():
+		return {"pode": false, "motivo": _frase("catálogo de melhorias ausente"), "sugerida": {}}
+	var tipo_do_tile := String(jogo.mapa.tipo(casa))
+	var concluidas: Array = jogo.tecnologias_concluidas(int(u.get("dono", 0)))
+	var da_casa := String(jogo.melhoria_da_casa(casa))
+	var motivo := ""
+	for melhoria_id_variante in MELHORIAS.da_casa(catalogo, tipo_do_tile):
+		var melhoria_id := String(melhoria_id_variante)
+		var veredito: Dictionary = MELHORIAS.pode_construir(catalogo, melhoria_id, tipo_do_tile,
+			concluidas, da_casa)
+		if bool(veredito.get("pode", false)):
+			return {"pode": true, "motivo": "", "sugerida": {
+				"id": melhoria_id,
+				"nome": MELHORIAS.nome(catalogo, melhoria_id),
+				"turnos": MELHORIAS.turnos(catalogo, melhoria_id),
+			}}
+		if motivo.is_empty():
+			motivo = String(veredito.get("motivo", ""))
+	if motivo.is_empty():
+		# Nenhuma melhoria da tabela cabe neste terreno: o motivo do terreno é o da regra, e a
+		# primeira melhoria do catálogo serve de cobaia para ela responder (montanha, água).
+		motivo = String(MELHORIAS.pode_construir(catalogo, String(MELHORIAS.ids(catalogo)[0]),
+			tipo_do_tile, concluidas, da_casa).get("motivo", ""))
+	return {"pode": false, "motivo": _frase(motivo), "sugerida": {}}
+
+
+static func _frase(motivo: String) -> String:
+	# A regra escreve o motivo no meio de frases ("exige a tecnologia agricultura"): na linha
+	# de ajuda a frase começa em maiúscula, e só a primeira letra muda.
+	if motivo.is_empty():
+		return ""
+	return motivo.substr(0, 1).to_upper() + motivo.substr(1)
 
 
 func _alvos_do_ataque(jogo, u: Dictionary) -> Array:
@@ -2456,6 +2550,10 @@ func mostrar_unidade(dados: Dictionary) -> void:
 	_unidade_funda = _unidade_tipo == "colono"
 	_unidade_pode_fundar = bool(dados.get("pode_fundar", false))
 	_unidade_motivo_do_fundar = String(dados.get("motivo_do_fundar", ""))
+	_unidade_pode_melhorar = bool(dados.get("pode_melhorar", false))
+	_unidade_motivo_da_melhoria = String(dados.get("motivo_da_melhoria", ""))
+	var melhoria = dados.get("melhoria_sugerida", {})
+	_unidade_melhoria = melhoria if melhoria is Dictionary else {}
 	# A lista vem pronta de `_dados_da_unidade`. Quem monta um retrato à mão (as provas de tela)
 	# não precisa repetir a tabela: o cartão a reconstrói com os campos que recebeu.
 	if dados.has("acoes"):
@@ -2470,6 +2568,8 @@ func mostrar_unidade(dados: Dictionary) -> void:
 			"motivo_do_ataque": _unidade_motivo_do_ataque,
 			"pode_fundar": _unidade_pode_fundar,
 			"motivo_do_fundar": _unidade_motivo_do_fundar,
+			"pode_melhorar": _unidade_pode_melhorar,
+			"motivo_da_melhoria": _unidade_motivo_da_melhoria,
 			"tem_rota": _unidade_tem_rota,
 			"fortificado": bool(dados.get("fortificado", false)),
 			"dormindo": bool(dados.get("dormindo", false)),
@@ -2490,8 +2590,11 @@ func esconder_unidade() -> void:
 	_unidade_funda = false
 	_unidade_pode_atacar = false
 	_unidade_pode_fundar = false
+	_unidade_pode_melhorar = false
 	_unidade_motivo_do_ataque = ""
 	_unidade_motivo_do_fundar = ""
+	_unidade_motivo_da_melhoria = ""
+	_unidade_melhoria = {}
 	_unidade_alvo_do_ataque = Vector2i(-1, -1)
 	_unidade_tipo = ""
 	_acoes_da_unidade = []
@@ -2528,6 +2631,16 @@ func alvo_do_ataque() -> Vector2i:
 
 func pode_atacar() -> bool:
 	return _unidade_pode_atacar
+
+
+func melhoria_do_cartao() -> String:
+	# Id da melhoria que o cartão está oferecendo, para a cena montar a ordem de obra. Vazio
+	# quer dizer que o trabalhador do cartão não tem obra possível agora.
+	return String(_unidade_melhoria.get("id", ""))
+
+
+func pode_melhorar() -> bool:
+	return _unidade_pode_melhorar
 
 
 func _pedir_parar() -> void:
