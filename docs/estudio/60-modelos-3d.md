@@ -23,6 +23,12 @@ prova em `tools/teste_modelos.gd`.
 > segunda do repositório. A seção 10 conta a forma, a medida, a cor e a prova. A suíte foi de
 > 100 para 108 provas e a bateria de 7.049 para 7.057, e as tabelas das seções 4.2 e 5 também
 > já trazem os números novos: dez arquétipos, sete classes de altura e doze peças.
+>
+> **Terceira atualização, mesmo dia.** O elefante de guerra deixou de desenhar o cavalo: o id
+> `elefante_de_guerra` ganhou arquétipo, classe, faixa e envelope próprios, e a peça virou a
+> décima terceira do repositório. A seção 11 conta a forma, a medida, a cor e a prova. A suíte foi
+> de 108 para 117 provas e a bateria de 7.057 para 7.066, e as tabelas das seções 4.2 e 5 também
+> já trazem os números novos: onze arquétipos, oito classes de altura e treze peças.
 
 ## 1. Como foi medido
 
@@ -144,27 +150,29 @@ números da fase 14. A escala não cria geometria, só multiplica posição.
 | naval | barco | 0,70 a 0,80 | 0,771 | 0,56/0,36 | 0,537/0,333 |
 | aéreo | aereo, helice | 0,28 a 0,42 | 0,300 e 0,312 | 0,60/0,46 | 0,550/0,420 e 0,590/0,260 |
 | blindado | blindado | 0,26 a 0,40 | 0,290 | 0,62/0,38 | 0,585/0,300 |
+| elefante | elefante | 0,88 a 0,98 | 0,924 | 0,86/0,44 | 0,836/0,396 |
 | cenário | arvore, rocha | 0,15 a 0,50 | 0,448 e 0,200 | 0,45/0,40 | 0,340/0,294 |
 
 A folga do envelope existe porque o hexágono tem 0,867 de apótema: o montado de 0,708 de largura
-ocupa 0,354 para cada lado, 41% do apótema, e o barco de 0,537 ocupa 0,268, 31%. Nenhuma peça
-encosta na fronteira do tile.
+ocupa 0,354 para cada lado, 41% do apótema, o barco de 0,537 ocupa 0,268, 31%, e o elefante de
+0,836 é a peça mais larga do mapa: 0,418 para cada lado, 48%. Nenhuma peça encosta na fronteira
+do tile.
 
 Na cena a unidade é montada com escala 1,28 (`ESCALA_DA_UNIDADE` em `main.gd`), então a altura
-de jogo fica: montado 1,175 no mundo, barco 0,987, soldado 1,015, cerco 0,599. A barra de vida
+de jogo fica: montado 1,175 no mundo, barco 0,987, soldado 1,015, cerco 0,599 e elefante 1,183. A barra de vida
 é posicionada em `altura() * 1,28 + 0,10`, portanto continua acima da peça mais alta sem
 constante nova.
 
 ## 5. O que ficou provado
 
 `tools/teste_modelos.gd` passou de 65 para 85 provas em 07/12/2026, para 88 no mesmo dia com a
-leitura de lado, para 100 em 08/12/2026 com as duas peças aéreas e para 108 no mesmo dia
-com o blindado. O `TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o
+leitura de lado, para 100 em 08/12/2026 com as duas peças aéreas, para 108 no mesmo dia com o
+blindado e para 117 na mesma madrugada com o elefante de guerra. O `TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o
 total denuncia.
 
 | seção | provas | o que cobra |
 |---|---|---|
-| catálogo e cobertura | 9 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos dez com peça, id desconhecido devolve vazio |
+| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos onze com peça e a base coberta por dez, id desconhecido devolve vazio |
 | carga, cor e teto | 5 | uma superfície, cor de vértice, triângulo dentro do teto do papel |
 | cor por normal | 4 | tampo mais claro que lateral, fundo escuro, faixa de time |
 | cache e material | 6 | cache por arquétipo e cor, material único, sem material embutido |
@@ -172,11 +180,11 @@ total denuncia.
 | peça ausente | 4 | GLB que falta degrada sem estourar |
 | cenário | 5 | árvore e rocha no MultiMesh, sem faixa de time |
 | arquivo | 4 | md5 distintos, base do GLB em 0, um nó de desenho com o mesmo nome, malha pintada sem material |
-| classe | 4 | todo arquétipo tem classe, unidades usam as sete classes, cenário tem a sua, toda classe tem faixa e envelope |
-| escala | 12 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo, as duas peças aéreas mais baixas e mais largas que o soldado e o blindado em arquétipo próprio, baixo e comprido como veículo |
-| envelope | 44 | por classe: largura, profundidade, faixa de altura e base em 0 nas dez unidades, base, tile e faixa de altura nas duas de cenário |
-| leitura de lado | 6 | montaria 2,0x, cerco 1,2x, navio 1,5x, aéreo 1,2x, hélice 1,5x e blindado 1,2x de largura sobre profundidade, para a peça não chegar de proa na tela |
-| **total** | **108** | |
+| classe | 4 | todo arquétipo tem classe, unidades usam as oito classes, cenário tem a sua, toda classe tem faixa e envelope |
+| escala | 15 | montaria, barco, soldados entre si, civil, cerco, as três unidades aéreas no arquétipo certo, as duas peças aéreas mais baixas e mais largas que o soldado, o blindado em arquétipo próprio, baixo e comprido como veículo, e o elefante em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo |
+| envelope | 48 | por classe: largura, profundidade, faixa de altura e base em 0 nas onze unidades, base, tile e faixa de altura nas duas de cenário |
+| leitura de lado | 7 | montaria 2,0x, cerco 1,2x, navio 1,5x, aéreo 1,2x, hélice 1,5x, blindado 1,2x e elefante 1,6x de largura sobre profundidade, para a peça não chegar de proa na tela |
+| **total** | **117** | |
 
 A tabela medida sai no começo do log, de propósito: qualquer número deste documento tem
 comando que o reproduz.
@@ -203,7 +211,7 @@ TESTE DAS PEÇAS OK
 
 ## 6. O que continua esperando modelador
 
-A escala resolveu proporção entre peças existentes, não cobertura de catálogo. Cinco famílias
+A escala resolveu proporção entre peças existentes, não cobertura de catálogo. Quatro famílias
 de unidade ainda desenham uma forma que não é a delas, e isso não se conserta em
 conversão:
 
@@ -211,13 +219,14 @@ conversão:
 |---|---|---|
 | mecha | cerco | silhueta alta e articulada, não catapulta |
 | mosqueteiro, fuzileiro, legiao, guarda_imperial | arqueiro, guerreiro | arma de fogo e formação, se a era pedir estilo |
-| elefante_de_guerra, carro_de_guerra | montado | montaria grande e carro de duas rodas |
+| carro_de_guerra | montado | carro de duas rodas |
 | catapulta, bombarda, artilharia | o mesmo cerco | três silhuetas de máquina, uma por era |
 | nau, trirreme, galera, caravela | o mesmo barco | casco por era, remo e vela |
 
 A família aérea saiu desta lista em 08/12/2026: jato e drone desenham `aereo`, helicóptero
 desenha `helice` (seção 9). O carro de combate saiu junto, no mesmo dia: `blindado` desenha a
-peça de esteira, casco e torre (seção 10).
+peça de esteira, casco e torre (seção 10). O elefante de guerra saiu logo depois, na mesma
+madrugada: `elefante_de_guerra` desenha corpo, howdah, tromba e presa (seção 11).
 
 Para cada arquétipo, o que falta de arte de verdade, por camada:
 
@@ -237,7 +246,7 @@ precisa: base em `z=0` na fonte e `y=0` no GLB, alvo de largura e altura por cla
 conversão com `--strict`.
 
 Em 08/12/2026 o dono liberou a autoria de peça para esta frente, e as três peças compridas
-foram reescritas (seção 8). As sete famílias de cobertura continuam pendentes: o que mudou foi a
+foram reescritas (seção 8). As famílias de cobertura listadas na seção 6 continuam pendentes: o que mudou foi a
 leitura das três peças que já existiam, e não uma silhueta nova por era.
 
 Quem for modelar precisa também saber que a escala de jogo multiplica a peça: uma montaria
@@ -265,7 +274,7 @@ arquivo e o fator menor no jogo, é decisão de arte, e a prova continua sendo o
   e a suíte exige jato e drone em `aereo` e helicóptero em `helice`, peça abaixo de 55% da
   altura do soldado e 50% mais larga que ele. Quem remapear para o arqueiro quebra a prova.
 - O giro foi feito na fonte `.forma` e vale para as três peças compridas. Peça nova de outra
-  família (elefante, carro de guerra) nasce na mesma convenção: comprida em x.
+  família, como o elefante e como o carro de guerra, nasce na mesma convenção: comprida em x.
 
 ## 8. O giro das peças compridas (08/12/2026)
 
@@ -557,7 +566,7 @@ A mutação confirma que o portão morde: com o mapeamento de volta em `montado`
 com `FALHA: o blindado desenha peça própria em vez do cavalo (achado montado)`, mais as falhas
 de contagem e de faixa de altura, e o valor voltou para `blindado` depois da medida.
 
-Execução verde de 08/12/2026: `provas: 108 | falhas: 0`, bateria de 30 suítes com 7.057 provas
+Execução verde daquela frente, de 08/12/2026: `provas: 108 | falhas: 0`, bateria de 30 suítes com 7.057 provas
 e `suites com falha: 0`, bateria de cena com `provas_ok=673 falhas=0` e a linha nova "os vinte
 e seis ids cabem em dez arquétipos (contados 10)".
 
@@ -572,8 +581,113 @@ python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path .
 
 ### 10.5 O que o blindado não resolve
 
-- O carro de guerra e o elefante de guerra continuam desenhando o cavalo, e o mecha, a catapulta,
-  a bombarda e a artilharia continuam desenhando o cerco. A lista do que ainda empresta silhueta
-  está na seção 6.
+- O carro de guerra continua desenhando o cavalo, e o mecha, a catapulta, a bombarda e a
+  artilharia continuam desenhando o cerco. O elefante de guerra saiu dessa lista na seção 11. A
+  lista do que ainda empresta silhueta está na seção 6.
 - Não há recuo de canhão, torre girando nem esteira animada: a peça é estática como as outras.
 - A folga no teto é de 24 triângulos, então detalhe novo ainda cabe sem `decimate`.
+
+## 11. O elefante de guerra (08/12/2026)
+
+O elefante de guerra era a segunda mentira da mesma família. O id `elefante_de_guerra` é a
+exclusiva da Índia, substitui o `cavaleiro`, e aparecia no mapa como o mesmo cavalo com cavaleiro
+que o blindado desenhava. A peça nova é a décima terceira do repositório e abre a oitava classe de
+altura.
+
+### 11.1 A forma
+
+`ferramentas/forma/elefante.forma` monta onze partes: corpo, duas patas largas, cabeça, duas
+orelhas, tromba, duas presas, howdah e torre. Custo medido: **152 triângulos** e 456 vértices,
+contra o teto de 160 por unidade.
+
+| parte | forma | por que está lá |
+|---|---|---|
+| corpo | `extrude2d` de sete pontos, 0,26 de espessura em y | lombo e garupa em curva, não tampo chapado: a luz da cena dá fator 1,45 em face horizontal e caixa grande no lombo estoura |
+| patas | duas `box` de 0,13 x 0,22 x 0,36 em z=0 | duas caixas que atravessam a largura leem como quatro patas de lado e custam 24 triângulos menos que quatro colunas |
+| cabeça | `box` de 0,20 x 0,30 x 0,26 em z=0,34 | mais larga que o corpo de 0,26, e é o que separa elefante de cavalo visto de cima |
+| orelhas | duas `box` de 0,18 x 0,05 x 0,20 em z=0,40 | placas nas laterais da cabeça alargam a cabeça no alto, que é a silhueta de orelhão |
+| tromba | `box` de 0,12 x 0,13 x 0,40 a partir de z=0,12 | cai à frente da pata dianteira e termina 0,12 acima do chão |
+| presas | duas `box` de 0,24 x 0,05 x 0,05 em z=0,30, em y de mais e menos 0,10 | o par de barras claras à frente da cabeça |
+| howdah e torre | `box` de 0,28 x 0,34 x 0,04 em z=0,66 e de 0,18 x 0,22 x 0,14 em z=0,70 | o carregamento no lombo é o que separa elefante de guerra de animal grande |
+
+A peça corre em **x**, com 0,76 de comprimento, pela mesma razão do montado e do blindado: a câmera
+olha do sul com giro zero, e o perfil de elefante (lombo alto, cabeça baixa, tromba caindo) só lê
+como elefante de lado. A expressão termina em `| align(x, center, 0)`.
+
+A primeira versão tinha tromba de 0,10 e nenhuma orelha, e a captura no jogo mostrou o problema: no
+tamanho em que a peça aparece na tela, a tromba de 0,10 de largura sumia e o bicho lia como caixa
+com pernas. A revisão engrossou a tromba para 0,12, tirou o pé dela do chão, porque encostada ela
+lia como quinta pata, e acrescentou as duas orelhas. A união das onze partes dá 232 triângulos
+crus, com as retalhadas que o booleano deixa, e o `decimate(0.66)` fecha em 152 sem mexer no volume
+(0,082).
+
+O que é fino na peça, e fica dito: as orelhas passam só 0,03 para fora da cabeça e a tromba tem
+0,12 de espessura. De cima as orelhas leem, de lado a tromba lê, e nenhuma das duas sobrevive a um
+zoom menor que o da câmera atual. Orelha dobrada e presa curva pedem modelador, não `decimate`.
+
+### 11.2 A medida
+
+| o que | exigido | medido |
+|---|---|---|
+| altura da classe `elefante` | 0,88 a 0,98 | 0,924 |
+| envelope de largura e profundidade | 0,86 e 0,44 | 0,836 e 0,396 |
+| base em z=0 | 0,000 | 0,000 |
+| leitura de lado, largura sobre profundidade | pelo menos 1,6x | 2,11x |
+| triângulos | no máximo 160 | 152 |
+
+O arquétipo `elefante` tem escala 1,10 em `ESCALA_POR_ARQUETIPO`, então o arquivo de 0,76 de
+comprimento chega ao jogo com 0,836, e 0,84 de altura chega com 0,924, um pouco acima do cavalo,
+que mede 0,918. É a peça mais larga do mapa: 0,418 para cada lado do centro, 48% do apótema de
+0,867.
+
+### 11.3 A cor
+
+A tinta entrou no terço de baixo da faixa útil, como no blindado: o elefante é quase todo lombo e
+lateral grande, e a luz da cena clareia tampo. Medido na captura de 2560x1440, no recorte da
+unidade, sem a barra de vida e sem o amarelo do tile: a primeira tinta testada,
+`0.078/0.074/0.064`, deu 1,82:1 contra o tile amarelo, abaixo do padrão de 1,99 que o catálogo
+pratica desde o blindado. A tinta final, `0.062/0.058/0.050`, mede 82,1 de luminância mediana
+contra 176,9 do tile, 2,00:1, e 1,15:1 contra a grama de 96,2, o mesmo patamar da infantaria, que
+mede 99 a 102.
+
+### 11.4 A prova
+
+A suíte foi de 108 para 117 provas, nove delas com o elefante: uma de catálogo, quatro de envelope,
+três de escala e uma de leitura de lado.
+
+| prova | o que exige | medido |
+|---|---|---|
+| mapeamento | `elefante_de_guerra` em arquétipo próprio | `elefante` |
+| peça alta | ao menos 10% mais alta que o soldado a pé | 0,924 contra 0,800 (1,16x) |
+| peça comprida | ao menos 10% mais comprida que o cavalo | 0,836 contra 0,708 (1,18x) |
+| leitura de lado | 1,6x de largura sobre profundidade | 2,11x |
+| envelope e faixa | largura, profundidade, altura e base em 0 | dentro |
+
+A primeira execução da suíte saiu vermelha com 116 provas e 2 falhas, porque a prova de catálogo
+ainda cobrava dez arquétipos para o mapa inteiro e o `TOTAL_ESPERADO` ainda era 108. A prova foi
+separada em duas, uma para a base cobrindo dez arquétipos e outra para o mapa cobrindo onze, e o
+total foi para 117.
+
+Execução verde de 08/12/2026, 01h44: `provas: 117 | falhas: 0`, bateria de 30 suítes com 7.066
+provas e `suites com falha: 0`, e `--autotest` com `provas_ok=673 falhas=0` e a linha "os vinte e
+seis ids cabem em onze arquétipos (contados 11)".
+
+Para reproduzir:
+
+```
+npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/elefante.glb --render build/elefante.png ferramentas/forma/elefante.forma
+& $godot --headless --path . --import
+python ferramentas/godot_travado.py --log log.txt -- <godot> --headless --path . --script res://tools/teste_modelos.gd --quit-after 900
+<godot> --path . --shot=cap-elefante6.png --unidade=elefante_de_guerra
+```
+
+A captura não leva `--partida-nova`: com esse argumento o jogo abre a tela de escolha de líder e a
+foto sai da tela errada.
+
+### 11.5 O que o elefante não resolve
+
+- O carro de guerra continua desenhando o cavalo, e o mecha, a catapulta, a bombarda e a artilharia
+  continuam desenhando o cerco. A lista do que ainda empresta silhueta está na seção 6.
+- A tromba é uma caixa reta e as presas são barras retas: não há orelha dobrada nem presa curva.
+- Não há marcha, orelha batendo nem tromba animada: a peça é estática como as outras.
+- A folga no teto é de 8 triângulos, então detalhe novo ainda cabe sem `decimate`.

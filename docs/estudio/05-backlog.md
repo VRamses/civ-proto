@@ -242,7 +242,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 ## Estado das pendências em 08/12/2026
 
-Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.057 provas e 0 falhas. O que
+Escrito na madrugada de 08/12/2026, depois da bateria de 30 suítes com 7.066 provas e 0 falhas. O que
 segue é o que **depende de decisão do dono** e o que **ainda não existe**, separado do que já está no
 repositório.
 
@@ -274,12 +274,12 @@ repositório.
 
 ### Ainda não existe
 
-1. **Geometria nova das peças 3D.** As doze peças continuam as de `forma-core 0.4`, um nó único
-   `forma_mesh`, sem material, 1.546 triângulos. O que mudou em 08/12 foi a proporção, o portão de
-   envelope por classe, as duas peças aéreas (jato/drone e helicóptero) e o blindado, que tiraram a
-   família aérea e o carro de combate da lista de silhueta emprestada. Falta desenho novo para o mecha,
-   o elefante e o carro de guerra, que hoje desenham outra forma, e faltam enfeite, estado de dano e
-   animação. Detalhe em [60-modelos-3d](60-modelos-3d.md).
+1. **Geometria nova das peças 3D.** As treze peças continuam as de `forma-core 0.4`, um nó único
+   `forma_mesh`, sem material, 1.698 triângulos. O que mudou em 08/12 foi a proporção, o portão de
+   envelope por classe, as duas peças aéreas (jato/drone e helicóptero), o blindado e o elefante de
+   guerra, que tiraram a família aérea, o carro de combate e o elefante da lista de silhueta
+   emprestada. Falta desenho novo para o mecha e o carro de guerra, que hoje desenham outra forma, e
+   faltam enfeite, estado de dano e animação. Detalhe em [60-modelos-3d](60-modelos-3d.md).
 2. **Retrato a partir de foto para os outros 15 líderes.** Só o Vargas tem foto de referência. As outras
    quinze placas nasceram de texto e podem não lembrar a figura histórica. O caminho para corrigir já
    existe e está provado (`ferramentas/retratos/retrato_da_foto.py`), falta a foto de cada um. Ver
@@ -317,3 +317,8 @@ no filtro de notificação em `teste_eventos` (95 para 97).
    contraste de 1,99 contra o tile da cidade. `teste_modelos` foi de 100 para 108 provas com ele. O
    que continua faltando é recuo de canhão, torre girando e esteira animada. Ver
    [60-modelos-3d](60-modelos-3d.md), seção 10.
+6. **Elefante de guerra** existe: `ferramentas/forma/elefante.forma` desenha o corpo, duas patas
+   largas, cabeça, orelhas, tromba, presas e o howdah com torre, 152 triângulos, com arquétipo
+   próprio, mais alto que o cavalo e com contraste de 2,00 contra o tile da cidade. `teste_modelos`
+   foi de 108 para 117 provas com ele. O que continua faltando é tromba articulada, orelha dobrada
+   e marcha animada. Ver [60-modelos-3d](60-modelos-3d.md), seção 11.

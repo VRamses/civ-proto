@@ -1,0 +1,35 @@
+# Elefante: elefante de guerra com corpo, duas patas largas, cabeca, orelhas, tromba, presas e
+# howdah com torre. Base em z=0.
+# Custo: 152 triangulos, 0.84 de altura, 0.76 de comprimento e 0.36 de largura.
+# A peca corre em x, e nao em y, pela mesma regra do montado e do blindado: a camera olha do sul
+# com giro zero, e o perfil de elefante (lombo alto, cabeca baixa, tromba caindo) so le como
+# elefante de lado. O howdah e a torre no lombo sao o que separam elefante de guerra de animal
+# grande, e a tromba, a presa e a orelha sao o que separam elefante de cavalo.
+# O corpo e perfil extrudado, e nao caixa, para o lombo e a garupa serem curva e nao tampo chapado:
+# a luz da cena aplica fator de tampo 1,45 em face horizontal, e caixa grande no lombo estoura.
+# A cabeca e caixa larga em y (0.30 contra 0.26 do corpo): de frente e de cima, o que separa
+# elefante de cavalo e a cabeca ser mais larga que o corpo.
+# As patas sao duas caixas largas de 0.22 em y, e nao quatro colunas: a uniao booleana de quatro
+# colunas estreitas custa 40 triangulos de retriangulacao na barriga (medido em 08/12/2026), e de
+# lado a peca le quatro patas assim mesmo, porque cada caixa atravessa a largura e da a sombra
+# entre a pata da frente e a de tras.
+# A tromba e as orelhas entraram na revisao de 08/12/2026, depois da primeira captura no jogo: com
+# 0.10 de largura a tromba sumia a 90 px de altura de peca e o bicho lia como caixa com pernas. A
+# tromba foi para 0.12 de largura e termina em 0.12 acima do chao, e nao no chao: encostada no chao
+# ela lia como quinta pata. Cada orelha e uma placa de 0.05 em y encostada na lateral da cabeca,
+# que e o que alarga a cabeca no alto, e as presas foram de 0.20 para 0.24 de comprimento.
+# A uniao das doze pecas da 232 triangulos crus, com as retalhadas que o booleano deixa; o
+# decimate(0.66) fecha em 152 sem mexer no volume (0.082) e e o que cabe no teto de 160.
+# Medido em 08/12/2026.
+corpo = extrude2d([(-0.20, 0.34), (-0.26, 0.40), (-0.24, 0.58), (-0.06, 0.64), (0.20, 0.70), (0.32, 0.54), (0.24, 0.34)], -0.13, 0.13) | rot(90, 0, 0)
+pata_f = box(0.13, 0.22, 0.36, z0=0.00) | move(-0.14, 0, 0)
+pata_t = box(0.13, 0.22, 0.36, z0=0.00) | move(0.22, 0, 0)
+cabeca = box(0.20, 0.30, 0.26, z0=0.34) | move(-0.16, 0, 0)
+orelha_d = box(0.18, 0.05, 0.20, z0=0.40) | move(-0.19, -0.155, 0)
+orelha_e = box(0.18, 0.05, 0.20, z0=0.40) | move(-0.19, 0.155, 0)
+tromba = box(0.12, 0.13, 0.40, z0=0.12) | move(-0.33, 0, 0)
+presa_d = box(0.24, 0.05, 0.05, z0=0.30) | move(-0.32, -0.10, 0)
+presa_e = box(0.24, 0.05, 0.05, z0=0.30) | move(-0.32, 0.10, 0)
+howdah = box(0.28, 0.34, 0.04, z0=0.66) | move(0.05, 0, 0)
+torre = box(0.18, 0.22, 0.14, z0=0.70) | move(0.05, 0, 0)
+elefante = corpo | add(pata_f) | add(pata_t) | add(cabeca) | add(orelha_d) | add(orelha_e) | add(tromba) | add(presa_d) | add(presa_e) | add(howdah) | add(torre) | align(x, center, 0) | decimate(0.66)

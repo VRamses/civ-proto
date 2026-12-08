@@ -31,6 +31,7 @@ const CLASSE := {
 	"aereo": "aereo",
 	"helice": "aereo",
 	"blindado": "blindado",
+	"elefante": "elefante",
 	"arvore": "cenario",
 	"rocha": "cenario",
 }
@@ -48,11 +49,12 @@ const FAIXA_DE_ALTURA := {
 	"naval": Vector2(0.70, 0.80),
 	"aereo": Vector2(0.28, 0.42),
 	"blindado": Vector2(0.26, 0.40),
+	"elefante": Vector2(0.88, 0.98),
 	"cenario": Vector2(0.15, 0.50),
 }
 
 # Envelope (largura, profundidade) maxima por classe. O hexagono tem 0.87 de apotema, entao a
-# peca mais larga (o montado, com 0.74) ainda fica com 0.37 de meia largura e nao encosta na
+# peca mais larga (o elefante, com 0.81) ainda fica com 0.40 de meia largura e nao encosta na
 # fronteira do tile.
 #
 # A montaria, o cerco e o navio sao compridos de proposito no eixo x: a camera olha do sul com
@@ -71,6 +73,7 @@ const ENVELOPE := {
 	"naval": Vector2(0.56, 0.36),
 	"aereo": Vector2(0.60, 0.46),
 	"blindado": Vector2(0.62, 0.38),
+	"elefante": Vector2(0.86, 0.44),
 	"cenario": Vector2(0.45, 0.40),
 }
 
@@ -83,9 +86,13 @@ const ENVELOPE := {
 # profundidade: a caixa caiu para 0.119 de volume contra 0.0818 do arqueiro, e a prova que exige
 # 50% a mais reprovava. A altura com 1.26 fica em 0.771, ainda dentro da faixa naval de 0.70 a
 # 0.80, e o volume vai a 0.138.
+# Em 08/12/2026 o elefante entrou com 1.10: o .forma entrega 0.84 de altura, e a 1.00 ele ficaria
+# abaixo do cavalo (0.92 na escala de 1.15) apesar de ser a peca terrestre mais pesada. Com 1.10
+# ele chega a 0.924 de altura e 0.814 de comprimento, o que ainda cabe no apotema de 0.87.
 const ESCALA_POR_ARQUETIPO := {
 	"montado": 1.15,
 	"barco": 1.26,
+	"elefante": 1.10,
 }
 
 # Faixa de time: a partir de que altura relativa a cor do dono entra, e com que peso. O dono
@@ -114,6 +121,7 @@ const TINTA := {
 	"aereo": Color(0.040, 0.044, 0.052),
 	"helice": Color(0.058, 0.068, 0.058),
 	"blindado": Color(0.055, 0.062, 0.048),
+	"elefante": Color(0.062, 0.058, 0.050),
 	"arvore": Color(0.030, 0.062, 0.026),
 	"rocha": Color(0.082, 0.079, 0.072),
 }
@@ -124,10 +132,11 @@ const FATOR_DE_TOPO := 1.45
 const FATOR_DE_LATERAL := 1.0
 const FATOR_DE_FUNDO := 0.42
 
-# Os vinte e seis ids de data/sim/unidades.json em dez arquetipos. Mesma ideia da cidade: o catalogo
+# Os vinte e seis ids de data/sim/unidades.json em onze arquetipos. Mesma ideia da cidade: o catalogo
 # cresce, a forma nao precisa crescer junto. As duas pecas aereas sao a oitava e a nona do mapa e
 # entraram em 08/12/2026: ate entao o jato, o helicoptero e o drone desenhavam o arqueiro. O
-# blindado e o decimo: ate 08/12/2026 o carro de combate desenhava o cavalo.
+# blindado e o decimo: ate 08/12/2026 o carro de combate desenhava o cavalo. O elefante e o
+# decimo primeiro, no mesmo dia: ate entao o elefante de guerra desenhava o mesmo cavalo.
 const ARQUETIPO := {
 	"guerreiro": "guerreiro",
 	"batedor": "guerreiro",
@@ -156,14 +165,15 @@ const ARQUETIPO := {
 	"galera": "barco",
 	"caravela": "barco",
 	# As oito unidades exclusivas de data/sim/unidades-exclusivas.json entram no mesmo
-	# arquetipo da base que elas substituem, com o desvio que a peça pede: carro e elefante
-	# são montados, o resto segue a forma da base.
+	# arquetipo da base que elas substituem, com o desvio que a peça pede: carro de guerra
+	# continua montado, o elefante de guerra tem peça própria desde 08/12/2026, o resto
+	# segue a forma da base.
 	"carro_de_guerra": "montado",
 	"legiao": "guerreiro",
 	"arqueiro_de_pluma": "arqueiro",
 	"fuzileiro": "arqueiro",
 	"nau": "barco",
-	"elefante_de_guerra": "montado",
+	"elefante_de_guerra": "elefante",
 	"arqueiro_longo": "arqueiro",
 	"guarda_imperial": "guerreiro",
 }
