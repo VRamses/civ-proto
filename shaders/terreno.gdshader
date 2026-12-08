@@ -148,31 +148,12 @@ float grao(vec2 p) {
 // - marca de 3 px vira textura de tecido.
 // `nitidez` vem da pegada do pixel: 1 de perto, 0 no fim do mapa. Ela segura o grão fino ao longe,
 // senão a marca de 8 px vira chuvisco no mapa aberto.
-// Lado do bloco de direção da marca, na escala em que o padrão é amostrado (mundo vezes
-// textura_escala). Com 4,6 o talhão fica em uns 2,4 de mundo, pouco mais de um hexágono: a diagonal
-// vale dentro do talhão e muda de talhão para talhão.
-const float BLOCO_DA_MARCA = 4.6;
+// Nenhum padrão de terreno daqui para baixo usa seno com direção. A captura de 08/12/2026 mostrou
+// que seno direcional no tampo lê como chapa de metal ondulado, mesmo curto e mesmo apagado na
+// divisa do talhão: o olho acha a periodicidade antes de achar o bioma, e o autor chamou de ranhura.
+// A marca agora sai de ruído de valor em duas ou três escalas, que não tem direção nem fase, então
+// não desenha listra e não desenha anel. Quem separa os biomas é o tom e o tamanho do grumo.
 
-// Direção da marca do bioma. Duas tentativas anteriores falharam na captura: o vetor fixo punha a
-// mesma diagonal em todo o mapa, e o campo de direção que girava com ruído lento desenhava anel
-// concêntrico em volta de cada nó do ruído, porque o ângulo vinha do próprio ruído e o sulco seguia
-// a sua curva de nível. Agora a direção é sorteada por talhão e fica reta dentro dele. Quem tira a
-// emenda é `borda_do_talhao`, que apaga a marca antes da divisa entre dois talhões.
-vec2 direcao_do_bioma(vec2 p) {
-	vec2 talhao = floor(p / BLOCO_DA_MARCA);
-	float ang = valor(talhao + vec2(17.0, 41.0)) * 6.283185
-		+ valor(talhao * 0.37 + vec2(3.0, 29.0)) * 1.1;
-	return vec2(cos(ang), sin(ang));
-}
-
-// Máscara de 0 na divisa do talhão e 1 no miolo dele. Ela existe para o sulco morrer antes de a
-// direção virar: sem ela a troca de diagonal cai num risco reto de valor, e a captura mostra a
-// emenda do talhão em vez da lavoura.
-float borda_do_talhao(vec2 p) {
-	vec2 f = fract(p / BLOCO_DA_MARCA);
-	vec2 d = min(f, vec2(1.0) - f);
-	return smoothstep(0.0, 0.16, min(d.x, d.y));
-}
 
 float padrao_do_bioma(vec2 p, float camada, float nitidez) {
 	if (camada < 0.5) {
@@ -184,34 +165,28 @@ float padrao_do_bioma(vec2 p, float camada, float nitidez) {
 		return 0.5 + (marulho - 0.5) * 0.30 + (fundo - 0.5) * 0.26;
 	}
 	if (camada < 1.5) {
-		// Planície: capim em tufo curto, esticado na direção local do vento, com grão de folha por
-		// cima. O tufo só aparece onde a máscara lenta deixa, então a marca tem trecho curto e some no
-		// meio do campo em vez de correr a casa inteira.
-		vec2 vento = direcao_do_bioma(p);
-		vec2 q = vec2(dot(p, vento) * 1.05, dot(p, vec2(-vento.y, vento.x)) * 3.2);
-		float onde = smoothstep(0.34, 0.60, valor(p * 0.52 + vec2(31.0, 19.0)));
-		float tufo = smoothstep(0.38, 0.66, valor(q + vec2(41.0, 7.0)));
+		// Planície: capim em moita curta e redonda, sem direção. A versão anterior esticava o tufo na
+		// direção de um vento local, crossado com frequência maior do outro lado, e na captura de
+		// 08/12/2026 o resultado foram ranhuras paralelas de chapa ondulada na casa inteira. A moita
+		// de ruído não tem para onde correr: o grumo é redondo e muda de lugar a cada casa.
+		float moita = valor(p * 2.0 + vec2(41.0, 7.0));
+		float onde = smoothstep(0.34, 0.62, valor(p * 0.55 + vec2(31.0, 19.0)));
 		float folha = grao(p * 5.4 + vec2(3.0, 11.0));
-		return 0.5 + (tufo - 0.5) * 0.52 * mix(0.30, 1.0, onde) * borda_do_talhao(p)
-			+ (folha - 0.5) * 0.22 * nitidez;
+		return 0.5 + (moita - 0.5) * 0.40 * mix(0.45, 1.0, onde)
+			+ (folha - 0.5) * 0.24 * nitidez;
 	}
 	if (camada < 2.5) {
-		// Campo: sulco de lavoura com trecho lavrado e trecho de restolho por cima. É a marca com
-		// direção mais forte do mapa, e é ela que separa campo de planície de longe. O sulco corre na
-		// direção local e só dentro do trecho lavrado, com a fase desalinhando de um trecho para o
-		// outro: reto de ponta a ponta na diagonal de sempre, ele lia como tecido.
-		vec2 arado = direcao_do_bioma(p);
-		vec2 travessa = vec2(-arado.y, arado.x);
-		// A frequência do sulco é fixa dentro do talhão, e não sorteada por posição: com o passo vindo
-		// de ruído lento a fase se integrava nesse ruído e a captura de 08/12/2026 mostrou arco
-		// concêntrico atravessando três casas, que é o mesmo defeito do sulco da colina. Quem varia de
-		// trecho para trecho é o lavrado, não o passo.
-		float passo = 22.0;
-		float sulco = sin(dot(p, arado) * passo + dot(p, travessa) * 2.6);
-		float lavrado = smoothstep(0.30, 0.60, valor(p * 0.50 + vec2(13.0, 29.0)));
+		// Campo: lavoura em talhão largo, cada talhão um tom, com restolho por cima. O sulco de seno
+		// saiu: com passo fixo de 22 ele lia como chapa corrugada, e com passo sorteado desenhava o
+		// anel de sempre. O que separa campo de planície agora é o talhão de tom, que é lote de ruído
+		// em quatro degraus, mais o restolho grosso. A divisa do talhão é reta de degrau de propósito:
+		// lavoura tem divisa, e é ela que diz de longe que aqui é lavoura e não capim.
+		float lote = valor(p * 0.42 + vec2(13.0, 29.0));
+		float talhao = mix(0.34, 0.66, floor(lote * 4.0) / 3.0);
 		float restolho = valor(p * 4.2 + vec2(5.0, 2.0));
-		return 0.5 + sulco * 0.26 * (0.18 + 0.82 * lavrado) * borda_do_talhao(p)
-			+ (restolho - 0.5) * 0.24 * nitidez;
+		float grumo = grao(p * 2.6 + vec2(9.0, 21.0));
+		return 0.5 + (talhao - 0.5) * 0.40 + (restolho - 0.5) * 0.22 * nitidez
+			+ (grumo - 0.5) * 0.14 * nitidez;
 	}
 	if (camada < 3.5) {
 		// Floresta: copa cheia com vão fino e escuro entre as copas. O vão é o que dá dossel visto de
@@ -222,32 +197,23 @@ float padrao_do_bioma(vec2 p, float camada, float nitidez) {
 		return 0.5 + (copa - 0.5) * 0.70 - vao * 0.42 + (folha - 0.5) * 0.18 * nitidez;
 	}
 	if (camada < 4.5) {
-		// Colina: terra com pedra miúda solta e sulco curto de encosta. Pedra pequena e separada, não
-		// veio: veio é da montanha, aqui a terra é o que manda. O sulco já foi um seno sobre o campo de
-		// direção que girava, e na captura virava anel concêntrico em volta de cada nó do ruído, o
-		// padrão mais chamativo do mapa. Agora é curto, reto dentro do talhão e some na divisa.
+		// Colina: terra com pedra miúda solta. O risco de encosta saiu, que era seno e virava ranhura
+		// como o sulco do campo; o que dá relevo agora é a pedra pequena e separada mais o grumo de
+		// terra. Pedra pequena e separada, não veio: veio é da montanha, aqui a terra é o que manda.
 		float terra = valor(p * 1.15 + vec2(4.0, 17.0));
 		float pedra = smoothstep(0.52, 0.74, valor(p * 3.4 + vec2(11.0, 3.0)));
-		// O risco é reto dentro do talhão e a fase não leva ruído lento. A versão anterior somava
-		// `terra * 3.0` à fase e a captura de 08/12/2026 mostrou a curva de nível desse ruído: anel
-		// concêntrico em volta de cada nodo, o padrão mais chamativo do mapa. Agora o ruído entra na
-		// altura do risco, que quebra o traço sem curvar a fase.
-		float risco = sin(dot(p, direcao_do_bioma(p)) * 7.0);
-		return 0.5 + (terra - 0.5) * 0.52 + (pedra - 0.30) * 0.52
-			+ risco * 0.07 * nitidez * borda_do_talhao(p) * (0.25 + 0.75 * terra);
+		float grumo = grao(p * 2.2 + vec2(7.0, 33.0));
+		return 0.5 + (terra - 0.5) * 0.50 + (pedra - 0.30) * 0.46
+			+ (grumo - 0.5) * 0.16 * nitidez;
 	}
-	// Montanha: rocha fraturada. A primeira versão tinha estrato alto e contínuo, um seno de amplitude
-	// larga correndo a encosta inteira na mesma direção, e na captura de perto isso lia como sarja de
-	// tecido, não como pedra. Depois o estrato ficou fraco e quebrado, mas a fase ainda levava ruído
-	// lento (`+ valor(p * 0.9) * 2.6`), e a captura de 08/12/2026 mostrou de novo anel concêntrico: a
-	// curva de nível do ruído. Agora a fase é limpa e a quebra vem da altura do veio. O pó fino dá a
-	// granulação. Quem faz a montanha parecer montanha é a geometria: a textura só tira o plástico.
-	float estrato = sin(dot(p, direcao_do_bioma(p)) * 9.0);
-	float quebra_do_veio = 0.25 + 0.75 * valor(p * 0.75 + vec2(23.0, 12.0));
+	// Montanha: rocha fraturada. O estrato era seno e lia como sarja de tecido; com ruído na fase ele
+	// desenhava anel. Agora a fratura é a crista do próprio ruído, que tem veio afiado, não tem
+	// direção e não tem fase, e a falha escura cai em mancha em vez de faixa.
+	float veio = valor(p * 1.6 + vec2(23.0, 12.0));
+	float fratura = 1.0 - abs(veio * 2.0 - 1.0);
 	float falha = smoothstep(0.62, 0.80, valor(p * 0.70 + vec2(31.0, 8.0)));
 	float po = valor(p * 4.6 + vec2(9.0, 2.0));
-	return 0.5 + estrato * 0.16 * quebra_do_veio * borda_do_talhao(p)
-		- falha * 0.14 + (po - 0.5) * 0.26 * nitidez;
+	return 0.5 + (fratura - 0.45) * 0.30 - falha * 0.14 + (po - 0.5) * 0.26 * nitidez;
 }
 
 // Três projeções ponderadas pela normal de mundo: o tampo do hexágono pesa no plano XZ e a parede
