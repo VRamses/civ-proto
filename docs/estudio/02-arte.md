@@ -251,11 +251,17 @@ pelo jogo e não pela peça.
 | lanceiro | 152 | 0.80 | 0.29 |
 | arqueiro | 146 | 0.80 | 0.29 |
 | civil | 142 | 0.77 | 0.29 |
-| montado | 156 | 0.80 | 0.26 por 0.62 de perfil |
+| montado | 156 | 0.92 | 0.30 por 0.71 de perfil |
 | cerco | 140 | 0.47 | 0.30 |
-| barco | 148 | 0.61 | 0.30 |
+| barco | 148 | 0.73 | 0.36 |
 | árvore | 50 | 0.45 | 0.34 |
 | rocha | 36 | 0.20 | 0.27 |
+
+As alturas de montado e de barco mudaram em 07/12/2026: a peça bruta media 0,616 e 0,612 e ficava
+abaixo da infantaria, o que lia errado no mapa, porque cavalo e casco são peças maiores que um
+soldado a pé. O arquétipo passou a ter escala própria (`scripts/modelos3d.gd`, `ESCALA_POR_ARQUETIPO`:
+montado 1,15 e barco 1,20) e a medida virou 0,92 e 0,73. Ver `docs/estudio/60-modelos-3d.md`, que
+traz a tabela antes e depois dos sete arquétipos e as 85 provas da suíte.
 
 O teto que a suíte cobra é 160 por unidade e 60 por peça de cenário, logo acima do medido de
 propósito. A conta da cena típica: vinte unidades dão perto de 3.000 triângulos, trezentas árvores

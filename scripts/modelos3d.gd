@@ -16,12 +16,55 @@ const ConstrucaoScript := preload("res://scripts/construcao.gd")
 const TETO_POR_UNIDADE := 160
 const TETO_CENARIO := 60
 
-# Envelope medido da peca: a unidade mais larga tem 0.30 e a mais funda (o montado, visto de
-# perfil) 0.62. O hexagono tem 0.87 de apotema, entao a peca nunca encosta na fronteira.
-const LARGURA_MAXIMA := 0.31
-const PROFUNDIDADE_MAXIMA := 0.63
-const ALTURA_MINIMA := 0.40
-const ALTURA_MAXIMA := 0.85
+# Classe de cada arquetipo. A altura e cobrada por classe, e nao numa faixa unica para tudo:
+# soldado a pe, montaria, maquina de cerco, casco e enfeite nao competem entre si. A faixa unica
+# de 0.40 a 0.85 que existia aqui deixava passar montaria da altura de soldado e barco da
+# largura de homem. Medido em 07/12/2026: ver docs/estudio/60-modelos-3d.md.
+const CLASSE := {
+	"guerreiro": "combate",
+	"lanceiro": "combate",
+	"arqueiro": "combate",
+	"civil": "civil",
+	"montado": "montado",
+	"cerco": "cercado",
+	"barco": "naval",
+	"arvore": "cenario",
+	"rocha": "cenario",
+}
+
+# Faixa de altura pintada por classe, em unidade de jogo (antes da escala da cena, 1.28). A
+# montaria tem de passar o soldado a pe mais alto, que hoje mede 0.80, e o barco fica na faixa
+# do casco com mastro em vez de na faixa de infante.
+const FAIXA_DE_ALTURA := {
+	"combate": Vector2(0.75, 0.82),
+	"civil": Vector2(0.72, 0.80),
+	"montado": Vector2(0.85, 0.95),
+	"cercado": Vector2(0.42, 0.55),
+	"naval": Vector2(0.70, 0.80),
+	"cenario": Vector2(0.15, 0.50),
+}
+
+# Envelope (largura, profundidade) maxima por classe. O hexagono tem 0.87 de apotema, entao a
+# peca mais funda (a montaria, com 0.72) ainda fica com 0.36 de meia profundidade e nao encosta
+# na fronteira do tile.
+const ENVELOPE := {
+	"combate": Vector2(0.31, 0.63),
+	"civil": Vector2(0.31, 0.63),
+	"montado": Vector2(0.32, 0.72),
+	"cercado": Vector2(0.32, 0.63),
+	"naval": Vector2(0.40, 0.56),
+	"cenario": Vector2(0.45, 0.40),
+}
+
+# Escala relativa entre pecas, aplicada na conversao do GLB. O .forma entrega a forma no tamanho
+# do autor e continua sendo a fonte; a proporcao que faz a peca ler no mapa e do jogo, como a
+# cor. Medido em 07/12/2026: o montado vinha com 0.798 de altura, abaixo do lanceiro (0.800), e
+# o barco com 0.300 de largura, a mesma de um soldado. As duas pecas chegavam sem silhueta de
+# cavalo e de navio na distancia de jogo.
+const ESCALA_POR_ARQUETIPO := {
+	"montado": 1.15,
+	"barco": 1.20,
+}
 
 # Faixa de time: a partir de que altura relativa a cor do dono entra, e com que peso. O dono
 # continua sendo lido do modelo, aqui so virou tinta.
@@ -192,6 +235,7 @@ func _pintar(origem: ArrayMesh, arquetipo: String, cor_do_dono: Color) -> ArrayM
 	var baixo := origem.get_aabb().position.y
 	var alto := origem.get_aabb().end.y
 	var vao := alto - baixo
+	var escala: float = float(ESCALA_POR_ARQUETIPO.get(arquetipo, 1.0))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for superficie in range(origem.get_surface_count()):
@@ -224,12 +268,14 @@ func _pintar(origem: ArrayMesh, arquetipo: String, cor_do_dono: Color) -> ArrayM
 			# Normal da face nos tres cantos: a peca e low poly de proposito, e o faceted da
 			# estereotomia que le como volume no mapa. Normal suave apagaria o bevel.
 			# A base e baixada para y=0 na conversao: assim toda peca assenta no tampo do
-			# hexagono, mesmo que o autor tenha modelado a peca centrada na origem.
+			# hexagono, mesmo que o autor tenha modelado a peca centrada na origem. A escala
+			# relativa do arquetipo entra antes de assentar, entao a caixa pintada ja nasce no
+			# tamanho de jogo e altura() e a barra de vida acompanham sem mudar quem chama.
 			for v in [a, b, c]:
 				var ponto: Vector3 = v
 				st.set_color(cor)
 				st.set_normal(normal)
-				st.add_vertex(Vector3(ponto.x, ponto.y - baixo, ponto.z))
+				st.add_vertex((ponto - Vector3(0.0, baixo, 0.0)) * escala)
 			passo += 3
 	var pintada := st.commit()
 	if pintada == null:

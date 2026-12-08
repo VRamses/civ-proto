@@ -196,23 +196,33 @@ constante.
 
 ### 4.2 Envelope de projeto
 
-O hexágono tem 0,87 de apótema, e a peça nunca encosta na fronteira dele:
+O hexágono tem 0,87 de apótema, e a peça nunca encosta na fronteira dele. **Revisado em 07/12/2026:**
+o envelope único de largura, profundidade e altura saiu do módulo. Uma faixa só deixava passar
+montaria da altura de um soldado a pé e barco da largura de um homem, e é isso que a captura de
+`--vila` mostrava. O portão agora é por classe de arquétipo, em `scripts/modelos3d.gd` (`CLASSE` :23,
+`FAIXA_DE_ALTURA` :38, `ENVELOPE` :50):
 
-| medida | teto do módulo | medido |
-|---|---|---|
-| largura de unidade | 0,31 | 0,294 no maior |
-| profundidade de unidade | 0,63 | 0,616 no montado |
-| altura de unidade | 0,40 a 0,85 | 0,468 no cerco, 0,800 no lanceiro |
-| árvore | 0,340 de largura por 0,448 de altura | igual |
-| rocha | 0,271 de largura por 0,200 de altura | igual |
+| classe | arquétipos | altura | envelope (largura por profundidade) |
+|---|---|---|---|
+| combate | guerreiro, lanceiro, arqueiro | 0,75 a 0,82 | 0,31 por 0,63 |
+| civil | civil | 0,72 a 0,80 | 0,31 por 0,63 |
+| montado | montado | 0,85 a 0,95 | 0,32 por 0,72 |
+| cercado | cerco | 0,42 a 0,55 | 0,32 por 0,63 |
+| naval | barco | 0,70 a 0,80 | 0,40 por 0,56 |
+| cenário | árvore, rocha | 0,15 a 0,50 | 0,45 por 0,40 |
 
-O `LEIA.md` pede um pouco menos na autoria, 0,30 de largura e 0,80 de altura, com a
-massa principal entre 0,22 e 0,26 de largura. O envelope do módulo é o portão, a regra
-do manual é o alvo, e a folga entre os dois existe para a peça caber sem ajuste fino.
+O medido depois da mudança: montado 0,299 de largura por 0,708 de profundidade e 0,918 de altura;
+barco 0,360 por 0,512 e 0,734; lanceiro 0,800 de altura; cerco 0,468. Tudo dentro da faixa da
+própria classe, e a montaria agora passa o soldado a pé, que era o defeito.
 
-A profundidade é o número mais solto, por motivo declarado: o montado é visto de perfil
-e mede 0,616 de profundidade contra 0,294 de largura. A peça de perfil pede profundidade
-porque é assim que ela lê no mapa.
+A tabela antiga desta seção cobrava 0,31 de largura, 0,63 de profundidade e 0,40 a 0,85 de altura
+para qualquer peça. Fica registrada como histórica: o `LEIA.md` de autoria continua pedindo 0,30 de
+largura e 0,80 de altura para unidade, com a massa principal entre 0,22 e 0,26, porque é isso que a
+peça de infantaria deve medir; montaria e casco são maiores por desenho, e a escala relativa entre
+arquétipos é do jogo, como a cor (`ESCALA_POR_ARQUETIPO`: montado 1,15, barco 1,20).
+
+A profundidade é o número mais solto, por motivo declarado: o montado é visto de perfil e mede 0,708
+de profundidade contra 0,299 de largura, e a classe dele permite 0,72 justamente por isso.
 
 ### 4.3 Base em zero e assentamento no hexágono
 

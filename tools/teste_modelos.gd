@@ -1,15 +1,22 @@
 extends SceneTree
-# Prova das peças de modelo: o conversor de GLB do forma, a cor por regra, o cache, os tetos e a
-# degradação quando falta peça. Não monta cena: mede a malha que o módulo devolve.
+# Prova das peças de modelo: o conversor de GLB do forma, a cor por regra, o cache, as medidas de
+# escala e assentamento, os tetos e a degradação quando falta peça. Não monta cena: mede a malha
+# que o módulo devolve, e a tabela medida sai no log para alimentar docs/estudio/60-modelos-3d.md.
 # Roda sem tela: Godot --headless --path . --script tools/teste_modelos.gd --quit
 
 const Modelos := preload("res://scripts/modelos3d.gd")
 const CAMINHO_UNIDADES := "res://data/sim/unidades.json"
+const CAMINHO_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const PASTA := "res://assets/modelos/%s.glb"
 
 # Os sete arquétipos de unidade e as duas peças de cenário, na ordem em que o módulo os trata.
 const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cerco", "barco"]
 const DE_CENARIO := ["arvore", "rocha"]
+
+# As classes de altura que o módulo cobra. As três unidades aéreas caem no arqueiro: não existe
+# peça aérea no repositório, e a dívida é declarada numa prova em vez de escondida no mapeamento.
+const CLASSES_DE_UNIDADE := ["cercado", "civil", "combate", "montado", "naval"]
+const AEREAS := ["drone_de_combate", "helicoptero", "jato"]
 
 const DONO_A := Color(0.18, 0.45, 0.22)
 const DONO_B := Color(0.62, 0.18, 0.16)
@@ -18,7 +25,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 65
+const TOTAL_ESPERADO := 85
 
 var falhas := 0
 var provas := 0
@@ -26,6 +33,7 @@ var provas := 0
 
 func _initialize() -> void:
 	print("== teste das peças de modelo ==")
+	_medir()
 	_conferir_catalogo()
 	_conferir_carga()
 	_conferir_cor_por_normal()
@@ -33,6 +41,9 @@ func _initialize() -> void:
 	_conferir_cor_do_dono()
 	_conferir_peca_ausente()
 	_conferir_cenario()
+	_conferir_arquivo()
+	_conferir_classe()
+	_conferir_escala()
 	_conferir_envelope()
 	print("")
 	if provas != TOTAL_ESPERADO:
@@ -59,7 +70,15 @@ func _modelos():
 
 
 func _ids_do_catalogo() -> Array:
-	var arquivo := FileAccess.open(CAMINHO_UNIDADES, FileAccess.READ)
+	return _ids_do_arquivo(CAMINHO_UNIDADES)
+
+
+func _ids_das_exclusivas() -> Array:
+	return _ids_do_arquivo(CAMINHO_EXCLUSIVAS)
+
+
+func _ids_do_arquivo(caminho: String) -> Array:
+	var arquivo := FileAccess.open(caminho, FileAccess.READ)
 	if arquivo == null:
 		return []
 	var texto := arquivo.get_as_text()
@@ -108,6 +127,23 @@ func _conferir_catalogo() -> void:
 	_ok(fora.is_empty(), "nenhum id cai em arquétipo inventado%s" % _lista(" fora %s", fora))
 	_ok(String(m.arquetipo_de("id_que_nao_existe")) == "",
 		"id fora do catálogo devolve arquétipo vazio em vez de chutar um")
+	# A cobertura vale para o mapeamento inteiro, e não só para os vinte e seis da base: as oito
+	# exclusivas também desenham peça, e nenhuma delas pode cair em arquétipo que não existe.
+	var exclusivas := _ids_das_exclusivas()
+	_ok(exclusivas.size() == 8,
+		"as oito unidades exclusivas do catálogo entram no mapeamento (contadas %d)" % exclusivas.size())
+	var sem_peca_geral: Array = []
+	var arquivo_inventado: Array = []
+	for id in m.ARQUETIPO.keys():
+		var arquetipo: String = m.arquetipo_de(String(id))
+		if arquetipo == "" or not ResourceLoader.exists(PASTA % arquetipo):
+			sem_peca_geral.append("%s=%s" % [id, arquetipo])
+		if not DE_UNIDADE.has(arquetipo):
+			arquivo_inventado.append("%s=%s" % [id, arquetipo])
+	_ok(sem_peca_geral.is_empty(),
+		"todo id de ARQUETIPO, inclusive as oito exclusivas, tem GLB em assets/modelos%s" % _lista(" sem %s", sem_peca_geral))
+	_ok(arquivo_inventado.is_empty(),
+		"todo id de ARQUETIPO cai num dos sete arquétipos com peça%s" % _lista(" inventou %s", arquivo_inventado))
 
 
 # 2. Cada GLB carrega, vira uma superfície com cor de vértice e cabe no teto do papel.
@@ -243,25 +279,131 @@ func _conferir_cenario() -> void:
 	_ok(m.altura("arvore") > m.altura("rocha"), "árvore é mais alta que rocha")
 
 
-# 8. Envelope: a peça cabe no hexágono e a unidade tem altura de unidade, assentada em y=0.
+# 8. O arquivo antes da pintura: base em y=0 no GLB, um nó de desenho só, nome uniforme e nenhum
+# GLB duplicado com nome trocado. A prova roda no arquivo, não na malha já convertida, porque a
+# conversão do módulo também baixa a base e poderia esconder um arquivo modelado fora do chão.
+func _conferir_arquivo() -> void:
+	var hashes := {}
+	var assinaturas := {}
+	var base_fora: Array = []
+	var pecas: Array = DE_UNIDADE + DE_CENARIO
+	for arquetipo in pecas:
+		var nome := String(arquetipo)
+		var caminho := PASTA % nome
+		if not ResourceLoader.exists(caminho):
+			continue
+		hashes[FileAccess.get_md5(caminho)] = true
+		var medida := _do_arquivo(nome)
+		var caixa: AABB = medida["caixa"]
+		if absf(caixa.position.y) >= 0.002:
+			base_fora.append("%s=%.4f" % [nome, caixa.position.y])
+		var chave := "%d|%s" % [int(medida["malhas"]), ", ".join(medida["nomes"])]
+		assinaturas[chave] = true
+	_ok(hashes.size() == pecas.size(),
+		"as nove peças são arquivos distintos, sem GLB duplicado com nome trocado (md5 únicos: %d)" % hashes.size())
+	_ok(base_fora.is_empty(),
+		"todo GLB já vem com a base do AABB em y=0, sem peça flutuando ou enterrada no arquivo%s" % _lista(" fora %s", base_fora))
+	_ok(assinaturas.size() == 1,
+		"todo GLB entrega um nó de desenho só, com o mesmo nome nas nove peças%s" % _lista(" fora %s", assinaturas.keys()))
+	var pintada: ArrayMesh = _modelos().malha("guerreiro", DONO_A)
+	var sem_material := pintada.get_surface_count() > 0 and pintada.surface_get_material(0) == null
+	_ok(sem_material, "a malha pintada não carrega material embutido: o material é um só, da cena")
+
+
+# 9. Classe das peças: toda peça tem classe declarada, e as unidades usam as cinco classes de
+# altura. Classe sem faixa ou sem envelope seria prova que não cobra nada.
+func _conferir_classe() -> void:
+	var sem_classe: Array = []
+	var das_unidades := {}
+	var do_cenario := {}
+	for arquetipo in DE_UNIDADE + DE_CENARIO:
+		var nome := String(arquetipo)
+		if not Modelos.CLASSE.has(nome):
+			sem_classe.append(nome)
+			continue
+		var classe := String(Modelos.CLASSE[nome])
+		if DE_UNIDADE.has(nome):
+			das_unidades[classe] = true
+		else:
+			do_cenario[classe] = true
+	_ok(sem_classe.is_empty(), "todo arquétipo tem classe declarada%s" % _lista(" faltou %s", sem_classe))
+	var classes_das_unidades: Array = das_unidades.keys()
+	classes_das_unidades.sort()
+	_ok(classes_das_unidades == CLASSES_DE_UNIDADE,
+		"as unidades usam as cinco classes de altura (achadas %s)" % ", ".join(classes_das_unidades))
+	_ok(do_cenario.keys() == ["cenario"], "as duas peças de cenário usam a classe cenário")
+	var sem_faixa: Array = []
+	for classe in classes_das_unidades + ["cenario"]:
+		if not Modelos.FAIXA_DE_ALTURA.has(String(classe)) or not Modelos.ENVELOPE.has(String(classe)):
+			sem_faixa.append(String(classe))
+	_ok(sem_faixa.is_empty(), "toda classe tem faixa de altura e envelope%s" % _lista(" faltou %s", sem_faixa))
+
+
+# 10. Proporção entre peças parecidas: soldado a pé não pode passar a montaria, barco não pode ser
+# do tamanho de um homem, e a máquina de cerco fica baixa sem virar enfeite. É a medida que a
+# escala por arquétipo do módulo existe para satisfazer.
+func _conferir_escala() -> void:
+	var m = _modelos()
+	var infantaria := ["guerreiro", "lanceiro", "arqueiro"]
+	var mais_alto := 0.0
+	var mais_largo := 0.0
+	var maior_volume := 0.0
+	var alturas: Array = []
+	for arquetipo in infantaria:
+		var caixa: AABB = m.malha(String(arquetipo), Color.WHITE).get_aabb()
+		mais_alto = maxf(mais_alto, caixa.size.y)
+		mais_largo = maxf(mais_largo, caixa.size.x)
+		maior_volume = maxf(maior_volume, caixa.size.x * caixa.size.y * caixa.size.z)
+		alturas.append(caixa.size.y)
+	var montado: AABB = m.malha("montado", Color.WHITE).get_aabb()
+	_ok(montado.size.y >= 1.10 * mais_alto,
+		"a montaria é pelo menos 10%% mais alta que o soldado a pé mais alto (%.3f contra %.3f)" % [montado.size.y, mais_alto])
+	var barco: AABB = m.malha("barco", Color.WHITE).get_aabb()
+	_ok(barco.size.x >= 1.15 * mais_largo,
+		"o barco é pelo menos 15%% mais largo que o soldado mais largo (%.3f contra %.3f)" % [barco.size.x, mais_largo])
+	_ok(barco.size.x * barco.size.y * barco.size.z >= 1.5 * maior_volume,
+		"a caixa do barco é pelo menos 50%% maior em volume que a do soldado mais volume (%.4f contra %.4f)" % [
+			barco.size.x * barco.size.y * barco.size.z, maior_volume])
+	_ok(float(alturas.max()) / maxf(0.0001, float(alturas.min())) <= 1.05,
+		"os três soldados a pé têm altura dentro de 5%% (%.3f a %.3f)" % [alturas.min(), alturas.max()])
+	_ok(m.altura("civil") <= mais_alto and m.altura("civil") >= 0.90 * mais_alto,
+		"o civil tem altura de gente, abaixo do soldado e acima de 90%% dele (%.3f contra %.3f)" % [m.altura("civil"), mais_alto])
+	_ok(m.altura("cerco") <= 0.75 * mais_alto and m.altura("cerco") >= 0.50 * mais_alto,
+		"a máquina de cerco é baixa, entre metade e três quartos do soldado (%.3f contra %.3f)" % [m.altura("cerco"), mais_alto])
+	var aereas: Array = []
+	for id in AEREAS:
+		aereas.append("%s->%s" % [String(id), m.arquetipo_de(String(id))])
+	aereas.sort()
+	_ok(aereas == ["drone_de_combate->arqueiro", "helicoptero->arqueiro", "jato->arqueiro"],
+		"as três unidades aéreas ainda desenham o arqueiro: dívida declarada, não existe peça aérea")
+
+
+# 11. Envelope: a peça cabe no hexágono, tem altura na faixa da própria classe e assenta em y=0.
 func _conferir_envelope() -> void:
 	var m = _modelos()
 	for arquetipo in DE_UNIDADE:
 		var nome := String(arquetipo)
+		var classe := String(Modelos.CLASSE[nome])
 		var caixa: AABB = m.malha(nome, Color.WHITE).get_aabb()
-		_ok(caixa.size.x <= Modelos.LARGURA_MAXIMA,
-			"unidade %s tem largura dentro do envelope (%.3f)" % [nome, caixa.size.x])
-		_ok(caixa.size.z <= Modelos.PROFUNDIDADE_MAXIMA,
-			"unidade %s tem profundidade dentro do envelope (%.3f)" % [nome, caixa.size.z])
-		_ok(caixa.end.y >= Modelos.ALTURA_MINIMA and caixa.end.y <= Modelos.ALTURA_MAXIMA,
-			"unidade %s tem altura de unidade (%.3f)" % [nome, caixa.end.y])
+		var envelope: Vector2 = Modelos.ENVELOPE[classe]
+		var faixa: Vector2 = Modelos.FAIXA_DE_ALTURA[classe]
+		_ok(caixa.size.x <= envelope.x,
+			"unidade %s tem largura de %s dentro do envelope (%.3f de %.3f)" % [nome, classe, caixa.size.x, envelope.x])
+		_ok(caixa.size.z <= envelope.y,
+			"unidade %s tem profundidade de %s dentro do envelope (%.3f de %.3f)" % [nome, classe, caixa.size.z, envelope.y])
+		_ok(caixa.end.y >= faixa.x and caixa.end.y <= faixa.y,
+			"unidade %s tem altura na faixa de %s (%.3f entre %.2f e %.2f)" % [nome, classe, caixa.end.y, faixa.x, faixa.y])
 		_ok(absf(caixa.position.y) < 0.002,
 			"unidade %s tem a base em y=0 para assentar no tampo (%.4f)" % [nome, caixa.position.y])
 	for peca in DE_CENARIO:
 		var nome := String(peca)
 		var caixa: AABB = m.malha(nome, Color.WHITE).get_aabb()
-		_ok(absf(caixa.position.y) < 0.002 and caixa.size.x <= 0.45,
-			"cenário %s assenta em y=0 e cabe no tile (base %.4f, largura %.3f)" % [nome, caixa.position.y, caixa.size.x])
+		var envelope: Vector2 = Modelos.ENVELOPE["cenario"]
+		var faixa: Vector2 = Modelos.FAIXA_DE_ALTURA["cenario"]
+		_ok(absf(caixa.position.y) < 0.002 and caixa.size.x <= envelope.x and caixa.size.z <= envelope.y,
+			"cenário %s assenta em y=0 e cabe no tile (base %.4f, largura %.3f, profundidade %.3f)" % [nome, caixa.position.y, caixa.size.x, caixa.size.z])
+		_ok(caixa.end.y >= faixa.x and caixa.end.y <= faixa.y,
+			"cenário %s tem altura na faixa de cenário (%.3f entre %.2f e %.2f)" % [nome, caixa.end.y, faixa.x, faixa.y])
 
 
 func _tem_cor(malha: ArrayMesh) -> bool:
@@ -310,3 +452,75 @@ func _lista(modelo: String, itens: Array) -> String:
 	if itens.is_empty():
 		return ""
 	return " " + (modelo % ", ".join(itens))
+
+
+# Tabela de medidas que alimenta docs/estudio/60-modelos-3d.md. "arquivo" é o GLB como veio do
+# forma e "jogo" é a malha pintada com a escala relativa do módulo. Sai no log da suíte de
+# propósito, para o número da doc ter comando que o reproduz.
+func _medir() -> void:
+	var m = _modelos()
+	print("peca      arquivo x/y/z          jogo x/y/z             base   tri  vert  sup classe")
+	for arquetipo in DE_UNIDADE + DE_CENARIO:
+		var nome := String(arquetipo)
+		var medida := _do_arquivo(nome)
+		var do_arquivo: AABB = medida["caixa"]
+		var malha: ArrayMesh = m.malha(nome, Color.WHITE)
+		var caixa: AABB = malha.get_aabb()
+		var vertices := 0
+		for superficie in range(malha.get_surface_count()):
+			vertices += (malha.surface_get_arrays(superficie)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		print("%-9s %.3f/%.3f/%.3f      %.3f/%.3f/%.3f     %.4f  %3d  %3d   %d   %s" % [
+			nome,
+			do_arquivo.size.x, do_arquivo.size.y, do_arquivo.size.z,
+			caixa.size.x, caixa.size.y, caixa.size.z, caixa.position.y,
+			m.triangulos(nome), vertices, malha.get_surface_count(),
+			String(Modelos.CLASSE[nome])])
+
+
+# Mede o GLB sem passar pelo módulo: caixa no espaço do arquivo, número de malhas, nome dos nós e
+# custo. É a medida que prova o pivô do arquivo e a unicidade do desenho.
+func _do_arquivo(arquetipo: String) -> Dictionary:
+	var medida := {"caixa": AABB(), "malhas": 0, "nomes": [], "vertices": 0, "triangulos": 0}
+	var caminho := PASTA % arquetipo
+	if not ResourceLoader.exists(caminho):
+		return medida
+	var recurso = load(caminho)
+	if recurso == null or not (recurso is PackedScene):
+		return medida
+	var raiz = (recurso as PackedScene).instantiate()
+	if raiz == null:
+		return medida
+	var fila: Array = [[raiz, Transform3D.IDENTITY]]
+	var caixa := AABB()
+	var achou := false
+	while not fila.is_empty():
+		var par: Array = fila.pop_back()
+		var no: Node = par[0]
+		var de: Transform3D = par[1]
+		var aqui := de
+		if no is Node3D:
+			aqui = de * (no as Node3D).transform
+		if no is MeshInstance3D:
+			var mi := no as MeshInstance3D
+			if mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).get_surface_count() > 0:
+				var malha := mi.mesh as ArrayMesh
+				medida["malhas"] = int(medida["malhas"]) + 1
+				(medida["nomes"] as Array).append(String(no.name))
+				for superficie in range(malha.get_surface_count()):
+					var arrays := malha.surface_get_arrays(superficie)
+					var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+					medida["vertices"] = int(medida["vertices"]) + vertices.size()
+					var indices = arrays[Mesh.ARRAY_INDEX]
+					if indices == null:
+						medida["triangulos"] = int(medida["triangulos"]) + vertices.size() / 3
+					else:
+						medida["triangulos"] = int(medida["triangulos"]) + (indices as PackedInt32Array).size() / 3
+				var c: AABB = aqui * malha.get_aabb()
+				caixa = c if not achou else caixa.merge(c)
+				achou = true
+		for filho in no.get_children():
+			fila.push_back([filho, aqui])
+	raiz.free()
+	if achou:
+		medida["caixa"] = caixa
+	return medida
