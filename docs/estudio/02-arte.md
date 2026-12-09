@@ -383,7 +383,7 @@ recebe a casa e a distância por argumento, liga `sem_nevoa` e esconde o HUD.
 cinza frio da pedra, que é o que o dono recusou; o anel não muda nada disso, só deixa de mentir sobre o
 que é terreno. Nenhuma prova de suíte olhava a geometria do marcador, só `visible` e `position`
 (`scripts/main.gd:8395` e `:8734`), então a bateria não mudou de tamanho: 33 suítes, 13.410 provas,
-`provas_ok` 683, 1.207 constantes de arquivo e zero aviso no `validar`.
+`provas_ok` 690, 1.207 constantes de arquivo e zero aviso no `validar`.
 
 ### As unidades e o cenário, peças autorais (fase 14)
 

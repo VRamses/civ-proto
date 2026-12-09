@@ -3932,6 +3932,12 @@ func lider() -> Dictionary:
 	return lideres.get(lider_atual, {})
 
 
+# O líder do jogador, no mesmo contrato de `lider()`: `lider()` é o do outro povo, o que fala
+# com você no dossiê, e a placa do espelho precisa da mesma ficha filtrada do seu lado.
+func lider_do_jogador() -> Dictionary:
+	return lideres.get(lider_jogador, {})
+
+
 # Nome do dono como ele aparece na tela: o nome do povo ("Egito", "Roma").
 func nome_do_dono(dono: int) -> String:
 	var j: Dictionary = jogador(int(dono))

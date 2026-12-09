@@ -2449,7 +2449,7 @@ para o fundibulário.
 que o material de árvore e fazenda é o chapado e não tem textura ligada, a outra cobra o roteamento
 de `material_da_peca`, que manda peça de cenário para o chapado e peça de unidade para o texturizado.
 A bateria fechou em 33 suítes, 13.410 provas e nenhuma falha, com `teste_modelos` em 252; o
-`--autotest` somou 683 provas ok porque `main.gd` ganhou uma prova de cena, o portão de constantes
+`--autotest` somou 690 provas ok porque `main.gd` ganhou uma prova de cena, o portão de constantes
 mediu 1207 e o `validar.cmd` fechou com zero aviso.
 
 ### 29.4 A cor autoral e a armadilha do anel
@@ -2843,7 +2843,7 @@ Três coisas, todas de leitura e nenhuma de contrato:
 
 ### 33.4 A bateria
 
-Importação ok, trinta e uma suítes com falha 0, autoteste com 683 provas sem falha, 1.207 constantes de
+Importação ok, trinta e uma suítes com falha 0, autoteste com 690 provas sem falha, 1.207 constantes de
 arquivo, nenhuma sem uso, e `validar.cmd` com zero aviso. A contagem de provas do `teste_modelos` não
 mudou, 252, porque o piqueiro já estava na lista de peças: o que mudou foi o arquivo que ele desenha.
 
@@ -2927,7 +2927,7 @@ da classe. A contagem de provas não mudou, 252.
 
 ### 34.6 A bateria
 
-Importação ok, trinta e uma suítes com 13.410 provas e falha 0, autoteste com 683 provas sem falha,
+Importação ok, trinta e uma suítes com 13.410 provas e falha 0, autoteste com 690 provas sem falha,
 1.207 constantes de arquivo, nenhuma sem uso, e `validar.cmd` com zero aviso. O `teste_modelos` fecha em
 252 provas, sem falha, porque o guerreiro já estava na lista de peças: o que mudou foi o arquivo que ele
 desenha. A prova de separação entre as seis peças antigas mede o par mais junto, guerreiro e batedor,

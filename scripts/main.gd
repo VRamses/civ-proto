@@ -2938,13 +2938,17 @@ func _dados_da_diplomacia() -> Dictionary:
 	# do outro povo (cor, adorno, silhueta, emblema e o retrato) mora no contrato de líderes e
 	# viaja junto para a HUD desenhar quem fala, do mesmo jeito que a escolha de partida faz.
 	visao["lider"] = _identidade_do_lider(jogo.lider())
+	# O espelho do dossiê: a placa do seu lado leva a mesma ficha filtrada, tirada do líder do
+	# jogador e não do outro povo. A tela passa a mostrar as duas caras da conversa, e o segredo
+	# do rival continua fora das duas porque as duas passam pelo mesmo filtro.
+	visao["lider_jogador"] = _identidade_do_lider(jogo.lider_do_jogador())
 	if not bool(visao.get("ok", false)):
 		return {
 			"nome": "Rival", "titulo": "", "opiniao": 50, "faixa": "neutro",
 			"motivos": [], "promessa": {}, "promessa_proposta": "", "segredo": "",
 			"segredo_revelado": false, "tratado_ativo": false, "tratado_desde": 0,
 			"trava_ate": 0, "guerra": false, "turno": int(jogo.turno), "acoes": {},
-			"lider": visao["lider"],
+			"lider": visao["lider"], "lider_jogador": visao["lider_jogador"],
 		}
 	return visao
 
@@ -3125,6 +3129,12 @@ func _inspecionar(tile: Vector2i) -> void:
 	if not _casa_mostravel(tile) or get_viewport().gui_get_hovered_control() != null:
 		inspecao.esconder()
 		return
+	# Tela inteira por cima do mapa cala o cartão: ele é a leitura da casa, e a camada dele é mais
+	# alta que a do HUD, então com o dossiê aberto o cartão da casa aparecia desenhado em cima do
+	# papel do dossiê. A correção é não abrir, não desenhar por baixo.
+	if _tela_por_cima():
+		inspecao.esconder()
+		return
 	var dono: int = jogo.dono_do_tile(tile)
 	var nome_do_dono := ""
 	if dono >= 0:
@@ -3147,6 +3157,16 @@ func _inspecionar(tile: Vector2i) -> void:
 		"unidade": String(unidade.get("nome", "")),
 		"melhoria": nome_da_obra,
 	})
+
+
+func _tela_por_cima() -> bool:
+	# Uma sobreposição de tela inteira por vez, e todas moram no HUD: qualquer uma delas aberta
+	# basta para o cartão da casa sair de cena.
+	if hud == null:
+		return false
+	return (hud.diplomacia_em_exibicao() or hud.cidade_em_exibicao() >= 0
+		or hud.tecnologia_em_exibicao() or hud.menu_em_exibicao()
+		or hud.partida_nova_em_exibicao() or hud.painel_fim_em_exibicao())
 
 
 # ---------------------------------------------- arrasto da câmera e linha da rota (fase 17)
@@ -7648,6 +7668,33 @@ func _autotest_diplomacia() -> void:
 		and placa_no.position.x + placa_no.size.x <= hud.largura_da_tela(),
 		"a placa cabe na tela: começa em %.0f e termina em %.0f de %.0f" % [
 			placa_no.position.x, placa_no.position.x + placa_no.size.x, hud.largura_da_tela()])
+	# 1c. A placa do espelho: o dossiê mostrava a cara de quem fala com você e nenhuma sua, então
+	# a conversa era entre duas pessoas com uma foto só. As provas separam o que é do desenho (de
+	# quem é o rosto, a legenda, o PNG) do que é do lugar (o vão simétrico e a placa na tela).
+	var eu: Dictionary = hud.placa_do_jogador()
+	var placa_eu: Control = hud._cartao_do_jogador
+	var id_do_jogador := String(jogo.lider_do_jogador().get("id", ""))
+	_ok_print(bool(eu.get("visivel", false)),
+		"a placa do jogador aparece do outro lado do dossiê")
+	_ok_print(String(eu.get("papel_na_placa", "")) == "VOCÊ",
+		"e a legenda dela diz de quem é o rosto: \"%s\"" % String(eu.get("papel_na_placa", "")))
+	_ok_print(id_do_jogador != "" and String(eu.get("id", "")) == id_do_jogador
+		and id_do_jogador != String(lider.get("id", "")),
+		"o retrato do espelho é o líder do jogador (%s), não o do outro povo (%s)" % [
+			String(eu.get("id", "")), String(lider.get("id", ""))])
+	_ok_print(bool(eu.get("tem_png", false)),
+		"o retrato do jogador %s tem PNG em assets/retratos" % String(eu.get("id", "")))
+	var vao_do_espelho := placa_eu.position.x - (cartao_do_dossie.position.x + cartao_do_dossie.size.x)
+	_ok_print(is_equal_approx(vao_do_espelho, vao),
+		"as duas placas ficam no mesmo vão do dossiê: %.0f de um lado e %.0f do outro" % [
+			vao, vao_do_espelho])
+	_ok_print(placa_eu.position.x + placa_eu.size.x <= hud.largura_da_tela(),
+		"a placa do jogador cabe na tela: começa em %.0f e termina em %.0f de %.0f" % [
+			placa_eu.position.x, placa_eu.position.x + placa_eu.size.x, hud.largura_da_tela()])
+	# O rosto do espelho não tem humor: o jogador não tem relação consigo mesmo, e a placa dele
+	# não pode aparecer de raiva porque uma briga entre ele e o outro povo desceu a faixa.
+	_ok_print(String(eu.get("humor", "sem chave")) == "",
+		"o rosto do espelho é o de repouso mesmo com a relação em guerra")
 	# A legenda dos dezesseis povos, não só a do povo desta partida: um nome comprido cortado no
 	# rodapé da placa é o defeito que só aparece com o outro povo na tela.
 	var mais_largo := ""

@@ -82,7 +82,7 @@ de cena, contada logo abaixo.
 
 Na manhã de 09/12/2026 as unidades ganharam material com textura compartilhada, autorizado pelo dono
 na mesma decisão do teto. `teste_modelos` foi de 246 para 250 provas, com quatro de textura, e a
-bateria foi para 13.410 provas sem falha. O `--autotest` repetiu 683 provas ok, o portão de
+bateria foi para 13.410 provas sem falha. O `--autotest` repetiu 690 provas ok, o portão de
 constantes mediu 1207 e o `validar.cmd` fechou sem aviso. A textura é gerada em memória, não é
 arquivo: nada entra em `assets/` e a importação não muda.
 

@@ -659,4 +659,65 @@ gravuras geradas, ou manter o selo. Duas ressalvas honestas antes da escolha: os
 têm nome histórico real, então a gravura vira semelhança de pessoa real, e a consistência de estilo
 entre dezesseis imagens geradas uma a uma só se prova gerando as dezesseis.
 
+## 14. A cara do jogador entra no dossiê (09/12/2026)
+
+O dossiê abria com **uma** placa, a do outro povo, e essa assimetria tinha um efeito que só apareceu
+quando o dono jogou: escolher o líder na tela de partida mostrava um retrato, e a partida nunca mais
+mostrava aquele rosto. O jogador negociava com a Hatshepsut de frente e negociava consigo mesmo sem
+cara nenhuma na tela. A correção é a placa espelhada à direita do cartão, e ela é simétrica de
+propósito: dois iguais negociando, não um painel de leitura sobre o outro.
+
+O que entrou, e por quê:
+
+- **Espelho de verdade, não uma segunda placa desenhada por conta própria.** A placa do jogador é
+  irmã do cartão, igual à do rival, com os mesmos argumentos de `_painel`: o mesmo papel, o mesmo
+  raio, a **mesma borda** e a mesma sombra. Ela mede 184 por 226, o retrato mede 168, a régua de
+  2 px embaixo recebe a cor do povo do jogador e a legenda fica na mesma altura da outra. Na tela de
+  1600 ela ocupa `x` de 1408 a 1592, com os mesmos 8 px de vão que a placa da esquerda guarda do
+  cartão, e o topo acompanha o topo do cartão como a outra.
+- **Irmã do cartão, de novo.** A placa nasceu filha do dossiê e a prova de acessibilidade reprovaria
+  pelo mesmo motivo de 06/12/2026: o cartão é centralizado, então um filho com `x` além da metade da
+  tela reprova em "todo painel cabe na tela lógica". Como irmã, o `x` é de tela e a prova fecha.
+- **A legenda diz "VOCÊ", não o povo.** A placa da esquerda escreve o povo porque há oito povos na
+  mesa e o rosto serve para reconhecer qual deles fala. A da direita escreve "VOCÊ" porque a
+  pergunta que ela responde é outra: de quem é este rosto. O nome do povo do jogador já está na
+  fita de cima, a 40 px da placa. A palavra é literal no código, não é constante nova, então o portão
+  de constantes de arquivo continua medindo 1.207.
+- **Humor neutro no rosto do jogador.** O rosto do rival muda com a relação (amigo, desconfiado,
+  raiva) porque ele é o outro lendo você. O seu próprio rosto não tem por que mudar de humor quando
+  você declara guerra, e a prova fixa isso: com a relação em guerra, a placa do jogador continua
+  pedindo o PNG sem sufixo de humor.
+- **A identidade passa pelo mesmo filtro.** `main.gd` monta o `visao["lider_jogador"]` com
+  `_identidade_do_lider`, que copia exatamente os sete campos públicos (`id`, `nome`, `genero`,
+  `cor`, `emblema`, `adorno`, `silhueta`). O `segredo` do líder do jogador não chega ao HUD pelo
+  mesmo caminho pelo qual o do rival não chega. O dado vem de `jogo.lider_do_jogador()`, função nova
+  em `scripts/sim/jogo.gd` ao lado de `lider()`.
+
+**A prova automática.** O bloco 1c do autoteste de diplomacia soma sete provas: a placa aparece; a
+legenda diz "VOCÊ"; o retrato é o do líder do jogador e **não** o do outro povo; o PNG do jogador
+existe; as duas placas ficam no mesmo vão de 8 px do cartão; a placa cabe na tela; e o humor dela é
+vazio mesmo com a relação em guerra. O autoteste foi de 683 para **690 provas ok, 0 falhas**, e a
+bateria de suítes não mudou de tamanho: 33 suítes, 13.410 provas, porque nenhuma prova de suíte olha
+esta placa.
+
+**Um defeito que só a captura mostrou.** O cartão de inspeção da casa (`scripts/ui/inspecao.gd`) vive
+numa `CanvasLayer` de camada 4, mais alta que o HUD, e com o dossiê aberto ele continuava desenhando
+por cima do papel: o ponteiro parado sobre o mapa abria "Casa 16, 14" em cima do texto da negociação.
+A correção é no chamador, `_inspecionar` em `scripts/main.gd`: com qualquer tela inteira por cima
+(diplomacia, cidade, tecnologia, menu, partida nova, painel de fim) o cartão não abre, em vez de
+abrir escondido. A captura seguinte saiu sem ele.
+
+**A prova na tela.** `build/cap_diplomacia.gd` abre a partida, marca contato com o rival, abre o
+dossiê e salva a janela de verdade: `build/cap_diplomacia.png`, 1600 por 900, `erro=0`. A folha
+lado a lado das duas placas, ampliada duas vezes, é `build/folha_diplomacia.png`. As duas placas
+aparecem com o mesmo papel, a mesma borda e a mesma sombra, a da esquerda com o povo e a da direita
+com "VOCÊ".
+
+**O que continua ruim, sem enfeitar.** Abaixo de 1600 px de largura a placa da direita sai da tela,
+como a da esquerda já saía: o dossiê tem 1200 fixos e o jogo é desenhado para 1600 por 900, não para
+outra resolução. A placa do jogador não aparece na tela da cidade nem em lugar nenhum além do
+dossiê. O rosto é o mesmo PNG já existente, gerado ou estencilado, então não há arte nova aqui: o
+que mudou foi o rosto existir na mesa. E "VOCÊ" é literal, sem variação por gênero nem tradução,
+porque o jogo tem um idioma só.
+
 

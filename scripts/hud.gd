@@ -590,6 +590,15 @@ var _tela_do_lider: Control
 var _faixa_do_lider: Panel
 var _lbl_do_lider: Label
 var _lider_dip := {}
+# A placa do jogador é o espelho da outra, do lado direito do dossiê: mesmo papel, mesma
+# medida, mesmo retrato. O dossiê mostrava a cara de quem fala com você e deixava a sua de
+# fora, então a conversa era entre duas pessoas com uma foto só. `_lider_eu` guarda a
+# identidade que veio junto da visão, do mesmo jeito que `_lider_dip`.
+var _cartao_do_jogador: Panel
+var _tela_do_jogador: Control
+var _faixa_do_jogador: Panel
+var _lbl_do_jogador: Label
+var _lider_eu := {}
 # Linha de cada ação: o layout precisa esconder e reposicionar a linha inteira, não só o
 # botão, para a placa encolher junto com o que saiu.
 var _linhas_dip := {}
@@ -3340,6 +3349,40 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 	_lbl_do_lider.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_do_lider.add_child(_lbl_do_lider)
 
+	# O espelho: a placa do jogador nasce do outro lado do cartão, com a mesma medida e o mesmo
+	# retrato, para a tela ter as duas caras da conversa. Ela é irmã do cartão pelo mesmo motivo
+	# da outra: a prova de acessibilidade lê a posição local de todo painel, e o x desta passa de
+	# meia tela, então filha do cartão daria um painel fora da tela por construção. O y segue o
+	# cartão em _posicionar_rodape_dip, como o da placa do outro povo.
+	_cartao_do_jogador = _painel(CARTAO, 0.0, DIP_Y,
+		DIP_LIDER_LARGURA, DIP_LIDER_ALTURA, T.RAIO_CARTAO, BORDA, true)
+	_cartao_do_jogador.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cartao_do_jogador.visible = false
+	_cartao_do_jogador.anchor_left = 0.5
+	_cartao_do_jogador.anchor_right = 0.5
+	_cartao_do_jogador.offset_left = DIP_LARGURA * 0.5 + DIP_LIDER_GAP
+	_cartao_do_jogador.offset_right = DIP_LARGURA * 0.5 + DIP_LIDER_GAP + DIP_LIDER_LARGURA
+	_painel_dip.add_child(_cartao_do_jogador)
+
+	# Um controle só desenha retrato e emblema, igual ao da placa do outro povo: duas coisas de
+	# tinta na mesma folha não precisam de dois donos.
+	_tela_do_jogador = Control.new()
+	_tela_do_jogador.size = Vector2(DIP_LIDER_LARGURA, DIP_LIDER_ALTURA)
+	_tela_do_jogador.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tela_do_jogador.draw.connect(_pintar_placa_do_jogador)
+	_cartao_do_jogador.add_child(_tela_do_jogador)
+
+	_faixa_do_jogador = _painel(TEXTO, DIP_LIDER_RECUO, DIP_LIDER_FAIXA_Y,
+		DIP_LIDER_RETRATO, DIP_LIDER_FAIXA_A, 2, T.SEM_BORDA)
+	_cartao_do_jogador.add_child(_faixa_do_jogador)
+
+	_lbl_do_jogador = _rotulo("", T.TEXTO_1, TEXTO)
+	_lbl_do_jogador.position = Vector2(DIP_LIDER_NOME_X, DIP_LIDER_NOME_Y)
+	_lbl_do_jogador.size = Vector2(DIP_LIDER_RETRATO - DIP_LIDER_NOME_X + DIP_LIDER_RECUO, 18.0)
+	_lbl_do_jogador.clip_text = true
+	_lbl_do_jogador.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_cartao_do_jogador.add_child(_lbl_do_jogador)
+
 	# ------------------------------------------------------------------- quem ele é
 	_lbl_dip_titulo = _rotulo("DIPLOMACIA", T.TEXTO_1, FRACO)
 	_lbl_dip_titulo.position = Vector2(DIP_MARGEM, 22.0)
@@ -3690,6 +3733,10 @@ func _desenhar_diplomacia(dados: Dictionary) -> void:
 	# do desenho e deixar o cartão pela metade.
 	var identidade: Variant = dados.get("lider", {})
 	_lider_dip = identidade if typeof(identidade) == TYPE_DICTIONARY else {}
+	# A identidade do jogador vem pela mesma porta e com o mesmo filtro de tipo: a placa do
+	# espelho não pode ser o único desenho da tela que estoura no meio.
+	var eu: Variant = dados.get("lider_jogador", {})
+	_lider_eu = eu if typeof(eu) == TYPE_DICTIONARY else {}
 	# O título de cada bloco fala do líder, então ele se reescreve com o gênero da vez: um
 	# dossiê da Rainha Hatshepsut não pode abrir com "OPINIÃO DELE SOBRE VOCÊ".
 	var fem := _dip_feminino()
@@ -3721,6 +3768,7 @@ func _desenhar_diplomacia(dados: Dictionary) -> void:
 	_desenhar_promessa(dados)
 	_desenhar_tratado(dados)
 	_preencher_placa_do_lider(dados)
+	_preencher_placa_do_jogador()
 	# Só depois de todos os textos escritos é que a coluna sabe onde cada bloco começa.
 	_posicionar_blocos_dip()
 	_desenhar_acoes(dados.get("acoes", {}))
@@ -3743,6 +3791,22 @@ func _preencher_placa_do_lider(dados: Dictionary) -> void:
 	_tela_do_lider.queue_redraw()
 
 
+# A placa espelho: a legenda dela não repete o nome do povo, que já está na fita do topo e no
+# título do dossiê. Ela responde o que a outra placa responde (de quem é aquele rosto), e a
+# resposta do seu lado é "VOCÊ". A faixa leva a cor do seu povo, então as duas placas se
+# distinguem pela cor antes de qualquer palavra.
+func _preencher_placa_do_jogador() -> void:
+	if _cartao_do_jogador == null:
+		return
+	var lider: Dictionary = _lider_eu
+	_pintar_barra(_faixa_do_jogador, _cor_do_lider(lider.get("cor", "")))
+	_lbl_do_jogador.text = "VOCÊ" if not lider.is_empty() else ""
+	# Sem identidade não há retrato: a placa some em vez de abrir um retângulo de papel em
+	# branco do outro lado do dossiê.
+	_cartao_do_jogador.visible = _lbl_do_jogador.text != ""
+	_tela_do_jogador.queue_redraw()
+
+
 func _cor_do_lider(bruto: Variant) -> Color:
 	# A cor do povo vem do contrato como "#RRGGBB". Sem cor, a faixa usa o cinza de controle
 	# em vez de inventar uma cor fora da paleta.
@@ -3753,33 +3817,45 @@ func _cor_do_lider(bruto: Variant) -> Color:
 
 
 func _pintar_placa_do_lider() -> void:
+	# O rosto muda com o estado da relação: guerra declarada desce a faixa e o líder aparece de
+	# raiva na próxima pintura, sem uma segunda regra de humor escrita aqui.
+	_pintar_retrato_na_placa(_tela_do_lider, _lider_dip,
+		RETRATO.humor_da_relacao(_faixa_dip, _guerra_dip))
+
+
+func _pintar_placa_do_jogador() -> void:
+	# O jogador não tem relação consigo mesmo, então a placa dele não tem humor: o rosto é o de
+	# repouso mesmo depois de ele declarar guerra, porque a cara de quem declara não muda. Sem
+	# esta linha a placa do espelho herdaria a faixa do outro povo e o seu retrato apareceria de
+	# raiva por causa de uma briga entre ele e você.
+	_pintar_retrato_na_placa(_tela_do_jogador, _lider_eu, "")
+
+
+func _pintar_retrato_na_placa(tela: Control, identidade: Dictionary, humor: String) -> void:
 	# Papel impresso, não miniatura de ícone: o retrato entra cru, sem a placa tingida e sem o
 	# medalhão redondo do componente pequeno. A 176 px o medalhão cobria metade do rosto e o
 	# tinte atrás do PNG virava um halo verde que não existe na paleta do papel. O emblema do
 	# povo desce para a base, em tinta, do tamanho de um símbolo de impressão.
-	if _tela_do_lider == null:
+	if tela == null:
 		return
 	var dentro := Rect2(DIP_LIDER_RECUO, DIP_LIDER_RECUO, DIP_LIDER_RETRATO, DIP_LIDER_RETRATO)
-	# O rosto muda com o estado da relação: guerra declarada desce a faixa e o líder aparece de
-	# raiva na próxima pintura, sem uma segunda regra de humor escrita aqui.
-	var humor := RETRATO.humor_da_relacao(_faixa_dip, _guerra_dip)
-	var textura: Texture2D = RETRATO.textura(String(_lider_dip.get("id", "")), humor)
+	var textura: Texture2D = RETRATO.textura(String(identidade.get("id", "")), humor)
 	if textura != null:
 		var fonte := textura.get_size()
 		var recorte := Rect2(Vector2.ZERO, fonte)
 		# Sem campo de cor atrás do busto: o campo tingido transformava o estêncil num
 		# negativo de foto, com a massa escura lendo como buraco no papel. A placa é a folha,
 		# e a cor do povo fica na faixa e no emblema da base.
-		_tela_do_lider.draw_texture_rect_region(textura, dentro, recorte)
+		tela.draw_texture_rect_region(textura, dentro, recorte)
 	else:
-		RETRATO.so_silhueta(_tela_do_lider, dentro.position, DIP_LIDER_RETRATO, TEXTO,
-			String(_lider_dip.get("adorno", "diadema")),
-			String(_lider_dip.get("silhueta", "ereto")))
-	var emblema := String(_lider_dip.get("emblema", ""))
+		RETRATO.so_silhueta(tela, dentro.position, DIP_LIDER_RETRATO, TEXTO,
+			String(identidade.get("adorno", "diadema")),
+			String(identidade.get("silhueta", "ereto")))
+	var emblema := String(identidade.get("emblema", ""))
 	if EMBLEMA_SCRIPT.validar(emblema):
 		var centro := Vector2(DIP_LIDER_RECUO + DIP_LIDER_EMBLEMA * 0.5,
 			DIP_LIDER_NOME_Y + 9.0)
-		EMBLEMA_SCRIPT.desenhar(_tela_do_lider, emblema, centro, DIP_LIDER_EMBLEMA * 0.36,
+		EMBLEMA_SCRIPT.desenhar(tela, emblema, centro, DIP_LIDER_EMBLEMA * 0.36,
 			TEXTO, 1.4)
 
 
@@ -3801,6 +3877,27 @@ func placa_do_lider() -> Dictionary:
 	saida["chapa_do_humor"] = humor != "" and do_humor != null and do_humor != parada
 	saida["lado_do_retrato"] = DIP_LIDER_RETRATO
 	saida["nome_cabe"] = nome_cabe_na_placa(_lbl_do_lider.text)
+	return saida
+
+
+## O que a placa do jogador desenhou, do mesmo jeito que `placa_do_lider`: a legenda escrita,
+## a identidade que o retrato recebeu, o humor usado e se o PNG do rosto foi achado. A prova de
+## tela compara os dois lados por aqui em vez de perguntar à simulação de novo.
+func placa_do_jogador() -> Dictionary:
+	if _lbl_do_jogador == null:
+		return {}
+	var saida := _lider_eu.duplicate(true)
+	saida["papel_na_placa"] = _lbl_do_jogador.text
+	saida["visivel"] = _cartao_do_jogador != null and _cartao_do_jogador.visible
+	# O rosto do espelho é sempre o de repouso: a placa do jogador não tem relação com ele
+	# mesmo, e por isso não existe chapa de humor para provar deste lado.
+	saida["humor"] = ""
+	saida["tem_png"] = RETRATO.textura(String(_lider_eu.get("id", ""))) != null
+	saida["lado_do_retrato"] = DIP_LIDER_RETRATO
+	var caixa := Rect2()
+	if _cartao_do_jogador != null:
+		caixa = Rect2(_cartao_do_jogador.position, _cartao_do_jogador.size)
+	saida["rect"] = caixa
 	return saida
 
 
@@ -4016,6 +4113,10 @@ func _posicionar_rodape_dip() -> void:
 	# A placa não tem altura própria para centrar: ela encosta no topo do cartão seja qual
 	# for a altura que o conteúdo pediu, e o x vem da âncora de centro.
 	_cartao_do_lider.position.y = _cartao_dip.position.y + DIP_LIDER_TOPO
+	# A placa do espelho anda na mesma linha da outra: as duas encostam no topo do cartão, e o
+	# x das duas vem da âncora de centro. Sem esta linha ela ficaria no DIP_Y do construtor e
+	# sairia do lugar sozinha em toda partida em que o cartão subisse.
+	_cartao_do_jogador.position.y = _cartao_dip.position.y + DIP_LIDER_TOPO
 
 func _altura_do_texto_da_promessa() -> float:
 	# A proposta é a única frase da coluna que quebra em vez de cortar: o tratado começa
