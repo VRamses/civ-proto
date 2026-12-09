@@ -2345,3 +2345,51 @@ a cobrar o ganho absoluto, medido em 2,19 de razão e 0,0027 de ganho. O detalhe
   material único por unidade, como as outras, e a cor vem de vértice.
 - A peça é malha estática, sem osso e sem animação; o pilo não sai da mão em ataque nenhum.
 - A 40 pixels, o que separa a legião do espadachim continua sendo a crista e o escudo vermelho.
+
+## 28. O material e a textura compartilhados das unidades (09/12/2026)
+
+A seção 27 deixou uma dívida: a legião passou a ter cor autoral, mas o material continuava o da
+cidade, chapado e sem textura nenhuma. O dono autorizou material com textura compartilhada na mesma
+decisão do teto de 800, e esta frente fez valer para as 23 peças de unidade.
+
+### 28.1 Por que a textura é gerada em memória e em triplanar
+
+Nenhuma das 23 peças traz coordenada de textura: a `forma` e o exportador do Blender gravam posição,
+normal e cor de vértice, e nada de UV. Textura em imagem não teria onde cair. Havia duas saídas:
+refazer os 23 GLB com UV, ou projetar em triplanar, que usa a posição da peça no espaço local como
+coordenada. A segunda resolve as 23 peças com três linhas de material e nenhum reimport.
+
+A imagem também não virou arquivo: ela é montada uma vez, quando a primeira peça é desenhada, numa
+imagem de 256 por 256 em `FORMAT_RGBA8`, com três senos de frequência inteira sobre o lado, grosso em
+x, médio na diagonal e fino em y. Cada termo fecha em zero e no lado, então o tile repete sem
+emenda, o que dispensa gerador de ruído e mantém o resultado igual em qualquer máquina.
+
+### 28.2 O grão medido e o grão descartado
+
+A primeira tentativa usou força 0,30 e escala 2,2. Na captura em tamanho de tela a peça de 40 pixels
+virou mancha de camuflagem: o escudo lia como dois tons crus e a coxa parecia suja. A segunda usa
+força 0,16 e escala 6,0, e a mesma peça lê plana, com grão fino, que é o que um material faz a essa
+distância. A comparação lado a lado está em `build/compara_grao.png`, 0,30 à esquerda e 0,16 à
+direita, ampliada cinco vezes.
+
+O grão só escurece: o valor vai de 0,84 a 1,00, então a cor do vértice continua mandando no matiz e
+na faixa de time. Material texturizado que clareia estoura o branco no alto da peça, que é justamente
+onde o sol bate.
+
+### 28.3 O que a suíte passou a cobrar
+
+`tools/teste_modelos.gd` foi de 246 para 250 provas: a textura é a mesma imagem em duas chamadas, o
+material cai em triplanar, o tile fecha em x com a emenda do tamanho de um passo, e o grão escurece
+sem apagar. A bateria foi para 13.408 provas, sem falha; o `--autotest` fechou em 682 provas ok, o
+portão de constantes mediu 1207 constantes de arquivo e o `validar.cmd` fechou com zero aviso.
+
+O material da cidade continua outro, o de `construcao.gd`, sem textura: prédio com grão de tecido lê
+como erro de escala, e esta frente é das unidades.
+
+### 28.4 O que ainda não existe
+
+- A textura é cinza e só escurece: não há mapa de normal, nem aspereza variável, nem metal.
+- Peça de cenário (árvore, rocha, fazenda, mina, serraria) segue no material da cidade, sem grão.
+- Vinte e duas peças de unidade continuam as de `forma`, agora com grão, mas com o desenho antigo.
+- O grão é fino de propósito e a 40 pixels ele quase não aparece: quem separa as peças continua sendo
+  silhueta e cor, não textura.

@@ -20,6 +20,15 @@ const ConstrucaoScript := preload("res://scripts/construcao.gd")
 const TETO_POR_UNIDADE := 800
 const TETO_CENARIO := 60
 
+# Textura compartilhada das unidades, autorizada pelo dono em 09/12/2026 junto com o teto de 800.
+# Sai uma imagem de 256 por 256 gerada uma vez em memoria, com grão entre 0,70 e 1,00, aplicada em
+# triplanar porque peça vinda de GLB não traz coordenada de textura: nenhuma das 23 tem UV. O grão
+# é seno de frequência inteira sobre o lado, então a emenda do tile fecha exata, sem costura.
+const TEXTURA_LADO := 256
+const TEXTURA_GRAO := 0.16
+const TEXTURA_ESCALA := 6.0
+const TEXTURA_ENCONTRO := 0.06
+
 # Classe de cada arquetipo. A altura e cobrada por classe, e nao numa faixa unica para tudo:
 # soldado a pe, montaria, maquina de cerco, casco e enfeite nao competem entre si. A faixa unica
 # de 0.40 a 0.85 que existia aqui deixava passar montaria da altura de soldado e casco da
@@ -319,6 +328,8 @@ var _alturas := {}
 var _ausentes := {}
 var _sombra: ArrayMesh = null
 var _material_da_sombra: StandardMaterial3D = null
+var _material_da_unidade: StandardMaterial3D = null
+var _textura_da_unidade: ImageTexture = null
 
 
 func arquetipo_de(id_da_unidade: String) -> String:
@@ -336,7 +347,45 @@ func arquetipo_da_melhoria(melhoria_id: String) -> String:
 
 
 func material_unico() -> StandardMaterial3D:
-	return _construcao.material_unico()
+	# Um material só para as 23 peças de unidade, agora com textura. O da cidade continua sendo
+	# outro, o de construcao.gd, que não tem textura e não muda por causa desta frente.
+	if _material_da_unidade != null:
+		return _material_da_unidade
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color.WHITE
+	mat.roughness = 0.82
+	mat.albedo_texture = textura_compartilhada()
+	# Peça sem UV: o triplanar projeta o grão pelos três eixos em espaço local, e a mesma textura
+	# serve às 23 peças sem coordenada nenhuma no GLB.
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3.ONE * TEXTURA_ESCALA
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_material_da_unidade = mat
+	return _material_da_unidade
+
+
+func textura_compartilhada() -> ImageTexture:
+	# Gerada uma vez e presa no cache: quem desenha a cena pede sempre esta imagem, e a prova
+	# compara o ponteiro para saber que é a mesma.
+	if _textura_da_unidade != null:
+		return _textura_da_unidade
+	var lado := float(TEXTURA_LADO)
+	var img := Image.create(TEXTURA_LADO, TEXTURA_LADO, true, Image.FORMAT_RGBA8)
+	for y in TEXTURA_LADO:
+		for x in TEXTURA_LADO:
+			# Três senos de período inteiro sobre o lado: grosso em x, médio na diagonal e fino em y.
+			# Cada termo fecha em x = 0 e x = lado, então o tile repete sem emenda.
+			var grosso := sin(TAU * 2.0 * float(x) / lado) * sin(TAU * 3.0 * float(y) / lado)
+			var medio := sin(TAU * 5.0 * float(x) / lado + 1.3) * cos(TAU * 4.0 * float(y) / lado + 0.7)
+			var fino := sin(TAU * 13.0 * float(x) / lado) * sin(TAU * 11.0 * float(y) / lado)
+			var soma := 0.45 * (0.5 + 0.5 * grosso) + 0.35 * (0.5 + 0.5 * medio)
+			soma += 0.20 * (0.5 + 0.5 * fino)
+			# O valor nunca passa de 1: a textura só escurece a cor do vértice, nunca estoura o branco.
+			var v := 1.0 - TEXTURA_GRAO * soma
+			img.set_pixel(x, y, Color(v, v, v, 1.0))
+	_textura_da_unidade = ImageTexture.create_from_image(img)
+	return _textura_da_unidade
 
 
 func tem_faixa_de_time(arquetipo: String) -> bool:

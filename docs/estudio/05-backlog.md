@@ -243,7 +243,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 ## Estado das pendências em 08/12/2026
 
 Escrito na madrugada de 08/12/2026 e atualizado no HEAD `bdd3b49`, em 09/12/2026, depois da bateria
-de 33 suítes com 13.404 provas e 0 falhas, medidos em 09/12/2026. O que segue é o que **depende de
+de 33 suítes com 13.408 provas e 0 falhas, medidos em 09/12/2026. O que segue é o que **depende de
 decisão do dono** e o que **ainda não existe**, separado do que já está no repositório.
 
 ### Depende do dono
@@ -472,7 +472,10 @@ autoteste de cena em 682 provas ok.
    triângulos, com o catálogo em vinte e três arquétipos, a suíte em 243 provas e a captura
    `build/cap_unidades_c.png`. Na madrugada seguinte a legião foi refeita no Blender, com 776
    triângulos, cor autoral e teto de 800, o que levou a suíte a 246 provas e a captura a
-   `build/cap_legiao3.png`. Ver [60-modelos-3d](60-modelos-3d.md), seções 24 e 26.
+   `build/cap_legiao3.png`. Na manhã de 09/12/2026 as 23 peças de unidade ganharam material com
+   textura compartilhada, gerada em memória e projetada em triplanar, o que levou a suíte a 250
+   provas e a captura a `build/compara_grao.png`. Ver [60-modelos-3d](60-modelos-3d.md), seções 24,
+   26 e 28.
 
 6. **Roteiro de publicação.** Publicar à mão era o passo que faltava entre a build e quem testa, e
    ele virou um comando: `ferramentas/distribuir.ps1 -Versao 1.0.1 -Notas "..."` sobe a versão no

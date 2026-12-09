@@ -28,7 +28,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 246
+const TOTAL_ESPERADO := 250
 
 var falhas := 0
 var provas := 0
@@ -302,8 +302,8 @@ func _matizes(malha: ArrayMesh) -> int:
 	return vistas.size()
 
 
-# 4. Cache e material único: a segunda chamada devolve a mesma malha e o material é um só para
-# toda a cena, compartilhado com a cidade.
+# 4. Cache e material único: a segunda chamada devolve a mesma malha e o material é um só para as
+# 23 peças de unidade, com uma textura só, gerada em memória.
 func _conferir_cache_e_material() -> void:
 	var m = _modelos()
 	var primeira: ArrayMesh = m.malha("guerreiro", DONO_A)
@@ -314,6 +314,34 @@ func _conferir_cache_e_material() -> void:
 	var material = m.material_unico()
 	_ok(material != null and material == m.material_unico(), "material único devolve sempre o mesmo objeto")
 	_ok(material.vertex_color_use_as_albedo, "o material único usa a cor de vértice como albedo")
+	var textura: ImageTexture = m.textura_compartilhada()
+	_ok(material.albedo_texture == textura and textura == m.textura_compartilhada(),
+		"o material das unidades carrega a textura compartilhada, e é sempre a mesma imagem")
+	_ok(material.uv1_triplanar and material.uv1_scale.x > 1.0,
+		"a textura cai em triplanar, porque nenhuma peça de unidade traz UV no GLB")
+	# A emenda do tile: a coluna 0 encosta na última quando o grão repete, e a diferença entre as
+	# duas tem que caber no passo entre colunas vizinhas. Se não couber, o grão vira risco na peça.
+	var img := textura.get_image()
+	var emenda := 0.0
+	var passo := 0.0
+	for i in img.get_height():
+		var borda_esq := img.get_pixel(0, i).r
+		var borda_dir := img.get_pixel(img.get_width() - 1, i).r
+		emenda = maxf(emenda, absf(borda_esq - borda_dir))
+		passo = maxf(passo, absf(img.get_pixel(1, i).r - borda_esq))
+	_ok(emenda <= passo + Modelos.TEXTURA_ENCONTRO,
+		"o grão fecha no tile em x (emenda %.3f contra passo %.3f)" % [emenda, passo])
+	# O grão escurece a cor do vértice e nunca apaga: o menor valor da imagem tem que ficar longe do
+	# preto, e a média longe do branco, senão o material lava ou come a peça.
+	var menor := 1.0
+	var soma := 0.0
+	for i in img.get_width():
+		var v := img.get_pixel(i, i).r
+		menor = minf(menor, v)
+		soma += v
+	var media := soma / float(img.get_width())
+	_ok(menor > 0.60 and media < 0.95,
+		"o grão escurece sem apagar (menor %.3f, média %.3f)" % [menor, media])
 	var no = m.montar(Node3D.new(), "guerreiro", DONO_A, 0.92)
 	_ok(no.material_override == material, "a peça montada usa o material único")
 	_ok(is_equal_approx(no.scale.x, 0.92), "a peça montada respeita a escala pedida")

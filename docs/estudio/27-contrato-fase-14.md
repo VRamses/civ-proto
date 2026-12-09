@@ -164,7 +164,7 @@ malha é a mesma por tipo e o que muda entre as peças é só a transformada da 
 | `triangulos_do_id(id)` | o mesmo, partindo do id de catálogo |
 | `altura(arquetipo)` | o `y` do `aabb` da malha pintada |
 | `montar(pai, arquetipo, cor, escala)` | `MeshInstance3D` com o material único |
-| `material_unico()` | o mesmo `StandardMaterial3D` da cidade |
+| `material_unico()` | o `StandardMaterial3D` das unidades, com a textura compartilhada |
 | `tem_faixa_de_time(arquetipo)` | falso para `arvore` e `rocha` |
 
 A malha é cacheada por `arquetipo|cor_do_dono`, então trocar de dono gera malha nova e
@@ -184,6 +184,7 @@ pior que faltar uma peça.
 | maior peça de cenário medida | 56 | fazenda e serraria, 93% do teto |
 | soma das 23 peças de unidade | 4.012 | medido em 09/12/2026 |
 | soma das 5 peças de cenário | 252 | medido em 09/12/2026 |
+| textura das unidades | 256 por 256, gerada em memória | `TEXTURA_LADO`, `TEXTURA_GRAO` |
 
 O teto fica logo acima do medido de propósito: peça nova que estoure o teto falha na suíte antes
 de entrar no mapa, e o número obriga revisão em vez de crescimento silencioso. O teto era 160
@@ -268,6 +269,11 @@ soldado apagado.
 `StandardMaterial3D` com `vertex_color_use_as_albedo`, compartilhado por cidade, unidade
 e cenário, e a prova confere a identidade do objeto, não só a aparência.
 
+> Em 09/12/2026 o material das unidades deixou de ser o mesmo da cidade: ganhou grão gerado em
+> memória, projetado em triplanar, e a cidade ficou com o material chapado de `construcao.gd`. O
+> registro acima é o contrato da fase 14; o estado de hoje está em [60-modelos-3d](60-modelos-3d.md),
+> seção 28.
+
 Isso é a regra 6 da bíblia de arte cumprida por construção: nenhum modelo entra com
 material próprio, porque o material que veio no `.glb` é descartado e o `material_override`
 cobre a peça inteira. A consequência aceita é que a peça não pode ter duas superfícies
@@ -310,7 +316,8 @@ este contrato não divide as 65 por grupo: o que ele fixa é a cobertura exigida
   regra de 2, 1 e 2.
 - **Cor.** A tinta de cada arquétipo está na faixa de 0,03 a 0,13, o tampo é mais claro
   que a lateral, o fundo é o mais escuro, e a faixa de time só aparece acima de 58%.
-- **Material.** `material_unico()` é o mesmo objeto de `construcao.material_unico()`.
+- **Material.** `material_unico()` é um objeto só para as 23 unidades, com a textura gerada
+  uma vez; a cidade usa o material de `construcao.gd`.
 - **Robustez.** Arquétipo vazio e peça ausente não derrubam a montagem.
 
 ### 6.2 A bateria depois da fase
@@ -413,7 +420,7 @@ chama a ferramenta.
 | suíte de modelos | 65 provas |
 | suítes headless | 18 |
 | provas de cena no `--autotest` | 256 |
-| material de cena | 1, compartilhado com a cidade |
+| material de cena | 2, o da cidade chapado e o das unidades com textura |
 | tinta por arquétipo | 0,03 a 0,13 em linear |
 
 A soma de 1.122 é medida peça por peça, no mesmo caminho que a vista usa: importa o `.glb`
