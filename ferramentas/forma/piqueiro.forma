@@ -1,0 +1,12 @@
+# Piqueiro: pica comprida inclinada a quarenta graus, apoiada na frente do peito, e capacete alto.
+# Base em z=0. Custo: 128 triangulos, 0.79 de altura e 0.27 de largura. Contra o lanceiro, que levanta
+# a lanca na vertical, a leitura e a pica deitada, que sai pela frente do corpo e passa da cabeca.
+perna_e = box(0.07, 0.085, 0.21, z0=0)
+perna_d = box(0.07, 0.085, 0.21, z0=0) | move(-0.10, 0, 0)
+tronco = box(0.21, 0.13, 0.30, z0=0.212)
+cabeca = box(0.098, 0.092, 0.10, z0=0.552)
+capacete = cone(0.072, 0.0, 0.125, segs=6, z0=0.652)
+braco_d = box(0.032, 0.05, 0.15, z0=0.386) | move(0.115, -0.03, 0)
+haste = box(0.016, 0.016, 0.50, z0=-0.25) | rot(40, 0, 0) | move(0.06, -0.24, 0.52)
+ferro = cone(0.024, 0.0, 0.10, segs=6, z0=0.25) | rot(40, 0, 0) | move(0.06, -0.24, 0.52)
+piqueiro = tronco | add(perna_e) | add(perna_d) | add(cabeca) | add(capacete) | add(braco_d) | add(haste) | add(ferro)

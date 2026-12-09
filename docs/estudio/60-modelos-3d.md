@@ -86,14 +86,14 @@ prova em `tools/teste_modelos.gd`.
 > A suíte foi de 183 para 189 provas e a bateria de 7.132 para 7.138, e as tabelas das seções 4.2 e
 > 5 já trazem os números novos: dezoito arquétipos, onze classes de altura e vinte peças.
 
-> **Décima segunda atualização, mesma madrugada.** O espadachim, o batedor e o fundibulário
-> deixaram de desenhar o guerreiro: nasceram três peças, o piqueiro passou a desenhar o lanceiro, e o
-> repositório foi de dezoito para vinte e um arquétipos de unidade, com a base cobrindo dezenove. A seção 24 conta a forma de cada
-> uma, o estouro do teto de 160 triângulos causado por `sphere` e `torus`, as duas correções que
-> couberam no fundibulário e a captura no mapa. A suíte foi de 220 para 235 provas, a bateria de
-> 13.377 para 13.392, o autoteste de cena continua em 682 provas ok, e as tabelas das seções 4.2 e 5
-> já trazem os números novos: vinte e um arquétipos, onze classes de altura e as três peças novas
-> dentro do teto de 160 triângulos.
+> **Décima segunda atualização, mesma madrugada.** O espadachim, o batedor, o fundibulário e o
+> piqueiro deixaram de desenhar o guerreiro: nasceram quatro peças e o repositório foi de dezoito para
+> vinte e dois arquétipos de unidade, com a base cobrindo vinte. A seção 24 conta a forma de cada uma,
+> os dois estouros do teto de 160 triângulos, um causado por `sphere` e `torus` e outro pela pica que
+> atravessava o tronco, as correções que couberam no fundibulário e no piqueiro, e a captura no mapa.
+> A suíte foi de 220 para 239 provas, a bateria de 13.377 para 13.396, o autoteste de cena continua em
+> 682 provas ok, e as tabelas das seções 4.2 e 5 já trazem os números novos: vinte e dois arquétipos,
+> onze classes de altura e as quatro peças novas dentro do teto de 160 triângulos.
 
 ## 1. Como foi medido
 
@@ -197,7 +197,7 @@ O que as razões passaram a valer, e o que a suíte cobra:
 | montaria sobre o soldado a pé mais alto | 0,9975 | 1,147 | pelo menos 1,10 |
 | barco sobre o soldado mais largo | 1,020 | 1,827 | pelo menos 1,15 |
 | caixa do barco sobre a maior caixa de infante | 0,955 | 1,683 | pelo menos 1,50 |
-| soldados a pé entre si | 0,793 a 0,800 | igual | dentro de 5% |
+| soldados a pé entre si | 0,788 a 0,800 | igual | dentro de 5% |
 | civil sobre o soldado mais alto | 0,958 | igual | entre 0,90 e 1,00 |
 | cerco sobre o soldado mais alto | 0,585 | igual | entre 0,50 e 0,75 |
 
@@ -208,7 +208,7 @@ números da fase 14. A escala não cria geometria, só multiplica posição.
 
 | classe | peças | altura exigida | medido | envelope larg/prof | medido |
 |---|---|---|---|---|---|
-| combate | guerreiro, espadachim, batedor, fundibulário, lanceiro, arqueiro, mosquete | 0,75 a 0,82 | 0,775 a 0,800 | 0,31/0,63 | 0,306/0,357 |
+| combate | guerreiro, espadachim, batedor, fundibulário, piqueiro, lanceiro, arqueiro, mosquete | 0,75 a 0,82 | 0,775 a 0,800 | 0,31/0,63 | 0,306/0,530 |
 | civil | civil | 0,72 a 0,80 | 0,766 | 0,31/0,63 | 0,294/0,265 |
 | montado | montado, cavalo_leve | 0,85 a 0,95 | 0,918 e 0,895 | 0,74/0,32 | 0,708/0,299 e 0,691/0,252 |
 | cercado | cerco | 0,42 a 0,55 | 0,468 | 0,42/0,34 | 0,381/0,296 |
@@ -243,7 +243,7 @@ blindado, para 117 na mesma madrugada com o elefante de guerra, para 125 com o c
 para 132 com o mecha, para 140 com o canhão, para 148 com o veleiro, para 155 com o mosquete,
 para 164 com o cavalo leve, para 167 com a galera, para 183 com o voo das peças aéreas (seção 19),
 para 189 com o drone de combate (seção 20), para 220 com a sombra do voo e as peças de melhoria
-e de mata (seções 21 a 23) e para 232 com as três peças de infantaria (seção 24). O
+e de mata (seções 21 a 23) e para 236 com as quatro peças de infantaria (seção 24). O
 `TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o total denuncia.
 
 | seção | provas | o que cobra |
@@ -261,9 +261,9 @@ e de mata (seções 21 a 23) e para 232 com as três peças de infantaria (seç�
 o blindado, o veleiro em arquétipo próprio, mais alto que a galera e mais estreito que ela, o mosquete em arquétipo próprio, mais fundo do que largo e mais fundo que o guerreiro, o cavalo leve em arquétipo próprio, mais alto que o soldado, mais estreito e mais comprido em
 relação à própria largura que o cavaleiro, e a galera em arquétipo próprio, mais baixa que o veleiro
 e com a boca mais larga que ele |
-| envelope | 84 | por classe: largura, profundidade, faixa de altura e base em 0 nas vinte e uma unidades, base, tile e faixa de altura nas duas de cenário |
+| envelope | 88 | por classe: largura, profundidade, faixa de altura e base em 0 nas vinte e duas unidades, base, tile e faixa de altura nas duas de cenário |
 | leitura de lado | 11 | montaria, cavalo leve e carro de guerra 2,0x, canhão 1,8x, cerco 1,2x, galera e veleiro 1,5x, aéreo 1,2x, hélice 1,5x, blindado 1,2x e elefante 1,6x de largura sobre profundidade, para a peça não chegar de proa na tela |
-| **total** | **232** | 189 da conta por linha com o voo e o drone, trinta e uma das seções 21 a 23 e doze do envelope das três peças de infantaria (seção 24) |
+| **total** | **236** | 189 da conta por linha com o voo e o drone, trinta e uma das seções 21 a 23 e dezesseis do envelope das quatro peças de infantaria (seção 24) |
 
 A tabela medida sai no começo do log, de propósito: qualquer número deste documento tem
 comando que o reproduz.
@@ -2062,14 +2062,13 @@ de cinco árvores por casa, cerca de 62 mil triângulos; a densidade nova multip
 - A peça é estática: o `forma` entrega uma malha, sem osso e sem animação, então o vento não mexe
   na copa.
 
-## 24. Três peças de infantaria que não existiam (08/12/2026)
+## 24. Quatro peças de infantaria que não existiam (08/12/2026)
 
 Antes desta madrugada, cinco unidades do catálogo dividiam a malha do guerreiro: batedor,
 fundibulário, espadachim, piqueiro e legião. Na tela, um batedor de quatro de movimento aparecia
-como soldado de escudo redondo e lança, colado ao guerreiro parado na casa ao lado. As três peças
-desta seção acabam com três desses empréstimos. O piqueiro passou a desenhar o lanceiro, que já
-existia, e a legião continua no guerreiro, porque ainda não há peça própria para ela: sobram dois
-empréstimos em vez de cinco.
+como soldado de escudo redondo e lança, colado ao guerreiro parado na casa ao lado. As quatro peças
+desta seção acabam com quatro desses empréstimos. A legião continua no guerreiro, porque ainda não há
+peça própria para ela: sobrou um empréstimo em vez de cinco.
 
 ### 24.1 A forma
 
@@ -2081,6 +2080,7 @@ silhueta, não a cor:
 | espadachim | escudo de torre retangular na frente do peito, espada curta no lugar da lança e crista no alto do capacete |
 | batedor | sem capacete, faixa na testa, mochila nas costas e cajado alto na mão direita |
 | fundibulário | gorro pontudo, um braço só erguido e o aro da funda com a pedra pendurada |
+| piqueiro | pica comprida inclinada a quarenta graus na frente do peito e capacete alto, sem escudo |
 
 A base de todas fica em `z = 0`, como manda `ferramentas/forma/LEIA.md`, então a peça assenta no
 tampo da casa sem ajuste na conversão.
@@ -2109,6 +2109,15 @@ de 0,75 da classe de combate, e por isso a cabeça esférica virou gorro cônico
 0,118 para 0,105 em x e encolher o aro de 0,072 para 0,064 de raio. O quadril e o peito também viraram
 um bloco só e o braço esquerdo saiu, o que tirou os trinta e seis triângulos que faltavam.
 
+O piqueiro passou por um estouro parecido e por uma armadilha que nenhuma das outras três teve. A
+primeira versão media 180 triângulos, vinte acima do teto, porque a pica somava haste de `cyl`, ferro
+de `cone` e uma aba redonda no capacete. Tirada a aba, a exportação estrita recusou a peça com
+"overlapping/self-intersecting multi-shell mesh": a pica atravessava o tronco a quarenta graus e o
+`add` não parte faces em cruzamento, só no encontro, então sobravam quatro cascas se cortando. O
+conserto foi mover a pica para a frente do peito, onde ela encosta no tronco em vez de atravessar, e
+trocar a haste cilíndrica por uma caixa de dezesseis milímetros de lado. A peça fechou em 128
+triângulos, trinta e dois abaixo do teto.
+
 ### 24.3 A medida
 
 | peça | `.glb` | triângulos | larg/prof/alt no jogo | faixa de combate |
@@ -2116,33 +2125,40 @@ um bloco só e o braço esquerdo saiu, o que tirou os trinta e seis triângulos 
 | espadachim | 16.708 B | 146 | 0,306/0,187/0,793 | 0,75 a 0,82 |
 | batedor | 15.196 B | 132 | 0,267/0,248/0,780 | 0,75 a 0,82 |
 | fundibulário | 17.576 B | 154 | 0,297/0,200/0,781 | 0,75 a 0,82 |
+| piqueiro | 14.772 B | 128 | 0,266/0,530/0,788 | 0,75 a 0,82 |
 
-As três entram na faixa e no envelope da classe, com base em 0. O espadachim é a peça mais larga da
-infantaria, 0,306, e ainda assim ocupa 0,153 para cada lado, 18% do apótema de 0,867 do hexágono.
+As quatro entram na faixa e no envelope da classe, com base em 0. O espadachim é a peça mais larga
+da infantaria, 0,306, e ainda assim ocupa 0,153 para cada lado, 18% do apótema de 0,867 do hexágono.
+O piqueiro é a mais funda de todas, 0,530, porque a pica deitada sai pela frente do corpo.
 
 ### 24.4 A cor
 
-Três tintas em `TINTA`, no mesmo intervalo do guerreiro (0,105/0,098/0,086): espadachim
-0,108/0,104/0,096, batedor 0,118/0,104/0,082 e fundibulário 0,112/0,100/0,078. A tinta pinta o corpo,
+Quatro tintas em `TINTA`, no mesmo intervalo do guerreiro (0,105/0,098/0,086): espadachim
+0,108/0,104/0,096, batedor 0,118/0,104/0,082, fundibulário 0,112/0,100/0,078 e piqueiro
+0,104/0,102/0,090. A tinta pinta o corpo,
 e a faixa na cor do dono continua sendo o que diz de quem é a peça.
 
 ### 24.5 A captura
 
 `build/cap_unidades.gd` monta a partida pelas mesmas duas funções do botão Jogar, cria uma unidade de
 cada tipo numa casa de terra livre perto da cidade inicial e captura a 3440 por 1440 com o HUD
-escondido e a névoa desligada. Em `build/cap_unidades_b.png`, no enquadramento de jogo, o escudo do
+escondido e a névoa desligada. O piqueiro entrou depois, e a captura nova é
+`build/cap_unidades_c.png`. Na distância de jogo a peça entra na fila sem quebrar a leitura das
+outras; o que separa o piqueiro é a pica inclinada, conferida isolada em `build/piqueiro.png`, onde
+ela lê como linha na diagonal que sai do peito e passa da altura do capacete. Em `build/cap_unidades_b.png`, no enquadramento de jogo, o escudo do
 espadachim lê como retângulo escuro, o cajado do batedor como linha vertical acima do ombro e o aro do
 fundibulário como saliência na altura do ombro. Antes disso as três foram conferidas isoladas, em
 `build/cap_pecas_unidades.png`, contra guerreiro e lanceiro.
 
-O teste cobra o que a vista cobraria: `tools/teste_modelos.gd` passou a exigir que batedor, espadachim
-e fundibulário resolvam para arquétipo próprio e que piqueiro resolva para `lanceiro`, que é a prova de
-que o empréstimo diminuiu em vez de só ganhar peça nova.
+O teste cobra o que a vista cobraria: `tools/teste_modelos.gd` passou a exigir que batedor, espadachim,
+fundibulário e piqueiro resolvam para arquétipo próprio, que as cinco peças de infantaria antiga se
+separem em caixa por pelo menos 3% numa dimensão e que a legião continue resolvendo para `guerreiro`,
+que é a prova de que o empréstimo diminuiu em vez de só ganhar peça nova.
 
-### 24.6 O que as três peças não resolvem
+### 24.6 O que as quatro peças não resolvem
 
-- O piqueiro continua desenhando o lanceiro e a legião continua no guerreiro. São os dois empréstimos
-  que sobraram, e o piqueiro é o mais visível deles, porque anda ao lado do lanceiro.
+- A legião continua desenhando o guerreiro. É o único empréstimo que sobrou, e é o mais visível
+  deles, porque a legião é a unidade de infantaria mais forte da era clássica.
 - Peça de unidade é malha estática, sem osso e sem animação. Andar, atacar e morrer continuam sendo
   deslocamento e troca de visibilidade, não animação.
 - O aro da funda tem seis segmentos e vira caroço a partir da distância de jogo. Um aro redondo de

@@ -25,6 +25,7 @@ const TETO_CENARIO := 60
 const CLASSE := {
 	"guerreiro": "combate",
 	"espadachim": "combate",
+	"piqueiro": "combate",
 	"batedor": "combate",
 	"fundibulario": "combate",
 	"lanceiro": "combate",
@@ -172,6 +173,7 @@ const ESCALA_DE_TIME := 0.50
 const TINTA := {
 	"guerreiro": Color(0.105, 0.098, 0.086),
 	"espadachim": Color(0.108, 0.104, 0.096),
+	"piqueiro": Color(0.104, 0.102, 0.090),
 	"batedor": Color(0.118, 0.104, 0.082),
 	"fundibulario": Color(0.112, 0.100, 0.078),
 	"lanceiro": Color(0.100, 0.100, 0.092),
@@ -207,7 +209,7 @@ const FATOR_DE_TOPO := 1.45
 const FATOR_DE_LATERAL := 1.0
 const FATOR_DE_FUNDO := 0.42
 
-# Os vinte e seis ids de data/sim/unidades.json em vinte e um arquetipos. Mesma ideia da cidade: o
+# Os vinte e seis ids de data/sim/unidades.json em vinte e dois arquetipos. Mesma ideia da cidade: o
 # catalogo cresce, a forma nao precisa crescer junto. As duas pecas aereas sao a oitava e a nona do
 # mapa e entraram em 08/12/2026: ate entao o jato, o helicoptero e o drone desenhavam o arqueiro.
 # O blindado e o decimo: ate 08/12/2026 o carro de combate desenhava o cavalo. O elefante e o
@@ -247,7 +249,7 @@ const ARQUETIPO := {
 	"batedor": "batedor",
 	"fundibulario": "fundibulario",
 	"espadachim": "espadachim",
-	"piqueiro": "lanceiro",
+	"piqueiro": "piqueiro",
 	"hussardo": "cavalo_leve",
 	"infantaria": "mosquete",
 	"lanceiro": "lanceiro",

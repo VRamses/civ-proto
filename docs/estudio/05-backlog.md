@@ -243,7 +243,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 ## Estado das pendências em 08/12/2026
 
 Escrito na madrugada de 08/12/2026 e atualizado no HEAD `1b15b9c`, no mesmo dia, depois da bateria de
-33 suítes com 13.392 provas e 0 falhas, medidos em 08/12/2026. O que segue é o que **depende de decisão
+33 suítes com 13.396 provas e 0 falhas, medidos em 08/12/2026. O que segue é o que **depende de decisão
 do dono** e o que **ainda não existe**, separado do que já está no repositório.
 
 ### Depende do dono
@@ -293,10 +293,10 @@ do dono** e o que **ainda não existe**, separado do que já está no repositór
    guerra, o carro de guerra, o mecha, o canhão, o veleiro, o mosquete, o cavalo leve, a galera e o drone de combate, que
    tiraram a família aérea, o carro de combate, o elefante, o carro de guerra, o mecha, as duas armas
    de tubo, as duas unidades de vela, a infantaria de arma de fogo, a cavalaria e o drone da lista de
-   silhueta emprestada. Depois disso a galera tirou o trirreme do barco, que saiu do catálogo, e as três
-   peças de infantaria antiga (espadachim, batedor e fundibulário) tiraram o batedor, o fundibulário e o
-   espadachim do guerreiro, em 146, 132 e 154 triângulos. Sobraram dois empréstimos declarados: o
-   piqueiro desenha o lanceiro e a legião desenha o guerreiro, os dois com forma própria por fazer.
+   silhueta emprestada. Depois disso a galera tirou o trirreme do barco, que saiu do catálogo, e as quatro
+   peças de infantaria antiga (espadachim, batedor, fundibulário e piqueiro) tiraram o batedor, o
+   fundibulário, o espadachim e o piqueiro do guerreiro, em 146, 132, 154 e 128 triângulos. Sobrou um
+   empréstimo declarado: a legião desenha o guerreiro, com forma própria por fazer.
    Faltam também enfeite, estado de dano e animação. Detalhe em [60-modelos-3d](60-modelos-3d.md).
 2. **Retrato a partir de foto para os outros 15 líderes.** Só o Vargas tem foto de referência. As outras
    quinze placas nasceram de texto e podem não lembrar a figura histórica. O caminho para corrigir já
@@ -423,7 +423,7 @@ prova cobre com um catálogo sintético. `teste_escolha` foi de 294 para 330 pro
 ### Fechado na noite de 08/12/2026
 
 Três frentes entraram depois da madrugada, e a reforma da árvore veio junto, mudando o que o
-jogador vê no mapa e na abertura. A bateria fechou em 33 suítes e 13.392 provas, com 0 falhas, e o
+jogador vê no mapa e na abertura. A bateria fechou em 33 suítes e 13.396 provas, com 0 falhas, e o
 autoteste de cena em 682 provas ok.
 
 1. **Inspeção da casa no ponteiro.** `scripts/tile_info.gd` classifica a casa em bioma, relevo,
@@ -458,14 +458,14 @@ autoteste de cena em 682 provas ok.
    aberto a publicação: falta a build nova no servidor do dono com a versão do manifesto igual à
    do jogo.
 
-5. **As três peças de infantaria.** Espadachim, batedor e fundibulário desenhavam o guerreiro, então
-   três quartos da infantaria antiga apareciam iguais no mapa. As três ganharam `.forma` próprio em
-   `ferramentas/forma/` e GLB em `assets/modelos/`, com 146, 132 e 154 triângulos, dentro do teto de
-   160 por peça de unidade, e o piqueiro passou a desenhar o lanceiro. `scripts/modelos3d.gd` ganhou
-   classe, faixa, envelope, tinta e arquétipo para as três, e o catálogo foi de dezoito para vinte e
-   um arquétipos de unidade. `tools/teste_modelos.gd` foi de 220 para 235 provas e a captura
-   `build/cap_unidades_b.png` mostra as seis silhuetas no mapa, sem HUD. O que falta é a legião e o
-   piqueiro, que ainda emprestam peça. Ver [60-modelos-3d](60-modelos-3d.md), seção 24.
+5. **As quatro peças de infantaria.** Espadachim, batedor, fundibulário e piqueiro desenhavam o
+   guerreiro, então quase toda a infantaria antiga aparecia igual no mapa. As quatro ganharam `.forma`
+   próprio em `ferramentas/forma/` e GLB em `assets/modelos/`, com 146, 132, 154 e 128 triângulos,
+   dentro do teto de 160 por peça de unidade. `scripts/modelos3d.gd` ganhou classe, faixa, envelope,
+   tinta e arquétipo para as quatro, e o catálogo foi de dezoito para vinte e dois arquétipos de
+   unidade. `tools/teste_modelos.gd` foi de 220 para 239 provas e a captura `build/cap_unidades_b.png`
+   mostra as silhuetas no mapa, sem HUD. O que falta é a legião, que ainda empresta a peça do
+   guerreiro. Ver [60-modelos-3d](60-modelos-3d.md), seção 24.
 
 6. **Roteiro de publicação.** Publicar à mão era o passo que faltava entre a build e quem testa, e
    ele virou um comando: `ferramentas/distribuir.ps1 -Versao 1.0.1 -Notas "..."` sobe a versão no
