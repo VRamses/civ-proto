@@ -19,7 +19,9 @@ constantes `TOTAL_ESPERADO` de cada suíte e da soma das provas impressas na rod
 duas contas dão 13.412, e a bateria fecha com `suites com falha: 0`. A bateria de cena,
 `--autotest`, deu **690 provas ok e 0 falhas**, contada à parte; o `validar.cmd` fechou com 0 aviso,
 o `checar_mortos.py` não achou constante sem uso, o `checar_refs.py` não achou referência com número
-de linha e o portão de constantes mediu 1207 constantes de arquivo em `.gd`.
+de linha e o portão de constantes mediu 1207 constantes de arquivo em `.gd`. Depois desta medição o
+teto de altura da serra subiu e o degrau de tom da parede da montanha entrou, e a mesma bateria passou
+a medir 1208 constantes de arquivo, com a mesma contagem de suítes, de provas e de falhas.
 
 | suíte | provas | suíte | provas | suíte | provas |
 |---|---|---|---|---|---|

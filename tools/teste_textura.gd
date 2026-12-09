@@ -574,6 +574,11 @@ func _conferir_cores() -> void:
 	for tile in g.tiles.values():
 		var top: Color = tile.color.srgb_to_linear()
 		var side: Color = tile.color.darkened(HEX_GRID.ESCURECE_LATERAL).srgb_to_linear()
+		# A parede da montanha leva mais um degrau de tom, porque e ela, e nao o tampo, que desce dois
+		# metros ate o vizinho; este bloco repete o unico valor que o desenho aplica, e o conjunto
+		# abaixo exige que toda cor da malha esteja nele.
+		if str(tile.type) == "montanha":
+			side = side.darkened(HEX_GRID.ESCURECE_PAREDE_DA_SERRA)
 		esperadas[top] = true
 		esperadas[top.darkened(HEX_GRID.ESCURECE_BISEL)] = true
 		esperadas[side] = true

@@ -280,6 +280,44 @@ continua feio na captura: a borda da cordilheira ainda mostra parede vertical ci
 casa, e o cinza sai frio, puxado para lavanda, em vez de rocha quente. O autor ainda não julgou esta
 versão.
 
+### O teto que achatava a serra em 09/12/2026
+
+A primeira resposta ao "a montanha ainda está horrível" foi de cor: paleta da montanha mais quente
+(`(0,50, 0,455, 0,375)` em vez de `(0,52, 0,50, 0,46)`), `ESCURECE_MONTANHA` de 0,12 para 0,24, a faixa
+de rocha mais aberta e um degrau novo de tom na parede da casa (`ESCURECE_PAREDE_DA_SERRA`, 0,24).
+Captura nova no mesmo enquadramento e medição nos mesmos recortes: o maciço andou de 0,437 para 0,418
+de brilho, a razão maciço sobre planície de 0,970 para 0,926 e a parede sobre o maciço de 0,879 para
+0,822. Quatro por cento na tela. Cor de vértice não é a alavanca deste defeito, e fica registrado
+assim para ninguém gastar outra rodada nisso.
+
+O defeito era outro e estava numa linha: `altura_no_ponto` fechava com `minf(alto, CUME_ALTO)`, e
+`CUME_ALTO` valia 1,17. Todo pico que o campo de altura pedia acima disso era cortado no mesmo plano:
+numa cordilheira de 83 casas, com o hexágono medindo 2 unidades de lado a lado, o resultado é um platô
+com bolinhas, que é exatamente o que a captura mostrava. O teto não protegia nada: a prova da serra
+compara com a constante, então subir o teto mantém a prova verde.
+
+| Ajuste | Antes | Depois | Por quê |
+|---|---|---|---|
+| `CUME_ALTO` | 1,17 | 2,60 | o teto era o achatamento |
+| `CUME_BAIXO` | 0,78 | 0,98 | pico baixo sobe junto, senão a cordilheira vira só picos altos |
+| `CUME_RAIO_MIN` | 1,25 | 1,45 | pico de 2,60 sobre raio 1,25 é agulha de 64 graus; 1,45 dá 61 e ainda cabe na casa |
+| `CUME_AGULHA` | 0,62 | 0,44 | o espinho somado ao pico novo virava chifre |
+| `ROCHA_BAIXA` | 0,38 | 0,30 | pé da rocha volta ao cinza de pedra, sem lavanda |
+| `ROCHA_ALTA` | 0,30 | 0,12 | o alto estava branqueado e a neve perdia o contraste |
+| `ESCURECE_MONTANHA` | 0,24 | 0,30 | o tampo da casa de serra é rocha, não o cinza claro do mapa |
+| `NEVE_ALTURA_MINIMA` | 1,02 | 1,85 | a linha de neve sobe com o teto: gorro nos mais altos, não manto |
+| `NEVE_FAIXA` | 0,05 | 0,34 | a faixa agora cobre a ponta de um pico três vezes mais alto |
+
+O plano da casa de nível 4 fica em 1,90 de altura, então um pico no teto chega a 4,50 unidades de
+mundo: era isso que faltava para a silhueta existir. Medido na captura de 09/12/2026, câmera a 18
+unidades (o zoom de abertura do jogo), 1600x900: a cordilheira passou a mostrar de quatro a cinco
+picos com gorro de neve, crista contra o céu e faces escuras separando os cumes, em vez do campo de
+capacete.
+
+O que continua feio: o lado de fora da cordilheira ainda mostra a parede vertical do degrau da casa,
+que nenhuma cor resolve porque é geometria do prisma hexagonal, e a rocha ainda puxa para o azul nas
+faces que só recebem ambiente do céu. O autor ainda não julgou esta versão.
+
 
 
 A cidade entrou no mapa na fase 13: fundar cidade passou a desenhar um povoado de três dimensões

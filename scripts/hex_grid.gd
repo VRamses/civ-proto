@@ -16,7 +16,11 @@ const CORES := {
 	"campo": Color(0.54, 0.50, 0.28),
 	"floresta": Color(0.22, 0.36, 0.17),
 	"colina": Color(0.60, 0.54, 0.40),
-	"montanha": Color(0.52, 0.50, 0.46),
+	# Rocha quente, e nao cinza-azulada. Medido na captura de 09/12/2026: o cinza neutro saia com
+	# matiz 212 graus e saturacao 0,06 na tela, porque o ambiente do ceu pinta de azul toda face que
+	# nao pega sol direto, e a serra ficava com a mesma luz e o mesmo tom do cascalho da planicie.
+	# O R acima do G e o B bem abaixo e que devolvem pedra a ela.
+	"montanha": Color(0.50, 0.455, 0.375),
 }
 
 # Direções dos seis vizinhos em coordenada axial.
@@ -379,9 +383,12 @@ const ESCURECE_LATERAL2 := 0.0
 # espalhados pelo mapa levanta uma superfície só, que atravessa as casas sem emenda. Duas casas
 # vizinhas chegam à aresta dividida com a mesma altura por construção, e a cordilheira lê como massa
 # contínua. Quem faz a silhueta é a diferença de altura entre picos, não o número de faces.
-const CUME_BAIXO := 0.78            # altura do pico mais baixo, acima do tampo da casa
-const CUME_ALTO := 1.17             # teto de altura: nenhum ponto do topo passa disto acima do tampo
-const CUME_RAIO_MIN := 1.25         # raio do pico menor: uma casa e um quarto, cume de encosta curta
+# O teto era 1,17 e era ele o achatamento: toda ponta que o campo pedia acima disso saía cortada no
+# mesmo plano, e numa cordilheira de 83 casas o resultado era um platô de bolinhas. O tampo da casa de
+# nível 4 fica em 1,90 de altura, então 2,60 aqui já dá 4,50 de mundo, que é a silhueta que faltava.
+const CUME_BAIXO := 0.98            # altura do pico mais baixo, acima do tampo da casa
+const CUME_ALTO := 2.60             # teto de altura: nenhum ponto do topo passa disto acima do tampo
+const CUME_RAIO_MIN := 1.45         # raio do pico menor: uma casa e um quarto, cume de encosta curta
 const CUME_RAIO_MAX := 2.90         # raio do pico maior: quase tres casas, para o cume ter saia larga
 const CUME_QUEDA := 1.65            # expoente da encosta: alto perto do apice, saia larga no pe
 const CUME_PASSO := 0.55            # o pico sai do centro da casa, para a serra nao ficar em tabuleiro
@@ -398,7 +405,7 @@ const SERRA_ASPERO := 0.34          # aspereza relativa do topo, o que impede a 
 const SERRA_ASPERO_ESCALA := 0.85   # frequencia da aspereza, em casa: ranhura mais estreita que a casa
 const SERRA_ANEL_EXTERNO := 0.78    # raio do primeiro anel interno, em fracao do raio da casa
 const SERRA_ANEL_INTERNO := 0.44    # raio do segundo anel, ja no miolo da casa
-const CUME_AGULHA := 0.62         # quanto do pico vira espinho acima da massa, em fracao da altura
+const CUME_AGULHA := 0.44         # quanto do pico vira espinho acima da massa, em fracao da altura
 const CUME_AGULHA_RAIO := 0.34      # raio do espinho, em casa: dentro do apotema, nunca toca a divisa
 const CUME_AGULHA_QUEDA := 1.70     # expoente da queda do espinho: alto na ponta, curto na base
 const SERRA_ANEIS := 4              # contorno, tres aneis internos e o centro: ver _pontos_da_serra
@@ -407,15 +414,21 @@ const SERRA_BORDA_PASSO := 0.90     # onde a serra comeca a descer ate o plano d
 const SERRA_BORDA_RAIO := 1.05      # largura da faixa de descida, em casa
 const SERRA_LADOS := 36             # pontos por anel: seis por aresta, canto e meio de aresta incluidos
 const SERRA_FACES := SERRA_LADOS * (SERRA_ANEIS * 2 - 1)  # uma faixa por par de aneis mais o leque
-const ROCHA_BAIXA := 0.38           # escurecimento do pé da serra, em fração da cor da casa
-const ROCHA_ALTA := 0.10            # clareamento do alto: a rocha é cinza, não é branca
-const ESCURECE_MONTANHA := 0.12     # o tampo da casa de montanha é rocha, não é o cinza claro do mapa
+const ROCHA_BAIXA := 0.30           # escurecimento do pé da serra, em fração da cor da casa
+const ROCHA_ALTA := 0.12            # clareamento do alto: a rocha é cinza, não é branca
+# O tampo da serra tem de ficar mais escuro que o cascalho da planície, senão a montanha some no
+# chão: medido em 09/12/2026, a razão de luz entre os dois era 0,97, ou seja, a mesma laje clara.
+const ESCURECE_MONTANHA := 0.30
+# A parede do degrau de serra é o pano vertical que sobra da casa de nível 4 até o vizinho. Ela
+# ficava com a mesma cor do tampo e por isso lia como cortina lisa: aqui ela escurece, e só na
+# montanha, para o pé da cordilheira ter peso sem sujar o degrau de planície e de colina.
+const ESCURECE_PAREDE_DA_SERRA := 0.24
 const NIVEL_DA_NEVE := 4            # só a montanha de nível 4 ganha neve, senão vira bolo de açúcar
 # Neve só no alto, e num branco puxado para o cinza: com o branco puro do começo o que aparecia na
 # captura era um gorro liso e claro, e a neve virava o elemento mais forte do quadro.
 const NEVE := Color(0.88, 0.90, 0.92)
-const NEVE_FAIXA := 0.05            # largura da faixa de neve: gorro de ponta, não manto
-const NEVE_ALTURA_MINIMA := 1.02    # acima disto o topo já é dos mais altos: só esses ganham neve
+const NEVE_FAIXA := 0.34            # largura da faixa de neve: gorro de ponta, não manto
+const NEVE_ALTURA_MINIMA := 1.85    # acima disto o topo já é dos mais altos: só esses ganham neve
 const ESCURECE_PE_DA_PAREDE := 0.30 # faixa de rocha escura no pé de cada degrau
 const CLAREIA_TOPO_DA_PAREDE := 0.10 # aresta clara no topo do degrau: é ela que desenha o degrau
 const FAIXAS_DA_AGUA := 4           # faixas de profundidade contadas a partir da costa
@@ -535,6 +548,11 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 	# dente. Nenhum pico daqui pode passar de CUME_ALTO, senão a casa de nível 3 e a de nível 4 empatam
 	# na silhueta.
 	var e_montanha := String(tile.type) == "montanha"
+	if e_montanha:
+		# A parede da montanha e o pano vertical que sobra do nivel alto ate o vizinho mais baixo, e
+		# ela e alta demais para ter a cor do tampo: sem este degrau de tom o pe da cordilheira lia
+		# como cortina lisa, com 0,88 da luz do topo.
+		side = side.darkened(ESCURECE_PAREDE_DA_SERRA)
 	var peak := 0.0
 	if tile.type == "colina":
 		peak = 0.14
