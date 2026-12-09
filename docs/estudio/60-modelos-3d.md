@@ -2020,11 +2020,13 @@ tira o verde chapado que a vegetação antiga tinha.
 ### 23.4 A prova
 
 `tools/teste_arvores.gd` tem 92 provas e `TOTAL_ESPERADO := 92` (`:27`). Ela carrega as três
-peças e cobra cada uma abaixo de `ARVORES.TETO_DE_TRIANGULOS` (`:108`), a base em y=0, de três a
-sete árvores por casa de floresta, o sorteio semeado pelo endereço da casa, o raio de 0,62, a
+peças e cobra cada uma abaixo de `ARVORES.TETO_DE_TRIANGULOS` (`:108`), a base em y=0, de nove a
+dezesseis árvores por casa de floresta, o sorteio semeado pelo endereço da casa, o raio de 0,66, a
 altura final entre 0,15 e 0,70 (`:326`) e a tinta de tronco e copa contra a paleta do módulo
 (`:365`). Também confere que cada peça tem a própria `MultiMeshInstance3D`, então a mata não
-volta a ser uma malha só.
+volta a ser uma malha só. A densidade subiu de três a sete para nove a dezesseis depois que o dono
+olhou a captura de 08/12/2026 e disse que eram poucas árvores para chamar de floresta; a folga
+mínima entre troncos caiu de 0,20 para 0,145 para as copas se encostarem.
 
 Na bateria de 08/12/2026, `teste_arvores` entrou com 92 provas, a bateria fechou em 33 suítes e
 13.377 provas com 0 falhas, e o autoteste de cena em 682 provas ok. O detalhe da suíte de

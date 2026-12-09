@@ -10,6 +10,10 @@ superfície do terreno, no fragmento do hexágono, sem plano nenhum.
 
 ### 1. Floresta como massa (`scripts/vegetacao3d.gd`, novo)
 
+> Registro da versão de então. A mata de hoje mora em `scripts/arvores.gd`, com peças do `forma`,
+> de nove a dezesseis árvores por casa de floresta e raio de 0,66; ver a seção 23 de
+> [60-modelos-3d](60-modelos-3d.md). Os números abaixo são os daquela entrega.
+
 O defeito era a floresta não aparecer: casa verde igual à planície, sem silhueta. Agora cada casa de
 floresta recebe um conjunto de árvores, e o que se lê é a massa da copa, não a cor do tampo.
 

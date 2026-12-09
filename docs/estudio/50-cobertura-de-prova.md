@@ -329,10 +329,11 @@ chamado por `_realce_do_ponteiro`. Continua em aberto o gosto: o dono ainda não
 cartão.
 
 `teste_arvores` cobre as três peças de `ferramentas/forma/arvore_*.forma` e a montagem de
-`scripts/arvores.gd`: uma `MultiMeshInstance3D` por peça, três a sete árvores por casa de
+`scripts/arvores.gd`: uma `MultiMeshInstance3D` por peça, nove a dezesseis árvores por casa de
 floresta, silhueta sorteada pelo endereço da casa e altura final entre 0,15 e 0,70. A suíte cobra
 o teto por peça de 220 triângulos (`scripts/arvores.gd:28`), separado do teto de 60 do cenário,
-e a tinta de tronco e copa. Continua em aberto o gosto: o dono ainda não decidiu o tom de verde.
+e a tinta de tronco e copa. O dono escolheu o verde de hoje (opção A da captura comparativa) e
+pediu mais árvores por casa, o que a densidade de nove a dezesseis atende.
 
 `teste_atualizacoes` cobre `scripts/atualizacoes.gd`: os cinco estados (ocioso, consultando,
 atualizado, disponível e falha), o manifesto JSON, o endereço padrão, o tempo limite de 5 s e a

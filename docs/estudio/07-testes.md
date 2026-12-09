@@ -63,8 +63,8 @@ o HEAD `ee29c93` com 192 provas.
 As três suítes novas cobrem o que entrou na madrugada de 08/12/2026. `teste_inspecao` prova a
 classificação de cada casa e o cartão do ponteiro: 816 casas de uma grade 34 por 24, sete provas
 por casa mais 61 fixas, dá 5.773. `teste_arvores` prova a floresta de árvore de verdade: três
-peças do `forma` de 130 a 208 triângulos, três a sete árvores por casa de floresta, altura final
-entre 0,15 e 0,70 e tinta de tronco e copa, em 92 provas. `teste_atualizacoes` prova a consulta
+peças do `forma` de 130 a 208 triângulos, nove a dezesseis árvores por casa de floresta, altura
+final entre 0,15 e 0,70 e tinta de tronco e copa, em 92 provas. `teste_atualizacoes` prova a consulta
 de versão na abertura: os cinco estados, o manifesto JSON, o endereço padrão e o tempo limite de
 5 s, em 177 provas. Os três ganchos também entram na contagem do autoteste, que fechou em 682
 provas ok.

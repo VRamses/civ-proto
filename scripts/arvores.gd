@@ -27,17 +27,21 @@ const NOME := "Arvores"
 # cabe a folhosa de três lobos (214) e trava qualquer peça futura de virar escultura cara.
 const TETO_DE_TRIANGULOS := 220
 
-# O anel antigo cabia em 0,52 e deixava cinturão vazio na borda do hexágono. Com 0,62 a massa de
-# copas cobre o tampo e a borda continua livre para o degrau do terreno aparecer. O disco de 0,62
+# O anel antigo cabia em 0,52 e deixava cinturão vazio na borda do hexágono. Com 0,66 a massa de
+# copas cobre o tampo e a borda continua livre para o degrau do terreno aparecer. O disco de 0,66
 # cabe inteiro no hexágono de raio 1,0, então nenhuma árvore passa do lote dela.
-const RAIO_DO_BOSQUE := 0.62
-const DISTANCIA_MINIMA := 0.20
-const TENTATIVAS := 8
+const RAIO_DO_BOSQUE := 0.66
 
-# Três a sete árvores por casa: abaixo de três a copa ocupa menos de um quinto do hexágono e o olho
-# lê chão com enfeite, acima de sete as copas se encostam e a mata vira uma mancha sem tronco.
-const ARVORES_MIN := 3
-const ARVORES_MAX := 7
+# O espaço entre árvores era 0,20 com três a sete por casa, o que dava mata rala: o dono olhou a
+# captura e disse que eram poucas árvores para chamar de floresta. Com 0,145 de folga mínima as copas
+# se encostam sem o tronco sumir, e é isso que lê como mata fechada de cima.
+const DISTANCIA_MINIMA := 0.145
+const TENTATIVAS := 40
+
+# Nove a dezesseis árvores por casa. Abaixo de nove o disco de 0,66 fica com clareira no miolo, e
+# acima de dezesseis a rejeição de vizinho não acha mais lugar e as últimas caem espremidas na borda.
+const ARVORES_MIN := 9
+const ARVORES_MAX := 16
 const SEMENTE := 20261208
 
 # Altura de referência da casa de floresta: nível 1 em `sim/mapa.gd` é 0,10 de chão mais 0,45 do

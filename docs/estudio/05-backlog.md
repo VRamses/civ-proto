@@ -433,10 +433,10 @@ autoteste de cena em 682 provas ok.
    816 casas, sete provas por casa mais 61 fixas, 5.773 provas. Continua em aberto o gosto: o dono
    ainda não aprovou enxugar o cartão.
 2. **Floresta de árvore de verdade no mapa.** `scripts/arvores.gd` monta a mata com três peças,
-   de três a sete árvores por casa de floresta, uma `MultiMeshInstance3D` por peça e semente
+   de nove a dezesseis árvores por casa de floresta, uma `MultiMeshInstance3D` por peça e semente
    tirada do endereço da casa, então a mesma casa desenha a mesma mata em toda execução. A peça
-   nasce dentro de 0,62 do centro do hexágono e cresce junto com o tampo, com a altura final presa
-   entre 0,15 e 0,70. `tools/teste_arvores.gd` cobre a montagem, a altura, a tinta e o teto, em 92
+   nasce dentro de 0,66 do centro do hexágono, com folga mínima de 0,145 entre troncos, e cresce
+   junto com o tampo, com a altura final presa entre 0,15 e 0,70. `tools/teste_arvores.gd` cobre a montagem, a altura, a tinta e o teto, em 92
    provas. O que continua faltando é casca, galho, árvore caída e variação de copa dentro da mesma
    peça. Ver [60-modelos-3d](60-modelos-3d.md), seção 23.
 3. **A reforma da árvore.** A primeira versão da frente ainda era o ovo de cinco lados com 36
