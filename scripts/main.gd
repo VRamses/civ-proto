@@ -1183,9 +1183,11 @@ func _povoar_cenario() -> void:
 	# modelos do forma; aqui ele continua dono da pedra. Sem o falso a floresta desenharia duas
 	# vezes, uma com a árvore antiga em código e outra com a peça nova.
 	vegetacao = Vegetacao3D.new()
-	vegetacao.construir(cenario_raiz, grid, modelos.material_unico(),
+	# Material do cenario, e nao o das unidades: o grao das unidades em copa de arvore le como
+	# sujeira na folhagem, medido em 09/12/2026.
+	vegetacao.construir(cenario_raiz, grid, modelos.material_do_cenario(),
 		Callable(self, "_casa_mostravel"), Callable(self, "_cenario_livre"), false)
-	arvores_da_mata = ArvoresScript.montar(grid, cenario_raiz, modelos.material_unico(),
+	arvores_da_mata = ArvoresScript.montar(grid, cenario_raiz, modelos.material_do_cenario(),
 		Callable(self, "_cenario_livre"), Callable(self, "_casa_mostravel"))
 	# Lista das casas ocupadas pelo cenário: quem consulta é _alguma_unidade_no_cenario().
 	_tiles_do_cenario.clear()
@@ -5467,6 +5469,9 @@ func _autotest_modelos() -> void:
 			_ok_print(barra.raiz.position.y >= modelos.altura(arquetipo) * ESCALA_DA_UNIDADE,
 				"a barra de vida de %s fica acima do topo da peça" % tipo)
 	_ok_print(vistas >= 2, "a cena abre com as duas unidades do jogador desenhadas (contadas %d)" % vistas)
+	_ok_print(modelos.material_do_cenario() != modelos.material_unico()
+			and modelos.material_do_cenario().albedo_texture == null,
+		"o cenário fica no material chapado, sem o grão das unidades")
 
 	# Cobertura do catálogo: os vinte e seis ids de data/sim/unidades.json em vinte e três arquétipos, e cada
 	# peça dentro do teto do próprio papel.
@@ -5511,7 +5516,7 @@ func _autotest_modelos() -> void:
 			var mm_no := no_mm as MultiMeshInstance3D
 			if mm_no == null or mm_no.multimesh == null:
 				continue
-			if mm_no.material_override != modelos.material_unico():
+			if mm_no.material_override != modelos.material_do_cenario():
 				sem_material += 1
 			# A mata nova nomeia os nós como a vegetação antiga ("Arvores", "Arvores2" e
 			# "Arvores3"): o prefixo é o que diz se a peça é árvore ou pedra.

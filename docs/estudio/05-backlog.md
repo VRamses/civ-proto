@@ -243,7 +243,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 ## Estado das pendências em 08/12/2026
 
 Escrito na madrugada de 08/12/2026 e atualizado no HEAD `bdd3b49`, em 09/12/2026, depois da bateria
-de 33 suítes com 13.408 provas e 0 falhas, medidos em 09/12/2026. O que segue é o que **depende de
+de 33 suítes com 13.410 provas e 0 falhas, medidos em 09/12/2026. O que segue é o que **depende de
 decisão do dono** e o que **ainda não existe**, separado do que já está no repositório.
 
 ### Depende do dono

@@ -28,7 +28,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 250
+const TOTAL_ESPERADO := 252
 
 var falhas := 0
 var provas := 0
@@ -342,6 +342,14 @@ func _conferir_cache_e_material() -> void:
 	var media := soma / float(img.get_width())
 	_ok(menor > 0.60 and media < 0.95,
 		"o grão escurece sem apagar (menor %.3f, média %.3f)" % [menor, media])
+	# Cenário e melhoria erguida não recebem o grão: a mata inteira manchada foi o que o dono viu em
+	# 09/12/2026, na primeira versão desta frente.
+	_ok(m.material_do_cenario() != material and m.material_do_cenario().albedo_texture == null,
+		"o material do cenário é o chapado da cidade, sem o grão das unidades")
+	_ok(m.material_da_peca("arvore") == m.material_do_cenario()
+			and m.material_da_peca("fazenda") == m.material_do_cenario()
+			and m.material_da_peca("legiao") == material,
+		"montar escolhe o material pelo arquétipo: terreno chapado, unidade com grão")
 	var no = m.montar(Node3D.new(), "guerreiro", DONO_A, 0.92)
 	_ok(no.material_override == material, "a peça montada usa o material único")
 	_ok(is_equal_approx(no.scale.x, 0.92), "a peça montada respeita a escala pedida")

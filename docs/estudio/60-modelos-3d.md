@@ -2141,13 +2141,15 @@ triângulos, trinta e dois abaixo do teto.
 
 | peça | `.glb` | triângulos | larg/prof/alt no jogo | faixa de combate |
 |---|---|---|---|---|
-| espadachim | 16.708 B | 146 | 0,306/0,187/0,793 | 0,75 a 0,82 |
+| espadachim | 32.016 B | 776 | 0,279/0,216/0,782 | 0,75 a 0,82 |
 | batedor | 15.196 B | 132 | 0,267/0,248/0,780 | 0,75 a 0,82 |
 | fundibulário | 17.576 B | 154 | 0,297/0,200/0,781 | 0,75 a 0,82 |
 | piqueiro | 14.772 B | 128 | 0,266/0,530/0,788 | 0,75 a 0,82 |
 
-As quatro entram na faixa e no envelope da classe, com base em 0. O espadachim é a peça mais larga
-da infantaria, 0,306, e ainda assim ocupa 0,153 para cada lado, 18% do apótema de 0,867 do hexágono.
+As quatro entram na faixa e no envelope da classe, com base em 0. A linha do espadachim na tabela é
+a peça refeita no Blender, contada na seção 29: a de `forma` tinha 146 triângulos e 0,306/0,187/0,793.
+A peça nova é a mais estreita das quatro, 0,279, e ocupa 0,140 para cada lado, 16% do apótema de 0,867
+do hexágono.
 O piqueiro é a mais funda de todas, 0,530, porque a pica deitada sai pela frente do corpo.
 
 ### 24.4 A cor
@@ -2382,6 +2384,7 @@ onde o sol bate.
 material cai em triplanar, o tile fecha em x com a emenda do tamanho de um passo, e o grão escurece
 sem apagar. A bateria foi para 13.408 provas, sem falha; o `--autotest` fechou em 682 provas ok, o
 portão de constantes mediu 1207 constantes de arquivo e o `validar.cmd` fechou com zero aviso.
+Esses números são os da textura, antes das duas provas da seção 29.3.
 
 O material da cidade continua outro, o de `construcao.gd`, sem textura: prédio com grão de tecido lê
 como erro de escala, e esta frente é das unidades.
@@ -2389,7 +2392,87 @@ como erro de escala, e esta frente é das unidades.
 ### 28.4 O que ainda não existe
 
 - A textura é cinza e só escurece: não há mapa de normal, nem aspereza variável, nem metal.
-- Peça de cenário (árvore, rocha, fazenda, mina, serraria) segue no material da cidade, sem grão.
+- Peça de cenário (árvore, rocha, fazenda, mina, serraria) segue no material da cidade, sem grão. A
+  seção 29 conta que a árvore pegou o grão das unidades por engano antes disso ficar valendo.
 - Vinte e duas peças de unidade continuam as de `forma`, agora com grão, mas com o desenho antigo.
 - O grão é fino de propósito e a 40 pixels ele quase não aparece: quem separa as peças continua sendo
   silhueta e cor, não textura.
+
+## 29. O espadachim ganha corpo orgânico no Blender (09/12/2026)
+
+O dono mandou dois links, o fork `CheshireJCat/blender` e o `AIGODLIKE/GenesisCore`, e perguntou se
+ajudavam a modelar melhor, junto com um print em que a árvore aparecia com a textura errada. A
+resposta honesta é que nenhum dos dois gera a peça: o fork é o Blender com ajustes de interface e o
+GenesisCore é um conjunto de nós de geometria. O que muda o desenho é a base da malha, e foi isso que
+esta frente provou, com o espadachim refeito do zero fora do `forma`.
+
+### 29.1 Corpo orgânico por modificador, não por caixas empilhadas
+
+A peça antiga era caixa, cone de seis e aro de seis, 146 triângulos. A nova nasce de vinte pontos
+nomeados de esqueleto, com raio lateral e raio de frente por ponto, ligados por dezenove arestas,
+sobre os quais entram o modificador `SKIN` e um `SUBSURF` de nível 1, ambos aplicados antes da
+exportação. O corpo fica com 466 triângulos e lê como volume contínuo, com cintura, ombro e coxa, em
+vez de bloco.
+
+O que o corpo sozinho não dá, entra como peça separada e é o que separa um soldado de um manequim:
+greva de ferro na canela, botina com bico, saia curta de túnica abaixo do cinto, ombreira em cada
+ombro, elmo com borda e botão de ouro, escudo redondo com umbo e espada com guarda. Tudo isso é
+caixa, cone e bola, como nas outras peças, e a diferença é que agora tem um corpo embaixo.
+
+### 29.2 A medida da peça
+
+| item | valor |
+|---|---|
+| triângulos | 776, dentro do teto de 800 |
+| vértices | 435 |
+| arquivo | 32.016 B |
+| largura / profundidade / altura | 0,279 / 0,216 / 0,782 |
+
+O envelope de combate da classe é 0,310 de largura e a primeira montagem deu 0,419, porque o escudo
+ficava ao lado do corpo. Foram cinco correções medidas, não chutadas: escudo de 0,100 para 0,072 de
+raio e inclinado 25 graus para projetar menos em x, espada de 0,150 para 0,112, cotovelo de 0,132
+para 0,118, mão de 0,140 para 0,118 e ombro de 0,105 para 0,098. Cada passo foi medido no GLB, porque
+o `teste_modelos` reprova a peça inteira quando a largura passa.
+
+Havia ainda duas reprovações que não são de desenho. A base da peça ficava 0,0045 acima do chão
+porque o `DECIMATE` move vértices depois do nivelamento, e o conserto foi nivelar depois do corte. E
+o par guerreiro e espadachim empatava em 2,4% de largura, abaixo dos 3% que a suíte exige para as
+seis peças de infantaria antiga se separarem na tela: com 0,279 a peça abre 5% para o guerreiro e 6%
+para o fundibulário.
+
+### 29.3 O que a suíte passou a cobrar
+
+`tools/teste_modelos.gd` foi de 250 para 252 provas, e as duas são do material de cenário: uma cobra
+que o material de árvore e fazenda é o chapado e não tem textura ligada, a outra cobra o roteamento
+de `material_da_peca`, que manda peça de cenário para o chapado e peça de unidade para o texturizado.
+A bateria fechou em 33 suítes, 13.410 provas e nenhuma falha, com `teste_modelos` em 252; o
+`--autotest` somou 683 provas ok porque `main.gd` ganhou uma prova de cena, o portão de constantes
+mediu 1207 e o `validar.cmd` fechou com zero aviso.
+
+### 29.4 A cor autoral e a armadilha do anel
+
+A cor por vértice é pintada por faixa de altura, e a primeira tentativa pintou greva entre 0,105 e
+0,300 de altura. Não apareceu no render: o `SKIN` só cria anel nos vinte pontos do esqueleto, então a
+faixa pegou dois vértices no meio do osso e o resto interpolou. A pintura passou a usar só cortes que
+caem em anel, tornozelo, quadril e pescoço, e o que precisava de faixa estreita virou peça própria.
+
+O render também enganava. O primeiro saiu lavado, com a malha branca e a bota bege, porque o sol
+estava em 3,2 e a paleta foi escolhida para 1,0: tudo acima de 0,31 estourava em branco. Com sol em
+1,15, preenchimento em 0,42 e transformação de visão `Standard` em vez do AgX padrão, a paleta
+aparece como ela é, e é essa a imagem que vale para julgar cor.
+
+### 29.5 A árvore com a textura errada
+
+O print do dono estava certo. Quando o material das unidades ganhou o grão compartilhado, a árvore e
+o resto do cenário passaram a receber o mesmo material, porque `main.gd` entregava o material da
+unidade para a vegetação. Agora existe `material_do_cenario()`, chapado, sem textura, e
+`material_da_peca(arquetipo)` roteia peça de cenário para ele. A captura `build/mini_esp.png` mostra
+a copa lisa e a unidade com grão no mesmo quadro.
+
+### 29.6 O que ainda não existe
+
+- Batedor, fundibulário e piqueiro continuam as peças de `forma`, de 132, 154 e 128 triângulos.
+- A peça é uma malha só, sem osso: não há caminhada, ataque nem morte animados.
+- O elmo esconde o rosto, e a essa distância o rosto não é o que identifica a peça.
+- A luz do render em `build/blender` é de estúdio e não é a do jogo: ela serve para julgar forma e
+  paleta, não para prever como a peça aparece no mapa.

@@ -15,7 +15,7 @@
 **Nota de 09/12/2026.** A medição abaixo continua sendo a de 06/12/2026, no `5f18a94`, e é
 história, não o retrato de hoje. No HEAD `1b15b9c`, medido em 08/12/2026, a bateria tinha 33
 suítes, 13.396 provas e 0 falhas; no HEAD desta rodada, medido em 09/12/2026 com a legião do
-Blender na árvore, ela tem as mesmas 33 suítes, 13.408 provas e 0 falhas, número que sai da soma das
+Blender na árvore, ela tem as mesmas 33 suítes, 13.410 provas e 0 falhas, número que sai da soma das
 constantes `TOTAL_ESPERADO` de cada suíte e da soma das provas impressas na mesma rodada; o
 autoteste de cena deu 682 provas ok e 0 falhas nas duas medições; o `checar_mortos.py` não achou
 constante sem uso, o portão de constantes mediu 1207 constantes de arquivo e o `validar.cmd` fechou
@@ -311,7 +311,7 @@ que subiu junto.
 ## 8. Cobertura dos três ganchos de 08/12/2026
 
 A medição de 08/12/2026, no HEAD `1b15b9c`, somou 33 suítes e 13.396 provas; a de 09/12/2026,
-com a legião do Blender, somou as mesmas 33 suítes e 13.408 provas. As três suítes
+com a legião e o espadachim do Blender, somou as mesmas 33 suítes e 13.410 provas. As três suítes
 novas responderam por 6.042 delas, e as quatro provas que a textura ganhou fecharam a conta a
 partir das 7.331 do HEAD anterior. A tabela usa a mesma régua da seção 2: linhas de `scripts/`
 e provas da suíte que cobre o sistema.

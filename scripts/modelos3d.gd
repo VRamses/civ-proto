@@ -520,10 +520,32 @@ func material_da_sombra() -> StandardMaterial3D:
 	return _material_da_sombra
 
 
+func material_do_cenario() -> StandardMaterial3D:
+	# Cenario e melhoria erguida ficam no material chapado da cidade. Grao de tecido em copa de
+	# arvore le como sujeira na folhagem, e a mata e lida a quarenta pixels: textura ali so custa.
+	# Medido em 09/12/2026: a primeira versao desta frente deixou a mata inteira manchada, e o dono
+	# viu antes de mim.
+	return _construcao.material_unico()
+
+
+func material_da_peca(arquetipo: String) -> StandardMaterial3D:
+	# Uma regra so para escolher entre os dois materiais, e ela olha o arquetipo, nao quem chamou:
+	# peca de terreno nao recebe grao em nenhuma chamada, nem em montar() nem em quem monta a mata.
+	var de_terreno := CENARIO.has(arquetipo)
+	if not de_terreno:
+		for chave in PECA_DA_MELHORIA:
+			if String(PECA_DA_MELHORIA[chave]) == arquetipo:
+				de_terreno = true
+				break
+	if de_terreno:
+		return material_do_cenario()
+	return material_unico()
+
+
 func montar(pai: Node3D, arquetipo: String, cor_do_dono: Color, escala := 1.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = malha(arquetipo, cor_do_dono)
-	mi.material_override = material_unico()
+	mi.material_override = material_da_peca(arquetipo)
 	mi.scale = Vector3.ONE * escala
 	pai.add_child(mi)
 	return mi
