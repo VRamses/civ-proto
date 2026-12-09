@@ -191,8 +191,11 @@ def construir():
     bola(0.028, 8, 5, (0.0, 0.086, 0.678), esc=(0.85, 1.35, 1.0), cor="pano_escuro")
     # Rosto: pele aparece sob o capuz, e sem ele a cabeça vira um capacete de pano sem rosto.
     bola(0.031, 12, 8, (0.0, -0.044, 0.702), esc=(1.05, 0.55, 1.15), cor="sombra")
-    # Gola fina do capuz, só o bastante para ligar o pano ao ombro.
-    tronco_cone(0.050, 0.074, 0.026, 10, (0.0, 0.020, 0.652), cor="pano_escuro")
+    # Gola fina do capuz, só o bastante para ligar o pano ao ombro. O aro de cima tem de ficar
+    # DENTRO da esfera do capuz: na altura z=0,665 a esfera (centro 0,714, semi-eixo 0,0672) tem
+    # raio horizontal 0,042, e o aro de 0,050 atravessava o pano e aparecia como uma aba dura em
+    # volta da cabeça. Com 0,038 o aro some dentro do capuz e a gola lê como pano que continua.
+    tronco_cone(0.038, 0.074, 0.026, 10, (0.0, 0.020, 0.652), cor="pano_escuro")
     # Botina de couro e canela enrolada em tira de pano: sem greva, porque greva é armadura.
     for lado in (-1, 1):
         x = 0.058 * lado
