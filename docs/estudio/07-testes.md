@@ -10,7 +10,8 @@ Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente 
 
 A tabela abaixo guarda a prosa de cada suíte desde a primeira rodada, e os números dela
 envelheceram: onde a prosa diz 651 provas a suíte já tem 713, onde diz 255 tem 356. Esta é a
-contagem da bateria completa sobre o HEAD `92457a0`, medida em 09/12/2026 com a legião na árvore,
+contagem da bateria completa sobre o HEAD `92457a0`, medida em 09/12/2026 com a legião na árvore
+e remedida sem mudança de número no `793a11e`, depois da limpeza dos travessões,
 com a vitória por cultura ligada, o desconto por pré-requisito, o cancelar pesquisa, a IA rival
 construindo melhoria, a inspeção da casa no ponteiro, a floresta de árvore de verdade, a consulta
 de atualização na abertura, a placa do jogador no dossiê de diplomacia e a cadeia de mip da textura
@@ -402,6 +403,46 @@ Limites honestos: ele reprova travessão (U+2014) e mais nada. Travessão curto 
 (U+2212) seguem liberados de propósito, porque aparecem em data e conta de terceiro. Como a lista vem do
 git, arquivo não versionado nunca é varrido. E ausência do caractere não prova que a frase que tomou o
 lugar dele ficou boa.
+
+## A meta de 09/12/2026, item por item
+
+A meta da madrugada pedia seis coisas. Onde cada uma está provada, no HEAD `793a11e`:
+
+1. **Peças 3D diferenciadas.** `scripts/modelos3d.gd` liga as seis peças de soldadinho no
+   `ARQUETIPO`: guerreiro, espadachim, batedor, legião, fundibulário e piqueiro, cada uma com
+   776 triângulos sob o teto de 800 de `TETO_POR_UNIDADE`. `tools/teste_modelos.gd`, com 254
+   provas, cobra base em y=0, envelope de combate de 0,31 por 0,63, exatamente um nó de desenho,
+   altura entre 0,75 e 0,82 e separação mínima entre peças (o par mais próximo, guerreiro e
+   batedor, mediu 0,0596). As dezessete peças mais antigas seguem na forma antiga, com teto de
+   160, e não fazem parte desta meta.
+2. **Retratos dos líderes no jogo.** `scripts/hud.gd` desenha a placa do líder em partida
+   (`_pintar_placa_do_lider`), com a chapa do humor que a faixa de opinião pede, e
+   `RETRATO.textura` cai no busto vetorial quando não há PNG. `tools/teste_retrato.gd`, com 165
+   provas, cobra 16 líderes, um PNG por líder em `assets/retratos/`, três humores por líder sem
+   duas chapas iguais e o hash combinado dos 16.
+3. **Melhoria de terreno do trabalhador.** `scripts/sim/jogo.gd` aceita a ordem `melhorar` só do
+   trabalhador, guarda a obra na unidade (`obra_id`, `obra_turnos`, `obra_casa`), cancela a obra
+   se ele sai da casa, e o save guarda a lista `melhorias` desde a versão 5 do formato, hoje na 6.
+   A peça erguida é cenário, montada no nó `Melhorias` por `scripts/main.gd` fora da escala da
+   praça. `tools/teste_melhoria.gd`, com 112 provas.
+4. **Os cinco hooks.** Cancelar pesquisa (`_comando_cancelar_pesquisa`), desconto por
+   pré-requisito (`desconto_por_requisito` em `tecnologias.gd`, aplicado na conta da pesquisa),
+   fim de era (o aviso `"<povo> entrou na era <nome>."` ligado no avanço do turno), caixa do
+   ornamento (as cinco chaves do perfil e a caixa de desenho por silhueta) e a semente do retrato
+   no sorteio. Cada um tem prova na suíte da sua área, e o teste de sim cobra que nenhum evento do
+   jogo use travessão.
+5. **Guarda `TOTAL_ESPERADO`.** As 33 suítes declaram a constante, e em cada uma ela vale
+   exatamente o que a suíte imprime. Trinta e duas usam número literal; `tools/teste_inspecao.gd`
+   usa conta (`CASAS * PROVAS_POR_CASA + PROVAS_FIXAS`, que dá 5773), porque varre o mapa inteiro
+   e o total precisa acompanhar o tamanho dele. A soma das guardas literais é 7.639, que mais os
+   5.773 da inspeção fecha os 13.412 provas da bateria.
+6. **Limpeza técnica.** Os 44 travessões versionados saíram e o portão 4d passou a reprovar
+   travessão novo (seção acima); `checar_mortos.py`, `checar_refs.py`, `checar_fontes.py` e
+   `validar.cmd` fecham verdes, e a bateria roda em 33 suítes sem falha.
+
+O que esta seção não prova, e continua aberto: se o dono gostou do resultado visual, e se o
+briefing de cada frente chegou ao chat da Muse. Número verde de suíte não substitui o veredito de
+quem joga.
 
 ## Camada 2: teste de usabilidade
 
