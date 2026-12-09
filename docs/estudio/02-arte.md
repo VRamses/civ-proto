@@ -239,6 +239,49 @@ entre duas casas de montanha continua visível como degrau. É de propósito, po
 montanha ler como peça de tabuleiro em vez de paisagem contínua, mas quem quiser uma cordilheira sem
 degrau vai ter de mexer na prova do pé, que hoje prende o cume dentro da casa.
 
+### A serra contínua em 09/12/2026
+
+O autor olhou a captura do mapa aberto e escreveu "a montanha ainda está horrível". A imagem que ele
+mandou mostrava o que o parágrafo acima já avisava: placas hexagonais cinzentas com costura escura
+entre elas, facetas rasas, bolas de rocha escuras soltas e um retângulo bege atravessado na encosta.
+O pedestal por casa era o diagnóstico certo e a solução foi abandonar o pedestal.
+
+**Uma superfície, não vinte cones.** `altura_no_ponto(ponto, y_topo)` passou a ser função da posição
+do mundo, e não do índice da casa: um campo de massa (`_massa_da_serra`) desenha a lomba larga de
+duas a três casas, os picos somam por `max` e a aspereza (`_crista`, soma de três oitavas de |ruído|)
+dá ranhura. Duas casas vizinhas calculam o mesmo número na divisa, então a costura escura sumiu sem
+nenhum remendo na malha. A prova da emenda compara casa com casa e exige diferença de até 0,001.
+
+**Normal do campo, não do triângulo.** A normal plana dava a cada face um tom de luz próprio e a
+encosta virava caleidoscópio na captura de 09/12/2026. `normal_da_serra` tira a normal do gradiente
+do próprio campo de altura, por diferença central, e o SurfaceTool recebe essa normal por vértice.
+
+**Resolução.** A casa de serra saiu de doze lados e três anéis para `SERRA_LADOS` 36 e `SERRA_ANEIS`
+4: 145 pontos e 252 faces por casa. `SERRA_PONTOS` e `SERRA_FACES` passaram a ser conta, e não
+número escrito à mão, porque a lista de raios fixa em três anéis estourava com o quarto
+(`_raios_dos_aneis` agora monta a lista).
+
+**A ponta.** Domo com rugas não lê como montanha por mais sombreamento que ganhe: o que desenha
+montanha é a silhueta. Entrou a agulha, um espinho de `CUME_AGULHA` 0,62 da altura do pico dentro de
+0,34 de raio, com queda de expoente 1,70. O raio cabe no apótema da casa, então a agulha nunca chega
+na divisa. O teto `CUME_ALTO` continua valendo e a prova "nada acima do teto" segue verde.
+
+**Luz e padrão.** No shader, a rampa de luz da rocha ficou dura
+(`mix(0.34, 1.46, pow(smoothstep(0.14, 0.86, sol), 1.40))`), com grão fino e estrato por altura do
+mundo. A camada de textura da montanha trocou mancha grande por rede de junta fina: o padrão largo
+lia como decalque colado na encosta e reaparecia igual a cada casa.
+
+**Neve.** Só acima de `NEVE_ALTURA_MINIMA` 1,02, com faixa de `NEVE_FAIXA` 0,05: gorro de ponta, não
+manto. Antes a neve pintava a face inteira e o branco virava o elemento mais forte do quadro.
+
+Medido depois destas mudanças: `tools/teste_textura.gd` com 109 provas e nenhuma falha, bateria dos
+cinco portões verde (nenhuma suíte falhando, autotest 682 provas, zero constante sem uso). O que
+continua feio na captura: a borda da cordilheira ainda mostra parede vertical cinzenta no degrau da
+casa, e o cinza sai frio, puxado para lavanda, em vez de rocha quente. O autor ainda não julgou esta
+versão.
+
+
+
 A cidade entrou no mapa na fase 13: fundar cidade passou a desenhar um povoado de três dimensões
 sobre o hexágono, em vez de só acender um ícone no painel. A vista mora em `scripts/construcao.gd` e
 não decide nada: ela lê `dono`, `populacao` e a lista `edificios` que a simulação já guarda, e

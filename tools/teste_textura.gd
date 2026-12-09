@@ -16,7 +16,7 @@ const TIPOS := ["água", "planície", "campo", "floresta", "colina", "montanha"]
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 108
+const TOTAL_ESPERADO := 109
 
 var falhas := 0
 var provas := 0
@@ -149,18 +149,47 @@ func _conferir_malha() -> void:
 	# Normais por face. Com o grupo suave padrão do SurfaceTool, o tampo e a parede de um mesmo canto
 	# dividem vértice e a normal sai na média: cada hexágono virava uma bolha iluminada, que foi o
 	# defeito que o autor viu no mapa. Esta prova fixa o grupo -1 do _add_tile_geometry.
+	#
+	# A exceção é a encosta. Desde 09/12/2026 a serra leva a normal do campo de altura, e não a normal
+	# plana do triângulo, porque a plana deixava a pedra com cara de vidro quebrado: cada triângulo
+	# pegava um tom de luz próprio. As faixas de vértice que a serra ocupou vêm do próprio desenho, então
+	# a prova continua exata, e não estatística: nenhuma face de terra pode ter normal média, e toda
+	# face de encosta tem de carregar a normal do campo.
 	var normais = arr[Mesh.ARRAY_NORMAL]
 	_ok(normais != null, "a malha do terreno tem normais")
 	var ns: PackedVector3Array = normais
-	var faces_chapadas := 0
 	var total := ns.size() / 3
+	var da_serra := {}
+	for faixa in g.faixas_da_serra():
+		var inicio := int(faixa[0])
+		var quantos := int(faixa[1])
+		for v in range(inicio, inicio + quantos):
+			da_serra[v] = true
+	var faces_chapadas := 0
+	var faces_de_terra := 0
 	for f in range(total):
+		if da_serra.has(f * 3):
+			continue
+		faces_de_terra += 1
 		var a := ns[f * 3]
 		var b := ns[f * 3 + 1]
 		var c := ns[f * 3 + 2]
 		if a.distance_to(b) < 0.001 and a.distance_to(c) < 0.001:
 			faces_chapadas += 1
-	_ok(faces_chapadas == total, "toda face tem normal única, sem média entre tampo e parede")
+	_ok(faces_chapadas == faces_de_terra and faces_de_terra > 0,
+		"toda face de terra tem normal única, sem média entre tampo e parede")
+	var normais_erradas := 0
+	var encostas := 0
+	for f in range(total):
+		if not da_serra.has(f * 3):
+			continue
+		encostas += 1
+		for k in range(3):
+			var esperada: Vector3 = g.normal_da_serra(vertices[f * 3 + k], 0.0)
+			if ns[f * 3 + k].distance_to(esperada) > 0.001:
+				normais_erradas += 1
+	_ok(encostas > 0 and normais_erradas == 0,
+		"toda face de encosta leva a normal do campo de altura (conferidas %d)" % encostas)
 
 	# Bisel do tampo. Sem ele o tampo é horizontal, a normal é a mesma em toda a cena e a rampa de
 	# três bandas entrega o mesmo valor em quase toda a tela. Cada casa de terra entrega doze faces de
@@ -213,8 +242,8 @@ func _conferir_malha() -> void:
 		if ns[f * 3].y < -0.0001:
 			de_cabeca_para_baixo += 1
 	_ok(de_cabeca_para_baixo == 0, "nenhuma face do terreno tem normal virada para baixo")
-	_ok(g.faces_da_serra() == HEX_GRID.SERRA_LADOS * 3,
-		"a serra custa três triângulos por ponto do contorno da casa")
+	_ok(g.faces_da_serra() == HEX_GRID.SERRA_FACES,
+		"a serra custa uma faixa por par de anéis mais o leque do centro")
 	_ok(HEX_GRID.BISEL_ALTURA > 0.0 and HEX_GRID.BISEL_RAIO > 0.5 and HEX_GRID.BISEL_RAIO < 1.0,
 		"o bisel sobe e o miolo é menor que a casa")
 	_conferir_serra(g)
@@ -258,7 +287,7 @@ func _conferir_serra(g) -> void:
 			continue
 		casas_de_serra += 1
 		var pontos: Array = g.pontos_da_serra(tile.pos)
-		if pontos.size() != 25:
+		if pontos.size() != HEX_GRID.SERRA_PONTOS:
 			pontos_errados += 1
 			continue
 		var h := float(tile.height)
@@ -274,7 +303,7 @@ func _conferir_serra(g) -> void:
 		if alto <= 0.001:
 			sem_relevo += 1
 	_ok(casas_de_serra > 0 and pontos_errados == 0,
-		"toda casa de serra tem os vinte e cinco pontos do topo")
+		"toda casa de serra tem os %d pontos do topo" % HEX_GRID.SERRA_PONTOS)
 	_ok(sem_relevo == 0, "nenhuma casa de serra ficou chapada no meio da cordilheira")
 	_ok(fora_do_teto == 0 and mais_alto >= HEX_GRID.CUME_BAIXO,
 		"a serra fica entre o pico baixo e o teto de altura declarados")
@@ -291,7 +320,7 @@ func _conferir_serra(g) -> void:
 		var ca: Vector3 = tile.center
 		var ha := float(tile.height)
 		var pa: Array = g.pontos_da_serra(tile.pos)
-		if pa.size() != 25:
+		if pa.size() != HEX_GRID.SERRA_PONTOS:
 			continue
 		for d in HEX_GRID.DIRS:
 			var viz: Vector2i = Vector2i(tile.pos) + Vector2i(d)
@@ -304,7 +333,7 @@ func _conferir_serra(g) -> void:
 				# Degrau de nível: quem fecha a diferença é a parede, contada no bloco de cima.
 				continue
 			var pb: Array = g.pontos_da_serra(viz)
-			if pb.size() != 25:
+			if pb.size() != HEX_GRID.SERRA_PONTOS:
 				continue
 			var cb: Vector3 = tb.center
 			var meio: Vector3 = (ca + cb) * 0.5

@@ -30,6 +30,9 @@ var height := 22
 var tiles := {}
 var _faixas := {}                    # faixa de profundidade da água por casa, 1 na costa
 var _picos := []                     # centro (Vector2), raio e altura de cada pico da serra
+var _faixas_da_serra := []           # [primeiro vertice, quantos] de cada casa de serra na malha
+var _normais_da_serra := []          # normal analitica de cada vertice de serra, na ordem da malha
+var _conta_vertices := 0             # quantos vertices ja entraram no SurfaceTool desta reconstrucao
 var _borda := []                     # centros de quem não é serra: a altura desce até o plano ali
 var detail := FastNoiseLite.new()
 var modelo                            # sim/mapa.gd: a única fonte de tipo, nível e altura
@@ -199,6 +202,17 @@ func _crista(q: Vector2) -> float:
 	return clampf(s, 0.0, 1.0)
 
 
+func _massa_da_serra(q: Vector2) -> float:
+	# Campo contínuo na posição, de 0 a 1: lomba larga, crista média e grão fino. Não consulta casa
+	# nenhuma, então duas casas vizinhas concordam na divisa e a serra continua sendo uma superfície só.
+	var largo := detail.get_noise_2d(q.x * SERRA_MASSA_ESCALA + 3.0, q.y * SERRA_MASSA_ESCALA - 11.0)
+	var medio := absf(detail.get_noise_2d(q.x * SERRA_MASSA_ESCALA * 2.3 - 23.0,
+			q.y * SERRA_MASSA_ESCALA * 2.3 + 7.0))
+	var fino := absf(detail.get_noise_2d(q.x * SERRA_MASSA_ESCALA * 5.1 + 41.0,
+			q.y * SERRA_MASSA_ESCALA * 5.1 - 29.0))
+	return clampf((largo * 0.5 + 0.5) * 0.70 + medio * 0.30 + fino * SERRA_BASE_VARIACAO, 0.0, 1.0)
+
+
 func altura_no_ponto(ponto: Vector3, y_topo: float) -> float:
 	# Altura do topo da serra num ponto do mundo, acima do plano da casa. Só depende da posição e do
 	# plano, nunca do índice da casa: é essa assinatura que garante a aresta dividida sem degrau.
@@ -213,38 +227,70 @@ func altura_no_ponto(ponto: Vector3, y_topo: float) -> float:
 		if d >= raio:
 			continue
 		maior = maxf(maior, float(pico["altura"]) * pow(1.0 - d / raio, CUME_QUEDA))
-	# Base ondulada: entre dois picos a serra continua sendo pedra, e não chão plano. O piso vem de um
-	# ruído lento, então a massa ganha lomba de tamanho diferente sem mais um pico na lista.
-	var base := SERRA_BASE + SERRA_BASE_VARIACAO * absf(detail.get_noise_2d(q.x * 0.85 - 7.0,
-			q.y * 0.85 + 19.0))
+	# Massa da cordilheira: lomba larga de duas a três casas somada a uma linha de cume de uma casa.
+	# A laje plana que o autor viu em 09/12/2026 nascia aqui: o piso era quase constante (0,20 a 0,34),
+	# então a maior parte da serra era tabuleiro e só os picos se levantavam. Agora a massa vai do piso
+	# até SERRA_BASE + SERRA_MASSA, e é ela que desenha a silhueta.
+	var base := SERRA_BASE + SERRA_MASSA * _massa_da_serra(q)
 	maior = maxf(maior, base)
 	var aspereza := (_crista(q) - 0.35) * maior * SERRA_ASPERO
-	var alto := maxf(maior + aspereza, 0.0) * _borda_da_serra(q)
+	# Agulha: um espinho estreito no meio de cada pico, somado sobre a massa. Sem ele a cordilheira
+	# era um domo com rugas, e domo não lê como montanha por mais sombreamento que leve: quem
+	# desenha montanha é a silhueta contra o chão, e ela precisa de ponta. O raio fica dentro do
+	# apótema da casa, então a agulha nunca chega na divisa e não abre emenda.
+	var agulha := 0.0
+	for pico in _picos:
+		var alcance: float = minf(float(pico["raio"]), CUME_AGULHA_RAIO)
+		var d2: float = q.distance_to(pico["centro"])
+		if d2 >= alcance:
+			continue
+		agulha = maxf(agulha, float(pico["altura"]) * CUME_AGULHA
+				* pow(1.0 - d2 / alcance, CUME_AGULHA_QUEDA))
+	var alto := maxf(maior + aspereza + agulha, 0.0) * _borda_da_serra(q)
 	return y_topo + minf(alto, CUME_ALTO)
 
 
+func _raio_do_contorno(angulo: float) -> float:
+	# Raio do hexágono na direção do ângulo: no canto vale R, no meio da aresta vale o apótema, e entre
+	# os dois o valor sai do próprio lado. Assim o contorno cai sempre na aresta, nem em círculo
+	# inscrito nem em círculo circunscrito, e a casa vizinha chega aos mesmos pontos.
+	var passo := TAU / 6.0
+	var desvio := angulo - roundf(angulo / passo) * passo
+	return (R * SQRT3 * 0.5) / cos(desvio)
+
+
+func _raios_dos_aneis() -> Array:
+	# Raio de cada anel, do contorno para o centro. O primeiro anel de dentro abre em
+	# SERRA_ANEL_EXTERNO e o último fecha em SERRA_ANEL_INTERNO, com os do meio dividindo a diferença:
+	# a lista escrita à mão só servia para três anéis e estourava assim que entrasse o quarto.
+	var raios := [1.0, SERRA_ANEL_EXTERNO]
+	var passo := (SERRA_ANEL_EXTERNO - SERRA_ANEL_INTERNO) / float(maxi(1, SERRA_ANEIS - 2))
+	for anel in range(2, SERRA_ANEIS):
+		raios.append(SERRA_ANEL_EXTERNO - passo * float(anel - 1))
+	raios.resize(SERRA_ANEIS)
+	return raios
+
+
 func _pontos_da_serra(tile: Dictionary) -> Array:
-	# Vinte e cinco pontos: doze no contorno da casa (canto e meio de aresta), doze num anel interno e
-	# o centro. Os doze do contorno caem exatamente na aresta dividida, então a casa vizinha calcula a
-	# mesma altura naqueles pontos e as duas malhas se encontram sem fenda.
+	# SERRA_PONTOS pontos: SERRA_ANEIS anéis de SERRA_LADOS mais o centro. Os do contorno caem
+	# exatamente na aresta dividida, então a casa vizinha calcula a mesma altura naqueles pontos e as
+	# duas malhas se encontram sem fenda. Com doze pontos por anel a serra tinha facetas de meia casa,
+	# que leem como pirâmide de papel; com três anéis de vinte e quatro o campo de altura ainda
+	# aparecia como mancha larga, e o que separa a rocha da nuvem é a frequência do relevo.
 	var c: Vector3 = tile.center
 	var h := float(tile.height)
+	var raios := _raios_dos_aneis()
 	var pontos := []
-	for i in range(SERRA_LADOS):
-		var angulo := deg_to_rad(30.0 * float(i) - 30.0)
-		# Meio de aresta fica na apótema do hexágono, e não no raio do canto: no raio do canto o
-		# contorno incharia para fora e duas casas vizinhas se sobreporiam.
-		var raio := R if (i % 2) == 0 else R * SQRT3 * 0.5
-		var x := c.x + raio * cos(angulo)
-		var z := c.z + raio * sin(angulo)
-		pontos.append(Vector3(x, altura_no_ponto(Vector3(x, 0.0, z), h), z))
-	for i in range(SERRA_LADOS):
-		var angulo := deg_to_rad(30.0 * float(i) - 30.0)
-		var x := c.x + R * SERRA_ANEL * cos(angulo)
-		var z := c.z + R * SERRA_ANEL * sin(angulo)
-		pontos.append(Vector3(x, altura_no_ponto(Vector3(x, 0.0, z), h), z))
+	for anel in range(SERRA_ANEIS):
+		for i in range(SERRA_LADOS):
+			var angulo := TAU * float(i) / float(SERRA_LADOS) - deg_to_rad(30.0)
+			var raio := _raio_do_contorno(angulo) if anel == 0 else R * float(raios[anel])
+			var x := c.x + raio * cos(angulo)
+			var z := c.z + raio * sin(angulo)
+			pontos.append(Vector3(x, altura_no_ponto(Vector3(x, 0.0, z), h), z))
 	pontos.append(Vector3(c.x, altura_no_ponto(c, h), c.z))
 	return pontos
+
 func _rebuild_meshes() -> void:
 	if land_mesh == null:
 		land_mesh = MeshInstance3D.new()
@@ -253,11 +299,14 @@ func _rebuild_meshes() -> void:
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_faixas_da_serra.clear()
+	_normais_da_serra.clear()
+	_conta_vertices = 0
 	_medir_faixas_da_agua()
 	for tile in tiles.values():
 		_add_tile_geometry(st, tile)
 	st.generate_normals()
-	land_mesh.mesh = st.commit()
+	land_mesh.mesh = _com_normais_da_serra(st.commit())
 
 	if land_mesh.material_override == null:
 		# Rampa de 3 bandas em shader próprio, decidida em docs/estudio/02-arte.md.
@@ -330,36 +379,43 @@ const ESCURECE_LATERAL2 := 0.0
 # espalhados pelo mapa levanta uma superfície só, que atravessa as casas sem emenda. Duas casas
 # vizinhas chegam à aresta dividida com a mesma altura por construção, e a cordilheira lê como massa
 # contínua. Quem faz a silhueta é a diferença de altura entre picos, não o número de faces.
-const CUME_BAIXO := 0.70            # altura do pico mais baixo, acima do tampo da casa
+const CUME_BAIXO := 0.78            # altura do pico mais baixo, acima do tampo da casa
 const CUME_ALTO := 1.17             # teto de altura: nenhum ponto do topo passa disto acima do tampo
-const CUME_RAIO_MIN := 0.95         # raio do pico menor: menos que uma casa, para o pico ser pontudo
-const CUME_RAIO_MAX := 1.85         # raio do pico maior: acima de duas casas a encosta vira lomba de morro
-const CUME_QUEDA := 2.60            # expoente da encosta: alto perto do ápice, saia larga no pé
-const CUME_PASSO := 0.45            # o pico sai do centro da casa, para a serra não ficar em tabuleiro
-const CUME_COLO := 0.58             # acima disto a casa é colo e não cume: serra precisa de vale entre picos
-const CUME_OMBRO := 1.30            # distância em casa abaixo da qual a casa sem pico ganha um ombro baixo
+const CUME_RAIO_MIN := 1.25         # raio do pico menor: uma casa e um quarto, cume de encosta curta
+const CUME_RAIO_MAX := 2.90         # raio do pico maior: quase tres casas, para o cume ter saia larga
+const CUME_QUEDA := 1.65            # expoente da encosta: alto perto do apice, saia larga no pe
+const CUME_PASSO := 0.55            # o pico sai do centro da casa, para a serra nao ficar em tabuleiro
+const CUME_COLO := 0.50             # acima disto a casa e colo e nao cume: serra precisa de vale entre picos
+const CUME_OMBRO := 1.30            # distancia em casa abaixo da qual a casa sem pico ganha um ombro baixo
 const CUME_OMBRO_ALTURA := 0.46     # quanto o ombro levanta do pico que ele substitui
-const SERRA_BASE := 0.20            # altura da massa entre dois picos, acima do tampo da casa
-const SERRA_BASE_VARIACAO := 0.14   # quanto a massa ondula entre picos, em fração da casa
-const SERRA_ASPERO := 0.16          # aspereza relativa do topo, o que impede a pedra de ser domo liso
-const SERRA_ASPERO_ESCALA := 2.2    # frequência da aspereza, em casa
-const SERRA_ANEL := 0.52            # raio do anel interno da malha, em fração do raio da casa
-const SERRA_BORDA_PASSO := 0.90     # onde a serra começa a descer até o plano da casa, em casa
+const SERRA_BASE := 0.14            # altura minima da massa entre dois picos, acima do tampo da casa
+const SERRA_NORMAL_PASSO := 0.06    # passo da diferenca finita que mede o gradiente do campo
+const SERRA_NORMAL_LIMITE := 2.20   # teto do gradiente: sem ele a quina da casa vira espelho
+const SERRA_MASSA := 0.62           # quanto a massa sobe acima do piso: e ela que faz a silhueta da serra
+const SERRA_MASSA_ESCALA := 0.55    # frequencia da massa, em casa: lomba de duas a tres casas
+const SERRA_BASE_VARIACAO := 0.14   # grao fino da massa, para a pedra nao ficar lisa
+const SERRA_ASPERO := 0.34          # aspereza relativa do topo, o que impede a pedra de ser domo liso
+const SERRA_ASPERO_ESCALA := 0.85   # frequencia da aspereza, em casa: ranhura mais estreita que a casa
+const SERRA_ANEL_EXTERNO := 0.78    # raio do primeiro anel interno, em fracao do raio da casa
+const SERRA_ANEL_INTERNO := 0.44    # raio do segundo anel, ja no miolo da casa
+const CUME_AGULHA := 0.62         # quanto do pico vira espinho acima da massa, em fracao da altura
+const CUME_AGULHA_RAIO := 0.34      # raio do espinho, em casa: dentro do apotema, nunca toca a divisa
+const CUME_AGULHA_QUEDA := 1.70     # expoente da queda do espinho: alto na ponta, curto na base
+const SERRA_ANEIS := 4              # contorno, tres aneis internos e o centro: ver _pontos_da_serra
+const SERRA_PONTOS := SERRA_LADOS * SERRA_ANEIS + 1  # os aneis de SERRA_LADOS mais o centro
+const SERRA_BORDA_PASSO := 0.90     # onde a serra comeca a descer ate o plano da casa, em casa
 const SERRA_BORDA_RAIO := 1.05      # largura da faixa de descida, em casa
-const SERRA_LADOS := 12             # pontos no contorno da casa: seis cantos e seis meios de aresta
-const SERRA_FACES := 36             # doze da faixa de borda, doze da faixa do anel e doze do leque
-# Rocha clara. Com o pé escurecido em 0,50 e o tampo em 0,42 a captura de 08/12/2026 mostrou cada casa
-# de serra como bandeja de metal com um cone escuro dentro: a faixa escura em volta do cone lia como
-# parede de bacia, não como encosta. Rocha de montanha é cinza claro; quem separa as faces é a rampa de
-# luz do shader, não o tom do vértice.
-const ROCHA_BAIXA := 0.22           # escurecimento do pé da serra, em fração da cor da casa
+const SERRA_LADOS := 36             # pontos por anel: seis por aresta, canto e meio de aresta incluidos
+const SERRA_FACES := SERRA_LADOS * (SERRA_ANEIS * 2 - 1)  # uma faixa por par de aneis mais o leque
+const ROCHA_BAIXA := 0.38           # escurecimento do pé da serra, em fração da cor da casa
 const ROCHA_ALTA := 0.10            # clareamento do alto: a rocha é cinza, não é branca
 const ESCURECE_MONTANHA := 0.12     # o tampo da casa de montanha é rocha, não é o cinza claro do mapa
 const NIVEL_DA_NEVE := 4            # só a montanha de nível 4 ganha neve, senão vira bolo de açúcar
 # Neve só no alto, e num branco puxado para o cinza: com o branco puro do começo o que aparecia na
 # captura era um gorro liso e claro, e a neve virava o elemento mais forte do quadro.
-const NEVE := Color(0.68, 0.72, 0.78)
-const NEVE_ALTURA_MINIMA := 0.985   # acima disto o topo já é dos mais altos: só esses ganham neve
+const NEVE := Color(0.88, 0.90, 0.92)
+const NEVE_FAIXA := 0.05            # largura da faixa de neve: gorro de ponta, não manto
+const NEVE_ALTURA_MINIMA := 1.02    # acima disto o topo já é dos mais altos: só esses ganham neve
 const ESCURECE_PE_DA_PAREDE := 0.30 # faixa de rocha escura no pé de cada degrau
 const CLAREIA_TOPO_DA_PAREDE := 0.10 # aresta clara no topo do degrau: é ela que desenha o degrau
 const FAIXAS_DA_AGUA := 4           # faixas de profundidade contadas a partir da costa
@@ -508,27 +564,27 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 			st.set_uv(casa)
 			st.set_uv2(uv)
 			st.set_color(cor_bisel)
-			st.add_vertex(a)
+			_v(st, a)
 			st.set_uv(casa)
 			st.set_uv2(uv)
 			st.set_color(cor_bisel)
-			st.add_vertex(b)
+			_v(st, b)
 			st.set_uv(casa)
 			st.set_uv2(uv)
 			st.set_color(cor_bisel)
-			st.add_vertex(bi)
+			_v(st, bi)
 			st.set_uv(casa)
 			st.set_uv2(uv)
 			st.set_color(cor_bisel)
-			st.add_vertex(a)
+			_v(st, a)
 			st.set_uv(casa)
 			st.set_uv2(uv)
 			st.set_color(cor_bisel)
-			st.add_vertex(bi)
+			_v(st, bi)
 			st.set_uv(casa)
 			st.set_uv2(uv)
 			st.set_color(cor_bisel)
-			st.add_vertex(ai)
+			_v(st, ai)
 	# Miolo do tampo: leque de seis triângulos do centro até o anel de cima. A montanha não tem leque,
 	# porque o pé do cume já vai do centro até a aresta.
 	for i in range(0 if e_montanha else 6):
@@ -537,15 +593,15 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(top)
-		st.add_vertex(Vector3(c.x, y_centro, c.z))
+		_v(st, Vector3(c.x, y_centro, c.z))
 		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(top)
-		st.add_vertex(a)
+		_v(st, a)
 		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(top)
-		st.add_vertex(b)
+		_v(st, b)
 
 	# Serra da casa: o topo é uma superfície contínua sobre o mapa todo, e não um cone preso dentro da
 	# casa. Vinte e cinco vértices por casa de serra, com o anel do contorno caindo na aresta dividida,
@@ -580,57 +636,129 @@ func _add_tile_geometry(st: SurfaceTool, tile: Dictionary) -> void:
 		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(cor_topo)
-		st.add_vertex(a1)
+		_v(st, a1)
 		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(cor_topo)
-		st.add_vertex(b1)
+		_v(st, b1)
 		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(cor_pe)
-		st.add_vertex(b0)
+		_v(st, b0)
 		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(cor_topo)
-		st.add_vertex(a1)
+		_v(st, a1)
 		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(cor_pe)
-		st.add_vertex(b0)
+		_v(st, b0)
 		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(cor_pe)
-		st.add_vertex(a0)
+		_v(st, a0)
+
+
+func normal_da_serra(ponto: Vector3, y_topo: float) -> Vector3:
+	# Normal do campo de altura, e não a normal plana do triângulo. A normal plana transformava a
+	# pedra em vidro quebrado na captura de 09/12/2026: cada triângulo pegava um tom de luz próprio e
+	# a encosta virava caleidoscópio. O gradiente é contínuo na posição, então duas casas vizinhas
+	# concordam tambem na luz e a montanha le como pedra esculpida.
+	# Público porque a prova headless compara com esta função a normal que chegou à malha.
+	var dx := (altura_no_ponto(ponto + Vector3(SERRA_NORMAL_PASSO, 0.0, 0.0), y_topo)
+			- altura_no_ponto(ponto - Vector3(SERRA_NORMAL_PASSO, 0.0, 0.0), y_topo))
+	dx /= 2.0 * SERRA_NORMAL_PASSO
+	var dz := (altura_no_ponto(ponto + Vector3(0.0, 0.0, SERRA_NORMAL_PASSO), y_topo)
+			- altura_no_ponto(ponto - Vector3(0.0, 0.0, SERRA_NORMAL_PASSO), y_topo))
+	dz /= 2.0 * SERRA_NORMAL_PASSO
+	# Na aresta da casa o campo cai a pique e o gradiente estoura: limitado para a encosta não virar
+	# espelho preto.
+	dx = clampf(dx, -SERRA_NORMAL_LIMITE, SERRA_NORMAL_LIMITE)
+	dz = clampf(dz, -SERRA_NORMAL_LIMITE, SERRA_NORMAL_LIMITE)
+	var n := Vector3(-dx, 1.0, -dz).normalized()
+	if n.y < 0.15:
+		return Vector3.UP
+	return n
+
+
+func _face_da_serra(st: SurfaceTool, uv: Vector2, casa: Vector2, pontos: Array, cores: Array,
+		normais: Array) -> void:
+	# Igual ao _face, mas cada vértice leva a normal do campo em vez da normal do triângulo. As
+	# normais ficam guardadas na ordem em que entram na malha, para o remendo depois do commit.
+	for i in range(3):
+		st.set_uv(casa)
+		st.set_uv2(uv)
+		st.set_color(cores[i])
+		st.set_normal(normais[i])
+		_v(st, pontos[i])
+		_normais_da_serra.append(normais[i])
+
+
+func _com_normais_da_serra(malha: ArrayMesh) -> ArrayMesh:
+	# O generate_normals do SurfaceTool media a normal de cada triângulo e sobrescrevia a do campo.
+	# Aqui as normais da serra voltam por cima, nas faixas de vértice que o _desenhar_serra anotou.
+	if _faixas_da_serra.is_empty() or malha == null or malha.get_surface_count() == 0:
+		return malha
+	var dados := malha.surface_get_arrays(0)
+	var normais: PackedVector3Array = dados[Mesh.ARRAY_NORMAL]
+	var prontas: PackedVector3Array = normais.duplicate()
+	var k := 0
+	for faixa in _faixas_da_serra:
+		var inicio: int = int(faixa[0])
+		var quantos: int = int(faixa[1])
+		for i in range(quantos):
+			if k >= _normais_da_serra.size():
+				break
+			prontas[inicio + i] = _normais_da_serra[k]
+			k += 1
+	dados[Mesh.ARRAY_NORMAL] = prontas
+	var nova := ArrayMesh.new()
+	nova.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, dados)
+	return nova
 
 
 func _desenhar_serra(st: SurfaceTool, tile: Dictionary, uv: Vector2, casa: Vector2,
-		top: Color) -> void:
+		 top: Color) -> void:
 	var pontos := _pontos_da_serra(tile)
 	if pontos.is_empty():
 		return
 	var h := float(tile.height)
 	var nivel := int(tile.get("level", 3))
 	var cores := []
+	var normais := []
 	for ponto in pontos:
 		cores.append(cor_da_serra(top, (ponto as Vector3).y - h, nivel))
-	# Faixa de borda: do contorno para o anel interno, em quadrilátero partido em dois triângulos. Os
-	# dois levam a mesma normal plana, então a divisa entre eles não aparece.
-	for i in range(SERRA_LADOS):
-		var j := (i + 1) % SERRA_LADOS
-		var b0: Vector3 = pontos[i]
-		var b1: Vector3 = pontos[j]
-		var a0: Vector3 = pontos[SERRA_LADOS + i]
-		var a1: Vector3 = pontos[SERRA_LADOS + j]
-		_face(st, uv, casa, [b0, b1, a1], [cores[i], cores[j], cores[SERRA_LADOS + j]])
-		_face(st, uv, casa, [b0, a1, a0], [cores[i], cores[SERRA_LADOS + j], cores[SERRA_LADOS + i]])
+		normais.append(normal_da_serra(ponto, h))
+	var inicio: int = _conta_vertices
+	# Uma faixa por par de anéis: do contorno para o primeiro anel, e do primeiro para o segundo. Cada
+	# quadrilátero sai em dois triângulos, e agora cada vértice leva a normal do campo, então a divisa
+	# entre eles não aparece nem no tom.
+	for faixa in range(SERRA_ANEIS - 1):
+		var fora := SERRA_LADOS * faixa
+		var dentro := SERRA_LADOS * (faixa + 1)
+		for i in range(SERRA_LADOS):
+			var j := (i + 1) % SERRA_LADOS
+			var b0: Vector3 = pontos[fora + i]
+			var b1: Vector3 = pontos[fora + j]
+			var a0: Vector3 = pontos[dentro + i]
+			var a1: Vector3 = pontos[dentro + j]
+			_face_da_serra(st, uv, casa, [b0, b1, a1],
+					[cores[fora + i], cores[fora + j], cores[dentro + j]],
+					[normais[fora + i], normais[fora + j], normais[dentro + j]])
+			_face_da_serra(st, uv, casa, [b0, a1, a0],
+					[cores[fora + i], cores[dentro + j], cores[dentro + i]],
+					[normais[fora + i], normais[dentro + j], normais[dentro + i]])
 	# Leque do anel interno até o centro: o anel é convexo, então nenhum triângulo sai virado.
-	var indice_do_centro := SERRA_LADOS * 2
+	var ultimo := SERRA_LADOS * (SERRA_ANEIS - 1)
+	var indice_do_centro := SERRA_PONTOS - 1
 	var centro: Vector3 = pontos[indice_do_centro]
 	var cor_centro: Color = cores[indice_do_centro]
 	for i in range(SERRA_LADOS):
 		var j := (i + 1) % SERRA_LADOS
-		_face(st, uv, casa, [pontos[SERRA_LADOS + i], pontos[SERRA_LADOS + j], centro],
-				[cores[SERRA_LADOS + i], cores[SERRA_LADOS + j], cor_centro])
+		_face_da_serra(st, uv, casa, [pontos[ultimo + i], pontos[ultimo + j], centro],
+				[cores[ultimo + i], cores[ultimo + j], cor_centro],
+				[normais[ultimo + i], normais[ultimo + j], normais[indice_do_centro]])
+	_faixas_da_serra.append([inicio, _conta_vertices - inicio])
 
 
 func cor_da_serra(top: Color, acima: float, nivel: int) -> Color:
@@ -640,15 +768,36 @@ func cor_da_serra(top: Color, acima: float, nivel: int) -> Color:
 	var cor: Color = top.darkened(ROCHA_BAIXA).lerp(top.lightened(ROCHA_ALTA), pow(f, 0.75))
 	if nivel >= NIVEL_DA_NEVE and acima >= NEVE_ALTURA_MINIMA:
 		var neve := NEVE.srgb_to_linear()
-		cor = cor.lerp(neve, clampf((acima - NEVE_ALTURA_MINIMA) / 0.10, 0.0, 1.0))
+		cor = cor.lerp(neve, clampf((acima - NEVE_ALTURA_MINIMA) / NEVE_FAIXA, 0.0, 1.0))
 	cor.a = 0.0
 	return cor
+func _v(st: SurfaceTool, ponto: Vector3) -> void:
+	# O canal de normal é decidido no primeiro vértice da malha. Sem esta linha o set_normal da
+	# encosta é recusado sempre que a primeira casa do mapa não passa pelo _face, que é o caso da água.
+	if _conta_vertices == 0:
+		st.set_normal(Vector3.UP)
+	# Todo vértice do terreno entra por aqui para a malha saber em que índice de vértice cada peça
+	# começa. O SurfaceTool não devolve a contagem, e sem a contagem o remendo das normais da serra não
+	# acha o lugar certo na malha pronta.
+	st.add_vertex(ponto)
+	_conta_vertices += 1
+
+
 func _face(st: SurfaceTool, uv: Vector2, casa: Vector2, pontos: Array, cores: Array) -> void:
+	# A normal geométrica entra aqui para a malha abrir o canal de normal já no primeiro vértice: sem
+	# isso o set_normal da encosta é recusado pelo SurfaceTool. O generate_normals recalcula esta mesma
+	# normal depois, então o valor daqui só serve de marcador.
+	var a: Vector3 = pontos[0]
+	var b: Vector3 = pontos[1]
+	var c: Vector3 = pontos[2]
+	var n: Vector3 = (b - a).cross(c - a)
+	n = n.normalized() if n.length() > 0.000001 else Vector3.UP
 	for i in range(3):
 		st.set_uv(casa)
 		st.set_uv2(uv)
 		st.set_color(cores[i])
-		st.add_vertex(pontos[i])
+		st.set_normal(n)
+		_v(st, pontos[i])
 
 
 func _add_grid_lines() -> void:
@@ -744,7 +893,7 @@ func altura_do_relevo(p: Vector2i) -> float:
 
 
 func pontos_da_serra(p: Vector2i) -> Array:
-	# Os vinte e cinco vértices do topo de uma casa de serra, já com a altura calculada. Vazio para
+	# Os SERRA_PONTOS vértices do topo de uma casa de serra, já com a altura calculada. Vazio para
 	# qualquer outro bioma. Serve à prova headless, que confere altura, emenda e contagem de triângulos
 	# sem reconstruir a malha.
 	var t = tiles.get(p)
@@ -754,8 +903,14 @@ func pontos_da_serra(p: Vector2i) -> Array:
 
 
 func faces_da_serra() -> int:
-	# Cada casa de serra custa doze triângulos de faixa de borda, doze de faixa do anel e doze do leque.
+	# Cada casa de serra custa duas faixas de anel e o leque do centro, SERRA_FACES no total.
 	return SERRA_FACES
+
+
+func faixas_da_serra() -> Array:
+	# Onde cada casa de serra entrou na malha, em vértice: a prova usa isso para separar as faces
+	# de terra, que continuam com normal plana, das faces de encosta, que levam normal do campo.
+	return _faixas_da_serra
 
 
 func picos_da_serra() -> int:

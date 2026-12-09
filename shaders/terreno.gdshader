@@ -206,14 +206,17 @@ float padrao_do_bioma(vec2 p, float camada, float nitidez) {
 		return 0.5 + (terra - 0.5) * 0.50 + (pedra - 0.30) * 0.46
 			+ (grumo - 0.5) * 0.16 * nitidez;
 	}
-	// Montanha: rocha fraturada. O estrato era seno e lia como sarja de tecido; com ruído na fase ele
-	// desenhava anel. Agora a fratura é a crista do próprio ruído, que tem veio afiado, não tem
-	// direção e não tem fase, e a falha escura cai em mancha em vez de faixa.
-	float veio = valor(p * 1.6 + vec2(23.0, 12.0));
-	float fratura = 1.0 - abs(veio * 2.0 - 1.0);
-	float falha = smoothstep(0.62, 0.80, valor(p * 0.70 + vec2(31.0, 8.0)));
-	float po = valor(p * 4.6 + vec2(9.0, 2.0));
-	return 0.5 + (fratura - 0.45) * 0.30 - falha * 0.14 + (po - 0.5) * 0.26 * nitidez;
+	// Montanha: junta de rocha, não mancha. As versões anteriores falharam pelo mesmo motivo: padrão
+	// grande lia como decalque colado na encosta, e o mesmo desenho reaparecia a cada casa. Agora o
+	// que existe é uma rede de fratura fina, que é o que o olho lê como pedra partida, mais um grão
+	// fino que segura a superfície de perto. A amplitude é baixa de propósito: o volume quem faz é a
+	// luz, e o padrão só precisa dizer que a superfície é mineral.
+	float junta = 1.0 - abs(valor(p * 3.1 + vec2(23.0, 12.0)) * 2.0 - 1.0);
+	junta = pow(clamp(junta, 0.0, 1.0), 7.0);
+	float junta_fina = 1.0 - abs(valor(p * 7.9 + vec2(5.0, 41.0)) * 2.0 - 1.0);
+	junta_fina = pow(clamp(junta_fina, 0.0, 1.0), 9.0);
+	float po = valor(p * 21.0 + vec2(9.0, 2.0));
+	return 0.5 - junta * 0.20 - junta_fina * 0.10 + (po - 0.5) * 0.14;
 }
 
 // Três projeções ponderadas pela normal de mundo: o tampo do hexágono pesa no plano XZ e a parede
@@ -288,8 +291,21 @@ void fragment() {
 	// mesmo no ambiente. O sol deste jogo é fixo, então a direção entra como constante.
 	if (bioma > 4.5) {
 		vec3 para_o_sol = vec3(-0.412, 0.743, 0.527);
-		float sol = dot(normalize(normal_mundo), para_o_sol);
-		cor *= mix(0.52, 1.34, smoothstep(0.10, 0.95, sol));
+		float sol = clamp(dot(normalize(normal_mundo), para_o_sol), 0.0, 1.0);
+		// A rampa de 0,52 a 1,34 era suave demais: com a normal lisa do campo de altura a encosta
+		// inteira caia num cinza so e a montanha lia como nuvem de pedra. Rocha tem contraste alto,
+		// entao a banda clara estoura e a escura cai fundo, e a curva fechada concentra a passagem
+		// numa faixa estreita, que e o que desenha a crista em vez de manchar a encosta.
+		float luz = smoothstep(0.14, 0.86, sol);
+		cor *= mix(0.34, 1.46, pow(luz, 1.40));
+		// Grao de rocha que nao respeita a nitidez: a pedra tem que continuar granulada no mapa
+		// afastado, onde o detalhe do bioma ja desistiu por causa da pegada do pixel.
+		float granulado = valor(mundo.xz * 7.0 + vec2(3.0, 19.0));
+		cor *= 1.0 + (granulado - 0.5) * 0.18;
+		// Estrato: banda horizontal pela altura do mundo, continua de uma casa para a outra porque
+		// nao depende do hexagono. E o sinal que faz o olho ler camada de rocha e nao duna.
+		float estrato = fbm2(vec2(mundo.y * 6.0, 0.5));
+		cor *= 1.0 + (estrato - 0.5) * 0.16;
 	}
 
 	// Mar em três faixas. O alfa do vértice vem de hex_grid.gd com a distância até a costa, então a

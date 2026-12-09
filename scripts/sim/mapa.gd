@@ -23,6 +23,8 @@ const ESCALA_DA_FORMA := 1.15
 const ALTURA_DO_CHAO := 0.10
 const PASSO_DE_NIVEL := 0.45
 const NIVEL_MAX := 4
+# Ruido acima do qual a cordilheira inteira sobe para o nivel de cima, o unico que ganha neve.
+const NIVEL_SOCIAL_DA_SERRA := 0.05
 const NIVEL_DO_TIPO := {
 	"planície": 0,
 	"campo": 1,
@@ -39,9 +41,12 @@ var _formas := {}
 var _ruido := FastNoiseLite.new()
 var _detalhe := FastNoiseLite.new()
 var _relevo := FastNoiseLite.new()
+# Nivel por cordilheira: preenchido de uma vez em _preencher_niveis_da_serra().
+var _niveis_da_serra := {}
 
 
 func gerar(semente_nova: int, largura_nova := 34, altura_nova := 24) -> void:
+	_niveis_da_serra.clear()
 	semente = semente_nova
 	largura = largura_nova
 	altura = altura_nova
@@ -125,6 +130,13 @@ func nivel(p: Vector2i) -> int:
 	var t := tipo(p)
 	if t == "" or t == "água":
 		return 0
+	if t == "montanha":
+		# Uma cordilheira sobe num degrau so. Com o empurrao de ruido cada casa de serra podia cair em
+		# nivel 3 ou 4, e a diferenca de 0,45 entre elas virava parede dentro da propria serra: a
+		# captura de 09/12/2026 mostrou a cordilheira como tabuleiro de placas. Agora o degrau e
+		# sorteado uma vez por cordilheira, e a superficie da serra encontra o mesmo plano em toda a
+		# extensao da massa. A neve continua existindo nas cordilheiras sorteadas para o nivel de cima.
+		return _nivel_da_cordilheira(p)
 	var base := int(NIVEL_DO_TIPO.get(t, 0))
 	var c := centro(p)
 	var r := _relevo.get_noise_2d(c.x, c.y)
@@ -134,6 +146,44 @@ func nivel(p: Vector2i) -> int:
 	elif r < -0.38:
 		empurrao = -1
 	return clampi(base + empurrao, 0, NIVEL_MAX)
+
+
+func _nivel_da_cordilheira(p: Vector2i) -> int:
+	if _niveis_da_serra.is_empty():
+		_preencher_niveis_da_serra()
+	return int(_niveis_da_serra.get(p, int(NIVEL_DO_TIPO["montanha"])))
+
+
+func _preencher_niveis_da_serra() -> void:
+	# Junta as casas de montanha ligadas por aresta, sorteia o degrau pelo ruido lento no centro da
+	# cordilheira e grava o mesmo nivel em todas as casas do grupo.
+	var casas: Array = _formas.keys()
+	for p in casas:
+		var casa: Vector2i = p
+		if tipo(casa) != "montanha" or _niveis_da_serra.has(casa):
+			continue
+		var fila: Array = [casa]
+		var grupo: Array = []
+		var visto := {casa: true}
+		while not fila.is_empty():
+			var atual: Vector2i = fila.pop_back()
+			grupo.append(atual)
+			for d in DIRS:
+				var viz: Vector2i = atual + d
+				if visto.has(viz) or not existe(viz) or tipo(viz) != "montanha":
+					continue
+				visto[viz] = true
+				fila.append(viz)
+		var soma := Vector2.ZERO
+		for g in grupo:
+			soma += centro(g)
+		var meio := soma / float(grupo.size())
+		var degrau := int(NIVEL_DO_TIPO["montanha"])
+		if _relevo.get_noise_2d(meio.x, meio.y) > NIVEL_SOCIAL_DA_SERRA:
+			degrau += 1
+		degrau = mini(degrau, NIVEL_MAX)
+		for g in grupo:
+			_niveis_da_serra[g] = degrau
 
 
 # Altura do topo do hexágono, a mesma que a view levanta em 3D. É degrau inteiro: vizinhos que estão
