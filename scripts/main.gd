@@ -947,14 +947,16 @@ func _casa_mostravel(p: Vector2i) -> bool:
 
 func _setup_markers() -> void:
 	hover_marker = _make_marker(Color(1.0, 0.95, 0.84, 0.13))
-	select_marker = _make_marker(Color(1.0, 0.86, 0.30, 0.35))
+	# A seleção é anel, não disco: o disco de 0,35 de alfa cobria o tampo inteiro da casa e, em cima
+	# da serra, lia como placa clara boiando na pedra, que foi confundida com terreno até 09/12/2026.
+	select_marker = _make_marker(Color(1.0, 0.86, 0.30, 0.62), _build_ring_mesh(0.94, 0.80))
 	# Disco vermelho no alvo: aparece só quando a prévia da simulação diz que o ataque vale.
 	alvo_marker = _make_marker(COR_ALVO)
 
 
-func _make_marker(color: Color) -> MeshInstance3D:
+func _make_marker(color: Color, malha: ArrayMesh = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = _build_disc_mesh(0.92)
+	mi.mesh = malha if malha != null else _build_disc_mesh(0.92)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = color

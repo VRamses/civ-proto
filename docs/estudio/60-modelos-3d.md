@@ -2292,7 +2292,8 @@ peças de unidade somam 4.012 triângulos e 12.036 vértices, custo trivial para
 
 ### 27.2 A peça e as armadilhas do caminho
 
-O construtor é um script Python (`build/blender/legiao3_bpy.py`, fora do versionamento) que monta a
+O construtor é um script Python (`ferramentas/blender/soldadinhos/legiao3_bpy.py`, versionado desde
+09/12/2026) que monta a
 peça com caixa, cone e esfera de baixa divisão, aplica bisel, triangula com `SHORT_EDGE` e mede antes
 de exportar: um laço `while` corta com `DECIMATE COLLAPSE` só quando a contagem passa do teto, e
 imprime `corte N: M triangulos`. Três armadilhas custaram rodada e ficam registradas:
@@ -2476,7 +2477,7 @@ a copa lisa e a unidade com grão no mesmo quadro.
 - Batedor, fundibulário e piqueiro continuam as peças de `forma`, de 132, 154 e 128 triângulos.
 - A peça é uma malha só, sem osso: não há caminhada, ataque nem morte animados.
 - O elmo esconde o rosto, e a essa distância o rosto não é o que identifica a peça.
-- A luz do render em `build/blender` é de estúdio e não é a do jogo: ela serve para julgar forma e
+- A luz do render dos scripts de `ferramentas/blender/soldadinhos` é de estúdio e não é a do jogo: ela serve para julgar forma e
   paleta, não para prever como a peça aparece no mapa.
 
 ## 30. O batedor: capuz, capa e dardo (09/12/2026)
@@ -2674,7 +2675,7 @@ aqueles soldados de brinquedo? Acredito que isso possa facilitar a modelagem." A
 problema pela raiz: soldado de brinquedo é volume simples, cilindro e caixa, com cor chapada e
 contraste alto entre as partes, que é exatamente o que sobrevive a quarenta pixels de tela.
 
-`build/blender/fund_brinquedo.py` constrói a peça em 249 linhas com sete primitivas: `caixa`, `cone`,
+`ferramentas/blender/soldadinhos/fund_brinquedo.py` constrói a peça em 249 linhas com sete primitivas: `caixa`, `cone`,
 `cilindro`, `bola` e as três de apoio. A tabela de peças da v3, com altura em metro:
 
 | parte | forma | altura | cor |
@@ -2795,7 +2796,7 @@ a 18 passos de câmera.
 
 O piqueiro era a última peça de infantaria antiga que ainda vinha de `forma`, com 128 triângulos: um
 corpo de caixa e uma pica deitada. Ele fecha a lista no mesmo estilo do fundibulário, e com a mesma
-base de código: `build/blender/piqueiro_brinquedo.py` é o `fund_brinquedo.py` com o corpo igual, elmo
+base de código: `ferramentas/blender/soldadinhos/piqueiro_brinquedo.py` é o `fund_brinquedo.py` com o corpo igual, elmo
 de aço no lugar da boina e a pica empunhada nas duas mãos.
 
 ### 33.1 A peça
@@ -2853,7 +2854,7 @@ câmera.
 
 O guerreiro era o último dos seis infantes antigos a fechar o estilo soldadinho. Ele vinha de `forma`
 com 152 triângulos, um corpo de caixa com espada, e era ele que o `teste_modelos` usava como medida de
-comparação em três provas de escala. A peça nova sai de `build/blender/guerreiro_brinquedo.py`, o
+comparação em três provas de escala. A peça nova sai de `ferramentas/blender/soldadinhos/guerreiro_brinquedo.py`, o
 `piqueiro_brinquedo.py` com o corpo igual e o equipamento trocado: elmo de aço com pináculo no lugar da
 boina, escudo redondo na mão esquerda e gládio curto na direita.
 
@@ -2904,7 +2905,7 @@ A resposta foi encurtar o gládio e baixar o ângulo, não afrouxar prova. A lâ
 caixa mais ponta, a 140 graus da vertical, saindo do quadril e apontando para o chão na frente da perna.
 A fundura caiu de 0,504 para 0,286, o que deixa o mosquete 1,22 vez mais fundo, acima do piso de 1,20, e
 devolve a galera ao posto de maior volume, com o guerreiro em 0,068. A separação de 3% entre as seis
-peças antigas continua passando em todos os pares, com o menor par em 4,9% de altura contra a legião.
+peças antigas continua passando em todos os pares, com o menor par em 6,0%, entre guerreiro e batedor.
 
 ### 34.4 A prova que mudou de referência
 
@@ -2935,3 +2936,35 @@ com 6,0% de diferença numa dimensão, acima do piso de 3%.
 `build/folha_guerreiro.png` mostra o guerreiro no render do Blender, no mapa a 8 passos e no mapa a 18
 passos, ao lado do espadachim a 18 passos para comparar a leitura das duas peças à distância de jogo.
 
+## 35. As seis fontes dos soldadinhos saem do limbo (09/12/2026)
+
+Os seis `.glb` de infantaria antiga estavam versionados e os scripts que os geram não estavam: eles
+moravam em `build/blender/`, que o `.gitignore` ignora, e a documentação dizia "fora do
+versionamento" com todas as letras. Quem clonasse o repositório teria as peças e não teria como
+refazê-las.
+
+Agora os seis scripts ficam em `ferramentas/blender/soldadinhos/`, com um `leia-me.md` que diz qual
+script gera qual peça. Antes de mover, cada script foi rodado de novo no Blender 4.5.3 portátil, em
+`--background --factory-startup`, escrevendo num diretório temporário, e o `.glb` regerado foi
+comparado com o instalado em `assets/modelos/`:
+
+| Peça | Script | Bytes (instalado e regerado) | Triângulos | Largura x altura x fundura |
+|---|---|---|---|---|
+| espadachim | `espadachim_bpy.py` | 32.016 | 776 | 0,2788 x 0,7817 x 0,2163 |
+| batedor | `batedor_bpy.py` | 32.416 | 776 | 0,2842 x 0,8008 x 0,2729 |
+| fundibulário | `fund_brinquedo.py` | 36.692 | 776 | 0,2685 x 0,7753 x 0,3307 |
+| piqueiro | `piqueiro_brinquedo.py` | 36.892 | 776 | 0,2629 x 0,7772 x 0,5702 |
+| guerreiro | `guerreiro_brinquedo.py` | 39.012 | 776 | 0,3024 x 0,7757 x 0,2857 |
+| legião | `legiao3_bpy.py` | 37.692 | 776 | 0,3076 x 0,8161 x 0,2436 |
+
+As seis batem em contagem de triângulos, dimensões até a quarta casa e tamanho em bytes. O hash não
+bate, e isso é do exportador: a ordem dos vértices não é estável entre execuções. O que se promete é
+a mesma geometria, não o mesmo arquivo byte a byte, e o `leia-me.md` escreve isso.
+
+Duas coisas esta seção não faz. A primeira é virar prova de suíte: nenhuma suíte olha arquivo `.py`,
+e o que continua provando as peças é o `teste_modelos`, com 252 provas sobre dimensões, triângulos,
+enquadramento e separação. A segunda é cobrir o resto do acervo: as outras dezessete peças de unidade
+seguem sem fonte no repositório, com 136 a 158 triângulos cada, e não se sabe qual script as gerou.
+
+Também nesta data: `guerreiro_brinquedo.py` carregava o cabeçalho do piqueiro, copiado e não trocado,
+e o texto foi corrigido na versão versionada.

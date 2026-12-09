@@ -357,6 +357,34 @@ só entra quando o arquivo falta.
 silhueta da serra reta demais, a peça de cenário não tem colisão nem variação de bioma além de
 floresta, colina e montanha, e o custo de quadro com cidade cheia ainda não foi medido no `--bench`.
 
+### O disco de seleção lia como placa de terreno (09/12/2026)
+
+A placa clara que aparecia em cima da serra, perto da casa 13,16, e que ficou anotada como defeito de
+terreno, não era terreno. `build/diag_quad.gd` varre os nós de desenho e imprime os que têm cor de
+material puxada para o amarelo: o único achado foi um `MeshInstance3D` de albedo `(1,00, 0,86, 0,30)`
+em `(39,84, 0,61, 18,00)` no mundo, que é o `select_marker` de `scripts/main.gd:952`, filho da própria
+cena e não do tabuleiro. O marcador nascia de `_build_disc_mesh(0,92)`: hexágono cheio, sem sombra
+(`UNSHADED`), 0,35 de alfa, posto 0,06 acima do tampo da casa. No capim ele lê como realce; em cima da
+rocha da serra lê como placa solta, e foi o que a revisão de 09/12/2026 confundiu com a montanha.
+
+**O que mudou.** `_make_marker()` ganhou um segundo parâmetro opcional de malha, e a seleção passou a
+usar `_build_ring_mesh(0,94, 0,80)`, o mesmo anel hexagonal de seis trapézios que a faixa de alcance já
+usava (`scripts/main.gd:1148`), com 0,62 de alfa em vez de 0,35. A casa selecionada agora é contornada,
+e o tampo dela, a água ou a pedra continuam à vista. Ponteiro e alvo não mudaram.
+
+**A medida.** Na mesma caixa de 180 por 120 pixels em volta do marcador, com o mesmo enquadramento
+(casa 13,16 a distância 26), a contagem de pixels dourados caiu de 991 para 408, queda de 59 por cento,
+e o que sobra é a borda do hexágono em vez do miolo. As capturas são `build/cap_serra_longe.png`
+(antes) e `build/cap_serra_anel.png` (depois), e a comparação recortada e ampliada é
+`build/folha_selecao.png`. O enquadramento das duas vem do script local `build/cap_serra.gd`, que
+recebe a casa e a distância por argumento, liga `sem_nevoa` e esconde o HUD.
+
+**O que continua de pé.** A silhueta da serra segue com a parede vertical reta na borda do maciço e o
+cinza frio da pedra, que é o que o dono recusou; o anel não muda nada disso, só deixa de mentir sobre o
+que é terreno. Nenhuma prova de suíte olhava a geometria do marcador, só `visible` e `position`
+(`scripts/main.gd:8395` e `:8734`), então a bateria não mudou de tamanho: 33 suítes, 13.410 provas,
+`provas_ok` 683, 1.207 constantes de arquivo e zero aviso no `validar`.
+
 ### As unidades e o cenário, peças autorais (fase 14)
 
 Até a fase 13 a unidade no mapa era uma `CapsuleMesh` colorida: um guerreiro verde sumia dentro da
