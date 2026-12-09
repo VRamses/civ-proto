@@ -242,9 +242,9 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 ## Estado das pendências em 08/12/2026
 
-Escrito na madrugada de 08/12/2026 e atualizado no HEAD `1b15b9c`, no mesmo dia, depois da bateria de
-33 suítes com 13.396 provas e 0 falhas, medidos em 08/12/2026. O que segue é o que **depende de decisão
-do dono** e o que **ainda não existe**, separado do que já está no repositório.
+Escrito na madrugada de 08/12/2026 e atualizado no HEAD `bdd3b49`, em 09/12/2026, depois da bateria
+de 33 suítes com 13.401 provas e 0 falhas, medidos em 09/12/2026. O que segue é o que **depende de
+decisão do dono** e o que **ainda não existe**, separado do que já está no repositório.
 
 ### Depende do dono
 
@@ -287,17 +287,20 @@ do dono** e o que **ainda não existe**, separado do que já está no repositór
 
 ### Ainda não existe
 
-1. **Geometria nova das peças 3D.** As vinte peças continuam as de `forma-core 0.4`, um nó único
-   `forma_mesh`, sem material, 2.762 triângulos. O que mudou em 08/12 foi a proporção, o portão de
+1. **Geometria nova das peças 3D.** As vinte e três peças de unidade continuam as de `forma-core
+   0.4`, um nó único `forma_mesh`, sem material, medidas em 09/12/2026 na suíte de modelos: 3.390
+   triângulos e 10.170 vértices. As cinco de cenário somam 252 triângulos e 756 vértices. O que
+   mudou em 08/12 foi a proporção, o portão de
    envelope por classe, as duas peças aéreas (jato/drone e helicóptero), o blindado, o elefante de
    guerra, o carro de guerra, o mecha, o canhão, o veleiro, o mosquete, o cavalo leve, a galera e o drone de combate, que
    tiraram a família aérea, o carro de combate, o elefante, o carro de guerra, o mecha, as duas armas
    de tubo, as duas unidades de vela, a infantaria de arma de fogo, a cavalaria e o drone da lista de
    silhueta emprestada. Depois disso a galera tirou o trirreme do barco, que saiu do catálogo, e as quatro
    peças de infantaria antiga (espadachim, batedor, fundibulário e piqueiro) tiraram o batedor, o
-   fundibulário, o espadachim e o piqueiro do guerreiro, em 146, 132, 154 e 128 triângulos. Sobrou um
-   empréstimo declarado: a legião desenha o guerreiro, com forma própria por fazer.
-   Faltam também enfeite, estado de dano e animação. Detalhe em [60-modelos-3d](60-modelos-3d.md).
+   fundibulário, o espadachim e o piqueiro do guerreiro, em 146, 132, 154 e 128 triângulos. Em
+   09/12/2026 a legião ganhou peça própria, de 154 triângulos, e o último empréstimo declarado
+   acabou: nenhuma unidade do jogo desenha a malha de outra família. Faltam também enfeite, estado
+   de dano e animação. Detalhe em [60-modelos-3d](60-modelos-3d.md), seções 24 e 26.
 2. **Retrato a partir de foto para os outros 15 líderes.** Só o Vargas tem foto de referência. As outras
    quinze placas nasceram de texto e podem não lembrar a figura histórica. O caminho para corrigir já
    existe e está provado (`ferramentas/retratos/retrato_da_foto.py`), falta a foto de cada um. Ver
@@ -464,8 +467,9 @@ autoteste de cena em 682 provas ok.
    dentro do teto de 160 por peça de unidade. `scripts/modelos3d.gd` ganhou classe, faixa, envelope,
    tinta e arquétipo para as quatro, e o catálogo foi de dezoito para vinte e dois arquétipos de
    unidade. `tools/teste_modelos.gd` foi de 220 para 239 provas e a captura `build/cap_unidades_b.png`
-   mostra as silhuetas no mapa, sem HUD. O que falta é a legião, que ainda empresta a peça do
-   guerreiro. Ver [60-modelos-3d](60-modelos-3d.md), seção 24.
+   mostra as silhuetas no mapa, sem HUD. Em 09/12/2026 a legião ganhou peça própria, de 154
+   triângulos, com o catálogo em vinte e três arquétipos, a suíte em 243 provas e a captura
+   `build/cap_unidades_c.png`. Ver [60-modelos-3d](60-modelos-3d.md), seções 24 e 26.
 
 6. **Roteiro de publicação.** Publicar à mão era o passo que faltava entre a build e quem testa, e
    ele virou um comando: `ferramentas/distribuir.ps1 -Versao 1.0.1 -Notas "..."` sobe a versão no

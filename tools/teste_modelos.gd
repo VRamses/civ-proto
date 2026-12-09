@@ -12,7 +12,7 @@ const PASTA := "res://assets/modelos/%s.glb"
 
 # Os arquétipos de unidade e as cinco peças de cenário, na ordem em que o módulo os trata: a
 # árvore, a rocha e as três melhorias de terreno que a casa erguida desenha no mapa.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete", "espadachim", "batedor", "fundibulario", "piqueiro"]
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete", "espadachim", "batedor", "fundibulario", "piqueiro", "legiao"]
 const DE_CENARIO := ["arvore", "rocha", "fazenda", "mina", "serraria"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
@@ -28,7 +28,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 239
+const TOTAL_ESPERADO := 243
 
 var falhas := 0
 var provas := 0
@@ -162,9 +162,9 @@ func _conferir_catalogo() -> void:
 	# O elefante de guerra é a primeira exclusiva que não se contenta com o arquétipo da base: ele
 	# sai do cavalo e ganha peça própria em 08/12/2026. O carro de guerra faz o mesmo, a nau sai do
 	# barco, que a galera substituiu, junto com a caravela, e o guarda imperial sai do guerreiro junto
-	# com o hussardo. Por isso o mapeamento inteiro usa vinte e dois arquétipos, três a mais que os
-	# dezenove que os vinte e seis ids da base usam agora que o canhão, o veleiro, o mosquete, o
-	# cavalo leve, o drone, o espadachim, o batedor, o fundibulário e o piqueiro entraram.
+	# com o hussardo. Por isso o mapeamento inteiro usa vinte e três arquétipos, três a mais que os
+	# vinte que os vinte e seis ids da base usam agora que o canhão, o veleiro, o mosquete, o
+	# cavalo leve, o drone, o espadachim, o batedor, o fundibulário, o piqueiro e a legião entraram.
 	_ok(usados_gerais.size() == DE_UNIDADE.size(),
 		"o mapeamento inteiro usa os %d arquétipos com peça (contados %d)" % [DE_UNIDADE.size(), usados_gerais.size()])
 	# O drone de combate e o jato chegaram iguais no mapa ate 08/12/2026, porque os dois desenhavam a
@@ -545,17 +545,17 @@ func _conferir_escala() -> void:
 		"o hussardo é mais comprido em relação à própria largura que o cavaleiro (%.2fx contra %.2fx)" % [
 			folga_hussardo, folga_cavaleiro])
 
-	# O espadachim, o batedor, o fundibulário e o piqueiro desenhavam o guerreiro até 08/12/2026, então
-	# quase toda a infantaria antiga aparecia igual no mapa: escudo redondo e lança para todo lado. Cada
-	# uma ganhou peça própria, e o piqueiro, que chegou a repetir o lanceiro, ganhou a pica deitada.
-	# A prova é a de sempre: arquétipo próprio, e caixa que se distingue da do guerreiro e das outras
-	# três em pelo menos 3% numa das dimensões, senão a peça nova é só um nome.
+	# O espadachim, o batedor, o fundibulário, o piqueiro e a legião desenhavam o guerreiro até
+	# 08/12/2026, então a infantaria antiga inteira aparecia igual no mapa: escudo redondo e lança para
+	# todo lado. Cada uma ganhou peça própria, e o piqueiro, que chegou a repetir o lanceiro, ganhou a
+	# pica deitada. A prova é a de sempre: arquétipo próprio, e caixa que se distingue da do guerreiro e
+	# das outras em pelo menos 3% numa das dimensões, senão a peça nova é só um nome.
 	_ok(m.arquetipo_de("espadachim") == "espadachim" and m.arquetipo_de("batedor") == "batedor"
 			and m.arquetipo_de("fundibulario") == "fundibulario" and m.arquetipo_de("piqueiro") == "piqueiro",
 		"o espadachim, o batedor, o fundibulário e o piqueiro desenham peça própria em vez do guerreiro")
-	_ok(m.arquetipo_de("legiao") == "guerreiro",
-		"a legião é o último empréstimo da infantaria antiga e desenha o guerreiro (achado %s)" % m.arquetipo_de("legiao"))
-	var infantaria_antiga: Array = ["guerreiro", "espadachim", "batedor", "fundibulario", "piqueiro"]
+	_ok(m.arquetipo_de("legiao") == "legiao",
+		"a legião fecha a conta e desenha peça própria, então nenhuma unidade da infantaria antiga empresta malha (achado %s)" % m.arquetipo_de("legiao"))
+	var infantaria_antiga: Array = ["guerreiro", "espadachim", "batedor", "fundibulario", "piqueiro", "legiao"]
 	var menor_separacao := 1.0
 	var par_mais_junto := ""
 	for i in range(infantaria_antiga.size()):
@@ -572,7 +572,7 @@ func _conferir_escala() -> void:
 				menor_separacao = maior
 				par_mais_junto = "%s e %s" % [infantaria_antiga[i], infantaria_antiga[j]]
 	_ok(menor_separacao >= 0.03,
-		"as cinco peças de infantaria antiga se separam por pelo menos 3%% numa dimensão, e o par mais junto é %s (%.3f)" % [
+		"as seis peças de infantaria antiga se separam por pelo menos 3%% numa dimensão, e o par mais junto é %s (%.3f)" % [
 			par_mais_junto, menor_separacao])
 
 	# A galera é a primeira peça que substitui outra em vez de sair dela: até 08/12/2026 o trirreme e

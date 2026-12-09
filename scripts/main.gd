@@ -5468,7 +5468,7 @@ func _autotest_modelos() -> void:
 				"a barra de vida de %s fica acima do topo da peça" % tipo)
 	_ok_print(vistas >= 2, "a cena abre com as duas unidades do jogador desenhadas (contadas %d)" % vistas)
 
-	# Cobertura do catálogo: os vinte e seis ids de data/sim/unidades.json em vinte e dois arquétipos, e cada
+	# Cobertura do catálogo: os vinte e seis ids de data/sim/unidades.json em vinte e três arquétipos, e cada
 	# peça dentro do teto do próprio papel.
 	var arquetipos := {}
 	var sem_peca := ""
@@ -5478,7 +5478,7 @@ func _autotest_modelos() -> void:
 		if modelos.triangulos_do_id(String(id)) <= 0:
 			sem_peca = String(id)
 	_ok_print(sem_peca == "", "todo id do catálogo tem peça com triângulo" + ("" if sem_peca == "" else " (falta %s)" % sem_peca))
-	_ok_print(arquetipos.size() == 22, "os vinte e seis ids cabem em vinte e dois arquétipos (contados %d)" % arquetipos.size())
+	_ok_print(arquetipos.size() == 23, "os vinte e seis ids cabem em vinte e três arquétipos (contados %d)" % arquetipos.size())
 	var estourou := ""
 	for a in arquetipos.keys():
 		if modelos.triangulos(String(a), Color.WHITE) > ModelosScript.TETO_POR_UNIDADE:

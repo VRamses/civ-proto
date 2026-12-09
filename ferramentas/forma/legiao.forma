@@ -1,0 +1,13 @@
+# Legião: legionário de escudo grande, crista atravessada no capacete e pilo na horizontal.
+# Base em z=0. Contra o espadachim, o escudo é mais alto que largo e a crista corre de orelha a orelha.
+# Custo: 154 triângulos, 89 vértices, 0,81 de altura. Medido em 09/12/2026 no exportador.
+perna_e = box(0.07, 0.085, 0.21, z0=0)
+perna_d = box(0.07, 0.085, 0.21, z0=0) | move(-0.10, 0, 0)
+tronco = box(0.21, 0.13, 0.30, z0=0.212)
+cabeca = box(0.098, 0.092, 0.10, z0=0.552)
+capacete = cone(0.072, 0.0, 0.115, segs=6, z0=0.652)
+crista = box(0.20, 0.026, 0.045, z0=0.762)
+escudo = box(0.19, 0.05, 0.31, z0=0.235) | move(-0.015, -0.09, 0)
+pilo = cyl(0.010, 0.40, segs=6, axis=y) | rot(10, 0, 0) | move(0.105, -0.12, 0.57)
+ferro = cone(0.020, 0.0, 0.11, segs=6) | rot(-80, 0, 0) | move(0.105, -0.365, 0.589)
+legiao = tronco | add(perna_e) | add(perna_d) | add(cabeca) | add(capacete) | add(crista) | add(escudo) | add(pilo) | add(ferro)

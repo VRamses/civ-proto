@@ -95,6 +95,16 @@ prova em `tools/teste_modelos.gd`.
 > 682 provas ok, e as tabelas das seções 4.2 e 5 já trazem os números novos: vinte e dois arquétipos,
 > onze classes de altura e as quatro peças novas dentro do teto de 160 triângulos.
 
+> **Décima terceira atualização, mesma madrugada.** A legião deixou de desenhar o guerreiro:
+> nasceu `ferramentas/forma/legiao.forma`, a décima peça da conta de 1.122 triângulos da seção 4.1, e
+> o catálogo passou a vinte e três arquétipos de unidade, com os 34 ids de `data/sim/unidades.json`
+> desenhando malha própria e nenhum empréstimo de malha entre famílias. A seção 26 conta a forma, o
+> escudo mais alto que largo, a crista de orelha a orelha e o pilo horizontal, a medida de 154
+> triângulos e 89 vértices, a cor e a prova. A suíte foi de 239 para 243 provas e a bateria de 13.396
+> para 13.401, o autoteste de cena continua em 682 provas ok, e as tabelas das seções 4.2 e 5 já
+> trazem os números novos: vinte e três arquétipos, a legião dentro do teto de 160 triângulos e a
+> conta das peças em 1.276 triângulos e 3.455 vértices.
+
 ## 1. Como foi medido
 
 Três fontes, nesta ordem:
@@ -197,18 +207,20 @@ O que as razões passaram a valer, e o que a suíte cobra:
 | montaria sobre o soldado a pé mais alto | 0,9975 | 1,147 | pelo menos 1,10 |
 | barco sobre o soldado mais largo | 1,020 | 1,827 | pelo menos 1,15 |
 | caixa do barco sobre a maior caixa de infante | 0,955 | 1,683 | pelo menos 1,50 |
-| soldados a pé entre si | 0,788 a 0,800 | igual | dentro de 5% |
+| soldados a pé entre si | 0,788 a 0,807 | igual | dentro de 5% |
 | civil sobre o soldado mais alto | 0,958 | igual | entre 0,90 e 1,00 |
 | cerco sobre o soldado mais alto | 0,585 | igual | entre 0,50 e 0,75 |
 
 Somando as nove peças, o custo não mudou: 1.122 triângulos e 3.366 vértices, os mesmos
-números da fase 14. A escala não cria geometria, só multiplica posição.
+números da fase 14. A escala não cria geometria, só multiplica posição. Com a legião, a décima peça
+desta conta, a soma vai a 1.276 triângulos e 3.455 vértices: são 154 triângulos e 89 vértices da
+peça nova sobre os 1.122 e 3.366 da fase 14 (seção 26).
 
 ### 4.2 Faixa e envelope por classe
 
 | classe | peças | altura exigida | medido | envelope larg/prof | medido |
 |---|---|---|---|---|---|
-| combate | guerreiro, espadachim, batedor, fundibulário, piqueiro, lanceiro, arqueiro, mosquete | 0,75 a 0,82 | 0,775 a 0,800 | 0,31/0,63 | 0,306/0,530 |
+| combate | guerreiro, espadachim, batedor, fundibulário, piqueiro, lanceiro, arqueiro, mosquete, legião | 0,75 a 0,82 | 0,775 a 0,807 | 0,31/0,63 | 0,306/0,530 |
 | civil | civil | 0,72 a 0,80 | 0,766 | 0,31/0,63 | 0,294/0,265 |
 | montado | montado, cavalo_leve | 0,85 a 0,95 | 0,918 e 0,895 | 0,74/0,32 | 0,708/0,299 e 0,691/0,252 |
 | cercado | cerco | 0,42 a 0,55 | 0,468 | 0,42/0,34 | 0,381/0,296 |
@@ -243,12 +255,14 @@ blindado, para 117 na mesma madrugada com o elefante de guerra, para 125 com o c
 para 132 com o mecha, para 140 com o canhão, para 148 com o veleiro, para 155 com o mosquete,
 para 164 com o cavalo leve, para 167 com a galera, para 183 com o voo das peças aéreas (seção 19),
 para 189 com o drone de combate (seção 20), para 220 com a sombra do voo e as peças de melhoria
-e de mata (seções 21 a 23) e para 236 com as quatro peças de infantaria (seção 24). O
-`TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o total denuncia.
+e de mata (seções 21 a 23), para 236 com as quatro peças de infantaria (seção 24) e para 240 com a
+legião (seção 26). O `TOTAL_ESPERADO` é contrato: se uma prova abortar antes de contar, o total
+denuncia. A conta desta seção fecha em 240 e a suíte medida em 09/12/2026 tem 243: as três provas de
+diferença já faltavam na rodada da seção 24, quando a suíte tinha 239 e esta tabela fechava em 236.
 
 | seção | provas | o que cobra |
 |---|---|---|
-| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos dezoito com peça e a base coberta por dezesseis, id desconhecido devolve vazio |
+| catálogo e cobertura | 10 | 26 ids da base, 8 exclusivas, os 34 ids de `ARQUETIPO` com GLB, todo arquétipo nos vinte e três com peça e a base coberta por vinte, id desconhecido devolve vazio |
 | carga, cor e teto | 5 | uma superfície, cor de vértice, triângulo dentro do teto do papel |
 | cor por normal | 4 | tampo mais claro que lateral, fundo escuro, faixa de time |
 | cache e material | 6 | cache por arquétipo e cor, material único, sem material embutido |
@@ -261,9 +275,9 @@ e de mata (seções 21 a 23) e para 236 com as quatro peças de infantaria (seç
 o blindado, o veleiro em arquétipo próprio, mais alto que a galera e mais estreito que ela, o mosquete em arquétipo próprio, mais fundo do que largo e mais fundo que o guerreiro, o cavalo leve em arquétipo próprio, mais alto que o soldado, mais estreito e mais comprido em
 relação à própria largura que o cavaleiro, e a galera em arquétipo próprio, mais baixa que o veleiro
 e com a boca mais larga que ele |
-| envelope | 88 | por classe: largura, profundidade, faixa de altura e base em 0 nas vinte e duas unidades, base, tile e faixa de altura nas duas de cenário |
+| envelope | 92 | por classe: largura, profundidade, faixa de altura e base em 0 nas vinte e três unidades, base, tile e faixa de altura nas duas de cenário |
 | leitura de lado | 11 | montaria, cavalo leve e carro de guerra 2,0x, canhão 1,8x, cerco 1,2x, galera e veleiro 1,5x, aéreo 1,2x, hélice 1,5x, blindado 1,2x e elefante 1,6x de largura sobre profundidade, para a peça não chegar de proa na tela |
-| **total** | **236** | 189 da conta por linha com o voo e o drone, trinta e uma das seções 21 a 23 e dezesseis do envelope das quatro peças de infantaria (seção 24) |
+| **total** | **240** | 189 da conta por linha com o voo e o drone, trinta e uma das seções 21 a 23 e vinte do envelope das cinco peças de infantaria (seções 24 e 26) |
 
 A tabela medida sai no começo do log, de propósito: qualquer número deste documento tem
 comando que o reproduz.
@@ -293,10 +307,10 @@ TESTE DAS PEÇAS OK
 
 ## 6. O que continua esperando modelador
 
-A escala resolveu proporção entre peças existentes, não cobertura de catálogo. Em 08/12/2026 a
-cobertura também fechou: nenhuma unidade do mapa desenha a silhueta de outra família, e a última a
-sair foi o `trirreme` e a `galera`, que dividiam o barco (seção 18). O barco não existe mais como
-peça: a galera tomou o arquétipo dele.
+A escala resolveu proporção entre peças existentes, não cobertura de catálogo. A cobertura também
+fechou, e a legião fechou a conta em 09/12/2026 (seção 26): nenhuma unidade do mapa desenha a
+silhueta de outra família. Antes dela, o `trirreme` e a `galera` deixaram de dividir o barco
+(seção 18). O barco não existe mais como peça: a galera tomou o arquétipo dele.
 
 A família aérea saiu desta lista em 08/12/2026: jato e drone desenham `aereo`, helicóptero
 desenha `helice` (seção 9), e o drone de combate saiu do jato depois, na seção 20: `drone` desenha a
@@ -407,7 +421,8 @@ O comprimento passou para o eixo **x**, que é o eixo da tela, e a frente contin
 | barco | 148 | 0,537/0,333/0,771 | 1,61x | 0,70x |
 
 O custo em geometria não mudou: 156, 140 e 148 triângulos, os mesmos de antes do giro, e a
-soma das nove peças continua em 1.122.
+soma das nove peças continua em 1.122; com a legião, a décima peça da mesma conta, a soma vai a
+1.276 triângulos e 3.455 vértices (seção 26).
 
 ### 8.3 O barco subiu de escala por causa da caixa
 
@@ -2152,15 +2167,102 @@ fundibulário como saliência na altura do ombro. Antes disso as três foram con
 
 O teste cobra o que a vista cobraria: `tools/teste_modelos.gd` passou a exigir que batedor, espadachim,
 fundibulário e piqueiro resolvam para arquétipo próprio, que as cinco peças de infantaria antiga se
-separem em caixa por pelo menos 3% numa dimensão e que a legião continue resolvendo para `guerreiro`,
-que é a prova de que o empréstimo diminuiu em vez de só ganhar peça nova.
+separem em caixa por pelo menos 3% numa dimensão e que a legião ainda resolvesse para `guerreiro`,
+que era a prova de que o empréstimo diminuiu em vez de só ganhar peça nova; em 09/12/2026 a legião
+ganhou peça própria e a prova passou a cobrar o arquétipo `legiao` (seção 26).
 
 ### 24.6 O que as quatro peças não resolvem
 
-- A legião continua desenhando o guerreiro. É o único empréstimo que sobrou, e é o mais visível
-  deles, porque a legião é a unidade de infantaria mais forte da era clássica.
+- A legião desenhava o guerreiro até 09/12/2026. Era o único empréstimo que sobrava, e o mais
+  visível deles, porque a legião é a unidade de infantaria mais forte da era clássica. A peça
+  própria chegou na seção 26.
 - Peça de unidade é malha estática, sem osso e sem animação. Andar, atacar e morrer continuam sendo
   deslocamento e troca de visibilidade, não animação.
 - O aro da funda tem seis segmentos e vira caroço a partir da distância de jogo. Um aro redondo de
   verdade pede mais triângulos do que o teto permite hoje.
+- A captura é sem HUD, então a barra de vida e o anel de gasto não aparecem nela.
+
+## 26. A legião (09/12/2026)
+
+A seção 24 fechou quatro peças de infantaria antiga e deixou uma dívida escrita: a legião continuava
+desenhando o guerreiro. Era o empréstimo mais visível do mapa, porque a legião é a unidade de
+infantaria mais forte da era clássica. Esta seção conta a peça que fecha a conta:
+`ferramentas/forma/legiao.forma`, a malha em `assets/modelos/legiao.glb`, o arquétipo `legiao` e a
+classe `combate`. Com ela os 34 ids de `data/sim/unidades.json` desenham malha própria e nenhuma
+unidade do jogo empresta a peça de outra família; a base de 26 ids continua coberta por vinte
+arquétipos, e o mapeamento inteiro usa vinte e três. Na conta da seção 4.1 a legião é a décima peça,
+e a soma vai de 1.122 triângulos e 3.366 vértices para 1.276 e 3.455.
+
+### 26.1 A forma
+
+A peça tem nove partes: pernas, tronco, cabeça, capacete, crista, escudo, pilo e o ferro da ponta,
+todas em `box`, `cyl` e `cone` de seis segmentos, sem `sphere` nem `torus`, que a seção 24.2 tirou do
+caminho por causa do custo.
+
+| parte | medida | onde fica |
+|---|---|---|
+| escudo | 0,19 de largura, 0,05 de espessura e 0,31 de altura | na frente do peito, com a base em z=0,235 |
+| crista | 0,20 de comprimento, 0,026 e 0,045 | atravessada no capacete, em z=0,762 |
+| pilo | `cyl` de 0,010 de raio e 0,40 de comprimento, inclinado 10 graus | na altura do ombro, com ferro cônico na ponta |
+
+O espadachim já tem escudo, e é por isso que a comparação entre as duas peças importa. O escudo dele
+não é mais alto que largo; o da legião tem 0,31 de altura contra 0,19 de largura, então a silhueta é
+uma tábua em pé. A crista do espadachim não atravessa a cabeça de orelha a orelha; a da legião corre
+nesse eixo, 0,20 no eixo x, e a cabeça lê como capacete com travessa. O terceiro sinal é o pilo: 0,40
+de comprimento, quase deitado a 10 graus, saindo do ombro para a frente. Os três sinais separam as
+duas peças sem textura nenhuma e sem gastar triângulo que o teto não tenha.
+
+### 26.2 A medida
+
+O exportador imprimiu V=89 e F=154: 154 triângulos e 89 vértices, contra o teto de 160 triângulos por
+unidade (`TETO_POR_UNIDADE`, `scripts/modelos3d.gd:18`). Sobram seis triângulos de folga, o mesmo que
+o fundibulário tem.
+
+| grandeza | medido | limite da classe `combate` |
+|---|---|---|
+| largura | 0,260 | 0,310 |
+| altura | 0,807 | faixa de 0,75 a 0,82 |
+| profundidade | 0,501 | 0,630 |
+| base | 0,0000 | 0 |
+| triângulos | 154 | 160 |
+
+A linha da tabela medida no log fecha com isso: `legiao 0.260/0.807/0.501 0.260/0.807/0.501 0.0000
+154 462 1 combate`. A legião é a peça mais alta da classe de combate, com 0,807, sete milésimos acima
+do lanceiro (0,800), e a segunda mais funda, 0,501, atrás só do piqueiro com 0,530. A profundidade vem
+do pilo deitado, que sai pela frente do corpo como a pica do piqueiro. Na cena a peça é montada com
+escala 1,28, como todas as unidades.
+
+### 26.3 A cor
+
+A tinta é `Color(0.106, 0.100, 0.088)`, no mesmo intervalo do guerreiro (0,105/0,098/0,086) e do
+espadachim (0,108/0,104/0,096), um milésimo acima de um e dois abaixo do outro. A tinta pinta o
+corpo, e o que separa a legião do espadachim na tela é a silhueta, não o tom; a faixa na cor do dono
+continua sendo o que diz de quem é a peça.
+
+### 26.4 A prova
+
+`tools/teste_modelos.gd` foi de 239 para 243 provas. A legião entrou em `DE_UNIDADE`, e por isso a
+suíte ganhou quatro provas de envelope, porque ela mede quatro por unidade: largura, profundidade,
+faixa de altura e base em 0. A prova de arquétipo trocou de lado em vez de somar: antes ela cobrava
+`arquetipo_de("legiao") == "guerreiro"`, agora cobra `"legiao"`, e a caixa da peça entra na separação
+de 3% junto com as outras cinco da infantaria antiga, sem reprovar o par mais junto.
+
+O resto da bateria confirma: as 33 suítes somam 13.401 provas com 0 falhas, o autoteste de cena segue
+em 682 provas ok, o portão de constantes mede 1200 constantes de arquivo com zero sem uso e o
+`validar.cmd` fecha com 0 aviso.
+
+A captura que mostra a peça na fila de unidades é `build/cap_unidades_c.png`, a mesma montagem da
+seção 24.5, a 3440 por 1440, com o HUD escondido e a névoa desligada. Isolada, `build/legiao.png` é o
+render isométrico do exportador, e nele o escudo em pé e a travessa do capacete aparecem antes de
+qualquer detalhe.
+
+### 26.5 O que a legião não resolve
+
+- Peça de unidade é malha estática, sem osso e sem animação. Andar, atacar e morrer continuam sendo
+  deslocamento e troca de visibilidade, e o pilo não sai da mão em ataque nenhum.
+- A 40 pixels de distância, o que separa a legião do espadachim é a silhueta do escudo, não o
+  detalhe: a travessa da crista e o ferro da ponta somem antes disso. A peça acerta a leitura de
+  família, não a leitura individual.
+- O escudo é uma caixa de 0,05 de espessura, sem curvatura e sem umbo, e a crista é uma caixa reta.
+  Curvar o escudo e redondar a crista custa triângulo que o teto de 160 não paga hoje.
 - A captura é sem HUD, então a barra de vida e o anel de gasto não aparecem nela.

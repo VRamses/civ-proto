@@ -59,7 +59,8 @@ o comando acima e commita a fonte e o `.glb` no mesmo commit.
   segmento (`segs=6`) ou usa `| decimate(0.6)` antes de aceitar.
 - Peça de unidade não usa `sphere` nem `torus`: a esfera nasce com 512 faces (96 com `segs=8`) e o
   toro de doze segmentos com 144, e a união `add` ainda parte as faces no encontro. Caixa, cone de
-  seis segmentos e `revolve` de seis cabem no teto; foi assim que o espadachim, o batedor e o
-  fundibulário fecharam em 146, 132 e 154 triângulos, medidos em 08/12/2026.
+  seis segmentos e `revolve` de seis cabem no teto; foi assim que o espadachim, o batedor, o
+  fundibulário, o piqueiro e a legião fecharam em 146, 132, 154, 128 e 154 triângulos, medidos em
+  08/12/2026 os quatro primeiros e em 09/12/2026 a legião.
 - Comentário no topo do arquivo dizendo o que a peça é e o custo em triângulos.
 - Sem textura e sem `mat` com cor: o material é do jogo.
