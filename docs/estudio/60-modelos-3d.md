@@ -2534,22 +2534,37 @@ conserto foi medido no GLB, não no olho:
 A lição é a mesma da seção 29.4: o que se mede no GLB é a única coisa que não engana, e o render
 serve para julgar forma e cor depois que as quatro provas numéricas passam.
 
-### 30.4 O que a captura no mapa mostrou
+### 30.4 A captura no mapa e a cor da peça
 
 `build/cap_batedor.png` é a peça sozinha no mapa, enquadrada em 2560x1440. A silhueta funciona: capa,
-capuz e dardo aparecem, e a peça se distingue do espadachim a distância de jogo. O que não funciona é
-a cor. A peça sai quase preta, e o motivo não é a paleta autoral, é `_pintar()` em
-`scripts/modelos3d.gd`: ele mede a média da peça e reescala tudo para a tinta escura da classe, então
-qualquer peça de combate perde a diferença entre o pano do capuz e o couro da botina.
+capuz e dardo aparecem, e a peça se distingue do espadachim a distância de jogo. Na primeira versão,
+porém, a peça saiu preta. A primeira leitura culpou `_pintar()`, que mede a média da peça e reescala
+tudo para a tinta da classe, e essa leitura estava errada: medido do mesmo jeito, o batedor e o
+espadachim dão a mesma média, porque a normalização preserva a diferença relativa entre as partes
+e só muda o brilho absoluto.
 
-Essa correção é uma frente própria, de paleta e luz, e não desta: mexer no ganho de `_pintar` muda a
-cor de todas as 23 peças de unidade e pede bateria completa. Fica registrado como o próximo passo
-visual, com o número medido: a média de luminância da peça no mapa ficou em 0,144, contra 0,270 do
-espadachim.
+O problema era a paleta da própria peça. Capa e gibão estavam a 28% um do outro em luminância, o
+que a essa distância some. A correção escureceu capa e capuz e clareou gibão, calça, botina e pele.
+A medição é feita no mesmo recorte das duas capturas, com o capim do entorno como referência: o
+batedor tinha 49 níveis entre o percentil 10 e o 90, agora tem 88, contra 85 do espadachim, com o
+capim em 100 nos três quadros. Ou seja, a peça passou a usar a mesma faixa tonal das outras.
+
+| peça | média | p10 | p90 | faixa p10 a p90 |
+|---|---|---|---|---|
+| batedor antes | 57,4 | 32,9 | 81,7 | 48,8 |
+| batedor depois | 63,5 | 32,2 | 119,8 | 87,7 |
+| espadachim | 65,3 | 34,9 | 119,8 | 84,9 |
+
+Os números são níveis de 0 a 255 na captura, e o fundo de capim em volta ficou em 100 nos três, então
+a comparação vale. O que a medição também mostrou é que a peça não é mais escura que as outras de
+combate: as duas ficam em torno de 64 contra 100 do capim. Se o dono achar a infantaria escura no
+mapa, a mudança é de `TINTA` e de luz de cena, que valem para as 23 peças ao mesmo tempo, e essa
+sim é uma frente própria.
 
 ### 30.5 O que ainda não existe
 
 - Fundibulário e piqueiro continuam as peças de `forma`, de 154 e 128 triângulos.
 - A peça é uma malha só, sem osso, então não há passo, ataque nem morte.
 - O capuz esconde o rosto de propósito: a essa distância o rosto não identifica ninguém.
-- A cor da peça no mapa depende de `_pintar()`, e hoje ele achata a paleta autoral na tinta da classe.
+- A cor da peça no mapa depende de `_pintar()`, que leva a média da peça para a tinta da classe: a
+  diferença relativa entre as partes sobrevive, o brilho absoluto é que fica no da classe.
