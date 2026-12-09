@@ -2032,7 +2032,17 @@ Na bateria de 08/12/2026, `teste_arvores` entrou com 92 provas, a bateria fechou
 13.377 provas com 0 falhas, e o autoteste de cena em 682 provas ok. O detalhe da suíte de
 cobertura está em [50-cobertura-de-prova](50-cobertura-de-prova.md), seção 8.
 
-### 23.5 O que as árvores não resolvem
+### 23.5 O custo da mata cheia, medido
+
+`build/mata_conta.gd` monta a partida, desliga a névoa, refaz o cenário e lê os números do próprio
+nó: no mapa semeado de 34 por 24 casas, 79 casas de floresta (9,7 % do mapa), 970 árvores, média de
+12,28 por casa, 1.916 triângulos por casa e 151.374 triângulos na mata inteira. Como a mata é
+`MultiMesh`, isso sai em três chamadas de desenho, uma por peça, então o custo de desenho não cresce
+com a densidade: cresce só o número de instâncias dentro do mesmo lote. Antes da mudança a média era
+de cinco árvores por casa, cerca de 62 mil triângulos; a densidade nova multiplica o triângulo por
+2,4 e deixa a chamada de desenho onde estava.
+
+### 23.6 O que as árvores não resolvem
 
 - O tronco é um cilindro de seis lados, sem casca, sem galho e sem raiz. A distância da câmera
   esconde isso, mas quem aproximar vê um poste.
