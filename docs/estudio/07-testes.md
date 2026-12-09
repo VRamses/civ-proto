@@ -467,6 +467,35 @@ Limite honesto desta seção: métrica de pixel prova que a variância caiu, nun
 pedra; e refutar onze hipóteses prova que aqueles termos não são dominantes, não que o resultado visual
 esteja bom.
 
+### Quatro hipóteses mais, e a conta que elas fecham
+
+As onze acima foram medidas contra a hipótese de que a superfície da serra errava por sombreado ou
+por albedo. Depois delas ficaram quatro, na mesma rotina de uma por vez, captura janelada, mesma
+câmera (casa 13, 16, distância 12) e reversão antes da seguinte.
+
+1. **Espinho do pico desligado** (`CUME_AGULHA` de 0,44 para 0,00) e saia mais larga
+   (`CUME_QUEDA` de 1,65 para 1,15): a serra virou domo liso, leitura de chantili. Isso prova, ao
+   contrário do que as onze primeiras sugeriam, que a leitura de rocha vinha da **agulha**, não do
+   padrão de pedra.
+2. **Padrão da pedra zerado** (`padrao_do_bioma` devolvendo 0,5 no ramo da montanha): o quadro saiu
+   praticamente idêntico ao de hoje. Consequência importante: as hipóteses que mexeram no padrão
+   mediram ruído, porque a amplitude de hoje (junta 0,20, filha 0,10) está **abaixo do limiar de
+   visão** na distância de jogo.
+3. **Fratura 3,7 vezes mais forte** (junta 0,75 e filha 0,30, expoentes 11 e 13): a malha aparece, e
+   o que aparece lê como porcelana trincada, laços fechados e iguais espalhados pela encosta.
+4. **Fratura agrupada e mais fraca no alto** (a mesma fratura vezes uma máscara de zona lenta e um
+   enfraquecimento acima de `p.y` 15 a 25): virou pedra seca arrumada, blocos de contorno regular.
+
+O que sobra como causa é a **forma**: campo de altura liso, sem estrato nem aresta viva. Nenhuma
+constante de shader resolve, porque em uma superfície lisa o desenho por cima só troca o tipo de
+mancha. A frente que resta é geométrica, terraço no campo de altura ou faceta angular, e ela mexe em
+vértice, muda a contagem de faces da serra e passa pelas provas que citam `SERRA_PONTOS` e
+`SERRA_FACES`.
+
+A lição de método que ficou registrada: **antes de julgar um termo de shader, medir se ele chega a
+mudar o pixel**, com captura do termo zerado e comparação lado a lado. Sem isso a conclusão é sobre
+o que a tela nunca mostrou.
+
 ## A meta de 09/12/2026, item por item
 
 A meta da madrugada pedia seis coisas. Onde cada uma está provada, no HEAD `793a11e`:
