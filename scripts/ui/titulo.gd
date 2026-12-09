@@ -676,7 +676,7 @@ func _posicionar_paineis(tela: Vector2) -> void:
 		(_creditos["rolagem"] as ScrollContainer).position = partes["corpo"].position - origem
 		(_creditos["rolagem"] as ScrollContainer).size = partes["corpo"].size
 	# A tela de Configurações não entra aqui: ela é ancorada em tela cheia e centraliza a própria
-	# carta em 1600x900 por conta própria (scripts/ui/configuracoes.gd:74-78).
+	# carta em 1600x900 por conta própria (scripts/ui/configuracoes.gd).
 
 
 # Medidas da tela em função do tamanho lógico do viewport. Nada aqui usa 1600 fixo: a largura e

@@ -10,7 +10,7 @@ Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente 
 
 A tabela abaixo guarda a prosa de cada suíte desde a primeira rodada, e os números dela
 envelheceram: onde a prosa diz 651 provas a suíte já tem 713, onde diz 255 tem 356. Esta é a
-contagem da bateria completa sobre o HEAD `828f767`, medida em 09/12/2026 com a legião na árvore,
+contagem da bateria completa sobre o HEAD `0406612`, medida em 09/12/2026 com a legião na árvore,
 com a vitória por cultura ligada, o desconto por pré-requisito, o cancelar pesquisa, a IA rival
 construindo melhoria, a inspeção da casa no ponteiro, a floresta de árvore de verdade, a consulta
 de atualização na abertura, a placa do jogador no dossiê de diplomacia e a cadeia de mip da textura
@@ -18,8 +18,8 @@ das unidades provada: **33 suítes, 13.412 provas, 0 falhas**. O total sai da so
 constantes `TOTAL_ESPERADO` de cada suíte e da soma das provas impressas na rodada de 09/12/2026: as
 duas contas dão 13.412, e a bateria fecha com `suites com falha: 0`. A bateria de cena,
 `--autotest`, deu **690 provas ok e 0 falhas**, contada à parte; o `validar.cmd` fechou com 0 aviso,
-o `checar_mortos.py` não achou constante sem uso e o portão de constantes mediu 1207 constantes de
-arquivo em `.gd`.
+o `checar_mortos.py` não achou constante sem uso, o `checar_refs.py` não achou referência com número
+de linha e o portão de constantes mediu 1207 constantes de arquivo em `.gd`.
 
 | suíte | provas | suíte | provas | suíte | provas |
 |---|---|---|---|---|---|
@@ -27,7 +27,7 @@ arquivo em `.gd`.
 | teste_combate | 63 | teste_construcao | 131 | teste_conteudo | 55 |
 | teste_diplomacia | 1.183 | teste_economia | 78 | teste_escolha | 330 |
 | teste_eventos | 97 | teste_exclusivas | 146 | teste_fronteira | 60 |
-| teste_ia | 155 | teste_melhoria | 112 | teste_modelos | 250 |
+| teste_ia | 155 | teste_melhoria | 112 | teste_modelos | 254 |
 | teste_painel_cidade | 119 | teste_pesquisa | 192 | teste_partida | 182 |
 | teste_salvar | 397 | teste_sim | 862 | teste_som | 35 |
 | teste_tecnologias | 96 | teste_territorio | 76 | teste_textura | 109 |
@@ -323,6 +323,33 @@ das commitadas (`cap-dip-neutra.png`, `cap-dip-cordial.png` e `cap-dip-guerra.pn
 diferente em 3.686.400 por imagem. A bateria completa depois da limpeza ficou nos mesmos **30
 suítes, 7.116 provas, 0 falhas**, a soma de então, antes do voo das peças aéreas, o que é o esperado:
 código morto não tem prova para perder.
+
+### O que a bateria não vê: referência de linha em comentário
+
+A suíte prova o comportamento; ela não prova que o comentário ao lado aponta para o lugar certo. Em
+09/12/2026 o repositório tinha trinta e três citações no formato `arquivo.gd:123` espalhadas por doze
+arquivos, mais uma citação a um script descartável de `build/` que já não existia. Boa parte delas
+apontava para outra coisa: o comentário do `hud.gd` mandava ver a `_rotulo` em `hud.gd:3722` e ela
+morava na 5621; a prova da pesquisa citava `jogo.gd:2866` para o `custo_pesquisa`, que está na 1162;
+o `main.gd` citava a 2935 como "o instante em que o mapa nasce" e a 2935 é a `_dados_da_diplomacia`.
+O caso pior era o cabeçalho do `tema.gd`, que listava quatro ganchos de tema no `main.gd`: um deles
+era `_abrir_pausa`, que não existe. O menu abre por `_abrir_menu` e não aplica tema nenhum, porque os
+painéis se aplicam sozinhos no fim de `mostrar_cidade`, de `mostrar_tecnologia` e de
+`mostrar_diplomacia`. O comentário descrevia um desenho que o código nunca teve.
+
+As trinta e quatro citações foram trocadas por nome de símbolo: `func _rotulo em hud.gd`,
+`MAX_JOGADORES em jogo.gd`, `TemaScript.aplicar em tema.gd`, `passavel em sim/mapa.gd`,
+`_relevo_da_casa em hex_grid.gd`, `jogo.disponibilidade`, `hud.mostrar_cidade`, `func custo_pesquisa
+em jogo.gd` e `func _contraste de tools/teste_acessibilidade.gd`. Nome de função o compilador
+confere e o grep acha em qualquer revisão; número de linha não confere com nada.
+
+O portão é `python ferramentas/checar_refs.py`, e com `--falhar` ele sai com código 1 quando acha
+`arquivo.gd:123` ou `arquivo.py:123` em qualquer `.gd` de `scripts/`, `tools/` ou `ferramentas/`, e
+também quando o comentário cita um `.gd` ou `.py` que não existe no repositório. Medido na rodada: 82
+arquivos varridos, 0 referências com número de linha e 0 arquivo citado que não existe. A prova de
+que ele reprova: um arquivo de uma linha citando `hud.gd:12` e `build/nao_existe.gd` fez o portão
+sair com código 1, e apagar o arquivo devolveu o zero. A varredura só mexeu em comentário, então a
+bateria continuou nos mesmos **33 suítes, 13.412 provas, 0 falhas** e o `--autotest` nos mesmos 690.
 
 ## Camada 2: teste de usabilidade
 

@@ -66,9 +66,10 @@ const CARTOES := [
 	"_painel_menu",
 	"_painel_prog",
 ]
-# O menor texto do HUD, em unidades lógicas: TEXTO_1 de scripts/ui/tokens.gd:44, o mesmo número
-# que tools/teste_acessibilidade.gd:21 confere. A coluna texto_px multiplica este valor pela escala
-# medida do 2D, que é o px físico por unidade lógica.
+# Piso do menor texto do HUD, em unidades lógicas: 12, o mesmo número que o TEXTO_MINIMO de
+# tools/teste_acessibilidade.gd confere. O menor token de scripts/ui/tokens.gd é TEXTO_1 = 13, então
+# medir pelo piso é o caso pior. A coluna texto_px multiplica este valor pela escala medida do 2D,
+# que é o px físico por unidade lógica.
 const TEXTO_MINIMO_LOGICO := 12.0
 
 var cena: Node

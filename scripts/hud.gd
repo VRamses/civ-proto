@@ -2790,7 +2790,7 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 	_desenhar_opcoes(detalhe, rival)
 	# A lista de produção é refeita a cada abertura, então os rótulos que acabaram de nascer
 	# ficam na fonte do motor. Aplicar aqui só pinta o que existe agora e é idempotente
-	# (scripts/ui/tema.gd:103-141): abrir o painel de novo não acumula override.
+	# (TemaScript.aplicar em tema.gd): abrir o painel de novo não acumula override.
 	TemaScript.aplicar(self)
 
 
@@ -3113,7 +3113,7 @@ func mostrar_tecnologia(dados: Dictionary) -> void:
 	_painel_tec.visible = true
 	_desenhar_tecnologia(dados)
 	# Cada abertura remonta os nós do grafo: pintar depois do desenho pega os rótulos
-	# novos (scripts/ui/tema.gd:134-146). Idempotente, então reabrir não muda nada.
+	# novos (TemaScript.aplicar em tema.gd). Idempotente, então reabrir não muda nada.
 	TemaScript.aplicar(self)
 	if abrindo and _fluxo_tec != null:
 		_fluxo_tec.focar_primeira()
@@ -3677,7 +3677,7 @@ func mostrar_diplomacia(dados: Dictionary) -> void:
 	_painel_dip.visible = true
 	_desenhar_diplomacia(dados)
 	# Os motivos são recriados a cada abertura: os rótulos nascem depois do tema da HUD, então
-	# levam a família aqui (scripts/ui/tema.gd:103-141). Idempotente.
+	# levam a família aqui (TemaScript.aplicar em tema.gd). Idempotente.
 	TemaScript.aplicar(self)
 
 

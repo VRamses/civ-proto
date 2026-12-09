@@ -13,7 +13,7 @@ extends SceneTree
 # ProjectSettings.globalize_path. Se build/ faltar, ela é criada antes da gravação, porque a
 # pasta é gerada (.gitignore:6) e num checkout limpo não existe.
 #
-# A conta de contraste é a mesma de tools/teste_acessibilidade.gd:82-97 e da WCAG 2.x:
+# A conta de contraste é a mesma do _contraste de tools/teste_acessibilidade.gd e da WCAG 2.x:
 # luminância relativa com canal linearizado e razão (claro + 0.05) / (escuro + 0.05). O fundo
 # medido é o cartão do jogo, #242A31, que é o próprio fundo desta tela: o que aparece na
 # imagem é exatamente o que foi medido. O cartão tem alfa 0.96 no tokens.gd e é composto sobre

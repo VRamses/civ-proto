@@ -396,7 +396,7 @@ func _conferir_cabecalho_como_titulo() -> void:
 		_opcao("monumento", "edificio", 20),
 	]))
 	# A prova não aplica o tema por fora: mostrar_cidade() já o aplica depois de desenhar a
-	# lista (hud.gd:2184), porque os rótulos nascem a cada abertura. Se a fonte do H1 não
+	# lista (hud.mostrar_cidade), porque os rótulos nascem a cada abertura. Se a fonte do H1 não
 	# estivesse valendo pelo caminho do jogo, esta prova falharia.
 	var cabecalho := _label_do_grupo()
 	if not _ok(cabecalho != null, "a lista tem rótulo de cabeçalho"):

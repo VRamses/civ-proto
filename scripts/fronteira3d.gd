@@ -34,7 +34,8 @@ const LARGURA_FAIXA := R * 0.07
 const DESLOCAMENTO_Y := 0.02
 
 # Cor fixa por dono, documentada: 0 é verde claro, 1 é vermelho claro, 2 azul, 3 ocre, 4 roxo
-# e 5 turquesa, uma para cada um dos seis jogadores que o motor aceita (scripts/sim/jogo.gd:32).
+# e 5 turquesa, uma para cada um dos seis jogadores que o motor aceita (MAX_JOGADORES em
+# scripts/sim/jogo.gd).
 # Todas opacas (alfa 1.0), bem acima do mínimo de 0.75 para não sumirem no terreno. A distância
 # mínima entre dois destes seis, em CIE76, é 31,8 (azul contra roxo): acima do 20 que já separa
 # duas cores com folga.

@@ -552,8 +552,8 @@ func _conferir_desconto_por_requisito() -> void:
 
 func _conferir_painel_do_desconto() -> void:
 	# Prova 4: o texto do painel e coerente com o preco cobrado. O HUD do cartao chama
-	# jogo.custo_pesquisa(atual) (scripts/hud.gd:1960) e a virada de turno cobra o mesmo
-	# numero (scripts/sim/jogo.gd:2866), entao a prova le a funcao, desenha com ela e
+	# jogo.custo_pesquisa(atual) (cartão de pesquisa do HUD) e a virada de turno cobra o mesmo
+	# numero (func custo_pesquisa em jogo.gd), entao a prova le a funcao, desenha com ela e
 	# confere que o turno fecha exatamente nesse preco. Vale antes e depois de jogo.gd
 	# passar a delegar o desconto: a prova le o numero, nao escreve o numero.
 	var tecno: Dictionary = TEC.carregar(CAMINHO_TECNOLOGIAS)

@@ -24,7 +24,7 @@ const ConfigScript := preload("res://scripts/ui/config.gd")
 const InspecaoScript := preload("res://scripts/ui/inspecao.gd")
 const ArvoresScript := preload("res://scripts/arvores.gd")
 
-# Uma cor por dono, até o teto de seis jogadores (scripts/sim/jogo.gd:32). Com duas cores, os
+# Uma cor por dono, até o teto de seis jogadores (MAX_JOGADORES em jogo.gd). Com duas cores, os
 # donos 2 a 5 desenhavam todos o mesmo cinza de reserva e no mapa não se sabia de quem era a peça.
 # A distância mínima entre dois destes seis, em CIE76, é 25,7 (azul contra roxo), acima do 20
 # que já separa duas cores com folga; o par de fronteira equivalente mede 31,8.
@@ -579,7 +579,7 @@ func _limpar_mundo_de_abertura() -> void:
 func _aplicar_tema() -> void:
 	# Porta única da tipografia: as cinco chamadas (título, pausa, HUD, captura e captura do
 	# título) passam por aqui. A aplicação é idempotente, então repetir não suja a cena
-	# (scripts/ui/tema.gd:107-146). O --sem-tema existe só para a captura "antes" do
+	# (TemaScript.aplicar em tema.gd). O --sem-tema existe só para a captura "antes" do
 	# documento de tipografia: com ele o jogo desenha na fonte do motor, como antes.
 	if sem_tema_na_captura:
 		return
@@ -627,7 +627,7 @@ func _montar_tela_de_titulo() -> void:
 	_atualizacoes.pedido_de_download.connect(_abrir_download)
 	_atualizacoes.pedido_som.connect(_som_pedido)
 	# Tipografia: a tela de título nasce inteira dentro de montar(), então este é o ponto em que
-	# os rótulos dela existem para receber a família. Idempotente (scripts/ui/tema.gd:103-141).
+	# os rótulos dela existem para receber a família. Idempotente (TemaScript.aplicar em tema.gd).
 	_aplicar_tema()
 
 
@@ -1819,7 +1819,7 @@ func _setup_hud() -> void:
 	eventos_vistos = jogo.eventos.size()
 	# Tipografia: uma chamada cobre tudo o que montou() e montar() criaram na HUD e na lista de
 	# salvamentos. É idempotente, então pode repetir a cada partida e antes de cada captura
-	# (scripts/ui/tema.gd:103-141).
+	# (TemaScript.aplicar em tema.gd).
 	_aplicar_tema()
 
 
@@ -5689,7 +5689,7 @@ func _autotest_menu() -> void:
 
 	# O menu da partida não gera mapa nem abre a tela de partida nova: os seis itens dele vão
 	# até "Menu principal", e a escolha de nação, líder e adversárias mora no Nova partida do
-	# título (tools/teste_titulo.gd:665) e no botão do painel de fim (passo 11 de
+	# título (tools/teste_titulo.gd) e no botão do painel de fim (passo 11 de
 	# _autotest_partida_nova). A prova aqui é a ausência do item antigo, para ninguém reabrir
 	# dois caminhos para a mesma tela.
 	_ok_print(hud.botao_do_menu_por_texto("Nova partida") == null,
@@ -5704,7 +5704,7 @@ func _autotest_partida_nova() -> void:
 	# simulação é conferido no estado dela.
 	#
 	# Quem abre a tela é o Nova partida do título, pelo _pedido_nova_partida que
-	# tools/teste_titulo.gd:665 aciona, e o botão do painel de fim, provado no passo 11. O menu
+	# tools/teste_titulo.gd aciona, e o botão do painel de fim, provado no passo 11. O menu
 	# da partida não tem mais esse item: os seis dele vão até "Menu principal", que volta ao
 	# título. Aqui a tela é aberta pela função que os dois caminhos chamam, para a bateria não
 	# depender de montar o título no meio.
@@ -5997,9 +5997,9 @@ func _texto_de(botao: Button, filho: String) -> String:
 # A coordenada do controle é de canvas e o evento sintético entra na fila do Godot em
 # coordenada de janela: o próprio motor converte de volta pelo transform de stretch. Na janela
 # de 3440x1440 do dono o canvas mede 2006x840, e mandar o centro em coordenada de canvas caía em
-# outro alvo: a sonda de 07/12/2026 (build/probe_clique.gd) mediu "sobre=Titulo" na coordenada de
-# canvas e "sobre=Nova partida" na coordenada de janela. Era isso que derrubava toda prova que
-# clica de verdade, 15 sítios de `_clicar` no autoteste.
+# outro alvo: a sonda de 07/12/2026 (script descartavel em build/, fora do repositorio) mediu
+# "sobre=Titulo" na coordenada de canvas e "sobre=Nova partida" na coordenada de janela. Era
+# isso que derrubava toda prova que clica de verdade, 15 sítios de `_clicar` no autoteste.
 func _no_ponteiro(ponto: Vector2) -> Vector2:
 	return get_viewport().get_final_transform() * ponto
 
@@ -6468,7 +6468,7 @@ func _autotest_entrada() -> void:
 	var linhas_visiveis := 0
 	for filho in lista_cidade.get_children():
 		# O cabeçalho do grupo também é Button desde que a lista passou a separar unidade de
-		# edifício (hud.gd:4900), e contar todo Button achava 2 onde havia 1 linha: a prova
+		# edifício (_lbl_fim_titulo em hud.gd), e contar todo Button achava 2 onde havia 1 linha: a prova
 		# acusava defeito na lista sem defeito nenhum (log 168 da bateria de 07/12/2026).
 		# A linha é o único Button com o item na meta.
 		if filho is Button and (filho as Button).has_meta("item_id"):
@@ -7045,7 +7045,7 @@ func _autotest_construcoes_da_cidade() -> void:
 	# 3. Trirreme: so cidade costeira constroi. O tile da cidade e trocado so nesta prova,
 	# para a regra valer mesmo quando a partida sorteou uma cidade costeira. A tecnologia da
 	# unidade entra antes: sem Navegacao o motivo seria "exige a tecnologia Navegacao"
-	# (jogo.gd:968-970, que olha a tecnologia antes da costa) e a prova mediria a tecnologia
+	# (jogo.disponibilidade, que olha a tecnologia antes da costa) e a prova mediria a tecnologia
 	# em vez da costa (logs 222 e 223 da bateria de 07/12/2026).
 	var tech_do_navio: String = String(jogo.tecnologia_da_unidade.get("trirreme", ""))
 	var navio_ja_concluido: bool = tech_do_navio == "" or concluidas.has(tech_do_navio)
@@ -7447,7 +7447,7 @@ func _autotest_abertura_da_pesquisa() -> void:
 	# Sem pesquisa escolhida o turno nao acumula nada: a tela abre sozinha no primeiro turno da
 	# partida, pela mesma chave que a partida de verdade usa (o autoteste desliga a abertura
 	# enquanto roda, para o mapa ficar limpo). O recomeco abre no mapa de proposito: quem cobra
-	# a pesquisa e o turno, nao o instante em que o mapa nasce (main.gd:2935-2937).
+	# a pesquisa e o turno, nao o instante em que o mapa nasce (o _montar_partida).
 	if hud == null:
 		_ok_print(false, "ha HUD para as provas da abertura automatica da pesquisa")
 		return

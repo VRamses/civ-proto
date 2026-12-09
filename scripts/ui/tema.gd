@@ -2,7 +2,7 @@ extends RefCounted
 
 # Tema tipografico do HUD, por direcao de linguagem visual.
 #
-# O HUD cria rotulo com _rotulo(texto, tamanho, cor) (hud.gd:3722-3728), que define so
+# O HUD cria rotulo com _rotulo(texto, tamanho, cor) (func _rotulo em hud.gd), que define so
 # font_size e font_color: nunca escolhe familia. Isso e uma sorte, porque deixa a familia
 # inteira num lugar so. O que ele nao deixa e escolher a familia por papel sem olhar o
 # tamanho de cada rotulo, e o tamanho e a unica pista de papel que o HUD tem.
@@ -17,10 +17,10 @@ extends RefCounted
 # promessa de bancada e de painel.
 #
 # Gancho: quatro chamadas em scripts/main.gd, todas idempotentes:
-#   main.gd:389   depois de montar a tela de titulo, no _montar_tela_de_titulo
-#   main.gd:452   depois de montar o cartao de pausa, no _abrir_pausa
-#   main.gd:1253  no fim do _setup_hud, depois de hud.montar() e salvamentos.montar()
-#   main.gd:3267  no _frame_for_shot e main.gd:3291 no _frame_do_titulo, antes de fotografar
+#   _montar_tela_de_titulo  depois de montar a tela de titulo
+#   _setup_hud              no fim, depois de hud.montar() e salvamentos.montar()
+#   _frame_for_shot         antes de fotografar a partida
+#   _frame_do_titulo        antes de fotografar a abertura
 # As telas que nascem sob demanda (diplomacia, tecnologia, menu, salvamentos) nao existem no
 # primeiro quadro, e e por isso que a chamada da captura vem depois de todas elas abrirem.
 #

@@ -40,11 +40,11 @@ const ZONA_MORTA := 0.001
 # Piso de janela, em código porque o projeto não tem chave para isso: a lista de ProjectSettings
 # do 4.7.2 traz viewport_width/height, window_width_override/height_override, resizable, mode e
 # afins, e não existe display/window/size/min_width nem min_height (conferida com
-# ProjectSettings.get_property_list()). Sem piso o jogo aceita 640x360 e o menor texto do HUD, 12
-# unidades lógicas (scripts/ui/tokens.gd:44, o mesmo piso que tools/teste_acessibilidade.gd:21
-# confere), sai com 4,8 px físicos: 12 x 0,4, a escala do motor em 640x360. 1280x720 é o menor 16:9
-# que cabe numa tela de 1366x768 com 86x48 px de folga e que devolve 9,6 px físicos ao mesmo texto
-# (12 x 0,8). Abaixo dele nada compensa: em 16:9 o fator de enquadramento é 1,0 em qualquer
+# ProjectSettings.get_property_list()). Sem piso o jogo aceita 640x360 e o menor texto do HUD,
+# TEXTO_1 = 13 unidades lógicas (scripts/ui/tokens.gd), sai com 5,2 px físicos: 13 x 0,4, a
+# escala do motor em 640x360. 1280x720 é o menor 16:9 que cabe numa tela de 1366x768 com 86x48 px
+# de folga e devolve 10,4 px físicos ao mesmo texto (13 x 0,8). Abaixo dele nada compensa: em 16:9
+# o fator de enquadramento é 1,0 em qualquer
 # tamanho, porque ele corrige a razão entre mundo e interface e não o tamanho absoluto.
 const LARGURA_MINIMA := 1280
 const ALTURA_MINIMA := 720
@@ -62,7 +62,7 @@ func _ready() -> void:
 
 
 # O piso vale para o jogador. Quem pede tamanho na linha de comando é ferramenta: --res=LxA é a
-# captura de tela de main.gd:276 e precisa sair no tamanho pedido, senão a foto de 640x360 sairia
+# captura de tela de main.gd e precisa sair no tamanho pedido, senão a foto de 640x360 sairia
 # 1280x720 e a medição mentiria. tools/medir_escala.gd também desfaz o piso por conta própria
 # antes de medir, e lê o valor daqui para não repetir o número.
 func _aplicar_piso() -> void:

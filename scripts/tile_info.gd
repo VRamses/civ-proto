@@ -12,15 +12,15 @@ extends RefCounted
 #   bioma              type, do dicionário da casa
 #   camada             level, do dicionário da casa
 #   margem             water, do dicionário da casa
-#   relevo             type, que é o que decide a geometria (hex_grid.gd:96)
+#   relevo             type, que decide a geometria (_relevo_da_casa em hex_grid.gd)
 #   rendimento         scripts/sim/territorio.gd, a mesma tabela que a cidade usa
 #   passagem           contexto["passavel"], que o main tira de grid.is_passable
 #   dono, unidade,     contexto["dono"], contexto["unidade"] e contexto["melhoria"], já em
 #   melhoria           texto: o main tira de jogo.dono_do_tile, jogo.unidade_no_tile e
 #                      jogo.melhoria_da_casa
 #
-# A passagem não é recalculada aqui de propósito: a regra é do modelo (sim/mapa.gd:147) e
-# cópia de regra em arquivo de desenho vira mentira no dia em que o mapa mudar.
+# A passagem não é recalculada aqui de propósito: a regra é do modelo (passavel em sim/mapa.gd)
+# e cópia de regra em arquivo de desenho vira mentira no dia em que o mapa mudar.
 #
 # O projeto não tem camada de recurso: o que a casa guarda é a melhoria erguida, e é ela que
 # entra no lugar do "recurso" que o jogador de Civ 6 espera ler.
@@ -44,7 +44,7 @@ const NOME_DO_BIOMA := {
 }
 const BIOMA_DESCONHECIDO := "Terreno sem tipo"
 
-# Relevo é o que a geometria da casa faz acima do próprio tampo (hex_grid.gd:96 a 108): água
+# Relevo é a geometria que a casa faz acima do próprio tampo (_relevo_da_casa, hex_grid.gd): água
 # tem tampo liso, planície, campo e floresta só têm o bisel da borda, colina tem domo e
 # montanha tem serra. Quem diz é o tipo, e não o número de height: o relevo da montanha só
 # existe depois que os picos do mapa inteiro são levantados, e o da colina encosta no do

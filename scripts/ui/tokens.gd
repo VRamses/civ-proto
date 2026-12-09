@@ -84,7 +84,7 @@ const AZUL := Color(0.1608, 0.349, 0.4824, 1.0)
 const ROXO := Color(0.3882, 0.2392, 0.4941, 1.0)
 const CIVILIZACAO := Color(0.098, 0.3412, 0.3922, 1.0)
 
-# Tinta dos emblemas de delta (hud.gd:2491-2503). O emblema tem fundo da propria cor a
+# Tinta dos emblemas de delta (hud.gd, em _desenhar_motivos). O emblema tem fundo da propria cor a
 # 10%, e isso derruba a tinta: por isso as duas tem variante propria, medida sobre o
 # fundo do emblema e nao sobre o cartao.
 static func vermelho_do_emblema() -> Color:
@@ -165,9 +165,9 @@ const SEM_BORDA := Color(1.0, 1.0, 1.0, 0.0)
 const SEM_FUNDO := Color(0.0, 0.0, 0.0, 0.0)
 
 # ------------------------------------------------------------------ barra do topo
-# A barra do topo e desenhada com FUNDO (hud.gd:397) e nao com CARTAO. Numa direcao de
-# papel claro a tinta do cartao desaparece ali, entao a barra tem as tintas dela. Nas
-# direcoes escuras os valores sao iguais aos do cartao: o patch nao muda nada.
+# A barra do topo e desenhada com FUNDO (_barra_superior, em hud.gd) e nao com CARTAO.
+# Numa direcao de papel claro a tinta do cartao desaparece ali, entao a barra tem as tintas
+# dela. Nas direcoes escuras os valores sao iguais aos do cartao: o patch nao muda nada.
 const BORDA_DO_TOPO := Color(0.9608, 0.9333, 0.8784, 1.0)
 const TINTA_DO_TOPO := Color(0.9529, 0.9333, 0.902, 1.0)
 const TINTA_SECUNDARIA_DO_TOPO := Color(0.8863, 0.851, 0.7843, 1.0)
