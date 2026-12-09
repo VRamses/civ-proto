@@ -255,14 +255,16 @@ func _conferir_cor_por_normal() -> void:
 
 # 4. A cor autoral da peça modelada no Blender sobrevive à conversão. A legião chega com matiz
 # por parte (aço, pele, túnica, ouro) e a peça de forma continua de matiz único, porque a cor dela
-# toda sai da tinta da classe.
+# toda sai da tinta da classe. O lanceiro é a referência de peça de forma: em 09/12/2026 o
+# guerreiro, o espadachim, o batedor, o fundibulário, o piqueiro e a legião já eram os seis
+# soldadinhos do Blender, e o lanceiro ficou como o único infante ainda desenhado por forma.
 func _conferir_cor_autoral() -> void:
 	var m = _modelos()
 	var legiao := _matizes(m.malha("legiao", Color.WHITE))
-	var guerreiro := _matizes(m.malha("guerreiro", Color.WHITE))
+	var forma := _matizes(m.malha("lanceiro", Color.WHITE))
 	_ok(legiao >= 5, "a legião carrega pelo menos cinco matizes autorais (mediu %d)" % legiao)
-	_ok(legiao >= guerreiro + 3,
-		"a legião tem mais matiz que a peça de tinta só (%d contra %d)" % [legiao, guerreiro])
+	_ok(legiao >= forma + 3,
+		"a legião tem mais matiz que a peça de tinta só, o lanceiro (%d contra %d)" % [legiao, forma])
 	# A faixa de time na peça autoral tem de aparecer no alto e não pintar o corpo inteiro: o topo
 	# fica mais perto da cor do dono que o pé, nas duas cores de dono.
 	var perto_a := _distancia_da_cor(m.malha("legiao", DONO_A), DONO_A, 0.85, 1.0)

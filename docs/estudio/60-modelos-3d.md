@@ -2836,8 +2836,9 @@ Três coisas, todas de leitura e nenhuma de contrato:
 - A pica é estática: a peça não dá estocada, e o braço não muda de posição.
 - Não há escudo. O piqueiro antigo tinha a pica deitada e nada mais, e a peça nova manteve a leitura de
   duas mãos ocupadas com a haste.
-- O estilo soldadinho cobre duas das seis peças de infantaria antiga, fundibulário e piqueiro. As
-  outras quatro seguem orgânicas, e a propagação depende da decisão do dono sobre o estilo.
+- O estilo soldadinho cobria duas das seis peças de infantaria antiga quando esta seção foi escrita,
+  fundibulário e piqueiro. Na mesma data o espadachim, o batedor e a legião também passaram para o
+  estilo, e o guerreiro fechou a lista na seção 34.
 
 ### 33.4 A bateria
 
@@ -2847,3 +2848,90 @@ mudou, 252, porque o piqueiro já estava na lista de peças: o que mudou foi o a
 
 `build/folha_piqueiro.png` mostra o piqueiro e o fundibulário lado a lado no mapa, a 18 passos de
 câmera.
+
+## 34. O guerreiro soldadinho, e o escudo que não passa do peito (09/12/2026)
+
+O guerreiro era o último dos seis infantes antigos a fechar o estilo soldadinho. Ele vinha de `forma`
+com 152 triângulos, um corpo de caixa com espada, e era ele que o `teste_modelos` usava como medida de
+comparação em três provas de escala. A peça nova sai de `build/blender/guerreiro_brinquedo.py`, o
+`piqueiro_brinquedo.py` com o corpo igual e o equipamento trocado: elmo de aço com pináculo no lugar da
+boina, escudo redondo na mão esquerda e gládio curto na direita.
+
+### 34.1 A peça
+
+| o que | valor |
+|---|---|
+| triângulos | 776, dentro do teto de 800 |
+| vértices | 830 |
+| arquivo | 39.012 B |
+| largura, altura, fundura | 0,302 / 0,776 / 0,286 |
+| base do AABB no GLB | 0,0000 |
+| nó de desenho | um, `forma_mesh`, sem transformação |
+| classe | combate |
+
+O escudo é o que identifica a peça a distância de jogo: disco de dez lados com aro de couro escuro, face
+de ferro e umbo amarelo no centro, plantado na frente do peito. Nenhuma das outras cinco peças antigas
+carrega escudo grande, então ele é o sinal de leitura, do mesmo jeito que o capuz e o dardo identificam o
+batedor. A coroa do elmo recebe a cor do dono, porque é a parte mais alta da peça e a faixa de time só
+aparece acima de 86% da altura.
+
+### 34.2 O que os renders mostraram
+
+Cinco renders, e os três primeiros erraram por leitura:
+
+- **Escudo laranja.** A face do escudo estava em `terracota_clara`, a mesma cor da túnica, e no primeiro
+  render o escudo virou uma bolha laranja colada no peito. A face passou para aço e depois para ferro, com
+  aro de couro escuro e umbo amarelo.
+- **Lâmina cruzando o escudo.** O gládio subia na diagonal e atravessava o escudo no render. A lâmina
+  passou a descer na frente da perna direita, longe do escudo.
+- **Largura estourando o teto.** Com o escudo em `x = -0,080` e raio 0,093 a peça media 0,312, acima do
+  teto de 0,31 da classe de combate. O escudo foi para dentro, raio 0,085 na face e 0,093 no aro, e o
+  punho esquerdo foi para `x = -0,058`: 0,302.
+
+### 34.3 A fundura, que é onde a prova manda
+
+Aqui o desenho não era livre. Três provas do `teste_modelos` medem a caixa do guerreiro contra outras
+peças, e as três quebraram quando a peça nova chegou:
+
+- O mosquete tem de ser pelo menos 20% mais fundo que o guerreiro, porque o fuzil passa da frente do
+  peito. Com o gládio apontado à frente a peça media 0,504 de fundura e derrubava a prova.
+- O mosquete tem de ser mais fundo do que largo e o guerreiro mais largo do que fundo, para as duas peças
+  não se confundirem vistas de cima.
+- A caixa da galera tem de ser pelo menos 50% maior em volume que a do soldado de maior volume. O
+  guerreiro passou a ser esse soldado, com 0,118 contra 0,136 da galera, e derrubava a prova também.
+
+A resposta foi encurtar o gládio e baixar o ângulo, não afrouxar prova. A lâmina ficou com 0,190 de
+caixa mais ponta, a 140 graus da vertical, saindo do quadril e apontando para o chão na frente da perna.
+A fundura caiu de 0,504 para 0,286, o que deixa o mosquete 1,22 vez mais fundo, acima do piso de 1,20, e
+devolve a galera ao posto de maior volume, com o guerreiro em 0,068. A separação de 3% entre as seis
+peças antigas continua passando em todos os pares, com o menor par em 4,9% de altura contra a legião.
+
+### 34.4 A prova que mudou de referência
+
+`_conferir_cor_autoral()` provava que a legião carrega mais matiz autoral que a peça de forma, e usava o
+guerreiro como essa peça de forma. Com o guerreiro no Blender ele passou a carregar dezoito matizes e a
+prova invertia: 8 da legião contra 18 dele. A referência virou o lanceiro, o único infante que ainda sai
+de `forma`, com a mesma intenção da prova: a peça modelada tem mais matiz que a peça pintada pela tinta
+da classe. A contagem de provas não mudou, 252.
+
+### 34.5 O que a peça não tem
+
+- O gládio e o escudo são estáticos: não há golpe, e o braço não muda de posição.
+- O pináculo do elmo é um cone de 0,042. A crista em quilha que o piqueiro tentou virou nadadeira no
+  render e não entra na peça.
+- A face do escudo lê clara no mapa, quase branca, porque o tampo recebe o fator 1,45 da regra de cor. É o
+  preço de manter a mesma regra de luz para as 23 peças.
+- O estilo soldadinho agora cobre as seis peças de infantaria antiga: espadachim, batedor, fundibulário,
+  guerreiro, legião e piqueiro.
+
+### 34.6 A bateria
+
+Importação ok, trinta e uma suítes com 13.410 provas e falha 0, autoteste com 683 provas sem falha,
+1.207 constantes de arquivo, nenhuma sem uso, e `validar.cmd` com zero aviso. O `teste_modelos` fecha em
+252 provas, sem falha, porque o guerreiro já estava na lista de peças: o que mudou foi o arquivo que ele
+desenha. A prova de separação entre as seis peças antigas mede o par mais junto, guerreiro e batedor,
+com 6,0% de diferença numa dimensão, acima do piso de 3%.
+
+`build/folha_guerreiro.png` mostra o guerreiro no render do Blender, no mapa a 8 passos e no mapa a 18
+passos, ao lado do espadachim a 18 passos para comparar a leitura das duas peças à distância de jogo.
+
