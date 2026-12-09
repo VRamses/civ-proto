@@ -2476,3 +2476,80 @@ a copa lisa e a unidade com grão no mesmo quadro.
 - O elmo esconde o rosto, e a essa distância o rosto não é o que identifica a peça.
 - A luz do render em `build/blender` é de estúdio e não é a do jogo: ela serve para julgar forma e
   paleta, não para prever como a peça aparece no mapa.
+
+## 30. O batedor: capuz, capa e dardo (09/12/2026)
+
+Segunda peça a sair do `forma`, e a primeira feita para ser reconhecida pelo que veste e não pelo que
+carrega na mão. O espadachim se identifica pelo escudo redondo; o batedor não tem escudo, não tem
+elmo e não tem armadura, então a silhueta dele tinha de ser outra coisa: capuz, capa e um dardo
+encostado no ombro.
+
+### 30.1 O que a peça tem
+
+| parte | como foi feita | para que serve |
+|---|---|---|
+| corpo | esqueleto de 20 pontos com `SKIN` e `SUBSURF` 1, igual ao espadachim | volume contínuo com cintura e ombro |
+| capuz | esfera de pano recuada em Y, com ponta caída atrás e gola fina | cabeça coberta, sem elmo |
+| abertura | oval escura adiantada em Y | le como rosto na sombra do capuz |
+| capa | cone de 12 lados achatado em Y e deslocado para trás | a silhueta que separa do resto |
+| dardo | haste de madeira, ponta de ferro e duas voltas de corda no punho | ofício de batedor |
+| alça | tira de couro atravessada no peito | explica a bolsa e a capa presas |
+| botina e canela | caixa com bico e duas voltas de pano | perna sem greva, que greva é armadura |
+
+A cor por vértice segue a mesma regra do espadachim, faixa por altura: botina de couro abaixo de
+0,070, calça de pano até 0,340, gibão de couro até 0,630 e pele acima disso. Nada de ferro no corpo,
+porque ferro é do espadachim e do legionário.
+
+### 30.2 A medida da peça
+
+| item | valor |
+|---|---|
+| triângulos | 776, dentro do teto de 800 |
+| vértices | 439 |
+| arquivo | 32.416 B |
+| largura / profundidade / altura | 0,284 / 0,273 / 0,801 |
+
+A peça anterior, de `forma`, tinha 132 triângulos e media 0,267 por 0,248 por 0,780. A largura nova
+cabe no envelope de 0,310 e a altura cabe no teto de 0,82 da classe, com 0,801.
+
+### 30.3 Sete renders até a peça ficar de pé
+
+O primeiro render é o retrato de tudo que estava errado de uma vez, e vale registrar porque cada
+conserto foi medido no GLB, não no olho:
+
+1. A capa eram duas tábuas de 0,088 por 0,038 por 0,400 presas nas costas. No render virou painel reto
+   flutuando ao lado do corpo. Virou cone de 12 lados achatado em Y.
+2. O dardo estava em 0,878 de altura, acima do teto de 0,82, e a inclinação de 9 graus em Z levava a
+   largura a 0,310, colada no envelope. Desceu para 0,801 e a inclinação caiu para 2 graus.
+3. A profundidade deu 0,243, que empata com os 0,244 da legião e reprova a prova de 3%. A capa recuou
+   de 0,048 para 0,078 em Y e a peça fechou em 0,273, doze por cento acima da legião.
+4. O cone da capa, com 0,152 de raio, era sozinho responsável pela largura de 0,304. Estreitou para
+   0,92 em x e a largura caiu para 0,284.
+5. O rosto era uma bola de pele saindo do capuz, lida como focinho. Recuou, achatou e ficou um
+   polígono claro solto no pano.
+6. Pintada de sombra e encostada no capuz, a oval saía picada, porque a superfície da esfera do capuz
+   cortava ela em fatias.
+7. Adiantada em Y, a oval inteira aparece e le como a abertura do capuz. É a versão que ficou.
+
+A lição é a mesma da seção 29.4: o que se mede no GLB é a única coisa que não engana, e o render
+serve para julgar forma e cor depois que as quatro provas numéricas passam.
+
+### 30.4 O que a captura no mapa mostrou
+
+`build/cap_batedor.png` é a peça sozinha no mapa, enquadrada em 2560x1440. A silhueta funciona: capa,
+capuz e dardo aparecem, e a peça se distingue do espadachim a distância de jogo. O que não funciona é
+a cor. A peça sai quase preta, e o motivo não é a paleta autoral, é `_pintar()` em
+`scripts/modelos3d.gd`: ele mede a média da peça e reescala tudo para a tinta escura da classe, então
+qualquer peça de combate perde a diferença entre o pano do capuz e o couro da botina.
+
+Essa correção é uma frente própria, de paleta e luz, e não desta: mexer no ganho de `_pintar` muda a
+cor de todas as 23 peças de unidade e pede bateria completa. Fica registrado como o próximo passo
+visual, com o número medido: a média de luminância da peça no mapa ficou em 0,144, contra 0,270 do
+espadachim.
+
+### 30.5 O que ainda não existe
+
+- Fundibulário e piqueiro continuam as peças de `forma`, de 154 e 128 triângulos.
+- A peça é uma malha só, sem osso, então não há passo, ataque nem morte.
+- O capuz esconde o rosto de propósito: a essa distância o rosto não identifica ninguém.
+- A cor da peça no mapa depende de `_pintar()`, e hoje ele achata a paleta autoral na tinta da classe.
