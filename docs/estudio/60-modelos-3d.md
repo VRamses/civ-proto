@@ -220,7 +220,7 @@ peça nova sobre os 1.122 e 3.366 da fase 14 (seção 26).
 
 | classe | peças | altura exigida | medido | envelope larg/prof | medido |
 |---|---|---|---|---|---|
-| combate | guerreiro, espadachim, batedor, fundibulário, piqueiro, lanceiro, arqueiro, mosquete, legião | 0,75 a 0,82 | 0,775 a 0,807 | 0,31/0,63 | 0,306/0,530 |
+| combate | guerreiro, espadachim, batedor, fundibulário, piqueiro, lanceiro, arqueiro, mosquete, legião | 0,75 a 0,82 | 0,775 a 0,816 | 0,31/0,63 | 0,308/0,570 |
 | civil | civil | 0,72 a 0,80 | 0,766 | 0,31/0,63 | 0,294/0,265 |
 | montado | montado, cavalo_leve | 0,85 a 0,95 | 0,918 e 0,895 | 0,74/0,32 | 0,708/0,299 e 0,691/0,252 |
 | cercado | cerco | 0,42 a 0,55 | 0,468 | 0,42/0,34 | 0,381/0,296 |
@@ -2748,9 +2748,10 @@ mais que qualquer asserção de objeto.
 
 ### 32.5 O que ainda não existe
 
-- O piqueiro continua a peça de `forma`, de 128 triângulos, e é a última da infantaria antiga.
+- O piqueiro ainda é a peça de `forma`, de 128 triângulos, a última da infantaria antiga (fechado na
+  seção 33, mesma data).
 - O estilo soldadinho existe só no fundibulário: guerreiro, espadachim, legião, batedor e piqueiro
-  seguem orgânicos.
+  seguem orgânicos (o piqueiro fechou na seção 33).
 - A funda é estática: a pedra não sai da bolsa.
 - O rosto tem dois olhos e nada mais.
 - A peça é malha única, sem osso, então não há passo, arremesso nem morte.
@@ -2789,3 +2790,60 @@ cores de dono.
 Na tela isso quer dizer capacete, elmo ou boina inteiros na cor do jogador, que é o que identifica a
 unidade a 40 px de altura. `build/folha_time_cheio.png` mostra o fundibulário e o batedor nesse estado,
 a 18 passos de câmera.
+
+## 33. O piqueiro soldadinho, e o braço que virava cano (09/12/2026)
+
+O piqueiro era a última peça de infantaria antiga que ainda vinha de `forma`, com 128 triângulos: um
+corpo de caixa e uma pica deitada. Ele fecha a lista no mesmo estilo do fundibulário, e com a mesma
+base de código: `build/blender/piqueiro_brinquedo.py` é o `fund_brinquedo.py` com o corpo igual, elmo
+de aço no lugar da boina e a pica empunhada nas duas mãos.
+
+### 33.1 A peça
+
+| o que | valor |
+|---|---|
+| triângulos | 776, dentro do teto de 800 |
+| vértices | 777 |
+| arquivo | 36.892 B |
+| largura, altura, fundura | 0,263 / 0,777 / 0,570 |
+| base do AABB no GLB | 0,0000 |
+| nó de desenho | um, `forma_mesh`, sem transformação |
+| classe | combate |
+
+A pica é uma haste de 0,480 apontada doze graus abaixo da horizontal, saindo do quadril para a frente
+do corpo, com ponta de ferro e contraforte de couro atrás. É ela que faz a fundura: 0,570, contra 0,331
+do fundibulário, o que dá 42% de separação no par mais junto da infantaria antiga. A prova de 3% entre
+seis peças passa com folga em todos os cinco pares, e o piqueiro vira a peça mais funda da classe de
+combate, no lugar do fundibulário.
+
+### 33.2 O que o primeiro render mostrou
+
+Três coisas, todas de leitura e nenhuma de contrato:
+
+- **Braço de um cilindro só.** Do ombro à mão era um tubo comprido, de 0,381, e a peça lia como quem
+  carrega um cano. O braço virou dois segmentos com cotovelo para fora e para cima, 0,030 de raio no
+  braço e 0,027 no antebraço, e a bolota de ombro entrou para tapar a junta que o corte inclinado do
+  cilindro deixava ao lado da manga.
+- **Punho a três milímetros da haste.** Com o punho em `x = ±0,045` e a haste em `x = 0`, o render
+  mostrava a pica passando por baixo da mão, como se a peça estivesse pendurada no ar. O punho foi para
+  `x = ±0,038` e o raio subiu para 0,035, então a haste atravessa a mão de verdade.
+- **Crista em quilha.** A caixa de 0,100 de comprimento no alto do elmo virava uma nadadeira no render
+  e não aparece a 40 px. Saiu, e no lugar entrou um pináculo de 0,042. De quebra ele resolveu a altura:
+  sem ele a peça media 0,757, com 7 mm de folga sobre o piso de 0,750 da faixa de combate.
+
+### 33.3 O que a peça não tem
+
+- A pica é estática: a peça não dá estocada, e o braço não muda de posição.
+- Não há escudo. O piqueiro antigo tinha a pica deitada e nada mais, e a peça nova manteve a leitura de
+  duas mãos ocupadas com a haste.
+- O estilo soldadinho cobre duas das seis peças de infantaria antiga, fundibulário e piqueiro. As
+  outras quatro seguem orgânicas, e a propagação depende da decisão do dono sobre o estilo.
+
+### 33.4 A bateria
+
+Importação ok, trinta e uma suítes com falha 0, autoteste com 683 provas sem falha, 1.207 constantes de
+arquivo, nenhuma sem uso, e `validar.cmd` com zero aviso. A contagem de provas do `teste_modelos` não
+mudou, 252, porque o piqueiro já estava na lista de peças: o que mudou foi o arquivo que ele desenha.
+
+`build/folha_piqueiro.png` mostra o piqueiro e o fundibulário lado a lado no mapa, a 18 passos de
+câmera.
