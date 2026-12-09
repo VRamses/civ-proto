@@ -1,0 +1,15 @@
+# Espadachim: escudo de torre a frente, espada erguida na direita e capacete com crista. Base em z=0.
+# Custo: 146 triangulos, 0.79 de altura, 0.31 de largura. Contra o guerreiro, a leitura e o escudo
+# retangular que cobre o peito inteiro e a espada curta no lugar da lanca comprida.
+perna_e = box(0.07, 0.085, 0.21, z0=0)
+perna_d = box(0.07, 0.085, 0.21, z0=0) | move(-0.10, 0, 0)
+quadril = box(0.20, 0.12, 0.16, z0=0.212)
+peito = box(0.22, 0.14, 0.20, z0=0.374)
+cabeca = box(0.10, 0.095, 0.10, z0=0.576)
+capacete = cone(0.078, 0.0, 0.115, segs=6, z0=0.678)
+crista = box(0.014, 0.10, 0.055, z0=0.70) | move(0, -0.01, 0)
+braco_e = box(0.036, 0.06, 0.16, z0=0.39) | move(-0.129, -0.01, 0)
+braco_d = box(0.036, 0.06, 0.16, z0=0.39) | move(0.129, -0.01, 0)
+escudo = box(0.17, 0.024, 0.33, z0=0.29) | move(0, -0.105, 0)
+lamina = box(0.028, 0.022, 0.26, z0=0.40) | move(0.145, -0.06, 0)
+espadachim = quadril | add(perna_e) | add(perna_d) | add(peito) | add(cabeca) | add(capacete) | add(crista) | add(braco_e) | add(braco_d) | add(escudo) | add(lamina)

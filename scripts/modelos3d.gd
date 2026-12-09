@@ -24,6 +24,9 @@ const TETO_CENARIO := 60
 # largura de homem. Medido em 07/12/2026: ver docs/estudio/60-modelos-3d.md.
 const CLASSE := {
 	"guerreiro": "combate",
+	"espadachim": "combate",
+	"batedor": "combate",
+	"fundibulario": "combate",
 	"lanceiro": "combate",
 	"arqueiro": "combate",
 	"mosquete": "combate",
@@ -168,6 +171,9 @@ const ESCALA_DE_TIME := 0.50
 # 08/12/2026 nas capturas do jogo.
 const TINTA := {
 	"guerreiro": Color(0.105, 0.098, 0.086),
+	"espadachim": Color(0.108, 0.104, 0.096),
+	"batedor": Color(0.118, 0.104, 0.082),
+	"fundibulario": Color(0.112, 0.100, 0.078),
 	"lanceiro": Color(0.100, 0.100, 0.092),
 	"arqueiro": Color(0.086, 0.100, 0.076),
 	"mosquete": Color(0.092, 0.094, 0.090),
@@ -201,7 +207,7 @@ const FATOR_DE_TOPO := 1.45
 const FATOR_DE_LATERAL := 1.0
 const FATOR_DE_FUNDO := 0.42
 
-# Os vinte e seis ids de data/sim/unidades.json em dezoito arquetipos. Mesma ideia da cidade: o
+# Os vinte e seis ids de data/sim/unidades.json em vinte e um arquetipos. Mesma ideia da cidade: o
 # catalogo cresce, a forma nao precisa crescer junto. As duas pecas aereas sao a oitava e a nona do
 # mapa e entraram em 08/12/2026: ate entao o jato, o helicoptero e o drone desenhavam o arqueiro.
 # O blindado e o decimo: ate 08/12/2026 o carro de combate desenhava o cavalo. O elefante e o
@@ -238,10 +244,10 @@ const FATOR_DE_FUNDO := 0.42
 # jogo, e a helice impulsora e o sensor sob o nariz sao pecas que nenhuma outra unidade tem.
 const ARQUETIPO := {
 	"guerreiro": "guerreiro",
-	"batedor": "guerreiro",
-	"fundibulario": "guerreiro",
-	"espadachim": "guerreiro",
-	"piqueiro": "guerreiro",
+	"batedor": "batedor",
+	"fundibulario": "fundibulario",
+	"espadachim": "espadachim",
+	"piqueiro": "lanceiro",
 	"hussardo": "cavalo_leve",
 	"infantaria": "mosquete",
 	"lanceiro": "lanceiro",

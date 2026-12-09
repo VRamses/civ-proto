@@ -12,7 +12,7 @@ const PASTA := "res://assets/modelos/%s.glb"
 
 # Os arquétipos de unidade e as cinco peças de cenário, na ordem em que o módulo os trata: a
 # árvore, a rocha e as três melhorias de terreno que a casa erguida desenha no mapa.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete"]
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete", "espadachim", "batedor", "fundibulario"]
 const DE_CENARIO := ["arvore", "rocha", "fazenda", "mina", "serraria"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
@@ -28,7 +28,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 220
+const TOTAL_ESPERADO := 235
 
 var falhas := 0
 var provas := 0
@@ -125,14 +125,14 @@ func _conferir_catalogo() -> void:
 	var usados := {}
 	for id in ids:
 		usados[m.arquetipo_de(String(id))] = true
-	# Os vinte e seis ids da base usam dezesseis arquétipos desde 08/12/2026: o mecha e o canhão saíram
-	# do cerco, a caravela saiu do barco, que a galera substituiu, o mosqueteiro e a infantaria saíram
-	# do arqueiro e do guerreiro, o hussardo saiu do guerreiro para o cavalo leve, e o drone de combate
-	# saiu do jato para a peça própria, seis a mais que os dez que a base usava até então. Esta prova
-	# existe para travar fragmentação acidental: arquétipo novo só entra quando uma peça nova entra
-	# junto.
-	_ok(usados.size() == 16,
-		"os vinte e seis ids cabem nos dezesseis arquétipos da base (contados %d)" % usados.size())
+	# Os ids da base usam dezenove arquétipos desde 08/12/2026: o mecha e o canhão saíram do cerco, a
+	# caravela saiu do barco, que a galera substituiu, o mosqueteiro e a infantaria saíram do arqueiro e
+	# do guerreiro, o hussardo saiu do guerreiro para o cavalo leve, o drone de combate saiu do jato para
+	# a peça própria, e o espadachim, o batedor e o fundibulário ganharam peça própria no lugar de repetir
+	# o guerreiro, com o piqueiro passando a repetir o lanceiro. Esta prova existe para travar
+	# fragmentação acidental: arquétipo novo só entra quando uma peça nova entra junto.
+	_ok(usados.size() == 19,
+		"os ids do catálogo cabem nos dezenove arquétipos da base (contados %d)" % usados.size())
 	var fora: Array = []
 	for arquetipo in usados.keys():
 		if not DE_UNIDADE.has(String(arquetipo)):
@@ -162,9 +162,9 @@ func _conferir_catalogo() -> void:
 	# O elefante de guerra é a primeira exclusiva que não se contenta com o arquétipo da base: ele
 	# sai do cavalo e ganha peça própria em 08/12/2026. O carro de guerra faz o mesmo, a nau sai do
 	# barco, que a galera substituiu, junto com a caravela, e o guarda imperial sai do guerreiro junto
-	# com o hussardo. Por isso o mapeamento inteiro usa dezoito arquétipos, dois a mais que os dezesseis
-	# que os vinte e seis ids da base usam agora que o canhão, o veleiro, o mosquete, o cavalo leve e
-	# o drone entraram.
+	# com o hussardo. Por isso o mapeamento inteiro usa vinte e um arquétipos, dois a mais que os
+	# dezenove que os vinte e seis ids da base usam agora que o canhão, o veleiro, o mosquete, o
+	# cavalo leve, o drone, o espadachim, o batedor e o fundibulário entraram.
 	_ok(usados_gerais.size() == DE_UNIDADE.size(),
 		"o mapeamento inteiro usa os %d arquétipos com peça (contados %d)" % [DE_UNIDADE.size(), usados_gerais.size()])
 	# O drone de combate e o jato chegaram iguais no mapa ate 08/12/2026, porque os dois desenhavam a
@@ -544,6 +544,36 @@ func _conferir_escala() -> void:
 	_ok(folga_hussardo >= 1.08 * folga_cavaleiro,
 		"o hussardo é mais comprido em relação à própria largura que o cavaleiro (%.2fx contra %.2fx)" % [
 			folga_hussardo, folga_cavaleiro])
+
+	# O espadachim, o batedor e o fundibulário desenhavam o guerreiro até 08/12/2026, então três quartos
+	# da infantaria antiga apareciam iguais no mapa: escudo redondo e lança para todo lado. Cada uma
+	# ganhou peça própria, e o piqueiro, que não ganhou, passou a desenhar o lanceiro, que já existia.
+	# A prova é a de sempre: arquétipo próprio, e caixa que se distingue da do guerreiro e das outras
+	# duas em pelo menos 3% numa das dimensões, senão a peça nova é só um nome.
+	_ok(m.arquetipo_de("espadachim") == "espadachim" and m.arquetipo_de("batedor") == "batedor"
+			and m.arquetipo_de("fundibulario") == "fundibulario",
+		"o espadachim, o batedor e o fundibulário desenham peça própria em vez do guerreiro")
+	_ok(m.arquetipo_de("piqueiro") == "lanceiro",
+		"o piqueiro desenha o lanceiro, então o empréstimo do guerreiro caiu de cinco unidades para duas (achado %s)" % m.arquetipo_de("piqueiro"))
+	var infantaria_antiga: Array = ["guerreiro", "espadachim", "batedor", "fundibulario"]
+	var menor_separacao := 1.0
+	var par_mais_junto := ""
+	for i in range(infantaria_antiga.size()):
+		for j in range(i + 1, infantaria_antiga.size()):
+			var a: AABB = m.malha(String(infantaria_antiga[i]), Color.WHITE).get_aabb()
+			var b: AABB = m.malha(String(infantaria_antiga[j]), Color.WHITE).get_aabb()
+			var maior := 0.0
+			for eixo in range(3):
+				var va: float = a.size[eixo]
+				var vb: float = b.size[eixo]
+				var base := maxf(0.0001, maxf(va, vb))
+				maior = maxf(maior, absf(va - vb) / base)
+			if maior < menor_separacao:
+				menor_separacao = maior
+				par_mais_junto = "%s e %s" % [infantaria_antiga[i], infantaria_antiga[j]]
+	_ok(menor_separacao >= 0.03,
+		"as quatro peças de infantaria antiga se separam por pelo menos 3%% numa dimensão, e o par mais junto é %s (%.3f)" % [
+			par_mais_junto, menor_separacao])
 
 	# A galera é a primeira peça que substitui outra em vez de sair dela: até 08/12/2026 o trirreme e
 	# a galera desenhavam o barco, que tinha escudo na borda, um pano só e nenhum remo. O barco saiu

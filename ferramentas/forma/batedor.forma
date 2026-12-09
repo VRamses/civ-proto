@@ -1,0 +1,14 @@
+# Batedor: sem capacete, cabeca a mostra com faixa na testa, mochila nas costas e cajado na mao.
+# Base em z=0. Custo: 132 triangulos, 0.78 de altura, 0.28 de largura. E o soldado mais leve do
+# conjunto: sem escudo e sem lanca, com a corcunda da mochila para ler de longe como quem vai na frente.
+perna_e = box(0.062, 0.075, 0.21, z0=0)
+perna_d = box(0.062, 0.075, 0.21, z0=0) | move(-0.09, 0, 0)
+quadril = box(0.17, 0.11, 0.15, z0=0.212)
+peito = box(0.19, 0.13, 0.19, z0=0.366)
+cabeca = box(0.092, 0.088, 0.098, z0=0.556)
+testa = box(0.104, 0.098, 0.022, z0=0.658)
+braco_e = box(0.032, 0.055, 0.15, z0=0.38) | move(-0.115, -0.01, 0)
+braco_d = box(0.032, 0.055, 0.15, z0=0.38) | move(0.115, -0.01, 0)
+mochila = box(0.13, 0.10, 0.18, z0=0.40) | move(0, 0.115, 0)
+cajado = box(0.016, 0.016, 0.58, z0=0.20) | move(0.128, -0.075, 0)
+batedor = quadril | add(perna_e) | add(perna_d) | add(peito) | add(cabeca) | add(testa) | add(braco_e) | add(braco_d) | add(mochila) | add(cajado)
