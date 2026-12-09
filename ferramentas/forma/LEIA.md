@@ -53,9 +53,13 @@ o comando acima e commita a fonte e o `.glb` no mesmo commit.
   `| align(x, center, 0)` para a peça ficar no centro do tile. Medido em 08/12/2026.
   O barco e o veleiro passam do 0.30 de largura da regra acima porque o eixo comprido é o deles
   (0.426 e 0.405), e quem cobra o limite é o envelope da classe `naval` em `scripts/modelos3d.gd`.
-- Teto cobrado pela suíte: 160 triângulos por unidade e 60 por peça de cenário (árvore e pedra, a
-  pedra medida em 36). A árvore do mapa é a exceção: as três silhuetas de `scripts/arvores.gd` são
-  montadas em código e o teto delas é 220, cobrado por `tools/teste_arvores.gd`. Passou, simplifica
+- Teto cobrado pela suíte: 800 triângulos por unidade e 60 por peça de cenário (árvore e pedra, a
+  pedra medida em 36). O teto era 160 até 09/12/2026: quem desenha na `forma` continua mirando os
+  160, porque a `forma` não tem `decimate` barato e a peça de 152 triângulos já lê bem de longe; os
+  800 existem para a peça feita no Blender, que triangula sob medida (a legião medida em 776,
+  seção 27 de `docs/estudio/60-modelos-3d.md`). A árvore do mapa é a exceção: as três silhuetas de
+  `scripts/arvores.gd` são montadas em código e o teto delas é 220, cobrado por
+  `tools/teste_arvores.gd`. Passou, simplifica
   segmento (`segs=6`) ou usa `| decimate(0.6)` antes de aceitar.
 - Peça de unidade não usa `sphere` nem `torus`: a esfera nasce com 512 faces (96 com `segs=8`) e o
   toro de doze segmentos com 144, e a união `add` ainda parte as faces no encontro. Caixa, cone de

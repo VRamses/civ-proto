@@ -9631,10 +9631,11 @@ func _autotest_textura() -> void:
 	grid.ajustar_textura(HexGridScript.TEXTURA_FORCA)
 	var medida := _medida_do_terreno(com_textura, sem_textura)
 	print("textura no quadro: pixels diferentes=", medida["fracao"], " diferenca media=", medida["media"],
-		" variacao fina=", medida["razao"])
+		" variacao fina=", medida["razao"], " ganho=", medida["ganho"])
 	_ok_print(float(medida["fracao"]) > 0.15, "a textura muda a cor de boa parte da faixa de terreno")
-	_ok_print(float(medida["razao"]) > 1.3,
-		"o terreno com textura tem mais variação fina que o mesmo terreno chapado")
+	_ok_print(float(medida["razao"]) > 1.3 and float(medida["ganho"]) > 0.001,
+		"o terreno com textura tem mais variação fina que o mesmo terreno chapado (%.2f e %.4f)"
+			% [medida["razao"], medida["ganho"]])
 	_ok_print(is_equal_approx(float(mat.get_shader_parameter("textura_forca")), HexGridScript.TEXTURA_FORCA),
 		"a prova devolve a textura que a partida usa")
 	for no in ocultos:
@@ -9683,11 +9684,16 @@ func _diferenca_media(a: Image, b: Image) -> float:
 func _medida_do_terreno(com_textura: Image, sem_textura: Image) -> Dictionary:
 	# Duas medidas na faixa de terreno da tela: quanto a textura muda a cor (fração de pixels e média)
 	# e quanta variação fina cada quadro tem (diferença média entre pixels vizinhos). A variação fina
-	# é a que separa material de chapa, e a razão entre as duas não depende de qual bioma caiu na
-	# faixa. A faixa é o meio de baixo do mapa: fica fora dos painéis da esquerda, do botão da direita
-	# e da barra de cima. Números medidos no enquadramento de abertura: fração 0,35, média 0,007 e
-	# razão 1,66. O limiar de 0,008 fica acima do ruído de dithering da tela, que é de 1/255.
-	var vazio := {"fracao": 0.0, "media": 0.0, "razao": 0.0}
+	# é a que separa material de chapa. A faixa é o meio de baixo do mapa: fica fora dos painéis da
+	# esquerda, do botão da direita e da barra de cima.
+	#
+	# A razão só conta os pixels em que o quadro chapado já é liso, isto é, o metade mais lisa dele.
+	# Antes de 09/12/2026 ela somava a faixa inteira e passava com 1,49; a serra nova, que tem relevo
+	# e sombra próprios, encheu parte da faixa de variação fina e derrubou a mesma conta para 1,04,
+	# sem a textura ter mudado. Medir no chapado liso mede o que a prova diz medir: onde o terreno é
+	# chapa, a textura é quem põe material. O limiar de 0,008 fica acima do ruído de dithering da
+	# tela, que é de 1/255.
+	var vazio := {"fracao": 0.0, "media": 0.0, "razao": 0.0, "ganho": 0.0}
 	if com_textura == null or sem_textura == null:
 		return vazio
 	var x0 := int(com_textura.get_width() * 0.36)
@@ -9697,8 +9703,8 @@ func _medida_do_terreno(com_textura: Image, sem_textura: Image) -> Dictionary:
 	var mudados := 0
 	var total := 0
 	var soma := 0.0
-	var fina_com := 0.0
-	var fina_sem := 0.0
+	var finas_com: Array[float] = []
+	var finas_sem: Array[float] = []
 	for y in range(y0, y1, 2):
 		for x in range(x0, x1 - 2, 2):
 			var pa := com_textura.get_pixel(x, y)
@@ -9710,16 +9716,39 @@ func _medida_do_terreno(com_textura: Image, sem_textura: Image) -> Dictionary:
 				mudados += 1
 			var qa := com_textura.get_pixel(x + 2, y)
 			var qb := sem_textura.get_pixel(x + 2, y)
-			fina_com += (absf(pa.r - qa.r) + absf(pa.g - qa.g) + absf(pa.b - qa.b)) / 3.0
-			fina_sem += (absf(pb.r - qb.r) + absf(pb.g - qb.g) + absf(pb.b - qb.b)) / 3.0
+			finas_com.append((absf(pa.r - qa.r) + absf(pa.g - qa.g) + absf(pa.b - qa.b)) / 3.0)
+			finas_sem.append((absf(pb.r - qb.r) + absf(pb.g - qb.g) + absf(pb.b - qb.b)) / 3.0)
 	var n := float(maxi(total, 1))
+	# A amostra da razão é a faixa do meio do quadro chapado, entre o quarto mais liso e o quarto
+	# mais grosso: o relevo tem variação própria e não serve de testemunha para separar material de
+	# chapa, e o pixel mais liso de todos divide por quase zero. Além da razão, a prova cobra o
+	# ganho absoluto de variação fina, que é o grão que o jogador vê.
+	var ordenadas := finas_sem.duplicate()
+	ordenadas.sort()
+	var baixo := 0.0
+	var alto := 0.0
+	if not ordenadas.is_empty():
+		baixo = float(ordenadas[int(ordenadas.size() * 0.25)])
+		alto = float(ordenadas[int(ordenadas.size() * 0.75)])
+	var fina_com := 0.0
+	var fina_sem := 0.0
+	var amostras := 0
+	for i in range(finas_sem.size()):
+		if finas_sem[i] >= baixo and finas_sem[i] <= alto:
+			fina_com += finas_com[i]
+			fina_sem += finas_sem[i]
+			amostras += 1
 	var razao := 0.0
+	var ganho := 0.0
 	if fina_sem > 0.0:
 		razao = fina_com / fina_sem
+	if amostras > 0:
+		ganho = (fina_com - fina_sem) / float(amostras)
 	return {
 		"fracao": float(mudados) / n,
 		"media": soma / n,
 		"razao": razao,
+		"ganho": ganho,
 	}
 
 

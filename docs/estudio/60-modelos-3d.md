@@ -344,7 +344,8 @@ Por que nada disso foi feito hoje: modelar é autoria, e a frente proibia arte n
 `ferramentas/forma/*.forma` é texto versionado de dono arte, e reescrever a peça para mudar
 silhueta é exatamente o que não cabia. O que cabia era entregar ao modelador o número que ele
 precisa: base em `z=0` na fonte e `y=0` no GLB, alvo de largura e altura por classe da tabela
-4.2, teto de 160 triângulos por unidade, sem textura e sem material, e o comando de
+4.2, teto de 160 triângulos por unidade, sem textura e sem material (o teto virou 800 e a peça passou
+a ter cor autoral em 09/12/2026, seção 27), e o comando de
 conversão com `--strict`.
 
 Em 08/12/2026 o dono liberou a autoria de peça para esta frente, e as três peças compridas
@@ -500,6 +501,9 @@ pás em cruz, não em disco: um disco de rotor custaria um cilindro achatado de 
 como uma bolacha vista de cima, enquanto a cruz lê como hélice parada.
 
 ### 9.3 O teto de 160
+
+> Em 09/12/2026 o dono subiu o teto por unidade de 160 para 800, depois da peça feita no Blender
+> (seção 27). O texto abaixo continua sendo o registro de como o 160 foi usado até ali.
 
 A primeira versão do jato mediu `V=118 F=232`, 72 triângulos acima do teto, mesmo com todas as
 partes sendo prisma e caixa simples. A diferença é a união CSG: onde duas partes se atravessam,
@@ -2264,5 +2268,80 @@ qualquer detalhe.
   detalhe: a travessa da crista e o ferro da ponta somem antes disso. A peça acerta a leitura de
   família, não a leitura individual.
 - O escudo é uma caixa de 0,05 de espessura, sem curvatura e sem umbo, e a crista é uma caixa reta.
-  Curvar o escudo e redondar a crista custa triângulo que o teto de 160 não paga hoje.
+  O teto de 800 paga curvatura, mas ela custa um corte em outro lugar da peça enquanto o material de
+  textura compartilhada não chega (seção 27).
 - A captura é sem HUD, então a barra de vida e o anel de gasto não aparecem nela.
+
+## 27. O teto de 800, a peça no Blender e a cor autoral (09/12/2026)
+
+A legião da seção 26 provou que o gargalo não era a peça, era o teto: a `forma` só entregava silhueta
+de 154 triângulos, e qualquer detalhe a mais estourava o limite de 160. O dono autorizou duas
+mudanças na madrugada de 09/12/2026: o teto por unidade foi de 160 para 800 triângulos e a peça
+passou a poder carregar cor própria, com material e textura compartilhados numa frente seguinte.
+
+### 27.1 Por que 800
+
+O 160 nasceu do que a `forma` entregava sem `decimate`, não de um orçamento de jogo. O Blender 4.5.3
+roda sem interface nesta máquina (`D:\IA\blender-4.5.3-windows-x64\blender.exe --background
+--python`), triangula sob medida e exporta GLB com cor de vértice. O mesmo soldado que saía com 154
+triângulos e lia como bloco verde saiu com 776 e silhueta legível: crista no alto, escudo vermelho com
+aro dourado, pilo em pé e pernas nuas aparecem na captura em tamanho de tela. Com o teto em 800, as 23
+peças de unidade somam 4.012 triângulos e 12.036 vértices, custo trivial para a RX 7600.
+
+### 27.2 A peça e as armadilhas do caminho
+
+O construtor é um script Python (`build/blender/legiao3_bpy.py`, fora do versionamento) que monta a
+peça com caixa, cone e esfera de baixa divisão, aplica bisel, triangula com `SHORT_EDGE` e mede antes
+de exportar: um laço `while` corta com `DECIMATE COLLAPSE` só quando a contagem passa do teto, e
+imprime `corte N: M triangulos`. Três armadilhas custaram rodada e ficam registradas:
+
+- Moeda de fundo: a esfera de oito segmentos por cinco anéis estoura sozinha e leva a peça de 500 para
+  900 triângulos. Ela é a única parte que precisa de corte medido, nunca de `decimate` no fim.
+- Exportação vazia: criar câmera e luz para o render rouba a seleção, e o `export_scene.gltf` com
+  `use_selection=True` gravou um GLB de 132 bytes. O export só vale com seleção limpa e o objeto
+  marcado como ativo de novo.
+- Nome do nó: a suíte exige um nó de desenho só, com o mesmo nome nas 28 peças. O objeto do Blender
+  tem que se chamar `forma_mesh`, senão a prova `todo GLB entrega um nó de desenho só` fica vermelha.
+
+A primeira versão saiu com o pilo deitado atravessando o corpo, com a ponta encostando no chão, o que
+lê como erro de montagem. O pilo ficou em pé na frente do braço direito, e a profundidade da peça caiu
+de 0,516 para 0,244: a legião é hoje a peça mais alta da classe `combate` (0,816) e a mais estreita em
+profundidade. Envelope conferido: 0,308 por 0,244 por 0,816.
+
+### 27.3 A cor autoral e a faixa na cor do dono
+
+Peça pintada e faixa de time brigavam. A regra antiga pintava de verde todo vértice acima de 58 % da
+altura, o que apagava o vermelho do escudo e cortava a peça na diagonal. A solução tem dois passos:
+
+- `_ganho_da_cor_autoral` mede a cor de vértice que veio do GLB e devolve zero quando ela é uniforme
+  ou ausente. Com ganho zero, a peça usa `TINTA`, como as de `forma`.
+- com ganho positivo, a faixa vira um banho suave: peso 0,12 no pé e 0,85 no alto, com
+  `smoothstep(0.86, 0.96, relativo)`. O dono continua identificando a peça pelo alto, e o escudo
+  mantém a cor de autor.
+
+`FAIXA_DE_TIME_AUTORAL`, `BANHO_DE_TIME_AUTORAL` e `PESO_DE_TIME_AUTORAL` são as três constantes
+novas, e a suíte cobra a distância da cor do alto e do pé até a cor do dono em dois donos diferentes.
+
+### 27.4 O que a suíte passou a cobrar
+
+`tools/teste_modelos.gd` foi de 243 para 246 provas: duas de cor autoral (número de matizes da legião
+e a distância dela até o guerreiro) e uma de faixa. `TOTAL_ESPERADO` foi para 246. A bateria inteira
+foi de 13.401 para 13.404 provas, sem falha; o `--autotest` fechou em 682 provas ok, o portão de
+constantes mediu 1203 constantes de arquivo e o `validar.cmd` fechou com zero aviso. A captura de tela
+cheia é `build/cap_legiao3.png`, com o recorte de quatro vezes em `build/zoom_legiao3.png`.
+
+### 27.5 A régua da prova de textura do terreno mudou na mesma rodada
+
+A serra nova pôs relevo e sombra na faixa que a prova de textura mede, e a conta de variação fina caiu
+de 1,49 para 1,04 sem a textura ter mudado. A prova passou a medir a faixa do meio do quadro chapado e
+a cobrar o ganho absoluto, medido em 2,19 de razão e 0,0027 de ganho. O detalhe está em
+[07-testes](07-testes.md), na camada 1.
+
+### 27.6 O que esta frente não resolveu
+
+- Vinte e duas das vinte e três peças de unidade continuam as de `forma`, com 160 de teto e sem cor
+  autoral. A legião é a única refeita no Blender.
+- Material e textura compartilhados foram autorizados pelo dono e ainda não existem: hoje a peça usa
+  material único por unidade, como as outras, e a cor vem de vértice.
+- A peça é malha estática, sem osso e sem animação; o pilo não sai da mão em ataque nenhum.
+- A 40 pixels, o que separa a legião do espadachim continua sendo a crista e o escudo vermelho.

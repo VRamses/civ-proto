@@ -13,9 +13,11 @@ extends RefCounted
 const ConstrucaoScript := preload("res://scripts/construcao.gd")
 
 # Teto medido por peca, contado depois da conversao. Serve de portao: suite e provas de cena
-# falham se uma peca nova estourar. Medido em 02/12/2026 nas nove pecas: a unidade mais cara tem
-# 156 triangulos e a arvore 50, entao o teto fica logo acima do que existe hoje de proposito.
-const TETO_POR_UNIDADE := 160
+# falham se uma peca nova estourar. Era 160, medido em 02/12/2026 nas nove pecas de entao, onde a
+# unidade mais cara tinha 156 triangulos. Em 09/12/2026 o dono autorizou 800 por unidade para a
+# peca modelada no Blender caber: as 23 pecas de forma somam 3.390 triangulos, a de Blender entra
+# com 776, e peca acima de 800 continua falhando a suite.
+const TETO_POR_UNIDADE := 800
 const TETO_CENARIO := 60
 
 # Classe de cada arquetipo. A altura e cobrada por classe, e nao numa faixa unica para tudo:
@@ -163,6 +165,15 @@ const PESO_DE_TIME := 0.9
 # A cor do dono em CORES_DONO ja e escura; multiplicar deixa a faixa na mesma familia de brilho
 # do corpo, e nao um brilho de brinquedo em cima de um soldado apagado.
 const ESCALA_DE_TIME := 0.50
+
+# Peca com cor autoral nao pode ser repintada: a legiao tem tunica vermelha, aco e ouro, e a regra
+# de faixa de 0.58 com peso 0.9 apagava tudo isso e ainda cortava o escudo no meio. Nela a faixa
+# vira um banho de 0.12 no corpo inteiro, que sobe suave ate 0.85 no alto, entao a crista e o
+# capacete dizem de quem e a unidade e o resto da peca guarda o material. Medido em 09/12/2026 na
+# captura build/cap_legiao.png.
+const FAIXA_DE_TIME_AUTORAL := 0.86
+const BANHO_DE_TIME_AUTORAL := 0.12
+const PESO_DE_TIME_AUTORAL := 0.85
 
 # Tinta base por arquetipo, em cor linear. Calibrada na luz da cena (sol 1.25 mais ambiente 0.42):
 # a cor de vertice e linear e a luz multiplica, entao 0.24 de tinta chega a tela perto de branco.
@@ -501,6 +512,13 @@ func _pintar(origem: ArrayMesh, arquetipo: String, cor_do_dono: Color) -> ArrayM
 	var alto := origem.get_aabb().end.y
 	var vao := alto - baixo
 	var escala: float = float(ESCALA_POR_ARQUETIPO.get(arquetipo, 1.0))
+	var tinta: Color = TINTA.get(arquetipo, Color(0.24, 0.22, 0.19))
+	# Peca autoral, que hoje e so a legiao vinda do Blender, chega com cor por vertice. A cor
+	# autoral entra como matiz e nao como brilho: o ganho leva a media da peca para a luminancia da
+	# tinta, entao o vermelho da tunica continua mais escuro que o aco do peitoral e a peca inteira
+	# fica com o brilho que a classe pede. Peca sem cor autoral, que e o caso de todas as de forma,
+	# segue a tinta pura como antes.
+	var ganho := _ganho_da_cor_autoral(origem, tinta)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for superficie in range(origem.get_surface_count()):
@@ -508,6 +526,7 @@ func _pintar(origem: ArrayMesh, arquetipo: String, cor_do_dono: Color) -> ArrayM
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var indices = arrays[Mesh.ARRAY_INDEX]
 		var normais = arrays[Mesh.ARRAY_NORMAL]
+		var autorais = arrays[Mesh.ARRAY_COLOR]
 		var ordem: PackedInt32Array
 		if indices == null:
 			ordem = PackedInt32Array()
@@ -529,7 +548,11 @@ func _pintar(origem: ArrayMesh, arquetipo: String, cor_do_dono: Color) -> ArrayM
 			var relativo := 0.5
 			if vao > 0.0001:
 				relativo = clampf((meio - baixo) / vao, 0.0, 1.0)
-			var cor := _cor_da_face(arquetipo, normal, relativo, cor_do_dono)
+			var base := tinta
+			if autorais != null and ganho > 0.0:
+				var autoral: Color = (autorais[ia] + autorais[ib] + autorais[ic]) / 3.0
+				base = Color(autoral.r * ganho, autoral.g * ganho, autoral.b * ganho)
+			var cor := _cor_da_face(arquetipo, normal, relativo, cor_do_dono, base, ganho > 0.0)
 			# Normal da face nos tres cantos: a peca e low poly de proposito, e o faceted da
 			# estereotomia que le como volume no mapa. Normal suave apagaria o bevel.
 			# A base e baixada para y=0 na conversao: assim toda peca assenta no tampo do
@@ -548,6 +571,34 @@ func _pintar(origem: ArrayMesh, arquetipo: String, cor_do_dono: Color) -> ArrayM
 	return pintada
 
 
+func _ganho_da_cor_autoral(origem: ArrayMesh, tinta: Color) -> float:
+	# Devolve zero quando a peca nao traz cor autoral util, e a razao de brilho quando traz. Cor
+	# uniforme conta como ausente: peca de forma as vezes chega com branco em todo vertice, e pintar
+	# branco ali apagaria a tinta da classe. O corte de 0.01 em luminancia separa cor de verdade de
+	# ruido de quantizacao.
+	var soma := 0.0
+	var contados := 0
+	var menor := 9.0
+	var maior := -9.0
+	for superficie in range(origem.get_surface_count()):
+		var cores = origem.surface_get_arrays(superficie)[Mesh.ARRAY_COLOR]
+		if cores == null:
+			continue
+		for cor in cores:
+			var luminancia := _luminancia_da_cor(cor)
+			soma += luminancia
+			contados += 1
+			menor = minf(menor, luminancia)
+			maior = maxf(maior, luminancia)
+	if contados == 0 or soma <= 0.0001 or maior - menor < 0.01:
+		return 0.0
+	return _luminancia_da_cor(tinta) / (soma / float(contados))
+
+
+func _luminancia_da_cor(cor: Color) -> float:
+	return 0.2126 * cor.r + 0.7152 * cor.g + 0.0722 * cor.b
+
+
 func _normal_da_face(a: Vector3, b: Vector3, c: Vector3, normais, ia: int, ib: int, ic: int) -> Vector3:
 	# A malha do forma chega com normal por vertice. Somar as tres e mais fiel que o produto
 	# vetorial, que depende do sentido de giro escolhido pelo exportador.
@@ -561,15 +612,21 @@ func _normal_da_face(a: Vector3, b: Vector3, c: Vector3, normais, ia: int, ib: i
 	return produto.normalized()
 
 
-func _cor_da_face(arquetipo: String, normal: Vector3, relativo: float, cor_do_dono: Color) -> Color:
-	var tinta: Color = TINTA.get(arquetipo, Color(0.24, 0.22, 0.19))
+func _cor_da_face(arquetipo: String, normal: Vector3, relativo: float, cor_do_dono: Color, base: Color, autoral: bool) -> Color:
 	var fator := FATOR_DE_LATERAL
 	if normal.y > 0.7:
 		fator = FATOR_DE_TOPO
 	elif normal.y < -0.5:
 		fator = FATOR_DE_FUNDO
-	var cor := Color(tinta.r * fator, tinta.g * fator, tinta.b * fator)
-	if tem_faixa_de_time(arquetipo) and relativo > FAIXA_DE_TIME:
+	var cor := Color(base.r * fator, base.g * fator, base.b * fator)
+	if tem_faixa_de_time(arquetipo):
 		var time := Color(cor_do_dono.r * ESCALA_DE_TIME, cor_do_dono.g * ESCALA_DE_TIME, cor_do_dono.b * ESCALA_DE_TIME)
-		cor = cor.lerp(time, PESO_DE_TIME)
+		if autoral:
+			# Banho fraco no corpo inteiro e reforco progressivo no alto: sem corte reto em peca
+			# que tem material proprio, e o alto continua dizendo de quem e a unidade.
+			var peso := lerpf(BANHO_DE_TIME_AUTORAL, PESO_DE_TIME_AUTORAL,
+				smoothstep(FAIXA_DE_TIME_AUTORAL, 0.96, relativo))
+			cor = cor.lerp(time, peso)
+		elif relativo > FAIXA_DE_TIME:
+			cor = cor.lerp(time, PESO_DE_TIME)
 	return cor

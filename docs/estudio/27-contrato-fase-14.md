@@ -178,16 +178,19 @@ pior que faltar uma peça.
 
 | medida | valor | onde |
 |---|---|---|
-| teto por unidade | 160 | `TETO_POR_UNIDADE` |
+| teto por unidade | 800 | `TETO_POR_UNIDADE` |
 | teto por peça de cenário | 60 | `TETO_CENARIO` |
-| maior unidade medida | 156 | montado, 97,5% do teto |
-| maior peça de cenário medida | 50 | arvore, 83% do teto |
-| soma das nove peças | 1.122 | relatório medido |
+| maior unidade medida | 776 | legiao, 97% do teto |
+| maior peça de cenário medida | 56 | fazenda e serraria, 93% do teto |
+| soma das 23 peças de unidade | 4.012 | medido em 09/12/2026 |
+| soma das 5 peças de cenário | 252 | medido em 09/12/2026 |
 
-O teto fica logo acima do medido de propósito: peça nova que estoure os 160 falha na
-suíte antes de entrar no mapa, e o número obriga revisão em vez de crescimento
-silencioso. Uma unidade de 152 triângulos custa o mesmo que cinco casas de terra de 30,
-e as nove peças juntas custam 37,7 casas.
+O teto fica logo acima do medido de propósito: peça nova que estoure o teto falha na suíte antes
+de entrar no mapa, e o número obriga revisão em vez de crescimento silencioso. O teto era 160
+enquanto a peça vinha da `forma`; em 09/12/2026 o dono subiu para 800 depois que a legião feita no
+Blender mediu 776 e provou que o 160 era limite da ferramenta, não orçamento de jogo (seção 27 de
+[60-modelos-3d](60-modelos-3d.md)). As vinte e três peças juntas custam 4.012 triângulos, o mesmo
+que 134 casas de terra de 30.
 
 O `LEIA.md` da pasta promete 60 por árvore e 40 por pedra, e o módulo cobra 60 para
 qualquer peça de cenário. A pedra medida é 36, então as duas réguas concordam na

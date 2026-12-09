@@ -243,7 +243,7 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 ## Estado das pendências em 08/12/2026
 
 Escrito na madrugada de 08/12/2026 e atualizado no HEAD `bdd3b49`, em 09/12/2026, depois da bateria
-de 33 suítes com 13.401 provas e 0 falhas, medidos em 09/12/2026. O que segue é o que **depende de
+de 33 suítes com 13.404 provas e 0 falhas, medidos em 09/12/2026. O que segue é o que **depende de
 decisão do dono** e o que **ainda não existe**, separado do que já está no repositório.
 
 ### Depende do dono
@@ -287,9 +287,10 @@ decisão do dono** e o que **ainda não existe**, separado do que já está no r
 
 ### Ainda não existe
 
-1. **Geometria nova das peças 3D.** As vinte e três peças de unidade continuam as de `forma-core
-   0.4`, um nó único `forma_mesh`, sem material, medidas em 09/12/2026 na suíte de modelos: 3.390
-   triângulos e 10.170 vértices. As cinco de cenário somam 252 triângulos e 756 vértices. O que
+1. **Geometria nova das peças 3D.** Vinte e duas das vinte e três peças de unidade continuam as de
+   `forma-core 0.4`, um nó único `forma_mesh`, sem material; a legião já vem do Blender, com cor de
+   vértice própria. Medidas em 09/12/2026, somando as 23: 4.012 triângulos e 12.036 vértices. As
+   cinco de cenário somam 252 triângulos e 756 vértices. O que
    mudou em 08/12 foi a proporção, o portão de
    envelope por classe, as duas peças aéreas (jato/drone e helicóptero), o blindado, o elefante de
    guerra, o carro de guerra, o mecha, o canhão, o veleiro, o mosquete, o cavalo leve, a galera e o drone de combate, que
@@ -469,7 +470,9 @@ autoteste de cena em 682 provas ok.
    unidade. `tools/teste_modelos.gd` foi de 220 para 239 provas e a captura `build/cap_unidades_b.png`
    mostra as silhuetas no mapa, sem HUD. Em 09/12/2026 a legião ganhou peça própria, de 154
    triângulos, com o catálogo em vinte e três arquétipos, a suíte em 243 provas e a captura
-   `build/cap_unidades_c.png`. Ver [60-modelos-3d](60-modelos-3d.md), seções 24 e 26.
+   `build/cap_unidades_c.png`. Na madrugada seguinte a legião foi refeita no Blender, com 776
+   triângulos, cor autoral e teto de 800, o que levou a suíte a 246 provas e a captura a
+   `build/cap_legiao3.png`. Ver [60-modelos-3d](60-modelos-3d.md), seções 24 e 26.
 
 6. **Roteiro de publicação.** Publicar à mão era o passo que faltava entre a build e quem testa, e
    ele virou um comando: `ferramentas/distribuir.ps1 -Versao 1.0.1 -Notas "..."` sobe a versão no

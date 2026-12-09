@@ -6,18 +6,18 @@ Duas camadas de teste, com papéis diferentes: a automática prova que a regra n
 
 Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente confere antes de dizer que terminou.
 
-### Contagem medida em 09/12/2026, sobre o HEAD bdd3b49 com a legião
+### Contagem medida em 09/12/2026, com a legião do Blender na árvore
 
 A tabela abaixo guarda a prosa de cada suíte desde a primeira rodada, e os números dela
 envelheceram: onde a prosa diz 651 provas a suíte já tem 713, onde diz 255 tem 356. Esta é a
 contagem da bateria completa sobre o HEAD `bdd3b49`, medida em 09/12/2026 com a legião na árvore,
 com a vitória por cultura ligada, o desconto por pré-requisito, o cancelar pesquisa, a IA rival
 construindo melhoria, a inspeção da casa no ponteiro, a floresta de árvore de verdade e a consulta
-de atualização na abertura: **33 suítes, 13.401 provas, 0 falhas**. O total sai da soma das
+de atualização na abertura: **33 suítes, 13.404 provas, 0 falhas**. O total sai da soma das
 constantes `TOTAL_ESPERADO` de cada suíte e da soma das provas impressas na rodada de 09/12/2026: as
-duas contas dão 13.401, e a bateria fecha com `suites com falha: 0`. A bateria de cena,
+duas contas dão 13.404, e a bateria fecha com `suites com falha: 0`. A bateria de cena,
 `--autotest`, deu **682 provas ok e 0 falhas**, contada à parte; o `validar.cmd` fechou com 0 aviso,
-o `checar_mortos.py` não achou constante sem uso e o portão de constantes mediu 1200 constantes de
+o `checar_mortos.py` não achou constante sem uso e o portão de constantes mediu 1203 constantes de
 arquivo em `.gd`.
 
 | suíte | provas | suíte | provas | suíte | provas |
@@ -26,7 +26,7 @@ arquivo em `.gd`.
 | teste_combate | 63 | teste_construcao | 131 | teste_conteudo | 55 |
 | teste_diplomacia | 1.183 | teste_economia | 78 | teste_escolha | 330 |
 | teste_eventos | 97 | teste_exclusivas | 146 | teste_fronteira | 60 |
-| teste_ia | 155 | teste_melhoria | 112 | teste_modelos | 243 |
+| teste_ia | 155 | teste_melhoria | 112 | teste_modelos | 246 |
 | teste_painel_cidade | 119 | teste_pesquisa | 192 | teste_partida | 182 |
 | teste_salvar | 397 | teste_sim | 862 | teste_som | 35 |
 | teste_tecnologias | 96 | teste_territorio | 76 | teste_textura | 109 |
@@ -72,6 +72,13 @@ Na madrugada de 09/12/2026 a legião fechou a conta da seção 26 de `60-modelos
 unidade e a bateria foi de 13.396 para 13.401 provas, sem falha. A legião entrou em `DE_UNIDADE` e
 rendeu quatro provas de envelope, uma por medida; a prova de arquétipo dela trocou de lado em vez
 de somar, e agora cobra `legiao` em vez de `guerreiro`.
+
+Ainda na madrugada de 09/12/2026 a legião foi refeita no Blender, com 776 triângulos e cor própria,
+e o dono subiu o teto por unidade de 160 para 800. `teste_modelos` foi de 243 para 246 provas: duas
+cobram a cor autoral da peça e uma cobra que a faixa na cor do dono chegue mais perto do alto do que
+do pé. A bateria foi de 13.401 para 13.404 provas, sem falha, o `--autotest` fechou em 682 provas ok
+e o portão de constantes mediu 1203 constantes de arquivo. A mesma rodada mudou a régua de uma prova
+de cena, contada logo abaixo.
 
 As três suítes novas cobrem o que entrou na madrugada de 08/12/2026. `teste_inspecao` prova a
 classificação de cada casa e o cartão do ponteiro: 816 casas de uma grade 34 por 24, sete provas
@@ -129,7 +136,7 @@ provas verdes, o que impede uma prova de sumir sem ninguém notar.
 | `... --headless --path . --script tools/teste_construcao.gd` | 128 provas da cidade desenhada: arquétipos, malhas, teto de triângulo da cidade cheia, prédios por população, cidade vazia, estabilidade, montagem, material único, praça e lugares dentro do tampo, a fileira de prédios bloqueados, as sete de 05/12/2026 que provam que as seis peças vêm do `.glb` do Blender (nenhuma cai na malha em código e o número de triângulos da cena é o do arquivo) e que o arranjo não tem prédio atravessando outro nem prédio fora da praça, as treze de 07/12/2026 que provam a escada da nave e as três que provam a peça única: tecnologia exigida, `requer_edificios` com Biblioteca e Academia, bloqueio escrito "exige Biblioteca e Academia", produção recusada sem mexer na fila, meio caminho trocando o motivo para "exige Academia", e a base erguida em outra cidade liberando a nave, porque o requisito é do império; a marca `peca_unica` no dado, a segunda nave recusada com "já construído" e a biblioteca da outra cidade seguindo livre | passa, 07/12/2026 |
 | `... --headless --path . --script tools/teste_titulo.gd` | 263 provas da tela de título e do menu da HUD, que é a pausa do jogo, mais o caminho de volta da tela de partida nova nas suas duas origens (o título devolve a abertura e o painel de fim devolve o menu, sem mexer no turno): geometria da coluna de itens (384 por 46,8 px, passo 59,4, cinco botões, sobra igual em cima e embaixo), a marca de 96 por 96 no alto e a ausência de qualquer nome escrito, a transição de 240 ms medida quadro a quadro com a partida montada debaixo da cortina, e o menu da HUD com os seis itens, aberto e fechado pelo Esc | passa |
 | `... --headless --path . --script tools/teste_escolha.gd` | 330 provas da tela de partida nova, a primeira suíte que instancia `scripts/ui/escolha_de_partida.gd`: catálogo de 8 nações com 2 líderes cada (16 ids), o nome de cada nação escrito na coluna das adversárias e medido contra a largura do rótulo, a caixa `[ ]`/`[x]` de cada linha, a linha do próprio jogador desabilitada com `eu`, os cartões de líder preenchendo nome, título e eixo com o marcador mudando de cartão, o epíteto separado do nome no cartão alto de 124 px, a nota das adversárias cabendo acima do divisor de 510 px tanto em zero marcada quanto no teto, o teto do mapa (5 no normal, 3 no pequeno, linhas sobrando desabilitadas e lista cortada), o resumo cabendo na linha nas 8 nações, o resumo e todos os rótulos visíveis sem a palavra interna "rival", o botão da vitória por obras nascendo ligado com a nota tirada das constantes, o clique desligando e voltando, a tela reabrindo ligada, o pedido do sinal `comecar` mais o `voltar` no Esc, e as 36 do cartão do sorteio: a nação que a regra do motor sorteia igual à que a partida da mesma semente começa, o líder do cartão igual ao da partida, o cartão fora de `_botoes_lider` e do Tab, a geometria dele na coluna do líder terminando acima da chave da regra, nome, título e eixo cabendo nos 180 px do rótulo, a nota do sorteio cabendo em duas linhas, a semente nova trocando o cartão, e a reserva sem líder no catálogo com a face tirada de `Retrato.por_semente` e conferida campo a campo | passa |
-| `... --headless --path . --script tools/teste_modelos.gd` | 243 provas das peças 3D: catálogo dos 26 ids em 23 arquétipos, com a base coberta por 20, carga de todo `.glb` de unidade, cor por normal da face, cache e material único, faixa na cor do dono, peça ausente avisando sem derrubar a cena, cenário em árvore e rocha, envelope de altura e largura, o voo das três peças aéreas (0,20 de deslocamento na vista, sem mexer na malha) e o disco de sombra no tampo (seis triângulos planos, alfa 0,26), a leitura de lado das nove peças compridas (largura sobre profundidade mínima por peça), as peças aéreas com mapeamento das unidades aéreas, teto de altura e piso de largura contra o soldado, o blindado em arquétipo próprio, baixo e comprido como veículo, o elefante de guerra em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo, e o carro de guerra em arquétipo próprio, entre o cerco e o soldado em altura, mais comprido que o cavalo e com duas rodas de perfil, e o mecha em arquétipo próprio, mais alto que o
+| `... --headless --path . --script tools/teste_modelos.gd` | 246 provas das peças 3D: catálogo dos 26 ids em 23 arquétipos, com a base coberta por 20, carga de todo `.glb` de unidade, cor por normal da face, cache e material único, faixa na cor do dono, peça ausente avisando sem derrubar a cena, cenário em árvore e rocha, envelope de altura e largura, o voo das três peças aéreas (0,20 de deslocamento na vista, sem mexer na malha) e o disco de sombra no tampo (seis triângulos planos, alfa 0,26), a leitura de lado das nove peças compridas (largura sobre profundidade mínima por peça), as peças aéreas com mapeamento das unidades aéreas, teto de altura e piso de largura contra o soldado, o blindado em arquétipo próprio, baixo e comprido como veículo, o elefante de guerra em arquétipo próprio, mais alto que o soldado e mais comprido que o cavalo, e o carro de guerra em arquétipo próprio, entre o cerco e o soldado em altura, mais comprido que o cavalo e com duas rodas de perfil, e o mecha em arquétipo próprio, mais alto que o
 soldado e mais alto do que largo, o canhão em arquétipo próprio, mais largo que o cerco e mais
 alto que o blindado, o veleiro em arquétipo próprio, mais alto e mais estreito que a galera, e o
 mosquete em arquétipo próprio, mais fundo do que largo e mais fundo que o guerreiro, e o cavalo
@@ -266,6 +273,18 @@ O que o teste da simulação cobre, por grupo:
     `_comando_atacar` recusa alvo fora de vista com o motivo exato `alvo fora de vista`,
     depois das recusas antigas e com o rival isento, porque `visivel_para` responde sempre
     verdadeiro para ele.
+
+### A régua da prova de textura do terreno, medida em 09/12/2026
+
+A prova compara o mesmo terreno com textura e sem ela e cobra duas coisas: que a textura mude a cor
+de boa parte da faixa e que o quadro com textura tenha mais variação fina que o chapado. A segunda
+conta somava a faixa inteira e media 1,49 quando a faixa era só campo e água. Depois da serra nova,
+que tem relevo e sombra próprios, a mesma conta caiu para 1,04: o relevo põe variação fina nos dois
+quadros e afoga o grão. A prova passou a medir a faixa do meio do quadro chapado, entre o quarto mais
+liso e o quarto mais grosso, e a cobrar também o ganho absoluto de variação fina, que o dithering não
+produz porque é igual nos dois quadros. Medido na rodada: razão 2,19 e ganho 0,0027, contra o piso de
+1,3 e 0,001. Sem material na peça, o jogo perdia a textura do terreno sem prova nenhuma ficar vermelha,
+que era o risco.
 
 ### O que a bateria não vê: código morto
 

@@ -28,7 +28,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 243
+const TOTAL_ESPERADO := 246
 
 var falhas := 0
 var provas := 0
@@ -42,6 +42,7 @@ func _initialize() -> void:
 	_conferir_cor_por_normal()
 	_conferir_cache_e_material()
 	_conferir_cor_do_dono()
+	_conferir_cor_autoral()
 	_conferir_peca_ausente()
 	_conferir_cenario()
 	_conferir_arquivo()
@@ -250,6 +251,55 @@ func _conferir_cor_por_normal() -> void:
 	# O fator é o do módulo, não um número solto na prova: se ele mudar, a prova acompanha.
 	_ok(is_equal_approx(Modelos.FATOR_DE_TOPO, 1.45) and is_equal_approx(Modelos.FATOR_DE_FUNDO, 0.42),
 		"os fatores da regra de cor continuam sendo tampo 1.45 e fundo 0.42")
+
+
+# 4. A cor autoral da peça modelada no Blender sobrevive à conversão. A legião chega com matiz
+# por parte (aço, pele, túnica, ouro) e a peça de forma continua de matiz único, porque a cor dela
+# toda sai da tinta da classe.
+func _conferir_cor_autoral() -> void:
+	var m = _modelos()
+	var legiao := _matizes(m.malha("legiao", Color.WHITE))
+	var guerreiro := _matizes(m.malha("guerreiro", Color.WHITE))
+	_ok(legiao >= 5, "a legião carrega pelo menos cinco matizes autorais (mediu %d)" % legiao)
+	_ok(legiao >= guerreiro + 3,
+		"a legião tem mais matiz que a peça de tinta só (%d contra %d)" % [legiao, guerreiro])
+	# A faixa de time na peça autoral tem de aparecer no alto e não pintar o corpo inteiro: o topo
+	# fica mais perto da cor do dono que o pé, nas duas cores de dono.
+	var perto_a := _distancia_da_cor(m.malha("legiao", DONO_A), DONO_A, 0.85, 1.0)
+	var longe_a := _distancia_da_cor(m.malha("legiao", DONO_A), DONO_A, 0.0, 0.25)
+	var perto_b := _distancia_da_cor(m.malha("legiao", DONO_B), DONO_B, 0.85, 1.0)
+	var longe_b := _distancia_da_cor(m.malha("legiao", DONO_B), DONO_B, 0.0, 0.25)
+	_ok(perto_a < longe_a and perto_b < longe_b,
+		"na legião o alto chega mais perto da cor do dono que o pé (%.3f/%.3f e %.3f/%.3f)"
+		% [perto_a, longe_a, perto_b, longe_b])
+
+
+func _distancia_da_cor(malha: ArrayMesh, alvo: Color, de: float, ate: float) -> float:
+	# Distância media entre a cor do dono e a cor media da faixa de altura pedida. Serve para provar
+	# que a faixa de time pega no alto da peca e nao no corpo inteiro.
+	var media := _cor_media_faixa(malha, de, ate)
+	return Vector3(media.r - alvo.r * Modelos.ESCALA_DE_TIME, media.g - alvo.g * Modelos.ESCALA_DE_TIME,
+		media.b - alvo.b * Modelos.ESCALA_DE_TIME).length()
+
+
+func _matizes(malha: ArrayMesh) -> int:
+	# Conta assinaturas de matiz distintas na malha pintada: a proporção de cada canal dentro da soma
+	# dos três, arredondada em quarenta degraus. O fator de tampo e de lateral muda o brilho e não a
+	# proporção, então peça de tinta única dá uma assinatura só, e peça autoral multicolorida dá
+	# várias.
+	var vistas := {}
+	if malha.get_surface_count() == 0:
+		return 0
+	var cores: PackedColorArray = malha.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	for i in range(cores.size()):
+		var c: Color = cores[i]
+		var soma := c.r + c.g + c.b
+		if soma < 0.0001:
+			continue
+		var chave := "%d-%d-%d" % [
+			int(round(c.r / soma * 40.0)), int(round(c.g / soma * 40.0)), int(round(c.b / soma * 40.0))]
+		vistas[chave] = true
+	return vistas.size()
 
 
 # 4. Cache e material único: a segunda chamada devolve a mesma malha e o material é um só para
