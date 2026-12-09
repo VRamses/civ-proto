@@ -28,7 +28,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 252
+const TOTAL_ESPERADO := 254
 
 var falhas := 0
 var provas := 0
@@ -321,9 +321,27 @@ func _conferir_cache_e_material() -> void:
 		"o material das unidades carrega a textura compartilhada, e é sempre a mesma imagem")
 	_ok(material.uv1_triplanar and material.uv1_scale.x > 1.0,
 		"a textura cai em triplanar, porque nenhuma peça de unidade traz UV no GLB")
+	var img := textura.get_image()
+	# A cadeia de mip e a correcao do "soldadinho preto" de 09/12/2026: o Image.create com mipmap
+	# ligado nasce com os niveis de baixo em preto, e a peca a 40 px pedia mip alto e lia preta. O
+	# modulo chama generate_mipmaps, e as duas provas abaixo seguram a correcao pela raiz: a cadeia
+	# existe inteira, nivel de 1x1 incluido, e o ultimo nivel carrega a media da imagem em vez de
+	# zero. Medido em 09/12/2026: 8 niveis abaixo do base, 349524 bytes de dados e o 1x1 em 235.
+	var nivel := img.get_width()
+	var cadeia := 0
+	while nivel >= 1:
+		cadeia += nivel * nivel * 4
+		nivel = nivel >> 1
+	var dados := img.get_data()
+	_ok(img.has_mipmaps() and dados.size() == cadeia,
+		"a textura traz a cadeia de mip inteira (%d bytes contra %d do nivel zero)" % [
+			dados.size(), img.get_width() * img.get_height() * 4])
+	var ultimo := dados.slice(maxi(0, dados.size() - 4), dados.size())
+	_ok(ultimo.size() == 4 and ultimo[0] > 40 and ultimo[1] > 40 and ultimo[2] > 40,
+		"o nivel de 1x1 da cadeia e a media da imagem, nao preto (R %d, G %d, B %d)" % [
+			ultimo[0], ultimo[1], ultimo[2]])
 	# A emenda do tile: a coluna 0 encosta na última quando o grão repete, e a diferença entre as
 	# duas tem que caber no passo entre colunas vizinhas. Se não couber, o grão vira risco na peça.
-	var img := textura.get_image()
 	var emenda := 0.0
 	var passo := 0.0
 	for i in img.get_height():

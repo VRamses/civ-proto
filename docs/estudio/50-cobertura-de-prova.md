@@ -21,6 +21,10 @@ autoteste de cena deu 682 provas ok e 0 falhas nas duas medições; o `checar_mo
 constante sem uso, o portão de constantes mediu 1207 constantes de arquivo e o `validar.cmd` fechou
 com 0 aviso.
 
+**Segunda nota de 09/12/2026.** No HEAD `828f767`, ainda no mesmo dia, a bateria foi para 33 suítes,
+13.412 provas e 0 falhas (a cadeia de mip da textura das unidades ganhou duas provas), e o autoteste
+de cena para 690 provas ok. O resto das medidas ficou igual.
+
 ## 1. Como foi medido
 
 Linhas: `find scripts -name "*.gd" -exec wc -l {} +`, no `5f18a94`. Provas:

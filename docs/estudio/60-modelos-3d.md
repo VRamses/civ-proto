@@ -2962,9 +2962,91 @@ bate, e isso é do exportador: a ordem dos vértices não é estável entre exec
 a mesma geometria, não o mesmo arquivo byte a byte, e o `leia-me.md` escreve isso.
 
 Duas coisas esta seção não faz. A primeira é virar prova de suíte: nenhuma suíte olha arquivo `.py`,
-e o que continua provando as peças é o `teste_modelos`, com 252 provas sobre dimensões, triângulos,
+e o que continua provando as peças é o `teste_modelos`, com 254 provas sobre dimensões, triângulos,
 enquadramento e separação. A segunda é cobrir o resto do acervo: as outras dezessete peças de unidade
 seguem sem fonte no repositório, com 136 a 158 triângulos cada, e não se sabe qual script as gerou.
 
 Também nesta data: `guerreiro_brinquedo.py` carregava o cabeçalho do piqueiro, copiado e não trocado,
 e o texto foi corrigido na versão versionada.
+
+## 36. A cadeia de mip ganha prova, e dois comentários que mentiam (09/12/2026)
+
+O "soldadinho preto" de 09/12/2026 nasceu de um detalhe de API. `Image.create()` com mipmap ligado
+cria a cadeia de níveis com os níveis menores em preto, e não com a média do nível zero. A peça tem
+0,78 de altura e, a 18 passos de câmera, ocupa perto de 40 px na tela: nesse tamanho o triplanar pede
+mip alto, lia preto e a peça sumia no mapa. A correção foi uma linha, `img.generate_mipmaps()`, com um
+comentário explicando o caso.
+
+O que não existia era prova. As provas do `teste_modelos` conferiam a emenda do tile e o grão
+escurecendo sem apagar, e nenhuma delas olhava os níveis de baixo. Correção com comentário e sem prova
+volta na primeira troca de código que ninguém mediu, então esta rodada mediu o que o Godot guarda de
+verdade antes de escrever a prova:
+
+| medida | valor |
+|---|---|
+| `has_mipmaps()` | `true` |
+| `get_mipmap_count()` | 8 níveis abaixo do base |
+| bytes de `get_data()` | 349.524 |
+| bytes só do nível zero | 262.144 |
+| nível de 1x1, nos quatro últimos bytes | `235, 235, 235, 255` |
+
+Os 349.524 bytes são a cadeia inteira de 256x256 em RGBA8: 262.144 do nível zero mais 65.536, 16.384,
+4.096, 1.024, 256, 64, 16 e 4 dos oito níveis seguintes. O 1x1 vale 235 porque é a média da imagem: o
+grão é `1 − 0,16 × soma`, a soma média dos três senos é 0,5, então `1 − 0,08 = 0,92`, que em 255 dá
+234,6 e arredonda em 235. Zero ali seria a peça preta de volta.
+
+As duas provas novas, que levam o `teste_modelos` de 252 para 254:
+
+- `a textura traz a cadeia de mip inteira (349524 bytes contra 262144 do nivel zero)`
+- `o nivel de 1x1 da cadeia e a media da imagem, nao preto (R 235, G 235, B 235)`
+
+A primeira sozinha não resolveria: `has_mipmaps()` já era verdade no estado defeituoso, porque a
+cadeia existia e mentia. A prova que reproduz o defeito é a segunda, que lê o pixel do último nível em
+vez de perguntar se ele existe. A conta do tamanho não está fixa no arquivo: sai de `img.get_width()`
+num laço que divide por dois até 1, então trocar `TEXTURA_LADO` não quebra a prova, só muda o número
+que ela imprime.
+
+### 36.1 O comentário da camada do cartão de inspeção
+
+`scripts/ui/inspecao.gd` dizia, desde a frente do cartão: "Camada acima do HUD (que mora na 1) e abaixo
+da tela de título (6): o cartão pousa sobre o mapa e some quando um painel de verdade abre por cima." A
+primeira metade é verdade e a segunda nunca foi. O cartão mora na camada 4 e o HUD na 1, então nada do
+HUD cobre o cartão: o comentário descrevia a intenção, não o comportamento, e foi por isso que ninguém
+estranhou quando o cartão apareceu desenhado por cima do dossiê de diplomacia na captura de 09/12/2026.
+
+O conserto do comportamento ficou onde ele pode ser feito, no chamador: `main._inspecionar()` consulta
+`_tela_por_cima()` e não abre o cartão com painel inteiro na frente. O comentário agora diz isso, com a
+data do defeito. Descer o cartão para a camada 0 faria o HUD cobri-lo sozinho e tiraria a guarda do
+`main`, e ficou de fora porque paga um preço no lugar errado: com o ponteiro perto da barra de baixo, o
+cartão passaria a aparecer cortado pela barra, e o corte é pior que a guarda. A guarda custa uma linha
+no chamador e não mexe no que o jogador vê.
+
+### 36.2 Duas referências de linha que apontavam para o lugar errado
+
+O `main.gd` tinha dois comentários que mandavam o leitor para um número de linha: `(main.gd:3064)` e
+`(main.gd:3120)`. Medidos hoje, o primeiro cai em `move.z -= 1.0`, dentro do movimento por setas, e o
+segundo em `_inspecionar(tile)`; nenhum dos dois tem relação com o que o texto dizia. Viraram nome de
+função, `_injetar_mouse` e `_cancelar_arrasto()`, que não andam quando uma linha é inserida acima.
+Sobram referências de linha em outros oito arquivos, todas anotadas para a próxima rodada de limpeza;
+esta rodada só consertou as duas que ela mesma tinha como conferir.
+
+Fora do versionamento, o `build/captura_geral.gd` ainda procurava `jogo.nevoa._no` e
+`jogo.nevoa._no_explorada`, nós que não existem desde o `Nevo3d` virar `RefCounted`. Passou a usar
+`jogo.sem_nevoa = true` com `_atualizar_nevoa(true)`, que é o caminho das outras capturas.
+
+### 36.3 A conta
+
+`teste_modelos` foi de 252 para 254 provas, a bateria de 33 suítes foi de 13.410 para 13.412 provas e
+continuou com zero falha, o `--autotest` repetiu 690 provas ok, o portão de constantes mediu 1.207
+constantes de arquivo e o `validar.cmd` fechou com 0 aviso. O autoteste não mudou de tamanho porque
+nada de `main.gd` ganhou prova nesta rodada: o que `main.gd` ganhou foi texto de comentário.
+
+### 36.4 O que esta rodada não fez
+
+- A prova lê a imagem no lado da CPU. Ela garante que a cadeia existe e que o menor nível não é preto,
+  não garante que um nível específico seja o certo para uma distância específica na tela. Quem responde
+  isso é a captura, e a captura de 09/12/2026 mostra as peças com cor a 18 passos.
+- Não há prova de anisotropia nem de `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC`; o filtro é
+  cobrado pelo valor da propriedade, não pelo que o driver faz com ele.
+- As outras dezessete peças de unidade continuam sem fonte versionada, com 136 a 158 triângulos cada.
+  A dívida não mudou de tamanho nesta rodada.

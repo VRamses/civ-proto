@@ -20,8 +20,12 @@ const T := preload("res://scripts/ui/tokens.gd")
 const TemaScript := preload("res://scripts/ui/tema.gd")
 const Info := preload("res://scripts/tile_info.gd")
 
-# Camada acima do HUD (que mora na 1) e abaixo da tela de título (6): o cartão pousa sobre o
-# mapa e some quando um painel de verdade abre por cima.
+# Camada acima do HUD (que mora na 1) e abaixo da tela de título (6). Acima do HUD e o que este
+# cartão precisa: ele pousa sobre o mapa e sobre a barra, e nada do HUD o cobre. Por isso a guarda
+# de painel aberto não pode morar aqui: quem sabe quais painéis estão abertos é o main, e é lá que
+# `_tela_por_cima()` cala o cartão antes de abrir. O comentário anterior dizia que o cartão sumia
+# sozinho quando um painel de verdade abria por cima, o que nunca foi verdade nesta camada: em
+# 09/12/2026 o cartão aparecia desenhado por cima do dossiê de diplomacia.
 const CAMADA := 4
 
 const LARGURA := 280.0

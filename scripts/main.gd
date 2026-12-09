@@ -321,7 +321,9 @@ var medindo_escala := false
 # É membro e não local do _ready porque o _aplicar_tela() também precisa dela.
 var no_autoteste := false
 # Verdadeiro só durante a chamada que injeta um evento da prova: separa o mouse sintético do
-# mouse de verdade, que o sistema entrega no meio do gesto (main.gd:3064).
+# mouse de verdade, que o sistema entrega no meio do gesto e cai no `_input` sem passar por
+# `_injetar_mouse`. A referência é a função, e não o número da linha, porque o número anda a cada
+# linha inserida acima e o comentário passava a apontar para código que não tem nada a ver.
 var _entrada_da_prova := false
 
 # Quantas provas do --autotest falharam: qualquer uma derruba o código de saída.
@@ -3179,7 +3181,8 @@ func _input(event: InputEvent) -> void:
 	# No --autotest o mouse de verdade fica de fora: o sistema manda um movimento sozinho
 	# quando a janela troca de foco, com button_mask zerado e o cursor onde ele estiver, e esse
 	# evento chega entre o aperto e o soltar da prova sintética. Ele cancela o arrasto armado
-	# (main.gd:3120) e tira o ponteiro de cima do botão apertado, então o soltar não emite
+	# (o arrasto armado, que `_cancelar_arrasto()` desfaz) e tira o ponteiro de cima do botão
+	# apertado, então o soltar não emite
 	# `pressed` e a prova reprova sem que nada do jogo esteja errado. Quem alimenta o jogo
 	# durante a bateria é só o evento que a prova injeta, marcado em `_injetar_mouse`.
 	if no_autoteste and not _entrada_da_prova and event is InputEventMouse:
