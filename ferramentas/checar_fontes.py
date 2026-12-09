@@ -65,6 +65,7 @@ SOLDADINHOS = {
     "guerreiro": "guerreiro_brinquedo.py",
     "lanceiro": "lanceiro_bpy.py",
     "legiao": "legiao3_bpy.py",
+    "mosquete": "mosquete_bpy.py",
     "piqueiro": "piqueiro_brinquedo.py",
 }
 TRIANGULOS_DO_SOLDADINHO = 776
