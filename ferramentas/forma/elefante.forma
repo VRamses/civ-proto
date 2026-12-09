@@ -1,6 +1,8 @@
 # Elefante: elefante de guerra com corpo, duas patas largas, cabeca, orelhas, tromba, presas e
 # howdah com torre. Base em z=0.
 # Custo: 152 triangulos, 0.84 de altura, 0.76 de comprimento e 0.36 de largura.
+# A forma 0.4.6 conta 168 e nao 152: a versao da ferramenta mudou a triangulacao e
+# o .glb nao foi regerado. Ver secao 37 de docs/estudio/60-modelos-3d.md.
 # A peca corre em x, e nao em y, pela mesma regra do montado e do blindado: a camera olha do sul
 # com giro zero, e o perfil de elefante (lombo alto, cabeca baixa, tromba caindo) so le como
 # elefante de lado. O howdah e a torre no lombo sao o que separam elefante de guerra de animal

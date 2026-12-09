@@ -1,5 +1,7 @@
 # Galera: casco comprido e baixo, banco de remos de cada lado, esporao na proa, mastro com vela latina.
 # Base em z=0.
+# Custo: 150 triangulos medidos no .glb instalado em 09/12/2026, 0.617 de altura e 0.426 de
+# comprimento. A peca reproduz 150 nas versoes 0.4.1 e 0.4.6 da ferramenta.
 # O comprimento fica em x, e nao em y, pela mesma razao do barco e do veleiro: a camera olha do sul
 # com 52 graus de inclinacao, e peca comprida em y chega na tela de proa, e um casco de proa e um
 # balde (medido em 08/12/2026).

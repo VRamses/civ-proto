@@ -1,6 +1,7 @@
 # Arvore baixa: tronco curto e copa larga e achatada com um lobo ao lado, para a mata de planicie ter
 # silhueta propria em vez de ser a folhosa menor. Base em z=0.
-# Custo: 133 triangulos medidos pelo build, 0.34 de altura, 0.41 de largura.
+# Custo: 134 triangulos medidos no .glb instalado em 09/12/2026, 0.34 de altura, 0.41 de
+# largura. O texto dizia 133 desde a primeira medicao.
 tronco = cyl(0.04, 0.13, segs=6, z0=0)
 copa = revolve([(0.05, 0.12), (0.15, 0.16), (0.19, 0.22), (0.14, 0.30), (0.00, 0.34)], segs=8)
 lobo = revolve([(0.03, 0.15), (0.09, 0.19), (0.10, 0.25), (0.00, 0.29)], segs=6) | move(0.13, -0.03, 0)

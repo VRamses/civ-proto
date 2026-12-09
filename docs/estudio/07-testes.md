@@ -10,7 +10,7 @@ Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente 
 
 A tabela abaixo guarda a prosa de cada suíte desde a primeira rodada, e os números dela
 envelheceram: onde a prosa diz 651 provas a suíte já tem 713, onde diz 255 tem 356. Esta é a
-contagem da bateria completa sobre o HEAD `0406612`, medida em 09/12/2026 com a legião na árvore,
+contagem da bateria completa sobre o HEAD `92457a0`, medida em 09/12/2026 com a legião na árvore,
 com a vitória por cultura ligada, o desconto por pré-requisito, o cancelar pesquisa, a IA rival
 construindo melhoria, a inspeção da casa no ponteiro, a floresta de árvore de verdade, a consulta
 de atualização na abertura, a placa do jogador no dossiê de diplomacia e a cadeia de mip da textura
@@ -19,7 +19,8 @@ constantes `TOTAL_ESPERADO` de cada suíte e da soma das provas impressas na rod
 duas contas dão 13.412, e a bateria fecha com `suites com falha: 0`. A bateria de cena,
 `--autotest`, deu **690 provas ok e 0 falhas**, contada à parte; o `validar.cmd` fechou com 0 aviso,
 o `checar_mortos.py` não achou constante sem uso, o `checar_refs.py` não achou referência com número
-de linha e o portão de constantes mediu 1207 constantes de arquivo em `.gd`. Depois desta medição o
+de linha, o portão de fontes fechou `RESULTADO: ok` nos 37 `.glb` e o portão de constantes mediu 1207
+constantes de arquivo em `.gd`. Depois desta medição o
 teto de altura da serra subiu e o degrau de tom da parede da montanha entrou, e a mesma bateria passou
 a medir 1208 constantes de arquivo, com a mesma contagem de suítes, de provas e de falhas.
 
@@ -352,6 +353,24 @@ arquivos varridos, 0 referências com número de linha e 0 arquivo citado que n�
 que ele reprova: um arquivo de uma linha citando `hud.gd:12` e `build/nao_existe.gd` fez o portão
 sair com código 1, e apagar o arquivo devolveu o zero. A varredura só mexeu em comentário, então a
 bateria continuou nos mesmos **33 suítes, 13.412 provas, 0 falhas** e o `--autotest` nos mesmos 690.
+
+### O portão das fontes, 4c
+
+`python ferramentas/checar_fontes.py --falhar` lê os 37 `.glb` do repositório e responde três perguntas
+de uma vez: qual fonte versionada gerou cada peça, se o custo declarado no cabeçalho da `.forma` é o que
+o `.glb` mede, e se alguma fonte aposentada voltou para a pasta viva. Fecha com `FONTES: 37 arquivo(s)
+de .glb, 37 com fonte versionada, 0 sem fonte, 0 problema(s), 6 fonte(s) aposentada(s), forma presa em
+0.4.1` e `RESULTADO: ok`, em menos de meio segundo, sem Godot e sem Blender. Medido em 09/12/2026: 23
+peças de unidade com 7.180 triângulos e 12.066 vértices, 8 de cenário com 724 e 2.172, e 6 de construção
+com 1.674 e 3.314.
+
+A prova de que ele reprova, cada caso com o arquivo restaurado depois: um custo declarando 60 no
+`arvore.forma` de 50 triângulos saiu com código 1; o `guerreiro.forma` movido de volta de
+`ferramentas/forma/_aposentado/` para a pasta viva saiu com código 1; o comando de geração do `LEIA.md`
+sem o `@0.4.1` saiu com código 1. O terceiro caso é o mais caro dos três: sem versão presa o `npx` pega
+a última publicada, e a 0.4.6 triangula diferente da 0.4.1 em cinco das 25 peças da pasta, o que troca a
+geometria de cinco peças do mapa sem erro nenhum aparecer. O detalhe está em
+[60-modelos-3d](60-modelos-3d.md), seção 37.
 
 ## Camada 2: teste de usabilidade
 

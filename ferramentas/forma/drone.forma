@@ -1,6 +1,8 @@
 # Drone: asa reta e comprida, fuselagem fina com nariz bojudo, helice impulsora na cauda e cauda em
 # V. Base em z=0.
-# Custo: contado pela ferramenta na geracao.
+# Custo: 152 triangulos medidos no .glb instalado em 09/12/2026.
+# A forma 0.4.6 conta 160 e nao 152: a versao da ferramenta mudou a triangulacao e
+# o .glb nao foi regerado. Ver secao 37 de docs/estudio/60-modelos-3d.md.
 # A peca corre em x pela mesma razao do jato, do montado e da galera: a camera olha do sul com giro
 # zero, e a asa comprida so le como drone com o comprimento deitado no eixo da tela. O jato e o drone
 # dividiam a mesma malha ate 08/12/2026, e no mapa as duas unidades aereas chegavam iguais; a asa

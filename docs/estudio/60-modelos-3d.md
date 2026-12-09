@@ -3048,5 +3048,122 @@ nada de `main.gd` ganhou prova nesta rodada: o que `main.gd` ganhou foi texto de
   isso é a captura, e a captura de 09/12/2026 mostra as peças com cor a 18 passos.
 - Não há prova de anisotropia nem de `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC`; o filtro é
   cobrado pelo valor da propriedade, não pelo que o driver faz com ele.
-- As outras dezessete peças de unidade continuam sem fonte versionada, com 136 a 158 triângulos cada.
-  A dívida não mudou de tamanho nesta rodada.
+- As outras dezessete peças de unidade saem do texto `.forma`, que é versionado, e continuam com 136 a
+  158 triângulos cada. A fonte existe; o que falta é o mapa entre peça e fonte, e a seção 37 abaixo
+  fecha isso com medição.
+
+## 37. A fonte de cada peça passa a ser medida (09/12/2026)
+
+A seção 36.4 fechou com uma frase errada, e ela é o começo desta. O texto dizia que as outras
+dezessete peças de unidade continuavam sem fonte versionada, com 136 a 158 triângulos cada. As
+dezessete têm fonte: o texto `.forma` de `ferramentas/forma/`, versionado desde a fase 14, com o custo
+em triângulos no cabeçalho de cada uma. Conferi arquivo por arquivo, nos 37 `.glb` do repositório.
+
+O que faltava não era a fonte, era o mapa: nada no repositório dizia qual `.glb` vinha da `forma` e
+qual vinha do Blender, e seis `.forma` de peças que já eram Blender continuavam na pasta viva. Sem
+mapa, a frase "não tem fonte" passou por documentação durante dias. Com mapa, ela cai na primeira
+medição.
+
+### 37.1 O que o portão novo mede
+
+`ferramentas/checar_fontes.py` lê o bloco JSON de cada `.glb`, sem Godot e sem Blender, e para cada
+peça diz qual fonte a gerou, quanto ela mede e quanto ela declara. Hoje ele fecha assim:
+
+```
+FONTES: 37 arquivo(s) de .glb, 37 com fonte versionada, 0 sem fonte, 0 problema(s), 6 fonte(s) aposentada(s), forma presa em 0.4.1
+  unidade     23 peca(s)   7180 triangulos  12066 vertices
+  cenario      8 peca(s)    724 triangulos   2172 vertices
+  construcao   6 peca(s)   1674 triangulos   3314 vertices
+RESULTADO: ok
+```
+
+As 37 peças se dividem em três fontes: 25 vêm do texto `.forma` vivo, 6 vêm dos scripts de Blender dos
+soldadinhos, em `ferramentas/blender/soldadinhos/`, e 6 vêm do `ferramentas/blender/construcoes.py`.
+São 23 peças de unidade com 7.180 triângulos e 12.066 vértices, 8 de cenário com 724 e 2.172, e 6 de
+construção com 1.674 e 3.314: 9.578 triângulos e 17.552 vértices nos 37 arquivos. A conta de 4.012
+triângulos que o backlog repetia era de antes do estilo soldadinho e não valia mais.
+
+O portão entrou como 4c da cadeia de `build/portoes.ps1`, depois do 4b, com `--falhar`. Ele não roda
+Godot nem Blender: são 0,3 segundo de leitura de arquivo, ao contrário do minuto e meio do import e
+dos doze do resto da cadeia.
+
+### 37.2 A armadilha real: seis fontes aposentadas continuavam vivas
+
+As seis peças de infantaria antiga trocaram de fonte em 09/12/2026, quando o dono pediu o estilo
+soldadinho de brinquedo, e passaram de 128 a 154 triângulos para 776. O `.forma` antigo de cada uma
+continuou na pasta viva, e o comando de geração do `LEIA.md` continua aceitando qualquer arquivo dela:
+
+| Peça | O `.forma` antigo gera | O `.glb` instalado |
+|---|---|---|
+| batedor | 132 triângulos | 776 |
+| espadachim | 146 | 776 |
+| fundibulário | 154 | 776 |
+| guerreiro | 152 | 776 |
+| legião | 154 | 776 |
+| piqueiro | 128 | 776 |
+
+Rodar o comando documentado sobre um desses grava a peça velha por cima da nova, e o jogo perde o
+estilo soldadinho sem um erro aparecer, porque o `.glb` regerado é válido. Os seis saíram com
+`git mv` para `ferramentas/forma/_aposentado/`, com um `LEIA.md` que conta o motivo e a tabela acima,
+e o portão reprova a volta de qualquer um deles para a pasta viva.
+
+### 37.3 A armadilha que eu não esperava: a versão solta da ferramenta
+
+A `LEIA.md` documentava `npx -y forma-3d eval`, sem versão presa, e dizia "forma-3d 0.4.1" no texto.
+Sem o `@`, o `npx` pega a última publicada: hoje a 0.4.6. Regenerei as 25 peças vivas em `%TEMP`, sem
+tocar em `.glb` do repositório, e cinco não reproduzem a contagem instalada:
+
+| Peça | Com a 0.4.1 | Com a 0.4.6 | `.glb` instalado |
+|---|---|---|---|
+| blindado | 136 | 142 | 136 |
+| drone | 152 | 160 | 152 |
+| elefante | 152 | 168 | 152 |
+| hélice | 156 | 170 | 156 |
+| mecha | 158 | 160 | 158 |
+
+Com a 0.4.1 presa, as 25 batem: 25 de 25, contagem de triângulos. A conclusão prática é que o comando
+de geração é parte do contrato da peça, e não detalhe de quem roda: a `LEIA.md` passou a documentar
+`npx -y forma-3d@0.4.1 eval`, e o portão reprova comando de geração sem versão presa. Nenhum `.glb`
+desta rodada foi regerado; as cinco peças seguem instaladas com a contagem antiga, e o cabeçalho de
+cada uma diz, com data, que a ferramenta nova mede outra coisa.
+
+### 37.4 Os cabeçalhos que mentiam
+
+Seis dos 25 cabeçalhos não fechavam com o `.glb` instalado. Três não declaravam número nenhum ("contado
+pela ferramenta na geração"), e três declaravam número errado:
+
+- `arvore_baixa.forma` dizia 133 e o `.glb` mede 134.
+- `arvore_folhosa.forma` dizia 205 e o `.glb` mede 208.
+- `galera.forma` não tinha linha de custo; a prosa conta que a peça fechava em 174 triângulos com a
+  verga atravessando o mastro e em 150 com ela só encostada, e o instalado mede 150.
+
+Antes de escrever número novo, regerei as três com a 0.4.1 e contei: 134, 208 e 150. O texto produz
+exatamente o que está instalado, então o número do cabeçalho passou a ser o medido no `.glb`, com data.
+O caso da galera mostrou um erro do meu próprio leitor: procurar o primeiro número seguido de
+"triângulos" pegava o 174 da história, não o custo. A linha vale quando começa com `Custo:`.
+
+### 37.5 A prova de que o portão reprova
+
+Portão que nunca falhou não provou nada. Três casos, cada um com o arquivo restaurado depois:
+
+- custo mentindo, o `arvore.forma` de 50 triângulos declarando 60: `--falhar` sai com código 1 e a
+  linha do problema nomeia o arquivo, o número declarado e o medido;
+- fonte aposentada de volta na pasta viva, o `guerreiro.forma` movido de `_aposentado/` para
+  `ferramentas/forma/`: código 1, com a frase que explica que rodar a `forma` regravaria a peça;
+- comando de geração sem `@0.4.1` no `LEIA.md`: código 1.
+
+Restaurados os três, o portão volta a `RESULTADO: ok` com código 0.
+
+### 37.6 O que esta rodada não fez
+
+- Nenhum `.glb` do repositório foi regerado. As cinco peças que a 0.4.6 triangula diferente continuam
+  instaladas com a geometria que o dono já viu, e trocá-las é decisão dele, não efeito colateral de
+  atualizar ferramenta.
+- A comparação é de contagem de triângulos, não de geometria idêntica. As 25 peças batem o número, e
+  nem vértice nem hash foram comparados: o `.glb` instalado passa por conversão que parte vértice, e a
+  ordem que o exportador escreve não é estável entre execuções.
+- O portão não roda a ferramenta, então ele não pega uma peça cujo texto mudou e cujo `.glb` foi
+  regerado com a mesma contagem. Pegar isso exige regerar e comparar malha a malha, que é trabalho de
+  quem mexe na peça, com rede e com a versão presa.
+- As dezessete peças de unidade que saem da `forma` continuam com 136 a 158 triângulos e fora do estilo
+  soldadinho. A fonte está versionada e mapeada; o estilo é outra conta, e depende do dono.

@@ -1,6 +1,8 @@
 # Mecha: andarilho de quatro pernas, corpo baixo, torre com dois motores e cabeca com viseira.
 # Base em z=0.
 # Custo: ate 160 triangulos, 0.90 de altura, 0.50 de largura e 0.40 de fundo.
+# A forma 0.4.6 conta 160 e nao 158: a versao da ferramenta mudou a triangulacao e
+# o .glb nao foi regerado. Ver secao 37 de docs/estudio/60-modelos-3d.md.
 # A camera do jogo olha do sul com 52 graus de inclinacao, entao a face que a peca mais mostra e o
 # tampo, e nao a frente. O primeiro desenho era um humanoide de frente, e na captura cap-mecha1.png
 # ele lia como um bloco verde de duas pernas: visto de cima, peito, ombros e cabeca viram telhados

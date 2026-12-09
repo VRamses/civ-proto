@@ -28,11 +28,19 @@ o jogo lê o `.glb` já gerado. O texto da licença está em `LICENSE-forma.txt`
 Na raiz do repositório, uma peça por vez:
 
 ```
-npx -y forma-3d eval --strict --out assets/modelos/guerreiro.glb --render build/guerreiro.png ferramentas/forma/guerreiro.forma
+npx -y forma-3d@0.4.1 eval --strict --out assets/modelos/arqueiro.glb --render build/arqueiro.png ferramentas/forma/arqueiro.forma
 ```
 
+**A versão vai presa**, e isso não é preciosismo: `npx -y forma-3d` sem o `@` pega a última publicada,
+e a 0.4.6 triangula diferente da 0.4.1 em cinco peças desta pasta (o blindado de 136 para 142, o drone
+de 152 para 160, o elefante de 152 para 168, o helicóptero de 156 para 170 e o mecha de 158 para 160).
+Regerar com a versão solta troca a geometria de cinco peças do mapa sem erro nenhum aparecer, e o
+`.glb` continua válido. Com a 0.4.1 presa, as 25 peças desta pasta reproduzem a contagem de triângulos
+do `.glb` instalado. Quem tiver motivo para subir de versão regera uma peça, mede as duas e olha na
+tela antes de aceitar as outras.
+
 O `--render` é conferência, não arte final: sai um PNG de quatro vistas para julgar silhueta, em
-`build/`, pasta gerada e fora do versionamento. A gramática inteira sai com `npx -y forma-3d spec`.
+`build/`, pasta gerada e fora do versionamento. A gramática inteira sai com `npx -y forma-3d@0.4.1 spec`.
 
 Pré-requisito: Node 20 ou mais novo, com rede na primeira execução do `npx`. A máquina de
 desenvolvimento tem Node 24.21.0 e npm 11.17.0.
@@ -63,8 +71,20 @@ o comando acima e commita a fonte e o `.glb` no mesmo commit.
   segmento (`segs=6`) ou usa `| decimate(0.6)` antes de aceitar.
 - Peça de unidade não usa `sphere` nem `torus`: a esfera nasce com 512 faces (96 com `segs=8`) e o
   toro de doze segmentos com 144, e a união `add` ainda parte as faces no encontro. Caixa, cone de
-  seis segmentos e `revolve` de seis cabem no teto; foi assim que o espadachim, o batedor, o
-  fundibulário, o piqueiro e a legião fecharam em 146, 132, 154, 128 e 154 triângulos, medidos em
-  08/12/2026 os quatro primeiros e em 09/12/2026 a legião.
-- Comentário no topo do arquivo dizendo o que a peça é e o custo em triângulos.
+  seis segmentos e `revolve` de seis cabem no teto; foi assim que as cinco peças de infantaria antiga
+  fecharam em 146, 132, 154, 128 e 154 triângulos, medidos em 08/12/2026 os quatro primeiros e em
+  09/12/2026 a legião. Essas cinco saíram da `forma` no mesmo dia e hoje vêm do Blender, com 776
+  triângulos; o texto delas está em `_aposentado/`, e o motivo também.
+- Comentário no topo do arquivo dizendo o que a peça é e o custo em triângulos. A linha do custo
+  começa com `Custo:` e traz o número que o `.glb` instalado mede: `ferramentas/checar_fontes.py`
+  compara os dois e reprova quando divergem, então texto mexido sem regerar o `.glb` (ou `.glb`
+  regerado sem atualizar o custo) não passa calado.
 - Sem textura e sem `mat` com cor: o material é do jogo.
+
+## A pasta `_aposentado`
+
+Fonte que deixou de gerar a peça instalada sai da pasta viva e vai para `_aposentado/`, com o motivo
+escrito. Fonte viva que ninguém tira é armadilha: o comando de geração continua aceitando o arquivo e
+regrava o `.glb` por cima da peça nova, sem erro nenhum. Hoje há seis arquivos lá, os de infantaria
+antiga, e `ferramentas/checar_fontes.py` reprova a volta de qualquer um deles para cá.
+

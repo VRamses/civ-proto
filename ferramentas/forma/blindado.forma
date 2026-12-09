@@ -1,5 +1,7 @@
 # Blindado: carro de combate com duas esteiras, casco, torre e canhao. Base em z=0.
 # Custo: 136 triangulos, 0.29 de altura, 0.58 de comprimento e 0.30 de largura.
+# A forma 0.4.6 conta 142 e nao 136: a versao da ferramenta mudou a triangulacao e
+# o .glb nao foi regerado. Ver secao 37 de docs/estudio/60-modelos-3d.md.
 # A peca corre em x, e nao em y, pela regra do LEIA.md: a camera olha do sul com giro zero, e o
 # canhao e a esteira de perfil sao o que fazem a peca ler como blindado em vez de cavalo. A barriga
 # entre as duas esteiras existe para a peca nao ler como mesa vista de frente. O casco e a torre sao

@@ -44,6 +44,18 @@ garante que a geometria não mude ao mexer num só. Refatorar para um `comum.py`
 o `.glb` de todas as peças de uma vez, então não se faz sem querer refazer as seis e provar de novo.
 
 O estilo é o soldadinho pedido pelo dono em 09/12/2026: corpo de brinquedo, sem osso e sem animação,
-com equipamento trocado por arquétipo. As outras dezessete peças de unidade continuam sem fonte
-versionada: os `.glb` delas estão em `assets/modelos/`, com 136 a 158 triângulos, e o script que os
-gerou não está no repositório nem nesta pasta.
+com equipamento trocado por arquétipo.
+
+## As outras dezessete peças de unidade
+
+Elas não vêm daqui, e a frase que ficou escrita até 09/12/2026 dizia que elas não tinham fonte
+versionada. Estava errada: as dezessete vêm do texto `.forma` de `ferramentas/forma/`, versionado como
+estes scripts, com o custo em triângulos no cabeçalho de cada uma (`arqueiro.forma`, `lanceiro.forma`,
+`mosquete.forma` e as outras catorze). O que faltava não era a fonte, era o mapa entre peça e fonte:
+nada no repositório dizia qual `.glb` vinha da `forma` e qual vinha do Blender, e seis `.forma` de
+peças que já eram Blender continuavam na pasta viva, prontos para regravar a peça nova por cima.
+
+Esse mapa agora existe e é medido: `ferramentas/checar_fontes.py` lê os 37 `.glb`, diz qual fonte
+gerou cada um, compara o custo declarado com o que o arquivo mede e reprova peça sem fonte, contagem
+divergente e fonte aposentada que volta.
+

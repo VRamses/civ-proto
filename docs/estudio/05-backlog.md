@@ -242,8 +242,8 @@ Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 ## Estado das pendências em 08/12/2026
 
-Escrito na madrugada de 08/12/2026 e atualizado no HEAD `bdd3b49`, em 09/12/2026, depois da bateria
-de 33 suítes com 13.410 provas e 0 falhas, medidos em 09/12/2026. O que segue é o que **depende de
+Escrito na madrugada de 08/12/2026 e atualizado em 09/12/2026, depois da bateria de 33 suítes com
+13.412 provas e 0 falhas e do portão de fontes fechando `RESULTADO: ok` nos 37 `.glb`. O que segue é o que **depende de
 decisão do dono** e o que **ainda não existe**, separado do que já está no repositório.
 
 ### Depende do dono
@@ -287,10 +287,13 @@ decisão do dono** e o que **ainda não existe**, separado do que já está no r
 
 ### Ainda não existe
 
-1. **Geometria nova das peças 3D.** Vinte e duas das vinte e três peças de unidade continuam as de
-   `forma-core 0.4`, um nó único `forma_mesh`, sem material; a legião já vem do Blender, com cor de
-   vértice própria. Medidas em 09/12/2026, somando as 23: 4.012 triângulos e 12.036 vértices. As
-   cinco de cenário somam 252 triângulos e 756 vértices. O que
+1. **Geometria nova das peças 3D.** As 23 peças de unidade somam, medidas em 09/12/2026 pelo
+   `ferramentas/checar_fontes.py`: 7.180 triângulos e 12.066 vértices. Seis delas, as de infantaria
+   antiga, já são o estilo soldadinho de brinquedo, feito no Blender com 776 triângulos cada uma e
+   cor de vértice própria; as outras dezessete saem do texto `forma` e ficam entre 136 e 158
+   triângulos, com um nó único `forma_mesh`. As 8 peças de cenário somam 724 triângulos e 2.172
+   vértices, e as 6 de construção somam 1.674 e 3.314. Toda peça tem fonte versionada, e o mapa
+   entre peça e fonte é conferido pelo portão: ver [60-modelos-3d](60-modelos-3d.md), seção 37. O que
    mudou em 08/12 foi a proporção, o portão de
    envelope por classe, as duas peças aéreas (jato/drone e helicóptero), o blindado, o elefante de
    guerra, o carro de guerra, o mecha, o canhão, o veleiro, o mosquete, o cavalo leve, a galera e o drone de combate, que
@@ -298,10 +301,12 @@ decisão do dono** e o que **ainda não existe**, separado do que já está no r
    de tubo, as duas unidades de vela, a infantaria de arma de fogo, a cavalaria e o drone da lista de
    silhueta emprestada. Depois disso a galera tirou o trirreme do barco, que saiu do catálogo, e as quatro
    peças de infantaria antiga (espadachim, batedor, fundibulário e piqueiro) tiraram o batedor, o
-   fundibulário, o espadachim e o piqueiro do guerreiro, em 146, 132, 154 e 128 triângulos. Em
-   09/12/2026 a legião ganhou peça própria, de 154 triângulos, e o último empréstimo declarado
-   acabou: nenhuma unidade do jogo desenha a malha de outra família. Faltam também enfeite, estado
-   de dano e animação. Detalhe em [60-modelos-3d](60-modelos-3d.md), seções 24 e 26.
+   fundibulário, o espadachim e o piqueiro do guerreiro, em 146, 132, 154 e 128 triângulos,
+   números que hoje são história: as seis foram refeitas no Blender em 09/12/2026, com 776
+   triângulos cada uma, e as fontes velhas estão aposentadas em
+   `ferramentas/forma/_aposentado/`. O último empréstimo declarado acabou: nenhuma unidade do jogo
+   desenha a malha de outra família. Faltam também enfeite, estado de dano e animação. Detalhe em
+   [60-modelos-3d](60-modelos-3d.md), seções 24, 26 e 37.
 2. **Retrato a partir de foto para os outros 15 líderes.** Só o Vargas tem foto de referência. As outras
    quinze placas nasceram de texto e podem não lembrar a figura histórica. O caminho para corrigir já
    existe e está provado (`ferramentas/retratos/retrato_da_foto.py`), falta a foto de cada um. Ver

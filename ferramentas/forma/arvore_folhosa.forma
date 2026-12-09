@@ -1,6 +1,7 @@
 # Folhosa estreita: tronco a mostra e copa em tres lobos altos, para a silhueta nao ser um ovo nem
 # uma pedra. Base em z=0.
-# Custo: 205 triangulos medidos pelo build, 0.46 de altura, 0.34 de largura.
+# Custo: 208 triangulos medidos no .glb instalado em 09/12/2026, 0.46 de altura, 0.34 de
+# largura. O texto dizia 205 desde a primeira medicao.
 tronco = cyl(0.05, 0.21, segs=6, z0=0)
 miolo = revolve([(0.045, 0.19), (0.13, 0.24), (0.16, 0.31), (0.13, 0.40), (0.00, 0.46)], segs=7)
 lobo_a = revolve([(0.03, 0.25), (0.085, 0.29), (0.09, 0.35), (0.045, 0.39), (0.00, 0.41)], segs=6) | move(0.10, 0.03, 0)
