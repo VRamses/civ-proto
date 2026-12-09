@@ -19,7 +19,8 @@ constantes `TOTAL_ESPERADO` de cada suíte e da soma das provas impressas na rod
 duas contas dão 13.412, e a bateria fecha com `suites com falha: 0`. A bateria de cena,
 `--autotest`, deu **690 provas ok e 0 falhas**, contada à parte; o `validar.cmd` fechou com 0 aviso,
 o `checar_mortos.py` não achou constante sem uso, o `checar_refs.py` não achou referência com número
-de linha, o portão de fontes fechou `RESULTADO: ok` nos 37 `.glb` e o portão de constantes mediu 1207
+de linha, o portão de fontes fechou `RESULTADO: ok` nos 37 `.glb`, o portão de travessões não achou
+travessão em 295 arquivos de texto e o portão de constantes mediu 1207
 constantes de arquivo em `.gd`. Depois desta medição o
 teto de altura da serra subiu e o degrau de tom da parede da montanha entrou, e a mesma bateria passou
 a medir 1208 constantes de arquivo, com a mesma contagem de suítes, de provas e de falhas.
@@ -371,6 +372,36 @@ sem o `@0.4.1` saiu com código 1. O terceiro caso é o mais caro dos três: sem
 a última publicada, e a 0.4.6 triangula diferente da 0.4.1 em cinco das 25 peças da pasta, o que troca a
 geometria de cinco peças do mapa sem erro nenhum aparecer. O detalhe está em
 [60-modelos-3d](60-modelos-3d.md), seção 37.
+
+### O portão dos travessões, 4d
+
+`python ferramentas/checar_travessoes.py --falhar` varre os arquivos de texto versionados e reprova
+travessão (U+2014) em qualquer um deles. A lista vem do `git ls-files`, não de caminhar o disco, então
+log de console e rascunho de `build/` não entram na conta: 295 arquivos de texto varridos, 0 travessão,
+1 isento, 0 ilegível. O número é 295 porque a medição de antes do commit não contava o próprio portão,
+que ainda não estava versionado. O isento é `ferramentas/retratos/referencias.json`, que é metadado copiado da
+Wikimedia e não texto escrito aqui.
+
+A regra de não usar travessão já existia, e nenhum dos seis portões olhava para ela. Medido em
+09/12/2026: 44 travessões em 6 arquivos, todos anteriores à regra. Dezenove em
+`51-varredura-do-teto.md`, quinze em `50-cobertura-de-prova.md`, sete nos comentários de
+`varredura_teto.gd` e um em cada um de `comparar_guarda.py`, `teste_config.gd` e `teste_sim.gd`. Cada um
+virou dois pontos, vírgula, ponto final ou parêntese, conforme a frase pedia, e nenhum número mudou.
+
+Duas armadilhas na troca. A primeira: `teste_sim.gd` usava o travessão como dado, na prova de que
+nenhum evento do jogo usa travessão, então trocar o literal por vírgula teria apagado a prova. O
+literal virou o escape `"\u2014"`, e uma sonda headless mediu `len=3 code=8212` e igualdade com
+`String.chr(0x2014)`, que é o mesmo caractere. A segunda: a primeira versão do portão caminhava o disco
+e trazia 93 logs de console em UTF-16 como ilegíveis, o que reprovaria por motivo errado; a lista passou
+a vir do `git ls-files`.
+
+A prova de que ele reprova: uma linha com travessão plantada no fim de `07-testes.md` fez o portão sair
+com código 1 e apontar `07-testes.md:473`; restaurado o arquivo, `RESULTADO: ok` e código 0.
+
+Limites honestos: ele reprova travessão (U+2014) e mais nada. Travessão curto (U+2013) e sinal de menos
+(U+2212) seguem liberados de propósito, porque aparecem em data e conta de terceiro. Como a lista vem do
+git, arquivo não versionado nunca é varrido. E ausência do caractere não prova que a frase que tomou o
+lugar dele ficou boa.
 
 ## Camada 2: teste de usabilidade
 

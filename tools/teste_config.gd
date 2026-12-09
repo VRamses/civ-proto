@@ -437,7 +437,7 @@ func _conferir_restauracao() -> void:
 	# O N não pode depender de a máquina ter um user://config.cfg antes da
 	# suíte: antes, este bloco contava 1 prova sem arquivo e 2 com arquivo.
 	# Agora são sempre 2 provas: a existência tem de bater com o antes, e o
-	# conteúdo só é conferido quando havia arquivo — a segunda prova passa
+	# conteúdo só é conferido quando havia arquivo, e a segunda prova passa
 	# por vacuidade quando não havia.
 	_ok(FileAccess.file_exists(CFG.CAMINHO) == _tinha_arquivo,
 		"o arquivo depois existe só se existia antes",

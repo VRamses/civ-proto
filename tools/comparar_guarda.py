@@ -5,7 +5,7 @@ e reproduzidos aqui em Linux.
 
 Os dados canônicos vivem DENTRO deste arquivo, não num documento: o
 docs/estudio/49-espiral-de-unidades.md não existe na main (vive no branch
-do PR #1) e a seção 1 dele só traz 4 linhas de exemplo — as 20 de verdade
+do PR #1) e a seção 1 dele só traz 4 linhas de exemplo. As 20 de verdade
 estão na tabela da seção 2, sem ed/tech/placar. As 20 linhas abaixo, no
 formato que o balance.gd imprime, são a auditoria do Victor.
 

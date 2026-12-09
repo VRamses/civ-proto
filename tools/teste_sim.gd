@@ -133,7 +133,7 @@ func _conferir_texto() -> void:
 		var t := String(e.texto)
 		if t.contains("!"):
 			sem_exclamacao = false
-		if t.contains("—"):
+		if t.contains("\u2014"):
 			sem_travessao = false
 		if not t.ends_with("."):
 			com_ponto = false

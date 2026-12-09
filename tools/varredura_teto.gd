@@ -4,9 +4,9 @@ extends SceneTree
 #
 # O lote de tools/balance.gd diz com quantas unidades, cidades e tecnologias cada lado
 # termina a partida, mas não diz o ouro final nem se o lado terminou encostado no teto.
-# Esta ferramenta copia a montagem de partida do balance.gd, linha por linha — as mesmas
+# Esta ferramenta copia a montagem de partida do balance.gd, linha por linha: as mesmas
 # 20 sementes, o mesmo mapa 34x24, o mesmo limite de 300 turnos, a mesma IA nos dois
-# lados, a mesma contagem de turno (o contador sobe antes da checagem de fim) — e
+# lados, a mesma contagem de turno (o contador sobe antes da checagem de fim), e
 # acrescenta, por partida, o ouro final de cada lado e a marca de teto. Nada em scripts/
 # foi tocado: só leitura do estado no fim da partida, que não muda o jogo.
 #
@@ -21,7 +21,7 @@ extends SceneTree
 # A linha de cada partida é a do balance.gd, byte a byte até o Legado, com dois campos
 # a mais no fim: o ouro final (`ouro 0/1`) e a marca de teto (`teto 0`, `teto 1`,
 # `teto 0+1` ou `teto -`). Um lado está no teto quando termina com unidades maiores
-# ou iguais ao teto dele — `teto_de_unidades(dono)` — e o teto é maior que zero.
+# ou iguais ao teto dele, que é `teto_de_unidades(dono)`, e o teto é maior que zero.
 # É >=, não ==: o lado pode terminar acima do teto porque perde cidade depois de
 # treinar. Com o teto desligado (`--teto-cidade=0`), a marca é sempre `-`: sem teto,
 # ninguém bate nele.
@@ -30,13 +30,13 @@ extends SceneTree
 # (média e maior por partida), cidades por lado (média e maior), ouro final (média por
 # lado), tecnologias (média por lado) e quantas partidas terminaram no teto por lado.
 # Termina com `BALANCE OK` quando nenhuma partida falha e as 20 linhas estão
-# presentes, como o balance.gd — se faltar alguma, imprime `INCOMPLETO: N de 20`
+# presentes, como o balance.gd: se faltar alguma, imprime `INCOMPLETO: N de 20`
 # e sai com 1, porque a rodada 2 não tem guarda canônica e a contagem é a única
 # proteção.
 #
 # Diferença para o balance.gd, registrada para não haver surpresa: esta ferramenta
 # grava o progresso em docs/estudio/varredura-progresso-<apelido>.txt, como o
-# balance.gd grava o dele — a saída do console fica presa no buffer do pipe e não
+# balance.gd grava o dele; a saída do console fica presa no buffer do pipe e não
 # serve para acompanhar um lote de sete minutos, nem para distinguir rodada lenta
 # de rodada travada na hora de aplicar o limite de 30 minutos. O arquivo é
 # ignorado pelo git, como o do balance.gd. A ferramenta não reescreve o
@@ -299,7 +299,7 @@ func _no_teto(jogo, dono: int, unidades: int) -> bool:
 	# O teto que vale é o do jogo, lido no fim da partida: com `--teto=` é o teto por
 	# população, com `--teto-cidade=` é o teto por cidade, e desligado ele volta 0.
 	# É >=, não ==: o teto é teto_por_cidade * max(1, cidades) e o lado pode terminar
-	# ACIMA dele, porque perde cidade depois de treinar — na semente 20261327 o lado 0
+	# ACIMA dele, porque perde cidade depois de treinar, na semente 20261327 o lado 0
 	# termina com 2 cidades e 9 unidades, teto 8. O == marcaria esse lado com "-",
 	# que é dizer "não encostou no teto" sobre um lado que passou dele. Com teto 2 o
 	# estouro fica mais frequente, então o erro do == cresce exatamente onde a

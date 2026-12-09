@@ -59,7 +59,7 @@ O `rodar_testes.cmd` passou de 27 para **29 suítes**.
 Contagens desta medição de 06/12/2026: `teste_config` 112, `teste_retrato` 54 e `teste_pesquisa`
 100. No HEAD `ee29c93`, em 08/12/2026, são 112, 165 e 192 provas, na tabela do `07-testes.md`.
 
-### `tools/teste_config.gd` — 112 provas, `TESTE DE CONFIG OK`
+### `tools/teste_config.gd`: 112 provas, `TESTE DE CONFIG OK`
 
 A tabela de ajustes (`CAMINHO` é `user://config.cfg`, 10 ajustes em 3
 grupos), o padrão de cada campo antes de existir arquivo, o `salvar()`
@@ -83,7 +83,7 @@ registra um ERROR por chave ausente; quando o arquivo está corrompido, o
 `ConfigFile` registra o erro de parse. Nos dois casos o comportamento
 provado é o mesmo: o campo cai no padrão e a carga continua.
 
-### `tools/teste_retrato.gd` — 54 provas, `TESTE DE RETRATO OK`
+### `tools/teste_retrato.gd`: 54 provas, `TESTE DE RETRATO OK`
 
 Os 16 líderes do conteúdo, cada um com cor, adorno, emblema e silhueta
 válidos e PNG em `assets/retratos/`, usando as 8 silhuetas e os 8 adornos.
@@ -99,7 +99,7 @@ que o jogo usa (96, 128 e 192 px), o medalhão fica dentro da placa e a
 placa é o quadrado inteiro. Nada depende de relógio nem de sorteio: o
 arquivo não tem `RandomNumberGenerator`, `randi(`, `randf(` nem `Time`.
 
-### `tools/teste_pesquisa.gd` — de 7 para 100 provas, `TESTE DE PESQUISA OK`
+### `tools/teste_pesquisa.gd`: de 7 para 100 provas, `TESTE DE PESQUISA OK`
 
 As 7 provas originais continuam iguais. As 93 novas cobrem o fluxo de
 verdade, nos dois lados: na simulação, escolher tecnologia, custo do
@@ -149,26 +149,26 @@ log. Era verde falso, por dois defeitos somados.
 
 **O aborto.** Em `tools/teste_config.gd:394`, a prova do passo pela tela
 chamava `String(c.obter("som_volume"))`. O volume é inteiro, e não existe
-construtor `String()` sobre inteiro em GDScript — o certo é `str(...)`.
+construtor `String()` sobre inteiro em GDScript; o certo é `str(...)`.
 O erro acontecia na avaliação do argumento do `_ok`, antes de o `_ok`
 entrar, então aquela prova não somava em `provas` nem em `falhas`, e a
 `_conferir_tela()` parava ali. Aquela prova e as 7 seguintes nunca
 contaram: botão de valor do volume, botão de valor para os dez ajustes,
 alvo de clique 28x32, restaurar padrões pela tela, `texto_de()` de chave
 desconhecida, `abrir()` e `fechar()`. O `_rodar` ainda chegava ao fim e
-imprimia `OK`, porque nada tinha falhado — só faltado. A correção é a
+imprimia `OK`, porque nada tinha falhado, só faltado. A correção é a
 troca por `str(...)` na linha 394.
 
 **O 103: a restauração, provada.** A primeira versão imprimia 103 aqui e
 104 na máquina do Victor, com o mesmo código e o mesmo defeito. A causa é
 a `_conferir_restauracao()`, que contava 1 prova sem `user://config.cfg`
-antes da suíte e 2 com arquivo — a explicação que este documento trazia
+antes da suíte e 2 com arquivo, e a explicação que este documento trazia
 desde o começo.
 
 A medição do Victor que parecia contrariar a causa estava errada: ele
 apagava `%APPDATA%\Godot\app_userdata\civ-proto\config.cfg`, mas o projeto
 se chama "Civ Proto" e o arquivo real ficava em
-`...\app_userdata\Civ Proto\config.cfg`, intocado — então toda rodada dele
+`...\app_userdata\Civ Proto\config.cfg`, intocado, então toda rodada dele
 era "com arquivo" e dava 104 nas duas. Refeita direito, com o código
 antigo (`7128939`), apagando e conferindo o caminho certo: sem
 `user://config.cfg`, `provas: 103 | falhas: 0`, com `SCRIPT ERROR`; com
@@ -180,21 +180,21 @@ verdadeiro. Ou seja, a restauração roda depois do aborto e é ela que soma
 
 A medição daqui, com o código antigo e uma sonda com prints, diz o mesmo:
 sem arquivo, 103; com arquivo, 104; e a sonda mostrou que a
-`_conferir_restauracao()` roda, sim, depois do aborto — `antes_tela`
+`_conferir_restauracao()` roda, sim, depois do aborto: `antes_tela`
 com 99 provas, `depois_tela` com 102, restauração entrando em seguida.
 Ou seja, o erro aborta a `_conferir_tela()`, mas o `await` no `_rodar`
 não aborta junto: o `_rodar` continua e a restauração roda.
 
 A cautela que fica é outra: o N da primeira versão dependia do estado da
-máquina — existir ou não um `user://config.cfg` antes da suíte — e não do
+máquina, existir ou não um `user://config.cfg` antes da suíte, e não do
 código. Com a correção, isso acabou: a restauração conta sempre 2 provas
 e o total é 112 com e sem arquivo.
 
-O que está provado: com a correção — o
-`str(...)`, a restauração contando sempre 2 provas e a guarda de total —
+O que está provado: com a correção, o
+`str(...)`, a restauração contando sempre 2 provas e a guarda de total,
 o total é 112 nas duas máquinas, com e sem arquivo pré-existente,
 medido aqui e pelo Victor rodando o `47f1c6e`. A
-`_conferir_restauracao()` agora conta sempre 2 provas — a existência do
+`_conferir_restauracao()` agora conta sempre 2 provas, e a existência do
 arquivo depois tem de bater com a de antes, e o conteúdo só é conferido
 quando havia arquivo, passando por vacuidade quando não havia. A
 contagem estática das chamadas `_ok`/`_mesmo` da suíte também dá 112.
@@ -205,11 +205,11 @@ agora tem `TOTAL_ESPERADO := 112` e o `_rodar` soma a diferença em
 `if falhas > 0` imprime `TESTE DE CONFIG FALHOU` e sai com 1. A
 primeira versão da guarda, no `47f1c6e`, fazia `quit(1)` direto: não
 funcionava, porque `quit()` não aborta a função e o último `quit`
-vence — o `quit(0)` do `OK` abaixo engolia o `quit(1)`, e a bateria
+vence: o `quit(0)` do `OK` abaixo engolia o `quit(1)`, e a bateria
 fechava com `suites com falha: 0`. A guarda foi provada sabotando o
 total para 111: saiu `TESTE DE CONFIG FALHOU: contou 112 provas,
 esperava 111`, depois `provas: 112 | falhas: 1` e `TESTE DE CONFIG
-FALHOU`, sem nenhum `TESTE DE CONFIG OK`, com saída 1 — o que o
+FALHOU`, sem nenhum `TESTE DE CONFIG OK`, com saída 1, o que o
 `rodar_testes.cmd` conta como `suites com falha: 1`. A lição registrada:
 `falhas: 0` com código de saída 0 não prova que todas as provas
 rodaram; só o total contado contra um total esperado prova. Verificação:

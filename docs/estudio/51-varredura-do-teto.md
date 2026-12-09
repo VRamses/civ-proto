@@ -17,9 +17,9 @@
 ## 1. Como foi medido
 
 O instrumento é `tools/varredura_teto.gd`. Ele copia a montagem de partida
-do `balance.gd`, linha por linha — as mesmas 20 sementes, o mesmo mapa, o
+do `balance.gd`, linha por linha: as mesmas 20 sementes, o mesmo mapa, o
 mesmo limite de 300 turnos, a mesma IA nos dois lados, a mesma contagem de
-turno (o contador sobe antes da checagem de fim) — e acrescenta, por
+turno (o contador sobe antes da checagem de fim), e acrescenta, por
 partida, o ouro final de cada lado e a marca de teto. O ouro é lido de
 `jogo.jogador(dono).get("ouro", 0)`, a mesma leitura do `medir_espiral.gd`;
 o `balance.gd` não imprime ouro. A marca de teto é `unidades >=
@@ -69,15 +69,15 @@ média por lado no fim; no teto é a contagem por lado, e `-` quando o teto
 está desligado. Turno médio é a média dos turnos de fim, com a mediana
 entre parênteses.
 
-| Teto por cidade | Turno médio (mediana) | Fim (vitória/cultura, derrota/cultura, derrota/ciência, vitória/ciência) | Unidades somadas (média / maior) | Cidades por lado (média / maior) — total por partida (média / maior) | Ouro final por lado (média / maior) | Tecnologias por lado (média) | No teto (jogador 0 / rival) |
+| Teto por cidade | Turno médio (mediana) | Fim (vitória/cultura, derrota/cultura, derrota/ciência, vitória/ciência) | Unidades somadas (média / maior) | Cidades por lado (média / maior), e o total por partida (média / maior) | Ouro final por lado (média / maior) | Tecnologias por lado (média) | No teto (jogador 0 / rival) |
 |---|---|---|---|---|---|---|---|---|
-| 0* | 143,1 (129) | 10, 6, 0, 2 | 135,7 / 194 | 3,3 / 4 — 6,6 / 8 | 375,6 / 5193 | 12,6 | — |
-| 2 | 102,2 (96) | 8, 6, 1, 5 | 12,8 / 20 | 3,2 / 5 — 6,5 / 10 | 1235,3 / 2434 | 12,1 | 17 / 17 |
-| 3 | 104,3 (98) | 7, 8, 0, 5 | 18,6 / 30 | 3,2 / 6 — 6,5 / 10 | 1108,8 / 2256 | 12,2 | 16 / 16 |
-| 4 | 104,8 (100) | 7, 8, 2, 3 | 25,0 / 32 | 3,2 / 5 — 6,5 / 8 | 911,1 / 2285 | 12,1 | 16 / 17 |
-| 5 | 109,9 (103) | 5, 8, 1, 6 | 30,6 / 40 | 3,2 / 5 — 6,5 / 8 | 753,6 / 2285 | 12,2 | 15 / 14 |
-| 6 | 111,0 (104) | 6, 9, 0, 5 | 37,0 / 48 | 3,2 / 4 — 6,5 / 8 | 566,5 / 2314 | 12,2 | 17 / 15 |
-| 8 | 119,2 (112) | 6, 10, 0, 4 | 48,8 / 64 | 3,2 / 4 — 6,5 / 8 | 371,2 / 2521 | 12,3 | 12 / 12 |
+| 0* | 143,1 (129) | 10, 6, 0, 2 | 135,7 / 194 | 3,3 / 4 (6,6 / 8) | 375,6 / 5193 | 12,6 | não há |
+| 2 | 102,2 (96) | 8, 6, 1, 5 | 12,8 / 20 | 3,2 / 5 (6,5 / 10) | 1235,3 / 2434 | 12,1 | 17 / 17 |
+| 3 | 104,3 (98) | 7, 8, 0, 5 | 18,6 / 30 | 3,2 / 6 (6,5 / 10) | 1108,8 / 2256 | 12,2 | 16 / 16 |
+| 4 | 104,8 (100) | 7, 8, 2, 3 | 25,0 / 32 | 3,2 / 5 (6,5 / 8) | 911,1 / 2285 | 12,1 | 16 / 17 |
+| 5 | 109,9 (103) | 5, 8, 1, 6 | 30,6 / 40 | 3,2 / 5 (6,5 / 8) | 753,6 / 2285 | 12,2 | 15 / 14 |
+| 6 | 111,0 (104) | 6, 9, 0, 5 | 37,0 / 48 | 3,2 / 4 (6,5 / 8) | 566,5 / 2314 | 12,2 | 17 / 15 |
+| 8 | 119,2 (112) | 6, 10, 0, 4 | 48,8 / 64 | 3,2 / 4 (6,5 / 8) | 371,2 / 2521 | 12,3 | 12 / 12 |
 
 \* O teto 0 é parcial: 18 das 20 partidas, sem `BALANCE OK`. Ver a seção 4.
 
@@ -92,8 +92,8 @@ ambiente às 20:49, com 18 das 20 partidas completas, e não seria
 terminada dentro do limite de qualquer jeito: a última partida completa é
 a semente 20261320, no turno 131, e o jogo 19 (semente 20261327) estava no
 turno 120 quando o processo morreu. Cada partida do teto 0 leva de 50 a
-190 segundos. A rodada não foi rodada de novo: é determinística — mesmas
-sementes, mesmo código — e cairia no mesmo limite.
+190 segundos. A rodada não foi rodada de novo: é determinística: mesmas
+sementes, mesmo código, e cairia no mesmo limite.
 
 Não é travamento: o log parcial tem zero `SCRIPT ERROR` e zero `FALHOU`,
 e o arquivo de progresso mostrava partida atrás de partida. O que
@@ -101,7 +101,7 @@ estourou foi o tempo, e o tempo é o achado. Sem teto, o turno médio sobe
 para 143,1 (mínimo 108, máximo 234, contra 104,8 no teto 4), as unidades
 somadas vão a 135,7 de média e 194 de máximo (contra 25,0 e 32 no teto 4),
 e a rodada inteira passa de 30 minutos. O ouro médio cai para 375,6 por
-lado, com um máximo de 5193 num lado só — a dispersão é muito maior que
+lado, com um máximo de 5193 num lado só, e a dispersão é muito maior que
 nos outros valores. As 18 partidas entram na tabela como parciais,
 marcadas, e não como se fossem 20.
 
@@ -132,26 +132,26 @@ As unidades somadas crescem perto de uma reta: 12,8, 18,6, 25,0, 30,6,
 37,0 e 48,8, cerca de 6 unidades por ponto de teto, um pouco abaixo de
 teto vezes 6,5 cidades por partida, porque nem todo lado termina no teto.
 O ouro final cai na mesma direção, sem exceção: 1235, 1109, 911, 754, 567
-e 371 — cada ponto a mais de teto custa em média 144 de ouro por lado em
+e 371: cada ponto a mais de teto custa em média 144 de ouro por lado em
 manutenção. O turno médio cresce junto, de 102,2 para 119,2. O que não se
 mexe é a expansão e a pesquisa: cidades por lado ficam em 3,2 em todos os
 valores, e tecnologias por lado entre 12,1 e 12,3. O teto muda o tamanho
 do exército e o preço dele, não o mapa nem a ciência.
 
 O joelho da curva está entre o 6 e o 8, e é na coluna do teto, não na das
-unidades. Até o 6, de 72% a 85% dos lados terminam no teto — a regra ainda
+unidades. Até o 6, de 72% a 85% dos lados terminam no teto, e a regra ainda
 decide o estoque. No 8, só 60% terminam nele: o jogo acaba por cultura ou
 ciência antes de o teto ser alcançado, e a regra passa de teto a
 decoração. O outro joelho é o do ouro: a queda é constante, mas no 8 o
 ouro médio é um terço do do 2, e a manutenção passa a comer quase tudo o
 que entra. Do outro lado, o teto 0 mostra o extremo oposto: sem teto o
-jogo não fica mais curto, fica mais longo e mais lento — 143,1 turnos de
+jogo não fica mais curto, fica mais longo e mais lento: 143,1 turnos de
 média e uma rodada que não cabe em 30 minutos.
 
 Eu recomendaria ao dono testar em jogo a faixa de 3 a 6, um passo para
 cada lado do 4 atual. Nessa faixa o teto continua decidindo o estoque (de
-72% a 82% dos lados terminam nele), o ouro varia de 1109 a 567 — a pressão
-econômica aparece sem sufocar — e o turno médio fica entre 104 e 111. O 2
+72% a 82% dos lados terminam nele), o ouro varia de 1109 a 567, e a pressão
+econômica aparece sem sufocar, e o turno médio fica entre 104 e 111. O 2
 faz do teto o jogo inteiro, com ouro sobrando e partidas curtas, e o 8 faz
 dele decoração, com ouro escasso e partidas longas. A escolha não é
 minha: é do dono, e o que a curva diz é só onde a regra ainda manda e
