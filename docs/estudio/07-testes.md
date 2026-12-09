@@ -404,6 +404,69 @@ Limites honestos: ele reprova travessão (U+2014) e mais nada. Travessão curto 
 git, arquivo não versionado nunca é varrido. E ausência do caractere não prova que a frase que tomou o
 lugar dele ficou boa.
 
+### A superfície da serra: onze hipóteses medidas, nenhuma fecha a conta
+
+O dono rejeitou a montanha duas vezes, em 08 e 09/12/2026, e a segunda rejeição veio com recorte de
+532 por 572 pixels. O defeito que ele aponta tem nome: o tampo da serra lê como placa mole de líquen,
+com manchas claras e escuras grandes que não são pedra nem sombra de pedra. A dúvida era se aquilo
+nascia do albedo (cor escrita por vértice e padrão de bioma) ou da luz (rampas do shader). Sem saber
+qual dos dois, qualquer ajuste é chute.
+
+A régua é local e não versionada, em `build/`: `cap_serra.gd` e `cap_serra.ps1` capturam o quadro
+janelado em 1600 por 900, sempre na casa 13,16 com distância 12,0 e névoa desligada; `mede_rocha.py`
+lê quatro retângulos fixos e devolve média, desvio, detalhe (diferença média entre pixels vizinhos) e
+bloco16, que é o desvio das médias de bloco de 16 por 16 pixels. O bloco16 é a métrica da mancha:
+detalhe alto com bloco16 baixo é pedra fina, bloco16 alto é chapa grande. `escala_da_mancha.py`
+quebra a energia por banda de oitava, de 1 a 128 pixels, para dizer em que tamanho a variação mora.
+
+Linha de base em `build/rocha_antes.png`, no HEAD `d801c1d`: bloco16 de 22,89 no topo esquerdo, 14,00
+no topo central, 21,14 no topo direito e 7,74 na face baixa. Onze hipóteses foram plantadas uma de
+cada vez, cada uma capturada, medida e revertida antes da seguinte:
+
+1. **Grão de albedo** (`granulado` 0,18 e `estrato` 0,16 zerados): 16,28 para 16,69 no topo central, e
+   14,00 para 14,48 no bloco16. Nada mudou. Refutada.
+2. **Padrão triplanar da montanha** devolvendo 0,5 fixo: 14,00 para 14,13 no bloco16, e o detalhe
+   caiu de 1,380 para 1,084. O padrão não é a mancha. Refutada.
+3. **Posterização da luz** (a rampa de cinco degraus trocada por rampa contínua): bloco16 de 14,00
+   para 12,72, nove por cento, ao custo da separação de faceta. Refutada como causa.
+4. **Grão fino do maciço** (`SERRA_BASE_VARIACAO` de 0,14 para 0): métricas idênticas byte a byte nos
+   quatro retângulos, porque o `clampf` de `_massa_da_serra` satura o grão antes de ele chegar na
+   altura. Refutada.
+5. **Tom por hexágono** (`variacao_tom` zerado): sem mudança que o olho ou a métrica separem. Refutada.
+6. **Sombra do sol** (sombras desligadas na captura): linha de base reproduzida no topo esquerdo e no
+   central. Não é auto sombreamento. Refutada.
+7. **Passo largo de normal** (`SERRA_NORMAL_PASSO` de 0,06 para 0,24): topo esquerdo intacto, e a face
+   baixa piorou de 10,52 para 13,45. Refutada.
+8. **Anéis radiais mais densos** (`SERRA_ANEIS` de 4 para 6): números iguais aos da linha de base.
+   Sub amostragem radial não é a causa. Refutada.
+9. **Junta de pedra mais forte** (0,30 e 0,20 no lugar de 0,20 e 0,10): o detalhe subiu de 1,378 para
+   1,616 e o bloco16 ficou em 13,91. Refutada.
+10. **Rampa de albedo suavizada** (de 0,34 a 1,46 com expoente 1,40 para 0,62 a 1,24 com expoente
+    1,10): bloco16 caiu 27 por cento no topo esquerdo, 10 no central, 25 no direito e 8 na face baixa,
+    e o desvio caiu cerca de 20 por cento. É o único termo que moveu a métrica de verdade, e no
+    quadro inteiro o resultado ficou lavado, com menos volume.
+11. **Normal de faceta** tirada de `dFdx` da posição de mundo, com rampa contínua: o detalhe do topo
+    direito subiu de 1,689 para 2,816 e o bloco16 do topo central caiu 5 por cento. A mancha ficou.
+
+Duas medições de atribuição fecharam o diagnóstico. O tom por altura da rocha (`ROCHA_BAIXA` e
+`ROCHA_ALTA` zerados em `cor_da_serra`) derrubou o bloco16 do topo central de 14,00 para 9,61, trinta e
+um por cento, e não mexeu no topo esquerdo (22,89 para 22,04): ele responde por um terço da mancha numa
+das áreas e por nada na outra. E uma captura com albedo chapado (0,55 em todo terreno, luz intacta)
+mostrou a mesma estrutura de placas, agora com aresta dura: a mancha é banda de luz e de forma, não cor
+escrita por vértice.
+
+Conclusão medida: nenhum termo sozinho é o culpado. Três termos fracos de escala grande se somam, o
+albedo com rampa estreita, o tom por altura e a quantização da luz, e apagar os três de uma vez achata
+o maciço em plástico, que foi o que a captura de albedo 0,62 a 1,24 mostrou. O que sobra depois disso
+não é constante de shader, é forma: o campo de altura é um domo ondulado e liso, sem textura de pedra,
+e é ele que desenha as lâminas. Mudar isso é decisão de arte, entre faceta grossa de propósito (a mesma
+linguagem dos soldadinhos de brinquedo) e textura de rocha de verdade, e ficou registrada para o dono,
+não decidida aqui.
+
+Limite honesto desta seção: métrica de pixel prova que a variância caiu, nunca que a superfície lê como
+pedra; e refutar onze hipóteses prova que aqueles termos não são dominantes, não que o resultado visual
+esteja bom.
+
 ## A meta de 09/12/2026, item por item
 
 A meta da madrugada pedia seis coisas. Onde cada uma está provada, no HEAD `793a11e`:
