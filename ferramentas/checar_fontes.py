@@ -55,13 +55,15 @@ SCRIPT_DAS_CONSTRUCOES = "ferramentas/blender/construcoes.py"
 COMANDO_DE_GERACAO = re.compile(r"forma-3d(@\d+\.\d+\.\d+)?.*\beval\b")
 VERSAO_PRESA = re.compile(r"forma-3d@(\d+\.\d+\.\d+)")
 
-# As seis pecas de infantaria antiga que sairam da forma para o Blender em 09/12/2026.
-# Cada uma tem script proprio, e o .glb de todas fecha em 776 triangulos.
+# As pecas de infantaria que sairam da forma para o Blender em 09/12/2026. Cada uma tem script
+# proprio, e o .glb de todas fecha em 776 triangulos. O lanceiro entrou depois das seis, e por isso
+# a referencia de peca de forma nas provas passou a ser o arqueiro.
 SOLDADINHOS = {
     "batedor": "batedor_bpy.py",
     "espadachim": "espadachim_bpy.py",
     "fundibulario": "fund_brinquedo.py",
     "guerreiro": "guerreiro_brinquedo.py",
+    "lanceiro": "lanceiro_bpy.py",
     "legiao": "legiao3_bpy.py",
     "piqueiro": "piqueiro_brinquedo.py",
 }
