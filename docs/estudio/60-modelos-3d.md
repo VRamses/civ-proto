@@ -2323,6 +2323,8 @@ altura, o que apagava o vermelho do escudo e cortava a peça na diagonal. A solu
 
 `FAIXA_DE_TIME_AUTORAL`, `BANHO_DE_TIME_AUTORAL` e `PESO_DE_TIME_AUTORAL` são as três constantes
 novas, e a suíte cobra a distância da cor do alto e do pé até a cor do dono em dois donos diferentes.
+O banho saiu em 09/12/2026, quando o brilho autoral deixou de ser normalizado: hoje o alto leva corte
+reto com peso 1,0 e a constante do banho não existe mais. Ver 32.7.
 
 ### 27.4 O que a suíte passou a cobrar
 
@@ -2568,3 +2570,222 @@ sim é uma frente própria.
 - O capuz esconde o rosto de propósito: a essa distância o rosto não identifica ninguém.
 - A cor da peça no mapa depende de `_pintar()`, que leva a média da peça para a tinta da classe: a
   diferença relativa entre as partes sobrevive, o brilho absoluto é que fica no da classe.
+
+## 31. O fundibulário: de `forma` para Blender (09/12/2026)
+
+Terceira peça a sair do `forma`, e a primeira em que o problema não foi a forma e sim a cor. O
+fundibulário é o soldado que arremessa pedra com funda: não tem elmo, não tem escudo, não tem
+armadura e não carrega arma de haste. O que sobra para identificar ele é a funda pendurada na mão e a
+perna nua.
+
+### 31.1 O que a peça tem
+
+| parte | como foi feita | para que serve |
+|---|---|---|
+| corpo | esqueleto de 21 pontos (o queixo é novo), `SKIN` e `SUBSURF` 1 | volume contínuo com cintura e ombro |
+| túnica | cone de 12 lados em terracota, barra escura e cinto de couro acima do pano | a peça veste pano curto e não vestido |
+| lenço | esfera de couro achatada em Z, com ponta caída atrás | cobre o crânio, que no `Skin` fecha quadrado |
+| olhos | duas caixas escuras adiantadas em Y | único rosto legível a 40 px |
+| sandália | sola e duas tiras por pé | perna nua contra a botina do batedor |
+| bolsa | caixa de couro com três pedras na boca | explica a munição da funda |
+| funda | corda clara saindo do punho para a frente e para baixo, bolsa de couro e pedra na ponta | ofício de fundibulário |
+
+A cor por vértice usa faixa por altura e por eixo, porque braço é altura de tronco: pé de couro abaixo
+de 0,048, perna de pele até 0,330, túnica de terracota até 0,620 e pele acima; acima de 0,440 e fora
+de 0,098 do eixo a cor é pele, que é o braço da túnica sem manga.
+
+### 31.2 A medida da peça
+
+| item | valor |
+|---|---|
+| triângulos | 776, dentro do teto de 800 |
+| vértices | 449 |
+| arquivo | 32.136 B |
+| largura / profundidade / altura | 0,293 / 0,322 / 0,774 |
+
+A peça anterior, de `forma`, tinha 154 triângulos e media 0,297 por 0,781 por 0,200, com altura no
+lugar da profundidade: era uma tábua em pé. A largura nova cabe no envelope de 0,310 e a altura cabe
+entre 0,75 e 0,82 da classe.
+
+A profundidade é o que separa a peça das outras cinco. As larguras da infantaria antiga se
+amontoam entre 0,266 e 0,308, e 0,310 é teto duro, então largura não serve de separador; as alturas
+se amontoam entre 0,764 e 0,816. A profundidade espalha de 0,216 a 0,530. A pedra da funda em -0,248
+leva a peça a 0,322, dezoito por cento acima do batedor, trinta e dois por cento acima da legião e
+quarenta por cento abaixo do piqueiro. É a única peça de infantaria antiga que se estende para a
+frente, e é isso que a prova de 3% mede.
+
+### 31.3 Treze renders, e três diagnósticos errados
+
+Vale registrar o caminho porque três dos treze renders atacaram o problema errado:
+
+1. O primeiro braço de arremesso subia até a altura da cabeça, e as cordas e a pedra ficavam
+   enterradas dentro do capuz e da cabeça: o braço virava um cano atravessando o peito.
+2. A saia da túnica, com 0,200 de altura e 0,118 de raio, lia como vestido. Encurtou.
+3. O cabelo era uma esfera em cima do crânio e lia como capacete de pano.
+4. A oval do rosto lia como tapa-olho.
+5. O braço cruzava a barriga por mais dois renders. O erro era de posição, não de forma: o punho
+   precisa sair do contorno do tronco ou descer ao lado dele.
+6. A primeira paleta era 70% de linho claro e a peça inteira saiu como um borrão pálido no render e
+   como um bloco marrom no mapa. A paleta virou terracota escura de um lado e pele clara do outro.
+7. O cinto ficou soterrado sob o pano da túnica e a cintura desapareceu: o cinto subiu para 0,398 e a
+   saia desceu para 0,291.
+8. A coxa atravessava a saia de 0,092 de raio e aparecia como uma mancha clara no pano. A saia abriu
+   para 0,112.
+9. A barra da túnica em vermelho vivo dava três vermelhos na peça, e o acento quente perdia o
+   sentido: a barra virou couro escuro.
+10. A tira de couro na testa caía na mesma altura dos olhos e o rosto virava três faixas horizontais.
+11. O nariz de caixa lia como bico de perfil. Saiu.
+12. As mangas em bola de terracota viravam dragonas de uniforme; a túnica virou sem manga.
+13. O lenço com anel claro de couro virava boina com aba. O anel saiu e o pano desceu.
+
+O que decidiu a peça foi a pose, não o detalhe: com o braço desceu ao lado do corpo, a corda passou a
+aparecer inteira como uma linha clara do punho até a pedra na altura do joelho, e a pedra continuou
+dando a profundidade que a prova exige. Enquanto o braço atravessava a frente do tronco, nenhum ajuste
+de cor resolvia, porque o problema era a silhueta.
+
+### 31.4 A captura no mapa
+
+`build/cap_fund_solo.png` é a peça sozinha, no mesmo enquadramento e no mesmo recorte usado para o
+batedor e o espadachim, com o capim em 100 como referência. A peça ficou em média 76, com faixa de 90
+níveis entre o percentil 10 e o 90, contra 63,5 e 88 do batedor: a peça nova não repete o problema de
+sair preta.
+
+| peça | média | p10 | p90 | faixa p10 a p90 |
+|---|---|---|---|---|
+| fundibulário | 76,0 | 38,3 | 127,9 | 89,7 |
+| batedor | 63,5 | 32,2 | 119,8 | 87,7 |
+
+O percentil 50 do fundibulário é 72,5, o que confirma que a peça tem metade escura (túnica, lenço,
+couro) e um quarto claro (pele), e não uma faixa só.
+
+### 31.5 O que ainda não existe
+
+- O piqueiro continua a peça de `forma`, de 128 triângulos.
+- A peça é uma malha só, sem osso, então não há passo, arremesso nem morte.
+- A funda é estática: a pedra não sai da bolsa.
+- O rosto tem dois olhos e nada mais; a essa distância o rosto não identifica ninguém.
+
+## 32 O soldadinho, e os dois erros que deixavam toda peça preta (09/12/2026)
+
+### 32.1 A virada de estilo
+
+O dono pediu, com a peça de forma na frente: "Que tal mudarmos a abordagem para modelos parecidos com
+aqueles soldados de brinquedo? Acredito que isso possa facilitar a modelagem." A ideia resolve o
+problema pela raiz: soldado de brinquedo é volume simples, cilindro e caixa, com cor chapada e
+contraste alto entre as partes, que é exatamente o que sobrevive a quarenta pixels de tela.
+
+`build/blender/fund_brinquedo.py` constrói a peça em 249 linhas com sete primitivas: `caixa`, `cone`,
+`cilindro`, `bola` e as três de apoio. A tabela de peças da v3, com altura em metro:
+
+| parte | forma | altura | cor |
+|---|---|---|---|
+| botas | caixa com chanfro | 0,039 | couro escuro |
+| pernas | cone de 10 lados | 0,201 | calça cáqui |
+| saia da túnica | cone de 12 lados | 0,360 | terracota |
+| cinto e fivela | caixa | 0,414 | couro e amarelo |
+| tronco | cone de 12 lados | 0,498 | terracota |
+| mangas | cone de 10 lados | 0,522 | terracota clara |
+| braços e mãos | cilindro e bola | 0,360 | pele |
+| cabeça | bola achatada | 0,664 | pele |
+| barrete e pompom | bola achatada | 0,700 e 0,758 | couro e amarelo |
+| olhos | duas bolas | 0,672 | quase preto |
+| funda e pedra | dois cilindros e uma bola | 0,244 | corda e pedra |
+
+Medida da v3 no diagnóstico de peça: `largura 0,269 altura 0,774 fundura 0,332`, 776 triângulos, 446
+vértices, 36.532 bytes. A fundura é o que separa a peça das cinco irmãs, e ela sobreviveu: 17,8 % de
+folga contra o batedor, 26,5 % contra a legião, 34,0 % contra o guerreiro, 35,0 % contra o espadachim e
+37,4 % contra o piqueiro.
+
+### 32.2 O erro que deixava toda peça preta
+
+A peça foi instalada e capturada no mapa, e saiu preta. Não era a peça: era o material.
+
+`scripts/modelos3d.gd` escrevia `mat.specular = 0.15`. `specular` é nome do Godot 3; no Godot 4 o
+campo se chama `metallic_specular`. A atribuição levanta erro de script dentro de `material_unico()`,
+a função aborta e devolve nulo, e `main.gd` grava `material_override = null` em toda unidade da
+partida. A peça passa a ser desenhada pelo material padrão do GLB, sem cor de vértice e sem grão.
+
+O erro não aparecia em lugar nenhum porque a chamada acontece dentro de uma fábrica com cache, no
+meio da montagem da partida: o jogo segue rodando, só que sem material. Cinco capturas seguidas
+mediram a coisa errada por causa disso, incluindo o teste de desligar sombra, que devolveu pixels
+idênticos e parecia provar que a sombra não tinha culpa.
+
+A prova de que era o material foi uma sonda: com `albedo_color` posto em magenta puro, nenhum pixel
+magenta apareceu na captura. Foi trocado por `metallic_specular`, o magenta saiu, e a cor voltou.
+
+### 32.3 O erro que deixava a peça preta só de longe
+
+Com o material aplicado, a peça ficou preta do mesmo jeito, e agora com a medida certa: o corpo saía
+com luminância média 52 contra 100 do capim em volta. O material estava sendo usado, a cor de vértice
+média era 0,459 e o albedo branco, então sobrava a textura.
+
+`textura_compartilhada()` criava a imagem com `Image.create(lado, lado, true, FORMAT_RGBA8)`, com
+mipmaps ligados, pintava só o nível 0 e entregava a imagem assim para `ImageTexture.create_from_image`.
+Os níveis abaixo do zero nascem zerados nesse caminho, ou seja, pretos. A seis passos de distância a
+tela pede mip baixo e a cor aparece; a dezoito passos, que é a distância de jogo, o triplanar pede mip
+alto e amostra a cadeia preta. Era isso o "soldadinho preto": a peça tinha cor, e a distância a comia.
+
+A correção é uma linha, `img.generate_mipmaps()`, antes de criar a textura. Medida da mesma peça no
+mesmo enquadramento de dezoito passos:
+
+| estado | luminância p50 do corpo | p10 | p90 |
+|---|---|---|---|
+| mip preto | 7,1 | 3,0 | 119,0 |
+| mipmap gerado | 93,0 | 37,0 | 254,0 |
+
+`build/folha_antes_depois.png` mostra as duas peças, fundibulário e batedor, antes e depois. O batedor
+também estava preto, e a correção vale para ele: era o mesmo caminho de material.
+
+### 32.4 O que os testes não pegaram
+
+Nenhuma prova olhava o que a tela mostra. `_conferir_cache_e_material()` compara o ponteiro da textura,
+o `vertex_color_use_as_albedo` e o grão do nível 0, e tudo isso estava certo; o que estava errado era o
+nível 6 da cadeia de mip. E `_conferir_cor_autoral()` mede a cor de vértice, que também estava certa.
+
+As duas falhas têm a mesma forma: o dado existe e está correto na memória, e o desenho na tela não
+usa esse dado. Por isso a regra de conferir o desenho capturado, e não a estrutura, continua valendo
+mais que qualquer asserção de objeto.
+
+### 32.5 O que ainda não existe
+
+- O piqueiro continua a peça de `forma`, de 128 triângulos, e é a última da infantaria antiga.
+- O estilo soldadinho existe só no fundibulário: guerreiro, espadachim, legião, batedor e piqueiro
+  seguem orgânicos.
+- A funda é estática: a pedra não sai da bolsa.
+- O rosto tem dois olhos e nada mais.
+- A peça é malha única, sem osso, então não há passo, arremesso nem morte.
+
+### 32.6 A base do arquivo, e a origem que o join herda
+
+`_conferir_arquivo()` cobra a base do AABB em y=0 dentro do próprio GLB, justamente para que uma peça
+modelada fora do chão não fique escondida pela correção que `_pintar()` faz na hora de desenhar. A v3
+falhou nessa prova com `fora fundibulario=0.0390`.
+
+A causa é o `join()`. `juntar()` deixa a primeira peça da lista como ativa, e a primeira peça é a bota
+esquerda, criada em `(0,062, -0,014, 0,039)`. O objeto final herda a origem dessa bota, então os
+vértices passam a ser medidos a partir dela e o nó do GLB sai com
+`translation (-0,062, 0,039, 0,014)`. Dentro do Blender nada parece errado, porque o desenho compensa
+a translação; no arquivo, a base fica 3,9 cm acima do chão, e só medindo o nó aparece.
+
+A correção é assar a transformação no dado, com
+`bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)`, logo depois do `join()` e
+antes do corte de triângulos e de nivelar a base. A v5 sai com o nó sem transformação, `min y = 0,000`
+e `0,268 / 0,775 / 0,331` de largura, altura e fundura, com os mesmos 776 triângulos, 446 vértices e
+36.532 bytes da v3.
+
+### 32.7 A faixa de time depois do brilho autoral
+
+`GANHO_MAXIMO` mudou o que `_conferir_cor_autoral()` mede. Antes toda peça autoral era normalizada
+para a luminância da tinta da classe, cerca de 0,10 em linear; agora ela chega na tela com o brilho que
+saiu do Blender, até 0,88. Com a peça mais clara a prova passou a falhar na legião: o pé ficava a
+0,097 da cor do dono e o alto a 0,133, ou seja o pé parecia mais time que o alto.
+
+O culpado era o banho de 0,12 no corpo inteiro, que puxa a faixa de baixo na direção da cor do dono.
+No lugar dele entrou um corte reto: acima de 0,86 da altura a cor é exatamente a cor do dono, com peso
+1,0, e abaixo disso a peça guarda a cor autoral inteira. O corte é reto de propósito, porque qualquer
+banho no corpo inteiro entra na média da faixa de baixo e desmancha a separação. A prova passa nas duas
+cores de dono.
+
+Na tela isso quer dizer capacete, elmo ou boina inteiros na cor do jogador, que é o que identifica a
+unidade a 40 px de altura. `build/folha_time_cheio.png` mostra o fundibulário e o batedor nesse estado,
+a 18 passos de câmera.

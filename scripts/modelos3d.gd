@@ -177,12 +177,19 @@ const ESCALA_DE_TIME := 0.50
 
 # Peca com cor autoral nao pode ser repintada: a legiao tem tunica vermelha, aco e ouro, e a regra
 # de faixa de 0.58 com peso 0.9 apagava tudo isso e ainda cortava o escudo no meio. Nela a faixa
-# vira um banho de 0.12 no corpo inteiro, que sobe suave ate 0.85 no alto, entao a crista e o
-# capacete dizem de quem e a unidade e o resto da peca guarda o material. Medido em 09/12/2026 na
-# captura build/cap_legiao.png.
+# vira um corte reto no alto, e so no alto: a crista e o capacete dizem de quem e a unidade e o resto
+# da peca guarda o material inteiro. O corte e reto de proposito, e nao um banho que sobe suave,
+# porque banho no corpo inteiro entra na media da faixa de baixo e desmancha a separacao entre o
+# alto e o pe (medido em 09/12/2026: com banho de 0.05 o pe da legiao ficava a 0.097 da cor do dono
+# e o alto a 0.133, ou seja o pe parecia mais time que o alto). Peso 1.0 no alto: o capacete e
+# exatamente a cor do dono, e o teste _conferir_cor_autoral cobra isso nas duas cores de dono.
 const FAIXA_DE_TIME_AUTORAL := 0.86
-const BANHO_DE_TIME_AUTORAL := 0.12
-const PESO_DE_TIME_AUTORAL := 0.85
+const PESO_DE_TIME_AUTORAL := 1.0
+# Teto de brilho da cor autoral, em linear. O ganho so age quando a paleta passa daqui, entao
+# paleta inteira abaixo de 0.88 chega na tela exatamente como saiu do Blender. Com 0.50 a peca
+# continuava escura: no mapa a luz de lateral e fraca (o sol bate no tampo) e a cor de vertice
+# entrava na tela com 37% do albedo, que e o que fazia todo soldado parecer preto.
+const GANHO_MAXIMO := 0.88
 
 # Tinta base por arquetipo, em cor linear. Calibrada na luz da cena (sol 1.25 mais ambiente 0.42):
 # a cor de vertice e linear e a luz multiplica, entao 0.24 de tinta chega a tela perto de branco.
@@ -354,7 +361,11 @@ func material_unico() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_color = Color.WHITE
-	mat.roughness = 0.82
+	mat.roughness = 0.88
+	# Especular baixo de proposito: a peca e pequena, o ceu e claro e o reflexo do ceu entrava como
+	# um cinza neutro por cima da cor de vertice, que e o que apagava o soldado. Fosco, a cor
+	# pintada e que manda no que aparece.
+	mat.metallic_specular = 0.15
 	mat.albedo_texture = textura_compartilhada()
 	# Peça sem UV: o triplanar projeta o grão pelos três eixos em espaço local, e a mesma textura
 	# serve às 23 peças sem coordenada nenhuma no GLB.
@@ -384,6 +395,11 @@ func textura_compartilhada() -> ImageTexture:
 			# O valor nunca passa de 1: a textura só escurece a cor do vértice, nunca estoura o branco.
 			var v := 1.0 - TEXTURA_GRAO * soma
 			img.set_pixel(x, y, Color(v, v, v, 1.0))
+	# O Image.create com mipmaps ligado nasce com a cadeia de mip em preto, e nao com a media do
+	# nivel 0. A 40 px de distancia o triplanar pede mip alto, entao a peca lia preta no mapa e
+	# colorida so de perto, que foi o "soldadinho preto" de 09/12/2026. Gerar a cadeia aqui e o que
+	# faz a peca manter a cor com a distancia.
+	img.generate_mipmaps()
 	_textura_da_unidade = ImageTexture.create_from_image(img)
 	return _textura_da_unidade
 
@@ -663,7 +679,11 @@ func _ganho_da_cor_autoral(origem: ArrayMesh, tinta: Color) -> float:
 			maior = maxf(maior, luminancia)
 	if contados == 0 or soma <= 0.0001 or maior - menor < 0.01:
 		return 0.0
-	return _luminancia_da_cor(tinta) / (soma / float(contados))
+	# Soldado de brinquedo: a peca chega na tela com o brilho que o Blender exportou, em vez de ser
+	# rebaixada para a luminancia da tinta da classe (0.10), que era o que deixava todo mundo preto.
+	# O ganho so corta o topo, porque acima de GANHO_MAXIMO o sol da cena estoura para branco e a
+	# cor chapada some. A razao entre as partes fica intacta: quem era escuro continua escuro.
+	return minf(1.0, GANHO_MAXIMO / maxf(maior, 0.0001))
 
 
 func _luminancia_da_cor(cor: Color) -> float:
@@ -693,11 +713,10 @@ func _cor_da_face(arquetipo: String, normal: Vector3, relativo: float, cor_do_do
 	if tem_faixa_de_time(arquetipo):
 		var time := Color(cor_do_dono.r * ESCALA_DE_TIME, cor_do_dono.g * ESCALA_DE_TIME, cor_do_dono.b * ESCALA_DE_TIME)
 		if autoral:
-			# Banho fraco no corpo inteiro e reforco progressivo no alto: sem corte reto em peca
-			# que tem material proprio, e o alto continua dizendo de quem e a unidade.
-			var peso := lerpf(BANHO_DE_TIME_AUTORAL, PESO_DE_TIME_AUTORAL,
-				smoothstep(FAIXA_DE_TIME_AUTORAL, 0.96, relativo))
-			cor = cor.lerp(time, peso)
+			# Corte reto no alto: o corpo guarda a cor autoral e so a cabeca e o capacete dizem de
+			# quem e a unidade.
+			if relativo > FAIXA_DE_TIME_AUTORAL:
+				cor = cor.lerp(time, PESO_DE_TIME_AUTORAL)
 		elif relativo > FAIXA_DE_TIME:
 			cor = cor.lerp(time, PESO_DE_TIME)
 	return cor
