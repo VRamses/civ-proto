@@ -628,6 +628,17 @@ liam como aba; agora o aro tem a largura exata do painel.
 um render entregue junto com a lista do que ainda estava errado, e a correção foi fechar os quatro
 defeitos acima antes de mostrar, não explicar depois.
 
+**O que a verificação independente corrigiu na regra.** Os quatro consertos são reais e medidos: a
+comparação pixel a pixel entre o render do `HEAD` e o revisado acusa 5.951 pixels diferentes, 0,6 por
+cento da imagem, e o mapa da diferença cai exatamente nas quatro peças mexidas (ponta do pilum, luva,
+umbo e aros). Só que a 40 pixels de altura, a escala em que o jogo mostra a peça, nada disso muda a
+leitura: o umbo cabe em 4 pixels, a luva em menos de 1 e o aro em 1. O parecer independente do Opus
+5.5 sobre os dois renders foi o mesmo do dono, que olhou e disse que estavam iguais. A lição não anula
+a regra, ela a completa: conserto que não muda o que se vê na tela não é conserto de arte, é limpeza de
+malha. A ordem certa é atacar primeiro o que sobrevive à escala, que o parecer listou como contraste de
+valor da cabeça contra o fundo, tronco contra pernas e espessura da haste do pilum, e deixar o detalhe
+sub-pixel para quando a peça já lê bem de longe.
+
 **O terceiro teto apareceu no meio.** O corte de profundidade de 0,239 para 0,238 foi preciso porque
 a prova das seis peças de infantaria antiga exige que duas caixas difiram em pelo menos 3 por cento
 numa dimensão: com o umbo mais fundo a legião chegou a 1,6 por cento de distância do guerreiro
