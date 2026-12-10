@@ -235,6 +235,27 @@ def arma_arco_longo(cfg):
     return (curva + Vector((-0.014, 0.0, 0.0)), meio_corda + Vector((0.006, -0.004, 0.0)))
 
 
+def arma_atlatl(cfg):
+    # Atlatl na pose de arremesso: mao na altura do rosto, dardo curto (0.20) apontando para cima
+    # e para frente, penas vermelhas logo abaixo da mao e a prancha do arremessador encaixada na
+    # base do dardo. Tudo mora no canto superior direito, entao nao vira cajado atravessado.
+    mao = Vector((0.192, -0.112, 0.610))
+    topo = Vector((0.182, -0.126, 0.800))
+    eixo = (topo - mao).normalized()
+    rot = EIXO_Z.rotation_difference(eixo).to_euler()
+    entre("dardo", 0.009, mao - eixo * 0.018, topo, "madeira", 5)
+    entre("ponta_dardo", 0.012, topo - eixo * 0.030, topo + eixo * 0.008, "ferro", 5)
+    for lado, nome in ((1.0, "dir"), (-1.0, "esq")):
+        caixa("pena_%s" % nome, 0.006, 0.020, 0.072,
+              (mao - eixo * 0.056 + Vector((0.0, 0.020 * lado, 0.0))).to_tuple(),
+              rot=(rot.x, rot.y, rot.z), cor="vermelho")
+    base = mao + Vector((0.018, 0.022, -0.080))
+    caixa("prancha", 0.015, 0.015, 0.110, base.to_tuple(), rot=(rot.x, rot.y, rot.z), cor="couro")
+    caixa("gancho", 0.013, 0.020, 0.024,
+          (base + eixo * 0.052).to_tuple(), rot=(rot.x, rot.y, rot.z), cor="ferro")
+    return (mao, mao - eixo * 0.045)
+
+
 def arma_besta(cfg):
     # Besta medieval em pe na frente do peito: fuste vertical e o arco transversal no alto formando
     # um T. E o T que separa a besta do arco na tela de jogo, e ele fica acima das duas maos.
@@ -324,6 +345,7 @@ ARMAS = {
     "funda": arma_funda,
     "arco": arma_arco,
     "arco_longo": arma_arco_longo,
+    "atlatl": arma_atlatl,
     "besta": arma_besta,
     "machado": arma_machado,
     "clava": arma_clava,
@@ -444,6 +466,16 @@ PECAS = {
         arma="besta",
         cotovelos=((0.150, -0.026, 0.400), (-0.060, -0.156, 0.436)),
         altura=0.780,
+    ),
+    "atlatlista": dict(
+        tunica="linho",
+        acento="vermelho",
+        capacete="nenhum",
+        grevas=True,
+        braceletes=True,
+        cabelo=True,
+        arma="atlatl",
+        cotovelos=((0.186, -0.036, 0.524), (-0.120, -0.060, 0.420)),
     ),
     "arqueiro_longo": dict(
         epoca="medieval",

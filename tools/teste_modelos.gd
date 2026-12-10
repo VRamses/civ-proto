@@ -12,7 +12,7 @@ const PASTA := "res://assets/modelos/%s.glb"
 
 # Os arquétipos de unidade e as cinco peças de cenário, na ordem em que o módulo os trata: a
 # árvore, a rocha e as três melhorias de terreno que a casa erguida desenha no mapa.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "colono", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete", "espadachim", "batedor", "fundibulario", "piqueiro", "legiao", "besteiro", "arqueiro_longo"]
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "colono", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete", "espadachim", "batedor", "fundibulario", "piqueiro", "legiao", "besteiro", "arqueiro_longo", "atlatlista"]
 const DE_CENARIO := ["arvore", "rocha", "fazenda", "mina", "serraria"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
@@ -28,7 +28,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 265
+const TOTAL_ESPERADO := 269
 
 var falhas := 0
 var provas := 0

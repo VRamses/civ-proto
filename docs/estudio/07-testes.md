@@ -670,3 +670,9 @@ estiver diferente na seção anterior é a medição de 09/12/2026 e vale esta.
 - O arco longo aparece com a curva para o lado da câmera e a corda reta entre as pontas, fechando um D com 0.60 de comprimento. A primeira versão curvava para frente e a câmera do jogo via só um bastão reto; o D só aparece quando a curva fica no plano da tela.
 - Duas guardas de contagem foram ajustadas com explicação no código: a de `tools/teste_modelos.gd` continua em 22 arquétipos para os 26 ids de `data/sim/unidades.json`, porque o arqueiro longo não é id dessa lista e sim unidade exclusiva, e a de `scripts/main.gd` subiu de 25 para 26, que é a contagem sobre o catálogo inteiro incluindo as exclusivas.
 - Provas: 33 suítes, 13.423 provas, 0 falhas, autoteste ok, 40 `.glb` com fonte versionada.
+## Atlatlista (10/12/2026, quarta passada)
+
+- `assets/modelos/atlatlista.glb`: 864 triângulos, 0.382 x 0.263 x 0.800, volume 0.0804. O atlatlista é o nome em jogo da unidade exclusiva maia `arqueiro_de_pluma`, que substitui o arqueiro comum e até aqui desenhava o arco dele.
+- Desenho: mão na altura do rosto, dardo curto de 0.20 apontando para cima e para frente, ponta de ferro acima da cabeça, duas penas vermelhas atrás da mão e a prancha do arremessador com gancho na base do dardo. Bélico de arremesso sem corda e sem curva, para não repetir a leitura do arco.
+- Quatro versões até parar de ler como cajado: dardo de 0.28 atravessava o corpo inteiro, prancha comprida criava uma barra contínua do quadril à cabeça, e o conjunto encostado na cabeça escondia a ponta. O que resolveu foi subir a mão para 0.61, encurtar o dardo e afastar o eixo 0.02 do rosto.
+- Provas: 33 suítes, 13.427 provas, 0 falhas, autoteste ok, 41 `.glb` com fonte versionada.
