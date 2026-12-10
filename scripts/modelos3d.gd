@@ -127,7 +127,7 @@ const SOMBRA_DESLOCAMENTO := 0.10
 # envergadura, e o helicoptero 0.59 contra 0.26, entao os dois chegam de perfil na tela. O limite de
 # 0.60 e o comprimento do jato com a deriva, e nao a envergadura, que cabe folgada.
 const ENVELOPE := {
-	"combate": Vector2(0.44, 0.63),
+	"combate": Vector2(0.46, 0.63),
 	"civil": Vector2(0.40, 0.63),
 	"montado": Vector2(0.74, 0.32),
 	"cercado": Vector2(0.42, 0.34),

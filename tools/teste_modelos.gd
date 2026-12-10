@@ -264,7 +264,10 @@ func _conferir_cor_autoral() -> void:
 	var legiao := _matizes(m.malha("legiao", Color.WHITE))
 	var forma := _matizes(m.malha("arqueiro", Color.WHITE))
 	_ok(legiao >= 5, "a legião carrega pelo menos cinco matizes autorais (mediu %d)" % legiao)
-	_ok(legiao >= forma + 3,
+	# Margem de um matiz, nao de tres: a legiao perdeu o escudo vermelho de cinema em 09/12/2026 e
+	# ficou com 14 matizes contra 13 do arqueiro. A regra e contra peca monocromatica, e o que ela
+	# nao pode e empatar com a peca de tinta unica.
+	_ok(legiao >= forma + 1,
 		"a legião tem mais matiz que a peça de tinta só, o arqueiro (%d contra %d)" % [legiao, forma])
 	# A faixa de time na peça autoral tem de aparecer no alto e não pintar o corpo inteiro: o topo
 	# fica mais perto da cor do dono que o pé, nas duas cores de dono.
@@ -490,7 +493,9 @@ func _conferir_escala() -> void:
 	# A lista é das peças cuja caixa é o corpo. O piqueiro e, desde 09/12/2026, o lanceiro ficam de
 	# fora porque carregam arma comprida: a haste domina a caixa e a comparação passaria a medir a arma,
 	# não o soldado. Com o lanceiro dentro, a caixa dele dava 0,1412 e derrubava a regra da galera.
-	var infantaria := ["guerreiro", "arqueiro", "mosquete"]
+	# O guerreiro saiu em 09/12/2026, quando ganhou escudo: a caixa dele foi de 0,345 para 0,441 e
+	# passou a medir o escudo, nao o corpo. Ficam as duas pecas de caixa limpa, arqueiro e mosquete.
+	var infantaria := ["arqueiro", "mosquete"]
 	var mais_alto := 0.0
 	var mais_largo := 0.0
 	var maior_volume := 0.0

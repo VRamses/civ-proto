@@ -215,9 +215,21 @@ def arma_machado(cfg):
     eixo = (topo - mao).normalized()
     rot = EIXO_Z.rotation_difference(eixo).to_euler()
     entre("cabo_machado", 0.012, mao, topo, "madeira", 6)
-    caixa("lamina_machado", 0.014, 0.082, 0.050, (topo + eixo * 0.018).to_tuple(),
+    caixa("lamina_machado", 0.084, 0.016, 0.056, (topo + eixo * 0.020).to_tuple(),
           rot=(rot.x, rot.y, rot.z), cor="ferro")
+    caixa("costa_machado", 0.020, 0.018, 0.034, (topo + eixo * 0.020).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor="ferro_escuro")
     return (topo, topo - eixo * 0.066)
+
+
+def arma_clava(cfg):
+    mao = Vector((0.130, -0.058, 0.334))
+    topo = Vector((0.158, -0.090, 0.664))
+    eixo = (topo - mao).normalized()
+    entre("cabo_clava", 0.016, mao, topo, "madeira", 6)
+    esfera("cabeca_clava", 0.040, topo + eixo * 0.022, "madeira", 8, 5)
+    caixa("anel_clava", 0.030, 0.030, 0.020, (topo - eixo * 0.030).to_tuple(), cor="couro")
+    return (mao, mao)
 
 
 def arma_cajado(cfg):
@@ -235,6 +247,7 @@ ARMAS = {
     "funda": arma_funda,
     "arco": arma_arco,
     "machado": arma_machado,
+    "clava": arma_clava,
 }
 
 
@@ -292,9 +305,8 @@ PECAS = {
     "legiao": dict(
         tunica="ocre",
         acento="ferro",
-        peitoral=True,
         escudo=True,
-        escudo_cor="vermelho",
+        escudo_cor="ocre",
         grevas=True,
         cabelo=True,
         extras=("sacola",),
@@ -303,13 +315,15 @@ PECAS = {
     ),
     "guerreiro": dict(
         tunica="terra",
-        acento="ferro",
+        acento="couro",
         capacete="nenhum",
         grevas=True,
         braceletes=True,
         cabelo=True,
         barba=True,
-        arma="machado",
+        escudo=True,
+        escudo_cor="couro",
+        arma="clava",
         extras=("sacola",),
         cotovelos=((0.156, -0.024, 0.470), (-0.120, -0.090, 0.410)),
     ),
@@ -475,18 +489,24 @@ def corpo(cfg):
 def escudo(raio, centro, cor, umbo="bronze"):
     # Clipeo de 12 lados: prancha de madeira, aro de bronze e umbo conico no meio.
     rot = EIXO_Z.rotation_difference(Vector((0.0, -1.0, 0.0))).to_euler()
-    conico("escudo", raio, raio, 0.032, centro.to_tuple(), (rot.x, rot.y, rot.z), cor, 12)
+    conico("escudo", raio, raio, 0.026, centro.to_tuple(), (rot.x, rot.y, rot.z), cor, 12)
     conico("aro", raio * 1.04, raio * 1.04, 0.020, (centro + Vector((0.0, 0.004, 0.0))).to_tuple(),
-           (rot.x, rot.y, rot.z), umbo, 12)
+           (rot.x, rot.y, rot.z), "bronze_escuro", 12)
     conico("umbo", raio * 0.30, raio * 0.16, 0.038,
            (centro + Vector((0.0, -0.026, 0.0))).to_tuple(),
            (rot.x, rot.y, rot.z), umbo, 6)
+
+
+# Armas em que a mao esquerda realmente segura a peca, e nao so acompanha o punho direito.
+MAOS_DUPLAS = {"sarissa", "fuzil", "arco", "funda"}
 
 
 def montar(cfg):
     corpo(cfg)
     if cfg["arma"]:
         mao_d, mao_e = ARMAS[cfg["arma"]](cfg)
+        if cfg["arma"] not in MAOS_DUPLAS:
+            mao_e = MAOS_CAIDAS[1]
     elif cfg["escudo"]:
         mao_d, mao_e = MAOS_CAIDAS[0], Vector((-0.150, -0.060, 0.420))
     else:
