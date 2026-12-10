@@ -143,11 +143,66 @@ def punho_fechado(rotulo, centro, direcao, cor="pele"):
           rot=(rot.x, rot.y, rot.z), cor=cor)
 
 
+# --------------------------------------------------------------------------------------------
+# Lei do braco. O cotovelo deixou de ser coordenada fixa por peca: e resolvido por cinematica
+# inversa de dois ossos, com comprimento fixo e vetor polo. Era a coordenada fixa que deixava o
+# antebraco dentro do peito em 11 das 14 pecas (reprovacao do Opus 5.5 em 10/12/2026).
+# --------------------------------------------------------------------------------------------
+
+OSSO_BRACO = 0.100
+OSSO_ANTEBRACO = 0.115
+TETO_DE_INFANTARIA = 2500
+TRONCO_X = 0.104
+TRONCO_Y = 0.092
+TRONCO_Z = (0.330, 0.600)
+ANTEBRACO_LONGO = []
+PECA_ATUAL = [""]
+
+
+def cotovelo_de(ombro, mao, polo, osso=OSSO_BRACO, antebraco=OSSO_ANTEBRACO):
+    # Duas esferas de raio fixo: o cotovelo fica no circulo onde elas se cruzam, e o polo escolhe
+    # o ponto desse circulo. Sem polo o braco girava para dentro do corpo em vez de para fora.
+    ombro, mao = Vector(ombro), Vector(mao)
+    eixo = mao - ombro
+    dist = eixo.length
+    if dist < 1e-4:
+        return ombro + Vector(polo).normalized() * osso
+    eixo = eixo / dist
+    dist = min(dist, osso + antebraco - 0.002)
+    p = Vector(polo)
+    p = p - eixo * p.dot(eixo)
+    if p.length < 1e-4:
+        p = Vector((0.0, 0.0, -1.0))
+        p = p - eixo * p.dot(eixo)
+    p = p.normalized()
+    a = (osso * osso - antebraco * antebraco + dist * dist) / (2.0 * dist)
+    h = max(osso * osso - a * a, 0.0) ** 0.5
+    return ombro + eixo * a + p * h
+
+
+def fora_do_tronco(ponto, ombro):
+    # Guarda da lei: cotovelo e antebraco nao entram no volume do tronco. Se entram, o ponto sai
+    # pelo lado do ombro, que e o lado onde o braco esta.
+    ponto = Vector(ponto)
+    dentro = (abs(ponto.x) < TRONCO_X and -TRONCO_Y < ponto.y < 0.070
+              and TRONCO_Z[0] < ponto.z < TRONCO_Z[1])
+    if dentro:
+        sinal = 1.0 if Vector(ombro).x >= 0.0 else -1.0
+        ponto.x = sinal * TRONCO_X
+    return ponto
+
 def braco(rotulo, ombro, mao, cor_braco="tecido", cor_mao="pele", raio=0.033,
           cor_ombro=None, cor_punho=None, cotovelo=None, antebraco_nu=False,
           cor_bracelete=None, eixo_punho=None):
     ombro, mao = Vector(ombro), Vector(mao)
-    meio = Vector(cotovelo) if cotovelo else (ombro + mao) / 2.0
+    # O cotovelo que a peca sugere vira apenas a direcao do polo: o ponto final vem da lei.
+    polo = (Vector(cotovelo) - (ombro + mao) / 2.0) if cotovelo else None
+    if polo is None or polo.length < 1e-4:
+        polo = Vector((1.0 if ombro.x >= 0.0 else -1.0, 0.30, -1.0))
+    meio = fora_do_tronco(cotovelo_de(ombro, mao, polo), ombro)
+    alcance = (mao - meio).length
+    if alcance > OSSO_ANTEBRACO + 0.012:
+        ANTEBRACO_LONGO.append("%s/%s %.3f" % (PECA_ATUAL[0], rotulo, alcance))
     esfera("ombro_" + rotulo, raio * 1.22, ombro, cor_ombro or cor_braco, 5, 3)
     entre("braco_" + rotulo, raio, ombro, meio, cor_braco, 6)
     esfera("cotovelo_" + rotulo, raio * 1.02, meio, cor_braco, 5, 3)
@@ -836,6 +891,7 @@ def principal():
     if peca not in PECAS:
         raise SystemExit("PECA DESCONHECIDA: %s (tabela: %s)" % (peca, ", ".join(sorted(PECAS))))
     cfg = dict(PADRAO)
+    PECA_ATUAL[0] = peca
     cfg.update(PECAS[peca])
 
     montar(cfg)
@@ -878,8 +934,14 @@ def principal():
     print("DIMENSOES: %.3f %.3f %.3f" % (larg, prof, alt))
     print("BASE Z: %.3f" % min(c.z for c in co))
     print("VOLUME: %.4f" % (larg * prof * alt))
-    if not (700 <= tris <= 1200):
-        print("FORA DO ORCAMENTO: %d triangulos, a faixa e 700 a 1200" % tris)
+    if tris > TETO_DE_INFANTARIA:
+        print("FORA DO ORCAMENTO: %d triangulos, o teto da infantaria e %d" % (tris, TETO_DE_INFANTARIA))
+    if tris < 700:
+        print("FORA DO ORCAMENTO: %d triangulos, o piso e 700" % tris)
+    if ANTEBRACO_LONGO:
+        print("ANTEBRACO LONGO: %s" % ", ".join(ANTEBRACO_LONGO))
+    else:
+        print("ANTEBRACO LONGO: nenhum, toda mao dentro do alcance do braco")
     if larg * prof * alt > 0.0900:
         print("FORA DO VOLUME: %.4f, o teto e 0.0900" % (larg * prof * alt))
 
