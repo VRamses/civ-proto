@@ -5510,11 +5510,15 @@ func _autotest_modelos() -> void:
 			sem_peca = String(id)
 	_ok_print(sem_peca == "", "todo id do catálogo tem peça com triângulo" + ("" if sem_peca == "" else " (falta %s)" % sem_peca))
 	_ok_print(arquetipos.size() == 28, "os vinte e seis ids cabem em vinte e oito arquétipos (contados %d)" % arquetipos.size())
+	# Cada arquétipo cabe no teto do próprio papel: 1200 nas catorze peças de forma e 2500 nas peças de
+	# infantaria feitas no construtor, teto aprovado em 10/12/2026. Até essa data a prova usava o teto
+	# único de 1200 e a legião, com 1284, reprovava aqui mesmo passando na suíte de modelos.
 	var estourou := ""
 	for a in arquetipos.keys():
-		if modelos.triangulos(String(a), Color.WHITE) > ModelosScript.TETO_POR_UNIDADE:
-			estourou = String(a)
-	_ok_print(estourou == "", "todo arquétipo de unidade cabe no teto de %d triângulos%s" % [ModelosScript.TETO_POR_UNIDADE, "" if estourou == "" else " (estourou %s)" % estourou])
+		if modelos.triangulos(String(a), Color.WHITE) > ModelosScript.teto_da_peca(String(a)):
+			estourou = "%s com %d de teto" % [String(a), ModelosScript.teto_da_peca(String(a))]
+	_ok_print(estourou == "", "todo arquétipo de unidade cabe no teto do próprio papel, 1200 fora da infantaria e %d na infantaria%s" % [
+		ModelosScript.TETO_DE_INFANTARIA, "" if estourou == "" else " (estourou %s)" % estourou])
 	for peca in ModelosScript.CENARIO:
 		var tri_peca: int = modelos.triangulos(String(peca), Color.WHITE)
 		_ok_print(tri_peca > 0 and tri_peca <= ModelosScript.TETO_CENARIO,

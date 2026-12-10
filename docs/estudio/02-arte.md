@@ -600,24 +600,45 @@ O construtor passou a montar a infantaria pesada romana.
 `ferramentas/blender/soldadinhos/soldadinho.py` usa raio 0,222 e passo de 0,30 radiano, com a largura
 de cada painel tirada do arco (`2 * raio * sin(passo / 2) * 1,06`), então os painéis se encostam sem
 fenda mesmo que o raio mude. Altura 0,520, que é 65 por cento da altura do corpo, perto do scutum
-real de 1,05 metro num homem de 1,70. Cada painel tem aro de ferro próprio, a espinha central é de
-ouro e o umbo é cone truncado de oito lados, no lugar da esfera que lia como pedra.
+real de 1,05 metro num homem de 1,70. Cada painel tem aro de ferro da largura do painel, a espinha
+central é de ouro e o umbo é um prato escuro de 0,052 de raio com calota de dezesseis lados por cima.
 
 **O pilum.** `arma_pilum()` põe a haste de madeira no punho direito, talo de ferro escuro de 0,186 e
-ponta piramidal de quatro lados, com luva de ferro no encaixe. A mão passou a girar no eixo da haste
-(`MAOS_NA_HASTE`), porque pilum se empunha como lança, e não no eixo do antebraço.
+ponta piramidal de quatro lados em ferro escuro, com luva cônica de ferro no encaixe do talo. A mão
+passou a girar no eixo da haste (`MAOS_NA_HASTE`), porque pilum se empunha como lança, e não no eixo
+do antebraço.
 
 **Os dois tetos cobraram.** O primeiro corte deu `DIMENSOES: 0.474 0.239 0.800`, acima do envelope de
 largura de combate de 0,460, e `VOLUME: 0.0905`, acima do teto de 0,0900. O raio do escudo caiu de
-0,240 para 0,222 e o centro andou de -0,120 para -0,106: a peça fechou em 0.452 por 0.239 por 0.800,
-volume 0.0864, com 1192 triângulos e as duas mãos dentro do alcance (direita 0,117 e esquerda 0,146
+0,240 para 0,222 e o centro andou de -0,120 para -0,106: a peça fechou em 0,450 por 0,238 por 0,800,
+volume 0,0856, com 1284 triângulos e as duas mãos dentro do alcance (direita 0,117 e esquerda 0,146
 de 0,215).
 
-**No medidor.** A legião virou a peça mais distinta das catorze: 23 pixels de largura, 559 de área e
-463 de assinatura própria, 0,83 da área, contra 0,70 do besteiro, que é o piso. O pior par dela é
-besteiro e legião, com 0,903 de contenção e 0,421 de IoU, e passa porque o portão só reprova quando
+**A revisão de 10/12/2026.** A peça pronta ainda tinha quatro defeitos que só aparecem com o render
+ampliado, e os quatro foram corrigidos antes de a peça ir para a tela. O umbo era cone truncado de
+oito lados: oito facetas planas pegam a luz cada uma de um jeito e o conjunto lia como pedra
+amassada. Virou umbo de dezesseis lados sobre prato escuro de 0,052 de raio, que a 40 pixels lê
+redondo e o escuro em volta dá o anel de metal. A ponta do pilum era de ferro claro e sumia contra o
+fundo claro: passou a ferro escuro e de 0,018 para 0,020 de base. A luva do pilum era um cubo de
+0,026 de lado flutuando na altura do peito: virou colar cônico de oito lados. E o aro de cada painel
+do escudo era 10 por cento mais largo que o painel, então as pontas dele saíam do arco nos cantos e
+liam como aba; agora o aro tem a largura exata do painel.
+
+**A regra.** Peça com defeito conhecido não vai para a tela. O dono cobrou isso em 10/12/2026 ao ver
+um render entregue junto com a lista do que ainda estava errado, e a correção foi fechar os quatro
+defeitos acima antes de mostrar, não explicar depois.
+
+**O terceiro teto apareceu no meio.** O corte de profundidade de 0,239 para 0,238 foi preciso porque
+a prova das seis peças de infantaria antiga exige que duas caixas difiram em pelo menos 3 por cento
+numa dimensão: com o umbo mais fundo a legião chegou a 1,6 por cento de distância do guerreiro
+(0,450 contra 0,453 de largura e 0,243 contra 0,247 de profundidade) e a suíte reprovou. Com a
+profundidade em 0,238 a distância voltou a 3,8 por cento.
+
+**No medidor.** A legião virou a peça mais distinta das catorze: 22 pixels de largura, 560 de área e
+464 de assinatura própria, 0,83 da área, contra 0,70 do besteiro, que é o piso. O pior par dela é
+besteiro e legião, com 0,903 de contenção e 0,420 de IoU, e passa porque o portão só reprova quando
 os dois passam de 0,80 ao mesmo tempo. O par legião e espadachim caiu de 0,931 de contenção para
-0,887 com 0,520 de IoU: o escudo largo separou mais do que a diagonal na pica separava, e sem a pica
+0,890 com 0,522 de IoU: o escudo largo separou mais do que a diagonal na pica separava, e sem a pica
 atravessada que lia como macedônia.
 
 ## Bíblia de arte v0.1

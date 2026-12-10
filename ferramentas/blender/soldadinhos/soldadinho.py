@@ -339,9 +339,14 @@ def arma_pilum(cfg):
     entre("haste_pilum", 0.010, base, topo, "madeira", 6)
     talo = topo + eixo * 0.014
     entre("talo_pilum", 0.006, talo, talo + eixo * 0.186, "ferro_escuro", 5)
-    caixa("luva_pilum", 0.026, 0.026, 0.022, (topo + eixo * 0.004).to_tuple(),
-          rot=(rot.x, rot.y, rot.z), cor="ferro")
-    entre_afina("ponta_pilum", 0.018, 0.002, talo + eixo * 0.186, talo + eixo * 0.250, "ferro", 4)
+    # A luva era uma caixa de 2,6 cm quadrada e lia como cubo cinza solto no peito. Virou colar
+    # conico de 1,4 cm de raio, que cobre o encaixe da madeira com o ferro sem inventar volume.
+    conico("luva_pilum", 0.014, 0.011, 0.026, (topo + eixo * 0.010).to_tuple(),
+           rot=(rot.x, rot.y, rot.z), cor="ferro", lados=8)
+    # A ponta em ferro claro sumia contra ceu e contra terreno claro. Ferro escuro e mais larga:
+    # o alto da peca vira uma linha escura continua, que e o que separa o pilum da pica.
+    entre_afina("ponta_pilum", 0.020, 0.002, talo + eixo * 0.186, talo + eixo * 0.250,
+                "ferro_escuro", 4)
     # A mao fecha na madeira na altura do quadril: 0,122 do ombro, contra o teto de 0,215 da lei
     # do braco. Mais alto o antebraco deita sobre a coxa, que foi o defeito do piqueiro. O segundo
     # ponto devolvido e outro ponto da haste, so para o punho girar no eixo dela.
@@ -903,14 +908,25 @@ def escudo_retangular(centro, cor, umbo="ferro"):
         caixa("escudo_%d" % i, larg, 0.026, alt, (centro + desvio).to_tuple(),
               rot=(0.0, 0.0, ang), cor=cor)
         for z, nome in ((alt * 0.5 - 0.010, "aro_sup_%d"), (-alt * 0.5 + 0.010, "aro_inf_%d")):
-            caixa(nome % i, larg * 1.10, 0.033, 0.020,
+            caixa(nome % i, larg * 1.00, 0.033, 0.020,
                   (centro + desvio + Vector((0.0, 0.0, z))).to_tuple(),
                   rot=(0.0, 0.0, ang), cor="ferro_escuro")
     caixa("espinha", 0.018, 0.036, alt * 0.92, (centro + Vector((0.0, -0.024, 0.0))).to_tuple(),
           cor="ouro")
+    # O umbo era um cone truncado de 8 lados e lia como pedra amassada: as facas planas pegavam a
+    # luz cada uma de um jeito. Virou calota esferica de 12 lados assentada num aro escuro, que e
+    # como o umbo do scutum se le: circulo claro dentro de anel escuro, no meio do campo vermelho.
     rot_umbo = EIXO_Z.rotation_difference(Vector((0.0, -1.0, 0.0))).to_euler()
-    conico("umbo", 0.052, 0.030, 0.034, (centro + Vector((0.0, -0.030, 0.010))).to_tuple(),
-           (rot_umbo.x, rot_umbo.y, rot_umbo.z), umbo, 8)
+    # O anel fica na frente da espinha e a calota sai pouco dele, so 0,012: o umbo do scutum e
+    # raso, nao e bola. Tambem e o que cabe no teto de volume, que mede a caixa e nao a forma.
+    # O umbo era um cone truncado de 8 lados e lia como pedra amassada. Agora e prato escuro de
+    # 0,052 de raio com umbo de 16 lados por cima, base 0,048 e frente 0,028: 16 lados leem
+    # redondo a 40 pixels, e 8 lados liam facetado como pedra. O prato aparece como anel escuro
+    # em volta do umbo claro, que e o que faz o centro do escudo ler como peca de metal.
+    conico("umbo_aro", 0.052, 0.052, 0.008, (centro + Vector((0.0, -0.012, 0.010))).to_tuple(),
+           (rot_umbo.x, rot_umbo.y, rot_umbo.z), "ferro_escuro", 12)
+    conico("umbo", 0.048, 0.028, 0.034, (centro + Vector((0.0, -0.029, 0.010))).to_tuple(),
+           (rot_umbo.x, rot_umbo.y, rot_umbo.z), umbo, 16)
 
 
 def escudo(raio, centro, cor, umbo="bronze"):

@@ -3305,31 +3305,48 @@ construtor passou a montar a legião como ela é.
 passo de 0,30 radiano, com a largura do painel tirada do arco, `2 * raio * sin(passo / 2) * 1,06`, de
 modo que os painéis se encostam sem fenda se o raio mudar. Altura 0,520, que é 65 por cento da altura
 do corpo: o scutum real tem 1,05 metro num homem de 1,70, então a proporção está certa. Cada painel
-ganhou aro de ferro próprio, a espinha central é de ouro e o umbo virou cone truncado de oito lados
-no lugar da esfera, que lia como pedra.
+ganhou aro de ferro e a espinha central é de ouro.
+
+**O umbo.** A primeira versão era cone truncado de oito lados e reprovou no render ampliado: oito
+facetas planas pegam a luz cada uma de um jeito e o conjunto lia como pedra amassada. O umbo passou a
+ser prato escuro de 0,052 de raio com 0,008 de espessura e calota clara de dezesseis lados por cima,
+base 0,048, frente 0,028 e 0,034 de profundidade. Dezesseis lados leem redondo a 40 pixels, e o prato
+escuro em volta dá o anel que faz o centro do escudo ler como peça de metal e não como calombo.
+
+**Os aros.** Cada aro nasceu 10 por cento mais largo que o painel, e as pontas dele saíam do arco nos
+painéis das pontas, o que lia como aba largada no canto do escudo. Agora o aro tem a largura exata do
+painel.
 
 **O pilum.** `arma_pilum()` põe a haste de madeira no punho direito, o talo de ferro escuro de 0,186
-e a ponta piramidal de quatro lados, com luva de ferro no encaixe. A mão gira no eixo da haste
-(`MAOS_NA_HASTE`), porque pilum se empunha como lança e não se pendura no antebraço.
+e a ponta piramidal de quatro lados, com luva no encaixe. A mão gira no eixo da haste
+(`MAOS_NA_HASTE`), porque pilum se empunha como lança e não se pendura no antebraço. A revisão de
+10/12/2026 mudou duas cores e uma forma: a ponta era de ferro claro e sumia contra o fundo claro,
+então passou a ferro escuro e de 0,018 para 0,020 de base; e a luva era um cubo de 0,026 de lado
+flutuando na altura do peito, então virou colar cônico de oito lados assentado no encaixe do talo.
 
-**Os dois tetos cobraram.** O primeiro corte deu `DIMENSOES: 0.474 0.239 0.800`, acima do envelope
-de largura de combate de 0,460, e `VOLUME: 0.0905`, acima do teto de 0,0900. O raio do escudo caiu
-de 0,240 para 0,222 e o centro andou de -0,120 para -0,106: a peça fechou em `0.452 0.239 0.800`,
-`VOLUME: 0.0864`, com 1192 triângulos. `ALCANCE OMBRO MAO: dir 0.117 e esq 0.146 de 0.215`, nenhuma
-mão fora de alcance.
+**Os três tetos cobraram.** O primeiro corte deu `DIMENSOES: 0.474 0.239 0.800`, acima do envelope
+de largura de combate de 0,460, e `VOLUME: 0.0905`, acima do teto de 0,0900. O raio do escudo caiu de
+0,240 para 0,222 e o centro andou de -0,120 para -0,106. O terceiro teto não é de tamanho: a prova
+das seis peças de infantaria antiga exige que duas caixas difiram em pelo menos 3 por cento numa
+dimensão, e com o umbo mais fundo a legião ficou a 1,6 por cento do guerreiro (0,450 contra 0,453 de
+largura e 0,243 contra 0,247 de profundidade). Com o umbo em 0,034 a peça fechou em `0.450 0.238
+0.800`, `VOLUME: 0.0856`, 1284 triângulos, e a distância ao guerreiro voltou a 3,8 por cento.
+`ALCANCE OMBRO MAO: dir 0.117 e esq 0.146 de 0.215`, nenhuma mão fora de alcance.
 
-**No medidor.** A legião virou a peça mais distinta das catorze: 23 pixels de largura, 559 de área e
-463 de assinatura própria, 0,83 da área, contra 0,70 do besteiro, que é o piso. O pior par dela é
-besteiro e legião, com 0,903 de contenção e 0,421 de IoU, e passa porque o portão só reprova quando
+**No medidor.** A legião virou a peça mais distinta das catorze: 22 pixels de largura, 560 de área e
+464 de assinatura própria, 0,83 da área, contra 0,70 do besteiro, que é o piso. O pior par dela é
+besteiro e legião, com 0,903 de contenção e 0,420 de IoU, e passa porque o portão só reprova quando
 os dois passam de 0,80. O par legião e espadachim, que era 0,931 de contenção antes da diagonal na
-pica, caiu para 0,887 de contenção e 0,520 de IoU: o escudo largo separou mais do que a diagonal
+pica, caiu para 0,890 de contenção e 0,522 de IoU: o escudo largo separou mais do que a diagonal
 separa, e sem precisar da pica atravessada que lia como macedônia.
 
-**Provas.** 28 peças de unidade com 15.900 triângulos e 32.385 vértices, 33 suítes com 0 falhas,
+**Provas.** 28 peças de unidade com 15.992 triângulos e 32.529 vértices, 33 suítes com 0 falhas,
 autoteste ok, peças de modelo 275 provas com 0 falhas, portão de silhueta com núcleo de 96 pixels e
-0 falhas, travessões 0. Folha nova do construtor em `build/sold_legiao.png` e a comparação de
-silhueta a 40 pixels em `build/legiao_40px.png`.
+0 falhas, travessões 0. Folha nova do construtor em `build/sold_legiao.png`, comparação de silhueta a
+40 pixels em `build/legiao_40px.png` e o antes e depois do umbo em `build/_antes_depois_legiao.png`.
 
-**O que continua ruim.** O umbo ainda lê como calombo no meio do escudo a 40 pixels, e o pilum de
-ferro claro no alto some contra o céu claro da vista de jogo, embora a haste contra a túnica separa.
-O colono segue todo marrom e a prancha do atlatlista segue como remo.
+**A regra que a rodada deixou.** Peça com defeito conhecido não vai para a tela. O dono cobrou isso em
+10/12/2026 ao receber um render junto com a lista do que ainda estava errado na mesma imagem: a
+correção é fechar os defeitos antes de mostrar, não explicar depois. O que ainda está aberto no
+conjunto das catorze é de outras peças: o colono segue todo marrom e a prancha do atlatlista segue
+como remo.

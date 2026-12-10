@@ -499,10 +499,13 @@ autoteste de cena em 682 provas ok.
    textura compartilhada, gerada em memória e projetada em triplanar, o que levou a suíte a 250
    provas e a captura a `build/compara_grao.png`. Em 10/12/2026 a legião trocou a sarissa macedônia e
    o escudo redondo pelo pilum e pelo scutum retangular romanos, que é o equipamento da única unidade
-   exclusiva de Roma: 1.192 triângulos, caixa de 0,452 por 0,239 por 0,800 e volume de 0,0864 sob o
-   teto de 0,0900, e no medidor de silhueta ela passou a ter a maior assinatura das catorze peças,
-   0,83 da área contra 0,70 do besteiro. Ver [60-modelos-3d](60-modelos-3d.md), seções 24, 26, 28 e
-   40.
+   exclusiva de Roma, e no mesmo dia a peça foi revisada no render ampliado: o umbo de oito lados, que
+   lia como pedra amassada, virou calota de dezesseis lados sobre prato escuro, o aro do escudo passou
+   a ter a largura do painel em vez de 10 por cento a mais, a ponta do pilum escureceu e a luva virou
+   colar cônico. A peça fechou em 1.284 triângulos, caixa de 0,450 por 0,238 por 0,800 e volume de
+   0,0856 sob o teto de 0,0900, e no medidor de silhueta ela tem a maior assinatura das catorze
+   peças, 0,83 da área contra 0,70 do besteiro. Ver [60-modelos-3d](60-modelos-3d.md), seções 24, 26,
+   28 e 40.
 
 6. **Roteiro de publicação.** Publicar à mão era o passo que faltava entre a build e quem testa, e
    ele virou um comando: `ferramentas/distribuir.ps1 -Versao 1.0.1 -Notas "..."` sobe a versão no

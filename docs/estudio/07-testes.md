@@ -356,6 +356,29 @@ que ele reprova: um arquivo de uma linha citando `hud.gd:12` e `build/nao_existe
 sair com código 1, e apagar o arquivo devolveu o zero. A varredura só mexeu em comentário, então a
 bateria continuou nos mesmos **33 suítes, 13.412 provas, 0 falhas** e o `--autotest` nos mesmos 690.
 
+### O teto da prova por papel, 10/12/2026
+
+O `--autotest` cobrava `todo arquétipo de unidade cabe no teto de 1200 triângulos` com o teto único
+`TETO_POR_UNIDADE` para os 28 arquétipos, enquanto a suíte de modelos já cobrava o teto por papel
+(`ModelosScript.teto_da_peca`, 2.500 nas peças de infantaria e 1.200 no resto) desde que o dono
+aprovou o teto maior em 10/12/2026. Enquanto a legião tinha 1.192 triângulos as duas provas
+concordavam; quando a revisão do umbo levou a peça a 1.284, a suíte de modelos passou e o autoteste
+reprovou sozinho: `FALHOU: todo arquétipo de unidade cabe no teto de 1200 triângulos (estourou
+legiao)`, `log provas_ok=689 falhas=1`.
+
+A correção foi a prova passar a usar `ModelosScript.teto_da_peca(String(a))` e a mensagem dizer o
+teto de cada papel: `todo arquétipo de unidade cabe no teto do próprio papel, 1200 fora da infantaria
+e 2500 na infantaria`. Depois disso o autoteste voltou a `log provas_ok=690 falhas=0` e
+`AUTOTEST OK` com código de saída 0, o mesmo total de 690 provas de antes.
+
+**A armadilha do espelho.** O `build/portoes.txt` guarda só as doze últimas linhas do autoteste que
+casam com o filtro do `portoes.ps1`, e o filtro tinha `provas_ok|FALHA|falhas|AUTOTEST|SCRIPT ERROR|
+Parse Error`. A prova que falha imprime `FALHOU:`, que não casa com nenhum desses padrões, então o
+espelho mostrou `1 prova(s)` sem dizer qual durante duas execuções seguidas. O filtro passou a ter
+`FALHOU`, mas a correção vive só nesta máquina: a pasta `build/` está no `.gitignore` (linha 6), então
+`portoes.ps1` não é versionado. Quem for ler o espelho precisa rodar o autoteste à parte com filtro em
+`FALHOU`.
+
 ### O portão das fontes, 4c
 
 `python ferramentas/checar_fontes.py --falhar` lê os 37 `.glb` do repositório e responde três perguntas
