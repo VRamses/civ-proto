@@ -3167,3 +3167,94 @@ Restaurados os três, o portão volta a `RESULTADO: ok` com código 0.
   quem mexe na peça, com rede e com a versão presa.
 - As dezessete peças de unidade que saem da `forma` continuam com 136 a 158 triângulos e fora do estilo
   soldadinho. A fonte está versionada e mapeada; o estilo é outra conta, e depende do dono.
+
+## 38. A lei do alcance do braço e o medidor de silhueta no portão (10/12/2026)
+
+### 38.1 O defeito de sistema nos catorze soldadinhos
+
+O Opus 5.5, num lote só de validação dos catorze retratos, reprovou todos os catorze e apontou a
+mesma causa em onze: a arma era posicionada por coordenada fixa, sem relação com a mão, e o
+antebraço era dobrado contra o peito para a mão chegar perto dela. Resultado que se vê na imagem: a
+mão nunca segura nada, e o membro dobra num ângulo que nenhum ombro faz.
+
+Medi o que a imagem mostrava. Cada peça tem duas mãos, então são 28 empunhaduras. Sete delas ficavam
+fora da esfera de alcance do braço, medida do ombro até a mão, com o teto anatômico em
+`OSSO_BRACO` 0.100 mais `OSSO_ANTEBRACO` 0.115, ou seja 0.215:
+
+| peça / mão | distância ombro-mão | o que era |
+|---|---|---|
+| piqueiro / esquerda | 0.396 | a pica é um mastro vertical à direita, e a esquerda ia buscar a haste |
+| besteiro / esquerda | 0.294 | fuste apontado para a direita e mão esquerda atravessando o peito |
+| arqueiro longo / esquerda | 0.274 | arco na direita e corda no centro, sem mão do lado da corda |
+| fuzileiro / direita | 0.249 | empunhadura baixa demais no fuste apoiado no ombro |
+| colono / direita | 0.228 | punho no fardo abaixo do quadril |
+| guerreiro / direita | 0.223 | punho na clava abaixo do quadril |
+| civil / direita | 0.221 | punho do cajado abaixo do quadril |
+
+Depois da correção sobrou zero: a maior das 28 empunhaduras é 0.213, e o maior volume caiu para
+0.0896 (o fundibulário), contra o teto de 0.0900.
+
+### 38.2 O que mudou de lugar
+
+- **Piqueiro:** a pica passou a ser de uma mão só. Com a haste ao lado do pé direito não existe altura
+  em que a mão esquerda a alcance, e era essa a anatomia sem sentido que o dono reprovou. A esquerda
+  cai ao lado do corpo, como no fuzil.
+- **Besteiro:** o fuste aponta para a esquerda e para a frente, a mão esquerda fecha no fuste a 0.199
+  do ombro e a direita fica na coronha. Entrou um virote apontado para a frente, que é o que diz
+  "em mira".
+- **Arqueiro e arqueiro longo:** o arco foi para a esquerda e a corda passou a fechar em V até a
+  direita, junto ao rosto. Antes o arco ficava na direita e a corda no centro, e a mão que a puxava
+  não chegava nela.
+- **Fuzileiro:** a empunhadura do fuzil apoiado no ombro subiu de 0.38 para 0.44 do comprimento.
+- **Colono, guerreiro e civil:** o punho subiu de 0.012 a 0.016, o bastante para entrar na esfera.
+- **Legião:** a pica passou a plantar em diagonal. Não foi escolha de pose, foi o medidor de silhueta
+  reprovando o par legião e espadachim com 0.931 de sobreposição: os dois eram escudo à esquerda e
+  haste fina à direita. A diagonal separa os dois a 40 pixels, e o piqueiro, sem escudo, mantém a pica
+  na vertical.
+
+### 38.3 O critério da lei estava errado
+
+A primeira versão da lei flagrava o comprimento do antebraço, e não o alcance. Por isso o civil e o
+guerreiro passavam com a mão a 0.221 e 0.223 do ombro, mais longe do que o braço inteiro: o cotovelo
+ficava na borda do alcance e o antebraço curto, então a conta do antebraço dava dentro. A lei agora
+cobra `(mao - ombro).length > OSSO_BRACO + OSSO_ANTEBRACO` e imprime a peça, a mão, a distância e as
+duas coordenadas. Braço que não alcança é empunhadura no lugar errado, e o conserto é mover a arma,
+não esticar o osso.
+
+### 38.4 O medidor de silhueta virou portão
+
+`ferramentas/silhuetas.py` projeta cada peça de infantaria no plano X-Z, normaliza a altura para 40
+pixels, apoia os pés no fundo de uma tela de 48 e compara as máscaras. `nucleo` é o pixel comum aos
+catorze; `assinatura` é o que sobra de cada peça. Reprova quando a assinatura tem menos de 12 % da
+área, ou quando duas assinaturas se contêm em 0.80 ou mais e têm IoU de 0.80 ou mais. Medido agora:
+14 peças, núcleo de 99 pixels, 0 pares de mesma peça, 0 falhas. Ele entrou como portão **4e** no
+`build/portoes.ps1`, depois do portão dos travessões.
+
+O núcleo encolheu de 137 para 99 pixels nesta rodada, e isso não é defeito: ele é o pixel comum aos
+catorze, então cada peça que muda de pose o encolhe. O efeito colateral é que a assinatura de todas
+cresce e o teste de gêmeos fica mais duro, que foi como o par legião e espadachim apareceu.
+
+### 38.5 Os quatro defeitos de arte
+
+- **Espadachim:** a lâmina era ferro claro sobre túnica creme, e sumia. Virou ferro escuro, mais
+  larga, com guarda e pomo dourados: o contraste é o que faz a peça ler como espada.
+- **Besteiro:** os braços do arco transversal eram madeira sobre túnica ocre, e a peça lia como
+  cacete atravessado no peito. Viraram ferro escuro, mais grossos, com 0.110 de cada lado.
+- **Fundibulário:** a pedra ficava a 0.10 da mão, e a funda lia como martelo. A pedra desceu para a
+  altura do quadril e a corda abre num arco de 0.24 para fora.
+- **Mosquete:** o cano subiu de 0.014 para 0.018 de raio e a boca de 0.021 para 0.024, senão a arma
+  desaparece a 40 pixels.
+
+### 38.6 O que continua ruim
+
+- **Legião:** continua com sarissa macedônia e escudo redondo. O pedido romano, pilum e scutum
+  retangular, segue como pergunta aberta para o dono, e trocar o escudo muda a silhueta da peça.
+- **Besteiro:** lê como arma longa em mira, não como besta com arco transversal. De frente, o que
+  sobra do arco transversal é uma barra horizontal curta.
+- **Colono e civil:** silhueta parecida, separados por cor e pelo fardo.
+- **A 40 pixels** o que separa as peças é silhueta e cor. Não há normal map nem rugosidade variável,
+  e nenhuma dessas peças tem osso: são malha estática única.
+
+Prova desta rodada: 42 `.glb`, 28 peças de unidade com fonte versionada, 15.768 triângulos e 32.091
+vértices; 33 suítes com 0 falhas; autoteste ok; peças de modelo 275 provas com 0 falhas; portão de
+silhueta 0 falhas; travessões 0.

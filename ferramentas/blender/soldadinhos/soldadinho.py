@@ -155,7 +155,8 @@ TETO_DE_INFANTARIA = 2500
 TRONCO_X = 0.104
 TRONCO_Y = 0.092
 TRONCO_Z = (0.330, 0.600)
-ANTEBRACO_LONGO = []
+MAO_FORA = []
+ALCANCOS = []
 PECA_ATUAL = [""]
 
 
@@ -200,9 +201,12 @@ def braco(rotulo, ombro, mao, cor_braco="tecido", cor_mao="pele", raio=0.033,
     if polo is None or polo.length < 1e-4:
         polo = Vector((1.0 if ombro.x >= 0.0 else -1.0, 0.30, -1.0))
     meio = fora_do_tronco(cotovelo_de(ombro, mao, polo), ombro)
-    alcance = (mao - meio).length
-    if alcance > OSSO_ANTEBRACO + 0.012:
-        ANTEBRACO_LONGO.append("%s/%s %.3f" % (PECA_ATUAL[0], rotulo, alcance))
+    distancia = (mao - ombro).length
+    ALCANCOS.append("%s %.3f de %.3f" % (rotulo, distancia, OSSO_BRACO + OSSO_ANTEBRACO))
+    # A lei cobra o alcance do ombro ate a mao, e nao o antebraco: mao fora da esfera de alcance
+    # quer dizer empunhadura no lugar errado, e o conserto e mover a arma, nao o braco.
+    if distancia > OSSO_BRACO + OSSO_ANTEBRACO:
+        MAO_FORA.append("%s/%s %.3f ombro(%.3f %.3f %.3f) mao(%.3f %.3f %.3f)" % (PECA_ATUAL[0], rotulo, distancia, ombro.x, ombro.y, ombro.z, mao.x, mao.y, mao.z))
     esfera("ombro_" + rotulo, raio * 1.22, ombro, cor_ombro or cor_braco, 5, 3)
     entre("braco_" + rotulo, raio, ombro, meio, cor_braco, 6)
     esfera("cotovelo_" + rotulo, raio * 1.02, meio, cor_braco, 5, 3)
@@ -231,12 +235,14 @@ def arma_gladio(cfg):
     eixo = Vector((0.198, -0.112, 0.974)).normalized()
     ponta = punho + eixo * 0.252
     rot = EIXO_Z.rotation_difference(eixo).to_euler()
-    caixa("lamina", 0.032, 0.013, 0.204, (punho + eixo * 0.136).to_tuple(),
-          rot=(rot.x, rot.y, rot.z), cor="ferro")
-    entre_afina("ponta_lamina", 0.023, 0.002, punho + eixo * 0.232, ponta, "ferro", 4)
-    caixa("guarda", 0.088, 0.030, 0.016, (punho + eixo * 0.030).to_tuple(),
-          rot=(rot.x, rot.y, rot.z), cor="bronze")
-    esfera("pomo", 0.019, punho - eixo * 0.018, "bronze", 6, 4)
+    # Lamina escura e guarda dourada: em ferro claro sobre a tunica creme a espada sumia, e o dono
+    # viu isso em 10/12/2026. O contraste e o que faz a peca ler como espada a 40 pixels.
+    caixa("lamina", 0.040, 0.014, 0.208, (punho + eixo * 0.136).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor="ferro_escuro")
+    entre_afina("ponta_lamina", 0.028, 0.002, punho + eixo * 0.232, ponta, "ferro_escuro", 4)
+    caixa("guarda", 0.104, 0.034, 0.020, (punho + eixo * 0.030).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor="ouro")
+    esfera("pomo", 0.019, punho - eixo * 0.018, "ouro", 6, 4)
     return (punho + eixo * 0.006, punho + eixo * 0.020)
 
 
@@ -252,8 +258,8 @@ def arma_fuzil(cfg):
     comp = (boca - culatra).length
     rot = EIXO_Z.rotation_difference(eixo).to_euler()
     entre_afina("coronha", 0.028, 0.017, culatra, culatra + eixo * (comp * 0.58), "madeira", 6)
-    entre("cano", 0.014, culatra + eixo * (comp * 0.56), boca, "ferro_escuro", 6)
-    entre("boca_cano", 0.021, boca - eixo * 0.034, boca, "ouro", 6)
+    entre("cano", 0.018, culatra + eixo * (comp * 0.56), boca, "ferro_escuro", 6)
+    entre("boca_cano", 0.024, boca - eixo * 0.034, boca, "ouro", 6)
     conico("baioneta", 0.009, 0.001, 0.058, boca + eixo * 0.029, (rot.x, rot.y, rot.z), "ferro", 6)
     # punho centrado no eixo da madeira, na altura do quadril
     return (culatra + eixo * (comp * 0.62), Vector(MAOS_CAIDAS[1]))
@@ -279,14 +285,21 @@ def arma_fuzil_ombro(cfg):
     caixa("chapa", 0.031, 0.031, 0.012, (culatra + eixo * 0.006).to_tuple(),
           rot=(rot.x, rot.y, rot.z), cor="bronze")
     # A mao fecha na madeira na altura da coxa, que e onde a mao chega com o braco caido.
-    return (culatra + eixo * (comp * 0.38), culatra + eixo * (comp * 0.24))
+    return (culatra + eixo * (comp * 0.44), culatra + eixo * (comp * 0.24))
 
 
 def arma_sarissa(cfg):
     # Pica longa apoiada no chao ao lado do pe direito, com a mao direita na haste na altura do
     # ombro quando a esquerda esta no escudo.
-    pe = Vector((0.150, -0.048, 0.020))
-    topo = Vector((0.192, 0.016, 0.762))
+    # A pica do legiao, que leva escudo, planta em diagonal para fora: o medidor de silhueta
+    # achou ele e o espadachim com 0,931 de sobreposicao, e a diagonal e o que os separa a 40 px.
+    # O piqueiro, sem escudo, mantem a pica na vertical, que e a identidade dele.
+    if cfg["escudo"]:
+        pe = Vector((0.064, -0.030, 0.020))
+        topo = Vector((0.237, -0.010, 0.762))
+    else:
+        pe = Vector((0.150, -0.048, 0.020))
+        topo = Vector((0.192, 0.016, 0.762))
     eixo = (topo - pe).normalized()
     comp = (topo - pe).length
     rot = EIXO_Z.rotation_difference(eixo).to_euler()
@@ -298,8 +311,10 @@ def arma_sarissa(cfg):
     # deitava sobre a coxa e lia como faixa verde atravessada: o dono reprovou a anatomia do
     # piqueiro em 10/12/2026. O punho fecha centrado no eixo, como no fuzil.
     fracao_mao = 0.70 if cfg["escudo"] else 0.46
-    fracoes = (fracao_mao,) if cfg["escudo"] else (0.46, 0.32)
-    for i, fracao in enumerate(fracoes):
+    # Uma mao so: com a pica ao lado do pe direito, a esquerda nao alcanca a haste em altura nenhuma
+    # (ficava a 0,396 do ombro esquerdo). Era essa a anatomia sem sentido que o dono reprovou no
+    # piqueiro em 10/12/2026. A esquerda cai ao lado do corpo, como no fuzil.
+    for i, fracao in enumerate((fracao_mao,)):
         ponto = pe + eixo * (comp * fracao)
         caixa("dedos_%d" % i, 0.042, 0.016, 0.046, ponto.to_tuple(),
               rot=(rot.x, rot.y, rot.z), cor="pele")
@@ -314,9 +329,11 @@ def arma_funda(cfg):
     # grande fecha a ponta. Antes eram uma corda de 6 cm e uma pedra de 2,4 cm coladas no quadril,
     # que nao apareciam a 40 pixels e deixavam o fundibulario igual ao batedor.
     mao = Vector((0.176, -0.086, 0.648))
-    pedra = Vector((0.248, -0.088, 0.712))
-    _curva("corda_funda", mao, pedra, Vector((0.232, -0.090, 0.664)), 0.007, "couro", partes=3)
-    esfera("pedra", 0.026, pedra, "ferro_escuro", 6, 4)
+    # A pedra desce ate a altura do quadril e a corda abre num arco para fora: com 0,10 de corda
+    # colada no ombro a funda lia como martelo, e era o defeito do fundibulario.
+    pedra = Vector((0.226, -0.118, 0.408))
+    _curva("corda_funda", mao, pedra, Vector((0.240, -0.108, 0.520)), 0.007, "couro", partes=6)
+    esfera("pedra", 0.030, pedra, "ferro_escuro", 6, 4)
     entre("alca", 0.005, mao + Vector((0.0, 0.0, -0.006)),
           mao + Vector((0.014, 0.026, -0.096)), "couro", 4)
     return (mao, mao)
@@ -336,29 +353,35 @@ def arma_arco(cfg):
     # Arco curto na diagonal com a corda em V puxada ate o rosto: a diagonal e o V sao o que
     # separam o arqueiro dos outros a 40 pixels. Antes era um pau reto com a corda reta entre as
     # pontas e lia como cajado (defeito que o dono viu em 10/12/2026).
-    ponta_baixa = Vector((0.044, -0.132, 0.232))
-    ponta_alta = Vector((0.196, -0.104, 0.690))
-    mao = Vector((0.172, -0.126, 0.436))
+    ponta_baixa = Vector((-0.030, -0.132, 0.232))
+    ponta_alta = Vector((-0.180, -0.104, 0.690))
+    mao = Vector((-0.158, -0.126, 0.436))
     _curva("arco", ponta_baixa, ponta_alta, mao, 0.011, "madeira", partes=5)
-    puxada = Vector((0.062, -0.070, 0.586))
+    # A corda fecha em V ate a direita, junto ao rosto: o arco e seguro pela esquerda e puxado pela
+    # direita. Antes o arco ficava na direita e a corda no centro, a 0,274 do ombro esquerdo, onde
+    # nenhum braco chega.
+    puxada = Vector((0.030, -0.100, 0.580))
     entre("corda_baixa", 0.003, ponta_baixa, puxada, "branco", 4)
     entre("corda_alta", 0.003, ponta_alta, puxada, "branco", 4)
-    return (mao, puxada)
+    return (puxada, mao)
 
 
 def arma_arco_longo(cfg):
     # Arco longo medieval com a curva para o lado da camera, e a corda reta entre as pontas
     # fechando um D. E o D que le como arco de longe, e o comprimento separa o arqueiro longo
     # do arqueiro de arco curto.
-    pe = Vector((0.075, -0.108, 0.160))
-    topo = Vector((0.174, -0.108, 0.762))
-    curva = Vector((0.208, -0.108, 0.462))
+    pe = Vector((-0.075, -0.108, 0.160))
+    topo = Vector((-0.174, -0.108, 0.762))
+    curva = Vector((-0.208, -0.108, 0.462))
     for i, (a, b) in enumerate(((pe, curva), (curva, topo))):
         entre("arco_%d" % i, 0.011, a, b, "madeira", 5)
-    entre("corda", 0.003, pe, topo, "branco", 4)
     caixa("empunhadura", 0.032, 0.032, 0.078, curva.to_tuple(), cor="couro")
-    meio_corda = (pe + topo) / 2.0
-    return (curva + Vector((-0.014, 0.0, 0.0)), meio_corda + Vector((0.006, -0.004, 0.0)))
+    # A corda reta entre as pontas fechava um D bonito, mas a mao que a segurava ficava a 0,274 do
+    # ombro esquerdo. Agora ela fecha em V ate a direita, no rosto, e o arco fica na esquerda.
+    puxada = Vector((0.010, -0.086, 0.574))
+    entre("corda_baixa", 0.003, pe, puxada, "branco", 4)
+    entre("corda_alta", 0.003, topo, puxada, "branco", 4)
+    return (puxada, curva + Vector((0.010, 0.0, 0.0)))
 
 
 def arma_atlatl(cfg):
@@ -388,8 +411,8 @@ def arma_besta(cfg):
     # mao esquerda segura o fuste logo atras do arco, com o braco esticado, e a direita fecha no
     # punho atras da noz. Antes a besta ficava em pe na frente do peito e lia como martelinho: o
     # dono pediu a pose de mira em 10/12/2026.
-    culatra = Vector((0.082, -0.062, 0.556))
-    bico = Vector((0.052, -0.276, 0.534))
+    culatra = Vector((0.086, -0.052, 0.556))
+    bico = Vector((-0.020, -0.192, 0.534))
     eixo = (bico - culatra).normalized()
     comp = (bico - culatra).length
     rot = EIXO_Z.rotation_difference(eixo).to_euler()
@@ -402,15 +425,21 @@ def arma_besta(cfg):
     pontas = []
     for lado, nome in ((1.0, "dir"), (-1.0, "esq")):
         base = bico - eixo * 0.008
-        ponta = bico + Vector((0.096 * lado, 0.014, 0.004))
-        entre("haste_%s" % nome, 0.012, base, ponta, "madeira", 5)
-        entre("ponta_%s" % nome, 0.008, ponta, ponta + Vector((0.014 * lado, 0.010, 0.0)),
+        ponta = bico + Vector((0.110 * lado, 0.014, 0.004))
+        # Os bracos do arco transversal em ferro escuro: em madeira sobre a tunica ocre a besta lia
+        # como cacete atravessado no peito, defeito que o dono viu em 10/12/2026.
+        entre("haste_%s" % nome, 0.016, base, ponta, "ferro_escuro", 5)
+        entre("ponta_%s" % nome, 0.010, ponta, ponta + Vector((0.014 * lado, 0.010, 0.0)),
               "ferro", 5)
         pontas.append(ponta)
     noz = culatra + eixo * (comp * 0.62)
     for i, ponta in enumerate(pontas):
         entre("corda_%d" % i, 0.003, ponta, noz, "branco", 4)
     caixa("noz", 0.032, 0.026, 0.024, noz.to_tuple(), rot=(rot.x, rot.y, rot.z), cor="ferro")
+    # Virote apontado para a frente: e o que diz que a besta esta em mira, e nao apoiada no peito.
+    entre("virote", 0.007, bico - eixo * 0.010, bico + eixo * 0.070, "ferro_escuro", 5)
+    caixa("pena_virote", 0.020, 0.004, 0.030, (bico + eixo * 0.018).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor="branco")
     caixa("gatilho", 0.010, 0.014, 0.026, (noz - Vector((0.0, 0.0, 0.028))).to_tuple(),
           rot=(rot.x, rot.y, rot.z), cor="ferro_escuro")
     # a mao direita fecha no punho, atras da noz; a esquerda segura o fuste na frente, esticada
@@ -431,7 +460,7 @@ def arma_machado(cfg):
 
 
 def arma_clava(cfg):
-    mao = Vector((0.130, -0.058, 0.334))
+    mao = Vector((0.130, -0.058, 0.350))
     topo = Vector((0.158, -0.090, 0.664))
     eixo = (topo - mao).normalized()
     entre("cabo_clava", 0.016, mao, topo, "madeira", 6)
@@ -443,7 +472,7 @@ def arma_clava(cfg):
 def arma_fardo(cfg):
     # Colono: pau atravessado no ombro direito com o rolo de esteira pendurado atras do ombro.
     # E a silhueta que separa ele do trabalhador, que carrega o cajado na vertical e a sacola.
-    mao = Vector((0.150, -0.070, 0.336))
+    mao = Vector((0.150, -0.070, 0.352))
     ponta = Vector((0.142, 0.132, 0.664))
     eixo = (ponta - mao).normalized()
     rot = EIXO_Z.rotation_difference(eixo).to_euler()
@@ -459,7 +488,7 @@ def arma_fardo(cfg):
 
 
 def arma_cajado(cfg):
-    mao = Vector((0.126, -0.070, 0.340))
+    mao = Vector((0.126, -0.070, 0.352))
     pe = Vector((0.148, -0.086, 0.010))
     entre("cajado", 0.014, pe, mao + Vector((0.006, 0.0, 0.130)), "madeira", 6)
     return (mao, mao - Vector((0.0, 0.0, 0.056)))
@@ -839,7 +868,7 @@ def escudo(raio, centro, cor, umbo="bronze"):
 
 
 # Armas em que a mao esquerda realmente segura a peca, e nao so acompanha o punho direito.
-MAOS_DUPLAS = {"sarissa", "fuzil", "arco", "arco_longo", "besta"}
+MAOS_DUPLAS = {"fuzil", "arco", "arco_longo", "besta"}
 
 # Armas seguradas por uma mao so: a esquerda cai ao lado do corpo, sem fechar na peca.
 MAOS_SO_DIR = {"fuzil"}
@@ -938,10 +967,11 @@ def principal():
         print("FORA DO ORCAMENTO: %d triangulos, o teto da infantaria e %d" % (tris, TETO_DE_INFANTARIA))
     if tris < 700:
         print("FORA DO ORCAMENTO: %d triangulos, o piso e 700" % tris)
-    if ANTEBRACO_LONGO:
-        print("ANTEBRACO LONGO: %s" % ", ".join(ANTEBRACO_LONGO))
+    print("ALCANCE OMBRO MAO: %s" % ", ".join(ALCANCOS))
+    if MAO_FORA:
+        print("MAO FORA DE ALCANCE: %s" % ", ".join(MAO_FORA))
     else:
-        print("ANTEBRACO LONGO: nenhum, toda mao dentro do alcance do braco")
+        print("MAO FORA DE ALCANCE: nenhuma, as %d maos dentro dos 0,215" % len(ALCANCOS))
     if larg * prof * alt > 0.0900:
         print("FORA DO VOLUME: %.4f, o teto e 0.0900" % (larg * prof * alt))
 

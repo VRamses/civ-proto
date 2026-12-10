@@ -718,3 +718,29 @@ guerreiro com 0.0878.
 
 Prova: 33 suítes, 13.432 provas, 0 falhas; autoteste ok; peças de modelo 274 provas,
 0 falhas; travessões 0.
+
+### O portão da silhueta, 4e
+
+`python ferramentas/silhuetas.py --portao` projeta as catorze peças de infantaria no plano X-Z, que
+é o plano da vista de frente do jogo, normaliza a altura para 40 pixels, apoia os pés no fundo de uma
+tela de 48 e compara as máscaras pixel a pixel. `nucleo` é o que todas têm em comum e `assinatura` é
+o que sobra de cada uma. Reprova com código 1 quando alguma assinatura fica abaixo de 12 % da área,
+porque a peça deixou de ter identidade própria, ou quando duas assinaturas se contêm em 0.80 ou mais
+e têm IoU de 0.80 ou mais, porque viram a mesma peça a 40 pixels.
+
+Os 40 pixels não são escolha: é o tamanho em que a unidade aparece na câmera de jogo, e acima disso
+qualquer peça parece boa. A projeção ser X-Z é o que corrige o erro da primeira versão do medidor,
+que projetava em Z e lia a peça deitada, porque o glTF exporta com Y para cima.
+
+Medido em 10/12/2026: 14 peças, núcleo de 99 pixels, 0 pares de mesma peça, 0 falhas. O caso que ele
+pegou foi o legião contra o espadachim, com 0.931 de sobreposição e IoU de 0.812: os dois eram escudo
+à esquerda e haste fina à direita. O conserto foi a pica do legião plantar em diagonal.
+
+O mesmo `soldadinho.py` imprime, a cada peça gerada, `ALCANCE OMBRO MAO` com as duas mãos,
+`MAO FORA DE ALCANCE`, que tem de sair vazio, e `FORA DO VOLUME`, que tem de sair vazio. O teto de
+alcance é 0.215, soma de `OSSO_BRACO` 0.100 com `OSSO_ANTEBRACO` 0.115, e o teto de volume é 0.0900
+para a caixa alinhada aos eixos. Esses dois são lidos na saída do build, não são portão: quem mexe na
+peça confere a tabela.
+
+Prova da rodada: 14 peças regeradas, a maior empunhadura a 0.213, o maior volume em 0.0896, o maior
+custo em 1.096 triângulos, 275 provas de modelo com 0 falhas e a silhueta em 0 falhas.

@@ -287,10 +287,10 @@ decisão do dono** e o que **ainda não existe**, separado do que já está no r
 
 ### Ainda não existe
 
-1. **Geometria nova das peças 3D.** As 23 peças de unidade somam, medidas em 09/12/2026 pelo
-   `ferramentas/checar_fontes.py`: 7.180 triângulos e 12.066 vértices. Seis delas, as de infantaria
-   antiga, já são o estilo soldadinho de brinquedo, feito no Blender com 776 triângulos cada uma e
-   cor de vértice própria; as outras dezessete saem do texto `forma` e ficam entre 136 e 158
+1. **Geometria nova das peças 3D.** As 28 peças de unidade somam, medidas em 10/12/2026 pelo
+   `ferramentas/checar_fontes.py`: 15.768 triângulos e 32.091 vértices. Quinze delas, as de
+   infantaria, já são o estilo soldadinho de brinquedo, feito no Blender com 940 a 1.096 triângulos
+   cada uma e cor de vértice própria; as outras treze saem do texto `forma` e ficam entre 136 e 158
    triângulos, com um nó único `forma_mesh`. As 8 peças de cenário somam 724 triângulos e 2.172
    vértices, e as 6 de construção somam 1.674 e 3.314. Toda peça tem fonte versionada, e o mapa
    entre peça e fonte é conferido pelo portão: ver [60-modelos-3d](60-modelos-3d.md), seção 37. O que
