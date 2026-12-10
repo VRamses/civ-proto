@@ -570,7 +570,7 @@ mais de sobreposição ao mesmo tempo em contenção e em IoU. Ele entrou como *
 diagonal, e a diagonal depois esbarrou no envelope de largura de combate de 0,460, que é o que manda no
 tamanho dessas peças.
 
-**Números de 10/12/2026, todos medidos.** 28 peças de unidade com **15.780 triângulos e 32.115
+**Números de 10/12/2026, todos medidos.** 28 peças de unidade com **15.992 triângulos e 32.529
 vértices**, teto de 2.500 por peça de infantaria e 1.200 para o resto, cenário em 60. Medidor de
 silhueta com 14 peças, núcleo de 96 pixels, 0 pares de mesma peça e 0 falhas. Suíte de modelos em 275
 provas e 0 falhas, 33 suítes e 0 falhas, autoteste com 690 provas, travessões 0. Os portões rodam

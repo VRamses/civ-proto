@@ -330,6 +330,10 @@ var _entrada_da_prova := false
 var autotest_falhas := 0
 # Quantas provas passaram: o rodapé do autoteste imprime este total.
 var autotest_oks := 0
+# Marca as execuções que não são a partida de um jogador: prova, medição de escala e captura.
+# Elas não gravam save ao sair, porque a partida delas é sintética e passaria por cima do save
+# de quem estava jogando de verdade.
+var em_prova := false
 
 
 func _ready() -> void:
@@ -489,6 +493,13 @@ func _ready() -> void:
 	# Configurações antes de qualquer nó de tela, e depois da resolução pedida pela captura,
 	# que é a única coisa que pode ganhar do arquivo.
 	_carregar_configuracoes()
+
+	em_prova = autotest or bench or so_textura or so_construcao or medindo_escala or shot_path != ""
+	# O X da janela passa a pedir a gravação ao jogo em vez de sair sozinho. Sem isto, fechar a
+	# janela descartava a partida inteira desde o último F5, sem aviso: no Windows o X é o jeito
+	# normal de terminar a sessão, então era o caminho de perda mais comum de todos.
+	if not em_prova:
+		get_tree().auto_accept_quit = false
 
 	if resolucao_pedida != Vector2i.ZERO:
 		DisplayServer.window_set_size(resolucao_pedida)
@@ -2119,8 +2130,32 @@ func _carregar_da_lista(caminho: String) -> void:
 
 
 func _menu_sair() -> void:
-	# Fecha pelo caminho normal do jogo: quem chamar quit espera o quadro terminar.
+	# Fecha pelo caminho normal do jogo: quem chamar quit espera o quadro terminar. A partida
+	# viva é gravada antes, senão sair pelo menu custava ao jogador tudo desde o último F5.
+	_salvar_ao_sair()
 	get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	# Fechar a janela pelo X é a única saída que não passa pelo menu, e é a mais comum no
+	# Windows. Grava primeiro e só então fecha, com a gravação atômica do Salvar.
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_salvar_ao_sair()
+		get_tree().quit()
+
+
+func _salvar_ao_sair() -> void:
+	# Gravação de saída, sem aviso: a janela já está indo embora e o aviso nasceria atrás dela.
+	if not _deve_gravar_ao_sair():
+		return
+	var envelope: Dictionary = SalvarScript.montar(jogo.retrato_para_arquivo())
+	SalvarScript.gravar(CAMINHO_SALVO, envelope)
+
+
+func _deve_gravar_ao_sair() -> bool:
+	# A regra da gravação de saída em um lugar só, para o autoteste poder perguntar por ela sem
+	# fechar a janela: partida viva, não encerrada e que não seja de prova.
+	return not em_prova and jogo != null and not _no_titulo and not partida_encerrada
 
 
 func _menu_salvar() -> void:

@@ -22,7 +22,7 @@ const SEMENTE := 20261202
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 397
+const TOTAL_ESPERADO := 415
 
 var falhas := 0
 var provas := 0
@@ -44,6 +44,7 @@ func _initialize() -> void:
 	_conferir_envelope_sem_estado()
 	_conferir_conferir()
 	_conferir_caminho_impossivel()
+	_conferir_gravacao_atomica()
 	_conferir_partida_real()
 	_conferir_partida_de_seis()
 	_conferir_arquivo_v1_territorio()
@@ -642,6 +643,65 @@ func _conferir_caminho_impossivel() -> void:
 	_ok(not bool(r.get("ok", true)), "gravar em caminho impossivel devolve ok=false")
 	_ok(not String(r.get("motivo", "")).is_empty(), "caminho impossivel devolve motivo")
 	_ok(not FileAccess.file_exists(impossivel), "caminho impossivel nao cria arquivo")
+
+
+# Gravação atômica: o texto nasce em .tmp, o save anterior vira .bak e o arquivo do jogador nunca
+# fica truncado por uma gravação que falhou. Auditoria de 10/12/2026: era o defeito de risco alto
+# do salvar, porque o caminho do save é um só e não havia cópia nenhuma.
+func _conferir_gravacao_atomica() -> void:
+	var alvo: String = PASTA + "/atomica.json"
+	var provisorio: String = alvo + ".tmp"
+	var copia: String = SALVAR.caminho_anterior(alvo)
+	DirAccess.remove_absolute(alvo)
+	DirAccess.remove_absolute(provisorio)
+	DirAccess.remove_absolute(copia)
+
+	_ok(copia.ends_with(".bak"), "a copia do save anterior mora ao lado do arquivo, com .bak")
+
+	var res: Dictionary = SALVAR.gravar(alvo, SALVAR.montar(_estado_com_turno(3)))
+	_ok(bool(res.get("ok", false)), "a primeira gravacao passa: " + String(res.get("motivo", "")))
+	_ok(FileAccess.file_exists(alvo), "o arquivo do save existe depois da primeira gravacao")
+	_ok(not FileAccess.file_exists(provisorio), "a provisoria nao fica para tras")
+	_ok(not FileAccess.file_exists(copia), "a primeira gravacao nao inventa copia do nada")
+
+	res = SALVAR.gravar(alvo, SALVAR.montar(_estado_com_turno(5)))
+	_ok(bool(res.get("ok", false)), "a segunda gravacao passa: " + String(res.get("motivo", "")))
+	_ok(FileAccess.file_exists(copia), "a segunda gravacao deixa a copia do save anterior")
+	_ok(not FileAccess.file_exists(provisorio), "a provisoria nao fica para tras na segunda gravacao")
+	var novo: Dictionary = SALVAR.ler(alvo)
+	var velho: Dictionary = SALVAR.ler(copia)
+	_ok(bool(novo.get("ok", false)) and int(novo.get("estado", {}).get("turno", 0)) == 5,
+		"o arquivo do save guarda o turno novo")
+	_ok(bool(velho.get("ok", false)) and int(velho.get("estado", {}).get("turno", 0)) == 3,
+		"a copia guarda o turno anterior inteiro e tambem e um save legivel")
+
+	res = SALVAR.gravar(alvo, SALVAR.montar(_estado_com_turno(7)))
+	velho = SALVAR.ler(copia)
+	_ok(int(velho.get("estado", {}).get("turno", 0)) == 5,
+		"a terceira gravacao troca a copia: uma so, sempre a penultima")
+
+	# Gravação que não consegue nem abrir a provisória: o save que já está no disco não pode mudar.
+	DirAccess.make_dir_absolute(provisorio)
+	res = SALVAR.gravar(alvo, SALVAR.montar(_estado_com_turno(9)))
+	_ok(not bool(res.get("ok", false)), "gravar recusa quando a provisoria esta bloqueada")
+	novo = SALVAR.ler(alvo)
+	_ok(bool(novo.get("ok", false)) and int(novo.get("estado", {}).get("turno", 0)) == 7,
+		"o save do jogador sobrevive intacto a uma gravacao que falhou")
+	DirAccess.remove_absolute(provisorio)
+	_ok(not DirAccess.dir_exists_absolute(provisorio), "a provisoria bloqueada foi liberada")
+	res = SALVAR.gravar(alvo, SALVAR.montar(_estado_com_turno(9)))
+	novo = SALVAR.ler(alvo)
+	_ok(bool(res.get("ok", false)) and int(novo.get("estado", {}).get("turno", 0)) == 9,
+		"liberada a provisoria, gravar volta a passar")
+
+	# A cópia não pode aparecer na lista: quem escolhe na tela carregaria o penúltimo por engano.
+	var nomes: Array = []
+	for item_bruto in SALVAR.listar(PASTA):
+		var item: Dictionary = item_bruto
+		nomes.append(String(item.get("nome", "")))
+	_ok(nomes.has("atomica"), "o save novo aparece na lista, veio " + str(nomes))
+	_ok(not nomes.has("atomica.bak"), "a copia do save anterior nao aparece na lista")
+	_ok(not nomes.has("atomica.tmp"), "a provisoria nao aparece na lista")
 
 
 # Partida de verdade: funda a capital, compre uma casa vizinha, grave, leia e carregue.

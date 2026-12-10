@@ -1,0 +1,135 @@
+# Civ Proto: guia de quem vai jogar
+
+Este guia acompanha o pacote de teste do **Civ Proto**, versão 1.0.0: um protótipo jogável de estratégia
+4X por turnos, com mapa de hexágonos e câmera fixa, em português do Brasil. Dá para jogar do começo ao
+fim, mas é protótipo: espere aresta e número fora de lugar. O que ainda não existe está no fim do guia,
+para você não procurar.
+
+## O pacote
+
+- `CivProto.exe`, com cerca de 113 MB. O jogo inteiro está dentro do executável.
+- `LEIA-ME.md`, este guia, e `LICENCAS-FONTES.txt`, as licenças das fontes da interface.
+- Não tem instalador e não precisa de Godot nem de pasta auxiliar: abra o executável.
+
+## Requisitos
+
+- Windows 10 ou Windows 11, 64 bits.
+- Placa de vídeo com Vulkan e driver atualizado. O jogo usa o renderizador Forward+, que no Windows roda
+  sobre Vulkan: sem Vulkan a janela não abre.
+- Mouse, teclado e cerca de 120 MB livres em disco.
+
+## Como abrir
+
+1. Extraia o zip para onde quiser e abra `CivProto.exe` com clique duplo.
+2. Na primeira vez o Windows pode mostrar "O Windows protegeu o computador". Clique em "Mais informações"
+   e em "Executar assim mesmo": o aviso aparece porque o executável não tem assinatura digital paga.
+3. A primeira abertura pode demorar até um minuto, porque o jogo carrega fontes e peças 3D.
+4. Aparece a abertura com Nova partida, Opções, Créditos e Sair, mais Continuar quando já existe
+   salvamento. No rodapé ficam a versão e o botão Buscar atualizações.
+
+Não precisa de internet para jogar. O botão de atualizações só consulta se o autor publicou versão nova;
+sem conexão ele avisa que falhou e o jogo segue normal.
+
+## Primeiros passos
+
+1. Nova partida. Escolha a nação (ou "Sortear pela semente"), o líder, o mapa e, se quiser, marque
+   adversárias. Sem nenhuma marcada, o jogo sorteia uma.
+   - Mapa Pequeno, 24x18 casas e até 4 jogadores. Normal, 34x24 e até 6. Grande, 44x30 e até 6.
+   - A semente decide o mapa: a mesma semente gera o mesmo mapa.
+   - "Vitória por obras" vem marcada e muda a corrida de ciência, como está abaixo.
+2. Você começa com um colono e um guerreiro. Selecione o colono e aperte **B** para fundar a primeira
+   cidade, ou clique com o botão direito para levá-lo a um lugar melhor.
+3. Clique na cidade, ou aperte **C**, para abrir o painel e escolher o que produzir.
+4. Aperte **T** e escolha a tecnologia. Enquanto você não escolher, a pesquisa não avança.
+5. Aperte **N** para passar o turno. Ordem longa é cumprida turno a turno e a rota que falta fica
+   desenhada; **P** manda parar.
+6. **F5** salva e **F9** abre a lista de salvamentos, com setas para escolher e Enter para carregar.
+
+## Controles
+
+A câmera não gira: é fixa e inclinada. As setas movem a câmera quando nenhum painel está usando as
+setas. As letras W, A, S e D **não** movem a câmera: são teclas de comando.
+
+| Ação | Como |
+|---|---|
+| Selecionar unidade ou cidade | clique esquerdo |
+| Dar ordem de movimento | clique direito no destino |
+| Atacar | **A**, ou clique direito na peça inimiga, que mostra a prévia |
+| Fundar cidade, com o colono | **B** |
+| Painel da cidade | clique na cidade, ou **C** |
+| Escolher a pesquisa | **T** |
+| Diplomacia | **D** |
+| Casa sob o cursor | **I** |
+| Grade de leitura | **G** |
+| Parar a rota | **P** |
+| Explorar automaticamente | **E** |
+| Fortificar | **F** |
+| Dormir até algo acontecer | **Z** |
+| Construir melhoria, com o trabalhador | **M** |
+| Remover a unidade | **X** |
+| Renomear a cidade | **F2**, com Enter para confirmar e Esc para cancelar |
+| Passar o turno | **N** |
+| Salvar, carregar, menu, dica de teclas | **F5**, **F9**, **F10**, **F1** |
+| Fechar painel ou sair do menu | **Esc** |
+| Recomeçar a partida | **R** duas vezes em até 4 segundos |
+| Câmera | setas, arrastar com o botão esquerdo, arrastar com o botão do meio |
+| Aproximar e afastar | roda do mouse |
+
+No menu (**F10**) os itens são Continuar, Salvar, Carregar jogo salvo, Configurações, Menu principal e
+Sair: as setas escolhem e o Enter confirma. Nas Configurações, as setas para cima e para baixo andam
+entre os itens e as setas para os lados mudam o valor do item em foco.
+
+## Objetivo e vitória
+
+A partida padrão é você contra uma nação adversária, e há três caminhos:
+
+- **Dominação:** o outro lado perde a última cidade e a última unidade.
+- **Ciência:** com "Vitória por obras" marcada, o padrão, erguer as três obras da corrida: Biblioteca,
+  Academia e Nave Espacial, que exige as duas outras na mesma cidade. A pesquisa libera cada uma e a
+  produção da cidade ergue. Desmarcada a opção, a corrida passa a ser completar 14 das 48 tecnologias.
+- **Cultura:** ficar Dominante sobre a adversária, com 150 por cento da cultura acumulada dela, e depois
+  erguer a Utopia, de 600 de produção.
+
+A prioridade é dominação, depois ciência, depois cultura. A partida tem limite de **300 turnos**: passando
+disso, vence quem tiver mais Legado, que vale 100 por cidade, 40 por tecnologia, 5 por população, 2 por
+casa, mais 1 ponto a cada 10 de cultura e a cada 5 de ouro. Se nenhum dos dois lados tiver cidade nem
+colono, a partida fecha na hora, também por Legado. No fim, um painel mostra quem venceu e por quê; **R**
+recomeça e o painel também abre outra partida.
+
+## O que já está no jogo
+
+- Mapa de hexágonos com seis terrenos, relevo 3D e sombreamento em faixas; névoa de guerra em três
+  estados para você.
+- Oito nações, dezesseis líderes, uma unidade exclusiva por nação e diplomacia em tela própria.
+- Fundar cidade, crescimento por comida, fila de produção, 35 edifícios e 26 unidades, com teto de quatro
+  unidades por cidade.
+- 48 tecnologias em oito eras, com escolha de pesquisa e desconto por pré-requisito.
+- Ouro com manutenção, dívida que corta a produção, felicidade que muda a produção da cidade.
+- Fazenda, mina e serraria, erguidas pelo trabalhador em alguns turnos.
+
+## O que ainda não está
+
+- Multijogador: a partida é contra a inteligência artificial, no mesmo computador.
+- Maravilhas e camada de recursos no mapa. O que a casa guarda é a melhoria erguida nela.
+- Vitória por diplomacia. As três condições são as de cima.
+- Mais de um salvamento por partida: **F5** grava sempre o mesmo arquivo, por cima do anterior. A lista do
+  **F9** mostra todos os arquivos de salvamento que existirem na pasta de dados, então cópias feitas à mão
+  aparecem lá.
+- Animação própria nas peças 3D: o deslocamento e o golpe são deslizes curtos da peça inteira, e as
+  unidades não têm estado de dano.
+- Instalador, atualização automática, assinatura digital e outros idiomas.
+
+## Se o jogo não abrir ou travar
+
+1. Aviso azul do Windows: "Mais informações" e "Executar assim mesmo".
+2. Se a janela não abrir e o jogo fechar sozinho, quase sempre é driver de vídeo sem Vulkan. Instale o
+   driver do fabricante da placa, do site da AMD, NVIDIA ou Intel, e não o genérico do Windows.
+3. Antivírus e firewall às vezes bloqueiam executável novo sem assinatura: libere o arquivo ou a pasta.
+4. Se travar no meio, feche a janela, abra de novo e carregue o último salvamento com **F9**. A partida só
+   é gravada quando você aperta **F5**, então o que veio depois do último salvamento se perde.
+5. Se a janela abrir fora da tela, feche o jogo, apague o `config.cfg` da pasta de dados e abra de novo.
+6. Para fechar, use Sair no menu (**F10**) ou o X da janela.
+
+Salvamentos e opções ficam em `%APPDATA%\Godot\app_userdata\Civ Proto`, nos arquivos `partida.json` e
+`config.cfg`. Apagar essa pasta zera os dois. Se algo der errado, conte o que aconteceu, o que você estava
+fazendo e o turno em que estava; a versão aparece no rodapé da abertura.

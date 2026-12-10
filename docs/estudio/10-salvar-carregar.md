@@ -132,7 +132,7 @@ Todas as funções são estáticas, em `scripts/sim/salvar.gd`, com `class_name 
 |---|---|---|
 | `versao() -> int` | 4 | versão do formato |
 | `montar(estado: Dictionary) -> Dictionary` | envelope | embrulha o estado com versão e data, sem mutar a entrada |
-| `gravar(caminho, envelope) -> Dictionary` | `{ok, motivo}` | grava JSON indentado, UTF-8 sem BOM, cria a pasta que falta |
+| `gravar(caminho, envelope) -> Dictionary` | `{ok, motivo}` | grava JSON indentado, UTF-8 sem BOM, cria a pasta que falta, em duas etapas com cópia do anterior |
 | `ler(caminho) -> Dictionary` | `{ok, motivo, estado, versao_origem}` | devolve o estado já migrado, a versão que estava no disco, ou o motivo da recusa |
 | `migrar(estado, de_versao) -> Dictionary` | estado novo | duplicata profunda com o que a versão antiga não tinha; não muta a entrada |
 | `conferir(estado) -> Dictionary` | `{ok, motivo}` | confere o mínimo para abrir partida |
@@ -143,6 +143,31 @@ Todas as funções são estáticas, em `scripts/sim/salvar.gd`, com `class_name 
 abre e erro de escrita. `ler` recusa arquivo ausente, arquivo vazio, texto que não é JSON, JSON que não é
 objeto, envelope sem `versao`, envelope sem `estado`, versão acima da atual e `estado` que não é objeto.
 Nos casos de `ler`, `estado` volta como dicionário vazio para o chamador não precisar testar tipo.
+
+### A gravação atômica
+
+`gravar` escreve em `<caminho>.tmp`, fecha o arquivo e só então troca o arquivo do save; o save
+anterior vira `<caminho>.bak`. A ordem importa porque abrir o destino em `FileAccess.WRITE` trunca o
+arquivo no instante da abertura: se a escrita falhasse no meio (disco cheio, antivírus segurando o
+arquivo, queda de energia, processo morto), a única partida do jogador já teria sido destruída e
+`ler` passaria a recusá-la para sempre. O caminho do save é um só, `user://partida.json`, e antes
+disto não havia cópia nenhuma.
+
+A troca é feita em duas renomeações, porque renomear sobre arquivo que existe falha no Windows: a
+cópia anterior é apagada, o save atual vai para `.bak` e o temporário entra no lugar. Se a segunda
+renomeação falhar, a cópia volta ao lugar do save, então o pior caso é perder a gravação nova, nunca
+a partida que já estava gravada. `gravar` devolve `ok` falso quando nem a provisória abre, e nesse
+caso o arquivo do jogador não é tocado.
+
+Nem `.tmp` nem `.bak` atrapalham a lista: `listar` só olha arquivo terminado em `.json`, então a
+cópia do penúltimo save não aparece como opção de carregamento. `caminho_anterior(caminho)` devolve
+esse caminho de cópia para quem quiser abrir o penúltimo save na mão.
+
+A cena grava também ao sair: o X da janela (`NOTIFICATION_WM_CLOSE_REQUEST`, com
+`auto_accept_quit` desligado) e o Sair do menu chamam `_salvar_ao_sair`, que grava a partida viva e
+não encerrada antes de fechar. Sem isto, fechar a janela custava ao jogador tudo desde o último F5,
+sem aviso. Execução de prova, medição e captura não grava ao sair: `em_prova` marca essas execuções
+e a partida delas é sintética.
 
 `listar` devolve um item por arquivo `.json` da pasta, com nove chaves: `caminho`, `nome` (o arquivo sem
 extensão), `gravado_em`, `versao`, `turno`, `civilizacao`, `tamanho`, `valido` e `motivo`. O item é
@@ -166,11 +191,11 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . --script tools/teste_s
 Saída final esperada:
 
 ```
-provas: 309 | falhas: 0
+provas: 415 | falhas: 0
 TESTE DO SALVAR OK
 ```
 
-As 309 provas cobrem, em doze trechos:
+As 415 provas cobrem, em treze trechos:
 
 1. **Contrato do módulo.** `class_name` Salvar registrado, `versao()` devolve 4 e é int,
    `VERSAO_MINIMA` vale 1, todas as funções são estáticas.
@@ -219,6 +244,13 @@ As 309 provas cobrem, em doze trechos:
     vazia, pasta que não existe e caminho em branco devolvem lista vazia, e `listar` não cria pasta.
     `apagar` some com o arquivo existente, a lista encolhe, apagar de novo responde `ok` falso com
     motivo, apagar sem caminho e apagar pasta com nome de arquivo são recusados sem erro.
+13. **Gravação atômica (rodada 73).** A cópia do anterior mora ao lado do arquivo com `.bak`; a
+    primeira gravação não inventa cópia; a segunda deixa a cópia com o turno anterior inteiro, que
+    também é um save legível; a terceira troca a cópia, então existe uma só e sempre a penúltima;
+    a provisória `.tmp` não fica para trás em nenhuma das gravações bem-sucedidas. Com a provisória
+    bloqueada por uma pasta de mesmo nome, `gravar` responde `ok` falso e o save do jogador continua
+    no disco com o turno certo; liberada a provisória, gravar volta a passar. `listar` mostra o save
+    novo e não mostra nem `.bak` nem `.tmp`.
 
 A suíte escreve só dentro de `user://teste_salvar/` e apaga a própria pasta no começo e no fim. Também
 apaga a pasta antiga `res://build/teste_salvar/` para não sobrar lixo de execução anterior em `build/`, que
@@ -241,7 +273,10 @@ continua aberto é o seguinte.
   substituição.
 - **Nome de slot.** O nome que a lista mostra é o do arquivo, sem digitação nem renomeação.
 - **Autosave e continuar.** Gravar ao encerrar turno, carregar ao abrir o jogo e decidir o que acontece
-  quando o arquivo está corrompido.
+  quando o arquivo está corrompido. A rodada 73 fechou a metade da saída: o X da janela e o Sair do
+  menu gravam a partida viva antes de fechar. Gravar a cada turno continua aberto, de propósito: o
+  caminho do save é um só e sobrescrever sem o jogador pedir trocaria o save dele pelo automático.
 - **Robustez.** Não há checksum, teste de arquivo truncado no meio, disco cheio nem permissão negada, e
-  a tela não tem refazer o apagar: o arquivo apagado não volta pela interface. A migração da versão 1 à
-  versão 4 já existe e é provada.
+  a tela não tem refazer o apagar: o arquivo apagado não volta pela interface. A gravação atômica com
+  `.tmp` e `.bak` (rodada 73) cobre o caso de a escrita não terminar, que era o único que dispensava
+  arquivo torto. A migração da versão 1 à versão 4 já existe e é provada.

@@ -288,9 +288,9 @@ decisão do dono** e o que **ainda não existe**, separado do que já está no r
 ### Ainda não existe
 
 1. **Geometria nova das peças 3D.** As 28 peças de unidade somam, medidas em 10/12/2026 pelo
-   `ferramentas/checar_fontes.py`: 15.780 triângulos e 32.115 vértices. Quinze delas, as de
-   infantaria, já são o estilo soldadinho de brinquedo, feito no Blender com 776 a 1.096 triângulos
-   cada uma e cor de vértice própria; as outras treze saem do texto `forma` e ficam entre 136 e 158
+   `ferramentas/checar_fontes.py`: 15.992 triângulos e 32.529 vértices. Quinze delas, as que saem
+   do Blender, já são o estilo soldadinho de brinquedo, com 776 a 1.284 triângulos cada uma e cor
+   de vértice própria; as outras treze saem do texto `forma` e ficam entre 136 e 158
    triângulos, com um nó único `forma_mesh`. As 8 peças de cenário somam 724 triângulos e 2.172
    vértices, e as 6 de construção somam 1.674 e 3.314. Toda peça tem fonte versionada, e o mapa
    entre peça e fonte é conferido pelo portão: ver [60-modelos-3d](60-modelos-3d.md), seção 37. O que
@@ -318,8 +318,8 @@ decisão do dono** e o que **ainda não existe**, separado do que já está no r
    normaliza a altura, e reprova peça com assinatura menor que 12 por cento da própria área ou par com
    0,80 de sobreposição em contenção e em IoU ao mesmo tempo. Ele entrou como portão **4e** do
    `build/portoes.ps1` e pegou o par legião e espadachim com 0,931 de contenção. Com o teto de 2.500
-   triângulos por peça de infantaria, autorizado pelo dono no mesmo dia, as catorze somam 15.780
-   triângulos com o resto do catálogo em 32.115 vértices, o medidor fecha em 14 peças, núcleo de 96
+   triângulos por peça de infantaria, autorizado pelo dono no mesmo dia, as 28 peças de unidade somam
+   15.992 triângulos e 32.529 vértices, o medidor fecha em 14 peças, núcleo de 96
    pixels, 0 pares de mesma peça e 0 falhas, e a suíte de modelos está em 275 provas. O que segue feio,
    medido na folha: a prancha do atlatlista lê como remo, o rolo do colono lê como barril, o guerreiro é
    marrom inteiro fora a cabeça da clava e a besta é a peça mais fraca a 40 pixels. Ver
@@ -329,6 +329,27 @@ decisão do dono** e o que **ainda não existe**, separado do que já está no r
    quinze placas nasceram de texto e podem não lembrar a figura histórica. O caminho para corrigir já
    existe e está provado (`ferramentas/retratos/retrato_da_foto.py`), falta a foto de cada um. Ver
    [57-retrato-a-partir-de-foto](57-retrato-a-partir-de-foto.md).
+3. **Quatro riscos de estabilidade medidos em 10/12/2026.** Uma auditoria de leitura, que não rodou o
+   jogo, achou estes pontos em aberto depois de a gravação atômica e a gravação ao sair entrarem na
+   mesma rodada (ver [10-salvar-carregar](10-salvar-carregar.md)):
+   - **Turno da IA na thread principal.** `IA_RIVAL._distancias` é um Dijkstra com fila por varredura
+     linear e `abertos.remove_at`, custo quadrático por chamada, e `planejar` chama uma vez por unidade
+     que anda. `Jogo.avancar_turno` percorre todos os donos sem `await` e sem timeout, então no mapa
+     grande com seis povos a janela congela no comando de virar turno. Correção: uma distância por dono
+     em vez de uma por unidade, ou o turno fatiado com `await` entre donos.
+   - **Carga que falha no meio.** `_carregar_partida` não chama `Salvar.conferir` antes de
+     `jogo.carregar_retrato`, e `carregar_retrato` já trocou semente, mapa, turno, jogadores, unidades,
+     cidades, explorado e melhorias quando pode devolver falso. No falso só aparece o aviso: a cena
+     desenhada e a simulação ficam de partidas diferentes e cada comando age em casa que o jogador não vê.
+     Correção: conferir antes de tocar em `jogo` e montar a partida num objeto novo.
+   - **Tipo confiado na leitura.** `carregar_retrato` faz `var jd: Dictionary = j` em jogadores,
+     unidades e cidades, então entrada que não é dicionário estoura erro de tipo no meio da carga, e
+     `_dict_para_tile` devolve `Vector2i.ZERO` para casa torta, o que põe unidade na casa (0,0) sem erro
+     nenhum e o F5 seguinte grava a corrupção de volta. `Salvar.conferir` não olha `jogadores`,
+     `largura`, `altura` nem `semente`, então o arquivo aparece válido na lista.
+   - **Sem gravação por turno.** A saída já grava (o X da janela e o Sair do menu), mas uma queda do
+     processo no meio da partida ainda custa tudo desde o último F5. Fechar isto pede um slot de
+     autosave separado, senão o automático passa por cima do save do jogador.
 
 ### Fechado na madrugada de 08/12/2026
 

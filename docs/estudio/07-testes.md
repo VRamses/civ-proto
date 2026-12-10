@@ -15,9 +15,9 @@ e remedida sem mudança de número no `793a11e`, depois da limpeza dos travessõ
 com a vitória por cultura ligada, o desconto por pré-requisito, o cancelar pesquisa, a IA rival
 construindo melhoria, a inspeção da casa no ponteiro, a floresta de árvore de verdade, a consulta
 de atualização na abertura, a placa do jogador no dossiê de diplomacia e a cadeia de mip da textura
-das unidades provada: **33 suítes, 13.412 provas, 0 falhas**. O total sai da soma das
+das unidades provada: **33 suítes, 13.451 provas, 0 falhas**. O total sai da soma das
 constantes `TOTAL_ESPERADO` de cada suíte e da soma das provas impressas na rodada de 09/12/2026: as
-duas contas dão 13.412, e a bateria fecha com `suites com falha: 0`. A bateria de cena,
+duas contas dão 13.451, e a bateria fecha com `suites com falha: 0`. A bateria de cena,
 `--autotest`, deu **690 provas ok e 0 falhas**, contada à parte; o `validar.cmd` fechou com 0 aviso,
 o `checar_mortos.py` não achou constante sem uso, o `checar_refs.py` não achou referência com número
 de linha, o portão de fontes fechou `RESULTADO: ok` nos 37 `.glb`, o portão de travessões não achou
@@ -34,7 +34,7 @@ a medir 1208 constantes de arquivo, com a mesma contagem de suítes, de provas e
 | teste_eventos | 97 | teste_exclusivas | 146 | teste_fronteira | 60 |
 | teste_ia | 155 | teste_melhoria | 112 | teste_modelos | 254 |
 | teste_painel_cidade | 119 | teste_pesquisa | 192 | teste_partida | 182 |
-| teste_salvar | 397 | teste_sim | 862 | teste_som | 35 |
+| teste_salvar | 415 | teste_sim | 862 | teste_som | 35 |
 | teste_tecnologias | 96 | teste_territorio | 76 | teste_textura | 109 |
 | teste_titulo | 263 | teste_tutorial | 113 | teste_visao | 150 |
 | teste_vitoria | 356 | teste_config | 112 | teste_retrato | 165 |
@@ -381,10 +381,10 @@ espelho mostrou `1 prova(s)` sem dizer qual durante duas execuções seguidas. O
 
 ### O portão das fontes, 4c
 
-`python ferramentas/checar_fontes.py --falhar` lê os 37 `.glb` do repositório e responde três perguntas
+`python ferramentas/checar_fontes.py --falhar` lê os 42 `.glb` do repositório e responde três perguntas
 de uma vez: qual fonte versionada gerou cada peça, se o custo declarado no cabeçalho da `.forma` é o que
-o `.glb` mede, e se alguma fonte aposentada voltou para a pasta viva. Fecha com `FONTES: 37 arquivo(s)
-de .glb, 37 com fonte versionada, 0 sem fonte, 0 problema(s), 6 fonte(s) aposentada(s), forma presa em
+o `.glb` mede, e se alguma fonte aposentada voltou para a pasta viva. Fecha com `FONTES: 42 arquivo(s)
+de .glb, 42 com fonte versionada, 0 sem fonte, 0 problema(s), 10 fonte(s) aposentada(s), forma presa em
 0.4.1` e `RESULTADO: ok`, em menos de meio segundo, sem Godot e sem Blender. Medido em 09/12/2026: 23
 peças de unidade com 7.180 triângulos e 12.066 vértices, 8 de cenário com 724 e 2.172, e 6 de construção
 com 1.674 e 3.314.
@@ -410,9 +410,9 @@ mudar de geometria, então `git status` limpo depois de um render exige decidir 
 
 `python ferramentas/checar_travessoes.py --falhar` varre os arquivos de texto versionados e reprova
 travessão (U+2014) em qualquer um deles. A lista vem do `git ls-files`, não de caminhar o disco, então
-log de console e rascunho de `build/` não entram na conta: 295 arquivos de texto varridos, 0 travessão,
-1 isento, 0 ilegível. O número é 295 porque a medição de antes do commit não contava o próprio portão,
-que ainda não estava versionado. O isento é `ferramentas/retratos/referencias.json`, que é metadado copiado da
+log de console e rascunho de `build/` não entram na conta: 303 arquivos de texto varridos, 0 travessão,
+1 isento, 0 ilegível. Eram 295 quando o portão entrou, porque a medição de antes do commit não contava o
+próprio portão, que ainda não estava versionado. O isento é `ferramentas/retratos/referencias.json`, que é metadado copiado da
 Wikimedia e não texto escrito aqui.
 
 A regra de não usar travessão já existia, e nenhum dos seis portões olhava para ela. Medido em
@@ -558,8 +558,8 @@ A meta da madrugada pedia seis coisas. Onde cada uma está provada, no HEAD `793
 5. **Guarda `TOTAL_ESPERADO`.** As 33 suítes declaram a constante, e em cada uma ela vale
    exatamente o que a suíte imprime. Trinta e duas usam número literal; `tools/teste_inspecao.gd`
    usa conta (`CASAS * PROVAS_POR_CASA + PROVAS_FIXAS`, que dá 5773), porque varre o mapa inteiro
-   e o total precisa acompanhar o tamanho dele. A soma das guardas literais é 7.639, que mais os
-   5.773 da inspeção fecha os 13.412 provas da bateria.
+   e o total precisa acompanhar o tamanho dele. A soma das guardas literais é 7.678, que mais os
+   5.773 da inspeção fecha os 13.451 provas da bateria.
 6. **Limpeza técnica.** Os 44 travessões versionados saíram e o portão 4d passou a reprovar
    travessão novo (seção acima); `checar_mortos.py`, `checar_refs.py`, `checar_fontes.py` e
    `validar.cmd` fecham verdes, e a bateria roda em 33 suítes sem falha.
@@ -740,7 +740,7 @@ o ponto onde a mão fecha.
    acima dela com um vão no meio. Agora é um cone ao longo do eixo, da culatra até 55%
    do comprimento, e a mão de baixo fecha na madeira.
 
-Como a regra do punho é compartilhada, as quinze peças de infantaria foram refeitas com
+Como a regra do punho é compartilhada, as catorze peças de infantaria foram refeitas com
 o mesmo script: 42 `.glb`, 28 peças de unidade com fonte versionada, 15.428 triângulos
 no total. Contagem por peça depois da passada: guerreiro 1012, espadachim 1032,
 legião 1072, piqueiro 964, batedor 844, fundibulário 832, besteiro 948, atlatlista 864,
@@ -794,3 +794,43 @@ de mesma peça, 0 falhas.
 A pose da besta, medida às 16:40 do mesmo dia: besteiro com 0.292 por 0.343 por 0.780 de caixa,
 volume 0.0781 e 968 triângulos. Com o fuste em diagonal e as hastes fora da silhueta do corpo, o
 núcleo do medidor caiu de 99 para 96 pixels e o portão seguiu com 0 pares de mesma peça e 0 falhas.
+
+## Estabilidade e entrega (10/12/2026, rodada 73)
+
+O dono saiu às 18h20 e pediu duas coisas para a volta: uma versão estável para jogar e um pacote para
+mandar ao amigo. A frente do turno, então, não foi arte: foi o que podia perder a partida dele.
+
+1. **A gravação truncava o único save.** `Salvar.gravar` abria `user://partida.json` em
+   `FileAccess.WRITE`, que trunca o arquivo no instante da abertura, e só depois escrevia. Uma falha
+   no meio (disco cheio, antivírus segurando o arquivo, processo morto) deixava o save pela metade e
+   `ler` passava a recusá-lo para sempre, sem segunda via: o caminho do save é um só. Agora o texto
+   nasce em `<caminho>.tmp`, é conferido por `get_error()` depois do `store_string`, e só então entra
+   no lugar do save por duas renomeações, com o anterior virando `<caminho>.bak`. Se a troca falhar, o
+   `.bak` volta ao lugar do save, então o pior caso é perder a gravação nova, nunca a partida que já
+   estava no disco. `tools/teste_salvar.gd` passou de 397 para 415 provas provando o contrato inteiro:
+   a primeira gravação não inventa cópia, a segunda deixa a cópia com o turno anterior inteiro e
+   legível, a terceira troca a cópia, nenhuma deixa `.tmp` para trás, a provisória bloqueada por uma
+   pasta de mesmo nome faz `gravar` responder `ok` falso com o save do jogador intacto, e `listar` não
+   mostra nem `.bak` nem `.tmp`. Ver [10-salvar-carregar](10-salvar-carregar.md).
+2. **Fechar a janela custava tudo desde o último F5.** O X da janela e o Sair do menu agora gravam a
+   partida viva antes de fechar (`NOTIFICATION_WM_CLOSE_REQUEST` com `auto_accept_quit` desligado, e
+   `_salvar_ao_sair` nos dois caminhos). Execução de prova, medição e captura não grava: a flag
+   `em_prova` marca essas execuções, senão o autoteste e a captura por `--shot` passariam por cima do
+   save do jogador com uma partida sintética.
+3. **O pacote para o amigo.** `docs/como-jogar.md` (135 linhas) é o guia de quem vai jogar, escrito a
+   partir do código e não do README velho: controles conferidos função por função, o WASD que o README
+   ainda anuncia não existe (as letras são teclas de comando), as condições de vitória com o número de
+   cada uma, e no fim o que o jogo não tem, para o amigo não procurar. `ferramentas/embalar.ps1` monta
+   `build/pacote/CivProto-<data>/` com o executável, o guia como `LEIA-ME.md` e as licenças das fontes,
+   e comprime em zip do lado de fora; recusa data fora de `aaaammdd`, avisa quando o executável está
+   menor que 20 MB e não apaga pasta fora de `build/pacote`.
+4. **Quatro riscos ficaram registrados, não corrigidos.** A auditoria de leitura achou o turno da IA
+   quadrático na thread principal, a carga que troca a simulação antes de poder falhar, o tipo
+   confiado na leitura do retrato e a falta de gravação por turno. Estão em
+   [05-backlog](05-backlog.md), seção "Ainda não existe", com o caminho de correção de cada um.
+
+Medição da rodada, com a árvore final: portões 1 a 5 verdes, **33 suítes, 13.451 provas, 0 falhas**,
+`--autotest` com **690 provas ok e 0 falhas**, mortos 0, refs 82 arquivos e 0 referências quebradas,
+fontes 42 de 42, travessões 303 arquivos e 0 achados, silhuetas 14 peças e 0 falhas, `validar.cmd` com
+0 aviso. O executável exportado, 117.906.728 bytes (112,4 MB), abriu em janela sobre Vulkan 1.4.359 e
+gravou o quadro de prova com `erro=0`. O zip do pacote ficou em 43,8 MB.

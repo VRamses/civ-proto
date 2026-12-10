@@ -27,6 +27,9 @@ const VERSAO := 6
 const VERSAO_MINIMA := 1
 # Catálogo de líderes, lido só para a lista de salvamentos mostrar o povo de cada partida.
 const ARQUIVO_LIDERES := "res://data/sim/lideres.json"
+# Sufixos da gravação atômica: o texto nasce na provisória e o save anterior vira a cópia.
+const SUFIXO_PROVISORIO := ".tmp"
+const SUFIXO_ANTERIOR := ".bak"
 static var _catalogo_de_povos: Dictionary = {}
 
 
@@ -45,6 +48,11 @@ static func montar(estado: Dictionary) -> Dictionary:
 
 
 # Grava o envelope em JSON indentado, UTF-8 sem BOM. Nunca deixa erro subir.
+# A gravação é atômica: o texto vai para `<caminho>.tmp` e só entra no lugar depois de fechado,
+# e o arquivo anterior vira `<caminho>.bak`. Abrir o destino em WRITE trunca o save velho no
+# instante da abertura, então uma falha no meio (disco cheio, antivírus, queda de energia)
+# apagaria a única partida do jogador. Medido em 10/12/2026 na auditoria: era o defeito de
+# risco alto, porque o caminho do save é um só e não havia cópia nenhuma.
 static func gravar(caminho: String, envelope: Dictionary) -> Dictionary:
 	if caminho.strip_edges().is_empty():
 		return {"ok": false, "motivo": "caminho vazio"}
@@ -63,15 +71,46 @@ static func gravar(caminho: String, envelope: Dictionary) -> Dictionary:
 	if texto.is_empty() or JSON.parse_string(texto) == null:
 		return {"ok": false, "motivo": "o envelope nao vira JSON valido"}
 
-	var arquivo: FileAccess = FileAccess.open(caminho, FileAccess.WRITE)
+	var temporario: String = caminho + SUFIXO_PROVISORIO
+	var arquivo: FileAccess = FileAccess.open(temporario, FileAccess.WRITE)
 	if arquivo == null:
-		return {"ok": false, "motivo": "nao consegui abrir para escrita: " + caminho}
+		return {"ok": false, "motivo": "nao consegui abrir para escrita: " + temporario}
 	arquivo.store_string(texto + "\n")
 	var erro_escrita: Error = arquivo.get_error()
 	arquivo.close()
 	if erro_escrita != OK:
+		DirAccess.remove_absolute(temporario)
 		return {"ok": false, "motivo": "falha ao escrever: %d" % int(erro_escrita)}
+	var troca: Dictionary = _trocar(temporario, caminho)
+	if not bool(troca.get("ok", false)):
+		# O save novo não entrou: o temporário não fica para trás e o antigo continua no lugar.
+		DirAccess.remove_absolute(temporario)
+	return troca
+
+
+# Troca o arquivo novo pelo anterior. Renomear sobre arquivo que existe falha no Windows, então
+# o anterior sai do lugar primeiro, guardado como cópia. Se a troca falhar, a cópia volta ao lugar
+# do save: o pior caso é perder a gravação nova, nunca a partida que já estava gravada.
+static func _trocar(temporario: String, caminho: String) -> Dictionary:
+	var copia: String = caminho_anterior(caminho)
+	if FileAccess.file_exists(copia):
+		DirAccess.remove_absolute(copia)
+	var tinha: bool = FileAccess.file_exists(caminho)
+	if tinha:
+		var erro_copia: Error = DirAccess.rename_absolute(caminho, copia)
+		if erro_copia != OK:
+			return {"ok": false, "motivo": "nao consegui guardar a copia do save: %d" % int(erro_copia)}
+	var erro: Error = DirAccess.rename_absolute(temporario, caminho)
+	if erro != OK:
+		if tinha:
+			DirAccess.rename_absolute(copia, caminho)
+		return {"ok": false, "motivo": "nao consegui trocar o save: %d" % int(erro)}
 	return {"ok": true, "motivo": ""}
+
+
+# Caminho da cópia do save anterior. Quem lê a lista não confunde: a cópia não termina em .json.
+static func caminho_anterior(caminho: String) -> String:
+	return caminho + SUFIXO_ANTERIOR
 
 
 # Lê o arquivo e devolve o estado do envelope já migrado, com o motivo da recusa quando não dá.
