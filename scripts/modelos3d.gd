@@ -20,6 +20,23 @@ const ConstrucaoScript := preload("res://scripts/construcao.gd")
 const TETO_POR_UNIDADE := 1200
 const TETO_CENARIO := 60
 
+# Teto da infantaria, autorizado pelo dono em 10/12/2026. A infantaria e a peca que aparece em
+# maior numero no mapa e a que mais precisa de perfil proprio: as 14 pecas do soldadinho mediam
+# 15.428 triangulos no total em 10/12/2026 e, medidas a 40 pixels de altura, tres pares tinham a
+# mesma silhueta (batedor e fundibulario com 1.000 de sobreposicao). Subir so a infantaria evita
+# gastar orcamento nas 14 pecas de forma, que continuam em TETO_POR_UNIDADE.
+const TETO_DE_INFANTARIA := 2500
+const PECAS_DE_INFANTARIA := [
+	"arqueiro", "arqueiro_longo", "atlatlista", "batedor", "besteiro", "civil", "colono",
+	"espadachim", "fundibulario", "fuzileiro", "guerreiro", "legiao", "mosquete", "piqueiro",
+]
+
+
+static func teto_da_peca(peca: String) -> int:
+	if PECAS_DE_INFANTARIA.has(peca):
+		return TETO_DE_INFANTARIA
+	return TETO_POR_UNIDADE
+
 # Textura compartilhada das unidades, autorizada pelo dono em 09/12/2026 junto com o teto de 800.
 # Sai uma imagem de 256 por 256 gerada uma vez em memoria, com grão entre 0,70 e 1,00, aplicada em
 # triplanar porque peça vinda de GLB não traz coordenada de textura: nenhuma das 23 tem UV. O grão

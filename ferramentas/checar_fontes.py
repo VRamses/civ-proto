@@ -79,6 +79,10 @@ TRIANGULOS_MIN = 700
 # Teto do dono, revisto em 09/12/2026: eram 800 por unidade, ele pediu 1.200 para dar cabo do
 # serrilhado do escudo e da cabeca.
 TRIANGULOS_MAX = 1200
+# Teto da infantaria, autorizado pelo dono em 10/12/2026. Vale so para as 14 pecas do
+# soldadinho.py, que sao as que aparecem em maior numero no mapa e as que precisam de perfil
+# proprio: medidas a 40 pixels de altura, tres pares tinham a mesma silhueta em 10/12/2026.
+TRIANGULOS_MAX_INFANTARIA = 2500
 
 # As seis pecas de construcao, todas geradas pelo mesmo script de Blender.
 CONSTRUCOES = ["casa", "estudo", "mercado", "muro", "oficina", "torre"]
@@ -185,9 +189,9 @@ def main():
             com_fonte += 1
             if not os.path.isfile(os.path.join(RAIZ, script)):
                 problemas.append("%s diz vir de %s, que nao existe" % (rel, script))
-            if not (TRIANGULOS_MIN <= triangulos <= TRIANGULOS_MAX):
+            if not (TRIANGULOS_MIN <= triangulos <= TRIANGULOS_MAX_INFANTARIA):
                 problemas.append("%s tem %d triangulos no .glb e o soldadinho tem de %d a %d"
-                                 % (rel, triangulos, TRIANGULOS_MIN, TRIANGULOS_MAX))
+                                 % (rel, triangulos, TRIANGULOS_MIN, TRIANGULOS_MAX_INFANTARIA))
             viva = os.path.join(RAIZ, PASTA_FORMA, chave + ".forma")
             if os.path.isfile(viva):
                 problemas.append("%s vem do Blender mas a fonte aposentada %s.forma esta na "

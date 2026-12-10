@@ -28,7 +28,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 274
+const TOTAL_ESPERADO := 275
 
 var falhas := 0
 var provas := 0
@@ -196,7 +196,7 @@ func _conferir_carga() -> void:
 	for arquetipo in DE_UNIDADE + DE_CENARIO:
 		var malha: ArrayMesh = m.malha(String(arquetipo), Color.WHITE)
 		var triangulos: int = malha.get_faces().size() / 3
-		var teto: int = Modelos.TETO_CENARIO if DE_CENARIO.has(arquetipo) else Modelos.TETO_POR_UNIDADE
+		var teto: int = Modelos.TETO_CENARIO if DE_CENARIO.has(arquetipo) else Modelos.teto_da_peca(String(arquetipo))
 		if malha.get_surface_count() != 1:
 			multi_superficie.append("%s=%d" % [arquetipo, malha.get_surface_count()])
 		if triangulos < 6 or triangulos > teto:
@@ -205,6 +205,11 @@ func _conferir_carga() -> void:
 			sem_cor.append(arquetipo)
 	_ok(multi_superficie.is_empty(), "toda peça vira uma superfície só%s" % _lista(" fora %s", multi_superficie))
 	_ok(fora_do_teto.is_empty(), "toda peça cabe no teto de triângulo do papel%s" % _lista(" estourou %s", fora_do_teto))
+	var teto_infantaria: int = Modelos.teto_da_peca("espadachim")
+	var teto_do_resto: int = Modelos.teto_da_peca("galera")
+	_ok(teto_infantaria == Modelos.TETO_DE_INFANTARIA and teto_do_resto == Modelos.TETO_POR_UNIDADE,
+		"o teto de 2.500 vale só para a infantaria e o de 1.200 continua no resto (%d e %d)" % [
+			teto_infantaria, teto_do_resto])
 	_ok(sem_cor.is_empty(), "toda peça chega com cor de vértice%s" % _lista(" sem %s", sem_cor))
 	var cores_iguais_ao_vertice := true
 	for arquetipo in DE_UNIDADE + DE_CENARIO:
