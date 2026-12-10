@@ -288,7 +288,7 @@ decisão do dono** e o que **ainda não existe**, separado do que já está no r
 ### Ainda não existe
 
 1. **Geometria nova das peças 3D.** As 28 peças de unidade somam, medidas em 10/12/2026 pelo
-   `ferramentas/checar_fontes.py`: 15.768 triângulos e 32.091 vértices. Quinze delas, as de
+   `ferramentas/checar_fontes.py`: 15.780 triângulos e 32.115 vértices. Quinze delas, as de
    infantaria, já são o estilo soldadinho de brinquedo, feito no Blender com 940 a 1.096 triângulos
    cada uma e cor de vértice própria; as outras treze saem do texto `forma` e ficam entre 136 e 158
    triângulos, com um nó único `forma_mesh`. As 8 peças de cenário somam 724 triângulos e 2.172

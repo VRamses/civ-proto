@@ -744,3 +744,17 @@ peça confere a tabela.
 
 Prova da rodada: 14 peças regeradas, a maior empunhadura a 0.213, o maior volume em 0.0896, o maior
 custo em 1.096 triângulos, 275 provas de modelo com 0 falhas e a silhueta em 0 falhas.
+
+### A clava do guerreiro e a prancha do atlatlista, provas
+
+Medido em 10/12/2026, depois da rodada da clava e da prancha: guerreiro 0.453 por 0.247 por 0.800
+de caixa, volume 0.0897, 1024 triângulos; atlatlista 0.391 por 0.265 por 0.800, volume 0.0829, 864
+triângulos. As 28 peças de unidade passam a somar 15.780 triângulos e 32.115 vértices.
+
+O primeiro corte da clava deu volume 0.0901, acima do teto de 0.0900, e o próprio construtor
+imprimiu FORA DO VOLUME no build, antes de qualquer suíte. Foi o raio da cabeça caindo de 0.042
+para 0.040 que fechou em 0.0897. A lição é a mesma da rodada 38: a lei de volume mede a caixa
+alinhada aos eixos, então qualquer peça que cresce para fora cobra a conta na hora.
+
+O medidor de silhueta seguiu verde depois das duas peças novas: 14 peças, núcleo de 99 px, 0 pares
+de mesma peça, 0 falhas.

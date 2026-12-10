@@ -3255,6 +3255,30 @@ cresce e o teste de gêmeos fica mais duro, que foi como o par legião e espadac
 - **A 40 pixels** o que separa as peças é silhueta e cor. Não há normal map nem rugosidade variável,
   e nenhuma dessas peças tem osso: são malha estática única.
 
-Prova desta rodada: 42 `.glb`, 28 peças de unidade com fonte versionada, 15.768 triângulos e 32.091
+Prova desta rodada: 42 `.glb`, 28 peças de unidade com fonte versionada, 15.780 triângulos e 32.115
 vértices; 33 suítes com 0 falhas; autoteste ok; peças de modelo 275 provas com 0 falhas; portão de
 silhueta 0 falhas; travessões 0.
+
+## 39. A clava do guerreiro e a prancha do atlatlista (10/12/2026)
+
+Duas peças continuavam ilegíveis na folha de catorze depois da rodada 38. A clava do guerreiro
+subia colada no corpo e a cabeça encostava na orelha, o que lia como saco no ombro. A prancha do
+atlatlista era um sarrafo de 1,5 cm quadrado, invisível ao lado do dardo.
+
+**O que mudou.** A clava passou a subir até a altura do ombro, e não até a orelha: punho em
+(0.130, -0.058, 0.350) e topo em (0.168, -0.086, 0.582), com a cabeça de 0.040 de raio em ferro
+escuro no lugar da madeira, mais dois anéis de couro, um sob a cabeça e outro no punho. A cor foi
+o conserto principal: marrom sobre a túnica marrom não separa a 40 pixels, e pedra escura separa.
+A prancha do atlatlista foi de 0.015 por 0.015 por 0.110 para 0.042 por 0.013 por 0.132, tábua
+chata no lugar de sarrafo, com o gancho de ferro na ponta.
+
+**O que a lei cobrou de volta.** A caixa do guerreiro foi de 0.441 por 0.249 para 0.453 por 0.247,
+e o volume bateu 0.0901 no primeiro corte, acima do teto de 0.0900. O raio da cabeça caiu de 0.042
+para 0.040 e o volume fechou em 0.0897. O atlatlista ficou em 0.391 por 0.265 e 0.0829.
+
+**Provas.** Guerreiro com 1024 triângulos e atlatlista com 864; as 28 peças de unidade somam 15.780
+triângulos e 32.115 vértices; o medidor de silhueta segue com 14 peças, núcleo de 99 px e 0 pares.
+
+**O que continua ruim.** A prancha do atlatlista ainda lê como remo atrás do punho e não como
+alavanca de arremesso com gancho na base. O rolo do colono lê como barril no ombro. E o guerreiro
+segue todo marrom, fora a cabeça da clava.

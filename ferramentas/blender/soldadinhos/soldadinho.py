@@ -399,7 +399,7 @@ def arma_atlatl(cfg):
               (mao - eixo * 0.056 + Vector((0.0, 0.020 * lado, 0.0))).to_tuple(),
               rot=(rot.x, rot.y, rot.z), cor="vermelho")
     base = mao + Vector((0.018, 0.022, -0.080))
-    caixa("prancha", 0.015, 0.015, 0.110, base.to_tuple(), rot=(rot.x, rot.y, rot.z), cor="couro")
+    caixa("prancha", 0.042, 0.013, 0.132, base.to_tuple(), rot=(rot.x, rot.y, rot.z), cor="couro")
     caixa("gancho", 0.013, 0.020, 0.024,
           (base + eixo * 0.052).to_tuple(), rot=(rot.x, rot.y, rot.z), cor="ferro")
     return (mao, mao - eixo * 0.045)
@@ -460,12 +460,16 @@ def arma_machado(cfg):
 
 
 def arma_clava(cfg):
+    # Clava de pedra erguida na altura do ombro, com a cabeca escura a frente do braco: antes ela
+    # subia colada no corpo e a cabeca encostava na orelha, lendo como saco no ombro (visto em
+    # 10/12/2026). Escura porque marrom sobre marrom nao separa a 40 pixels.
     mao = Vector((0.130, -0.058, 0.350))
-    topo = Vector((0.158, -0.090, 0.664))
+    topo = Vector((0.168, -0.086, 0.582))
     eixo = (topo - mao).normalized()
-    entre("cabo_clava", 0.016, mao, topo, "madeira", 6)
-    esfera("cabeca_clava", 0.040, topo + eixo * 0.022, "madeira", 8, 5)
-    caixa("anel_clava", 0.030, 0.030, 0.020, (topo - eixo * 0.030).to_tuple(), cor="couro")
+    entre("cabo_clava", 0.018, mao, topo, "madeira", 6)
+    esfera("cabeca_clava", 0.040, topo + eixo * 0.020, "ferro_escuro", 8, 5)
+    caixa("anel_clava", 0.034, 0.034, 0.018, (topo - eixo * 0.028).to_tuple(), cor="couro")
+    caixa("empunhadura_clava", 0.032, 0.032, 0.028, (mao + eixo * 0.026).to_tuple(), cor="couro")
     return (mao, mao)
 
 
