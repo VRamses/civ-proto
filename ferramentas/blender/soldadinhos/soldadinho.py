@@ -183,13 +183,24 @@ def arma_fuzil(cfg):
 def arma_sarissa(cfg):
     # Pica longa segurada com as duas maos, deitada para cima e para tras do ombro direito.
     pe = Vector((0.150, -0.040, 0.020))
-    topo = Vector((0.196, 0.070, 0.760))
+    topo = Vector((0.196, 0.030, 0.760))
     eixo = (topo - pe).normalized()
     comp = (topo - pe).length
     rot = EIXO_Z.rotation_difference(eixo).to_euler()
     entre("haste", 0.011, pe, topo, "madeira", 6)
     entre_afina("ponta_pica", 0.020, 0.001, topo, topo + eixo * 0.086, "ferro", 6)
-    return (pe + eixo * (comp * 0.46), pe + eixo * (comp * 0.20))
+    # A haste passa na frente da palma e os dedos fecham por cima dela. Com a mao centrada no eixo a
+    # haste sumia atras do punho e lia como mao na frente da lanca (defeito visto em 10/12/2026).
+    # Com escudo a mao esquerda vai para o escudo, entao so a direita fecha na haste: sem essa
+    # condicao ficava uma faixa de dedos solta na lanca, na altura do quadril.
+    fracoes = (0.46,) if cfg["escudo"] else (0.46, 0.32)
+    for i, fracao in enumerate(fracoes):
+        ponto = pe + eixo * (comp * fracao)
+        caixa("dedos_%d" % i, 0.042, 0.016, 0.046,
+              (ponto + Vector((0.0, -0.012, 0.0))).to_tuple(),
+              rot=(rot.x, rot.y, rot.z), cor="pele")
+    atras = Vector((0.0, 0.026, 0.0))
+    return (pe + eixo * (comp * 0.46) + atras, pe + eixo * (comp * 0.32) + atras)
 
 
 def arma_funda(cfg):
@@ -430,7 +441,11 @@ def corpo(cfg):
 
     if cfg["peitoral"]:
         # lorica: placa de bronze na frente do peito, na frente do pano
-        caixa("peitoral", 0.150, 0.028, 0.130, (0.0, -0.092, 0.492), cor=cfg["acento"])
+        rot_peito = EIXO_Z.rotation_difference(Vector((0.0, -1.0, 0.0))).to_euler()
+    conico("peitoral", 0.098, 0.098, 0.030, (0.0, -0.090, 0.492),
+           (rot_peito.x, rot_peito.y, rot_peito.z), cfg["acento"], 8)
+    conico("umbo_peito", 0.030, 0.016, 0.026, (0.0, -0.108, 0.492),
+           (rot_peito.x, rot_peito.y, rot_peito.z), "ferro", 6)
     if cfg["capa"]:
         caixa("capa", 0.152, 0.022, 0.250, (0.0, 0.112, 0.462), cor=cfg["acento"])
     if cfg["correias"]:
