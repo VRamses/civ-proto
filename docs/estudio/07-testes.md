@@ -633,3 +633,26 @@ Um arquivo por rodada, em `docs/estudio/testes/AAAA-MM-DD-usabilidade.md`, com: 
 2. Durante: cada tarefa fechada ganha a prova que a cobre, no `tools/teste_sim.gd` ou no `--autotest`.
 3. No fim: uma sessão de usabilidade com uma pessoa só, nas telas que mudaram, mesmo que a rodada completa de cinco fique para o fim do sprint.
 4. Antes de fechar: nenhum achado de severidade 4 aberto e nenhuma prova automática falhando.
+
+## Medição de 10/12/2026
+
+Números remedidos depois da peça nova do colono, com os oito portões verdes e árvore limpa. O que
+estiver diferente na seção anterior é a medição de 09/12/2026 e vale esta.
+
+- 38 arquivos `.glb`, todos com fonte versionada e 10 fontes aposentadas em
+  `ferramentas/forma/_aposentado/`: 24 peças de unidade, 8 de cenário e 6 de construção. As de
+  unidade somam 11.980 triângulos e 24.585 vértices, as de cenário 724 e 2.172, as de construção
+  1.674 e 3.314.
+- A bateria fechou em 13.415 provas e 0 falhas nas 33 suítes. `tools/teste_modelos.gd` subiu de 253
+  para 257 provas quando o colono entrou, e o autoteste está em 690 provas e 0 falhas.
+- O mapeamento tem 24 peças para 34 unidades: 17 peças desenham uma unidade só e 7 são divididas por
+  17 unidades, sendo `arqueiro` com quatro (Arqueiro, Besteiro, Atlatlista, Arqueiro Longo),
+  `mosquete` com três (Mosqueteiro, Infantaria, Fuzileiro) e `montado`, `cavalo_leve`, `canhao`,
+  `galera` e `veleiro` com duas cada.
+- O colono deixou de repetir a peça `civil` do trabalhador em 10/12/2026, a pedido do dono: peça
+  própria de 864 triângulos, pau atravessado no ombro direito com rolo de esteira atrás, túnica de
+  lã crua e punhos de couro. Commit do dia: peça e mapeamento no mesmo commit, com o portão de
+  fontes fechando em 38 arquivos.
+- Ficou aberto só o que depende de gente: o veredito do dono sobre o resultado visual e a entrega
+  dos briefings no chat da Muse, que o painel do add-on fechado bloqueia. A fila tem oito briefings
+  escritos esperando o painel abrir.
