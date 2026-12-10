@@ -220,6 +220,21 @@ def arma_arco(cfg):
     return (meio, meio + Vector((0.0, -0.008, -0.056)))
 
 
+def arma_arco_longo(cfg):
+    # Arco longo medieval com a curva para o lado da camera, e a corda reta entre as pontas
+    # fechando um D. E o D que le como arco de longe, e o comprimento separa o arqueiro longo
+    # do arqueiro de arco curto.
+    pe = Vector((0.075, -0.108, 0.160))
+    topo = Vector((0.174, -0.108, 0.762))
+    curva = Vector((0.208, -0.108, 0.462))
+    for i, (a, b) in enumerate(((pe, curva), (curva, topo))):
+        entre("arco_%d" % i, 0.011, a, b, "madeira", 5)
+    entre("corda", 0.003, pe, topo, "branco", 4)
+    caixa("empunhadura", 0.032, 0.032, 0.078, curva.to_tuple(), cor="couro")
+    meio_corda = (pe + topo) / 2.0
+    return (curva + Vector((-0.014, 0.0, 0.0)), meio_corda + Vector((0.006, -0.004, 0.0)))
+
+
 def arma_besta(cfg):
     # Besta medieval em pe na frente do peito: fuste vertical e o arco transversal no alto formando
     # um T. E o T que separa a besta do arco na tela de jogo, e ele fica acima das duas maos.
@@ -308,6 +323,7 @@ ARMAS = {
     "sarissa": arma_sarissa,
     "funda": arma_funda,
     "arco": arma_arco,
+    "arco_longo": arma_arco_longo,
     "besta": arma_besta,
     "machado": arma_machado,
     "clava": arma_clava,
@@ -428,6 +444,22 @@ PECAS = {
         arma="besta",
         cotovelos=((0.150, -0.026, 0.400), (-0.060, -0.156, 0.436)),
         altura=0.780,
+    ),
+    "arqueiro_longo": dict(
+        epoca="medieval",
+        tunica="verde",
+        casaca="verde",
+        acento="couro",
+        calca="tecido",
+        meia="tecido",
+        capacete="barrete",
+        casaco="longo",
+        barba=True,
+        grevas=True,
+        braceletes=True,
+        arma="arco_longo",
+        extras=("aljava",),
+        cotovelos=((0.168, -0.040, 0.452), (-0.080, -0.116, 0.446)),
     ),
     "arqueiro": dict(
         tunica="verde_claro",
@@ -593,7 +625,7 @@ def escudo(raio, centro, cor, umbo="bronze"):
 
 
 # Armas em que a mao esquerda realmente segura a peca, e nao so acompanha o punho direito.
-MAOS_DUPLAS = {"sarissa", "fuzil", "arco", "funda"}
+MAOS_DUPLAS = {"sarissa", "fuzil", "arco", "arco_longo", "besta", "funda"}
 
 
 def montar(cfg):

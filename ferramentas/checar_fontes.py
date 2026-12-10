@@ -61,6 +61,7 @@ VERSAO_PRESA = re.compile(r"forma-3d@(\d+\.\d+\.\d+)")
 SOLDADINHOS = {
     "arqueiro": "soldadinho.py",
     "besteiro": "soldadinho.py",
+    "arqueiro_longo": "soldadinho.py",
     "batedor": "soldadinho.py",
     "civil": "soldadinho.py",
     "colono": "soldadinho.py",
@@ -82,7 +83,7 @@ CONSTRUCOES = ["casa", "estudo", "mercado", "muro", "oficina", "torre"]
 
 # Classificacao para os totais: unidade, cenario e construcao somam os 37 arquivos.
 UNIDADES = [
-    "aereo", "arqueiro", "batedor", "besteiro", "blindado", "canhao", "carro", "cavalo_leve",
+    "aereo", "arqueiro", "batedor", "besteiro", "arqueiro_longo", "blindado", "canhao", "carro", "cavalo_leve",
     "cerco", "civil", "colono", "drone", "elefante", "espadachim", "fundibulario",
     "galera",
     "guerreiro", "helice", "lanceiro", "legiao", "mecha", "montado", "mosquete",

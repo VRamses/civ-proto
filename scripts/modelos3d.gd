@@ -43,6 +43,7 @@ const CLASSE := {
 	"lanceiro": "combate",
 	"arqueiro": "combate",
 	"besteiro": "combate",
+	"arqueiro_longo": "combate",
 	"mosquete": "combate",
 	"civil": "civil",
 	"colono": "civil",
@@ -210,6 +211,7 @@ const TINTA := {
 	"lanceiro": Color(0.100, 0.100, 0.092),
 	"arqueiro": Color(0.086, 0.100, 0.076),
 	"besteiro": Color(0.096, 0.092, 0.070),
+	"arqueiro_longo": Color(0.080, 0.104, 0.080),
 	"mosquete": Color(0.092, 0.094, 0.090),
 	"civil": Color(0.120, 0.108, 0.080),
 	"montado": Color(0.110, 0.096, 0.078),
@@ -315,7 +317,7 @@ const ARQUETIPO := {
 	"fuzileiro": "mosquete",
 	"nau": "veleiro",
 	"elefante_de_guerra": "elefante",
-	"arqueiro_longo": "arqueiro",
+	"arqueiro_longo": "arqueiro_longo",
 	"guarda_imperial": "cavalo_leve",
 }
 
