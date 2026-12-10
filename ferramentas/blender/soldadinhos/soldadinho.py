@@ -111,6 +111,20 @@ def entre_afina(nome, r1, r2, a, b, cor="tecido", lados=6):
     return conico(nome, r1, r2, d.length, (a + b) / 2.0, (rot.x, rot.y, rot.z), cor, lados)
 
 
+def _curva(rotulo, a, b, bojo, raio, cor, partes=4, lados=5):
+    # Bezier quadratico de a ate b passando por bojo. Peca curva de verdade (arco, corda da funda):
+    # com dois segmentos retos o arco lia como cajado e a corda como varinha, defeitos que o dono
+    # viu em 10/12/2026.
+    a, b, bojo = Vector(a), Vector(b), Vector(bojo)
+    controle = bojo * 2.0 - (a + b) / 2.0
+    anterior = a
+    for i in range(1, partes + 1):
+        t = i / float(partes)
+        ponto = (a * (1.0 - t) ** 2 + controle * (2.0 * (1.0 - t) * t) + b * t ** 2)
+        entre("%s_%d" % (rotulo, i - 1), raio, anterior, ponto, cor, lados)
+        anterior = ponto
+
+
 def punho_fechado(rotulo, centro, direcao, cor="pele"):
     # Mao de brinquedo e punho fechado: caixa comprida no eixo da peca mais o polegar atravessado.
     # O eixo vem da arma quando ela e longa e fina, e nao do antebraco: com o eixo do antebraco a
@@ -241,20 +255,40 @@ def arma_sarissa(cfg):
 
 
 def arma_funda(cfg):
-    mao = Vector((0.126, -0.096, 0.330))
-    entre("cabo_funda", 0.010, mao, mao + Vector((0.004, -0.014, 0.058)), "couro", 5)
-    esfera("pedra", 0.024, mao + Vector((0.006, -0.020, 0.078)), "ferro_escuro", 5, 3)
-    return (mao, mao + Vector((0.000, -0.012, 0.050)))
+    # Funda no giro: a mao direita sobe acima do ombro, a corda sai num arco aberto e a pedra
+    # grande fecha a ponta. Antes eram uma corda de 6 cm e uma pedra de 2,4 cm coladas no quadril,
+    # que nao apareciam a 40 pixels e deixavam o fundibulario igual ao batedor.
+    mao = Vector((0.176, -0.086, 0.648))
+    pedra = Vector((0.248, -0.088, 0.712))
+    _curva("corda_funda", mao, pedra, Vector((0.232, -0.090, 0.664)), 0.007, "couro", partes=3)
+    esfera("pedra", 0.026, pedra, "ferro_escuro", 6, 4)
+    entre("alca", 0.005, mao + Vector((0.0, 0.0, -0.006)),
+          mao + Vector((0.014, 0.026, -0.096)), "couro", 4)
+    return (mao, mao)
+
+
+def arma_bastao(cfg):
+    # Batedor: bastao de caminhada plantado na diagonal, do chao a frente ate acima do ombro
+    # direito. A diagonal separa a silhueta dele da do fundibulario e da do trabalhador, que
+    # carrega o cajado na vertical.
+    mao = Vector((0.131, -0.109, 0.420))
+    entre("bastao", 0.012, Vector((0.020, -0.110, 0.030)), Vector((0.190, -0.108, 0.650)),
+          "madeira", 6)
+    return (mao, mao)
 
 
 def arma_arco(cfg):
-    pe = Vector((0.126, -0.086, 0.300))
-    topo = Vector((0.126, -0.096, 0.580))
-    meio = (pe + topo) / 2.0
-    for i, (a, b) in enumerate(((pe, meio), (meio, topo))):
-        entre("arco_%d" % i, 0.010, a, b, "madeira", 5)
-    entre("corda", 0.003, pe, topo, "branco", 4)
-    return (meio, meio + Vector((0.0, -0.008, -0.056)))
+    # Arco curto na diagonal com a corda em V puxada ate o rosto: a diagonal e o V sao o que
+    # separam o arqueiro dos outros a 40 pixels. Antes era um pau reto com a corda reta entre as
+    # pontas e lia como cajado (defeito que o dono viu em 10/12/2026).
+    ponta_baixa = Vector((0.044, -0.132, 0.232))
+    ponta_alta = Vector((0.196, -0.104, 0.690))
+    mao = Vector((0.172, -0.126, 0.436))
+    _curva("arco", ponta_baixa, ponta_alta, mao, 0.011, "madeira", partes=5)
+    puxada = Vector((0.062, -0.070, 0.586))
+    entre("corda_baixa", 0.003, ponta_baixa, puxada, "branco", 4)
+    entre("corda_alta", 0.003, ponta_alta, puxada, "branco", 4)
+    return (mao, puxada)
 
 
 def arma_arco_longo(cfg):
@@ -384,6 +418,7 @@ ARMAS = {
     "fuzil_ombro": arma_fuzil_ombro,
     "sarissa": arma_sarissa,
     "funda": arma_funda,
+    "bastao": arma_bastao,
     "arco": arma_arco,
     "arco_longo": arma_arco_longo,
     "atlatl": arma_atlatl,
@@ -478,8 +513,8 @@ PECAS = {
         braceletes=True,
         cabelo=True,
         barba=True,
-        arma="funda",
-        cotovelos=((0.150, -0.040, 0.460), (-0.110, -0.080, 0.400)),
+        arma="bastao",
+        cotovelos=((0.152, -0.086, 0.496), (-0.110, -0.080, 0.400)),
     ),
     "fundibulario": dict(
         tunica="bege",
@@ -490,7 +525,7 @@ PECAS = {
         cabelo=True,
         barba=True,
         arma="funda",
-        cotovelos=((0.150, -0.040, 0.460), (-0.110, -0.080, 0.400)),
+        cotovelos=((0.168, -0.048, 0.556), (-0.110, -0.080, 0.400)),
     ),
     "besteiro": dict(
         epoca="medieval",
@@ -542,7 +577,7 @@ PECAS = {
         braceletes=True,
         cabelo=True,
         arma="arco",
-        cotovelos=((0.148, -0.060, 0.470), (-0.118, -0.070, 0.420)),
+        cotovelos=((0.168, -0.062, 0.468), (-0.090, -0.062, 0.512)),
         extras=("aljava",),
     ),
     "civil": dict(
@@ -749,7 +784,7 @@ def escudo(raio, centro, cor, umbo="bronze"):
 
 
 # Armas em que a mao esquerda realmente segura a peca, e nao so acompanha o punho direito.
-MAOS_DUPLAS = {"sarissa", "fuzil", "arco", "arco_longo", "besta", "funda"}
+MAOS_DUPLAS = {"sarissa", "fuzil", "arco", "arco_longo", "besta"}
 
 # Armas seguradas por uma mao so: a esquerda cai ao lado do corpo, sem fechar na peca.
 MAOS_SO_DIR = {"fuzil"}
