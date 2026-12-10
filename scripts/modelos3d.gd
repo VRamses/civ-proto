@@ -44,6 +44,7 @@ const CLASSE := {
 	"arqueiro": "combate",
 	"mosquete": "combate",
 	"civil": "civil",
+	"colono": "civil",
 	"montado": "montado",
 	"cavalo_leve": "montado",
 	"cerco": "cercado",
@@ -288,7 +289,9 @@ const ARQUETIPO := {
 	"jato": "aereo",
 	"drone_de_combate": "drone",
 	"helicoptero": "helice",
-	"colono": "civil",
+	# O colono ganhou peca propria em 10/12/2026: o dono pediu modelo diferente do trabalhador,
+	# e a trouxa no ombro separa os dois a 40 px.
+	"colono": "colono",
 	"trabalhador": "civil",
 	"cavaleiro": "montado",
 	"cavalaria_leve": "montado",

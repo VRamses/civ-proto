@@ -12,7 +12,7 @@ const PASTA := "res://assets/modelos/%s.glb"
 
 # Os arquétipos de unidade e as cinco peças de cenário, na ordem em que o módulo os trata: a
 # árvore, a rocha e as três melhorias de terreno que a casa erguida desenha no mapa.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete", "espadachim", "batedor", "fundibulario", "piqueiro", "legiao"]
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "colono", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete", "espadachim", "batedor", "fundibulario", "piqueiro", "legiao"]
 const DE_CENARIO := ["arvore", "rocha", "fazenda", "mina", "serraria"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
@@ -28,7 +28,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 253
+const TOTAL_ESPERADO := 257
 
 var falhas := 0
 var provas := 0
@@ -126,14 +126,16 @@ func _conferir_catalogo() -> void:
 	var usados := {}
 	for id in ids:
 		usados[m.arquetipo_de(String(id))] = true
-	# Os ids da base usam vinte arquétipos desde 08/12/2026: o mecha e o canhão saíram do cerco, a
+	# Os ids da base usam vinte e um arquétipos desde 10/12/2026, quando o colono ganhou peça
+	# própria no lugar de repetir o trabalhador: o dono pediu modelos diferentes para os dois. Antes
+	# disso, desde 08/12/2026, eram vinte: o mecha e o canhão saíram do cerco, a
 	# caravela saiu do barco, que a galera substituiu, o mosqueteiro e a infantaria saíram do arqueiro e
 	# do guerreiro, o hussardo saiu do guerreiro para o cavalo leve, o drone de combate saiu do jato para
 	# a peça própria, e o espadachim, o batedor, o fundibulário e o piqueiro ganharam peça própria no
 	# lugar de repetir o guerreiro. Esta prova existe para travar
 	# fragmentação acidental: arquétipo novo só entra quando uma peça nova entra junto.
-	_ok(usados.size() == 20,
-		"os ids do catálogo cabem nos vinte arquétipos da base (contados %d)" % usados.size())
+	_ok(usados.size() == 21,
+		"os ids do catálogo cabem nos vinte e um arquétipos da base (contados %d)" % usados.size())
 	var fora: Array = []
 	for arquetipo in usados.keys():
 		if not DE_UNIDADE.has(String(arquetipo)):
@@ -163,9 +165,10 @@ func _conferir_catalogo() -> void:
 	# O elefante de guerra é a primeira exclusiva que não se contenta com o arquétipo da base: ele
 	# sai do cavalo e ganha peça própria em 08/12/2026. O carro de guerra faz o mesmo, a nau sai do
 	# barco, que a galera substituiu, junto com a caravela, e o guarda imperial sai do guerreiro junto
-	# com o hussardo. Por isso o mapeamento inteiro usa vinte e três arquétipos, três a mais que os
-	# vinte que os vinte e seis ids da base usam agora que o canhão, o veleiro, o mosquete, o
-	# cavalo leve, o drone, o espadachim, o batedor, o fundibulário, o piqueiro e a legião entraram.
+	# com o hussardo. Por isso o mapeamento inteiro usa vinte e quatro arquétipos, três a mais que os
+	# vinte e um que os vinte e seis ids da base usam agora que o canhão, o veleiro, o mosquete, o
+	# cavalo leve, o drone, o espadachim, o batedor, o fundibulário, o piqueiro, a legião e o colono
+	# entraram.
 	_ok(usados_gerais.size() == DE_UNIDADE.size(),
 		"o mapeamento inteiro usa os %d arquétipos com peça (contados %d)" % [DE_UNIDADE.size(), usados_gerais.size()])
 	# O drone de combate e o jato chegaram iguais no mapa ate 08/12/2026, porque os dois desenhavam a
@@ -309,7 +312,7 @@ func _matizes(malha: ArrayMesh) -> int:
 
 
 # 4. Cache e material único: a segunda chamada devolve a mesma malha e o material é um só para as
-# 23 peças de unidade, com uma textura só, gerada em memória.
+# 24 peças de unidade, com uma textura só, gerada em memória.
 func _conferir_cache_e_material() -> void:
 	var m = _modelos()
 	var primeira: ArrayMesh = m.malha("guerreiro", DONO_A)

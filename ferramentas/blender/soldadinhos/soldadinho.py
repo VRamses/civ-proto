@@ -243,6 +243,24 @@ def arma_clava(cfg):
     return (mao, mao)
 
 
+def arma_fardo(cfg):
+    # Colono: pau atravessado no ombro direito com o rolo de esteira pendurado atras do ombro.
+    # E a silhueta que separa ele do trabalhador, que carrega o cajado na vertical e a sacola.
+    mao = Vector((0.150, -0.070, 0.336))
+    ponta = Vector((0.142, 0.132, 0.664))
+    eixo = (ponta - mao).normalized()
+    rot = EIXO_Z.rotation_difference(eixo).to_euler()
+    entre("pau_fardo", 0.013, mao, ponta, "madeira", 6)
+    # corda curta do pau ate o rolo, e o rolo pendurado abaixo da ponta
+    entre("corda_fardo", 0.006, ponta + Vector((0.0, 0.002, -0.008)),
+          (0.140, 0.138, 0.606), "couro", 6)
+    conico("rolo", 0.050, 0.046, 0.168, (0.140, 0.138, 0.560), cor="linho", lados=8)
+    for i, z in enumerate((0.640, 0.486)):
+        conico("cinta_rolo_%d" % i, 0.053, 0.053, 0.014, (0.140, 0.138, z),
+               cor="couro", lados=8)
+    return (mao, mao)
+
+
 def arma_cajado(cfg):
     mao = Vector((0.126, -0.070, 0.340))
     pe = Vector((0.148, -0.086, 0.010))
@@ -252,6 +270,7 @@ def arma_cajado(cfg):
 
 ARMAS = {
     "cajado": arma_cajado,
+    "fardo": arma_fardo,
     "gladio": arma_gladio,
     "fuzil": arma_fuzil,
     "sarissa": arma_sarissa,
@@ -384,6 +403,18 @@ PECAS = {
         altura=0.780,
         extras=("sacola",),
     ),
+    "colono": dict(
+        tunica="bege",
+        acento="couro",
+        capacete="nenhum",
+        casaco="longo",
+        grevas=True,
+        braceletes=True,
+        cabelo=True,
+        arma="fardo",
+        altura=0.780,
+        cotovelos=((0.156, -0.026, 0.470), (-0.108, -0.062, 0.404)),
+    ),
     "mosquete": dict(
         epoca="renascentista",
         casaco="longo",
@@ -442,10 +473,10 @@ def corpo(cfg):
     if cfg["peitoral"]:
         # lorica: placa de bronze na frente do peito, na frente do pano
         rot_peito = EIXO_Z.rotation_difference(Vector((0.0, -1.0, 0.0))).to_euler()
-    conico("peitoral", 0.098, 0.098, 0.030, (0.0, -0.090, 0.492),
-           (rot_peito.x, rot_peito.y, rot_peito.z), cfg["acento"], 8)
-    conico("umbo_peito", 0.030, 0.016, 0.026, (0.0, -0.108, 0.492),
-           (rot_peito.x, rot_peito.y, rot_peito.z), "ferro", 6)
+        conico("peitoral", 0.098, 0.098, 0.030, (0.0, -0.090, 0.492),
+               (rot_peito.x, rot_peito.y, rot_peito.z), cfg["acento"], 8)
+        conico("umbo_peito", 0.030, 0.016, 0.026, (0.0, -0.108, 0.492),
+               (rot_peito.x, rot_peito.y, rot_peito.z), "ferro", 6)
     if cfg["capa"]:
         caixa("capa", 0.152, 0.022, 0.250, (0.0, 0.112, 0.462), cor=cfg["acento"])
     if cfg["correias"]:
