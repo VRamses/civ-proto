@@ -676,3 +676,10 @@ estiver diferente na seção anterior é a medição de 09/12/2026 e vale esta.
 - Desenho: mão na altura do rosto, dardo curto de 0.20 apontando para cima e para frente, ponta de ferro acima da cabeça, duas penas vermelhas atrás da mão e a prancha do arremessador com gancho na base do dardo. Bélico de arremesso sem corda e sem curva, para não repetir a leitura do arco.
 - Quatro versões até parar de ler como cajado: dardo de 0.28 atravessava o corpo inteiro, prancha comprida criava uma barra contínua do quadril à cabeça, e o conjunto encostado na cabeça escondia a ponta. O que resolveu foi subir a mão para 0.61, encurtar o dardo e afastar o eixo 0.02 do rosto.
 - Provas: 33 suítes, 13.427 provas, 0 falhas, autoteste ok, 41 `.glb` com fonte versionada.
+## Fuzileiro (10/12/2026, quinta passada)
+
+- `assets/modelos/fuzileiro.glb`: 836 triângulos, 0.356 x 0.244 x 0.800, volume 0.0695. O fuzileiro é a unidade exclusiva dos Estados Unidos que substitui o mosqueteiro e até aqui desenhava o mesmo mosquete.
+- Desenho: casaca azul, calça de linho clara, meia branca, cabeça descoberta com cabelo, duas correias brancas cruzadas no peito com fivela de ouro e o fuzil apoiado no ombro direito: cano escuro quase vertical ao lado da cabeça, boca de ouro e coronha de madeira afinando até o quadril. A leitura é oposta à do mosqueteiro, que carrega o fuzil atravessado no peito com baioneta.
+- Primeira versão tinha a coronha como caixa gorda de 0.048 de fundura, que lia como balde ao lado do quadril; a coronha virou seção cônica de 0.030 para 0.016 e o cano afinou para 0.013.
+- A prova antiga exigia que mosqueteiro, fuzileiro e infantaria desenhassem o mosquete; ela foi partida em duas, uma para os dois que continuam juntos e outra para o fuzileiro com peça própria.
+- Provas: 33 suítes, 13.432 provas, 0 falhas, autoteste ok, 42 `.glb` com fonte versionada.

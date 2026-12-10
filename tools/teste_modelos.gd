@@ -12,7 +12,7 @@ const PASTA := "res://assets/modelos/%s.glb"
 
 # Os arquétipos de unidade e as cinco peças de cenário, na ordem em que o módulo os trata: a
 # árvore, a rocha e as três melhorias de terreno que a casa erguida desenha no mapa.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "colono", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete", "espadachim", "batedor", "fundibulario", "piqueiro", "legiao", "besteiro", "arqueiro_longo", "atlatlista"]
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "colono", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete", "espadachim", "batedor", "fundibulario", "piqueiro", "legiao", "besteiro", "arqueiro_longo", "atlatlista", "fuzileiro"]
 const DE_CENARIO := ["arvore", "rocha", "fazenda", "mina", "serraria"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
@@ -28,7 +28,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 269
+const TOTAL_ESPERADO := 274
 
 var falhas := 0
 var provas := 0
@@ -627,16 +627,19 @@ func _conferir_escala() -> void:
 	_ok(veleiro.size.z <= 0.80 * galera_caixa.size.z,
 		"o veleiro tem boca mais estreita que a galera, então de cima os dois panos aparecem ao longo do casco (%.3f contra %.3f)" % [veleiro.size.z, galera_caixa.size.z])
 
-	# O mosqueteiro, o fuzileiro e a infantaria desenhavam o arqueiro e o guerreiro até 08/12/2026: a
-	# infantaria de arma de fogo aparecia no mapa com arco recurvo ou com escudo e lança. O mosquete
-	# entra como décima sexta peça e se separa pela silhueta: o fuzil fica em pé ao lado do corpo, com
-	# as duas mãos fechadas nele, postura dos soldadinhos de brinquedo.
+	# O mosqueteiro e a infantaria desenhavam o arqueiro e o guerreiro até 08/12/2026: a infantaria de
+	# arma de fogo aparecia no mapa com arco recurvo ou com escudo e lança. O mosquete entra como
+	# décima sexta peça e se separa pela silhueta: o fuzil fica em pé ao lado do corpo, com as duas
+	# mãos fechadas nele, postura dos soldadinhos de brinquedo.
+	# O fuzileiro, exclusiva dos Estados Unidos, saía do mosquete até 10/12/2026 e agora tem peça
+	# própria, com o fuzil apoiado no ombro: a prova abaixo cobre só os dois que continuam juntos.
 	# As duas provas de caixa que ficavam aqui mediam o fuzil atravessado no peito, que era o desenho
 	# até 09/12/2026. Com o fuzil em pé a caixa do mosquete deixa de ser mais funda que a do guerreiro,
 	# então a prova passou a ser de posição da arma, não de profundidade.
-	_ok(m.arquetipo_de("mosqueteiro") == "mosquete" and m.arquetipo_de("fuzileiro") == "mosquete"
-			and m.arquetipo_de("infantaria") == "mosquete",
-		"o mosqueteiro, o fuzileiro e a infantaria desenham o mosquete")
+	_ok(m.arquetipo_de("mosqueteiro") == "mosquete" and m.arquetipo_de("infantaria") == "mosquete",
+		"o mosqueteiro e a infantaria desenham o mosquete")
+	_ok(m.arquetipo_de("fuzileiro") == "fuzileiro",
+		"o fuzileiro saiu do mosquete e desenha a peça dele")
 	var mosquete_caixa: AABB = m.malha("mosquete", Color.WHITE).get_aabb()
 	var guerreiro_caixa: AABB = m.malha("guerreiro", Color.WHITE).get_aabb()
 	# O fuzil em pé passa da altura do chapéu? Não: a arma vai até a altura do ombro, então o que a

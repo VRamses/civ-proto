@@ -180,6 +180,23 @@ def arma_fuzil(cfg):
     return (culatra + eixo * (comp * 0.71), culatra + eixo * (comp * 0.50))
 
 
+def arma_fuzil_ombro(cfg):
+    # Fuzil apoiado no ombro ("ombro armas"): cano quase vertical ao lado da cabeca, coronha na
+    # altura do quadril e a mao direita fechando no punho. E a leitura oposta ao mosquete, que
+    # atravessa o peito na diagonal.
+    culatra = Vector((0.170, 0.030, 0.300))
+    boca = Vector((0.152, -0.038, 0.796))
+    eixo = (boca - culatra).normalized()
+    comp = (boca - culatra).length
+    rot = EIXO_Z.rotation_difference(eixo).to_euler()
+    entre_afina("coronha", 0.030, 0.016, culatra, culatra + eixo * (comp * 0.30), "madeira", 6)
+    entre("cano", 0.013, culatra + eixo * (comp * 0.29), boca, "ferro_escuro", 6)
+    caixa("guarda_gaio", 0.018, 0.030, 0.022, (culatra + eixo * (comp * 0.32)).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor="ferro")
+    entre("boca_cano", 0.017, boca - eixo * 0.026, boca, "ouro", 6)
+    return (culatra + eixo * (comp * 0.30), culatra + eixo * (comp * 0.22))
+
+
 def arma_sarissa(cfg):
     # Pica longa segurada com as duas maos, deitada para cima e para tras do ombro direito.
     pe = Vector((0.150, -0.040, 0.020))
@@ -341,6 +358,7 @@ ARMAS = {
     "fardo": arma_fardo,
     "gladio": arma_gladio,
     "fuzil": arma_fuzil,
+    "fuzil_ombro": arma_fuzil_ombro,
     "sarissa": arma_sarissa,
     "funda": arma_funda,
     "arco": arma_arco,
@@ -527,6 +545,20 @@ PECAS = {
         arma="fardo",
         altura=0.780,
         cotovelos=((0.156, -0.026, 0.470), (-0.108, -0.062, 0.404)),
+    ),
+    "fuzileiro": dict(
+        epoca="renascentista",
+        casaco="longo",
+        casaca="tecido",
+        calca="linho",
+        meia="branco",
+        capacete="nenhum",
+        cabelo=True,
+        acento="branco",
+        correias=True,
+        arma="fuzil_ombro",
+        ombros=((0.104, 0.0, 0.548), (-0.104, 0.0, 0.548)),
+        cotovelos=((0.170, -0.010, 0.470), (-0.120, -0.030, 0.410)),
     ),
     "mosquete": dict(
         epoca="renascentista",
