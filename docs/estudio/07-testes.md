@@ -683,3 +683,38 @@ estiver diferente na seção anterior é a medição de 09/12/2026 e vale esta.
 - Primeira versão tinha a coronha como caixa gorda de 0.048 de fundura, que lia como balde ao lado do quadril; a coronha virou seção cônica de 0.030 para 0.016 e o cano afinou para 0.013.
 - A prova antiga exigia que mosqueteiro, fuzileiro e infantaria desenhassem o mosquete; ela foi partida em duas, uma para os dois que continuam juntos e outra para o fuzileiro com peça própria.
 - Provas: 33 suítes, 13.432 provas, 0 falhas, autoteste ok, 42 `.glb` com fonte versionada.
+
+## Punho e fuzil apoiado (10/12/2026, sexta passada)
+
+O dono olhou dois recortes ampliados do mosqueteiro e do fuzileiro e disse "isso não
+anatomicamente correto". O defeito era real e tinha três causas, todas no mesmo ponto:
+o ponto onde a mão fecha.
+
+1. **O punho fechava no eixo do antebraço, e não no eixo da peça.** A caixa da mão era
+   girada pela direção ombro-mão. Num fuzil quase vertical, o antebraço entra
+   perpendicular ao cano, então a caixa cortava o cano de través: a madeira aparecia ao
+   lado do punho e a mão lia como bloco encostado, sem pegada. Agora `montar` calcula o
+   eixo da peça (diferença entre os dois pontos que a arma devolve, que em quase toda
+   arma estão sobre ela) e passa esse eixo para o punho; a caixa ficou mais comprida
+   (0.070 no eixo) e mais estreita (0.048 por 0.046), e o polegar atravessa por cima em
+   vez de sair para cima.
+2. **A coronha do fuzileiro flutuava na altura do quadril.** A peça lia como cacete
+   pendurado com a mão apoiada em cima. O fuzil agora descansa no chão: a coronha toca o
+   piso ao lado da bota direita, o cano se apoia no ombro e a mão fecha na madeira na
+   altura da coxa, que é onde a mão chega com o braço caído. A madeira cobre só o terço
+   de baixo, como num fuzil de verdade, e o cano escuro domina o resto.
+3. **A coronha do mosquete era uma tábua atravessada no eixo.** Uma caixa de 0.050 de
+   fundura girada pelo eixo virava uma tábua solta ao lado da bota, e o cano começava
+   acima dela com um vão no meio. Agora é um cone ao longo do eixo, da culatra até 55%
+   do comprimento, e a mão de baixo fecha na madeira.
+
+Como a regra do punho é compartilhada, as quinze peças de infantaria foram refeitas com
+o mesmo script: 42 `.glb`, 28 peças de unidade com fonte versionada, 15.428 triângulos
+no total. Contagem por peça depois da passada: guerreiro 1012, espadachim 1032,
+legião 1072, piqueiro 964, batedor 844, fundibulário 832, besteiro 948, atlatlista 864,
+arqueiro longo 780, arqueiro 840, civil 816, colono 928, mosquete 952 (era 944),
+fuzileiro 828 (era 836). Nenhuma peça passou do teto de volume 0.0900: a maior é o
+guerreiro com 0.0878.
+
+Prova: 33 suítes, 13.432 provas, 0 falhas; autoteste ok; peças de modelo 274 provas,
+0 falhas; travessões 0.

@@ -112,20 +112,26 @@ def entre_afina(nome, r1, r2, a, b, cor="tecido", lados=6):
 
 
 def punho_fechado(rotulo, centro, direcao, cor="pele"):
-    # Mao de brinquedo e punho fechado: caixa girada no eixo da arma mais o polegar atravessado.
-    # Esfera solta na ponta nao le como pegada, e foi o defeito que o dono viu na espada.
-    rot = EIXO_Z.rotation_difference(direcao.normalized()).to_euler()
-    caixa("mao_" + rotulo, 0.054, 0.050, 0.058, centro.to_tuple(),
+    # Mao de brinquedo e punho fechado: caixa comprida no eixo da peca mais o polegar atravessado.
+    # O eixo vem da arma quando ela e longa e fina, e nao do antebraco: com o eixo do antebraco a
+    # caixa cortava o cano de travers e o fuzil aparecia ao lado da mao, sem pegada (defeito que o
+    # dono viu em 10/12/2026). Esfera solta na ponta nao le como pegada, defeito anterior na espada.
+    eixo = direcao.normalized()
+    rot = EIXO_Z.rotation_difference(eixo).to_euler()
+    caixa("mao_" + rotulo, 0.048, 0.046, 0.070, centro.to_tuple(),
           rot=(rot.x, rot.y, rot.z), cor=cor)
-    dedos = Vector((0.0, 0.0, 0.026))
-    caixa("polegar_" + rotulo, 0.030, 0.024, 0.018,
-          (centro + dedos + Vector((0.020, -0.006, 0.0))).to_tuple(),
+    perp = eixo.cross(Vector((0.0, 1.0, 0.0)))
+    if perp.length < 0.2:
+        perp = eixo.cross(Vector((1.0, 0.0, 0.0)))
+    perp = perp.normalized()
+    caixa("polegar_" + rotulo, 0.024, 0.022, 0.030,
+          (centro + perp * 0.019 - eixo * 0.014).to_tuple(),
           rot=(rot.x, rot.y, rot.z), cor=cor)
 
 
 def braco(rotulo, ombro, mao, cor_braco="tecido", cor_mao="pele", raio=0.033,
           cor_ombro=None, cor_punho=None, cotovelo=None, antebraco_nu=False,
-          cor_bracelete=None):
+          cor_bracelete=None, eixo_punho=None):
     ombro, mao = Vector(ombro), Vector(mao)
     meio = Vector(cotovelo) if cotovelo else (ombro + mao) / 2.0
     esfera("ombro_" + rotulo, raio * 1.22, ombro, cor_ombro or cor_braco, 5, 3)
@@ -142,7 +148,7 @@ def braco(rotulo, ombro, mao, cor_braco="tecido", cor_mao="pele", raio=0.033,
         # bracelete de couro ou bronze no antebraco: fecha o braco nu da tunica antiga
         entre("bracelete_" + rotulo, raio * 1.16, meio.lerp(mao, 0.30), meio.lerp(mao, 0.72),
               cor_bracelete, 6)
-    punho_fechado(rotulo, mao, mao - meio, cor_mao)
+    punho_fechado(rotulo, mao, eixo_punho if eixo_punho else (mao - meio), cor_mao)
 
 
 # --------------------------------------------------------------------------------------------
@@ -171,30 +177,37 @@ def arma_fuzil(cfg):
     eixo = (boca - culatra).normalized()
     comp = (boca - culatra).length
     rot = EIXO_Z.rotation_difference(eixo).to_euler()
-    meio_coronha = culatra + eixo * (comp * 0.11)
-    caixa("coronha", 0.026, 0.050, comp * 0.26, (meio_coronha.x, meio_coronha.y, meio_coronha.z),
-          rot=(rot.x, rot.y, rot.z), cor="madeira")
-    entre("cano", 0.017, culatra + eixo * (comp * 0.31), boca, "ferro_escuro", 6)
+    # A madeira acompanha o eixo da peca, da culatra ate a chapa, e a mao de baixo fecha nela. A
+    # caixa de 0.050 de fundura atravessada no eixo virava uma tabua solta ao lado da bota, defeito
+    # que o dono viu em 10/12/2026.
+    entre_afina("coronha", 0.028, 0.017, culatra, culatra + eixo * (comp * 0.55), "madeira", 6)
+    entre("cano", 0.014, culatra + eixo * (comp * 0.53), boca, "ferro_escuro", 6)
     entre("boca_cano", 0.021, boca - eixo * 0.034, boca, "ouro", 6)
     conico("baioneta", 0.009, 0.001, 0.058, boca + eixo * 0.029, (rot.x, rot.y, rot.z), "ferro", 6)
     return (culatra + eixo * (comp * 0.71), culatra + eixo * (comp * 0.50))
 
 
 def arma_fuzil_ombro(cfg):
-    # Fuzil apoiado no ombro ("ombro armas"): cano quase vertical ao lado da cabeca, coronha na
-    # altura do quadril e a mao direita fechando no punho. E a leitura oposta ao mosquete, que
-    # atravessa o peito na diagonal.
-    culatra = Vector((0.170, 0.030, 0.300))
-    boca = Vector((0.152, -0.038, 0.796))
+    # Fuzil descansado no chao ao lado do pe direito ("descansar armas"): a coronha toca o chao, o
+    # cano se apoia no ombro e a mao direita fecha na madeira na altura do quadril. Antes a coronha
+    # flutuava na altura do quadril e a mao fechava no cano fino acima dela, entao a peca lia como
+    # cacete pendurado com a mao apoiada em cima: defeito que o dono viu em 10/12/2026.
+    culatra = Vector((0.206, 0.034, 0.016))
+    boca = Vector((0.150, -0.032, 0.796))
     eixo = (boca - culatra).normalized()
     comp = (boca - culatra).length
     rot = EIXO_Z.rotation_difference(eixo).to_euler()
-    entre_afina("coronha", 0.030, 0.016, culatra, culatra + eixo * (comp * 0.30), "madeira", 6)
-    entre("cano", 0.013, culatra + eixo * (comp * 0.29), boca, "ferro_escuro", 6)
-    caixa("guarda_gaio", 0.018, 0.030, 0.022, (culatra + eixo * (comp * 0.32)).to_tuple(),
-          rot=(rot.x, rot.y, rot.z), cor="ferro")
-    entre("boca_cano", 0.017, boca - eixo * 0.026, boca, "ouro", 6)
-    return (culatra + eixo * (comp * 0.30), culatra + eixo * (comp * 0.22))
+    # A madeira cobre so o terco de baixo, como num fuzil de verdade: da coronha no chao ate a
+    # chapa, e o cano escuro domina o resto do comprimento. A v3 tinha a madeira ate 60% da peca e
+    # lia como remo apoiado no corpo.
+    entre_afina("coronha", 0.030, 0.016, culatra, culatra + eixo * (comp * 0.46), "madeira", 6)
+    entre("cano", 0.0135, culatra + eixo * (comp * 0.44), boca, "ferro_escuro", 6)
+    caixa("boca_cano", 0.017, 0.017, 0.026, (boca - eixo * 0.020).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor="ouro")
+    caixa("chapa", 0.031, 0.031, 0.012, (culatra + eixo * 0.006).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor="bronze")
+    # A mao fecha na madeira na altura da coxa, que e onde a mao chega com o braco caido.
+    return (culatra + eixo * (comp * 0.38), culatra + eixo * (comp * 0.24))
 
 
 def arma_sarissa(cfg):
@@ -558,7 +571,7 @@ PECAS = {
         correias=True,
         arma="fuzil_ombro",
         ombros=((0.104, 0.0, 0.548), (-0.104, 0.0, 0.548)),
-        cotovelos=((0.170, -0.010, 0.470), (-0.120, -0.030, 0.410)),
+        cotovelos=((0.140, 0.030, 0.430), (-0.120, -0.030, 0.410)),
     ),
     "mosquete": dict(
         epoca="renascentista",
@@ -708,15 +721,22 @@ def montar(cfg):
     cot_d, cot_e = cfg["cotovelos"]
     cor_manga = cfg["tunica"] if cfg["epoca"] == "antiga" else cfg["casaca"]
     cor_bracelete = cfg["acento"] if cfg["braceletes"] else None
-    for rotulo, ombro, mao, cot in (("dir", ombro_d, mao_d, cot_d),
-                                    ("esq", ombro_e, mao_e, cot_e)):
+    # Eixo da peca na mao: em quase toda arma os dois pontos devolvidos estao sobre ela, entao a
+    # diferenca entre eles e o eixo em que o punho deve fechar.
+    eixo_d = eixo_e = None
+    if cfg["arma"] and cfg["arma"] in MAOS_DUPLAS:
+        if (mao_d - mao_e).length > 0.03:
+            eixo_d = mao_d - mao_e
+            eixo_e = mao_e - mao_d
+    for rotulo, ombro, mao, cot, eixo_mao in (("dir", ombro_d, mao_d, cot_d, eixo_d),
+                                              ("esq", ombro_e, mao_e, cot_e, eixo_e)):
         # na era antiga a tunica tem manga curta: antebraco de pele, sem punho de cor
         braco(rotulo, ombro, mao, cor_manga, "pele", 0.033,
               cor_ombro=cor_manga if cfg["epoca"] == "renascentista" else None,
               cor_punho=cfg["acento"] if cfg["epoca"] == "renascentista" else None,
               cotovelo=cot,
               antebraco_nu=cfg["epoca"] == "antiga",
-              cor_bracelete=cor_bracelete)
+              cor_bracelete=cor_bracelete, eixo_punho=eixo_mao)
 
 
 def principal():
