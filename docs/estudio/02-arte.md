@@ -436,6 +436,10 @@ saiu do catálogo, e a conta ficou em dezenove até o drone entrar como peça no
 unidades e, no fim, as três árvores do cenário; as árvores não entram na conta das vinte unidades,
 porque são peça de terreno e não de exército.
 
+A tabela abaixo é o registro da fase 14, com as peças escritas em texto `.forma`. Ela não vale
+mais como estado: as catorze peças de infantaria foram substituídas pelos soldadinhos do Blender em
+09 e 10/12/2026 e o custo atual está na seção **A lei do braço e o medidor de silhueta**, mais abaixo.
+
 | Peça | Triângulos | Altura | Largura no jogo |
 |---|---|---|---|
 | guerreiro | 152 | 0.79 | 0.29 |
@@ -506,8 +510,10 @@ provas. Ver
 peças compridas, as duas peças aéreas, o blindado, o elefante, o carro de guerra, o mecha, o
 canhão, o veleiro, o mosquete, o cavalo leve, a galera, o drone de combate e as 189 provas da suíte.
 
-O teto que a suíte cobra é 160 por unidade e 60 por peça de cenário, logo acima do medido de
-propósito. A árvore não entra nessa conta: ela tem teto próprio de 220 triângulos por peça
+O teto que a suíte cobra é 1.200 por peça de unidade, 2.500 por peça de infantaria e 60 por peça de
+cenário, logo acima do medido de propósito. O teto de infantaria veio em 10/12/2026 (ver a seção **A lei
+do braço e o medidor de silhueta**): a peça de infantaria aparece em tamanho grande na tela de
+recrutamento e é a única que o dono julga de perto, então ela gastou orçamento primeiro. A árvore não entra nessa conta: ela tem teto próprio de 220 triângulos por peça
 (`scripts/arvores.gd:28`), porque o custo dela é por instância de `MultiMesh` e a mata cheia pesa
 em triângulo, não em chamada de desenho. A conta das unidades continua a mesma: vinte unidades
 dão perto de 3.000 triângulos, num mapa onde o relevo sozinho já custa mais que isso.
@@ -535,6 +541,53 @@ floresta, colina e montanha, e o custo de quadro com cidade cheia ainda não foi
 O custo de quadro com cidade cheia ainda não foi medido no `--bench`, e as peças de unidade e cenário
 seguem sendo as únicas com forma autoral fora da cidade: as construções entraram no mesmo caminho em
 04/12/2026, pela seção acima.
+
+
+### A lei do braço e o medidor de silhueta (10/12/2026)
+
+A rodada de 09/12/2026 refez as catorze peças de infantaria em Blender, com
+`ferramentas/blender/soldadinhos/soldadinho.py`, e o dono mandou a folha para o Opus 5.5 validar. Ele
+reprovou as catorze, e a causa era de sistema, não de gosto: a arma era posicionada por coordenada fixa
+e o antebraço dobrava contra o peito para a mão ficar perto dela. A mão nunca segurava nada. Medido na
+época: 7 das 28 empunhaduras ficavam fora do alcance do braço.
+
+**A lei.** O braço virou duas cadeiras de osso com comprimento fixo, `OSSO_BRACO` 0,100 e
+`OSSO_ANTEBRACO` 0,115, e a mão passou a ser a entrada do sistema, não a saída: a peça declara onde a
+mão fecha, o cotovelo é resolvido por cinemática inversa de dois ossos com vetor polo, e o construtor
+cobra três coisas a cada empunhadura. Primeiro, `(mao - ombro).length` menor ou igual a 0,215, que é a
+soma dos dois ossos; a maior das 28 ficou em 0,213. Segundo, antebraço e mão fora do volume do tronco,
+`TRONCO_X` 0,104, `TRONCO_Y` 0,092 e `TRONCO_Z` entre 0,330 e 0,600. Terceiro, punho fechado sempre no
+eixo da arma. O construtor imprime `ALCANCE OMBRO MAO` e `MAO FORA DE ALCANCE` a cada peça, e a suíte
+`tools/teste_modelos.gd` cobra a mesma conta em 275 provas.
+
+**O medidor de silhueta.** O olho do dono julga a 40 pixels, então o teste passou a julgar também:
+`ferramentas/silhuetas.py --portao` projeta as catorze peças de infantaria no plano X-Z, normaliza a
+altura para 40 pixels com os pés no fundo de uma tela de 48, e compara as máscaras. `nucleo` é o pixel
+comum a todas, `assinatura` é o que sobra de cada uma depois de tirar o núcleo. O portão reprova por
+dois caminhos: peça com assinatura menor que 12 por cento da própria área, ou par de peças com 0,80 ou
+mais de sobreposição ao mesmo tempo em contenção e em IoU. Ele entrou como **4e** em
+`build/portoes.ps1` e pegou o par legião e espadachim com 0,931 de contenção; o conserto foi a pica em
+diagonal, e a diagonal depois esbarrou no envelope de largura de combate de 0,460, que é o que manda no
+tamanho dessas peças.
+
+**Números de 10/12/2026, todos medidos.** 28 peças de unidade com **15.780 triângulos e 32.115
+vértices**, teto de 2.500 por peça de infantaria e 1.200 para o resto, cenário em 60. Medidor de
+silhueta com 14 peças, núcleo de 96 pixels, 0 pares de mesma peça e 0 falhas. Suíte de modelos em 275
+provas e 0 falhas, 33 suítes e 0 falhas, autoteste com 690 provas, travessões 0. Os portões rodam
+inteiros em `build/portoes.txt`.
+
+**A lei do volume.** Peça de combate também é medida por caixa alinhada aos eixos: `larg * prof * alt`
+menor ou igual a 0,0900, conferido pelo próprio construtor, que imprime
+`FORA DO VOLUME: <v>, o teto e 0.0900`. Ela é só aviso, não portão, e pegou a clava do guerreiro em
+0,0901 no primeiro corte de 10/12/2026; o conserto foi baixar o raio da cabeça de 0,042 para 0,040, e a
+peça fechou em 0,0897.
+
+**O que continua ruim, medido a 40 pixels.** A prancha do atlatlista lê como remo atrás do punho e não
+como alavanca de arremesso; o rolo do colono lê como barril no ombro; o guerreiro é marrom inteiro fora
+a cabeça da clava; a besta melhorou de pose, com o arco transversal fora da silhueta do corpo, mas
+segue a peça mais fraca. E a legião carrega sarissa macedônia com escudo redondo, não o pilum, o
+gladius e o scutum retangular romanos: a pergunta está aberta com o dono, porque o scutum muda a
+silhueta e pede rodada nova do medidor.
 
 ## Bíblia de arte v0.1
 

@@ -289,7 +289,7 @@ decisão do dono** e o que **ainda não existe**, separado do que já está no r
 
 1. **Geometria nova das peças 3D.** As 28 peças de unidade somam, medidas em 10/12/2026 pelo
    `ferramentas/checar_fontes.py`: 15.780 triângulos e 32.115 vértices. Quinze delas, as de
-   infantaria, já são o estilo soldadinho de brinquedo, feito no Blender com 940 a 1.096 triângulos
+   infantaria, já são o estilo soldadinho de brinquedo, feito no Blender com 776 a 1.096 triângulos
    cada uma e cor de vértice própria; as outras treze saem do texto `forma` e ficam entre 136 e 158
    triângulos, com um nó único `forma_mesh`. As 8 peças de cenário somam 724 triângulos e 2.172
    vértices, e as 6 de construção somam 1.674 e 3.314. Toda peça tem fonte versionada, e o mapa
@@ -307,6 +307,24 @@ decisão do dono** e o que **ainda não existe**, separado do que já está no r
    `ferramentas/forma/_aposentado/`. O último empréstimo declarado acabou: nenhuma unidade do jogo
    desenha a malha de outra família. Faltam também enfeite, estado de dano e animação. Detalhe em
    [60-modelos-3d](60-modelos-3d.md), seções 24, 26 e 37.
+
+   **A lei do braço e o medidor de silhueta, fechados em 10/12/2026.** O Opus 5.5 reprovou as catorze
+   peças, e a causa era de sistema: a arma ia por coordenada fixa e o antebraço dobrava contra o peito
+   para a mão chegar perto dela. A mão virou entrada do sistema e o cotovelo é resolvido por cinemática
+   inversa de dois ossos, com `OSSO_BRACO` 0,100 e `OSSO_ANTEBRACO` 0,115: o construtor cobra
+   `(mao - ombro).length` menor ou igual a 0,215, proíbe antebraço e mão dentro do tronco e mantém o
+   punho no eixo da arma. A maior das 28 empunhaduras ficou em 0,213. O julgamento a 40 pixels também
+   virou teste: `ferramentas/silhuetas.py --portao` projeta as catorze peças de infantaria em X-Z,
+   normaliza a altura, e reprova peça com assinatura menor que 12 por cento da própria área ou par com
+   0,80 de sobreposição em contenção e em IoU ao mesmo tempo. Ele entrou como portão **4e** do
+   `build/portoes.ps1` e pegou o par legião e espadachim com 0,931 de contenção. Com o teto de 2.500
+   triângulos por peça de infantaria, autorizado pelo dono no mesmo dia, as catorze somam 15.780
+   triângulos com o resto do catálogo em 32.115 vértices, o medidor fecha em 14 peças, núcleo de 96
+   pixels, 0 pares de mesma peça e 0 falhas, e a suíte de modelos está em 275 provas. O que segue feio,
+   medido na folha: a prancha do atlatlista lê como remo, o rolo do colono lê como barril, o guerreiro é
+   marrom inteiro fora a cabeça da clava e a besta é a peça mais fraca a 40 pixels. Ver
+   [60-modelos-3d](60-modelos-3d.md), seções 38 e 39, e [02-arte](02-arte.md), seção **A lei do braço e
+   o medidor de silhueta**.
 2. **Retrato a partir de foto para os outros 15 líderes.** Só o Vargas tem foto de referência. As outras
    quinze placas nasceram de texto e podem não lembrar a figura histórica. O caminho para corrigir já
    existe e está provado (`ferramentas/retratos/retrato_da_foto.py`), falta a foto de cada um. Ver
