@@ -12,7 +12,7 @@ const PASTA := "res://assets/modelos/%s.glb"
 
 # Os arquétipos de unidade e as cinco peças de cenário, na ordem em que o módulo os trata: a
 # árvore, a rocha e as três melhorias de terreno que a casa erguida desenha no mapa.
-const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "colono", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete", "espadachim", "batedor", "fundibulario", "piqueiro", "legiao"]
+const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "colono", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete", "espadachim", "batedor", "fundibulario", "piqueiro", "legiao", "besteiro"]
 const DE_CENARIO := ["arvore", "rocha", "fazenda", "mina", "serraria"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
@@ -28,7 +28,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 257
+const TOTAL_ESPERADO := 261
 
 var falhas := 0
 var provas := 0
@@ -134,7 +134,7 @@ func _conferir_catalogo() -> void:
 	# a peça própria, e o espadachim, o batedor, o fundibulário e o piqueiro ganharam peça própria no
 	# lugar de repetir o guerreiro. Esta prova existe para travar
 	# fragmentação acidental: arquétipo novo só entra quando uma peça nova entra junto.
-	_ok(usados.size() == 21,
+	_ok(usados.size() == 22,
 		"os ids do catálogo cabem nos vinte e um arquétipos da base (contados %d)" % usados.size())
 	var fora: Array = []
 	for arquetipo in usados.keys():

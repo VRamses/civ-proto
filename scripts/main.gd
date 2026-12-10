@@ -5509,7 +5509,7 @@ func _autotest_modelos() -> void:
 		if modelos.triangulos_do_id(String(id)) <= 0:
 			sem_peca = String(id)
 	_ok_print(sem_peca == "", "todo id do catálogo tem peça com triângulo" + ("" if sem_peca == "" else " (falta %s)" % sem_peca))
-	_ok_print(arquetipos.size() == 24, "os vinte e seis ids cabem em vinte e quatro arquétipos (contados %d)" % arquetipos.size())
+	_ok_print(arquetipos.size() == 25, "os vinte e seis ids cabem em vinte e cinco arquétipos (contados %d)" % arquetipos.size())
 	var estourou := ""
 	for a in arquetipos.keys():
 		if modelos.triangulos(String(a), Color.WHITE) > ModelosScript.TETO_POR_UNIDADE:

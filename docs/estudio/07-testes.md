@@ -656,3 +656,11 @@ estiver diferente na seção anterior é a medição de 09/12/2026 e vale esta.
 - Ficou aberto só o que depende de gente: o veredito do dono sobre o resultado visual e a entrega
   dos briefings no chat da Muse, que o painel do add-on fechado bloqueia. A fila tem oito briefings
   escritos esperando o painel abrir.
+
+## Medição de 10/12/2026, segunda passada
+
+- 39 arquivos `.glb` (24 peças de unidade, 8 de cenário, 6 de construção e o colono, que entrou em 09/12/2026, mais o besteiro, que entrou aqui).
+- Peça nova do besteiro: `assets/modelos/besteiro.glb`, 948 triângulos, 0.348 x 0.319 x 0.780, volume 0.0865 dentro do teto de 0.0900. A besta é desenhada em pé na frente do peito, com o arco transversal no alto formando um T e a corda branca em V, porque é o T que separa a besta do arco na tela de jogo.
+- O colono trocou de roupa para não se confundir com o trabalhador: túnica marrom-terra, barrete de couro e fivela de bronze, contra o linho claro, a cabeça descoberta e o cajado do trabalhador. A peça foi reconstruída (928 triângulos, volume 0.0858) e o `.glb` regravado.
+- Provas: 33 suítes, 13.419 provas, 0 falhas. Autoteste com 690 provas. `tools/teste_modelos.gd` passou de 257 para 261 provas, com a peça do besteiro acrescentada à lista `DE_UNIDADE` e o guarda de arquétipos de 24 para 25 em `scripts/main.gd`.
+- Peças próprias: 19 unidades com modelo exclusivo (eram 17 antes do colono e do besteiro). Peças compartilhadas restantes: `arqueiro` para atirador de dardos e arqueiro longo, `mosquete` para infantaria e fuzileiro, `montado` para cavaleiro e cavalaria leve, `cavalo_leve` para hussardo e guarda imperial, `canhao` para bombarda e artilharia, `galera` para trirreme e galera, `veleiro` para caravela e nau.

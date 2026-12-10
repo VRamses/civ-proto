@@ -220,6 +220,38 @@ def arma_arco(cfg):
     return (meio, meio + Vector((0.0, -0.008, -0.056)))
 
 
+def arma_besta(cfg):
+    # Besta medieval em pe na frente do peito: fuste vertical e o arco transversal no alto formando
+    # um T. E o T que separa a besta do arco na tela de jogo, e ele fica acima das duas maos.
+    pe = Vector((0.070, -0.118, 0.300))
+    topo = Vector((0.058, -0.170, 0.600))
+    eixo = (topo - pe).normalized()
+    comp = (topo - pe).length
+    rot = EIXO_Z.rotation_difference(eixo).to_euler()
+    entre("fuste", 0.017, pe, topo, "madeira", 6)
+    entre("bico_fuste", 0.019, topo - eixo * 0.020, topo, "ferro", 6)
+    caixa("encosto", 0.034, 0.030, 0.052, (pe + eixo * 0.026).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor="couro")
+    meio = pe + eixo * (comp * 0.88)
+    caixa("travessa", 0.048, 0.030, 0.040, meio.to_tuple(), rot=(rot.x, rot.y, rot.z),
+          cor="ferro_escuro")
+    pontas = []
+    for lado, nome in ((1.0, "dir"), (-1.0, "esq")):
+        base = meio + Vector((0.018 * lado, 0.0, 0.0))
+        ponta = meio + Vector((0.132 * lado, -0.016, -0.006))
+        entre("haste_%s" % nome, 0.013, base, ponta, "madeira", 5)
+        entre("ponta_%s" % nome, 0.008, ponta, ponta + Vector((0.015 * lado, -0.011, 0.0)),
+              "ferro", 5)
+        pontas.append(ponta)
+    gatilho = pe + eixo * (comp * 0.72)
+    for i, ponta in enumerate(pontas):
+        entre("corda_%d" % i, 0.003, ponta, gatilho, "branco", 4)
+    # noz e gatilho de ferro logo abaixo do ponto onde a corda encosta
+    caixa("noz", 0.036, 0.028, 0.026, gatilho.to_tuple(), rot=(rot.x, rot.y, rot.z),
+          cor="ferro")
+    return (pe + eixo * (comp * 0.60), pe + eixo * (comp * 0.80))
+
+
 def arma_machado(cfg):
     mao = Vector((0.126, -0.050, 0.330))
     topo = Vector((0.134, -0.078, 0.560))
@@ -276,6 +308,7 @@ ARMAS = {
     "sarissa": arma_sarissa,
     "funda": arma_funda,
     "arco": arma_arco,
+    "besta": arma_besta,
     "machado": arma_machado,
     "clava": arma_clava,
 }
@@ -380,6 +413,22 @@ PECAS = {
         arma="funda",
         cotovelos=((0.150, -0.040, 0.460), (-0.110, -0.080, 0.400)),
     ),
+    "besteiro": dict(
+        epoca="medieval",
+        tunica="ocre",
+        casaca="ocre",
+        acento="couro",
+        calca="tecido",
+        meia="tecido",
+        capacete="aba",
+        casaco="longo",
+        barba=True,
+        grevas=True,
+        braceletes=True,
+        arma="besta",
+        cotovelos=((0.150, -0.026, 0.400), (-0.060, -0.156, 0.436)),
+        altura=0.780,
+    ),
     "arqueiro": dict(
         tunica="verde_claro",
         acento="couro",
@@ -404,9 +453,9 @@ PECAS = {
         extras=("sacola",),
     ),
     "colono": dict(
-        tunica="bege",
-        acento="couro",
-        capacete="nenhum",
+        tunica="terra",
+        acento="bronze",
+        capacete="barrete",
         casaco="longo",
         grevas=True,
         braceletes=True,
