@@ -411,8 +411,8 @@ def arma_besta(cfg):
     # mao esquerda segura o fuste logo atras do arco, com o braco esticado, e a direita fecha no
     # punho atras da noz. Antes a besta ficava em pe na frente do peito e lia como martelinho: o
     # dono pediu a pose de mira em 10/12/2026.
-    culatra = Vector((0.086, -0.052, 0.556))
-    bico = Vector((-0.020, -0.192, 0.534))
+    culatra = Vector((0.078, -0.030, 0.606))
+    bico = Vector((-0.030, -0.185, 0.520))
     eixo = (bico - culatra).normalized()
     comp = (bico - culatra).length
     rot = EIXO_Z.rotation_difference(eixo).to_euler()
@@ -425,7 +425,7 @@ def arma_besta(cfg):
     pontas = []
     for lado, nome in ((1.0, "dir"), (-1.0, "esq")):
         base = bico - eixo * 0.008
-        ponta = bico + Vector((0.110 * lado, 0.014, 0.004))
+        ponta = bico + Vector((0.118 * lado, 0.014, 0.004))
         # Os bracos do arco transversal em ferro escuro: em madeira sobre a tunica ocre a besta lia
         # como cacete atravessado no peito, defeito que o dono viu em 10/12/2026.
         entre("haste_%s" % nome, 0.016, base, ponta, "ferro_escuro", 5)
@@ -434,7 +434,7 @@ def arma_besta(cfg):
         pontas.append(ponta)
     noz = culatra + eixo * (comp * 0.62)
     for i, ponta in enumerate(pontas):
-        entre("corda_%d" % i, 0.003, ponta, noz, "branco", 4)
+        entre("corda_%d" % i, 0.004, ponta, noz, "branco", 4)
     caixa("noz", 0.032, 0.026, 0.024, noz.to_tuple(), rot=(rot.x, rot.y, rot.z), cor="ferro")
     # Virote apontado para a frente: e o que diz que a besta esta em mira, e nao apoiada no peito.
     entre("virote", 0.007, bico - eixo * 0.010, bico + eixo * 0.070, "ferro_escuro", 5)

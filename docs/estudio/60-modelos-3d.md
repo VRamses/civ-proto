@@ -3277,8 +3277,17 @@ e o volume bateu 0.0901 no primeiro corte, acima do teto de 0.0900. O raio da ca
 para 0.040 e o volume fechou em 0.0897. O atlatlista ficou em 0.391 por 0.265 e 0.0829.
 
 **Provas.** Guerreiro com 1024 triângulos e atlatlista com 864; as 28 peças de unidade somam 15.780
-triângulos e 32.115 vértices; o medidor de silhueta segue com 14 peças, núcleo de 99 px e 0 pares.
+triângulos e 32.115 vértices; o medidor de silhueta segue com 14 peças, núcleo de 96 px e 0 pares.
 
 **O que continua ruim.** A prancha do atlatlista ainda lê como remo atrás do punho e não como
 alavanca de arremesso com gancho na base. O rolo do colono lê como barril no ombro. E o guerreiro
 segue todo marrom, fora a cabeça da clava.
+
+**A besta, 16:40.** O besteiro mirava com o fuste quase deitado no peito, e na vista de jogo isso
+colapsava numa barra atravessada: o dono viu e pediu a pose de mira. A coronha subiu para o ombro
+direito em (0.078, -0.030, 0.606) e o bico desceu e foi para a esquerda em (-0.030, -0.185, 0.520),
+então o fuste aparece como diagonal e as duas hastes do arco transversal saem fora da silhueta do
+corpo, com a corda branca em V e o virote apontado para a frente. Braços do arco de 0.110 para
+0.118, corda de 0.003 para 0.004. Caixa 0.292 por 0.343 por 0.780, volume 0.0781, 968 triângulos.
+Com a peça nova o núcleo do medidor caiu de 99 para 96 pixels, e ele continua com 0 pares e 0
+falhas.

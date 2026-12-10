@@ -758,3 +758,7 @@ alinhada aos eixos, então qualquer peça que cresce para fora cobra a conta na 
 
 O medidor de silhueta seguiu verde depois das duas peças novas: 14 peças, núcleo de 99 px, 0 pares
 de mesma peça, 0 falhas.
+
+A pose da besta, medida às 16:40 do mesmo dia: besteiro com 0.292 por 0.343 por 0.780 de caixa,
+volume 0.0781 e 968 triângulos. Com o fuste em diagonal e as hastes fora da silhueta do corpo, o
+núcleo do medidor caiu de 99 para 96 pixels e o portão seguiu com 0 pares de mesma peça e 0 falhas.
