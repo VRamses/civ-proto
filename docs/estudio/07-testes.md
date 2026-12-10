@@ -397,6 +397,15 @@ a última publicada, e a 0.4.6 triangula diferente da 0.4.1 em cinco das 25 peç
 geometria de cinco peças do mapa sem erro nenhum aparecer. O detalhe está em
 [60-modelos-3d](60-modelos-3d.md), seção 37.
 
+**O `.glb` do construtor não é determinístico em bytes.** Rodar `soldadinho.py` duas vezes com o mesmo
+código devolve o mesmo triângulo, a mesma caixa e o mesmo volume, mas bytes diferentes: medido em
+10/12/2026 com a legião, 1.284 triângulos, `0.450 0.238 0.800` e volume `0,0856` nas duas execuções, e
+hashes SHA-256 diferentes (`A142FF40` no `.glb` do repositório, `E3884CF3` numa segunda geração na
+mesma máquina). Quem faz o portão 4c passar é a contagem medida contra o custo declarado, que é
+estável; comparar hash de `.glb` reprovaria toda geração nova sem defeito nenhum. Efeito colateral
+prático: gerar render de uma peça já commitada suja a árvore com um binário que muda de bytes sem
+mudar de geometria, então `git status` limpo depois de um render exige decidir se a versão nova fica.
+
 ### O portão dos travessões, 4d
 
 `python ferramentas/checar_travessoes.py --falhar` varre os arquivos de texto versionados e reprova
