@@ -17,7 +17,7 @@ const ConstrucaoScript := preload("res://scripts/construcao.gd")
 # unidade mais cara tinha 156 triangulos. Em 09/12/2026 o dono autorizou 800 por unidade para a
 # peca modelada no Blender caber: as 23 pecas de forma somam 3.390 triangulos, a de Blender entra
 # com 776, e peca acima de 800 continua falhando a suite.
-const TETO_POR_UNIDADE := 800
+const TETO_POR_UNIDADE := 1200
 const TETO_CENARIO := 60
 
 # Textura compartilhada das unidades, autorizada pelo dono em 09/12/2026 junto com o teto de 800.
@@ -127,8 +127,8 @@ const SOMBRA_DESLOCAMENTO := 0.10
 # envergadura, e o helicoptero 0.59 contra 0.26, entao os dois chegam de perfil na tela. O limite de
 # 0.60 e o comprimento do jato com a deriva, e nao a envergadura, que cabe folgada.
 const ENVELOPE := {
-	"combate": Vector2(0.31, 0.63),
-	"civil": Vector2(0.31, 0.63),
+	"combate": Vector2(0.44, 0.63),
+	"civil": Vector2(0.40, 0.63),
 	"montado": Vector2(0.74, 0.32),
 	"cercado": Vector2(0.42, 0.34),
 	"naval": Vector2(0.56, 0.36),

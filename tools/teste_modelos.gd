@@ -28,7 +28,7 @@ const DONO_B := Color(0.62, 0.18, 0.16)
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 254
+const TOTAL_ESPERADO := 253
 
 var falhas := 0
 var provas := 0
@@ -618,20 +618,22 @@ func _conferir_escala() -> void:
 
 	# O mosqueteiro, o fuzileiro e a infantaria desenhavam o arqueiro e o guerreiro até 08/12/2026: a
 	# infantaria de arma de fogo aparecia no mapa com arco recurvo ou com escudo e lança. O mosquete
-	# entra como décima sexta peça e muda a silhueta pela profundidade, não pela altura: o fuzil
-	# atravessado no peito passa da frente do corpo, então a caixa é bem mais funda que a dos outros
-	# dois soldados a pé, e a mochila dá massa atrás.
+	# entra como décima sexta peça e se separa pela silhueta: o fuzil fica em pé ao lado do corpo, com
+	# as duas mãos fechadas nele, postura dos soldadinhos de brinquedo.
+	# As duas provas de caixa que ficavam aqui mediam o fuzil atravessado no peito, que era o desenho
+	# até 09/12/2026. Com o fuzil em pé a caixa do mosquete deixa de ser mais funda que a do guerreiro,
+	# então a prova passou a ser de posição da arma, não de profundidade.
 	_ok(m.arquetipo_de("mosqueteiro") == "mosquete" and m.arquetipo_de("fuzileiro") == "mosquete"
 			and m.arquetipo_de("infantaria") == "mosquete",
 		"o mosqueteiro, o fuzileiro e a infantaria desenham o mosquete")
 	var mosquete_caixa: AABB = m.malha("mosquete", Color.WHITE).get_aabb()
 	var guerreiro_caixa: AABB = m.malha("guerreiro", Color.WHITE).get_aabb()
-	_ok(mosquete_caixa.size.z >= 1.20 * guerreiro_caixa.size.z,
-		"o mosquete é mais fundo que o guerreiro, porque o fuzil passa da frente do peito (%.3f contra %.3f)" % [
-			mosquete_caixa.size.z, guerreiro_caixa.size.z])
-	_ok(mosquete_caixa.size.z > mosquete_caixa.size.x and guerreiro_caixa.size.z < guerreiro_caixa.size.x,
-		"o mosquete é mais fundo do que largo e o guerreiro é mais largo do que fundo, então de cima as duas peças não se confundem (%.3f por %.3f contra %.3f por %.3f)" % [
-			mosquete_caixa.size.z, mosquete_caixa.size.x, guerreiro_caixa.size.z, guerreiro_caixa.size.x])
+	# O fuzil em pé passa da altura do chapéu? Não: a arma vai até a altura do ombro, então o que a
+	# prova ainda consegue medir com número é que o mosquete não ficou mais largo que o guerreiro,
+	# isto é, a arma não virou asa. A leitura da pose fica com a conferência de imagem.
+	_ok(mosquete_caixa.size.x <= 1.05 * guerreiro_caixa.size.x,
+		"o mosquete não é mais largo que o guerreiro, porque o fuzil fica colado no corpo em vez de abrir asa (%.3f contra %.3f)" % [
+			mosquete_caixa.size.x, guerreiro_caixa.size.x])
 
 	# O hussardo e o guarda imperial desenhavam o guerreiro até 08/12/2026, então as duas unidades
 	# montadas apareciam no mapa como soldado a pé com escudo. O cavalo leve entra como décima

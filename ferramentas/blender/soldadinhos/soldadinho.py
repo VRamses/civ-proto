@@ -1,0 +1,629 @@
+# Construtor parametrico das pecas de soldado do CivProto.
+# Uma anatomia comum, uma tabela de pecas e uma arma por peca: peca nova e linha de dados.
+# Regras em ferramentas/blender/soldadinhos/regra-de-construcao.md.
+#
+# Uso:
+#   blender -b --factory-startup --python soldadinho.py -- <peca> <saida.glb> <saida.png>
+#
+# Sem SUBSURF, sem SKIN e sem DECIMATE: a peca nasce dentro do orcamento de 700 a 800 triangulos.
+
+import bpy
+import math
+import sys
+from mathutils import Vector
+
+# A paleta esta em sRGB e o atributo Col guarda linear: por isso o c ** 2.2 em _novo().
+PALETA = {
+    "pele": (0.63, 0.45, 0.33),
+    "ferro": (0.46, 0.48, 0.52),
+    "ferro_escuro": (0.26, 0.28, 0.31),
+    "bronze": (0.50, 0.33, 0.15),
+    "bronze_escuro": (0.38, 0.26, 0.13),
+    "tecido": (0.20, 0.28, 0.42),
+    "tecido_claro": (0.30, 0.38, 0.52),
+    "verde": (0.22, 0.33, 0.20),
+    "verde_claro": (0.34, 0.45, 0.28),
+    "couro": (0.31, 0.21, 0.13),
+    "ouro": (0.66, 0.50, 0.17),
+    "vermelho": (0.52, 0.13, 0.12),
+    "branco": (0.80, 0.78, 0.72),
+    "bege": (0.62, 0.56, 0.44),
+    "terra": (0.42, 0.30, 0.19),
+    "linho": (0.74, 0.70, 0.58),
+    "ocre": (0.60, 0.44, 0.22),
+    "pelo": (0.22, 0.14, 0.09),
+    "madeira": (0.40, 0.26, 0.14),
+}
+PARTES = []
+EIXO_Z = Vector((0.0, 0.0, 1.0))
+
+
+def _novo(nome, bm, cor):
+    me = bpy.data.meshes.new(nome)
+    bm.to_mesh(me)
+    bm.free()
+    for p in me.polygons:
+        p.use_smooth = False
+    ob = bpy.data.objects.new(nome, me)
+    bpy.context.collection.objects.link(ob)
+    ca = me.color_attributes.new(name="Col", type='FLOAT_COLOR', domain='POINT')
+    r, g, b = [c ** 2.2 for c in PALETA[cor]]
+    for v in me.vertices:
+        ca.data[v.index].color = (r, g, b, 1.0)
+    PARTES.append(ob)
+    return ob
+
+
+def _bm():
+    import bmesh
+    return bmesh.new()
+
+
+def caixa(nome, larg, prof, alt, centro, rot=None, cor="tecido"):
+    bm = _bm()
+    import bmesh
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co.x *= larg
+        v.co.y *= prof
+        v.co.z *= alt
+    ob = _novo(nome, bm, cor)
+    ob.location = Vector(centro)
+    if rot:
+        ob.rotation_euler = rot
+    return ob
+
+
+def conico(nome, r1, r2, alt, centro, rot=None, cor="tecido", lados=8):
+    bm = _bm()
+    import bmesh
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=lados, radius1=r1, radius2=r2, depth=alt)
+    ob = _novo(nome, bm, cor)
+    ob.location = Vector(centro)
+    if rot:
+        ob.rotation_euler = rot
+    return ob
+
+
+def esfera(nome, raio, centro, cor="pele", seg=8, anel=5):
+    bm = _bm()
+    import bmesh
+    bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=anel, radius=raio)
+    ob = _novo(nome, bm, cor)
+    ob.location = Vector(centro)
+    return ob
+
+
+def entre(nome, raio, a, b, cor="tecido", lados=6):
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    comp = d.length
+    if comp <= 0.0001:
+        return None
+    rot = EIXO_Z.rotation_difference(d.normalized()).to_euler()
+    return conico(nome, raio, raio, comp, (a + b) / 2.0, (rot.x, rot.y, rot.z), cor, lados)
+
+
+def entre_afina(nome, r1, r2, a, b, cor="tecido", lados=6):
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    rot = EIXO_Z.rotation_difference(d.normalized()).to_euler()
+    return conico(nome, r1, r2, d.length, (a + b) / 2.0, (rot.x, rot.y, rot.z), cor, lados)
+
+
+def punho_fechado(rotulo, centro, direcao, cor="pele"):
+    # Mao de brinquedo e punho fechado: caixa girada no eixo da arma mais o polegar atravessado.
+    # Esfera solta na ponta nao le como pegada, e foi o defeito que o dono viu na espada.
+    rot = EIXO_Z.rotation_difference(direcao.normalized()).to_euler()
+    caixa("mao_" + rotulo, 0.054, 0.050, 0.058, centro.to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor=cor)
+    dedos = Vector((0.0, 0.0, 0.026))
+    caixa("polegar_" + rotulo, 0.030, 0.024, 0.018,
+          (centro + dedos + Vector((0.020, -0.006, 0.0))).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor=cor)
+
+
+def braco(rotulo, ombro, mao, cor_braco="tecido", cor_mao="pele", raio=0.033,
+          cor_ombro=None, cor_punho=None, cotovelo=None, antebraco_nu=False,
+          cor_bracelete=None):
+    ombro, mao = Vector(ombro), Vector(mao)
+    meio = Vector(cotovelo) if cotovelo else (ombro + mao) / 2.0
+    esfera("ombro_" + rotulo, raio * 1.22, ombro, cor_ombro or cor_braco, 5, 3)
+    entre("braco_" + rotulo, raio, ombro, meio, cor_braco, 6)
+    esfera("cotovelo_" + rotulo, raio * 1.02, meio, cor_braco, 5, 3)
+    if cor_punho:
+        corte = meio.lerp(mao, 0.66)
+        entre("antebraco_" + rotulo, raio * 0.90, meio, corte, cor_braco, 6)
+        entre("punho_" + rotulo, raio * 0.94, corte, mao, cor_punho, 6)
+    else:
+        entre("antebraco_" + rotulo, raio * (0.80 if antebraco_nu else 0.90), meio, mao,
+              cor_braco, 6)
+    if cor_bracelete:
+        # bracelete de couro ou bronze no antebraco: fecha o braco nu da tunica antiga
+        entre("bracelete_" + rotulo, raio * 1.16, meio.lerp(mao, 0.30), meio.lerp(mao, 0.72),
+              cor_bracelete, 6)
+    punho_fechado(rotulo, mao, mao - meio, cor_mao)
+
+
+# --------------------------------------------------------------------------------------------
+# Armas. Cada uma devolve os pontos onde as maos fecham.
+# --------------------------------------------------------------------------------------------
+
+def arma_gladio(cfg):
+    # Espada curta empunhada na direita, ponta para cima e para fora do corpo. Dentro do peito
+    # ela lia como tira cinza na tunica, que foi o defeito do primeiro desenho.
+    punho = Vector((0.146, -0.104, 0.384))
+    eixo = Vector((0.198, -0.112, 0.974)).normalized()
+    ponta = punho + eixo * 0.252
+    rot = EIXO_Z.rotation_difference(eixo).to_euler()
+    caixa("lamina", 0.032, 0.013, 0.204, (punho + eixo * 0.136).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor="ferro")
+    entre_afina("ponta_lamina", 0.023, 0.002, punho + eixo * 0.232, ponta, "ferro", 4)
+    caixa("guarda", 0.088, 0.030, 0.016, (punho + eixo * 0.030).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor="bronze")
+    esfera("pomo", 0.019, punho - eixo * 0.018, "bronze", 6, 4)
+    return (punho + eixo * 0.006, punho + eixo * 0.020)
+
+
+def arma_fuzil(cfg):
+    culatra = Vector((0.118, 0.026, 0.022))
+    boca = Vector((0.108, -0.104, 0.626))
+    eixo = (boca - culatra).normalized()
+    comp = (boca - culatra).length
+    rot = EIXO_Z.rotation_difference(eixo).to_euler()
+    meio_coronha = culatra + eixo * (comp * 0.11)
+    caixa("coronha", 0.026, 0.050, comp * 0.26, (meio_coronha.x, meio_coronha.y, meio_coronha.z),
+          rot=(rot.x, rot.y, rot.z), cor="madeira")
+    entre("cano", 0.017, culatra + eixo * (comp * 0.31), boca, "ferro_escuro", 6)
+    entre("boca_cano", 0.021, boca - eixo * 0.034, boca, "ouro", 6)
+    conico("baioneta", 0.009, 0.001, 0.058, boca + eixo * 0.029, (rot.x, rot.y, rot.z), "ferro", 6)
+    return (culatra + eixo * (comp * 0.71), culatra + eixo * (comp * 0.50))
+
+
+def arma_sarissa(cfg):
+    # Pica longa segurada com as duas maos, deitada para cima e para tras do ombro direito.
+    pe = Vector((0.150, -0.040, 0.020))
+    topo = Vector((0.196, 0.070, 0.760))
+    eixo = (topo - pe).normalized()
+    comp = (topo - pe).length
+    rot = EIXO_Z.rotation_difference(eixo).to_euler()
+    entre("haste", 0.011, pe, topo, "madeira", 6)
+    entre_afina("ponta_pica", 0.020, 0.001, topo, topo + eixo * 0.086, "ferro", 6)
+    return (pe + eixo * (comp * 0.46), pe + eixo * (comp * 0.20))
+
+
+def arma_funda(cfg):
+    mao = Vector((0.126, -0.096, 0.330))
+    entre("cabo_funda", 0.010, mao, mao + Vector((0.004, -0.014, 0.058)), "couro", 5)
+    esfera("pedra", 0.024, mao + Vector((0.006, -0.020, 0.078)), "ferro_escuro", 5, 3)
+    return (mao, mao + Vector((0.000, -0.012, 0.050)))
+
+
+def arma_arco(cfg):
+    pe = Vector((0.126, -0.086, 0.300))
+    topo = Vector((0.126, -0.096, 0.580))
+    meio = (pe + topo) / 2.0
+    for i, (a, b) in enumerate(((pe, meio), (meio, topo))):
+        entre("arco_%d" % i, 0.010, a, b, "madeira", 5)
+    entre("corda", 0.003, pe, topo, "branco", 4)
+    return (meio, meio + Vector((0.0, -0.008, -0.056)))
+
+
+def arma_machado(cfg):
+    mao = Vector((0.126, -0.050, 0.330))
+    topo = Vector((0.134, -0.078, 0.560))
+    eixo = (topo - mao).normalized()
+    rot = EIXO_Z.rotation_difference(eixo).to_euler()
+    entre("cabo_machado", 0.012, mao, topo, "madeira", 6)
+    caixa("lamina_machado", 0.014, 0.082, 0.050, (topo + eixo * 0.018).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor="ferro")
+    return (topo, topo - eixo * 0.066)
+
+
+def arma_cajado(cfg):
+    mao = Vector((0.126, -0.070, 0.340))
+    pe = Vector((0.148, -0.086, 0.010))
+    entre("cajado", 0.014, pe, mao + Vector((0.006, 0.0, 0.130)), "madeira", 6)
+    return (mao, mao - Vector((0.0, 0.0, 0.056)))
+
+
+ARMAS = {
+    "cajado": arma_cajado,
+    "gladio": arma_gladio,
+    "fuzil": arma_fuzil,
+    "sarissa": arma_sarissa,
+    "funda": arma_funda,
+    "arco": arma_arco,
+    "machado": arma_machado,
+}
+
+
+# --------------------------------------------------------------------------------------------
+# Tabela das pecas. So entra o que difere da anatomia padrao.
+# epoca: "antiga" (tunica, pernas nuas, sandalia, capacete de bronze) ou "renascentista" (casaca,
+# calca, bota, chapeu de aba). O mosqueteiro e o unico de polvora; as seis pecas de infantaria
+# antiga usam tunica e sandalia, que e o que a era dela desenha na tela.
+# --------------------------------------------------------------------------------------------
+
+PADRAO = dict(
+    epoca="antiga",
+    tunica="linho",
+    pernas="pele",
+    calcado="sandalia",
+    acento="bronze",
+    capacete="galea",
+    capa=False,
+    correias=False,
+    peitoral=False,
+    escudo=False,
+    escudo_cor="couro",
+    grevas=False,
+    braceletes=False,
+    cabelo=False,
+    barba=False,
+    chapeu="aba",
+    casaco="longo",
+    arma=None,
+    ombros=((0.104, 0.0, 0.548), (-0.104, 0.0, 0.548)),
+    cotovelos=((0.150, -0.020, 0.480), (-0.134, -0.020, 0.440)),
+    extras=(),
+    altura=0.800,
+)
+
+PECAS = {
+    "espadachim": dict(
+        tunica="linho",
+        acento="bronze",
+        capacete="galea",
+        escudo=True,
+        escudo_cor="couro",
+        grevas=True,
+        arma="gladio",
+        cotovelos=((0.150, -0.024, 0.470), (-0.150, -0.030, 0.462)),
+    ),
+    "piqueiro": dict(
+        tunica="verde",
+        acento="bronze",
+        peitoral=True,
+        grevas=True,
+        arma="sarissa",
+        cotovelos=((0.156, -0.030, 0.470), (-0.120, -0.060, 0.420)),
+    ),
+    "legiao": dict(
+        tunica="ocre",
+        acento="ferro",
+        peitoral=True,
+        escudo=True,
+        escudo_cor="vermelho",
+        grevas=True,
+        cabelo=True,
+        extras=("sacola",),
+        arma="sarissa",
+        cotovelos=((0.156, -0.030, 0.470), (-0.150, -0.030, 0.462)),
+    ),
+    "guerreiro": dict(
+        tunica="terra",
+        acento="ferro",
+        capacete="nenhum",
+        grevas=True,
+        braceletes=True,
+        cabelo=True,
+        barba=True,
+        arma="machado",
+        extras=("sacola",),
+        cotovelos=((0.156, -0.024, 0.470), (-0.120, -0.090, 0.410)),
+    ),
+    "batedor": dict(
+        tunica="verde",
+        acento="verde_claro",
+        capacete="nenhum",
+        capa=True,
+        grevas=True,
+        braceletes=True,
+        cabelo=True,
+        barba=True,
+        arma="funda",
+        cotovelos=((0.150, -0.040, 0.460), (-0.110, -0.080, 0.400)),
+    ),
+    "fundibulario": dict(
+        tunica="bege",
+        acento="couro",
+        capacete="nenhum",
+        grevas=True,
+        braceletes=True,
+        cabelo=True,
+        barba=True,
+        arma="funda",
+        cotovelos=((0.150, -0.040, 0.460), (-0.110, -0.080, 0.400)),
+    ),
+    "arqueiro": dict(
+        tunica="verde_claro",
+        acento="couro",
+        capacete="nenhum",
+        grevas=True,
+        braceletes=True,
+        cabelo=True,
+        arma="arco",
+        cotovelos=((0.148, -0.060, 0.470), (-0.118, -0.070, 0.420)),
+        extras=("aljava",),
+    ),
+    "civil": dict(
+        tunica="linho",
+        acento="branco",
+        capacete="nenhum",
+        casaco="longo",
+        grevas=True,
+        braceletes=True,
+        cabelo=True,
+        arma="cajado",
+        altura=0.780,
+        extras=("sacola",),
+    ),
+    "mosquete": dict(
+        epoca="renascentista",
+        casaco="longo",
+        casaca="tecido",
+        calca="tecido",
+        meia="tecido_claro",
+        chapeu="aba",
+        acento="vermelho",
+        correias=True,
+        arma="fuzil",
+        ombros=((0.104, 0.0, 0.548), (-0.104, 0.0, 0.548)),
+        cotovelos=((0.158, -0.020, 0.540), (-0.026, -0.122, 0.448)),
+    ),
+}
+
+MAOS_CAIDAS = ((0.120, -0.030, 0.340), (-0.120, -0.030, 0.340))
+
+
+def corpo(cfg):
+    antiga = cfg["epoca"] == "antiga"
+    pernas = cfg["pernas"]
+    for lado in (-1, 1):
+        x = 0.048 * lado
+        if antiga:
+            entre("coxa_%d" % lado, 0.046, (x, 0.0, 0.372), (x, -0.004, 0.196), pernas, 6)
+            entre("canela_%d" % lado, 0.038, (x, -0.004, 0.200), (x, -0.006, 0.060), pernas, 6)
+            caixa("sandalia_%d" % lado, 0.078, 0.112, 0.030, (x, -0.014, 0.026), cor="couro")
+            # tira da sandalia cruzada no peito do pe
+            caixa("tira_%d" % lado, 0.062, 0.030, 0.012, (x, -0.024, 0.048), cor="couro")
+            if cfg["grevas"]:
+                # greva de bronze ou couro na canela, que e o que separa o soldado do campones
+                entre("greva_%d" % lado, 0.040, (x, -0.004, 0.166), (x, -0.006, 0.080),
+                      "bronze", 8)
+        else:
+            entre("coxa_%d" % lado, 0.044, (x, 0.0, 0.360), (x, -0.004, 0.185), cfg["calca"], 6)
+            entre("canela_%d" % lado, 0.037, (x, -0.004, 0.190), (x, -0.006, 0.085),
+                  cfg["meia"], 6)
+            caixa("bota_%d" % lado, 0.072, 0.098, 0.062, (x, -0.012, 0.050), cor="couro")
+            caixa("sola_%d" % lado, 0.076, 0.104, 0.016, (x, -0.014, 0.008), cor="ferro_escuro")
+
+    # tunica: na era antiga a saia cobre a coxa e a cintura fica marcada por cinto de couro
+    if antiga and cfg["casaco"] == "longo":
+        conico("saia", 0.100, 0.112, 0.170, (0.0, 0.0, 0.330), cor=cfg["tunica"], lados=8)
+    elif antiga:
+        conico("saia", 0.102, 0.108, 0.096, (0.0, 0.0, 0.340), cor=cfg["tunica"], lados=8)
+    elif cfg["casaco"] == "longo":
+        conico("saia", 0.104, 0.094, 0.092, (0.0, 0.0, 0.348), cor=cfg["casaca"], lados=8)
+    else:
+        conico("saia", 0.100, 0.098, 0.048, (0.0, 0.0, 0.372), cor=cfg["casaca"], lados=8)
+
+    tronco_cor = cfg["tunica"] if antiga else cfg["casaca"]
+    conico("tronco", 0.086, 0.100, 0.200, (0.0, 0.0, 0.476), cor=tronco_cor, lados=8)
+    conico("cinto", 0.108, 0.108, 0.026, (0.0, 0.0, 0.380), cor="couro", lados=8)
+    caixa("fivela", 0.032, 0.014, 0.026, (0.0, -0.112, 0.380), cor=cfg["acento"])
+
+    if cfg["peitoral"]:
+        # lorica: placa de bronze na frente do peito, na frente do pano
+        caixa("peitoral", 0.150, 0.028, 0.130, (0.0, -0.092, 0.492), cor=cfg["acento"])
+    if cfg["capa"]:
+        caixa("capa", 0.152, 0.022, 0.250, (0.0, 0.112, 0.462), cor=cfg["acento"])
+    if cfg["correias"]:
+        for i, lado in enumerate((-1, 1)):
+            a = Vector((0.078 * lado, -0.118, 0.548))
+            b = Vector((-0.078 * lado, -0.118, 0.356))
+            meio = (a + b) / 2.0
+            d = b - a
+            caixa("correia_%d" % i, 0.030, 0.016, d.length, (meio.x, meio.y, meio.z),
+                  rot=(0.0, math.atan2(d.x, d.z), 0.0), cor="branco")
+        caixa("cruz", 0.044, 0.014, 0.044, (0.0, -0.128, 0.452), cor="ouro")
+
+    entre("pescoco", 0.032, (0.0, 0.0, 0.578), (0.0, 0.0, 0.616), "pele", 8)
+    esfera("cabeca", 0.084, (0.0, -0.004, 0.674), "pele", 12, 7)
+    caixa("nariz", 0.020, 0.024, 0.024, (0.0, -0.084, 0.674), cor="pele")
+    for lado in (-1, 1):
+        caixa("olho_%d" % lado, 0.016, 0.010, 0.012, (0.030 * lado, -0.078, 0.696),
+              cor="ferro_escuro")
+    if cfg["cabelo"]:
+        esfera("cabelo", 0.080, (0.0, 0.018, 0.710), "pelo", 8, 4)
+    if cfg["barba"]:
+        caixa("barba", 0.070, 0.026, 0.030, (0.0, -0.066, 0.626), cor="pelo")
+
+    cap = cfg["capacete"]
+    if cap == "galea":
+        # Cupula em tres aneis, faixa na testa e crista de crina. O cone unico lia como chapéu
+        # conico e a aba larga lia como chapeu de palha: a cupula arredondada resolve os dois.
+        conico("faixa_galea", 0.100, 0.100, 0.020, (0.0, -0.004, 0.718), cor=cfg["acento"],
+               lados=12)
+        conico("galea", 0.098, 0.092, 0.048, (0.0, -0.004, 0.750), cor=cfg["acento"], lados=12)
+        conico("topo_galea", 0.092, 0.042, 0.046, (0.0, -0.004, 0.796), cor=cfg["acento"],
+               lados=12)
+        caixa("crista", 0.022, 0.132, 0.072, (0.0, -0.006, 0.836), cor="vermelho")
+        caixa("protege_nuca", 0.100, 0.022, 0.048, (0.0, 0.080, 0.712), cor=cfg["acento"])
+    elif cap == "aba":
+        conico("aba", 0.150, 0.128, 0.014, (0.0, -0.004, 0.724), cor="couro", lados=8)
+        conico("copa", 0.082, 0.074, 0.060, (0.0, -0.004, 0.760), cor="couro", lados=6)
+        conico("fita", 0.086, 0.086, 0.018, (0.0, -0.004, 0.738), cor="ouro", lados=8)
+        conico("pluma", 0.030, 0.006, 0.115, (0.062, -0.012, 0.786),
+               (0.34, 0.26, 0.0), cfg["acento"], 5)
+    elif cap == "barrete":
+        conico("barrete", 0.086, 0.044, 0.070, (0.0, -0.004, 0.744), cor=cfg["acento"], lados=6)
+    elif cap == "morrion":
+        conico("capacete", 0.088, 0.074, 0.078, (0.0, -0.004, 0.752), cor="ferro", lados=8)
+        conico("aba_capacete", 0.104, 0.096, 0.014, (0.0, -0.004, 0.716), cor="ferro_escuro",
+               lados=8)
+
+    if "sacola" in cfg["extras"]:
+        caixa("sacola", 0.070, 0.052, 0.080, (-0.104, 0.010, 0.348), cor="couro")
+    if "aljava" in cfg["extras"]:
+        caixa("aljava", 0.040, 0.040, 0.140, (-0.060, 0.086, 0.470), cor="couro")
+    if cfg["escudo"]:
+        escudo(0.098, Vector((-0.130, -0.084, 0.446)), cfg["escudo_cor"], cfg["acento"])
+
+
+def escudo(raio, centro, cor, umbo="bronze"):
+    # Clipeo de 12 lados: prancha de madeira, aro de bronze e umbo conico no meio.
+    rot = EIXO_Z.rotation_difference(Vector((0.0, -1.0, 0.0))).to_euler()
+    conico("escudo", raio, raio, 0.032, centro.to_tuple(), (rot.x, rot.y, rot.z), cor, 12)
+    conico("aro", raio * 1.04, raio * 1.04, 0.020, (centro + Vector((0.0, 0.004, 0.0))).to_tuple(),
+           (rot.x, rot.y, rot.z), umbo, 12)
+    conico("umbo", raio * 0.30, raio * 0.16, 0.038,
+           (centro + Vector((0.0, -0.026, 0.0))).to_tuple(),
+           (rot.x, rot.y, rot.z), umbo, 6)
+
+
+def montar(cfg):
+    corpo(cfg)
+    if cfg["arma"]:
+        mao_d, mao_e = ARMAS[cfg["arma"]](cfg)
+    elif cfg["escudo"]:
+        mao_d, mao_e = MAOS_CAIDAS[0], Vector((-0.150, -0.060, 0.420))
+    else:
+        mao_d, mao_e = MAOS_CAIDAS
+    if cfg["escudo"]:
+        mao_e = Vector((-0.150, -0.062, 0.424))
+    ombro_d, ombro_e = cfg["ombros"]
+    cot_d, cot_e = cfg["cotovelos"]
+    cor_manga = cfg["tunica"] if cfg["epoca"] == "antiga" else cfg["casaca"]
+    cor_bracelete = cfg["acento"] if cfg["braceletes"] else None
+    for rotulo, ombro, mao, cot in (("dir", ombro_d, mao_d, cot_d),
+                                    ("esq", ombro_e, mao_e, cot_e)):
+        # na era antiga a tunica tem manga curta: antebraco de pele, sem punho de cor
+        braco(rotulo, ombro, mao, cor_manga, "pele", 0.033,
+              cor_ombro=cor_manga if cfg["epoca"] == "renascentista" else None,
+              cor_punho=cfg["acento"] if cfg["epoca"] == "renascentista" else None,
+              cotovelo=cot,
+              antebraco_nu=cfg["epoca"] == "antiga",
+              cor_bracelete=cor_bracelete)
+
+
+def principal():
+    for ob in list(bpy.data.objects):
+        bpy.data.objects.remove(ob, do_unlink=True)
+    args = sys.argv[sys.argv.index("--") + 1:]
+    peca, glb, png = args[0], args[1], args[2]
+    if peca not in PECAS:
+        raise SystemExit("PECA DESCONHECIDA: %s (tabela: %s)" % (peca, ", ".join(sorted(PECAS))))
+    cfg = dict(PADRAO)
+    cfg.update(PECAS[peca])
+
+    montar(cfg)
+
+    bpy.ops.object.select_all(action='DESELECT')
+    for ob in PARTES:
+        ob.select_set(True)
+    bpy.context.view_layer.objects.active = PARTES[0]
+    bpy.ops.object.join()
+    malha = bpy.context.view_layer.objects.active
+    malha.name = "forma_mesh"
+    malha.data.name = "forma_mesh"
+
+    # A altura total e presa no alvo da peca: o jogo compara as pecas a pe entre si, e a faixa
+    # de combate e 0,75 a 0,82, entao toda peca nasce com a mesma altura de 0,800.
+    bpy.context.view_layer.update()
+    co = [malha.matrix_world @ v.co for v in malha.data.vertices]
+    alt = max(c.z for c in co) - min(c.z for c in co)
+    fator = cfg["altura"] / alt
+    for v in malha.data.vertices:
+        v.co = v.co * fator
+    bpy.context.view_layer.update()
+
+    # Depois do join a origem fica na peca ativa, nao no mundo: o piso se mede em mundo.
+    co = [malha.matrix_world @ v.co for v in malha.data.vertices]
+    malha.location.z -= min(c.z for c in co)
+    bpy.context.view_layer.update()
+    bpy.context.view_layer.objects.active = malha
+    malha.select_set(True)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    bpy.context.view_layer.update()
+    co = [malha.matrix_world @ v.co for v in malha.data.vertices]
+    larg = max(c.x for c in co) - min(c.x for c in co)
+    prof = max(c.y for c in co) - min(c.y for c in co)
+    alt = max(c.z for c in co) - min(c.z for c in co)
+    tris = sum(len(p.vertices) - 2 for p in malha.data.polygons)
+    print("PECA: %s" % peca)
+    print("TRIANGULOS: %d" % tris)
+    print("VERTICES: %d" % len(malha.data.vertices))
+    print("DIMENSOES: %.3f %.3f %.3f" % (larg, prof, alt))
+    print("BASE Z: %.3f" % min(c.z for c in co))
+    print("VOLUME: %.4f" % (larg * prof * alt))
+    if not (700 <= tris <= 1200):
+        print("FORA DO ORCAMENTO: %d triangulos, a faixa e 700 a 1200" % tris)
+    if larg * prof * alt > 0.0900:
+        print("FORA DO VOLUME: %.4f, o teto e 0.0900" % (larg * prof * alt))
+
+    _render(malha, png)
+    _exportar(malha, glb)
+
+
+def _render(malha, png):
+    mat = bpy.data.materials.new("cor_vertice")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    saida = nt.nodes.new("ShaderNodeOutputMaterial")
+    difuso = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    atributo = nt.nodes.new("ShaderNodeVertexColor")
+    atributo.layer_name = "Col"
+    difuso.inputs["Roughness"].default_value = 0.62
+    nt.links.new(atributo.outputs["Color"], difuso.inputs["Base Color"])
+    nt.links.new(difuso.outputs["BSDF"], saida.inputs["Surface"])
+    malha.data.materials.append(mat)
+
+    bpy.ops.object.camera_add(location=(1.45, -1.95, 1.05))
+    cam = bpy.context.object
+    cam.rotation_euler = (Vector((0.0, 0.0, 0.40)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    cam.data.type = 'ORTHO'
+    cam.data.ortho_scale = 1.00
+    bpy.context.scene.camera = cam
+
+    bpy.ops.object.light_add(type='AREA', location=(1.5, -1.7, 2.1))
+    luz = bpy.context.object
+    luz.data.energy = 75
+    luz.data.size = 2.4
+    luz.rotation_euler = (Vector((0.0, 0.0, 0.45)) - luz.location).to_track_quat('-Z', 'Y').to_euler()
+    bpy.ops.object.light_add(type='AREA', location=(-1.6, -1.2, 0.9))
+    enchimento = bpy.context.object
+    enchimento.data.energy = 22
+    enchimento.data.size = 2.0
+    enchimento.rotation_euler = (Vector((0.0, 0.0, 0.40)) - enchimento.location
+                                 ).to_track_quat('-Z', 'Y').to_euler()
+
+    mundo = bpy.context.scene.world
+    mundo.use_nodes = True
+    mundo.node_tree.nodes["Background"].inputs[0].default_value = (0.15, 0.16, 0.15, 1.0)
+    cena = bpy.context.scene
+    cena.render.engine = 'BLENDER_EEVEE_NEXT'
+    cena.render.resolution_x = 900
+    cena.render.resolution_y = 1100
+    cena.render.filepath = png
+    cena.view_settings.view_transform = 'Standard'
+    bpy.ops.render.render(write_still=True)
+    print("OK PNG %s" % png)
+    malha.data.materials.clear()
+
+
+def _exportar(malha, glb):
+    bpy.ops.object.select_all(action='DESELECT')
+    malha.select_set(True)
+    bpy.context.view_layer.objects.active = malha
+    bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True,
+                              export_apply=True, export_vertex_color='ACTIVE',
+                              export_materials='NONE', export_cameras=False, export_lights=False,
+                              export_yup=True)
+    print("OK GLB %s" % glb)
+
+
+principal()

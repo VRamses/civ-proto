@@ -55,20 +55,25 @@ SCRIPT_DAS_CONSTRUCOES = "ferramentas/blender/construcoes.py"
 COMANDO_DE_GERACAO = re.compile(r"forma-3d(@\d+\.\d+\.\d+)?.*\beval\b")
 VERSAO_PRESA = re.compile(r"forma-3d@(\d+\.\d+\.\d+)")
 
-# As pecas de infantaria que sairam da forma para o Blender em 09/12/2026. Cada uma tem script
-# proprio, e o .glb de todas fecha em 776 triangulos. O lanceiro entrou depois das seis, e por isso
-# a referencia de peca de forma nas provas passou a ser o arqueiro.
+# As pecas de infantaria que sairam da forma para o Blender. Desde 09/12/2026 as nove saem do
+# mesmo construtor parametrico, o soldadinho.py, que recebe o nome da peca por argumento: um
+# script por peca virou nove copias da mesma regra. O lanceiro segue no script proprio.
 SOLDADINHOS = {
-    "batedor": "batedor_bpy.py",
-    "espadachim": "espadachim_bpy.py",
-    "fundibulario": "fund_brinquedo.py",
-    "guerreiro": "guerreiro_brinquedo.py",
+    "arqueiro": "soldadinho.py",
+    "batedor": "soldadinho.py",
+    "civil": "soldadinho.py",
+    "espadachim": "soldadinho.py",
+    "fundibulario": "soldadinho.py",
+    "guerreiro": "soldadinho.py",
     "lanceiro": "lanceiro_bpy.py",
-    "legiao": "legiao3_bpy.py",
-    "mosquete": "mosquete_bpy.py",
-    "piqueiro": "piqueiro_brinquedo.py",
+    "legiao": "soldadinho.py",
+    "mosquete": "soldadinho.py",
+    "piqueiro": "soldadinho.py",
 }
-TRIANGULOS_DO_SOLDADINHO = 776
+TRIANGULOS_MIN = 700
+# Teto do dono, revisto em 09/12/2026: eram 800 por unidade, ele pediu 1.200 para dar cabo do
+# serrilhado do escudo e da cabeca.
+TRIANGULOS_MAX = 1200
 
 # As seis pecas de construcao, todas geradas pelo mesmo script de Blender.
 CONSTRUCOES = ["casa", "estudo", "mercado", "muro", "oficina", "torre"]
@@ -174,9 +179,9 @@ def main():
             com_fonte += 1
             if not os.path.isfile(os.path.join(RAIZ, script)):
                 problemas.append("%s diz vir de %s, que nao existe" % (rel, script))
-            if triangulos != TRIANGULOS_DO_SOLDADINHO:
-                problemas.append("%s tem %d triangulos no .glb e o soldadinho fecha em %d"
-                                 % (rel, triangulos, TRIANGULOS_DO_SOLDADINHO))
+            if not (TRIANGULOS_MIN <= triangulos <= TRIANGULOS_MAX):
+                problemas.append("%s tem %d triangulos no .glb e o soldadinho tem de %d a %d"
+                                 % (rel, triangulos, TRIANGULOS_MIN, TRIANGULOS_MAX))
             viva = os.path.join(RAIZ, PASTA_FORMA, chave + ".forma")
             if os.path.isfile(viva):
                 problemas.append("%s vem do Blender mas a fonte aposentada %s.forma esta na "
