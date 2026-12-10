@@ -3247,8 +3247,8 @@ cresce e o teste de gêmeos fica mais duro, que foi como o par legião e espadac
 
 ### 38.6 O que continua ruim
 
-- **Legião:** continua com sarissa macedônia e escudo redondo. O pedido romano, pilum e scutum
-  retangular, segue como pergunta aberta para o dono, e trocar o escudo muda a silhueta da peça.
+- **Legião:** resolvida em 10/12/2026, na seção 40: a peça trocou a sarissa macedônia e o escudo
+  redondo pelo pilum e pelo scutum retangular romanos.
 - **Besteiro:** lê como arma longa em mira, não como besta com arco transversal. De frente, o que
   sobra do arco transversal é uma barra horizontal curta.
 - **Colono e civil:** silhueta parecida, separados por cor e pelo fardo.
@@ -3291,3 +3291,45 @@ corpo, com a corda branca em V e o virote apontado para a frente. Braços do arc
 0.118, corda de 0.003 para 0.004. Caixa 0.292 por 0.343 por 0.780, volume 0.0781, 968 triângulos.
 Com a peça nova o núcleo do medidor caiu de 99 para 96 pixels, e ele continua com 0 pares e 0
 falhas.
+
+## 40. A legião romana, com scutum e pilum (10/12/2026)
+
+A pergunta estava aberta desde a seção 38.6: a legião carregava sarissa macedônia e escudo redondo
+grego, que é o equipamento da falange, não da infantaria pesada romana. O dado fecha a questão sem
+pedir gosto: `data/povos.json` linha 31 dá `"unidade_exclusiva": "legiao"` a Roma, e
+`data/unidades-exclusivas.json` linha 3 declara `"nacao":"roma"` com `"substitui":"espadachim"`.
+Unidade exclusiva de Roma vestida de macedônio é erro de leitura, não escolha de arte, então o
+construtor passou a montar a legião como ela é.
+
+**O scutum.** `escudo_retangular()` foi reescrito como retângulo curvo de cinco painéis. Raio 0,222 e
+passo de 0,30 radiano, com a largura do painel tirada do arco, `2 * raio * sin(passo / 2) * 1,06`, de
+modo que os painéis se encostam sem fenda se o raio mudar. Altura 0,520, que é 65 por cento da altura
+do corpo: o scutum real tem 1,05 metro num homem de 1,70, então a proporção está certa. Cada painel
+ganhou aro de ferro próprio, a espinha central é de ouro e o umbo virou cone truncado de oito lados
+no lugar da esfera, que lia como pedra.
+
+**O pilum.** `arma_pilum()` põe a haste de madeira no punho direito, o talo de ferro escuro de 0,186
+e a ponta piramidal de quatro lados, com luva de ferro no encaixe. A mão gira no eixo da haste
+(`MAOS_NA_HASTE`), porque pilum se empunha como lança e não se pendura no antebraço.
+
+**Os dois tetos cobraram.** O primeiro corte deu `DIMENSOES: 0.474 0.239 0.800`, acima do envelope
+de largura de combate de 0,460, e `VOLUME: 0.0905`, acima do teto de 0,0900. O raio do escudo caiu
+de 0,240 para 0,222 e o centro andou de -0,120 para -0,106: a peça fechou em `0.452 0.239 0.800`,
+`VOLUME: 0.0864`, com 1192 triângulos. `ALCANCE OMBRO MAO: dir 0.117 e esq 0.146 de 0.215`, nenhuma
+mão fora de alcance.
+
+**No medidor.** A legião virou a peça mais distinta das catorze: 23 pixels de largura, 559 de área e
+463 de assinatura própria, 0,83 da área, contra 0,70 do besteiro, que é o piso. O pior par dela é
+besteiro e legião, com 0,903 de contenção e 0,421 de IoU, e passa porque o portão só reprova quando
+os dois passam de 0,80. O par legião e espadachim, que era 0,931 de contenção antes da diagonal na
+pica, caiu para 0,887 de contenção e 0,520 de IoU: o escudo largo separou mais do que a diagonal
+separa, e sem precisar da pica atravessada que lia como macedônia.
+
+**Provas.** 28 peças de unidade com 15.900 triângulos e 32.385 vértices, 33 suítes com 0 falhas,
+autoteste ok, peças de modelo 275 provas com 0 falhas, portão de silhueta com núcleo de 96 pixels e
+0 falhas, travessões 0. Folha nova do construtor em `build/sold_legiao.png` e a comparação de
+silhueta a 40 pixels em `build/legiao_40px.png`.
+
+**O que continua ruim.** O umbo ainda lê como calombo no meio do escudo a 40 pixels, e o pilum de
+ferro claro no alto some contra o céu claro da vista de jogo, embora a haste contra a túnica separa.
+O colono segue todo marrom e a prancha do atlatlista segue como remo.

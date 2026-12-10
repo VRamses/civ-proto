@@ -497,8 +497,12 @@ autoteste de cena em 682 provas ok.
    triângulos, cor autoral e teto de 800, o que levou a suíte a 246 provas e a captura a
    `build/cap_legiao3.png`. Na manhã de 09/12/2026 as 23 peças de unidade ganharam material com
    textura compartilhada, gerada em memória e projetada em triplanar, o que levou a suíte a 250
-   provas e a captura a `build/compara_grao.png`. Ver [60-modelos-3d](60-modelos-3d.md), seções 24,
-   26 e 28.
+   provas e a captura a `build/compara_grao.png`. Em 10/12/2026 a legião trocou a sarissa macedônia e
+   o escudo redondo pelo pilum e pelo scutum retangular romanos, que é o equipamento da única unidade
+   exclusiva de Roma: 1.192 triângulos, caixa de 0,452 por 0,239 por 0,800 e volume de 0,0864 sob o
+   teto de 0,0900, e no medidor de silhueta ela passou a ter a maior assinatura das catorze peças,
+   0,83 da área contra 0,70 do besteiro. Ver [60-modelos-3d](60-modelos-3d.md), seções 24, 26, 28 e
+   40.
 
 6. **Roteiro de publicação.** Publicar à mão era o passo que faltava entre a build e quem testa, e
    ele virou um comando: `ferramentas/distribuir.ps1 -Versao 1.0.1 -Notas "..."` sobe a versão no

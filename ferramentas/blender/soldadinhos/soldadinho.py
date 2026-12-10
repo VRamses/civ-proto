@@ -324,6 +324,31 @@ def arma_sarissa(cfg):
     return (mao_d, pe + eixo * (comp * 0.32))
 
 
+def arma_pilum(cfg):
+    # Pilum do legiao: haste de madeira plantada no chao ao lado do pe direito, talo de ferro fino
+    # e ponta piramidal, com a mao direita fechando na madeira na altura do quadril. O legiao leva
+    # o escudo na esquerda, entao a direita e a unica mao na arma.
+    # O talo comprido de ferro e o que separa o pilum da pica a 40 pixels: a pica e uma linha fina
+    # de ponta curta, o pilum tem um terco de metal no alto. A pica tambem sai da peca, porque a
+    # legiao e romana e a sarissa e macedonia.
+    base = Vector((0.100, 0.014, 0.020))
+    topo = Vector((0.150, -0.026, 0.598))
+    eixo = (topo - base).normalized()
+    comp = (topo - base).length
+    rot = EIXO_Z.rotation_difference(eixo).to_euler()
+    entre("haste_pilum", 0.010, base, topo, "madeira", 6)
+    talo = topo + eixo * 0.014
+    entre("talo_pilum", 0.006, talo, talo + eixo * 0.186, "ferro_escuro", 5)
+    caixa("luva_pilum", 0.026, 0.026, 0.022, (topo + eixo * 0.004).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor="ferro")
+    entre_afina("ponta_pilum", 0.018, 0.002, talo + eixo * 0.186, talo + eixo * 0.250, "ferro", 4)
+    # A mao fecha na madeira na altura do quadril: 0,122 do ombro, contra o teto de 0,215 da lei
+    # do braco. Mais alto o antebraco deita sobre a coxa, que foi o defeito do piqueiro. O segundo
+    # ponto devolvido e outro ponto da haste, so para o punho girar no eixo dela.
+    mao = base + eixo * (comp * 0.72)
+    return (mao, mao + eixo * 0.06)
+
+
 def arma_funda(cfg):
     # Funda no giro: a mao direita sobe acima do ombro, a corda sai num arco aberto e a pedra
     # grande fecha a ponta. Antes eram uma corda de 6 cm e uma pedra de 2,4 cm coladas no quadril,
@@ -504,6 +529,7 @@ ARMAS = {
     "gladio": arma_gladio,
     "fuzil": arma_fuzil,
     "fuzil_ombro": arma_fuzil_ombro,
+    "pilum": arma_pilum,
     "sarissa": arma_sarissa,
     "funda": arma_funda,
     "bastao": arma_bastao,
@@ -570,12 +596,12 @@ PECAS = {
     "legiao": dict(
         tunica="ocre",
         acento="ferro",
-        escudo=True,
-        escudo_cor="ocre",
+        escudo="scutum",
+        escudo_cor="vermelho",
         grevas=True,
         cabelo=True,
         extras=("sacola",),
-        arma="sarissa",
+        arma="pilum",
         cotovelos=((0.156, -0.030, 0.470), (-0.150, -0.030, 0.462)),
     ),
     "guerreiro": dict(
@@ -856,8 +882,35 @@ def corpo(cfg):
         caixa("sacola", 0.070, 0.052, 0.080, (-0.104, 0.010, 0.348), cor="couro")
     if "aljava" in cfg["extras"]:
         caixa("aljava", 0.040, 0.040, 0.140, (-0.060, 0.086, 0.470), cor="couro")
-    if cfg["escudo"]:
+    if cfg["escudo"] == "scutum":
+        escudo_retangular(Vector((-0.106, -0.098, 0.430)), cfg["escudo_cor"], cfg["acento"])
+    elif cfg["escudo"]:
         escudo(0.098, Vector((-0.130, -0.084, 0.446)), cfg["escudo_cor"], cfg["acento"])
+
+
+def escudo_retangular(centro, cor, umbo="ferro"):
+    # Scutum romano: tabua retangular curvada em cinco paineis, aro de ferro em cima e embaixo,
+    # espinha dourada no meio e umbo de ferro. O clipeo redondo era o erro de origem: a legiao e
+    # romana, e a tabua retangular e o que carrega a identidade dela a 40 pixels.
+    # A altura e 0,520, do joelho ao ombro, e nao custa volume: o teto do volume olha largura,
+    # profundidade e altura da peca, e a peca ja nasce com 0,800 de altura. O painel do meio fica
+    # na frente e os outros quatro recuam na curva, que e a curva de verdade do scutum.
+    raio, passo, alt = 0.222, 0.30, 0.520
+    larg = 2.0 * raio * math.sin(passo / 2.0) * 1.06
+    for i in range(-2, 3):
+        ang = i * passo
+        desvio = Vector((raio * math.sin(ang), raio * (1.0 - math.cos(ang)), 0.0))
+        caixa("escudo_%d" % i, larg, 0.026, alt, (centro + desvio).to_tuple(),
+              rot=(0.0, 0.0, ang), cor=cor)
+        for z, nome in ((alt * 0.5 - 0.010, "aro_sup_%d"), (-alt * 0.5 + 0.010, "aro_inf_%d")):
+            caixa(nome % i, larg * 1.10, 0.033, 0.020,
+                  (centro + desvio + Vector((0.0, 0.0, z))).to_tuple(),
+                  rot=(0.0, 0.0, ang), cor="ferro_escuro")
+    caixa("espinha", 0.018, 0.036, alt * 0.92, (centro + Vector((0.0, -0.024, 0.0))).to_tuple(),
+          cor="ouro")
+    rot_umbo = EIXO_Z.rotation_difference(Vector((0.0, -1.0, 0.0))).to_euler()
+    conico("umbo", 0.052, 0.030, 0.034, (centro + Vector((0.0, -0.030, 0.010))).to_tuple(),
+           (rot_umbo.x, rot_umbo.y, rot_umbo.z), umbo, 8)
 
 
 def escudo(raio, centro, cor, umbo="bronze"):
@@ -877,11 +930,22 @@ MAOS_DUPLAS = {"fuzil", "arco", "arco_longo", "besta"}
 # Armas seguradas por uma mao so: a esquerda cai ao lado do corpo, sem fechar na peca.
 MAOS_SO_DIR = {"fuzil"}
 
+# Armas seguradas por uma mao em que o punho tem de girar para o eixo da haste. O pilum entra
+# aqui porque a haste passa reta pela mao: com o punho na direcao do antebraco ele deitava
+# atravessado na haste e lia como bracelete (visto no primeiro corte do legiao, em 10/12/2026).
+MAOS_NA_HASTE = {"pilum"}
+
 
 def montar(cfg):
     corpo(cfg)
+    # Eixo da peca na mao: em quase toda arma os dois pontos devolvidos estao sobre ela, entao a
+    # diferenca entre eles e o eixo em que o punho deve fechar. Fica antes da mao esquerda cair
+    # porque a arma de uma mao so, como o pilum, ainda precisa do eixo para girar o punho direito.
+    eixo_d = eixo_e = None
     if cfg["arma"]:
         mao_d, mao_e = ARMAS[cfg["arma"]](cfg)
+        if cfg["arma"] in MAOS_NA_HASTE and (mao_d - mao_e).length > 0.03:
+            eixo_d = mao_d - mao_e
         if cfg["arma"] not in MAOS_DUPLAS:
             mao_e = MAOS_CAIDAS[1]
     elif cfg["escudo"]:
@@ -894,9 +958,6 @@ def montar(cfg):
     cot_d, cot_e = cfg["cotovelos"]
     cor_manga = cfg["tunica"] if cfg["epoca"] == "antiga" else cfg["casaca"]
     cor_bracelete = cfg["acento"] if cfg["braceletes"] else None
-    # Eixo da peca na mao: em quase toda arma os dois pontos devolvidos estao sobre ela, entao a
-    # diferenca entre eles e o eixo em que o punho deve fechar.
-    eixo_d = eixo_e = None
     if cfg["arma"] and cfg["arma"] in MAOS_DUPLAS:
         if (mao_d - mao_e).length > 0.03:
             eixo_d = mao_d - mao_e

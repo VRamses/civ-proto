@@ -585,9 +585,40 @@ peça fechou em 0,0897.
 **O que continua ruim, medido a 40 pixels.** A prancha do atlatlista lê como remo atrás do punho e não
 como alavanca de arremesso; o rolo do colono lê como barril no ombro; o guerreiro é marrom inteiro fora
 a cabeça da clava; a besta melhorou de pose, com o arco transversal fora da silhueta do corpo, mas
-segue a peça mais fraca. E a legião carrega sarissa macedônia com escudo redondo, não o pilum, o
-gladius e o scutum retangular romanos: a pergunta está aberta com o dono, porque o scutum muda a
-silhueta e pede rodada nova do medidor.
+segue a peça mais fraca. A legião saiu da lista: desde 10/12/2026 ela carrega pilum e scutum
+retangular romanos, na seção abaixo.
+
+### A legião romana, com scutum e pilum (10/12/2026)
+
+A legião é unidade exclusiva de Roma, e o dado prova antes de qualquer gosto: `data/povos.json` linha
+31 dá `"unidade_exclusiva": "legiao"` a Roma, e `data/unidades-exclusivas.json` declara
+`"nacao":"roma"` e `"substitui":"espadachim"`. A peça, no entanto, saía com a sarissa macedônia (a
+pica longa da falange) e o escudo redondo grego, que é o equipamento do inimigo que a legião venceu.
+O construtor passou a montar a infantaria pesada romana.
+
+**O scutum.** O escudo virou retângulo curvo de cinco painéis: `escudo_retangular()` em
+`ferramentas/blender/soldadinhos/soldadinho.py` usa raio 0,222 e passo de 0,30 radiano, com a largura
+de cada painel tirada do arco (`2 * raio * sin(passo / 2) * 1,06`), então os painéis se encostam sem
+fenda mesmo que o raio mude. Altura 0,520, que é 65 por cento da altura do corpo, perto do scutum
+real de 1,05 metro num homem de 1,70. Cada painel tem aro de ferro próprio, a espinha central é de
+ouro e o umbo é cone truncado de oito lados, no lugar da esfera que lia como pedra.
+
+**O pilum.** `arma_pilum()` põe a haste de madeira no punho direito, talo de ferro escuro de 0,186 e
+ponta piramidal de quatro lados, com luva de ferro no encaixe. A mão passou a girar no eixo da haste
+(`MAOS_NA_HASTE`), porque pilum se empunha como lança, e não no eixo do antebraço.
+
+**Os dois tetos cobraram.** O primeiro corte deu `DIMENSOES: 0.474 0.239 0.800`, acima do envelope de
+largura de combate de 0,460, e `VOLUME: 0.0905`, acima do teto de 0,0900. O raio do escudo caiu de
+0,240 para 0,222 e o centro andou de -0,120 para -0,106: a peça fechou em 0.452 por 0.239 por 0.800,
+volume 0.0864, com 1192 triângulos e as duas mãos dentro do alcance (direita 0,117 e esquerda 0,146
+de 0,215).
+
+**No medidor.** A legião virou a peça mais distinta das catorze: 23 pixels de largura, 559 de área e
+463 de assinatura própria, 0,83 da área, contra 0,70 do besteiro, que é o piso. O pior par dela é
+besteiro e legião, com 0,903 de contenção e 0,421 de IoU, e passa porque o portão só reprova quando
+os dois passam de 0,80 ao mesmo tempo. O par legião e espadachim caiu de 0,931 de contenção para
+0,887 com 0,520 de IoU: o escudo largo separou mais do que a diagonal na pica separava, e sem a pica
+atravessada que lia como macedônia.
 
 ## Bíblia de arte v0.1
 
