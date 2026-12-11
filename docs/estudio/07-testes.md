@@ -836,7 +836,8 @@ Três telas mudaram no mesmo pedido, e cada uma tem prova própria:
   bordas, com a largura igual à do botão de turno e o botão pousando 8 pixels acima dele, e o
   clique no minimapa levando a câmera para a casa `(3, 2)`. A prova da largura nasceu nesta rodada:
   compara a largura do minimapa com a do botão, e não só a caixa do minimapa com o número escrito.
-  Fecha com quatro donos no mapa pequeno: o jogador e três adversárias.
+  Fecha com quatro donos no mapa pequeno: o jogador e três adversárias. A contagem da rodada 76 é
+  744; a de hoje é 748 provas em zero falha, medida em 11/12/2026 e registrada no fim deste arquivo.
 - **`tools/teste_acessibilidade.gd`**: 713 provas em zero falha. O contrato de contagem pegou um
   defeito de montagem desta rodada: `montar()` chamava `_botao_turno(raiz)` duas vezes, e o HUD
   nascia com dois botões de próximo turno empilhados no mesmo pixel, os dois ligados em
@@ -846,9 +847,11 @@ Três telas mudaram no mesmo pedido, e cada uma tem prova própria:
 - **Capturas**: `build/escolha_slots.png`, `build/carregando.png` e `build/minimapa.png`, todas
   3440x1440 pela janela, não pelo modo headless.
 
-O que a bateria ainda não vê do minimapa: a camada de recurso, o custo de movimento, a água doce e
-a marca de cidade ociosa não existem, então não há o que provar. Também não há prova de que o
-minimapa ignora `sem_nevoa`, porque hoje ele ignora.
+O que a bateria não via do minimapa na rodada 76: a camada de recurso, o custo de movimento, a água
+doce e a marca de cidade ociosa não existiam, então não havia o que provar, e não havia prova de
+`sem_nevoa` porque o minimapa o ignorava. A suíte de 11/12/2026, registrada no fim deste arquivo,
+cobre o custo, a cidade ociosa, o interruptor de névoa e a caixa fixa; continuam fora a camada de
+recurso e a água doce, e o mapa de calor ficou de fora por decisão.
 
 ## Estabilidade e entrega (10/12/2026, rodada 73)
 
@@ -897,3 +900,20 @@ travessões 304 arquivos e 0 achados, silhuetas 14 peças e 0 falhas, `validar.c
 única suíte que ficou vermelha no meio da rodada foi `teste_sim`, porque a prova da casa ocupada
 tinha sido escrita antes da lei que deixa militar e civil dividirem a casa; ela foi reescrita para a
 lei nova e a guarda subiu de 862 para 868.
+
+## Minimapa com três camadas (11/12/2026)
+
+- **Suíte nova.** `tools/teste_minimapa.gd` entra no `rodar_testes.cmd` com 35 provas em zero falha
+  e imprime `RESULTADO: TESTE DO MINIMAPA OK`. O runner passou de 33 para **34 suítes**, todas
+  verdes, e a rodada fechou com 626 linhas de log. A suíte cobre o contrato que a imagem do
+  minimapa consome: a tinta de cada degrau de custo de movimento e a ordem de escurecimento entre
+  os degraus, a casa intransponível com o traço da diagonal, a cidade sem fila pintada de âmbar, o
+  interruptor de névoa com a contagem de imagens e a caixa fixa de 280 por 190.
+- **Bateria de cena.** O `--autotest` fechou em **748 provas em zero falha**, quatro a mais que as
+  744 da rodada 76. O passo novo prova que `sem_nevoa_ligado()` começa falso, que
+  `definir_sem_nevoa(true)` responde verdadeiro e refaz a imagem, com a versão de 20 para 21, e que
+  desligar devolve falso.
+- **Onde está o desenho medido.** As bandas de custo e o quadrado âmbar não saem desta suíte, que
+  não desenha pixel: saem do recorte do minimapa na captura de 3440x1440, e a conta e a imagem dos
+  três painéis estão em [36-interface-estado](36-interface-estado.md) e em
+  `build/minimapa_antes_depois.png`.

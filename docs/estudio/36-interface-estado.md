@@ -674,9 +674,11 @@ bordas, logo abaixo do botão de turno.
 - **Atualização.** `atualizar()` só redesenha quando `assinatura()` muda, e a assinatura é o turno
   mais o tamanho do mapa mais o número de donos. `_desmontar_partida()` zera o jogo do minimapa,
   então ele se reconfigura quando o objeto do jogo muda.
-- **Limites declarados.** Não tem camada de recurso, nem custo de movimento, nem água doce, nem
-  marca de cidade ociosa. O terreno de casa nunca vista continua escondido por desenho: o que mudou
-  foi o fundo, que agora mostra o recorte do mapa em ardósia em vez de preto.
+- **Limites declarados.** Não tem camada de recurso, porque o jogo não tem dado de recurso, nem
+  água doce, porque o mapa não tem rio nem lago. Custo de movimento e marca de cidade ociosa
+  deixaram de ser limite em 11/12/2026, junto com a névoa desligável, e a nota do fim deste
+  arquivo conta as três camadas que entraram. O terreno de casa nunca vista continua escondido por
+  desenho: o que mudou foi o fundo, que agora mostra o recorte do mapa em ardósia em vez de preto.
 - **Prova.** `build/minimapa.png`, com o minimapa no canto e o botão de turno acima dele, e a
   captura de `build/escolha_slots.png` da coluna de seis slots.
 
@@ -692,3 +694,86 @@ empilhados no mesmo canto, os dois ligados em `pedido_turno`. A suíte contou 71
 esperadas e falhou por um botão a mais, que é exatamente três provas por `_conferir_alvos`. Tirada a
 chamada repetida, voltou a 713 em zero falha. Nenhum toque na tela teria mostrado o problema: as duas
 caixas caem no mesmo pixel.
+
+## Nota de 11/12/2026: três camadas de decisão no minimapa
+
+O minimapa já estava no canto inferior direito, com a caixa de 280x190 logo abaixo do botão de
+turno, desenhando dono, névoa e vista. O que faltava era ele decidir junto com o jogador: por onde
+a unidade passa, qual cidade está parada e como fica o território quando a névoa desliga. As três
+camadas entraram sem mexer no tamanho da caixa, e a cena passou a empurrar o interruptor de névoa
+para o desenho com `definir_sem_nevoa`.
+
+### 1. Tinta por custo de movimento
+
+A tinta de cada casa sai de `mapa.custo_movimento(casa)`, e cada faixa tem um porquê:
+
+- **Custo 1, o tom puro do bioma.** Planície e campo são o caminho normal: escurecer o que todo
+  mundo atravessa não informa nada, então a casa fica exatamente na cor do bioma.
+- **Custo 2, 18 por cento mais escuro.** Floresta e colina custam o dobro da planície e são o
+  primeiro degrau de decisão. 18 por cento escurece o suficiente para a mancha aparecer e ainda
+  deixa a casa longe da ardósia de casa nunca vista, que é a referência do que não se sabe.
+- **Custo 3 ou mais, 34 por cento mais escuro.** O modelo de hoje não gera custo 3; a regra está
+  pronta para quando gerar, e 34 fica entre o degrau 2 e a barreira, para a escala continuar
+  legível se o mapa ganhar um terreno mais caro.
+- **Custo 0, 55 por cento mais escuro, e um traço de 1 pixel na diagonal.** Barreira é o único
+  caso em que a tinta sozinha não resolve: 34 e 55 por cento da mesma tinta não diriam onde o
+  caminho acaba, então a casa intransponível de terra ganha o traço na mesma ardósia da casa nunca
+  vista. A camada vale para casa em visão e para casa explorada, e nunca pinta por cima da ardósia
+  de casa nunca vista.
+- **A água fica fora da tinta e do traço.** A cor do mar já é a própria barreira, e escurecê-la
+  não acrescenta informação. A primeira versão não a excluía, e o mar saiu escurecido, com o
+  traço listrando mais de um terço da caixa, medido em `build/canto_vila_limpa.png` contra
+  `build/vila_final2.png`.
+
+### 2. Quadrado da cidade ociosa
+
+Quando a fila de produção está vazia (em `cidade["fila"]`, texto vazio), o quadrado de 6 pixels da
+cidade sai em âmbar (token `AMBAR`) no lugar do cinza de sempre. Cidade parada é turno
+perdido, e o aviso aparece sem abrir painel: o jogador vê no canto da tela qual cidade não está
+produzindo e resolve ali. Cidade produzindo continua no cinza, porque a cor marca a exceção e não
+a regra.
+
+### 3. Névoa desligável
+
+`definir_sem_nevoa(ligado)` e `sem_nevoa_ligado()` dão o interruptor, e o flag entrou na
+assinatura do cache, que é o que faz a imagem ser refeita na troca. Com o interruptor ligado,
+nenhuma casa recebe ardósia de não vista nem meio tom de explorada, e o mapa inteiro desenha
+território como se estivesse em visão. A cena empurra o flag sempre que ele muda, e ganhou a opção
+de linha de comando `--sem-nevoa`, que serve também às capturas.
+
+### 4. O que foi medido, o erro da água e o que continua de pé
+
+As medidas abaixo são do recorte interno do minimapa, 476x336 pixels, tirado da captura de
+3440x1440, com o mesmo cenário e a mesma névoa nas duas pontas (`--vila --fichas`; o antes vem do
+exe exportado do commit anterior, o depois das fontes):
+
+- **Quadrado da cidade.** Antes, 42 px na cor 249,247,241, cinza quase branco, em x 242..247 e
+  y 179..185. Depois, 42 px na cor 132,85,15, âmbar, exatamente nas mesmas posições, e zero pixel
+  claro.
+- **Sem névoa.** 147.744 px de ardósia viram 27 px, e o mar aparece com 63.125 px na cor
+  34,58,79.
+- **Bandas de custo, sem névoa.** Planície custo 1: 298 para 24.382 px em 91,112,51. Campo custo
+  1: 1.114 para 18.220 px em 137,127,71. Floresta custo 2: 144 px puros em 56,91,43 para zero
+  puro e 12.523 px em 46,75,35. Colina custo 2: 144 px puros em 153,137,102 para zero puro e
+  7.236 px em 125,112,83. Montanha barreira: 612 px puros em 127,116,95 para zero puro e 7.621 px
+  em 57,52,43, mais 98 px do traço na diagonal.
+- **O erro da água sem acento.** O tipo da água em `scripts/sim/mapa.gd` é a palavra acentuada
+  `"água"` de `TIPOS`, e a primeira versão comparava com `"agua"`, sem acento. A comparação nunca
+  casava, então o mar entrava na tinta por custo, escurecia e ainda ganhava o traço da barreira.
+  Quem pegou o defeito foi a medição do recorte contra a captura anterior: mais de um terço da
+  caixa mudava de cor, e isso não cabia em nenhuma das faixas de custo. Corrigida a comparação
+  para a constante acentuada, o mar voltou a ficar fora das duas camadas.
+- **A caixa.** Continua 280x190, a 20 pixels das duas bordas, logo abaixo do botão de turno.
+  Nenhuma das três camadas mexeu em tamanho nem em posição.
+- **O que continua fora.** Camada de recurso não existe porque o jogo não tem dado de recurso
+  (`scripts/sim/mapa.gd` segue sem nenhuma ocorrência de recurso). Água doce também não, porque o
+  mapa não tem rio nem lago. Mapa de calor ficou de fora por decisão: ele responde pergunta de
+  depuração, não pergunta de jogador.
+- **Prova.** `tools/teste_minimapa.gd` é a suíte headless nova, com 35 provas em zero falha, e
+  imprime `RESULTADO: TESTE DO MINIMAPA OK`; o `rodar_testes.cmd` passou de 33 para 34 suítes,
+  todas verdes, em 626 linhas de log. A bateria de cena `--autotest` fechou em 748 provas em zero
+  falha, eram 744, e o passo novo do minimapa prova que `sem_nevoa_ligado()` começa falso, que
+  `definir_sem_nevoa(true)` responde verdadeiro e refaz a imagem, com a versão de 20 para 21, e
+  que desligar devolve falso. A imagem dos três painéis está em `build/minimapa_antes_depois.png`:
+  o antes com o quadrado claro, o depois com o quadrado âmbar e o depois sem névoa com as bandas
+  de custo.
