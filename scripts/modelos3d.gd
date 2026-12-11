@@ -201,6 +201,18 @@ const PESO_DE_TIME := 0.9
 # A cor do dono em CORES_DONO ja e escura; multiplicar deixa a faixa na mesma familia de brilho
 # do corpo, e nao um brilho de brinquedo em cima de um soldado apagado.
 const ESCALA_DE_TIME := 0.50
+# Palha do povo de trabalho. A cor do dono entra na faixa de time puxada para a palha, e e isso que
+# faz o trabalhador e o colono lerem como povo de trabalho em vez de um soldado de cor. O peso mora
+# aqui, e nao na vista: cor de peca e decisao do desenho, e a vista so entrega o dono. Hoje main.gd
+# ainda faz o mesmo lerp de 0.45 no arquetipo civil antes de chamar a malha, entao o civil fica com
+# peso 0.0 para nao somar dois banhos; quando essa linha da vista sair, o peso do civil vira 0.45
+# (o colono ja nasce com 0.45, que e o mesmo banho do trabalhador, e o prato de posse continua
+# usando a cor do dono pura, porque quem identifica o dono e o prato e nao a faixa).
+const PALHA := Color(0.95, 0.88, 0.62)
+const PESO_DA_PALHA := {
+	"civil": 0.0,
+	"colono": 0.45,
+}
 
 # Peca com cor autoral nao pode ser repintada: a legiao tem tunica vermelha, aco e ouro, e a regra
 # de faixa antiga, de 0.58 com peso 0.9, apagava tudo isso e ainda cortava o escudo no meio. Nela a
@@ -240,6 +252,12 @@ const TINTA := {
 	"mosquete": Color(0.092, 0.094, 0.090),
 	"fuzileiro": Color(0.070, 0.086, 0.124),
 	"civil": Color(0.120, 0.108, 0.080),
+	# O colono ganhou peca propria em 10/12/2026 e a tinta ficou faltando aqui: a peca caia no
+	# padrao claro (0.24, 0.22, 0.19) do get abaixo, o dobro do brilho do trabalhador, e saia
+	# branca no tile. A cor fica na mesma familia do civil, um tico mais quente, e a palha dele
+	# entra pela faixa de time (PESO_DA_PALHA), que e o mesmo lugar onde o trabalhador recebe a
+	# palha hoje.
+	"colono": Color(0.118, 0.106, 0.076),
 	"montado": Color(0.110, 0.096, 0.078),
 	"cavalo_leve": Color(0.100, 0.094, 0.086),
 	"cerco": Color(0.094, 0.080, 0.062),
@@ -362,6 +380,76 @@ const PECA_DA_MELHORIA := {
 	"serraria": "serraria",
 }
 
+# Base de posse e de classe. Toda peca de unidade assenta num prato chato, do tamanho de um selo, e
+# o prato fica na MESMA malha da peca: mesma superficie, mesmo material, sem no novo e sem segundo
+# desenho na cena. O dono se le pela cor e a classe pela forma do prato. A cor do dono nao podia sair
+# da _cor_da_face, porque la ela so entra na faixa de time e com ESCALA_DE_TIME 0.50 (a base ficaria
+# escura demais e a distancia entre donos cairia): o prato tem caminho de tinta proprio, com a cor do
+# dono inteira, o mesmo FATOR_DE_TOPO do tampo e sem ganho autoral. So peca de unidade ganha prato;
+# cenario (arvore, rocha, melhoria) nao tem dono.
+# A prova de forma e de giro mede a PEGADA do prato, so as faces de tampo com normal para cima, e nao a
+# malha inteira: o aro de 0.018 e parede 3D vista de lado, e a faixa visivel dele encurta conforme a
+# peca gira, entao ele mexeria na conta de area sem a marca de chao mudar. A area da malha inteira, com
+# o aro, sai no log de tools/medir_leitura.gd ao lado da pegada e so como informacao. Medido em
+# 11/12/2026 na janela de verdade, com a peca a 40 px de altura e a grade de 0,25 px: a malha inteira do
+# prato cobre de 593 a 1704 px2 por classe. Pela mesma projecao, a pegada cobre de 500 a 1540 px2 e a
+# menor distancia de Jaccard entre duas classes fica em 0,33; o aro responde pela diferenca entre as
+# duas areas, de 70 a 170 px2, uns 5% a 18% da pegada.
+# O raio maximo do contorno e 0.40, menor que o raio de dentro do anel de gasto (0.56), entao o prato
+# nao encosta no anel. O prato nao entra na altura da peca: o topo dele fica em 0.018 e toda peca de
+# unidade e mais alta que isso, entao altura() e a barra de vida nao mudam.
+const BASE_ALTURA := 0.018
+const BASE_LADOS := 24
+# A marca e a classe da peca e a forma e o desenho da marca. A tabela por arquetipo e a regra
+# congelada a partir de data/sim/unidades.json (classe e alcance) pela funcao marca_da_unidade, e a
+# suite refaz a conta a partir do json e cobra a igualdade, para a tabela nao virar verdade propria.
+# Limite honesto, que nao tem conserto no prato: atlatlista e besteiro sao as duas de distancia,
+# entao o prato separa a legiao dessas pecas, nao o par entre elas; e mosquete e fuzileiro leem como
+# corpo porque o alcance deles no json e 1, e o prato nao tem como saber que sao de fogo.
+const MARCA_POR_ARQUETIPO := {
+	"aereo": "aereo",
+	"arqueiro": "distancia",
+	"arqueiro_longo": "distancia",
+	"atlatlista": "distancia",
+	"batedor": "corpo",
+	"besteiro": "distancia",
+	"blindado": "corpo",
+	"canhao": "cerco",
+	"carro": "montado",
+	"cavalo_leve": "montado",
+	"cerco": "cerco",
+	"civil": "civil",
+	"colono": "civil",
+	"drone": "aereo",
+	"elefante": "montado",
+	"espadachim": "corpo",
+	"fundibulario": "distancia",
+	"fuzileiro": "corpo",
+	"galera": "naval",
+	"guerreiro": "corpo",
+	"helice": "aereo",
+	"lanceiro": "corpo",
+	"legiao": "corpo",
+	"mecha": "distancia",
+	"montado": "montado",
+	"mosquete": "corpo",
+	"piqueiro": "corpo",
+	"veleiro": "naval",
+}
+# O contorno de cada marca, no plano xz da peca e no raio local. A area projetada de cada forma e o
+# que separa as classes a 40 px, entao a medida e o desenho: o disco e o anel do naval ocupam o
+# prato inteiro, o losango do civil e o triangulo do cerco sao os dois mais magros e ficam longe de
+# tudo. "miolo" e o raio de dentro das estrelas e do anel.
+const GEOMETRIA_DA_MARCA := {
+	"corpo": {"forma": "disco", "raio": 0.32},
+	"civil": {"forma": "losango", "raio": 0.255},
+	"cerco": {"forma": "triangulo", "raio": 0.34},
+	"montado": {"forma": "barra", "raio": 0.34},
+	"naval": {"forma": "anel", "raio": 0.40, "miolo": 0.60},
+	"aereo": {"forma": "seis_pontas", "raio": 0.40, "miolo": 0.50},
+	"distancia": {"forma": "quatro_pontas", "raio": 0.32, "miolo": 0.36},
+}
+
 var _construcao = ConstrucaoScript.new()
 var _malhas := {}
 var _alturas := {}
@@ -442,7 +530,34 @@ func tem_faixa_de_time(arquetipo: String) -> bool:
 
 
 func malha(arquetipo: String, cor_do_dono: Color) -> ArrayMesh:
-	var chave := "%s|%s" % [arquetipo, cor_do_dono.to_html(false)]
+	return _malha_de(arquetipo, cor_do_dono, true)
+
+
+# A peca sem o prato de posse. E a malha que responde por caixa, altura e cor do corpo: o prato muda
+# o chao da peca de proposito, e prova de caixa do corpo nao pode medir o prato junto.
+func malha_do_corpo(arquetipo: String, cor_do_dono: Color) -> ArrayMesh:
+	return _malha_de(arquetipo, cor_do_dono, false)
+
+
+# So o prato, sem o corpo: e o que a ferramenta de leitura rasteriza a 40 px para medir area e
+# distancia entre classes, e o que a suite mede de cor do dono. A malha de jogo e a malha(), com
+# corpo e prato na mesma superficie.
+func malha_da_base(arquetipo: String, cor_do_dono: Color) -> ArrayMesh:
+	var chave := "base|%s|%s" % [arquetipo, cor_do_dono.to_html(false)]
+	if _malhas.has(chave):
+		return _malhas[chave]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_emitir_base(st, arquetipo, cor_do_dono)
+	var prato := st.commit()
+	if prato == null:
+		prato = ArrayMesh.new()
+	_malhas[chave] = prato
+	return prato
+
+
+func _malha_de(arquetipo: String, cor_do_dono: Color, com_base: bool) -> ArrayMesh:
+	var chave := "%s|%s|%s" % ["peca" if com_base else "corpo", arquetipo, cor_do_dono.to_html(false)]
 	if _malhas.has(chave):
 		return _malhas[chave]
 	var origem := _malha_do_glb(arquetipo)
@@ -451,7 +566,7 @@ func malha(arquetipo: String, cor_do_dono: Color) -> ArrayMesh:
 		# no log, porque sumir calado e pior que faltar uma peca.
 		_malhas[chave] = ArrayMesh.new()
 		return _malhas[chave]
-	var pintada := _pintar(origem, arquetipo, cor_do_dono)
+	var pintada := _pintar(origem, arquetipo, cor_do_dono, com_base)
 	_malhas[chave] = pintada
 	return pintada
 
@@ -460,8 +575,192 @@ func triangulos(arquetipo: String, cor_do_dono := Color.WHITE) -> int:
 	return malha(arquetipo, cor_do_dono).get_faces().size() / 3
 
 
+func triangulos_do_corpo(arquetipo: String, cor_do_dono := Color.WHITE) -> int:
+	return malha_do_corpo(arquetipo, cor_do_dono).get_faces().size() / 3
+
+
 func triangulos_do_id(id_da_unidade: String, cor_do_dono := Color.WHITE) -> int:
 	return triangulos(arquetipo_de(id_da_unidade), cor_do_dono)
+
+
+# ---------------------------------------------------------------------------------------------
+# Base de posse e de classe
+#
+# Limite honesto, que vale para o desenho e para a prova: o prato diz a CLASSE e o dono, nao a
+# unidade. Duas unidades da mesma classe e de donos diferentes se separam por ele (a cor), mas duas
+# unidades da mesma classe e do mesmo dono nao: atlatlista e besteiro sao as duas de distancia,
+# entao o prato separa a legiao dessas pecas e nao o par entre elas, e mosquete e fuzileiro leem
+# como corpo porque o alcance dos dois em data/sim/unidades.json e 1, mesmo sendo de fogo. Quem
+# separa unidade de unidade continua sendo a forma da peca, que e o que o portao de silhueta mede.
+
+func marca_de(arquetipo: String) -> String:
+	# Peca de cenario nao tem dono, logo nao tem prato nem marca. Arquetipo fora da tabela devolve
+	# vazio em vez de cair num padrao: prato de classe errada e pior que prato nenhum.
+	if not tem_faixa_de_time(arquetipo):
+		return ""
+	return String(MARCA_POR_ARQUETIPO.get(arquetipo, ""))
+
+
+func marca_da_unidade(classe_militar: String, classe_da_peca: String, alcance: int) -> String:
+	# A regra que gerou MARCA_POR_ARQUETIPO, e o unico ponto do desenho que olha o catalogo: classe
+	# da peca primeiro (quem e civil, quem navega, quem voa, quem monta, quem e de cerco), alcance
+	# depois. O alcance e o unico campo do json que separa quem atira de quem encosta, e ele vale 1
+	# para mosquete e fuzileiro, entao os dois ficam como corpo. A suite refaz esta conta a partir
+	# dos dois json de unidade e cobra a tabela peca por peca, entao a regra nao pode divergir da
+	# tabela sem a prova cair.
+	if classe_da_peca.is_empty():
+		return ""
+	if classe_da_peca == "civil":
+		return "civil"
+	if classe_militar == "naval" or classe_da_peca == "naval":
+		return "naval"
+	if classe_da_peca == "aereo":
+		return "aereo"
+	if classe_da_peca in ["montado", "elefante", "carro"]:
+		return "montado"
+	if classe_da_peca in ["cercado", "canhao"]:
+		return "cerco"
+	if alcance >= 2:
+		return "distancia"
+	return "corpo"
+
+
+func triangulos_da_base(arquetipo: String, cor_do_dono := Color.WHITE) -> int:
+	return malha_da_base(arquetipo, cor_do_dono).get_faces().size() / 3
+
+
+func contorno_da_marca(marca: String) -> PackedVector2Array:
+	# Contorno no plano xz da peca, em raio local. O angulo cresce de +x para -z, que e o sentido
+	# que faz o leque de topo nascer com a face para cima e a parede nascer para fora; o mesmo
+	# sentido no contorno inteiro e o que dispensa normal invertida na hora de montar.
+	var geo: Dictionary = GEOMETRIA_DA_MARCA.get(marca, {})
+	var pontos := PackedVector2Array()
+	if geo.is_empty():
+		return pontos
+	var raio := float(geo["raio"])
+	var miolo := float(geo.get("miolo", 1.0))
+	var forma := String(geo["forma"])
+	match forma:
+		"disco", "anel":
+			for i in range(BASE_LADOS):
+				var angulo := TAU * float(i) / float(BASE_LADOS)
+				pontos.append(Vector2(cos(angulo) * raio, -sin(angulo) * raio))
+		"losango":
+			for ponto in [Vector2(1.0, 0.0), Vector2(0.0, -1.0), Vector2(-1.0, 0.0), Vector2(0.0, 1.0)]:
+				pontos.append(ponto * raio)
+		"triangulo":
+			# Ponta para tras (-z), que e o sentido em que a peca anda na tela: a base de tres
+			# lados e a mais estreita das sete e le de longe como cunha.
+			for i in range(3):
+				var angulo := PI * 0.5 + TAU * float(i) / 3.0
+				pontos.append(Vector2(cos(angulo) * raio, -sin(angulo) * raio))
+		"barra":
+			# Octogono esticado em x: le como casco de montaria visto de cima, e nao como disco.
+			for ponto in [Vector2(1.15, -0.35), Vector2(0.85, -0.52), Vector2(-0.85, -0.52), Vector2(-1.15, -0.35), Vector2(-1.15, 0.35), Vector2(-0.85, 0.52), Vector2(0.85, 0.52), Vector2(1.15, 0.35)]:
+				pontos.append(ponto * raio)
+		"seis_pontas", "quatro_pontas":
+			var pontas := 6
+			var fase := 0.0
+			if forma == "quatro_pontas":
+				pontas = 4
+				fase = PI * 0.25
+			for i in range(pontas * 2):
+				var angulo := fase + PI * float(i) / float(pontas)
+				var r := raio
+				if i % 2 == 1:
+					r = raio * miolo
+				pontos.append(Vector2(cos(angulo) * r, -sin(angulo) * r))
+	return pontos
+
+
+func _emitir_base(st: SurfaceTool, arquetipo: String, cor_do_dono: Color) -> void:
+	var marca := marca_de(arquetipo)
+	if marca.is_empty():
+		return
+	var geo: Dictionary = GEOMETRIA_DA_MARCA.get(marca, {})
+	if geo.is_empty():
+		return
+	var contorno := contorno_da_marca(marca)
+	if contorno.size() < 3:
+		return
+	var cor_do_topo := _cor_da_base(Vector3.UP, cor_do_dono)
+	var cor_da_parede := _cor_da_base(Vector3.RIGHT, cor_do_dono)
+	var centro := Vector3(0.0, BASE_ALTURA, 0.0)
+	if String(geo["forma"]) == "anel":
+		# Anel: coroa de topo entre o contorno de fora e o de dentro, mais as duas paredes. O miolo
+		# vazio e o que faz o prato do naval ler como casco visto de cima em vez de disco.
+		var interno := PackedVector2Array()
+		for ponto in contorno:
+			interno.append(ponto * float(geo["miolo"]))
+		for i in range(contorno.size()):
+			var j := (i + 1) % contorno.size()
+			var fora0 := Vector3(contorno[i].x, BASE_ALTURA, contorno[i].y)
+			var fora1 := Vector3(contorno[j].x, BASE_ALTURA, contorno[j].y)
+			var dentro0 := Vector3(interno[i].x, BASE_ALTURA, interno[i].y)
+			var dentro1 := Vector3(interno[j].x, BASE_ALTURA, interno[j].y)
+			_emitir_triangulo(st, fora0, fora1, dentro1, Vector3.UP, cor_do_topo)
+			_emitir_triangulo(st, fora0, dentro1, dentro0, Vector3.UP, cor_do_topo)
+		_emitir_parede(st, contorno, cor_da_parede, true)
+		_emitir_parede(st, interno, cor_da_parede, false)
+		return
+	# Forma cheia: leque de topo a partir do centro mais a parede para fora. Sem tampa embaixo: a
+	# peca assenta no tampo do hexagono e o fundo do prato nunca aparece, entao face para baixo so
+	# custaria triangulo no teto da infantaria.
+	for i in range(contorno.size()):
+		var j := (i + 1) % contorno.size()
+		var p0 := Vector3(contorno[i].x, BASE_ALTURA, contorno[i].y)
+		var p1 := Vector3(contorno[j].x, BASE_ALTURA, contorno[j].y)
+		_emitir_triangulo(st, centro, p0, p1, Vector3.UP, cor_do_topo)
+	_emitir_parede(st, contorno, cor_da_parede, true)
+
+
+func _emitir_parede(st: SurfaceTool, contorno: PackedVector2Array, cor: Color, para_fora: bool) -> void:
+	var n := contorno.size()
+	for i in range(n):
+		var j := (i + 1) % n
+		var a := contorno[i]
+		var b := contorno[j]
+		var meio := (a + b) * 0.5
+		var normal := Vector3(meio.x, 0.0, meio.y)
+		if normal.length() < 0.0001:
+			normal = Vector3.RIGHT
+		normal = normal.normalized()
+		if not para_fora:
+			normal = -normal
+		var p0 := Vector3(a.x, 0.0, a.y)
+		var p1 := Vector3(b.x, 0.0, b.y)
+		var q0 := Vector3(a.x, BASE_ALTURA, a.y)
+		var q1 := Vector3(b.x, BASE_ALTURA, b.y)
+		if para_fora:
+			_emitir_triangulo(st, p0, p1, q1, normal, cor)
+			_emitir_triangulo(st, p0, q1, q0, normal, cor)
+		else:
+			_emitir_triangulo(st, p0, q1, p1, normal, cor)
+			_emitir_triangulo(st, p0, q0, q1, normal, cor)
+
+
+func _emitir_triangulo(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, normal: Vector3, cor: Color) -> void:
+	# Sentido de giro igual ao do terreno e ao dos .glb: (b - a) x (c - a) aponta para quem ve a
+	# face, que e a convencao que o material_unico (CULL_BACK, o padrao) espera para a face de cima
+	# aparecer. A normal vai explicita porque a peca e facetada de proposito.
+	for v in [a, b, c]:
+		st.set_color(cor)
+		st.set_normal(normal)
+		st.add_vertex(v)
+
+
+func _cor_da_base(normal: Vector3, cor_do_dono: Color) -> Color:
+	# O prato usa a cor do dono inteira, com o mesmo fator de luz do corpo (tampo no topo, lateral na
+	# parede) e sem ganho autoral: a cor do dono nao passa pela faixa de time aqui, senao ela sairia
+	# com ESCALA_DE_TIME 0.50 e a distancia entre donos cairia abaixo do que o mapa precisa.
+	var fator := FATOR_DE_LATERAL
+	if normal.y > 0.7:
+		fator = FATOR_DE_TOPO
+	return Color(
+		minf(1.0, cor_do_dono.r * fator),
+		minf(1.0, cor_do_dono.g * fator),
+		minf(1.0, cor_do_dono.b * fator)
+	)
 
 
 func altura(arquetipo: String) -> float:
@@ -627,12 +926,19 @@ func _malha_do_glb(arquetipo: String) -> ArrayMesh:
 	return achada
 
 
-func _pintar(origem: ArrayMesh, arquetipo: String, cor_do_dono: Color) -> ArrayMesh:
+func _pintar(origem: ArrayMesh, arquetipo: String, cor_do_dono: Color, com_base := true) -> ArrayMesh:
 	var baixo := origem.get_aabb().position.y
 	var alto := origem.get_aabb().end.y
 	var vao := alto - baixo
 	var escala: float = float(ESCALA_POR_ARQUETIPO.get(arquetipo, 1.0))
 	var tinta: Color = TINTA.get(arquetipo, Color(0.24, 0.22, 0.19))
+	# A palha do povo de trabalho entra na cor do dono, e nao na tinta: a tinta e o corpo da peca e
+	# tem que ficar escura (a faixa util medida e 0.03 a 0.13), enquanto a palha e faixa de time, que
+	# e a parte que o dono le de longe. O prato de posse usa a cor do dono pura, sem palha.
+	var cor_da_faixa := cor_do_dono
+	var peso_da_palha: float = float(PESO_DA_PALHA.get(arquetipo, 0.0))
+	if peso_da_palha > 0.0:
+		cor_da_faixa = cor_do_dono.lerp(PALHA, peso_da_palha)
 	# Peca autoral, que hoje e so a legiao vinda do Blender, chega com cor por vertice. A cor
 	# autoral entra como matiz e nao como brilho: o ganho leva a media da peca para a luminancia da
 	# tinta, entao o vermelho da tunica continua mais escuro que o aco do peitoral e a peca inteira
@@ -672,7 +978,7 @@ func _pintar(origem: ArrayMesh, arquetipo: String, cor_do_dono: Color) -> ArrayM
 			if autorais != null and ganho > 0.0:
 				var autoral: Color = (autorais[ia] + autorais[ib] + autorais[ic]) / 3.0
 				base = Color(autoral.r * ganho, autoral.g * ganho, autoral.b * ganho)
-			var cor := _cor_da_face(arquetipo, normal, relativo, cor_do_dono, base, ganho > 0.0)
+			var cor := _cor_da_face(arquetipo, normal, relativo, cor_da_faixa, base, ganho > 0.0)
 			# Normal da face nos tres cantos: a peca e low poly de proposito, e o faceted da
 			# estereotomia que le como volume no mapa. Normal suave apagaria o bevel.
 			# A base e baixada para y=0 na conversao: assim toda peca assenta no tampo do
@@ -685,6 +991,11 @@ func _pintar(origem: ArrayMesh, arquetipo: String, cor_do_dono: Color) -> ArrayM
 				st.set_normal(normal)
 				st.add_vertex((ponto - Vector3(0.0, baixo, 0.0)) * escala)
 			passo += 3
+	# O prato entra depois do corpo, no mesmo SurfaceTool e com a cor do dono pura: e a ultima coisa
+	# da superficie, entao a malha continua com uma superficie, uma cor por vertice e o mesmo
+	# material, e a peca no mapa nao ganha no nenhum.
+	if com_base:
+		_emitir_base(st, arquetipo, cor_do_dono)
 	var pintada := st.commit()
 	if pintada == null:
 		return ArrayMesh.new()

@@ -24,11 +24,27 @@ const AEREAS := ["drone_de_combate", "helicoptero", "jato"]
 const DONO_A := Color(0.18, 0.45, 0.22)
 const DONO_B := Color(0.62, 0.18, 0.16)
 
+# O catálogo medido na árvore: as 26 unidades de data/sim/unidades.json mais as 8 de
+# unidades-exclusivas.json dão 34, e as 34 têm peça própria. As duas que a doc registrava sem peça
+# hoje desenham: o hussardo usa o cavalo_leve e a infantaria usa o mosquete. O número é contrato, e
+# não resto: unidade nova sem peça cai na prova da marca, e catálogo que cresce de propósito obriga a
+# revisar esta constante em vez de passar calado.
+const UNIDADES_DO_CATALOGO := 34
+
+# A cor do vértice não volta da malha igual ao produto exato: o vértice guarda a cor em 8 bits por
+# canal, então um valor pedido de 0.261 pode voltar até um degrau de 1/255 longe. A prova do tampo do
+# prato compara canal por canal dentro desse degrau, e imprime o desvio medido do lado do esperado:
+# arredondamento de 8 bits fica na casa de 0.002, e fator de tampo faltando erra 0.08, quarenta vezes
+# a folga. Se o desvio passar da folga, a cor está errada de verdade e a prova cai com o número na mão.
+const TOLERANCIA_DE_COR_DA_MALHA := 1.0 / 255.0
+
 # Total esperado de provas: o N é um contrato, não um acidente da máquina.
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 275
+# 301 = os 275 anteriores mais as sete provas do colono, as dezoito do prato de posse e a do prato
+# ausente.
+const TOTAL_ESPERADO := 301
 
 var falhas := 0
 var provas := 0
@@ -53,6 +69,8 @@ func _initialize() -> void:
 	_conferir_voo()
 	_conferir_sombra()
 	_conferir_melhoria()
+	_conferir_colono()
+	_conferir_base()
 	print("")
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: MODELOS: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -180,8 +198,8 @@ func _conferir_catalogo() -> void:
 	_ok(m.arquetipo_de("drone_de_combate") != m.arquetipo_de("jato"),
 		"o drone de combate nao desenha mais a peca do jato (drone em %s, jato em %s)" % [
 			m.arquetipo_de("drone_de_combate"), m.arquetipo_de("jato")])
-	var caixa_drone: AABB = m.malha("drone", Color.WHITE).get_aabb()
-	var caixa_jato: AABB = m.malha("aereo", Color.WHITE).get_aabb()
+	var caixa_drone: AABB = m.malha_do_corpo("drone", Color.WHITE).get_aabb()
+	var caixa_jato: AABB = m.malha_do_corpo("aereo", Color.WHITE).get_aabb()
 	_ok(not is_equal_approx(caixa_drone.size.z, caixa_jato.size.z),
 		"as duas pecas aereas tem envergadura propria (drone %.3f contra jato %.3f)" % [
 			caixa_drone.size.z, caixa_jato.size.z])
@@ -235,7 +253,7 @@ func _conferir_cor_por_normal() -> void:
 	var n_lateral := 0
 	var n_fundo := 0
 	for arquetipo in DE_UNIDADE + DE_CENARIO:
-		var malha: ArrayMesh = m.malha(String(arquetipo), Color.WHITE)
+		var malha: ArrayMesh = m.malha_do_corpo(String(arquetipo), Color.WHITE)
 		var arrays := malha.surface_get_arrays(0)
 		var normais: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		var cores: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
@@ -272,8 +290,8 @@ func _conferir_cor_por_normal() -> void:
 # arqueiro, que segue desenhado pelo forma e continua de matiz único.
 func _conferir_cor_autoral() -> void:
 	var m = _modelos()
-	var legiao := _matizes(m.malha("legiao", Color.WHITE))
-	var forma := _matizes(m.malha("arqueiro", Color.WHITE))
+	var legiao := _matizes(m.malha_do_corpo("legiao", Color.WHITE))
+	var forma := _matizes(m.malha_do_corpo("arqueiro", Color.WHITE))
 	_ok(legiao >= 5, "a legião carrega pelo menos cinco matizes autorais (mediu %d)" % legiao)
 	# Margem de um matiz, nao de tres: a legiao perdeu o escudo vermelho de cinema em 09/12/2026 e
 	# ficou com 14 matizes contra 13 do arqueiro. A regra e contra peca monocromatica, e o que ela
@@ -282,10 +300,10 @@ func _conferir_cor_autoral() -> void:
 		"a legião tem mais matiz que a peça de tinta só, o arqueiro (%d contra %d)" % [legiao, forma])
 	# A faixa de time na peça autoral tem de aparecer no alto e não pintar o corpo inteiro: o topo
 	# fica mais perto da cor do dono que o pé, nas duas cores de dono.
-	var perto_a := _distancia_da_cor(m.malha("legiao", DONO_A), DONO_A, 0.85, 1.0)
-	var longe_a := _distancia_da_cor(m.malha("legiao", DONO_A), DONO_A, 0.0, 0.25)
-	var perto_b := _distancia_da_cor(m.malha("legiao", DONO_B), DONO_B, 0.85, 1.0)
-	var longe_b := _distancia_da_cor(m.malha("legiao", DONO_B), DONO_B, 0.0, 0.25)
+	var perto_a := _distancia_da_cor(m.malha_do_corpo("legiao", DONO_A), DONO_A, 0.85, 1.0)
+	var longe_a := _distancia_da_cor(m.malha_do_corpo("legiao", DONO_A), DONO_A, 0.0, 0.25)
+	var perto_b := _distancia_da_cor(m.malha_do_corpo("legiao", DONO_B), DONO_B, 0.85, 1.0)
+	var longe_b := _distancia_da_cor(m.malha_do_corpo("legiao", DONO_B), DONO_B, 0.0, 0.25)
 	_ok(perto_a < longe_a and perto_b < longe_b,
 		"na legião o alto chega mais perto da cor do dono que o pé (%.3f/%.3f e %.3f/%.3f)"
 		% [perto_a, longe_a, perto_b, longe_b])
@@ -394,19 +412,19 @@ func _conferir_cache_e_material() -> void:
 # 5. A cor do dono muda a peça de time e não muda cenário.
 func _conferir_cor_do_dono() -> void:
 	var m = _modelos()
-	var a := _cor_media(m.malha("guerreiro", DONO_A))
-	var b := _cor_media(m.malha("guerreiro", DONO_B))
+	var a := _cor_media(m.malha_do_corpo("guerreiro", DONO_A))
+	var b := _cor_media(m.malha_do_corpo("guerreiro", DONO_B))
 	var distancia := absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b)
 	_ok(distancia > 0.01, "dono diferente muda a cor da unidade (%.4f de diferença)" % distancia)
 	_ok(m.tem_faixa_de_time("guerreiro") and not m.tem_faixa_de_time("arvore"),
 		"unidade tem faixa de time e árvore não")
 	for peca in DE_CENARIO:
-		var c1 := _cor_media(m.malha(String(peca), DONO_A))
-		var c2 := _cor_media(m.malha(String(peca), DONO_B))
+		var c1 := _cor_media(m.malha_do_corpo(String(peca), DONO_A))
+		var c2 := _cor_media(m.malha_do_corpo(String(peca), DONO_B))
 		_ok(c1.is_equal_approx(c2), "cenário %s não muda de cor com o dono" % String(peca))
 	# A faixa de time tem de ficar no alto da peça, não no meio dos pés.
-	var alto := _cor_media_faixa(m.malha("guerreiro", DONO_A), 0.75, 1.0)
-	var baixo := _cor_media_faixa(m.malha("guerreiro", DONO_A), 0.0, 0.25)
+	var alto := _cor_media_faixa(m.malha_do_corpo("guerreiro", DONO_A), 0.75, 1.0)
+	var baixo := _cor_media_faixa(m.malha_do_corpo("guerreiro", DONO_A), 0.0, 0.25)
 	var contraste := absf(alto.r - baixo.r) + absf(alto.g - baixo.g) + absf(alto.b - baixo.b)
 	_ok(contraste > 0.01, "o alto da unidade é mais de time que a base (%.4f de diferença)" % contraste)
 
@@ -417,6 +435,9 @@ func _conferir_peca_ausente() -> void:
 	var vazia: ArrayMesh = m.malha("peca_que_nao_existe", Color.WHITE)
 	_ok(vazia != null and vazia.get_surface_count() == 0, "peça ausente devolve malha vazia")
 	_ok(m.triangulos("peca_que_nao_existe") == 0, "peça ausente conta zero triângulo")
+	_ok(m.malha_do_corpo("peca_que_nao_existe", Color.WHITE).get_surface_count() == 0
+			and m.malha_da_base("peca_que_nao_existe", Color.WHITE).get_surface_count() == 0,
+		"peça ausente também não ganha corpo nem prato de posse")
 	_ok(is_equal_approx(m.altura("peca_que_nao_existe"), 0.0), "peça ausente tem altura zero")
 	var depois: ArrayMesh = m.malha("guerreiro", DONO_A)
 	_ok(depois.get_surface_count() == 1, "o módulo continua servindo peça boa depois da ausente")
@@ -512,15 +533,15 @@ func _conferir_escala() -> void:
 	var maior_volume := 0.0
 	var alturas: Array = []
 	for arquetipo in infantaria:
-		var caixa: AABB = m.malha(String(arquetipo), Color.WHITE).get_aabb()
+		var caixa: AABB = m.malha_do_corpo(String(arquetipo), Color.WHITE).get_aabb()
 		mais_alto = maxf(mais_alto, caixa.size.y)
 		mais_largo = maxf(mais_largo, caixa.size.x)
 		maior_volume = maxf(maior_volume, caixa.size.x * caixa.size.y * caixa.size.z)
 		alturas.append(caixa.size.y)
-	var montado: AABB = m.malha("montado", Color.WHITE).get_aabb()
+	var montado: AABB = m.malha_do_corpo("montado", Color.WHITE).get_aabb()
 	_ok(montado.size.y >= 1.10 * mais_alto,
 		"a montaria é pelo menos 10%% mais alta que o soldado a pé mais alto (%.3f contra %.3f)" % [montado.size.y, mais_alto])
-	var galera: AABB = m.malha("galera", Color.WHITE).get_aabb()
+	var galera: AABB = m.malha_do_corpo("galera", Color.WHITE).get_aabb()
 	_ok(galera.size.x >= 1.15 * mais_largo,
 		"a galera é pelo menos 15%% mais larga que o soldado mais largo (%.3f contra %.3f)" % [galera.size.x, mais_largo])
 	_ok(galera.size.x * galera.size.y * galera.size.z >= 1.5 * maior_volume,
@@ -545,7 +566,7 @@ func _conferir_escala() -> void:
 	var altas: Array = []
 	var largas: Array = []
 	for nome in ["aereo", "helice", "drone"]:
-		var caixa: AABB = m.malha(String(nome), Color.WHITE).get_aabb()
+		var caixa: AABB = m.malha_do_corpo(String(nome), Color.WHITE).get_aabb()
 		altas.append(caixa.size.y)
 		largas.append(caixa.size.x)
 	_ok(float(altas.max()) <= 0.55 * mais_alto,
@@ -556,7 +577,7 @@ func _conferir_escala() -> void:
 			largas.min(), largas.max(), mais_largo])
 	# O blindado é veículo, não montaria: baixo e comprido. Até 08/12/2026 ele desenhava o cavalo, e
 	# era a mentira mais visível do catálogo, porque é unidade comum na era contemporânea.
-	var blindado: AABB = m.malha("blindado", Color.WHITE).get_aabb()
+	var blindado: AABB = m.malha_do_corpo("blindado", Color.WHITE).get_aabb()
 	_ok(m.arquetipo_de("blindado") == "blindado",
 		"o blindado desenha peça própria em vez do cavalo (achado %s)" % m.arquetipo_de("blindado"))
 	_ok(blindado.size.y <= 0.55 * mais_alto,
@@ -567,7 +588,7 @@ func _conferir_escala() -> void:
 	# desenhava o mesmo cavalo do cavaleiro, e a única coisa que o distinguia era o custo. Medido
 	# em 08/12/2026: 0.924 de altura contra 0.800 do soldado e 0.922 do cavalo, 0.814 de
 	# comprimento contra 0.708.
-	var elefante: AABB = m.malha("elefante", Color.WHITE).get_aabb()
+	var elefante: AABB = m.malha_do_corpo("elefante", Color.WHITE).get_aabb()
 	_ok(m.arquetipo_de("elefante_de_guerra") == "elefante",
 		"o elefante de guerra desenha peça própria em vez do cavalo (achado %s)" % m.arquetipo_de("elefante_de_guerra"))
 	_ok(elefante.size.y >= 1.10 * mais_alto,
@@ -578,7 +599,7 @@ func _conferir_escala() -> void:
 	# elefante. Ele é veículo leve: passa a máquina de cerco em altura (0.55) e fica abaixo do
 	# soldado (0.80), e é mais comprido que o cavalo porque o animal e o caixote somam no eixo da
 	# tela. Medido em 08/12/2026: 0.700 de altura por 0.850 de comprimento e 0.288 de profundidade.
-	var carro: AABB = m.malha("carro", Color.WHITE).get_aabb()
+	var carro: AABB = m.malha_do_corpo("carro", Color.WHITE).get_aabb()
 	_ok(m.arquetipo_de("carro_de_guerra") == "carro",
 		"o carro de guerra desenha peça própria em vez do cavalo (achado %s)" % m.arquetipo_de("carro_de_guerra"))
 	_ok(carro.size.y > m.altura("cerco") and carro.size.y < mais_alto,
@@ -592,7 +613,7 @@ func _conferir_escala() -> void:
 	# peças: ele é vertical (mais alto que largo, ao contrário da máquina de cerco, que é deitada no
 	# eixo da tela) e passa o soldado a pé em altura. Medido em 08/12/2026: 0.900 de altura contra
 	# 0.480 de largura, 0.380 de profundidade e 0.800 do soldado.
-	var mecha: AABB = m.malha("mecha", Color.WHITE).get_aabb()
+	var mecha: AABB = m.malha_do_corpo("mecha", Color.WHITE).get_aabb()
 	_ok(m.arquetipo_de("mecha") == "mecha",
 		"o mecha desenha peça própria em vez da máquina de cerco (achado %s)" % m.arquetipo_de("mecha"))
 	_ok(mecha.size.y >= 1.10 * mais_alto,
@@ -606,11 +627,11 @@ func _conferir_escala() -> void:
 	# comprido com a boca reforçada em uma ponta e o eixo com as duas rodas na outra. Medido em
 	# 08/12/2026: 0.536 de altura, 0.730 de comprimento e 0.385 de profundidade, contra 0.468 por 0.381
 	# da catapulta.
-	var canhao: AABB = m.malha("canhao", Color.WHITE).get_aabb()
+	var canhao: AABB = m.malha_do_corpo("canhao", Color.WHITE).get_aabb()
 	var canhao_de: Array = [m.arquetipo_de("bombarda"), m.arquetipo_de("artilharia")]
 	_ok(canhao_de == ["canhao", "canhao"],
 		"a bombarda e a artilharia desenham a peça de tubo em vez da catapulta (achado %s)" % ", ".join(canhao_de))
-	var cerco_largo := m.malha("cerco", Color.WHITE).get_aabb().size.x
+	var cerco_largo := m.malha_do_corpo("cerco", Color.WHITE).get_aabb().size.x
 	_ok(canhao.size.x >= 1.20 * cerco_largo,
 		"o canhão é pelo menos 20%% mais comprido que a máquina de cerco (%.3f contra %.3f)" % [canhao.size.x, cerco_largo])
 	_ok(canhao.size.y > m.altura("blindado") and canhao.size.y < mais_alto,
@@ -622,11 +643,11 @@ func _conferir_escala() -> void:
 	# e um mastro só. O veleiro é aquele casco com convoo, castelo de popa e dois mastros com duas velas,
 	# e a boca estreita deixa os dois panos aparecerem de cima. Medido em 08/12/2026: 0.794 de altura,
 	# 0.510 de comprimento e 0.214 de profundidade, contra 0.740 por 0.538 por 0.341 da galera.
-	var veleiro: AABB = m.malha("veleiro", Color.WHITE).get_aabb()
+	var veleiro: AABB = m.malha_do_corpo("veleiro", Color.WHITE).get_aabb()
 	var veleiro_de: Array = [m.arquetipo_de("caravela"), m.arquetipo_de("nau")]
 	_ok(veleiro_de == ["veleiro", "veleiro"],
 		"a caravela e a nau desenham o veleiro em vez da galera (achado %s)" % ", ".join(veleiro_de))
-	var galera_caixa: AABB = m.malha("galera", Color.WHITE).get_aabb()
+	var galera_caixa: AABB = m.malha_do_corpo("galera", Color.WHITE).get_aabb()
 	_ok(veleiro.size.y >= 1.02 * galera_caixa.size.y,
 		"o veleiro é mais alto que a galera, e a altura separa as duas peças navais na tela (%.3f contra %.3f)" % [veleiro.size.y, galera_caixa.size.y])
 	_ok(veleiro.size.z <= 0.80 * galera_caixa.size.z,
@@ -645,8 +666,8 @@ func _conferir_escala() -> void:
 		"o mosqueteiro e a infantaria desenham o mosquete")
 	_ok(m.arquetipo_de("fuzileiro") == "fuzileiro",
 		"o fuzileiro saiu do mosquete e desenha a peça dele")
-	var mosquete_caixa: AABB = m.malha("mosquete", Color.WHITE).get_aabb()
-	var guerreiro_caixa: AABB = m.malha("guerreiro", Color.WHITE).get_aabb()
+	var mosquete_caixa: AABB = m.malha_do_corpo("mosquete", Color.WHITE).get_aabb()
+	var guerreiro_caixa: AABB = m.malha_do_corpo("guerreiro", Color.WHITE).get_aabb()
 	# O fuzil em pé passa da altura do chapéu? Não: a arma vai até a altura do ombro, então o que a
 	# prova ainda consegue medir com número é que o mosquete não ficou mais largo que o guerreiro,
 	# isto é, a arma não virou asa. A leitura da pose fica com a conferência de imagem.
@@ -662,8 +683,8 @@ func _conferir_escala() -> void:
 	# relação à própria largura, que o cavalo de armadura. Medido em 08/12/2026.
 	_ok(m.arquetipo_de("hussardo") == "cavalo_leve" and m.arquetipo_de("guarda_imperial") == "cavalo_leve",
 		"o hussardo e o guarda imperial desenham o cavalo leve em vez do guerreiro")
-	var cavalo_leve: AABB = m.malha("cavalo_leve", Color.WHITE).get_aabb()
-	var montado_caixa: AABB = m.malha("montado", Color.WHITE).get_aabb()
+	var cavalo_leve: AABB = m.malha_do_corpo("cavalo_leve", Color.WHITE).get_aabb()
+	var montado_caixa: AABB = m.malha_do_corpo("montado", Color.WHITE).get_aabb()
 	_ok(cavalo_leve.size.y >= 1.10 * guerreiro_caixa.size.y,
 		"o cavalo leve passa o soldado a pé em pelo menos 10%% de altura (%.3f contra %.3f)" % [
 			cavalo_leve.size.y, guerreiro_caixa.size.y])
@@ -691,8 +712,8 @@ func _conferir_escala() -> void:
 	var par_mais_junto := ""
 	for i in range(infantaria_antiga.size()):
 		for j in range(i + 1, infantaria_antiga.size()):
-			var a: AABB = m.malha(String(infantaria_antiga[i]), Color.WHITE).get_aabb()
-			var b: AABB = m.malha(String(infantaria_antiga[j]), Color.WHITE).get_aabb()
+			var a: AABB = m.malha_do_corpo(String(infantaria_antiga[i]), Color.WHITE).get_aabb()
+			var b: AABB = m.malha_do_corpo(String(infantaria_antiga[j]), Color.WHITE).get_aabb()
 			var maior := 0.0
 			for eixo in range(3):
 				var va: float = a.size[eixo]
@@ -726,7 +747,7 @@ func _conferir_envelope() -> void:
 	for arquetipo in DE_UNIDADE:
 		var nome := String(arquetipo)
 		var classe := String(Modelos.CLASSE[nome])
-		var caixa: AABB = m.malha(nome, Color.WHITE).get_aabb()
+		var caixa: AABB = m.malha_do_corpo(nome, Color.WHITE).get_aabb()
 		var envelope: Vector2 = Modelos.ENVELOPE[classe]
 		var faixa: Vector2 = Modelos.FAIXA_DE_ALTURA[classe]
 		_ok(caixa.size.x <= envelope.x,
@@ -739,7 +760,7 @@ func _conferir_envelope() -> void:
 			"unidade %s tem a base em y=0 para assentar no tampo (%.4f)" % [nome, caixa.position.y])
 	for peca in DE_CENARIO:
 		var nome := String(peca)
-		var caixa: AABB = m.malha(nome, Color.WHITE).get_aabb()
+		var caixa: AABB = m.malha_do_corpo(nome, Color.WHITE).get_aabb()
 		var envelope: Vector2 = Modelos.ENVELOPE["cenario"]
 		var faixa: Vector2 = Modelos.FAIXA_DE_ALTURA["cenario"]
 		_ok(absf(caixa.position.y) < 0.002 and caixa.size.x <= envelope.x and caixa.size.z <= envelope.y,
@@ -773,7 +794,7 @@ func _conferir_leitura_de_lado() -> void:
 	nomes.sort()
 	for arquetipo in nomes:
 		var nome := String(arquetipo)
-		var caixa: AABB = m.malha(nome, Color.WHITE).get_aabb()
+		var caixa: AABB = m.malha_do_corpo(nome, Color.WHITE).get_aabb()
 		var razao := caixa.size.x / maxf(0.0001, caixa.size.z)
 		_ok(razao >= float(FOLGA_DE_LADO[nome]),
 			"%s chega de lado na tela, largura sobre profundidade (%.3f sobre %.3f = %.2fx, minimo %.2fx)" % [
@@ -886,7 +907,7 @@ func _conferir_sombra() -> void:
 	_ok(transparentes == lados * 3 and cheios == lados * 6,
 		"a borda da sombra dissolve por alfa de vértice (%d vértices apagados, %d cheios)" % [
 			transparentes, cheios])
-	var jato: AABB = m.malha("aereo", Color.WHITE).get_aabb()
+	var jato: AABB = m.malha_do_corpo("aereo", Color.WHITE).get_aabb()
 	_ok(caixa.size.x >= jato.size.x and caixa.size.z >= jato.size.z,
 		"o disco cobre a silhueta da peça e sobra sombra em volta (%.2f por %.2f contra %.2f por %.2f)" % [
 			caixa.size.x, caixa.size.z, jato.size.x, jato.size.z])
@@ -989,6 +1010,290 @@ func _conferir_melhoria() -> void:
 		"a cena monta a peça da melhoria pela tabela do módulo, no tampo da casa")
 
 
+# 18. Colono: o arquétipo dele existe no mapeamento e a tinta também. Antes disso o colono tinha
+# arquétipo e não tinha tinta, então caía no default claro do módulo (0.24, 0.22, 0.19) e saía quase
+# o dobro de um soldado. A palha do povo de trabalho não repinta o corpo: ela só puxa a faixa de
+# time, que é a coroa da peça.
+func _conferir_colono() -> void:
+	var m = _modelos()
+	_ok(m.arquetipo_de("colono") == "colono",
+		"o colono desenha a peça própria dele, e não a do trabalhador (%s)" % m.arquetipo_de("colono"))
+	_ok(m.TINTA.has("colono"),
+		"o colono tem tinta na tabela, em vez de cair no default claro do módulo")
+	var tinta_colono: Color = m.TINTA.get("colono", Color.WHITE)
+	var tinta_civil: Color = m.TINTA.get("civil", Color.WHITE)
+	var l_colono := _luminancia(Vector3(tinta_colono.r, tinta_colono.g, tinta_colono.b))
+	var l_civil := _luminancia(Vector3(tinta_civil.r, tinta_civil.g, tinta_civil.b))
+	_ok(l_colono >= 0.03 and l_colono <= 0.13,
+		"a tinta do colono cai na faixa útil de brilho da tabela, de 0.03 a 0.13 (mediu %.3f)" % l_colono)
+	# O default claro tem 0.22 de brilho: contra os 0.117 do civil ele dá razão 1.88 e estoura o
+	# limite. A prova pega justamente a regressão que o colono tinha.
+	var razao := l_colono / maxf(0.0001, l_civil)
+	_ok(razao <= 1.5,
+		"a tinta do colono acompanha a do civil, e não o default claro (razão %.3f contra o limite 1.5)" % razao)
+	_ok(is_equal_approx(float(m.PESO_DA_PALHA.get("colono", 0.0)), 0.45)
+			and is_equal_approx(float(m.PESO_DA_PALHA.get("civil", 0.0)), 0.0),
+		"o peso da palha é 0.45 no colono e 0.0 no civil, porque a vista ainda banha o civil")
+	var banda_colono := _cor_media_faixa(m.malha_do_corpo("colono", DONO_A), 0.9, 1.0)
+	var banda_civil := _cor_media_faixa(m.malha_do_corpo("civil", DONO_A), 0.9, 1.0)
+	var d_colono := _distancia_entre(banda_colono, Modelos.PALHA)
+	var d_civil := _distancia_entre(banda_civil, Modelos.PALHA)
+	_ok(d_colono < d_civil,
+		"a faixa de time do colono puxa para a palha e a do civil não (%.3f contra %.3f)" % [d_colono, d_civil])
+	var brilho_colono := _luminancia(Vector3(banda_colono.r, banda_colono.g, banda_colono.b))
+	var brilho_civil := _luminancia(Vector3(banda_civil.r, banda_civil.g, banda_civil.b))
+	_ok(brilho_colono > brilho_civil,
+		"a coroa do colono chega mais clara que a do civil (%.3f contra %.3f)" % [brilho_colono, brilho_civil])
+
+
+# 19. Prato de posse e de classe: cada unidade carrega, na mesma malha e na mesma superfície do
+# corpo, um prato que diz de quem é (a cor do dono, inteira) e o que é (a forma da classe). O limite
+# honesto está provado aqui e não só comentado: atlatlista e besteiro saem com a marca igual, e
+# mosquete e fuzileiro saem com a marca do corpo porque o alcance dos dois no json é 1.
+func _conferir_base() -> void:
+	var m = _modelos()
+	var sem_marca: Array = []
+	for arquetipo in DE_UNIDADE:
+		if m.marca_de(String(arquetipo)).is_empty():
+			sem_marca.append(arquetipo)
+	_ok(sem_marca.is_empty() and m.MARCA_POR_ARQUETIPO.size() == DE_UNIDADE.size(),
+		"toda peça de unidade tem marca de classe (%d de %d)%s" % [
+			m.MARCA_POR_ARQUETIPO.size(), DE_UNIDADE.size(), _lista(" sem %s", sem_marca)])
+	var com_prato: Array = []
+	for arquetipo in DE_CENARIO:
+		if not m.marca_de(String(arquetipo)).is_empty():
+			com_prato.append(arquetipo)
+	_ok(com_prato.is_empty(), "peça de cenário não ganha prato de dono%s" % _lista(" ganhou %s", com_prato))
+	var marcas := {}
+	for arquetipo in DE_UNIDADE:
+		marcas[m.marca_de(String(arquetipo))] = true
+	_ok(marcas.size() == 7,
+		"as sete formas de classe aparecem na tabela (%s)" % ", ".join(marcas.keys()))
+	# A regra refeita a partir dos dois json de unidade, e não lida da tabela: classe da peça mais o
+	# alcance do catálogo têm de chegar na mesma marca que a tabela guarda, unidade por unidade.
+	var divergentes: Array = []
+	var cobertos := 0
+	var sem_peca: Array = []
+	for par in _unidades_com_alcance(CAMINHO_UNIDADES) + _unidades_com_alcance(CAMINHO_EXCLUSIVAS):
+		var id := String(par[0])
+		var arquetipo: String = m.arquetipo_de(id)
+		if arquetipo.is_empty():
+			sem_peca.append(id)
+			continue
+		cobertos += 1
+		var da_tabela := m.marca_de(arquetipo)
+		var da_regra := m.marca_da_unidade(
+			String(par[1]), String(m.CLASSE.get(arquetipo, "")), int(par[2]))
+		if da_regra != da_tabela:
+			divergentes.append("%s=%s/%s" % [id, da_regra, da_tabela])
+	_ok(divergentes.is_empty(),
+		"a regra de classe refeita dos dois json bate com a tabela de marca nas %d unidades cobertas%s"
+		% [cobertos, _lista(" divergiu %s", divergentes)])
+	_ok(cobertos == UNIDADES_DO_CATALOGO and sem_peca.is_empty(),
+		"as %d unidades dos dois catálogos têm peça e entram na conta da marca (contadas %d)%s" % [
+			UNIDADES_DO_CATALOGO, cobertos, _lista(" sem peça %s", sem_peca)])
+	var hussardo := m.arquetipo_de("hussardo")
+	var infantaria := m.arquetipo_de("infantaria")
+	_ok(not hussardo.is_empty() and not m.marca_de(hussardo).is_empty()
+			and not infantaria.is_empty() and not m.marca_de(infantaria).is_empty(),
+		"o hussardo e a infantaria, que não têm GLB próprio e desenham cavalo_leve e mosquete, chegam ao prato pela marca de classe (hussardo por %s em %s, infantaria por %s em %s)" % [
+			hussardo, m.marca_de(hussardo), infantaria, m.marca_de(infantaria)])
+	# O limite declarado, medido: as duas armas de arremesso caem na mesma marca, e as duas armas de
+	# fogo também, porque o alcance do json é 1. Se alguém mudar a regra, a prova cai e obriga o
+	# comentário do módulo e o relatório a mudarem junto.
+	_ok(m.marca_de("atlatlista") == m.marca_de("besteiro") and m.marca_de("atlatlista") == "distancia",
+		"o limite declarado é medido: atlatlista e besteiro saem com a mesma marca de distância")
+	_ok(m.marca_de("mosquete") == m.marca_de("guerreiro") and m.marca_de("fuzileiro") == "corpo",
+		"o limite declarado é medido: mosquete e fuzileiro saem com a marca de corpo, igual à do guerreiro")
+	# Contorno: fechado, com raio que cabe longe do anel de gasto (0.56 de raio de dentro, medido na
+	# vista; a peça anda 1.28 vezes) e com o sentido de giro que dá face de topo para cima.
+	var sem_geometria: Array = []
+	var giro_errado: Array = []
+	var maior_raio := 0.0
+	var menor_raio := 100.0
+	for marca in marcas.keys():
+		var contorno: PackedVector2Array = m.contorno_da_marca(String(marca))
+		if contorno.size() < 3:
+			sem_geometria.append(marca)
+			continue
+		if _area_do_contorno(contorno) >= 0.0:
+			giro_errado.append(marca)
+		for ponto in contorno:
+			maior_raio = maxf(maior_raio, ponto.length())
+			menor_raio = minf(menor_raio, ponto.length())
+	_ok(sem_geometria.is_empty(),
+		"toda marca tem contorno fechado de pelo menos três pontos%s" % _lista(" sem %s", sem_geometria))
+	_ok(maior_raio <= 0.41 and menor_raio >= 0.10,
+		"nenhuma base passa do raio 0.41 e nenhuma encolhe abaixo de 0.10 (maior %.3f, menor %.3f)" % [
+			maior_raio, menor_raio])
+	_ok(giro_errado.is_empty(),
+		"todo contorno gira no sentido que dá face de topo para cima%s" % _lista(" invertido %s", giro_errado))
+	# A malha que a vista desenha é o corpo mais o prato, sem triângulo a mais: é a prova de que o
+	# prato entra na mesma superfície, e não num nó novo.
+	var soma_errada: Array = []
+	var sem_prato: Array = []
+	var maior_prato := 0
+	for arquetipo in DE_UNIDADE + DE_CENARIO:
+		var nome := String(arquetipo)
+		var da_base := m.triangulos_da_base(nome, DONO_A)
+		var da_peca := m.triangulos(nome)
+		var so_corpo := m.triangulos_do_corpo(nome)
+		if da_peca != so_corpo + da_base:
+			soma_errada.append("%s=%d/%d" % [nome, da_peca, so_corpo + da_base])
+		if DE_UNIDADE.has(nome):
+			maior_prato = maxi(maior_prato, da_base)
+			if da_base <= 0:
+				sem_prato.append(nome)
+	_ok(soma_errada.is_empty(),
+		"a malha do jogo é o corpo mais o prato, com uma superfície só%s" % _lista(" fora %s", soma_errada))
+	_ok(sem_prato.is_empty(), "toda peça de unidade sai com o prato emitido%s" % _lista(" sem %s", sem_prato))
+	# A cor do prato é a do dono inteira, com o mesmo fator de tampo do corpo: é isso que faz o dono
+	# se ler a 40 px. Aqui a conta é feita nos dois donos de referência da suíte; a distância entre
+	# os seis donos de CORES_DONO é medida na ferramenta de leitura, com a luz da cena.
+	var erradas: Array = []
+	var pior_desvio := 0.0
+	for dono in [DONO_A, DONO_B]:
+		var esperado := _esperado_do_tampo(dono)
+		for arquetipo in ["guerreiro", "civil", "galera", "aereo"]:
+			var cor := _cor_do_topo_da_base(m.malha_da_base(String(arquetipo), dono))
+			var desvio := _desvio_por_canal(cor, esperado)
+			pior_desvio = maxf(pior_desvio, desvio)
+			if desvio > TOLERANCIA_DE_COR_DA_MALHA:
+				erradas.append("%s/%s=%.4f" % [arquetipo, dono.to_html(false), desvio])
+	_ok(erradas.is_empty(),
+		"o tampo do prato sai na cor do dono com o fator de tampo do corpo, dentro do degrau de 8 bits da malha (pior desvio %.4f de %.4f)%s" % [
+			pior_desvio, TOLERANCIA_DE_COR_DA_MALHA, _lista(" fora %s", erradas)])
+	# O par esperado e obtido de uma entrada só, impresso em toda rodada: sem ele a falha acima só
+	# dizia quem estava fora, e não quanto. O desvio é o número que separa arredondamento de cor errada.
+	var medido_exemplo := _cor_do_topo_da_base(m.malha_da_base("guerreiro", DONO_A))
+	var esperado_exemplo := _esperado_do_tampo(DONO_A)
+	print("tampo do prato guerreiro/%s: esperado (%.4f, %.4f, %.4f), medido (%.4f, %.4f, %.4f), desvio %.4f de %.4f" % [
+		DONO_A.to_html(false), esperado_exemplo.r, esperado_exemplo.g, esperado_exemplo.b,
+		medido_exemplo.r, medido_exemplo.g, medido_exemplo.b,
+		_desvio_por_canal(medido_exemplo, esperado_exemplo), TOLERANCIA_DE_COR_DA_MALHA])
+	# O mesmo par na conta de 8 bits por canal, que é como o vértice guarda a cor: se os dois lados
+	# caírem no mesmo inteiro, o que sobrou de diferença é o arredondamento da malha e não cor errada.
+	print("tampo do prato em 8 bits: esperado (%d, %d, %d) de 255, medido (%d, %d, %d)" % [
+		int(round(esperado_exemplo.r * 255.0)), int(round(esperado_exemplo.g * 255.0)),
+		int(round(esperado_exemplo.b * 255.0)), int(round(medido_exemplo.r * 255.0)),
+		int(round(medido_exemplo.g * 255.0)), int(round(medido_exemplo.b * 255.0))])
+	var topo_a := _cor_do_topo_da_base(m.malha_da_base("guerreiro", DONO_A))
+	var topo_b := _cor_do_topo_da_base(m.malha_da_base("guerreiro", DONO_B))
+	_ok(not topo_a.is_equal_approx(topo_b),
+		"dono diferente muda a cor do prato e a malha não é cacheada por engano")
+	# O prato não pode mexer no número que a doc publica: ele assenta no chão, com o topo abaixo da
+	# peça mais baixa, então altura e caixa continuam as do corpo.
+	var desvios: Array = []
+	var flutuando: Array = []
+	for arquetipo in DE_UNIDADE:
+		var nome := String(arquetipo)
+		var do_corpo := m.malha_do_corpo(nome, Color.WHITE).get_aabb()
+		var cheia := m.altura(nome)
+		if do_corpo.size.y > 0.0001 and absf(cheia - do_corpo.size.y) / do_corpo.size.y > 0.01:
+			desvios.append("%s=%.4f/%.4f" % [nome, cheia, do_corpo.size.y])
+		var no_chao := m.malha(nome, DONO_A).get_aabb().position.y
+		if absf(no_chao) > 0.001:
+			flutuando.append("%s=%.4f" % [nome, no_chao])
+	_ok(desvios.is_empty(),
+		"o prato não muda a altura da peça que a doc publica (variação máxima de um por cento)%s"
+		% _lista(" fora %s", desvios))
+	_ok(flutuando.is_empty(), "o prato assenta no chão da peça, sem afundar nem flutuar%s" % _lista(" fora %s", flutuando))
+	# O pior custo de triângulo com o prato, medido e impresso: número que o relatório cita.
+	var pior := ""
+	var pior_custo := 0
+	for arquetipo in DE_UNIDADE:
+		var custo := m.triangulos(String(arquetipo))
+		if custo > pior_custo:
+			pior_custo = custo
+			pior = String(arquetipo)
+	_ok(pior_custo <= Modelos.teto_da_peca(pior),
+		"a peça mais cara com o prato continua no teto (%s com %d de %d)" % [
+			pior, pior_custo, Modelos.teto_da_peca(pior)])
+	print("prato: pior peca com prato %s com %d triangulos de %d; prato mais caro custa %d" % [
+		pior, pior_custo, Modelos.teto_da_peca(pior), maior_prato])
+
+
+func _cor_do_topo_da_base(malha: ArrayMesh) -> Color:
+	# Cor média dos vértices do tampo do prato, escolhidos pela normal e não pela altura: a parede
+	# tem vértice na mesma altura do tampo, então faixa de altura pegaria os dois.
+	if malha.get_surface_count() == 0:
+		return Color.BLACK
+	var arrays := malha.surface_get_arrays(0)
+	var normais: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var cores: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var soma := Color(0.0, 0.0, 0.0, 0.0)
+	var n := 0
+	for i in range(cores.size()):
+		if normais[i].y <= 0.7:
+			continue
+		soma.r += cores[i].r
+		soma.g += cores[i].g
+		soma.b += cores[i].b
+		n += 1
+	if n == 0:
+		return Color.BLACK
+	return Color(soma.r / n, soma.g / n, soma.b / n)
+
+
+func _esperado_do_tampo(dono: Color) -> Color:
+	# A regra do módulo, escrita com as constantes dele: a cor do dono inteira vezes o fator de tampo
+	# do corpo. O clamp existe porque o fator passa de 1 e dono claro pode estourar o canal.
+	return Color(
+		minf(1.0, dono.r * Modelos.FATOR_DE_TOPO),
+		minf(1.0, dono.g * Modelos.FATOR_DE_TOPO),
+		minf(1.0, dono.b * Modelos.FATOR_DE_TOPO))
+
+
+func _desvio_por_canal(a: Color, b: Color) -> float:
+	# Maior diferença por canal, e não a soma dos três: o arredondamento da cor do vértice vive em
+	# cada canal, então somar os canais só inflaria a folga sem medir nada a mais.
+	return maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b)))
+
+
+func _area_do_contorno(contorno: PackedVector2Array) -> float:
+	# Área assinada em xz. Negativa é o sentido que faz o leque de topo nascer com (b - a) x (c - a)
+	# apontando para +Y, que é a face de cima que o material de cull back desenha.
+	var soma := 0.0
+	var n := contorno.size()
+	if n < 3:
+		return 0.0
+	for i in range(n):
+		var j := (i + 1) % n
+		soma += contorno[i].x * contorno[j].y - contorno[j].x * contorno[i].y
+	return soma * 0.5
+
+
+func _distancia_entre(a: Color, b: Color) -> float:
+	return absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b)
+
+
+func _unidades_com_alcance(caminho: String) -> Array:
+	# [id, classe, alcance] por unidade do json. A prova da marca lê o catálogo por conta própria,
+	# em vez de importar a tabela do módulo, para a conta ser independente do que ela cobra.
+	var texto := _ler_fonte(caminho)
+	if texto.is_empty():
+		return []
+	var dados = JSON.parse_string(texto)
+	if dados == null:
+		return []
+	var itens: Array = []
+	if dados is Dictionary:
+		for chave in dados.keys():
+			if dados[chave] is Dictionary:
+				itens.append(dados[chave])
+	elif dados is Array:
+		for item in dados:
+			if item is Dictionary:
+				itens.append(item)
+	var lista: Array = []
+	for item in itens:
+		var unidade: Dictionary = item
+		if not unidade.has("id") or not unidade.has("alcance"):
+			continue
+		lista.append([String(unidade["id"]), String(unidade.get("classe", "")), int(unidade["alcance"])])
+	return lista
+
+
 func _ler_fonte(caminho: String) -> String:
 	var arquivo := FileAccess.open(caminho, FileAccess.READ)
 	if arquivo == null:
@@ -1038,7 +1343,9 @@ func _lista(modelo: String, itens: Array) -> String:
 
 # Tabela de medidas que alimenta docs/estudio/60-modelos-3d.md. "arquivo" é o GLB como veio do
 # forma e "jogo" é a malha pintada com a escala relativa do módulo. Sai no log da suíte de
-# propósito, para o número da doc ter comando que o reproduz.
+# propósito, para o número da doc ter comando que o reproduz. A tabela mede o CORPO da peça, sem o
+# prato de posse: o prato é chão de leitura e não forma, e somá-lo aqui mudaria todo número já
+# publicado na doc. O prato tem teto próprio, cobrado em _conferir_base.
 func _medir() -> void:
 	var m = _modelos()
 	print("peca      arquivo x/y/z          jogo x/y/z             base   tri  vert  sup classe")
@@ -1046,7 +1353,7 @@ func _medir() -> void:
 		var nome := String(arquetipo)
 		var medida := _do_arquivo(nome)
 		var do_arquivo: AABB = medida["caixa"]
-		var malha: ArrayMesh = m.malha(nome, Color.WHITE)
+		var malha: ArrayMesh = m.malha_do_corpo(nome, Color.WHITE)
 		var caixa: AABB = malha.get_aabb()
 		var vertices := 0
 		for superficie in range(malha.get_surface_count()):
@@ -1055,7 +1362,7 @@ func _medir() -> void:
 			nome,
 			do_arquivo.size.x, do_arquivo.size.y, do_arquivo.size.z,
 			caixa.size.x, caixa.size.y, caixa.size.z, caixa.position.y,
-			m.triangulos(nome), vertices, malha.get_surface_count(),
+			m.triangulos_do_corpo(nome), vertices, malha.get_surface_count(),
 			String(Modelos.CLASSE[nome])])
 
 
