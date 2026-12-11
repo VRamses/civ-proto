@@ -89,18 +89,24 @@ static func melhor_conjunto(mapa, centro: Vector2i, raio: int, quantos: int, ext
 	if quantos <= 0:
 		return saida
 	var restantes := tiles_validos(mapa, centro, raio)
+	# O valor de cada casa é lido uma vez só. Antes a seleção montava o dicionário de rendimento
+	# de novo em toda comparação, e a mesma casa era lida uma vez por rodada; agora a lista de
+	# valores anda lado a lado com a de casas e a comparação é só leitura. A ordem do raio e o
+	# desempate continuam os mesmos, então o conjunto escolhido é o de sempre.
+	var valores := []
+	for casa_bruta in restantes:
+		valores.append(_valor_da_casa(mapa, casa_bruta, extras))
 	while saida.size() < quantos and not restantes.is_empty():
 		var melhor_indice := 0
-		var primeira: Vector2i = restantes[0]
-		var melhor_valor: Dictionary = _valor_da_casa(mapa, primeira, extras)
+		var melhor_valor: Dictionary = valores[0]
 		for indice: int in range(1, restantes.size()):
-			var outra: Vector2i = restantes[indice]
-			var valor: Dictionary = _valor_da_casa(mapa, outra, extras)
+			var valor: Dictionary = valores[indice]
 			if _melhor_que(valor, melhor_valor):
 				melhor_indice = indice
 				melhor_valor = valor
 		saida.append(restantes[melhor_indice])
 		restantes.remove_at(melhor_indice)
+		valores.remove_at(melhor_indice)
 	return saida
 
 

@@ -207,6 +207,15 @@ var _retrato_terreno := {}
 var _retrato_vizinhos := {}
 var _retrato_chave := Vector3i(-1, 0, 0)
 
+# Memória do rendimento das casas dentro do bloco dos donos do `avancar_turno`, e só dele. No
+# bloco a melhoria de terreno não muda e o mapa não muda, então o rendimento das casas de uma
+# cidade só depende da população e do raio: é isso que a chave guarda. Fora do bloco a conta é a
+# de sempre, porque quem escreve a memória limpa no começo e no fim do bloco.
+var _casas_do_bloco := {}
+# A memória acima só existe acesa dentro do bloco dos donos. Fora dele a conta é sempre a do
+# estado atual, porque nada de fora do bloco pode escrever nem ler o que ficou guardado.
+var _memoria_das_casas_acesa := false
+
 # Alavancas do balance, medidas antes de fixar. O padrão é o que vale no jogo; a
 # ferramenta de diagnóstico sobrescreve antes de `iniciar` e compara configurações.
 # Teto zero desliga o teto, meta zero usa o tamanho da árvore de tecnologia.
@@ -311,6 +320,8 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 	visivel_do_jogador = {}
 	explorado_do_jogador = {}
 	melhorias_das_casas = {}
+	_memoria_das_casas_acesa = false
+	_casas_do_bloco.clear()
 
 	mapa = MAPA.new()
 	mapa.gerar(semente, largura, altura)
@@ -680,11 +691,21 @@ func divida_do_dono(dono: int) -> int:
 # scripts/sim/territorio.gd: aqui só entra o estado da cidade (centro, raio, população) e o
 # extra das melhorias de terreno erguidas nas casas dela.
 func _rendimento_das_casas(c: Dictionary) -> Dictionary:
-	var centro: Vector2i = c.tile
-	return TERRITORIO.rendimento_da_cidade(
-		mapa, centro, int(c.get("raio", TERRITORIO.RAIO_INICIAL)), int(c.get("populacao", 1)),
-		_extras_das_melhorias()
+	var id := int(c.get("id", -1))
+	var populacao := int(c.get("populacao", 1))
+	var raio := int(c.get("raio", TERRITORIO.RAIO_INICIAL))
+	# A memória do bloco vale só para a mesma população e o mesmo raio: cidade que cresceu no
+	# meio do bloco é conta nova, e cidade que nasceu fora dele nem passa por aqui com chave.
+	if id >= 0 and _memoria_das_casas_acesa:
+		var guardado: Dictionary = _casas_do_bloco.get(id, {})
+		if not guardado.is_empty() and int(guardado.populacao) == populacao and int(guardado.raio) == raio:
+			return guardado.renda
+	var renda := TERRITORIO.rendimento_da_cidade(
+		mapa, c.tile, raio, populacao, _extras_das_melhorias()
 	)
+	if id >= 0 and _memoria_das_casas_acesa:
+		_casas_do_bloco[id] = {"populacao": populacao, "raio": raio, "renda": renda}
+	return renda
 
 
 # Rendimento que as melhorias somam, na forma que territorio.gd espera: casa -> delta de cinco
@@ -3138,6 +3159,11 @@ func avancar_turno() -> Dictionary:
 	# Registro das cidades que bateram neste avanço, na ordem em que bateram: é a prova de que
 	# a defesa da cidade aconteceu e de quanto ela tirou. Quem só quer jogar não precisa dele.
 	var ataques: Array = []
+	# O bloco dos donos começa com a memória do rendimento das casas vazia: o que ela guarda só
+	# vale lá dentro, onde nem a melhoria nem o mapa mudam. Quem a esvazia de novo é o fim do
+	# bloco, antes da obra do turno.
+	_casas_do_bloco.clear()
+	_memoria_das_casas_acesa = true
 	for j in jogadores:
 		var dono := int(j.id)
 		# A cidade do dono bate no começo do turno dele, antes de ouro, comida e produção: quem
@@ -3237,6 +3263,10 @@ func avancar_turno() -> Dictionary:
 
 	# Obra de melhoria anda antes das posturas: quem terminou a casa no turno já rende na conta
 	# da cidade do turno seguinte, e quem saiu da casa perde o trabalho aqui, com aviso.
+	# A memória do rendimento morre aqui: a obra muda a melhoria de uma casa, e daqui para a
+	# frente a conta é sempre a do estado atual.
+	_casas_do_bloco.clear()
+	_memoria_das_casas_acesa = false
 	_obra_do_turno(avisos)
 
 	# Posturas antes das rotas: quem dorme acorda com inimigo a duas casas, e quem explora
@@ -4835,6 +4865,8 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	# Melhorias erguidas: o arquivo guarda "x,y:id". Id que não existe no catálogo é descartado
 	# em vez de derrubar a carga, e casa fora do mapa também, pela mesma razão do explorado.
 	melhorias_das_casas = {}
+	_memoria_das_casas_acesa = false
+	_casas_do_bloco.clear()
 	for bruto in novo.get("melhorias", []):
 		var texto := String(bruto)
 		var separado := texto.split(":", false, 1)
