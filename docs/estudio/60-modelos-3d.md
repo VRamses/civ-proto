@@ -3223,7 +3223,7 @@ não esticar o osso.
 
 ### 38.4 O medidor de silhueta virou portão
 
-`ferramentas/silhuetas.py` projeta cada peça de infantaria no plano X-Z, normaliza a altura para 40
+`ferramentas/silhuetas.py` projeta cada peça de infantaria no plano X por Y, normaliza a altura para 40
 pixels, apoia os pés no fundo de uma tela de 48 e compara as máscaras. `nucleo` é o pixel comum aos
 catorze; `assinatura` é o que sobra de cada peça. Reprova quando a assinatura tem menos de 12 % da
 área, ou quando duas assinaturas se contêm em 0.80 ou mais e têm IoU de 0.80 ou mais. Medido agora:
@@ -3232,7 +3232,9 @@ catorze; `assinatura` é o que sobra de cada peça. Reprova quando a assinatura 
 
 O núcleo encolheu de 137 para 99 pixels nesta rodada, e isso não é defeito: ele é o pixel comum aos
 catorze, então cada peça que muda de pose o encolhe. O efeito colateral é que a assinatura de todas
-cresce e o teste de gêmeos fica mais duro, que foi como o par legião e espadachim apareceu.
+cresce e o teste de gêmeos fica mais duro, que foi como o par legião e espadachim apareceu. Esta
+seção fala da vista frontal só, e a seção 41 mostra por que ela não bastava: a câmera do jogo inclina
+52 graus, e o portão passou a medir as duas vistas em 11/12/2026.
 
 ### 38.5 Os quatro defeitos de arte
 
@@ -3367,3 +3369,88 @@ rodadas anteriores e ficam como registro do que foi medido naquele dia; a regra 
 contrapartida de cor ainda não tem captura de close de peça em tela, porque nenhum sinalizador de
 `--shot` aproxima a câmera de uma unidade; o que existe é a folha do construtor em
 `build/sold_legiao.png` e a comparação de silhueta em 40 pixels.
+
+## 41. O portão da silhueta passa a medir os dois ângulos (11/12/2026)
+
+A nota T6 de `build/analise_opus.md` apontou o buraco: o medidor projetava a peça numa vista só, e
+essa vista não era a do jogo. `scripts/camera_rig.gd` traz `pitch_deg` -52 na linha 27 e aplica em
+`rotation_degrees` na linha 109, então o jogador olha a unidade inclinada, com a profundidade
+comprimida na vertical. Medir só a vista frontal deixava passar o par que se separa de frente e se
+cola na inclinação, que é justamente a vista que o dono vê.
+
+### 41.1 A conta da segunda vista
+
+A câmera é `rotation_degrees = (pitch_deg, yaw_deg, 0)` com yaw 0, olha pelo -Z local e, nessa
+rotação, o eixo de cima dela é `(0, cos a, sin a)`. Como o glTF é Y para cima e a peça entra na cena
+sem giro (nenhum `rotate` em `scripts/modelos3d.gd` aplicado à unidade), a tela fica com `u = x` e
+`v = y * cos(a) - z * sin(a)`. Com `a = 0` sobra `v = y`, que é a vista frontal que já existia; com
+`a = 52` a profundidade entra na vertical e a vista é a do jogo. O sinal negativo em Z é o que põe a
+face da peça que está mais perto da câmera mais embaixo na tela, como acontece com qualquer câmera
+que olha o chão de cima. A perspectiva não entra na conta: a peça tem 40 pixels de altura e a câmera
+fica a 18 unidades, então a diferença de escala dentro da peça fica abaixo de 1 pixel.
+
+Cada vista normaliza a altura para 40 pixels por conta própria, porque a altura projetada muda com a
+inclinação. É por isso que a peça fica mais larga a 52 graus: a inclinação encurta a altura projetada
+e a escala sobe. O batedor passa de 18 para 23 pixels de largura, o legião de 22 para 31, e o núcleo
+comum sobe de 96 para 209 pixels porque a vista inclinada esconde mais o que uma peça tem de
+diferente da outra (a fração de assinatura própria cai de 0,70 a 0,83 para 0,62 a 0,71, ainda acima
+do piso de 12 %).
+
+### 41.2 A faixa de alerta e a lista de exceções
+
+Entre 0,75 e o limite de gêmeo 0,80 de IoU fica a faixa de alerta: o par não é gêmeo ainda, mas já
+perde leitura a 40 pixels. Par nessa faixa só passa se estiver na lista `EXCECOES` do script, com o
+IoU medido no dia em que entrou, por vista. A lista é piso, não passe livre: se a medição subir acima
+do valor registrado, o portão reprova, porque a peça piorou. Par fora da lista que entre na faixa
+reprova na hora, e par que chegue a gêmeo reprova em qualquer das duas vistas.
+
+Medido em 11/12/2026 com as duas vistas: 14 peças, 91 pares, núcleo de 96 pixels na frontal e 209 a
+52 graus, 0 pares de mesma peça e 2 pares na faixa de alerta. Os dois entraram na lista com o número
+medido, nenhum por escolha:
+
+| par | IoU na frontal | IoU a 52 graus | por que |
+|---|---|---|---|
+| batedor e colono | 0,792 | 0,631 | capa e fardo em volta do mesmo corpo; a inclinação separa mais, porque a capa sobe e o fardo fica atrás |
+| atlatlista e fundibulario | 0,725 | 0,775 | prancha e funda saem do punho para o mesmo lado; de frente passam, na inclinação encostam |
+
+O batedor e colono é o par que a T6 citou com 0,792, e o valor da frontal continua o mesmo de antes:
+a vista nova não mexeu na antiga, e a tabela de 10/12/2026 segue valendo para ela. O atlatlista e
+fundibulario entrou porque a inclinação o levou a 0,775, e sem o registro a rodada ficaria vermelha
+no primeiro dia. Saída do portão nesta árvore:
+
+```text
+silhuetas: 14 pecas, nucleo de 96 px no frontal e de 209 px a 52 graus
+silhuetas: pares de mesma peca: 0, na faixa de alerta registrada: 2, na faixa sem registro: 0, falhas: 0
+4e: PASSOU
+```
+
+### 41.3 A prova de que o portão reprova
+
+A prova foi feita fora do repositório, em `%TEMP%\silhuetas-deformado`, com os 14 `.glb` copiados e
+só o batedor reescrito: os 1.644 vértices de posição escalados em 1,05 num eixo. Escala uniforme não
+serve de prova, porque a normalização por altura cancela o fator e a máscara sai idêntica.
+
+| deformação no batedor | par batedor e colono | resultado |
+|---|---|---|
+| 5 % em Y | frontal 0,947 de contenção e 0,801 de IoU; 52 graus 0,640 contra 0,631 registrado | `4e: FALHOU`, 2 falhas |
+| 5 % em Z | frontal 0,923 e 0,792 (igual); 52 graus 0,639 contra 0,631 registrado | `4e: FALHOU`, 1 falha |
+| 5 % em X | frontal 0,880 e 0,773; 52 graus 0,797 e 0,605 | `4e: PASSOU` |
+
+As duas primeiras linhas são o que o portão existe para pegar, e a terceira mostra que ele não
+reprova por qualquer mudança: estreitar a peça em X a deixa menos parecida com o colono, e o número
+cai. A deformação em Z reprova só na inclinação, e é o argumento da vista nova: na frontal o
+batedor deformado mede exatamente o que media antes, 0,923 e 0,792.
+
+### 41.4 O que continua de fora
+
+- A projeção assume yaw 0. Se alguém girar a peça na cena, a conta precisa do yaw, do mesmo jeito que
+  `camera_rig.gd` já tem `yaw_deg` pronto atrás de `allow_rotation`.
+- A normalização por altura faz a vista inclinada escalar a peça pela altura projetada, não pela
+  altura do modelo. É o que o jogador vê, mas significa que o mesmo `.glb` mede larguras diferentes
+  nas duas vistas, e a coluna de largura do relatório não é comparável entre elas.
+- A lista `EXCECOES` é manual e precisa de manutenção: par que sair da faixa gera `aviso` no portão,
+  sem reprovar, e a entrada deve sair na rodada seguinte, senão o teto velho protege um par que já
+  não é problema.
+- O portão continua sendo de máscara, não de cor: duas peças com silhueta distinta e tinta igual
+  passam, como sempre passaram.
+
