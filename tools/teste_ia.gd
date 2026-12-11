@@ -1614,8 +1614,15 @@ func _conferir_partida_equivalente() -> void:
 	_ok(primitivas_erradas == 0 and primitivas > 0,
 		"custo por baldes e busca de passos iguais aos do algoritmo antigo em %d consultas de partida (%d erradas)"
 		% [primitivas, primitivas_erradas])
-	_ok(divergencias == 0,
+	_ok(divergencias == 0 and (base.is_empty() or turnos_comparados > 0),
 		"assinatura da partida igual à da tabela antiga em %d turnos (%d divergentes)" % [turnos_comparados, divergencias])
+	if not base.is_empty():
+		# O contador de turnos conferidos precisa aparecer mesmo quando dá certo: uma tabela com
+		# chave diferente da que a prova monta deixaria zero turnos comparados e zero divergências,
+		# que é o mesmo veredito de uma comparação perfeita. A prova acima exige comparação maior
+		# que zero quando a tabela existe, e esta linha mostra o número no log.
+		print("equivalencia: assinatura conferida em %d turnos de %d da tabela, %d divergentes" % [
+			turnos_comparados, base.size(), divergencias])
 	if not primeiro_erro.is_empty():
 		print("equivalencia: primeiro erro em " + primeiro_erro)
 	if base.is_empty():

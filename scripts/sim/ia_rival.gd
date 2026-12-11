@@ -410,7 +410,7 @@ static func _caminhadas(visao: Dictionary, unidades: Array, cidades: Array, cida
 		if movimentos <= 0:
 			continue
 		var pos: Vector2i = u.get("tile", Vector2i(-1, -1))
-		var alcancaveis := _distancias(visao, pos)
+		var alcancaveis := _distancias(visao, pos, movimentos)
 		var melhor := pos
 		var melhor_nota := int(mapa_cidades.get(pos, LONGE))
 		for chave in alcancaveis.keys():
@@ -585,7 +585,7 @@ static func _caminho_ate_casa(visao: Dictionary, pos: Vector2i, casa: Vector2i, 
 	var atual := int(passos_da_casa.get(pos, LONGE))
 	if atual <= 0 or atual >= LONGE:
 		return pos
-	var alcancaveis := _distancias(visao, pos)
+	var alcancaveis := _distancias(visao, pos, movimentos)
 	var melhor := pos
 	var melhor_dist := atual
 	for chave in alcancaveis.keys():
@@ -709,7 +709,7 @@ static func _aproximar(visao: Dictionary, pos: Vector2i, alvo: Vector2i, movimen
 	var atual := int(passos_do_alvo.get(pos, LONGE))
 	if atual <= 1:
 		return pos
-	var alcancaveis := _distancias(visao, pos)
+	var alcancaveis := _distancias(visao, pos, movimentos)
 	var melhor := pos
 	var melhor_dist := atual
 	for chave in alcancaveis.keys():
@@ -858,8 +858,15 @@ static func _passos(visao: Dictionary, origem: Vector2i, passos: Dictionary) -> 
 	return dist
 
 
-static func _distancias(visao: Dictionary, origem: Vector2i) -> Dictionary:
+static func _distancias(visao: Dictionary, origem: Vector2i, raio := 0) -> Dictionary:
 	# Custo de entrada de cada tile alcançável, com Dijkstra (custo vem da visão).
+	# `raio` maior que zero corta a busca nos níveis de custo abaixo dele: quem chama só compara
+	# com `movimentos` e descarta o resto, então a casa com custo acima do raio responderia
+	# exatamente o mesmo veredito que a ausência dela. O corte não muda a ordem de descoberta das
+	# casas que ficam, e é essa ordem que decide os empates das fases seguintes: os níveis menores
+	# são processados como antes, e uma casa de custo até o raio só pode ser descoberta de um nível
+	# menor que o raio, que continua sendo processado. Antes cada marcha pagava a grade inteira,
+	# com o mapa 44 por 30, para olhar duas ou três casas de distância.
 	# O custo de cada passo é inteiro de 1 a 3, então a fila de prioridade é por baldes (Dial):
 	# um balde por custo, e o balde do custo menor é o próximo a sair. A ordem antiga era
 	# (custo, casa), com a casa desempatada por y e depois x; dentro do balde a ordenação por
@@ -877,6 +884,8 @@ static func _distancias(visao: Dictionary, origem: Vector2i) -> Dictionary:
 	var nivel := 0
 	var maior := 0
 	while nivel <= maior:
+		if raio > 0 and nivel >= raio:
+			break
 		var do_nivel: Array = baldes.get(nivel, [])
 		baldes.erase(nivel)
 		if do_nivel.is_empty():
