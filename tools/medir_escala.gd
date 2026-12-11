@@ -71,6 +71,10 @@ const CARTOES := [
 # medir pelo piso é o caso pior. A coluna texto_px multiplica este valor pela escala medida do 2D,
 # que é o px físico por unidade lógica.
 const TEXTO_MINIMO_LOGICO := 12.0
+# Largura logica do botao de turno, a regua do fator medido na imagem: scripts/hud.gd posiciona o
+# botao com 280 px de offset_left a offset_right, entao 280 e o que a geometria preve antes de o
+# motor escalar. A razao entre o que a captura mostra e este numero e o fator que o motor aplicou.
+const LARGURA_DO_BOTAO := 280.0
 
 var cena: Node
 var rig
@@ -80,7 +84,6 @@ var calibrando := false
 var falhas := 0
 var hexes_da_base := 0
 var linha_da_base := {}
-var largura_botao_base := 0
 # Piso de janela lido do jogo (scripts/ui/escala.gd), antes de a ferramenta desfazê-lo.
 var piso_da_janela := Vector2i.ZERO
 
@@ -113,14 +116,16 @@ func _rodar() -> void:
 			return
 
 	print("pedida;janela;aspecto;logico;escala;barra_logica;barra_px;barra_pct;barra_largura_logica;barra_largura_pct;hex_px;hex_px_por_altura;hexes;desvio_hexes;fov;fator;vaivem;vaivem_vizinhos;vaivem_longe;vaivem_px;escala_img;barra_img_px;captura;imagem;fator_interface;largura_antes;altura_antes;largura_logica;altura_logica;escala_do_motor;escala_da_interface;altura_necessaria;altura_disponivel;folga;cartao_mais_alto;hex_por_barra;texto_px")
-	# Metro do fator de escala medido na imagem: largura do botão de turno na base 1600x900,
-	# onde o fator é 1. Fica antes da tabela para todas as linhas poderem usar a mesma régua.
+	# Metro do fator de escala medido na imagem: a régua é a largura lógica que a geometria do HUD
+	# declara para o botão de turno, LARGURA_DO_BOTAO. Assim cada linha da tabela compara o fator
+	# que a captura mostra com o fator que o motor diz, sem depender de a janela caber na base.
+	# O modo janela é forçado antes de redimensionar porque o jogo abre em tela cheia nesta máquina
+	# e, cheio, o window_set_size não muda nada: as oito linhas saíam todas em 3440x1440 e a tabela
+	# media a mesma tela oito vezes. É o que _conferir_tela_cheia já faz ao voltar.
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_size(BASE)
 	for i in range(8):
 		await process_frame
-	await RenderingServer.frame_post_draw
-	largura_botao_base = _largura_do_botao_de_turno(get_root().get_texture().get_image())
-	print("escala: botao de turno mede %d px na base 1600x900" % largura_botao_base)
 
 	var linhas := []
 	for resolucao in RESOLUCOES:
@@ -254,13 +259,18 @@ func _medir(pedida: Vector2i, sufixo: String, redimensionar: bool) -> Dictionary
 	if imagem != null:
 		dados["imagem"] = imagem.get_size()
 		var largura_botao := _largura_do_botao_de_turno(imagem)
-		if largura_botao > 0 and largura_botao_base > 0:
-			var escala_img := float(largura_botao) / float(largura_botao_base)
+		if largura_botao > 0:
+			var escala_img := float(largura_botao) / LARGURA_DO_BOTAO
 			dados["escala_img"] = escala_img
 			dados["barra_img"] = float(dados["barra_logica"]) * escala_img
+			# Tolerancia de 2 por cento: a borda arredondada do botao come 1 px em cada lado, o que
+			# em 480 px e menos de meio por cento, e o resto cobre arredondamento de pixel.
 			if absf(escala_img - escala) > 0.02:
-				print("escala: em %dx%d a imagem diz fator %.3f e o motor diz %.4f" % [pedida.x, pedida.y, escala_img, escala])
+				print("escala: em %dx%d a imagem diz fator %.3f (botao de %d px para %d logicos) e o motor diz %.4f" % [pedida.x, pedida.y, escala_img, largura_botao, int(LARGURA_DO_BOTAO), escala])
 				falhas += 1
+		else:
+			print("escala: o botao de turno nao foi achado na captura de %dx%d, entao o fator medido na imagem nao saiu" % [pedida.x, pedida.y])
+			falhas += 1
 		var esperado := Vector2i(janela)
 		if imagem.get_size() != esperado:
 			print("escala: captura de %s saiu %s, esperado %s" % [caminho, imagem.get_size(), esperado])
@@ -553,21 +563,24 @@ func _vaivem_do_clique(logico: Vector2) -> Dictionary:
 
 # Fator de escala medido na imagem, por fora do motor: largura do botão de turno em pixels da
 # janela dividida pela largura dele na base 1600x900 (onde o fator é 1). O botão de turno é o
-# único âmbar forte (0,851, 0,643, 0,255) no canto de baixo à direita, então os limiares não
-# pegam areia nem terra. A largura tem cerca de 370 px lógico e é medida com erro de 1 px, muito
-# melhor que a altura do mesmo botão (41 px lógico, e as bordas arredondadas comem 2 px):
-# é a conferência de que o fator que o motor aplica é o mesmo que a geometria do HUD prevê.
+# único âmbar forte no canto de baixo à direita, 0,518 por 0,333 por 0,059 no token, e os
+# limiares abaixo saíram da cor medida na captura: areia e terra ficam com g menos b abaixo de
+# 0,2 e o botão passa de 0,2 com folga. Depois da rodada 77 ele ocupa a faixa de 0,70 a 0,76 da
+# altura da tela, porque subiu 34 px para pousar 8 px acima do minimapa, e mede 280 px lógico de
+# largura por 52 de altura: a largura é a régua, com erro de 1 px, e a altura não serve porque as
+# bordas arredondadas comem 2 px. É a conferência de que o fator que o motor aplica é o mesmo que
+# a geometria do HUD prevê.
 func _largura_do_botao_de_turno(imagem: Image) -> int:
 	var largura := imagem.get_width()
 	var altura := imagem.get_height()
 	var passo := maxi(1, largura / 500)
 	var melhor := 0
-	for y in range(int(altura * 0.76), altura, 2):
+	for y in range(int(altura * 0.70), int(altura * 0.76), 2):
 		var x_min := largura
 		var x_max := -1
 		for x in range(int(largura * 0.6), largura, passo):
 			var cor := imagem.get_pixel(x, y)
-			if cor.r > 0.5 and cor.g - cor.b > 0.3 and cor.r - cor.b > 0.45:
+			if cor.r > 0.4 and cor.g - cor.b > 0.2 and cor.r - cor.b > 0.35 and cor.b < 0.2:
 				x_min = mini(x_min, x)
 				x_max = maxi(x_max, x)
 		if x_max >= 0:
