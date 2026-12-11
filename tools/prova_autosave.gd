@@ -17,16 +17,20 @@ extends SceneTree
 #   2) esperar o log em user://prova_autosave.txt passar do turno 20 e matar:
 #      taskkill /F /PID <pid>
 #   3) Godot --path . --script res://tools/prova_autosave.gd --quit-after 900 -- --modo=reabrir
+#
+# Desde 11/12/2026 os parametros da partida sao opcionais e vem depois de `--`, para a prova rodar
+# tambem no mapa de producao do portao 2 (44x30, semente 20261211, seis donos): --semente=N,
+# --tamanho=LxA, --oponentes=roma,maias,... e --turnos=N. Sem nenhum deles, a partida e a da nota 62.
 
 const SALVAR := preload("res://scripts/sim/salvar.gd")
 const JOGO := preload("res://scripts/sim/jogo.gd")
 
 const LOG := "user://prova_autosave.txt"
-const SEMENTE := 20261212
-const LARGURA := 30
-const ALTURA := 22
-const OPONENTES := ["egito", "maias"]
-const TURNOS := 80
+const SEMENTE_PADRAO := 20261212
+const LARGURA_PADRAO := 30
+const ALTURA_PADRAO := 22
+const OPONENTES_PADRAO := ["egito", "maias"]
+const TURNOS_PADRAO := 80
 const PAUSA := 0.4
 
 
@@ -41,6 +45,42 @@ func _argumento(nome: String, padrao: String) -> String:
 		if texto.begins_with(nome + "="):
 			return texto.substr(nome.length() + 1)
 	return padrao
+
+
+func _inteiro(nome: String, padrao: int) -> int:
+	var texto := _argumento(nome, "")
+	return int(texto) if texto != "" else padrao
+
+
+func _lista(nome: String, padrao: Array) -> Array:
+	var texto := _argumento(nome, "")
+	if texto == "":
+		return padrao
+	var saida := []
+	for parte in texto.split(","):
+		var nome_da_civ := String(parte).strip_edges()
+		if nome_da_civ != "":
+			saida.append(nome_da_civ)
+	return saida if saida.size() > 0 else padrao
+
+
+# Configuracao da partida desta execucao: le os argumentos uma vez e devolve o que _jogar usa.
+func _config() -> Dictionary:
+	var largura := LARGURA_PADRAO
+	var altura := ALTURA_PADRAO
+	var tamanho := _argumento("--tamanho", "")
+	if tamanho.contains("x"):
+		var partes := tamanho.split("x")
+		if partes.size() == 2:
+			largura = int(partes[0])
+			altura = int(partes[1])
+	return {
+		"semente": _inteiro("--semente", SEMENTE_PADRAO),
+		"largura": largura,
+		"altura": altura,
+		"oponentes": _lista("--oponentes", OPONENTES_PADRAO),
+		"turnos": _inteiro("--turnos", TURNOS_PADRAO),
+	}
 
 
 func _hash(jogo) -> String:
@@ -72,6 +112,7 @@ func _rodar() -> void:
 
 
 func _jogar(cena) -> void:
+	var conf := _config()
 	var log := FileAccess.open(LOG, FileAccess.WRITE)
 	if log == null:
 		print("prova: nao consegui escrever o log em %s" % LOG)
@@ -79,9 +120,15 @@ func _jogar(cena) -> void:
 		return
 	log.store_line("diretorio %s" % OS.get_user_data_dir())
 	log.store_line("automatico %s" % String(cena.get("caminho_automatico")))
+	log.store_line("partida semente=%d mapa=%dx%d donos=%d turnos=%d" % [
+		int(conf["semente"]), int(conf["largura"]), int(conf["altura"]),
+		int(conf["oponentes"].size()) + 1, int(conf["turnos"])])
 	log.flush()
 	print("prova: diretorio %s" % OS.get_user_data_dir())
 	print("prova: automatico %s" % String(cena.get("caminho_automatico")))
+	print("prova: partida semente=%d mapa=%dx%d donos=%d turnos=%d" % [
+		int(conf["semente"]), int(conf["largura"]), int(conf["altura"]),
+		int(conf["oponentes"].size()) + 1, int(conf["turnos"])])
 	# A cena nasce no titulo: a grade, o HUD e as pecas so existem depois de a partida ser montada,
 	# que e o que a transicao do botao Comecar faz antes de a tela de partida nova aparecer.
 	if cena.get("tela_de_titulo") != null:
@@ -91,7 +138,8 @@ func _jogar(cena) -> void:
 	cena._montar_partida(true)
 	await process_frame
 	await process_frame
-	await cena._comecar_partida_nova(SEMENTE, LARGURA, ALTURA, "roma", "", OPONENTES, {})
+	await cena._comecar_partida_nova(int(conf["semente"]), int(conf["largura"]), int(conf["altura"]),
+		"roma", "", conf["oponentes"], {})
 	await process_frame
 	if cena.get("jogo") == null:
 		log.store_line("FALHA: a partida nao montou")
@@ -101,7 +149,7 @@ func _jogar(cena) -> void:
 		return
 	log.store_line("inicio turno=%d assinatura=%s" % [int(cena.jogo.turno), _hash(cena.jogo)])
 	log.flush()
-	for i in range(TURNOS):
+	for i in range(int(conf["turnos"])):
 		if bool(cena.get("partida_encerrada")):
 			log.store_line("fim partida encerrada no turno %d" % int(cena.jogo.turno))
 			log.flush()
@@ -113,7 +161,7 @@ func _jogar(cena) -> void:
 			int(cena.jogo.turno), antes, _hash(cena.jogo), _tamanho(String(cena.get("caminho_automatico")))])
 		log.flush()
 		await create_timer(PAUSA).timeout
-	print("prova: rodou %d turnos e nao foi morto" % TURNOS)
+	print("prova: rodou %d turnos e nao foi morto" % int(conf["turnos"]))
 	quit(2)
 
 

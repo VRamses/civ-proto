@@ -363,3 +363,24 @@ marcador obrigatório no log inteiro.
 - Um modelador continua devendo o que a 40 px não resolve: o prato diz a classe, não a peça. Os nove
   soldados de corpo levam a mesma marca, então o que separa um do outro é a silhueta e a cor, e é aí
   que a peça de 136 triângulos, como o blindado, depende só de forma.
+
+## 11. As capturas e a aprovação do dono
+
+A folha antes e depois está versionada em `docs/estudio/telas/T5-antes-depois.png` (1870x2036): quatro
+linhas rotuladas e quatro classes (colono, guerreiro, arqueiro, batedor), mesmo dono, duas condições de
+luz. As capturas de origem, fora do git, ficam em `CivProto/build`: `t5_antes_fila.png` e
+`t5_depois_claro.png` a 16,0 de distância sem sombra de sol, `t5_antes_jogo.png` e `t5_depois_jogo.png`
+a 24,0 com sombra de sol ligada.
+
+O antes veio da árvore de antes desta frente, commit `9231cbc`, em worktree separado, com o mesmo
+script de captura; o depois, da árvore atual. As duas metades usam o mesmo enquadramento e o mesmo dono,
+senão a comparação não vale.
+
+O par só saiu diferente porque o prato não estava sendo desenhado no jogo: os triângulos dele saíam
+com o giro ao contrário da convenção do Godot e o `CULL_BACK` descartava a peça inteira. O defeito, a
+medida e o conserto de uma linha estão na
+[74](74-prato-invisivel-e-pendencias-fechadas.md).
+
+**Situação da aprovação:** capturas apresentadas ao dono em 11/12/2026, às 18h, com a folha acima. A
+pendência 4 da [73](73-auditoria-final-por-outro-modelo.md) só fecha quando ele responder, e a
+resposta entra aqui com data e nome do arquivo. Aprovação não se escreve sozinha.

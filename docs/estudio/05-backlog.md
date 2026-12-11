@@ -679,3 +679,26 @@ DeepSeek, e o resultado está em
 deles consertados na mesma rodada, entre eles o teto de 250 ms que estourou na rodada do portão 2
 (264,75 ms) e o segundo teste do medidor de escala, que media a cortina do menu em vez do painel da
 cidade e não podia reprovar nada. O que ele deixou aberto está lá com critério de aceite.
+
+Quatro das cinco pendências daquela auditoria fecharam, e a quinta (a aprovação do dono nas capturas
+do T5) espera a resposta dele. Uma delas valeu por um defeito novo. O T1 ganhou
+alvo escrito (`p95` de no máximo 250 ms e pior turno de no máximo 250 ms em três rodadas seguidas),
+linha de base na árvore de antes do T1 (`9231cbc`, p95 de 5138,30 ms) e oito rodadas seguidas do nono
+corte (p95 entre 198,99 e 229,22 ms, 25,7 vezes menor), com as vinte assinaturas de estado idênticas à
+base em todas as oito. Quatro das oito estouraram os 250 ms no pior turno, e isso está na tabela, com
+o pico tratado como hipótese de máquina, não como medição. O prato de posse do T5 **não era desenhado
+no jogo**: os triângulos saíam com o giro
+ao contrário da convenção do Godot e o `CULL_BACK` descartava o prato inteiro, o que as medidas de área
+e de cor não podiam ver porque rasterizam a geometria. Uma linha em `scripts/modelos3d.gd` consertou, e
+o par antes e depois passou a mostrar diferença, com a folha versionada em
+`docs/estudio/telas/T5-antes-depois.png`. A prova de morte brusca rodou duas vezes no mapa de produção
+(turno 21, assinatura `217dfeba5e312a5f`, arquivo e cena) e foi refeita guardando o `taskkill /F` com
+PID e hora, porque a primeira versão não guardava o assassinato; o automático do dono
+(`user://autosave.json`) foi sobrescrito por essa prova e o slot ficou vazio depois, então o Continuar
+volta a abrir o save manual dele. A prova negativa do T6 virou
+`ferramentas/prova_negativa_silhuetas.py` e reprova o portão 4e em dois dos três eixos, os mesmos da
+nota 66. A revisão independente pedida pelo dono rodou na rota `auto` da assinatura OpenCode Go, e não
+no Opus 5.5 previsto na cláusula de escopo: ela achou cinco coisas, todas conferidas e consertadas, e
+fechou o parecer dizendo que o pacote não fecha enquanto falta a
+aprovação do dono nas capturas do T5. Bateria de oito portões verde, 13.700 provas e 748 no autoteste.
+Ver [74-prato-invisivel-e-pendencias-fechadas](74-prato-invisivel-e-pendencias-fechadas.md).

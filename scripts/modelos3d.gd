@@ -740,10 +740,16 @@ func _emitir_parede(st: SurfaceTool, contorno: PackedVector2Array, cor: Color, p
 
 
 func _emitir_triangulo(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, normal: Vector3, cor: Color) -> void:
-	# Sentido de giro igual ao do terreno e ao dos .glb: (b - a) x (c - a) aponta para quem ve a
-	# face, que e a convencao que o material_unico (CULL_BACK, o padrao) espera para a face de cima
-	# aparecer. A normal vai explicita porque a peca e facetada de proposito.
-	for v in [a, b, c]:
+	# Godot desenha como face da frente a de giro HORARIO visto de fora, e o material_unico e
+	# CULL_BACK. Por isso os vertices saem em (a, c, b): quem chama pensa na regra da mao direita,
+	# com (b - a) x (c - a) apontando para fora, e a inversao aqui converte para o giro do Godot.
+	# Sem essa inversao o prato de posse inteiro nasce virado para dentro e desaparece do mapa, que
+	# foi o defeito medido em 11/12/2026: as faces do corpo vem dos .glb ja na convencao do Godot e
+	# as do prato eram as unicas fora dela. Custou o prato invisivel, com as medidas de area e de
+	# distancia de cor passando verde, porque elas rasterizam a geometria e nao perguntam ao
+	# descarte de face de tras.
+	# A normal vai explicita porque a peca e facetada de proposito.
+	for v in [a, c, b]:
 		st.set_color(cor)
 		st.set_normal(normal)
 		st.add_vertex(v)
