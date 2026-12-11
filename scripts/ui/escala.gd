@@ -23,12 +23,17 @@ extends Node
 
 const LARGURA_BASE := 1600
 const ALTURA_BASE := 900
-# O cartão de tecnologia é o painel mais alto do HUD: começa em TEC_Y = 60 e mede TEC_ALTURA =
-# 780, então termina em 840 (scripts/hud.gd). Com a janela mais larga que 16:9 o quadro lógico
-# encolhe em altura (789 em 3166x1323) e o fator da interface não pode passar de 900/840 =
-# 1,0714, senão o botão de fechar do cartão sai pela borda de baixo. O número sai da coluna
-# altura_necessaria de tools/medir_escala.gd, medida com o cartão aberto em todas as resoluções.
-const ALTURA_NECESSARIA := 840.0
+# O painel mais alto do HUD é o da cidade: começa em CIDADE_Y = 72 e mede CIDADE_ALTURA = 700,
+# então termina em 772 (scripts/hud.gd). O cartão de tecnologia mede 780 na base, mas não é mais
+# ele quem manda neste número: encolhe para caber no pé do quadro lógico (altura_do_cartao_tec,
+# em scripts/hud.gd) e o fluxograma rola na vertical. Com a janela mais larga que 16:9 o quadro
+# lógico encolhe em altura (789,8 em 3166x1323) e o fator da interface não pode passar de
+# 900/780 = 1,1538, senão o painel da cidade sai pela borda de baixo. Era 840 e 900/840 = 1,0714
+# antes disso: o teto segurava o fator em 3166x1323 e em 3440x1440 de tela cheia, onde o mundo
+# pede 1,1395, e a relação hexe/barra saía em 1,79 em vez dos 1,68 da base. O número sai da
+# coluna altura_necessaria de tools/medir_escala.gd, medida com o cartão aberto em todas as
+# resoluções: 772 do painel da cidade, mais 8 px de folga.
+const ALTURA_NECESSARIA := 780.0
 # Piso, só segurança: janela muito estreita pediria fator abaixo disto.
 const FATOR_MINIMO := 0.5
 # O fator mexe no quadro lógico, que mexe na razão de aspecto, que mexe no fov e no fator de
@@ -77,7 +82,8 @@ func _aplicar_piso() -> void:
 	janela.min_size = Vector2i(LARGURA_MINIMA, ALTURA_MINIMA)
 
 
-# O fator do 2D em uso: 1,0 em 16:9, 1,0714 em 3166x1323 (o teto), 1,0341 em 2410x1439.
+# O fator do 2D em uso: 1,0 em 16:9, 1,1395 em 3166x1323 e em 3440x1440 de tela cheia (o teto
+# deixa passar), 1,0341 em 2410x1439.
 func fator() -> float:
 	return _fator
 
@@ -98,9 +104,9 @@ func aplicar_fator(fator_do_mundo: float) -> void:
 	# 2D cresce 1,506 e o 3D 1,599, e sem esse termo a interface encolheria 6% em relação ao
 	# mundo (relação 1,787 em vez de 1,684, medido antes desta linha existir).
 	var alvo := fator_do_mundo * (_escala_do_mundo(janela.size) / do_motor)
-	# Teto: a altura lógica que sobra dividida pela que o cartão mais alto precisa. Não é um
+	# Teto: a altura lógica que sobra dividida pela que o painel mais alto precisa. Não é um
 	# número fixo porque a altura lógica sem fator muda com o aspecto: 900 em 16:9 e em
-	# 3166x1323 (teto 1,0714), 955 em 2410x1439 (teto 1,137).
+	# 3166x1323 (teto 1,1538), 955 em 2410x1439 (teto 1,225).
 	var teto := (float(janela.size.y) / do_motor) / ALTURA_NECESSARIA
 	alvo = clampf(alvo, FATOR_MINIMO, teto)
 	if absf(alvo - 1.0) < ZONA_MORTA:

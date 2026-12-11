@@ -31,6 +31,12 @@ extends SceneTree
 # invade a vizinha, que o conteúdo passa da janela (logo há o que rolar), que a última era
 # fica inteira dentro do conteúdo e que a tela abre na primeira era, não no fim.
 #
+# A tela larga mexeu na altura: em 3166x1323 e em 3440x1440 de tela cheia o quadro lógico fica
+# em 789,8 e o cartão de tecnologia encolhe de 840 para 713,8, com a faixa do grafo em 545,8.
+# Por isso a rolagem vertical passou de DISABLED para AUTO (o conteúdo tem 598) e
+# _conferir_faixa_curta prova as duas pontas: em 1600x900 a barra vertical nem aparece, e na
+# faixa curta ela aparece, sobra rolagem e a última era continua alcançável pela roda e pela seta.
+#
 # As 7 provas originais continuam iguais. A linha final mudou de
 # "PESQUISA OK" para "TESTE DE PESQUISA OK", no formato das outras suítes.
 # Roda sem tela: Godot --headless --path . --script tools/teste_pesquisa.gd --quit
@@ -50,7 +56,7 @@ const SEMENTE := 20261201
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 192
+const TOTAL_ESPERADO := 212
 
 var provas := 0
 var falhas := 0
@@ -83,6 +89,7 @@ func _rodar() -> void:
 	_conferir_selecao_e_navegacao()
 	_conferir_fim_de_era()
 	await _conferir_janela_de_oito_eras()
+	await _conferir_faixa_curta()
 	_conferir_cancelar()
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: TESTE DE PESQUISA: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -869,8 +876,15 @@ func _conferir_janela_de_oito_eras() -> void:
 	_ok(rolo != null, "o grafo mora num ScrollContainer, que é quem rola")
 	if rolo == null:
 		return
-	_ok(rolo.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED,
-		"a rolagem vertical está desligada: o conteúdo cabe nos 612 px da faixa")
+	# A rolagem vertical existe e está em AUTO, e não desligada: em 1600x900 a faixa tem 612 e
+	# o conteúdo 598, então a barra nem aparece; em tela larga o cartão de tecnologia encolhe e a
+	# era de baixo passa a precisar dela. Quem prova a faixa curta é _conferir_faixa_curta.
+	var barra_v := rolo.get_v_scroll_bar()
+	_ok(rolo.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO,
+		"a rolagem vertical está em AUTO, para a faixa curta de tela larga")
+	_ok(barra_v.max_value <= barra_v.page + 0.5,
+		"em 1600x900 os 598 px de conteúdo cabem nos 612 da faixa e a barra vertical não aparece: trilho de %.0f px para página de %.0f"
+			% [barra_v.max_value, barra_v.page])
 	var barra := rolo.get_h_scroll_bar()
 	# A barra com trilho maior que a página é a pista de que existe era fora da vista: sem
 	# ela o jogador vê a oitava coluna cortada na beirada e não sabe que o resto está ali.
@@ -926,6 +940,134 @@ func _conferir_janela_de_oito_eras() -> void:
 		"a roda do mouse rola o grafo para o lado: rolagem em %d px" % rolo.scroll_horizontal)
 
 	rolo.scroll_horizontal = 0
+
+
+# ------------------------------------------------------------------ faixa curta de tela larga
+
+# Em tela mais larga que 16:9 o quadro lógico fica mais baixo que os 856 que o cartão pede, e o
+# cartão de tecnologia encolhe (scripts/hud.gd, altura_do_cartao_tec): em 3166x1323 e em 3440x1440
+# de tela cheia a altura lógica é 789,8, então o cartão fica em 713,8 e a faixa do grafo em 545,8.
+# Aqui a prova chama o ajuste com o número da tela larga, sem redimensionar o viewport: o headless
+# mede 1600x1600, e mexer nele derrubaria as provas de geometria da base.
+func _conferir_faixa_curta() -> void:
+	# A conta da altura sai da tela: no headless (1600x1600) o teto de 780 está abaixo dos
+	# 1600 - 60 - 16, então o cartão vale o teto, o mesmo de 1600x900.
+	_ok(is_equal_approx(hud.altura_do_cartao_tec(), 780.0),
+		"com quadro lógico de 1600 o cartão de tecnologia fica no teto de 780: %.1f px"
+			% hud.altura_do_cartao_tec())
+	_ok(is_equal_approx(hud.altura_do_cartao_tec(), HUD.TEC_ALTURA),
+		"e o teto é o TEC_ALTURA do const, não um número solto: %.1f px" % HUD.TEC_ALTURA)
+	# O cartão pede 780, o mesmo número que scripts/ui/escala.gd guarda em ALTURA_NECESSARIA, e não
+	# menos que a borda de baixo do painel da cidade (72 + 700 = 772): é essa igualdade que deixa o
+	# teto do fator em 900/780. Pediu 840 até esta rodada, e os 60 px a mais seguravam a interface
+	# em 1,0714 em tela larga.
+	_ok(is_equal_approx(HUD.TEC_ALTURA, 780.0)
+		and HUD.TEC_ALTURA >= HUD.CIDADE_Y + HUD.CIDADE_ALTURA,
+		"o cartão pede 780 px, o teto de escala.gd, e não menos que os %.0f do painel da cidade: %.1f"
+			% [HUD.CIDADE_Y + HUD.CIDADE_ALTURA, HUD.TEC_ALTURA])
+	var base_medidas: Dictionary = hud._medidas_da_tecnologia(780.0)
+	_ok(is_equal_approx(float(base_medidas["divisor"]), 700.0)
+		and is_equal_approx(float(base_medidas["rodape"]), 722.0),
+		"em 780 as medidas dão o divisor de 700 e o rodapé de 722, os números da base: %.1f e %.1f"
+			% [base_medidas["divisor"], base_medidas["rodape"]])
+	_ok(is_equal_approx(float(base_medidas["faixa"]), 612.0),
+		"em 780 a faixa do grafo continua nos 612 px: %.1f px" % base_medidas["faixa"])
+	var larga_medidas: Dictionary = hud._medidas_da_tecnologia(713.8)
+	_ok(is_equal_approx(float(larga_medidas["faixa"]), 545.8),
+		"em 713,8 a faixa encolhe para 545,8 px: %.1f px" % larga_medidas["faixa"])
+	_ok(is_equal_approx(float(larga_medidas["rodape"]), 655.8)
+		and is_equal_approx(float(larga_medidas["divisor"]), 633.8),
+		"e o rodapé sobe junto, para 655,8 com o divisor em 633,8: %.1f e %.1f"
+			% [larga_medidas["rodape"], larga_medidas["divisor"]])
+
+	# Ida e volta de verdade: abre as oito eras, encolhe o cartão com o número da tela larga,
+	# confere o leiaute, e devolve ao tamanho da base, para as provas seguintes verem a base.
+	hud.esconder_tecnologia()
+	_abrir_com_oito_eras()
+	await process_frame
+	var rolo: ScrollContainer = hud._rolo_tec
+	var fluxo = hud._fluxo_tec
+	_ok(rolo != null and rolo.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO,
+		"o grafo lê a faixa do cartão e liga a rolagem vertical em AUTO")
+	if rolo == null:
+		return
+	hud.ajustar_a_tecnologia(713.8)
+	await process_frame
+	await process_frame
+	_ok(is_equal_approx(hud._cartao_tec.size.y, 713.8),
+		"o cartão encolhe para 713,8 px: %.1f px" % hud._cartao_tec.size.y)
+	_ok(is_equal_approx(rolo.size.y, 545.8),
+		"e a faixa do grafo fica nos 545,8 px: %.1f px" % rolo.size.y)
+	_ok(is_equal_approx(hud._btn_tec_fechar.position.y, 655.8)
+		and is_equal_approx(hud._btn_tec_cancelar.position.y, 655.8),
+		"os dois botões do rodapé sobem com a faixa, para 655,8: %.1f e %.1f"
+			% [hud._btn_tec_fechar.position.y, hud._btn_tec_cancelar.position.y])
+	# O cartão termina em 60 + 713,8 = 773,8, dentro dos 789,8 do quadro lógico da tela larga.
+	_ok(hud._cartao_tec.position.y + hud._cartao_tec.size.y <= 789.8,
+		"o cartão termina dentro do quadro lógico de 789,8 da tela larga: em %.1f"
+			% (hud._cartao_tec.position.y + hud._cartao_tec.size.y))
+	# O conteúdo do grafo não encolhe com a faixa: quem rola é a barra, e a era de baixo continua
+	# inteira no desenho. Encolher o conteúdo é o que cortaria a última tecnologia da árvore.
+	_ok(is_equal_approx(fluxo.altura_do_conteudo(), 598.0),
+		"o grafo desenha a mesma altura de conteúdo, 598 px: %.0f px" % fluxo.altura_do_conteudo())
+	var barra_v := rolo.get_v_scroll_bar()
+	_ok(barra_v.max_value > barra_v.page,
+		"a barra vertical aparece na faixa curta: trilho de %.0f px para página de %.0f"
+			% [barra_v.max_value, barra_v.page])
+	# A página da barra tem 545,8 da faixa menos os 10 px da barra horizontal: 535,8, e sobra a
+	# diferença até os 598 do conteúdo.
+	_ok(absf((barra_v.max_value - barra_v.page) - 62.2) <= 1.5,
+		"sobram 62 px de rolagem vertical (598 de conteúdo em página de %.0f): %.1f px"
+			% [barra_v.page, barra_v.max_value - barra_v.page])
+	# Rolar até o fim tem de mostrar a era de baixo inteira: é a promessa de que a última era
+	# continua alcançável em tela larga, e não só a primeira. O nó medido é o de baixo da era
+	# (linha 5, de 510 a 598), e não o do topo (linha 0, de 20 a 108): o do topo já está na
+	# vista em qualquer rolagem, então não diz nada sobre o eixo vertical.
+	rolo.scroll_vertical = int(barra_v.max_value)
+	await process_frame
+	await process_frame
+	var caixa: Rect2 = fluxo._retangulo_do_no("no_7_5")
+	var fim: float = caixa.position.y + caixa.size.y - float(rolo.scroll_vertical)
+	_ok(fim <= float(barra_v.page) + 0.5,
+		"rolado até o fim, o nó de baixo da última era termina em %.0f de %.0f px de página"
+			% [fim, barra_v.page])
+	_ok(rolo.scroll_vertical > 0,
+		"a rolagem vertical chegou a %d px, então a faixa curta rola de verdade"
+			% rolo.scroll_vertical)
+	# O teclado tem de alcançar a era de baixo sozinho, sem o jogador achar a barra: a seta
+	# seleciona e o grafo pede a rolagem até o nó, nos dois eixos. O alvo é o nó de baixo da
+	# última coluna, o único que exige rolar nos dois eixos: no topo da era o eixo vertical
+	# não tem para onde andar (20 a 108 já cabe na página de 535,8) e a prova veria zero sem
+	# nada estar quebrado.
+	rolo.scroll_vertical = 0
+	rolo.scroll_horizontal = 0
+	await process_frame
+	fluxo._selecionar("no_7_5")
+	await process_frame
+	await process_frame
+	var barra_h := rolo.get_h_scroll_bar()
+	var janela := Vector2(barra_h.page, barra_v.page)
+	var desvio := Vector2(float(barra_h.value), float(barra_v.value))
+	var esq := caixa.position.x - desvio.x
+	var dir := janela.x - (caixa.position.x + caixa.size.x - desvio.x)
+	var topo := caixa.position.y - desvio.y
+	var base := janela.y - (caixa.position.y + caixa.size.y - desvio.y)
+	var pior := minf(minf(esq, dir), minf(topo, base))
+	_ok(barra_h.value > 0.0 and barra_v.value > 0.0 and pior >= -0.5,
+		("a seleção pela seta rola os dois eixos e deixa o nó de baixo inteiro na vista: "
+			+ "horizontal %.0f, vertical %.0f, folga mínima de %.1f px")
+			% [barra_h.value, barra_v.value, pior])
+	# Volta à base: o cartão tem de aceitar o tamanho de volta, senão as provas seguintes
+	# mediriam um cartão de tela larga.
+	hud.ajustar_a_tecnologia(780.0)
+	rolo.scroll_vertical = 0
+	rolo.scroll_horizontal = 0
+	await process_frame
+	await process_frame
+	_ok(is_equal_approx(rolo.size.y, 612.0) and is_equal_approx(hud._cartao_tec.size.y, 780.0)
+		and barra_v.max_value <= barra_v.page + 0.5,
+		"o ajuste volta à base: cartão de 780, faixa de 612 e a barra vertical some de novo")
+	hud.esconder_tecnologia()
 
 
 # ------------------------------------------------------------------ cancelar

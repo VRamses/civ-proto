@@ -4,7 +4,9 @@ extends SceneTree
 # vinheta calculados, os cinco itens do menu centrados na tela, "Continuar" desabilitado sem save
 # e sem motivo escrito, ausência por nó da régua, do nome do jogo, do rodapé e da dica, transição
 # de 240 ms medida em quadros, e a cena real abrindo sem partida, com Esc abrindo o menu da HUD
-# e F10 abrindo o mesmo menu.
+# e F10 abrindo o mesmo menu. Na cena real, o fim do turno grava o arquivo automático sem tocar no
+# save do F5, "Continuar" escolhe o mais novo dos dois, a lista mostra "Automático, turno N" e
+# arquivo corrompido não custa a partida em andamento.
 #
 # Uso:
 #   Godot --headless --path . --script res://tools/teste_titulo.gd --quit
@@ -32,11 +34,18 @@ const EMBLEMA := preload("res://scripts/ui/emblema.gd")
 const MAIN := preload("res://scripts/main.gd")
 const EVENTOS := preload("res://scripts/sim/eventos.gd")
 const GRADE := preload("res://scripts/hex_grid.gd")
+const SALVAR := preload("res://scripts/sim/salvar.gd")
+const JOGO := preload("res://scripts/sim/jogo.gd")
 
 # O viewport lógico do projeto: 1600x900 com stretch "canvas_items". O autoload Escala força
 # este tamanho quando o servidor é headless, que é o caso desta suíte.
 const TELA := Vector2(1600.0, 900.0)
 const CAMINHO_DO_SAVE := "user://partida.json"
+# A cena de prova grava no fim de cada turno: os dois caminhos de salvamento dela apontam para
+# esta pasta, para a suíte não escrever no user:// do jogador.
+const PASTA_DA_PROVA := "user://teste_titulo_salvos"
+const ARQ_DA_PROVA := PASTA_DA_PROVA + "/partida.json"
+const ARQ_AUTOMATICO := PASTA_DA_PROVA + "/autosave.json"
 # Um quadro a 60 Hz: a transição de 240 ms tem 15 quadros e o meio cai entre o sétimo e o oitavo.
 const QUADRO := 1.0 / 60.0
 
@@ -57,7 +66,7 @@ const ASSINATURAS_DOS_EMBLEMAS := {
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 263
+const TOTAL_ESPERADO := 304
 
 var provas := 0
 var falhas := 0
@@ -641,7 +650,15 @@ func _impressao(grade) -> String:
 
 
 func _conferir_cena() -> void:
+	# A cena é a de verdade e grava no fim de cada turno: os dois caminhos de salvamento dela
+	# apontam para a pasta da prova, senão a suíte escreveria no user:// do jogador.
+	_limpar_pasta_da_prova()
+	DirAccess.make_dir_recursive_absolute(PASTA_DA_PROVA)
+	var bytes_do_save_do_jogador_antes := _bytes_do_arquivo(CAMINHO_DO_SAVE)
+	var bytes_do_autosave_antes := _bytes_do_arquivo(MAIN.CAMINHO_AUTOMATICO)
 	var cena = MAIN.new()
+	cena.caminho_salvo = ARQ_DA_PROVA
+	cena.caminho_automatico = ARQ_AUTOMATICO
 	get_root().add_child(cena)
 
 	# O título abre sem partida: nada da partida existe por trás, nem escondido.
@@ -807,6 +824,136 @@ func _conferir_cena() -> void:
 				% [cena.jogo.turno, cena.jogo.semente])
 	cena.hud.esconder_menu()
 
+	# T2 de 11/12/2026: autosave do fim do turno, "Continuar" abrindo o mais novo dos dois
+	# arquivos e carga que não custa a partida em andamento. A prova anda pelos caminhos de
+	# verdade da cena: os três turnos acima já passaram pelo fim do turno.
+	var bytes_do_save_do_jogador := _bytes_do_arquivo(cena.caminho_salvo)
+	_ok(bytes_do_save_do_jogador.is_empty(),
+		"sem F5 nenhum turno escreveu o save do jogador: a pasta da prova não tem partida.json")
+	var autosave_apos_tres: Dictionary = SALVAR.ler(cena.caminho_automatico)
+	_ok(bool(autosave_apos_tres.get("ok", false)),
+		"o fim do turno gravou o autosave na pasta da prova")
+	_ok(int(autosave_apos_tres.get("estado", {}).get("turno", -1)) == int(cena.jogo.turno),
+		"o autosave tem o turno da partida, %d" % int(cena.jogo.turno))
+	_ok(int(autosave_apos_tres.get("versao_origem", -1)) == SALVAR.versao(),
+		"e o autosave é um arquivo na versão de hoje, a mesma que a leitura aceita")
+	cena._salvar_partida()
+	var bytes_do_f5 := _bytes_do_arquivo(cena.caminho_salvo)
+	_ok(not bytes_do_f5.is_empty(), "F5 grava o save do jogador na pasta da prova")
+	var turno_do_f5: int = int(cena.jogo.turno)
+	for i in 2:
+		cena._next_turn()
+	_ok(_bytes_do_arquivo(cena.caminho_salvo) == bytes_do_f5,
+		"dois turnos depois o save do jogador está byte por byte igual, sem F5 no meio")
+	var autosave_apos_dois: Dictionary = SALVAR.ler(cena.caminho_automatico)
+	_ok(int(autosave_apos_dois.get("estado", {}).get("turno", -1)) == int(cena.jogo.turno),
+		"e o autosave andou junto, no turno %d" % int(cena.jogo.turno))
+	_ok(int(autosave_apos_dois.get("estado", {}).get("turno", -1)) > turno_do_f5,
+		"o autosave ficou mais novo que o save gravado à mão")
+	# A escolha do Continuar não depende do relógio da prova: as datas entram escritas à mão, uma
+	# antiga e uma nova, e a cena tem de abrir a nova. O que se prova é que a cena delega a decisão
+	# ao Salvar, e não uma regra própria que poderia divergir da lista de F9.
+	var estado_para_escolha: Dictionary = cena.jogo.retrato_para_arquivo()
+	var gravou_manual: bool = bool(SALVAR.gravar(cena.caminho_salvo,
+		_envelope_com_data(estado_para_escolha, "2026-12-04T18:00:00Z")).get("ok", false))
+	var gravou_automatico: bool = bool(SALVAR.gravar(cena.caminho_automatico,
+		_envelope_com_data(estado_para_escolha, "2026-12-04T19:00:00Z")).get("ok", false))
+	_ok(gravou_manual and gravou_automatico,
+		"os dois arquivos da escolha do Continuar estão gravados com data declarada")
+	_ok(cena._caminho_mais_novo() == cena.caminho_automatico,
+		"Continuar escolhe o autosave, que é o mais novo dos dois")
+	_ok(bool(SALVAR.gravar(cena.caminho_salvo,
+			_envelope_com_data(estado_para_escolha, "2026-12-04T20:00:00Z")).get("ok", false))
+			and cena._caminho_mais_novo() == cena.caminho_salvo,
+		"gravado à mão depois, o F5 passa a ser o mais novo")
+	_ok(cena._tem_jogo_salvo(), "com os dois arquivos a abertura libera o Continuar")
+	_ok(cena._caminho_mais_novo() == SALVAR.mais_novo_entre(cena.caminho_salvo,
+			cena.caminho_automatico),
+		"e quem decide é a mesma função do Salvar, sem regra duplicada na cena")
+	# A linha da lista: o autosave não aparece como "autosave", aparece com o turno dele.
+	var item_automatico: Dictionary = {"caminho": cena.caminho_automatico, "nome": "autosave",
+		"valido": true, "turno": int(cena.jogo.turno)}
+	_ok(cena.salvamentos._nome_do_item(item_automatico)
+			== "Automático, turno %d" % int(cena.jogo.turno),
+		"a lista nomeia o autosave como Automático com o turno dele")
+	_ok(cena.salvamentos._nome_do_item({"caminho": cena.caminho_salvo, "nome": "partida",
+			"valido": true}) == "partida", "o save gravado à mão continua com o nome do arquivo")
+	_ok(cena.salvamentos._nome_do_item({"caminho": cena.caminho_automatico, "nome": "autosave",
+			"valido": false}) == "Automático  ·  inválido",
+		"autosave inválido não promete turno nenhum")
+	cena._abrir_lista_de_salvamentos(false)
+	var linha_do_automatico := ""
+	var linhas_da_lista: int = cena.salvamentos.quantidade()
+	for i in linhas_da_lista:
+		if String(cena.salvamentos.texto_da_linha(i)).begins_with("Automático, turno"):
+			linha_do_automatico = String(cena.salvamentos.texto_da_linha(i))
+	_ok(linhas_da_lista == 2 and linha_do_automatico != "",
+		"a lista de F9 mostra os dois arquivos, e a linha do autosave diz o turno: %s"
+			% linha_do_automatico)
+	cena.salvamentos.fechar()
+
+	# Quatro jeitos de estragar o mesmo save mais o texto cortado no meio: nenhum deles pode
+	# custar a partida em andamento, que antes era aplicada no jogo vivo e voltava pela metade.
+	var assinatura_da_partida: String = cena.jogo.assinatura()
+	var jogo_da_partida = cena.jogo
+	var estado_bom: Dictionary = cena.jogo.retrato_para_arquivo()
+	var tortos: Array = []
+	var sem_largura: Dictionary = estado_bom.duplicate(true)
+	sem_largura.erase("largura")
+	tortos.append(["sem largura", sem_largura])
+	var jogadores_como_texto: Dictionary = estado_bom.duplicate(true)
+	jogadores_como_texto["jogadores"] = "Jogador e Rival"
+	tortos.append(["jogadores como texto", jogadores_como_texto])
+	var tile_torto: Dictionary = estado_bom.duplicate(true)
+	var unidades_tortas: Array = (tile_torto.get("unidades", []) as Array).duplicate(true)
+	if not unidades_tortas.is_empty():
+		var primeira: Dictionary = unidades_tortas[0]
+		primeira["tile"] = {"x": 3}
+	tile_torto["unidades"] = unidades_tortas
+	tortos.append(["casa sem o segundo número", tile_torto])
+	var sem_semente: Dictionary = estado_bom.duplicate(true)
+	sem_semente.erase("semente")
+	tortos.append(["sem semente", sem_semente])
+	var indice_do_torto := 0
+	for torto in tortos:
+		indice_do_torto += 1
+		var caminho_torto: String = PASTA_DA_PROVA + "/torto_%d.json" % indice_do_torto
+		var gravou_torto: Dictionary = SALVAR.gravar(caminho_torto, SALVAR.montar(torto[1]))
+		_ok(bool(gravou_torto.get("ok", false)),
+			"o arquivo torto %d foi gravado no disco" % indice_do_torto)
+		_ok(not cena._carregar_partida(caminho_torto),
+			"a cena recusa o arquivo %s" % String(torto[0]))
+		_ok(cena.jogo == jogo_da_partida and cena.jogo.assinatura() == assinatura_da_partida,
+			"a partida em andamento fica idêntica depois do arquivo %s" % String(torto[0]))
+	var texto_bom: String = FileAccess.get_file_as_string(cena.caminho_salvo)
+	var caminho_truncado: String = PASTA_DA_PROVA + "/torto_5.json"
+	_escrever(caminho_truncado, texto_bom.substr(0, texto_bom.length() / 2))
+	_ok(not cena._carregar_partida(caminho_truncado),
+		"a cena recusa o texto cortado no meio")
+	_ok(cena.jogo == jogo_da_partida and cena.jogo.assinatura() == assinatura_da_partida,
+		"e a partida em andamento continua idêntica depois do truncado")
+
+	# O autosave do turno 20 volta exatamente como foi gravado, e num Jogo novo.
+	var estado_20: Dictionary = cena.jogo.retrato_para_arquivo()
+	estado_20["turno"] = 20
+	_ok(bool(SALVAR.gravar(cena.caminho_automatico, SALVAR.montar(estado_20)).get("ok", false)),
+		"o autosave do turno 20 foi gravado no arquivo automático")
+	var referencia_do_autosave = JOGO.new()
+	_ok(referencia_do_autosave.carregar_retrato(
+			SALVAR.ler(cena.caminho_automatico).get("estado", {})),
+		"o arquivo do turno 20 abre sozinho na simulação")
+	_ok(cena._carregar_partida(cena.caminho_automatico),
+		"a cena carrega o autosave do turno 20")
+	_ok(cena.jogo != jogo_da_partida and int(cena.jogo.turno) == 20,
+		"a partida veio num Jogo novo, no turno 20")
+	_ok(cena.jogo.assinatura() == referencia_do_autosave.assinatura(),
+		"o autosave do turno 20 devolve exatamente a partida que foi gravada")
+	_ok(int(cena.jogo.semente) == int(estado_20.get("semente", 0)),
+		"a semente da partida carregada é a do arquivo")
+	_ok(cena.grid != null and int(cena.grid.width) == int(estado_20.get("largura", 0))
+			and int(cena.grid.height) == int(estado_20.get("altura", 0)),
+		"a grade da cena volta com o tamanho do mapa do arquivo")
+
 	# P4 de 07/12/2026, com o print na mao: no caminho do titulo o Voltar da tela de
 	# partida nova caia no menu da partida, com Continuar e Salvar de um jogo que o jogador
 	# nao escolheu comecar e que ele nunca viu. A prova anda o caminho inteiro, do jogo para a
@@ -837,6 +984,16 @@ func _conferir_cena() -> void:
 	get_root().remove_child(cena)
 	cena.free()
 
+	# A suíte abre a cena de verdade com a partida viva e ela grava no fim de cada turno: o
+	# user:// do jogador tem de sair daqui exatamente como entrou.
+	_ok(_bytes_do_arquivo(CAMINHO_DO_SAVE) == bytes_do_save_do_jogador_antes,
+		"a suíte não tocou no save do jogador: user://partida.json está como estava")
+	_ok(_bytes_do_arquivo(MAIN.CAMINHO_AUTOMATICO) == bytes_do_autosave_antes,
+		"e o autosave da prova não caiu no user://autosave.json do jogador")
+	_limpar_pasta_da_prova()
+	_ok(not DirAccess.dir_exists_absolute(PASTA_DA_PROVA),
+		"a pasta de salvamentos da prova foi apagada no fim")
+
 
 func _texto_do_topo(pilha: VBoxContainer) -> String:
 	if pilha == null or pilha.get_child_count() == 0:
@@ -864,6 +1021,35 @@ func _esconder_paineis(cena) -> void:
 
 
 # ------------------------------------------------------------------ utilidades
+
+
+func _bytes_do_arquivo(caminho: String) -> PackedByteArray:
+	# Bytes crus, não texto: a prova de "o save do jogador não mudou" tem de ser byte por byte.
+	if not FileAccess.file_exists(caminho):
+		return PackedByteArray()
+	return FileAccess.get_file_as_bytes(caminho)
+
+
+func _escrever(caminho: String, texto: String) -> void:
+	var arquivo := FileAccess.open(caminho, FileAccess.WRITE)
+	if arquivo == null:
+		return
+	arquivo.store_string(texto)
+	arquivo.close()
+
+
+# Envelope com data declarada: a prova da escolha do mais novo não pode depender do relógio da
+# máquina, senão dois arquivos gravados no mesmo segundo empatam e a prova vira sorte.
+func _envelope_com_data(estado: Dictionary, data: String) -> Dictionary:
+	return {"versao": SALVAR.versao(), "gravado_em": data, "estado": estado.duplicate(true)}
+
+
+func _limpar_pasta_da_prova() -> void:
+	if not DirAccess.dir_exists_absolute(PASTA_DA_PROVA):
+		return
+	for nome in DirAccess.get_files_at(PASTA_DA_PROVA):
+		DirAccess.remove_absolute(PASTA_DA_PROVA + "/" + String(nome))
+	DirAccess.remove_absolute(PASTA_DA_PROVA)
 
 
 func _ao_meio() -> void:

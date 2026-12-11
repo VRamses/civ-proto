@@ -276,10 +276,16 @@ const MENU_CORTINA := T.FUNDO
 const TEC_X := 80.0
 const TEC_Y := 60.0
 const TEC_LARGURA := 1440.0
+# 780 é o teto da altura do cartão, o que cabe em 1600x900 com a margem de baixo: 60 + 780 + 16
+# fecha em 856. Em quadro lógico mais baixo que isso o cartão encolhe, ver altura_do_cartao_tec.
 const TEC_ALTURA := 780.0
 const TEC_MARGEM := 24.0
 # O grafo começa exatamente onde a primeira era começava, logo abaixo do separador do
-# cabeçalho, e termina na linha do divisor: nada na tela mudou de lugar.
+# cabeçalho. As duas linhas de baixo são as da base 1600x900, com o cartão em 780: o divisor
+# fica 80 px acima do pé do cartão (700) e o rodapé 58 (722), que é a linha dos dois botões e
+# das duas dicas. Em tela mais larga que 16:9 o quadro lógico fica mais baixo que 856, o cartão
+# encolhe com altura_do_cartao_tec() e as duas medidas saem de _medidas_da_tecnologia(), com a
+# faixa do grafo encurtando junto e a rolagem vertical entrando no lugar.
 const TEC_ERA_Y := 88.0
 const TEC_DIVISOR_Y := 700.0
 const TEC_RODAPE_Y := 722.0
@@ -526,8 +532,12 @@ var _casa_cidade := -1
 var _painel_tec: Panel
 var _cartao_tec: Panel
 var _corpo_tec: Control
-# A janela de rolagem horizontal da faixa do grafo: com 8 eras o grafo mede 2270 px e a
-# faixa do cartão mostra 1440, então o que passa da vista rola para o lado.
+# A linha que fecha o corpo do cartão de tecnologia, logo acima do rodapé: ela anda junto com o
+# pé do cartão quando a tela encurta, por isso fica guardada em vez de nascer anônima.
+var _divisor_tec: Panel
+# A janela de rolagem do grafo: com 8 eras o grafo mede 2270 px e a faixa do cartão mostra 1440,
+# então o que passa da vista rola para o lado. Na vertical ela só rola em tela larga, onde o
+# cartão encolhe e a faixa fica mais baixa que os 598 px da era mais alta.
 var _rolo_tec: ScrollContainer
 # O grafo da tela de tecnologia: um Control que desenha a árvore e guarda os nós.
 var _fluxo_tec: Control
@@ -649,6 +659,12 @@ func montar() -> void:
 	camada_do_menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(camada_do_menu)
 	_raiz_do_hud = raiz
+	# Duas peças do HUD dependem do tamanho do quadro lógico: a coluna de avisos, que encosta na
+	# borda direita, e o cartão de tecnologia, que encolhe em tela mais larga que 16:9. Ancorar
+	# resolve a largura da coluna; o cartão precisa de conta, e a conta é refeita aqui.
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_ao_mudar_a_tela):
+		vp.size_changed.connect(_ao_mudar_a_tela)
 	_painel_do_menu(camada_do_menu)
 	# A partida nova é montada por último e em CanvasLayer próprio: ela é a primeira coisa
 	# que o jogador vê antes de existir partida, e nada do HUD pode aparecer atrás dela.
@@ -1154,14 +1170,46 @@ func retangulos_da_pesquisa() -> Array[Rect2]:
 	return saida
 
 
+# Coluna de avisos: 360 de largura, 16 px de margem da borda direita e topo em 72, a mesma faixa
+# do painel da cidade e do cartão de pesquisa.
+const AVISOS_LARGURA := 360.0
+const AVISOS_ALTURA := 300.0
+const AVISOS_Y := 72.0
+
+
+# Onde a coluna de avisos nasce, em unidade lógica, para uma largura de tela qualquer: encostada
+# na borda direita (16 de margem), ou 16 px à esquerda do painel da cidade quando ele está aberto,
+# porque o painel ocupa justo a faixa onde os avisos nascem. Em 1600 dá 1224 fechada e 828 aberta.
+# A conta sai da largura do momento, e não de um número fixo: 1040 era o valor de quando a coluna
+# tinha 544 px de largura, e depois de abrir e fechar a cidade numa tela que não é 1600 ela voltava
+# 184 px para a esquerda da margem.
+func x_dos_avisos(largura: float, cidade_aberta: bool) -> float:
+	var recuo := T.MARGEM_TELA + AVISOS_LARGURA
+	if cidade_aberta:
+		# Painel da cidade: 380 de largura, 16 de margem da borda e 16 de vão até a coluna.
+		recuo += LARGURA_CIDADE + T.MARGEM_TELA
+	return largura - recuo
+
+
+# Põe a coluna de avisos no lugar dela. A âncora é a direita (offset_right = -16), então
+# redimensionar a janela com a coluna no canto já a mantém no canto; o position só é escrito aqui
+# para o caso de a coluna estar deslocada para a esquerda do painel da cidade.
+func _posicionar_avisos(cidade_aberta: bool) -> void:
+	if _pilha_avisos == null:
+		return
+	var largura := largura_da_tela()
+	var x := x_dos_avisos(largura, cidade_aberta)
+	_pilha_avisos.position = Vector2(x, AVISOS_Y)
+
+
 func _area_avisos(raiz: Control) -> void:
 	_pilha_avisos = VBoxContainer.new()
 	# 360 de largura, não 544: o aviso é uma nota, não uma faixa de sistema. Nessa largura
 	# ele cabe numa linha ou duas sem virar um bloco que cobre meio mapa, e a coluna encosta
 	# na mesma margem do canto de baixo (o botão do turno e o cartão de pesquisa também têm
-	# 360). 1224 é 1600 - 360 - 16.
-	_pilha_avisos.position = Vector2(1224.0, 72.0)
-	_pilha_avisos.size = Vector2(360.0, 300.0)
+	# 360). A posição sai de x_dos_avisos(): 1224 em 1600, que é 1600 - 360 - 16.
+	_pilha_avisos.position = Vector2(x_dos_avisos(largura_da_tela(), false), AVISOS_Y)
+	_pilha_avisos.size = Vector2(AVISOS_LARGURA, AVISOS_ALTURA)
 	# Aviso nasce no canto superior direito da tela, não da base.
 	_ancorar_a_direita(_pilha_avisos, T.MARGEM_TELA)
 	_pilha_avisos.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -2791,7 +2839,7 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 	# o painel aberto, e era justo onde nascem "Produção recusada" e "Produção cancelada".
 	# Agora ela se muda para a esquerda do painel e continua visível.
 	if _pilha_avisos != null:
-		_pilha_avisos.position = Vector2(628.0, 72.0)
+		_posicionar_avisos(true)
 		_pilha_avisos.visible = true
 
 	var rival := int(detalhe.get("dono", 0)) != 0
@@ -2826,8 +2874,10 @@ func esconder_cidade() -> void:
 	fechar_renomeio()
 	if _painel_cidade != null:
 		_painel_cidade.visible = false
+	# A coluna volta para a margem direita com a conta da largura do momento: é o mesmo lugar de
+	# quando o HUD montou, e não o de quando a coluna tinha 544 px.
 	if _pilha_avisos != null:
-		_pilha_avisos.position = Vector2(1040.0, 72.0)
+		_posicionar_avisos(false)
 		_pilha_avisos.visible = true
 
 
@@ -3013,6 +3063,67 @@ func _nome_do_terreno(tipo: String) -> String:
 
 # ------------------------------------------------------------------ tela de tecnologia
 
+# Altura do cartão de tecnologia: TEC_ALTURA é o teto, e o cartão nunca passa do pé do quadro
+# lógico menos a margem de baixo. Em 1600x900 sobram 900 - 60 - 16 = 824, então vale o teto de
+# 780. Em tela mais larga que 16:9 o quadro lógico fica mais baixo que os 856 que o cartão pede
+# (789,8 em 3166x1323 e em 3440x1440 de tela cheia), e o cartão encolhe para 713,8 em vez de sair
+# pela borda. O piso de 1 px é só para tamanho nunca ficar negativo num quadro degenerado.
+func altura_do_cartao_tec() -> float:
+	var teto := altura_da_tela() - TEC_Y - T.MARGEM_TELA
+	return maxf(minf(TEC_ALTURA, teto), 1.0)
+
+
+# As três medidas do cartão que andam com o pé, todas derivadas da altura: em 780 devolvem
+# exatamente TEC_DIVISOR_Y (700), TEC_RODAPE_Y (722) e 612 de faixa, os números da base, e em
+# 713,8 devolvem 633,8, 655,8 e 545,8.
+func _medidas_da_tecnologia(altura: float) -> Dictionary:
+	var divisor := altura - (TEC_ALTURA - TEC_DIVISOR_Y)
+	return {
+		"altura": altura,
+		"divisor": divisor,
+		"rodape": altura - (TEC_ALTURA - TEC_RODAPE_Y),
+		"faixa": divisor - TEC_ERA_Y,
+	}
+
+
+# Reposiciona o cartão de tecnologia pronto, sem remontar a tela: é o que o redimensionamento da
+# janela pede e é o que a prova de tela larga chama com a altura do quadro lógico de 3166x1323,
+# 713,8. A faixa do grafo encurta e a rolagem vertical do _rolo_tec passa a existir quando o
+# conteúdo (598 na era mais alta) não cabe nela.
+func ajustar_a_tecnologia(altura: float) -> void:
+	if _cartao_tec == null or _corpo_tec == null or _rolo_tec == null:
+		return
+	var medidas := _medidas_da_tecnologia(altura)
+	_cartao_tec.size = Vector2(_cartao_tec.size.x, altura)
+	_corpo_tec.size = Vector2(_corpo_tec.size.x, float(medidas["divisor"]))
+	_rolo_tec.size = Vector2(_rolo_tec.size.x, float(medidas["faixa"]))
+	if _divisor_tec != null:
+		_divisor_tec.position.y = float(medidas["divisor"])
+	if _btn_tec_fechar != null:
+		_btn_tec_fechar.position.y = float(medidas["rodape"])
+	if _btn_tec_cancelar != null:
+		_btn_tec_cancelar.position.y = float(medidas["rodape"])
+	if _lbl_tec_teclas != null:
+		_lbl_tec_teclas.position.y = float(medidas["rodape"]) + 9.0
+	if _lbl_tec_rodape != null:
+		_lbl_tec_rodape.position.y = float(medidas["rodape"]) + 9.0
+
+
+# Recalcula o cartão a partir do quadro lógico do momento. Roda a cada abertura da tela e quando a
+# janela muda de tamanho: o fator da interface é aplicado depois do evento de redimensionamento,
+# então a primeira conta pode sair com a escala antiga e a abertura acerta em cima.
+func _reajustar_a_tecnologia() -> void:
+	ajustar_a_tecnologia(altura_do_cartao_tec())
+
+
+# O que a tela precisa refazer quando a janela muda de tamanho: a coluna de avisos volta para a
+# borda direita (ou para a esquerda do painel da cidade, se ele está aberto) e o cartão de
+# tecnologia se ajusta à altura nova. Nada mais no HUD depende de tamanho: o resto é ancorado.
+func _ao_mudar_a_tela() -> void:
+	_posicionar_avisos(_cidade_id >= 0)
+	_reajustar_a_tecnologia()
+
+
 func _tela_da_tecnologia(raiz: Control) -> void:
 	# Cortina escura sobre o mapa: com a tela aberta o clique não chega ao mundo 3D e o
 	# HUD do jogo não fica aparecendo pelas beiradas do cartão.
@@ -3024,7 +3135,11 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	_painel_tec.visible = false
 	raiz.add_child(_painel_tec)
 
-	_cartao_tec = _painel(CARTAO, TEC_X, TEC_Y, TEC_LARGURA, TEC_ALTURA, T.RAIO_CARTAO, BORDA)
+	# A altura do cartão sai da tela, não do const: em 1600x900 dá os 780 de TEC_ALTURA, e em
+	# quadro lógico mais baixo que 856 encolhe para o pé do cartão nunca passar da borda.
+	var altura := altura_do_cartao_tec()
+	var medidas := _medidas_da_tecnologia(altura)
+	_cartao_tec = _painel(CARTAO, TEC_X, TEC_Y, TEC_LARGURA, altura, T.RAIO_CARTAO, BORDA)
 	# Centrado na largura da tela: o cartão é o mesmo (1440), o que muda é onde ele encosta.
 	_ancorar_ao_centro_horizontal(_cartao_tec)
 	_cartao_tec.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -3055,24 +3170,27 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 
 	_corpo_tec = Control.new()
 	_corpo_tec.position = Vector2.ZERO
-	_corpo_tec.size = Vector2(TEC_LARGURA, TEC_DIVISOR_Y)
+	_corpo_tec.size = Vector2(TEC_LARGURA, float(medidas["divisor"]))
 	_corpo_tec.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cartao_tec.add_child(_corpo_tec)
 
 	# O corpo do painel é o fluxograma inteiro: cabeçalhos e nós são Labels reais e a caixa
 	# e as linhas saem do _draw() do grafo. A faixa do grafo começa onde a primeira era
-	# começava (88) e termina na linha do divisor (700), para nada se mover no painel.
-	# Com as 8 eras o grafo mede 2270 px e a faixa só mostra 1440: a faixa vira uma janela de
-	# rolagem horizontal. A vertical fica desligada porque a era mais alta, de 6 nós, mede
-	# 598 px dentro dos 612 da faixa. O follow_focus fica desligado de propósito: ele mostra
-	# o filho focado, que é o grafo inteiro, e mediu 830 px de salto para o fim da árvore
-	# quando o grafo pegava o foco. Quem rola até o nó do teclado é o próprio grafo, que
-	# chama ensure_control_visible no botão do nó selecionado (_trazer_para_a_vista).
+	# começava (88) e termina na linha do divisor, que na base fica em 700, para nada se mover
+	# no painel de 1600x900. Com as 8 eras o grafo mede 2270 px e a faixa só mostra 1440: a
+	# faixa vira uma janela de rolagem horizontal. A vertical fica em AUTO porque a faixa muda
+	# de altura com a tela: em 1600x900 ela mede 612 e a era mais alta, de 6 nós, mede 598, então
+	# não há o que rolar; em 3166x1323 o cartão encolhe para 713,8, a faixa para 545,8 e a era
+	# mais alta passa a rolar, que é o que deixa a última era alcançável em tela larga. O
+	# follow_focus fica desligado de propósito: ele mostra o filho focado, que é o grafo
+	# inteiro, e mediu 830 px de salto para o fim da árvore quando o grafo pegava o foco. Quem
+	# rola até o nó do teclado é o próprio grafo, que chama ensure_control_visible no botão do
+	# nó selecionado (_trazer_para_a_vista).
 	_rolo_tec = ScrollContainer.new()
 	_rolo_tec.position = Vector2(0.0, TEC_ERA_Y)
-	_rolo_tec.size = Vector2(TEC_LARGURA, TEC_DIVISOR_Y - TEC_ERA_Y)
+	_rolo_tec.size = Vector2(TEC_LARGURA, float(medidas["faixa"]))
 	_rolo_tec.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	_rolo_tec.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_rolo_tec.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_rolo_tec.mouse_filter = Control.MOUSE_FILTER_STOP
 	_corpo_tec.add_child(_rolo_tec)
 	_estilizar_a_rolagem_da_tecnologia()
@@ -3086,11 +3204,14 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	_fluxo_tec.escolhida.connect(func(tec_id: String) -> void:
 		_ao_clicar_no_no(tec_id, tecnologia_escolhivel(tec_id)))
 
-	_cartao_tec.add_child(_painel(BORDA, TEC_MARGEM, TEC_DIVISOR_Y,
-		TEC_LARGURA - 2.0 * TEC_MARGEM, 1.0, 0, T.SEM_BORDA))
+	# O divisor anda com o pé do cartão: na base ele fica em 700, e em quadro lógico baixo sobe
+	# junto com o rodapé, senão sobraria um vão morto entre a linha e os botões.
+	_divisor_tec = _painel(BORDA, TEC_MARGEM, float(medidas["divisor"]),
+		TEC_LARGURA - 2.0 * TEC_MARGEM, 1.0, 0, T.SEM_BORDA)
+	_cartao_tec.add_child(_divisor_tec)
 
 	_btn_tec_fechar = _botao("Fechar  Esc  T", false)
-	_btn_tec_fechar.position = Vector2(TEC_LARGURA - TEC_MARGEM - LARGURA_DO_FECHAR, TEC_RODAPE_Y)
+	_btn_tec_fechar.position = Vector2(TEC_LARGURA - TEC_MARGEM - LARGURA_DO_FECHAR, float(medidas["rodape"]))
 	_btn_tec_fechar.size = Vector2(LARGURA_DO_FECHAR, ALTURA_DO_FECHAR)
 	_btn_tec_fechar.pressed.connect(esconder_tecnologia)
 	_cartao_tec.add_child(_btn_tec_fechar)
@@ -3098,7 +3219,7 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	# Cancelar para de investir sem perder o que já rendeu: o acumulado fica guardado no nó, e a
 	# simulação é quem guarda. A tela só pede, com o mesmo caminho de sinal da escolha.
 	_btn_tec_cancelar = _botao("Cancelar pesquisa", false)
-	_btn_tec_cancelar.position = Vector2(TEC_MARGEM, TEC_RODAPE_Y)
+	_btn_tec_cancelar.position = Vector2(TEC_MARGEM, float(medidas["rodape"]))
 	_btn_tec_cancelar.size = Vector2(LARGURA_DO_CANCELAR, ALTURA_DO_FECHAR)
 	_btn_tec_cancelar.pressed.connect(func() -> void: pedido_cancelar_pesquisa.emit())
 	_btn_tec_cancelar.visible = false
@@ -3108,7 +3229,7 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	# virou fluxograma: sem isso o jogador só descobre a seta por acaso.
 	_lbl_tec_teclas = _rotulo("Clique numa tecnologia ou use as setas e o Enter   ·   N vira o turno",
 		12, FRACO)
-	_lbl_tec_teclas.position = Vector2(312.0, TEC_RODAPE_Y + 9.0)
+	_lbl_tec_teclas.position = Vector2(312.0, float(medidas["rodape"]) + 9.0)
 	# O rodapé da tecnologia tem três peças na mesma linha, e nenhuma pode passar por baixo da
 	# outra: a dica, o "N de M concluídas" e o fechar, que agora tem 128 px e a tecla escrita.
 	var teclas_ate := TEC_LARGURA - TEC_MARGEM - LARGURA_DO_FECHAR - float(T.ESPACO_3) - 320.0
@@ -3118,7 +3239,7 @@ func _tela_da_tecnologia(raiz: Control) -> void:
 	_cartao_tec.add_child(_lbl_tec_teclas)
 
 	_lbl_tec_rodape = _rotulo("", T.TEXTO_1, SECUNDARIO)
-	_lbl_tec_rodape.position = Vector2(teclas_ate, TEC_RODAPE_Y + 9.0)
+	_lbl_tec_rodape.position = Vector2(teclas_ate, float(medidas["rodape"]) + 9.0)
 	_lbl_tec_rodape.size = Vector2(320.0, 18.0)
 	_lbl_tec_rodape.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_cartao_tec.add_child(_lbl_tec_rodape)
@@ -3138,6 +3259,9 @@ func mostrar_tecnologia(dados: Dictionary) -> void:
 	var abrindo := not _tec_aberto
 	_tec_aberto = true
 	_painel_tec.visible = true
+	# A faixa do grafo tem de estar no tamanho de agora antes de o grafo se medir: ele lê a
+	# altura da vista em _medir(), e com a faixa velha a era mais alta sairia fora da conta.
+	_reajustar_a_tecnologia()
 	_desenhar_tecnologia(dados)
 	# Cada abertura remonta os nós do grafo: pintar depois do desenho pega os rótulos
 	# novos (TemaScript.aplicar em tema.gd). Idempotente, então reabrir não muda nada.
@@ -3188,20 +3312,32 @@ func texto_do_no(tec_id: String) -> String:
 
 
 func _estilizar_a_rolagem_da_tecnologia() -> void:
-	# A barra horizontal é a pista de que existem eras fora da vista: sem ela o jogador vê
-	# oito colunas cortadas na beirada e não sabe que o resto está ali. Ela usa os tokens do
-	# tema, e não o cinza do motor, para não parecer peça de outra tela: trilho no
-	# CARTAO_ALTO com o raio do controle, polegar no CONTROLE, que é a tinta de repouso de
-	# tudo o que se arrasta, e um degrau acima no ponteiro. A barra tem 10 px, e o polegar
-	# ocupa a altura inteira dela: o ScrollBar ignora as margens do estilo do trilho, então
-	# não há como afinar o polegar por ali. Medido na captura: polegar #a38358 (CINZA_4)
-	# contra trilho #f9f7f1 (CINZA_3), 3,31:1, que passa o piso de 3:1 de peça de interface.
+	# As duas barras do grafo usam os mesmos tokens do tema e a mesma medida de 10 px, para não
+	# parecer peça de outra tela: peça de rolagem repetida com aparência diferente na mesma
+	# janela ensina o jogador a não confiar na barra. A horizontal é a pista de que existem eras
+	# fora da vista, sem ela o jogador vê oito colunas cortadas na beirada e não sabe que o resto
+	# está ali. A vertical só aparece em tela larga, onde a faixa encolhe e a era mais alta não
+	# cabe nela.
 	if _rolo_tec == null:
 		return
-	var barra := _rolo_tec.get_h_scroll_bar()
-	if barra == null:
-		return
-	barra.custom_minimum_size = Vector2(0.0, 10.0)
+	var barra_h := _rolo_tec.get_h_scroll_bar()
+	if barra_h != null:
+		barra_h.custom_minimum_size = Vector2(0.0, 10.0)
+		_pintar_a_barra(barra_h)
+	var barra_v := _rolo_tec.get_v_scroll_bar()
+	if barra_v != null:
+		# 10 de largura: a barra vertical rouba 10 px da faixa, e o grafo tem 2270 contra 1440
+		# de vista, então o que ela come não muda a rolagem horizontal.
+		barra_v.custom_minimum_size = Vector2(10.0, 0.0)
+		_pintar_a_barra(barra_v)
+
+
+# Pinta uma barra de rolagem com os tokens do tema em vez do cinza do motor: trilho no
+# CARTAO_ALTO com o raio do controle, polegar no CONTROLE, que é a tinta de repouso de tudo o
+# que se arrasta, e um degrau acima no ponteiro. O polegar ocupa a altura inteira do trilho
+# porque o ScrollBar ignora as margens do estilo; medido na captura, polegar #a38358 (CINZA_4)
+# contra trilho #f9f7f1 (CINZA_3), 3,31:1, que passa o piso de 3:1 de peça de interface.
+func _pintar_a_barra(barra: ScrollBar) -> void:
 	var trilho := StyleBoxFlat.new()
 	trilho.bg_color = T.CARTAO_ALTO
 	trilho.set_corner_radius_all(T.RAIO_CONTROLE)

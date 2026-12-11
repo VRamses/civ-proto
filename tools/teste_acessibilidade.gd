@@ -3,12 +3,14 @@ extends SceneTree
 # Suíte de acessibilidade da fase 9.
 #
 # Não olha o código por fora: monta o HUD de verdade numa árvore de cena headless e mede
-# o que o jogador recebe. Quatro famílias de prova:
+# o que o jogador recebe. Cinco famílias de prova:
 #   1. contraste WCAG do texto contra o fundo real do cartão onde ele mora;
 #   2. tamanho mínimo de texto e de alvo de clique;
 #   3. toda ação tem tecla, e o menu anda por teclado com foco visível;
 #   4. a linha de ações do cartão da unidade: botão que não vale para a unidade sai da
 #      linha, o que sobra encosta no primeiro e o cartão encolhe sem deixar vão vazio.
+#   5. a coluna de avisos: nasce e volta para a margem direita, medida pela largura lógica do
+#      momento, e se muda para a esquerda do painel da cidade quando ele abre.
 #
 # Uso:
 #   Godot_v4.7.2-stable_win64_console.exe --headless --path . --script tools/teste_acessibilidade.gd --quit
@@ -32,7 +34,7 @@ const CONTRASTE_GRAFICO := 3.0
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 713
+const TOTAL_ESPERADO := 734
 
 var provas := 0
 var falhas := 0
@@ -82,6 +84,7 @@ func _rodar() -> void:
 	_conferir_perigo()
 	_conferir_acoes_da_diplomacia()
 	_conferir_fichas_do_turno()
+	await _conferir_avisos_na_borda()
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: ACESSIBILIDADE: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
 		falhas += 1
@@ -1173,6 +1176,113 @@ func _conferir_avisos_repetidos() -> void:
 	_ok(pilha.get_child_count() == 1 and hud.repeticoes_do_ultimo_aviso() == 1
 		and not _texto_do_cartao(pilha).contains("(2x)"),
 		"depois de remover o topo a mesma frase recomeca em 1x: %s" % _texto_do_cartao(pilha))
+	_limpar_avisos(pilha)
+
+
+# ------------------------------------------------------------------ avisos na borda
+
+# A coluna de avisos mora encostada na margem direita, com 360 de largura, e o x dela sai da
+# largura lógica do momento. Era um número fixo: 1040 quando a coluna tinha 544 px, e 628 (o
+# 1040 de antes movido para a esquerda do painel da cidade) na abertura do painel. Em tela larga
+# o 1040 ficava a 200 px da borda e, ao fechar a cidade, esconder_cidade gravava o 1040 de novo:
+# a coluna voltava 184 px para a esquerda de onde o HUD a montou. A prova abre e fecha o painel
+# pelo método de verdade e mede o pixel em que a coluna cai.
+func _conferir_avisos_na_borda() -> void:
+	var pilha: VBoxContainer = hud._pilha_avisos
+	_ok(pilha != null, "o HUD tem a pilha de avisos para a prova da borda")
+	if pilha == null:
+		return
+	_limpar_avisos(pilha)
+	var largura: float = hud.largura_da_tela()
+	var margem: float = T.MARGEM_TELA
+	# 1) A âncora é a direita: redimensionar a janela leva a coluna junto com a borda, sem
+	# depender de ninguém reescrever o x.
+	_ok(is_equal_approx(pilha.anchor_left, 1.0) and is_equal_approx(pilha.anchor_right, 1.0),
+		"a coluna de avisos esta ancorada na direita: ancoras %.1f e %.1f"
+			% [pilha.anchor_left, pilha.anchor_right])
+	# 2) O x do nascimento é a largura menos a coluna e a margem: 1600 - 360 - 16 = 1224.
+	var montado: float = hud.x_dos_avisos(largura, false)
+	var nascimento: Rect2 = pilha.get_global_rect()
+	_ok(is_equal_approx(nascimento.position.x, montado),
+		"a coluna monta no x que a largura manda: %.0f no lugar de %.0f"
+			% [nascimento.position.x, montado])
+	_ok(is_equal_approx(montado, largura - HUD.AVISOS_LARGURA - margem),
+		"e o x e a largura menos os 360 da coluna e os 16 da margem: %.0f para %.0f"
+			% [montado, largura])
+	_ok(is_equal_approx(nascimento.position.x, 1224.0),
+		"em 1600 de largura a coluna nasce no 1224: %.0f" % nascimento.position.x)
+	_ok(is_equal_approx(nascimento.position.y, HUD.AVISOS_Y),
+		"e no y de 72, o mesmo topo do cartao de pesquisa: %.0f" % nascimento.position.y)
+	_ok(is_equal_approx(nascimento.position.x + nascimento.size.x, largura - margem),
+		"a borda direita da coluna encosta na margem de 16: termina em %.0f de %.0f"
+			% [nascimento.position.x + nascimento.size.x, largura])
+	# 3) A conta acompanha a largura, que é o que conserta a tela larga: a mesma regra em quatro
+	# larguras de tela de verdade, sem tocar no viewport do headless.
+	var recuo_fechada := HUD.AVISOS_LARGURA + margem
+	var recuo_aberta := recuo_fechada + HUD.LARGURA_CIDADE + margem
+	var erros := 0.0
+	for largura_teste in [1600.0, 2006.0, 2560.0, 3440.0]:
+		erros = maxf(erros, absf(hud.x_dos_avisos(largura_teste, false) - (largura_teste - recuo_fechada)))
+		erros = maxf(erros, absf(hud.x_dos_avisos(largura_teste, true) - (largura_teste - recuo_aberta)))
+	_ok(erros <= 0.01,
+		"nas larguras 1600, 2006, 2560 e 3440 o x sai sempre da largura, com erro de %.2f px" % erros)
+	_ok(is_equal_approx(hud.x_dos_avisos(1600.0, true), 828.0),
+		"com o painel da cidade aberto, em 1600, a coluna vai para o 828: %.0f"
+			% hud.x_dos_avisos(1600.0, true))
+	_ok(is_equal_approx(recuo_aberta, 772.0),
+		"e o recuo com o painel aberto e de 772: 360 da coluna, 16 da margem, 380 do painel e 16 do vao: %.0f"
+			% recuo_aberta)
+	# 4) Abrir a cidade de verdade: o painel fica com a coluna e a coluna se muda para a esquerda
+	# dele, sem sumir da tela.
+	hud.mostrar_cidade({
+		"id": 7, "nome": "Roma", "pop": 3, "producao": 4, "producao_base": 4,
+		"felicidade": 1, "faixa_felicidade": "contente", "multiplicador_producao": 1.0,
+		"opcoes": [],
+	})
+	await process_frame
+	_ok(hud.cidade_em_exibicao() == 7 and hud._painel_cidade.visible,
+		"o painel da cidade abriu para a prova da borda: id %d" % hud.cidade_em_exibicao())
+	var aberta: Rect2 = pilha.get_global_rect()
+	var painel: Rect2 = hud._painel_cidade.get_global_rect()
+	_ok(is_equal_approx(aberta.position.x, hud.x_dos_avisos(largura, true)),
+		"com a cidade aberta a coluna vai para o x com painel, %.0f: %.0f"
+			% [hud.x_dos_avisos(largura, true), aberta.position.x])
+	_ok(is_equal_approx(aberta.position.x, 828.0),
+		"em 1600 o x com o painel aberto e 828: %.0f" % aberta.position.x)
+	# O vao de 16 entre a coluna e o painel é o que impede o aviso de nascer em cima do painel.
+	var vao: float = painel.position.x - (aberta.position.x + aberta.size.x)
+	_ok(absf(vao - margem) <= 0.5,
+		"a coluna para 16 px antes do painel: vao de %.1f px, painel em %.0f e coluna terminando em %.0f"
+			% [vao, painel.position.x, aberta.position.x + aberta.size.x])
+	_ok(pilha.visible,
+		"a coluna continua visivel com o painel aberto, para o aviso de producao aparecer")
+	# 5) Fechar devolve a coluna exatamente ao pixel de nascimento, e nao ao 1040 fixo de antes.
+	hud.esconder_cidade()
+	await process_frame
+	var fechada_rect: Rect2 = pilha.get_global_rect()
+	_ok(hud.cidade_em_exibicao() == -1 and not hud._painel_cidade.visible,
+		"o painel da cidade fechou para a prova da borda")
+	_ok(is_equal_approx(fechada_rect.position.x, montado),
+		"ao fechar a cidade a coluna volta ao mesmo x de quando o HUD montou: %.0f no lugar de %.0f"
+			% [fechada_rect.position.x, montado])
+	_ok(is_equal_approx(fechada_rect.position.x, 1224.0),
+		"que em 1600 e o 1224, nao o 1040 fixo que o esconder_cidade gravava: %.0f"
+			% fechada_rect.position.x)
+	_ok(not is_equal_approx(fechada_rect.position.x, 1040.0)
+		and not is_equal_approx(fechada_rect.position.x, 628.0),
+		"e o x atual nao e nenhum dos dois numeros velhos, 1040 ou 628: %.0f"
+			% fechada_rect.position.x)
+	_ok(is_equal_approx(fechada_rect.position.x + fechada_rect.size.x, largura - margem),
+		"com a coluna fechada a borda direita volta a encostar na margem de 16: %.0f de %.0f"
+			% [fechada_rect.position.x + fechada_rect.size.x, largura])
+	_limpar_avisos(pilha)
+	# O aviso do topo continua sendo escrito depois de tudo isso: a coluna movida não pode ter
+	# quebrado o caminho normal do aviso.
+	hud.avisar("Turno encerrado", hud.TEXTO)
+	_ok(pilha.get_child_count() == 1
+		and is_equal_approx(pilha.get_global_rect().position.x, 1224.0),
+		"o aviso novo entra na coluna de volta ao 1224: %d cartao em %.0f"
+			% [pilha.get_child_count(), pilha.get_global_rect().position.x])
 	_limpar_avisos(pilha)
 
 

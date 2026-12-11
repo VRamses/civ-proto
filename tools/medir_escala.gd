@@ -15,12 +15,19 @@ extends SceneTree
 #
 # Desde a rodada do fator de interface as colunas do fim medem o que o fator fez com o 2D: o
 # quadro logico antes e depois, o fator que o rig mandou e o que o motor aplicou, a altura
-# logica que sobra contra a altura que o cartao mais alto do HUD precisa, e a relacao
-# hexe/barra. Tres condicoes derrubam a medicao: o motor nao aplicar o fator que o rig mandou, o
-# cartao mais alto nao caber, e a relacao sair de 1,68 em mais de 5%. A ultima e a que denuncia
-# o teto do fator quando ele segura a interface: em 3166x1323 o mundo cresce 1,140 e o cartao de
-# tecnologia so deixa a interface crescer 1,071, entao a relacao fica em 1,787 e a linha falha
-# de proposito, com o numero medido na mensagem.
+# logica que sobra contra a altura que os paineis fixos do HUD precisam, e a relacao hexe/barra.
+# Quatro condicoes derrubam a medicao: o motor nao aplicar o fator que o rig mandou, o fator passar
+# do que os paineis fixos deixam, algum painel estourar a borda de baixo, e a relacao sair de 1,68
+# em mais de 5%. A ultima e a que denuncia o teto do fator quando ele segura a interface: antes
+# desta rodada, em 3166x1323, o mundo crescia 1,140 e o cartao de tecnologia de 840 px so deixava a
+# interface crescer 1,071, entao a relacao ficava em 1,787 e a linha falhava. Com o cartao adaptativo
+# e o teto em 900/780 = 1,1538 a interface cresce 1,1395 e a relacao volta a 1,68.
+#
+# A coluna escala_img e a regua da imagem, nao do motor: a largura do ambar do botao de turno
+# medida pixel a pixel, dividida pelos 278 logicos de dentro da borda. E as colunas botao_* levam
+# a comparacao pedida pelo dono: os quatro cantos do ambar medidos na captura contra os mesmos
+# quatro cantos segundo a caixa que o motor declara para o botao (get_global_rect), em px da
+# janela. Erro acima de 3 px em qualquer borda derruba a linha, com o numero na mensagem.
 #
 # Com --ponteiro ele tambem move o cursor do sistema por cinco pontos fisicos da janela e imprime
 # a casa que o proprio jogo escolhe, para comparar antes e depois do fator.
@@ -72,9 +79,15 @@ const CARTOES := [
 # que é o px físico por unidade lógica.
 const TEXTO_MINIMO_LOGICO := 12.0
 # Largura logica do botao de turno, a regua do fator medido na imagem: scripts/hud.gd posiciona o
-# botao com 280 px de offset_left a offset_right, entao 280 e o que a geometria preve antes de o
-# motor escalar. A razao entre o que a captura mostra e este numero e o fator que o motor aplicou.
+# botao com 280 px de offset_left a offset_right, entao 280 e a caixa que o motor escalou. O ambar
+# que a captura mostra e a caixa menos a borda clara de 1 px de cada lado, entao a regua da largura
+# do ambar e 278 e a do meio de cada borda e a borda do retangulo mais 1.
 const LARGURA_DO_BOTAO := 280.0
+const BORDA_DO_BOTAO := 1.0
+# Tolerancia entre o ambar medido na imagem e a caixa que o motor declara, em px da janela: 3 px
+# cobrem o canto arredondado (raio 4) e o antisserrilhado da beirada. Era 0,02 no fator, que em
+# 2560x1440 valia 5,6 px: dava para errar uma borda inteira sem a ferramenta reclamar.
+const TOLERANCIA_DO_BOTAO_PX := 3.0
 
 var cena: Node
 var rig
@@ -115,10 +128,12 @@ func _rodar() -> void:
 			quit(0)
 			return
 
-	print("pedida;janela;aspecto;logico;escala;barra_logica;barra_px;barra_pct;barra_largura_logica;barra_largura_pct;hex_px;hex_px_por_altura;hexes;desvio_hexes;fov;fator;vaivem;vaivem_vizinhos;vaivem_longe;vaivem_px;escala_img;barra_img_px;captura;imagem;fator_interface;largura_antes;altura_antes;largura_logica;altura_logica;escala_do_motor;escala_da_interface;altura_necessaria;altura_disponivel;folga;cartao_mais_alto;hex_por_barra;texto_px")
-	# Metro do fator de escala medido na imagem: a régua é a largura lógica que a geometria do HUD
-	# declara para o botão de turno, LARGURA_DO_BOTAO. Assim cada linha da tabela compara o fator
-	# que a captura mostra com o fator que o motor diz, sem depender de a janela caber na base.
+	print("pedida;janela;aspecto;logico;escala;barra_logica;barra_px;barra_pct;barra_largura_logica;barra_largura_pct;hex_px;hex_px_por_altura;hexes;desvio_hexes;fov;fator;vaivem;vaivem_vizinhos;vaivem_longe;vaivem_px;escala_img;barra_img_px;botao_motor_px;botao_img_px;botao_erro_px;botao_esq_motor_px;botao_esq_img_px;botao_dir_motor_px;botao_dir_img_px;captura;imagem;fator_interface;largura_antes;altura_antes;largura_logica;altura_logica;escala_do_motor;escala_da_interface;altura_necessaria;altura_disponivel;folga;cartao_mais_alto;hex_por_barra;texto_px")
+	# Metro do fator de escala medido na imagem: a régua é a largura lógica do âmbar do botão de
+	# turno, que é LARGURA_DO_BOTAO menos a borda clara de 1 px de cada lado. Assim cada linha da
+	# tabela compara o fator que a captura mostra com o fator que o motor diz, sem depender de a
+	# janela caber na base, e as colunas botao_* comparam borda por borda, em px da janela, o
+	# âmbar medido com a caixa que o motor declara para o mesmo botão.
 	# O modo janela é forçado antes de redimensionar porque o jogo abre em tela cheia nesta máquina
 	# e, cheio, o window_set_size não muda nada: as oito linhas saíam todas em 3440x1440 e a tabela
 	# media a mesma tela oito vezes. É o que _conferir_tela_cheia já faz ao voltar.
@@ -229,6 +244,13 @@ func _medir(pedida: Vector2i, sufixo: String, redimensionar: bool) -> Dictionary
 		"imagem": Vector2i.ZERO,
 		"escala_img": 0.0,
 		"barra_img": 0.0,
+		"botao_motor_px": 0.0,
+		"botao_img_px": 0.0,
+		"botao_erro_px": 0.0,
+		"botao_esq_motor_px": 0.0,
+		"botao_esq_img_px": 0.0,
+		"botao_dir_motor_px": 0.0,
+		"botao_dir_img_px": 0.0,
 	}
 	if hud != null and hud.has_method("retangulo_da_barra"):
 		var barra: Rect2 = hud.retangulo_da_barra()
@@ -258,15 +280,29 @@ func _medir(pedida: Vector2i, sufixo: String, redimensionar: bool) -> Dictionary
 	dados["captura"] = caminho
 	if imagem != null:
 		dados["imagem"] = imagem.get_size()
-		var largura_botao := _largura_do_botao_de_turno(imagem)
+		var ambar := _medir_o_botao(imagem)
+		var largura_botao := int(ambar["largura"])
 		if largura_botao > 0:
-			var escala_img := float(largura_botao) / LARGURA_DO_BOTAO
+			var escala_img := float(largura_botao) / (LARGURA_DO_BOTAO - 2.0 * BORDA_DO_BOTAO)
 			dados["escala_img"] = escala_img
 			dados["barra_img"] = float(dados["barra_logica"]) * escala_img
-			# Tolerancia de 2 por cento: a borda arredondada do botao come 1 px em cada lado, o que
-			# em 480 px e menos de meio por cento, e o resto cobre arredondamento de pixel.
-			if absf(escala_img - escala) > 0.02:
-				print("escala: em %dx%d a imagem diz fator %.3f (botao de %d px para %d logicos) e o motor diz %.4f" % [pedida.x, pedida.y, escala_img, largura_botao, int(LARGURA_DO_BOTAO), escala])
+			# A conferencia do dono: a caixa que o motor declara para o botao, convertida para a
+			# janela pelo transform final do viewport, contra o ambar medido na captura. Erro de
+			# mais de 3 px em qualquer borda e falha, com as duas medidas na mensagem.
+			var conferencia := _conferir_o_botao(ambar)
+			dados["botao_motor_px"] = conferencia["motor"]
+			dados["botao_img_px"] = conferencia["img"]
+			dados["botao_erro_px"] = conferencia["erro"]
+			dados["botao_esq_motor_px"] = conferencia["esq_motor"]
+			dados["botao_esq_img_px"] = conferencia["esq_img"]
+			dados["botao_dir_motor_px"] = conferencia["dir_motor"]
+			dados["botao_dir_img_px"] = conferencia["dir_img"]
+			if float(conferencia["erro"]) > TOLERANCIA_DO_BOTAO_PX:
+				print("escala: em %dx%d o ambar do botao de turno mede %.1f px (de %.1f a %.1f) e a caixa do motor mede %.1f px (de %.1f a %.1f): erro %.1f px acima de %.0f" % [
+					pedida.x, pedida.y,
+					conferencia["img"], conferencia["esq_img"], conferencia["dir_img"],
+					conferencia["motor"], conferencia["esq_motor"], conferencia["dir_motor"],
+					conferencia["erro"], TOLERANCIA_DO_BOTAO_PX])
 				falhas += 1
 		else:
 			print("escala: o botao de turno nao foi achado na captura de %dx%d, entao o fator medido na imagem nao saiu" % [pedida.x, pedida.y])
@@ -277,7 +313,7 @@ func _medir(pedida: Vector2i, sufixo: String, redimensionar: bool) -> Dictionary
 			falhas += 1
 
 	# Fator de interface: o numero que o rig mandou, o quanto o 2D realmente cresceu (medido no
-	# quadro logico, sem perguntar a Escala) e o que o cartao mais alto deixa aplicar.
+	# quadro logico, sem perguntar a Escala) e o que o painel fixo mais alto deixa aplicar.
 	var fator_interface := _fator_da_interface()
 	# A escala que o motor usaria sem fator nenhum e a regra do stretch "canvas_items": a menor
 	# entre largura/1600 e altura/900. Dividindo a escala total do quadro por ela sai o quanto o
@@ -292,7 +328,10 @@ func _medir(pedida: Vector2i, sufixo: String, redimensionar: bool) -> Dictionary
 	dados["altura_logica"] = logico.y
 	dados["escala_do_motor"] = escala_do_motor
 	dados["escala_da_interface"] = escala / maxf(escala_do_motor, 0.0001)
-	dados["altura_necessaria"] = cartoes["altura"]
+	# A coluna da altura necessaria e o numero que scripts/ui/escala.gd guarda em
+	# ALTURA_NECESSARIA: 772 (a cidade, 72 + 700) mais 8 de folga, 780. O cartao de tecnologia nao
+	# entra aqui porque encolhe com a tela; a folga de baixo sim, ela conta todos os paineis.
+	dados["altura_necessaria"] = cartoes["fixa"]
 	dados["altura_disponivel"] = logico.y
 	dados["folga"] = logico.y - float(cartoes["altura"])
 	dados["cartao_mais_alto"] = cartoes["nome"]
@@ -306,14 +345,17 @@ func _medir(pedida: Vector2i, sufixo: String, redimensionar: bool) -> Dictionary
 		print("escala: em %dx%d o rig mandou fator %.4f e o quadro logico mostra %.4f: o content_scale_factor nao chegou" % [
 			pedida.x, pedida.y, fator_interface, dados["escala_da_interface"]])
 		falhas += 1
-	# 2) O fator passou do que o cartao mais alto do HUD comporta? O teto e a altura logica sem
-	# fator dividida pela que o cartao precisa: 900/840 em 16:9 e em 3166x1323, 955/840 em
-	# 2410x1439.
-	var capacidade := altura_antes / maxf(float(cartoes["altura"]), 1.0)
+	# 2) O fator passou do que o painel fixo mais alto comporta? O teto e a altura logica sem fator
+	# dividida pelo que o painel precisa: 900/772 nas telas de 16:9 e em 3166x1323 e em 3440x1440 de
+	# tela cheia, 955/772 em 2410x1439. A conta era 900/840 porque o cartao de tecnologia tinha 840
+	# de borda fixa: era ele que segurava a interface em 1,0714 e deixava a relacao hexe/barra em
+	# 1,79. Agora o cartao encolhe, o painel mais alto e a cidade em 772, e escala.gd usa 780 para
+	# caber a borda do painel com 8 px de folga.
+	var capacidade := altura_antes / maxf(float(cartoes["fixa"]), 1.0)
 	if fator_interface > capacidade + 0.004:
-		print("escala: em %dx%d o fator da interface e %.4f, mas o cartao %s termina em %.1f e so deixa %.4f (%.1f/%.1f)" % [
-			pedida.x, pedida.y, fator_interface, cartoes["nome"], cartoes["altura"],
-			capacidade, altura_antes, cartoes["altura"]])
+		print("escala: em %dx%d o fator da interface e %.4f, mas o painel %s termina em %.1f e so deixa %.4f (%.1f/%.1f)" % [
+			pedida.x, pedida.y, fator_interface, cartoes["nome_fixa"], cartoes["fixa"],
+			capacidade, altura_antes, cartoes["fixa"]])
 		falhas += 1
 	# 3) Algum cartao estourou a borda de baixo do quadro logico?
 	if float(dados["folga"]) < -0.5:
@@ -338,7 +380,7 @@ func _imprimir_linha(linha: Dictionary) -> void:
 	# hex_px_por_altura: passo do hexe dividido pela altura da janela, corrigido pelo fov. Se o
 	# enquadramento so depende do aspecto, esta coluna fica constante em todas as resolucoes.
 	var por_altura := float(linha["hex_px"]) * tan(deg_to_rad(float(linha["fov"])) * 0.5) / maxf(float(janela.y), 1.0)
-	print("%dx%d;%dx%d;%.3f;%.0fx%.0f;%.4f;%.1f;%.1f;%.2f;%.1f;%.2f;%.1f;%.5f;%d;%.1f;%.2f;%.3f;%s;%d;%d;%.2f;%.3f;%.1f;%s;%dx%d;%.4f;%.1f;%.1f;%.1f;%.1f;%.4f;%.4f;%.1f;%.1f;%.1f;%s;%.3f;%.2f" % [
+	print("%dx%d;%dx%d;%.3f;%.0fx%.0f;%.4f;%.1f;%.1f;%.2f;%.1f;%.2f;%.1f;%.5f;%d;%.1f;%.2f;%.3f;%s;%d;%d;%.2f;%.3f;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%s;%dx%d;%.4f;%.1f;%.1f;%.1f;%.1f;%.4f;%.4f;%.1f;%.1f;%.1f;%s;%.3f;%.2f" % [
 		linha["pedida"].x, linha["pedida"].y,
 		janela.x, janela.y,
 		linha["aspecto"],
@@ -351,6 +393,9 @@ func _imprimir_linha(linha: Dictionary) -> void:
 		linha["fov"], linha["fator"],
 		linha["vaivem"], linha["vaivem_vizinhos"], linha["vaivem_longe"], linha["vaivem_px"],
 		linha["escala_img"], linha["barra_img"],
+		linha["botao_motor_px"], linha["botao_img_px"], linha["botao_erro_px"],
+		linha["botao_esq_motor_px"], linha["botao_esq_img_px"],
+		linha["botao_dir_motor_px"], linha["botao_dir_img_px"],
 		linha["captura"], imagem.x, imagem.y,
 		linha["fator_interface"],
 		linha["largura_antes"], linha["altura_antes"],
@@ -374,9 +419,16 @@ func _fator_da_interface() -> float:
 # a partir de uma ancora fixa, com os paineis abertos, porque um cartao fechado nao tem tamanho
 # de verdade. Os dois ancorados no rodape (_cartao_unidade e _cartao_previa) ficam de fora: a
 # borda deles anda com a tela, entao nunca sao eles que limitam o fator.
+#
+# O cartao de tecnologia entrou noutra familia: desde a rodada do slot tela-larga ele encolhe com
+# o quadro logico (scripts/hud.gd, altura_do_cartao_tec), entao a borda dele acompanha a altura da
+# tela e nao e ele que limita o fator. Por isso a conta sai duas: "altura" e a maior borda de
+# todos os paineis, a que prova que nada estoura a borda de baixo, e "fixa" e a maior entre os de
+# ancora fixa, a que o fator tem de respeitar. Em 1600x900 as duas sao 780 e 772; em 3166x1323 sao
+# 773,8 e 772.
 func _medir_cartoes() -> Dictionary:
 	if hud == null:
-		return {"altura": 0.0, "nome": "nenhum"}
+		return {"altura": 0.0, "nome": "nenhum", "fixa": 0.0, "nome_fixa": "nenhum"}
 	var alvo: Vector3 = rig.target
 	var distancia: float = rig.distance
 	# Abre pelos metodos do HUD, com os dados que o proprio main monta, e fecha no fim com
@@ -389,6 +441,8 @@ func _medir_cartoes() -> Dictionary:
 		await process_frame
 	var altura := 0.0
 	var nome := "nenhum"
+	var fixa := 0.0
+	var nome_fixa := "nenhum"
 	var bordas := PackedStringArray()
 	for chave in CARTOES:
 		if chave == "_cartao_unidade" or chave == "_cartao_previa":
@@ -401,18 +455,24 @@ func _medir_cartoes() -> Dictionary:
 		if tamanho.y < 100.0 or tamanho.x < 100.0:
 			continue
 		var fundo := controle.get_global_rect().end.y
-		bordas.append("%s=%.1f" % [chave, fundo])
+		var marcacao := ""
+		if chave == "_cartao_tec":
+			marcacao = " (adaptativo)"
+		bordas.append("%s=%.1f%s" % [chave, fundo, marcacao])
 		if fundo > altura:
 			altura = fundo
 			nome = chave
-	print("cartoes: " + ", ".join(bordas))
+		if chave != "_cartao_tec" and fundo > fixa:
+			fixa = fundo
+			nome_fixa = chave
+	print("cartoes: " + ", ".join(bordas) + "; necessario fixo %.1f (%s)" % [fixa, nome_fixa])
 	if hud.has_method("esconder_tecnologia"):
 		hud.call("esconder_tecnologia")
 	if hud.has_method("esconder_diplomacia"):
 		hud.call("esconder_diplomacia")
 	rig.target = alvo
 	rig.distance = distancia
-	return {"altura": altura, "nome": nome}
+	return {"altura": altura, "nome": nome, "fixa": fixa, "nome_fixa": nome_fixa}
 
 
 # Ponteiro: move o cursor do sistema para cinco pontos fisicos da janela e le a casa que o
@@ -561,31 +621,76 @@ func _vaivem_do_clique(logico: Vector2) -> Dictionary:
 	return {"acertos": acertos, "total": total, "vizinhos": vizinhos, "longe": longe, "pior": pior}
 
 
-# Fator de escala medido na imagem, por fora do motor: largura do botão de turno em pixels da
-# janela dividida pela largura dele na base 1600x900 (onde o fator é 1). O botão de turno é o
-# único âmbar forte no canto de baixo à direita, 0,518 por 0,333 por 0,059 no token, e os
-# limiares abaixo saíram da cor medida na captura: areia e terra ficam com g menos b abaixo de
-# 0,2 e o botão passa de 0,2 com folga. Depois da rodada 77 ele ocupa a faixa de 0,70 a 0,76 da
-# altura da tela, porque subiu 34 px para pousar 8 px acima do minimapa, e mede 280 px lógico de
-# largura por 52 de altura: a largura é a régua, com erro de 1 px, e a altura não serve porque as
-# bordas arredondadas comem 2 px. É a conferência de que o fator que o motor aplica é o mesmo que
-# a geometria do HUD prevê.
-func _largura_do_botao_de_turno(imagem: Image) -> int:
+# Fator de escala medido na imagem, por fora do motor: largura do ambar do botao de turno em
+# pixels da janela dividida pelos 278 logicos de dentro da borda. O botao de turno e o unico ambar
+# forte no canto de baixo a direita, 0,518 por 0,333 por 0,059 no token, e os limiares abaixo
+# sairam da cor medida na captura: areia e terra ficam com g menos b abaixo de 0,2 e o botao passa
+# de 0,2 com folga. Depois da rodada 77 ele ocupa a faixa de 0,70 a 0,76 da altura da tela, porque
+# subiu 34 px para pousar 8 px acima do minimapa, e mede 280 px logico de largura por 52 de altura.
+# A regua e a largura, e o divisor e 278 e nao 280 porque a captura mostra a area de dentro da
+# borda clara de 1 px do botao: nas pontas o ambar cede 1 px logico de cada lado, o que em 3840x2160
+# da 2,4 px e nao pode entrar na conta como erro do motor.
+func _medir_o_botao(imagem: Image) -> Dictionary:
+	# Passo 1 e nada somado no fim: a varredura antiga era de 5 em 5 px e somava um passo na
+	# largura, entao media 441 px em 2560x1440 onde o ambar tem 444, e 3 px de erro de amostragem
+	# entravam na conta como se fossem erro do motor.
 	var largura := imagem.get_width()
 	var altura := imagem.get_height()
-	var passo := maxi(1, largura / 500)
-	var melhor := 0
+	var esquerda := largura
+	var direita := -1
 	for y in range(int(altura * 0.70), int(altura * 0.76), 2):
-		var x_min := largura
-		var x_max := -1
-		for x in range(int(largura * 0.6), largura, passo):
+		for x in range(int(largura * 0.6), largura):
 			var cor := imagem.get_pixel(x, y)
 			if cor.r > 0.4 and cor.g - cor.b > 0.2 and cor.r - cor.b > 0.35 and cor.b < 0.2:
-				x_min = mini(x_min, x)
-				x_max = maxi(x_max, x)
-		if x_max >= 0:
-			melhor = maxi(melhor, x_max - x_min + passo)
-	return melhor
+				esquerda = mini(esquerda, x)
+				direita = maxi(direita, x)
+	var achada := 0.0
+	var e := 0.0
+	var d := 0.0
+	if direita >= 0:
+		achada = float(direita - esquerda + 1)
+		e = float(esquerda)
+		d = float(direita)
+	return {"largura": achada, "esquerda": e, "direita": d}
+
+
+# A caixa que o motor declara para o botao de turno, em unidade logica, ja descontada a borda
+# clara de 1 px de cada lado: e essa a area que a captura mostra em ambar.
+func _retangulo_do_botao() -> Rect2:
+	if hud == null:
+		return Rect2()
+	var bruto = hud.get("_btn_turno")
+	if bruto == null or not (bruto is Control):
+		return Rect2()
+	var caixa: Rect2 = (bruto as Control).get_global_rect()
+	return caixa.grow(-BORDA_DO_BOTAO)
+
+
+# Compara o ambar medido na captura com a caixa do motor, as duas em px da janela: as bordas
+# esquerda e direita saem do mesmo transform final do viewport que o resto da ferramenta usa para
+# converter logico em fisico. Sem o controle na cena nao ha caixa do motor para comparar, e a
+# conferencia cai nas duas pontas da propria imagem com um aviso no console, em vez de reprovar a
+# resolucao por um motivo que nao e do motor.
+func _conferir_o_botao(ambar: Dictionary) -> Dictionary:
+	var retangulo := _retangulo_do_botao()
+	var esq_motor := float(ambar["esquerda"])
+	var dir_motor := float(ambar["direita"])
+	if retangulo.size.x > 0.0:
+		var transformacao := get_root().get_final_transform()
+		esq_motor = (transformacao * retangulo.position).x
+		dir_motor = (transformacao * retangulo.end).x
+	else:
+		print("escala: o botao de turno nao esta na cena, entao a conferencia das bordas usa a propria medida da imagem")
+	var erro := maxf(absf(float(ambar["esquerda"]) - esq_motor), absf(float(ambar["direita"]) - dir_motor))
+	return {
+		"motor": dir_motor - esq_motor,
+		"img": float(ambar["largura"]),
+		"erro": erro,
+		"esq_motor": esq_motor,
+		"esq_img": float(ambar["esquerda"]),
+		"dir_motor": dir_motor,
+		"dir_img": float(ambar["direita"]),
+	}
 
 
 func _capturar(caminho: String) -> Image:
