@@ -61,16 +61,20 @@ const TOLERANCIA := 8.0
 const ALVO_HEX_POR_BARRA := 1.68
 const TOLERANCIA_HEX_POR_BARRA := 0.05
 # Paineis do HUD que precisam caber inteiros no quadro logico: cartoes com ancora fixa, que
-# crescem para baixo. Os que sao cortina de tela cheia (_painel_fim e _painel_pn, com
-# PRESET_FULL_RECT) ficam de fora porque por desenho ocupam o quadro todo, e os dois ancorados no
-# rodape (_cartao_unidade e _cartao_previa) tambem, porque a borda deles anda com a tela. O da
+# crescem para baixo. Os que sao cortina de tela cheia (_painel_fim, _painel_pn e _painel_menu,
+# com PRESET_FULL_RECT) ficam de fora porque por desenho ocupam o quadro todo, e os dois ancorados
+# no rodape (_cartao_unidade e _cartao_previa) tambem, porque a borda deles anda com a tela. O da
 # diplomacia cresce por medida (numero de civilizacoes), entao ele e aberto antes de ser lido.
+# O _painel_menu entrou nesta lista em 11/12/2026: ele e PRESET_FULL_RECT como as outras duas
+# cortinas, e enquanto ficou na lista era ele que o teste 2 media, com 900 de altura na base e
+# 790,3 na tela cheia, ou seja, sempre a altura da janela. A capacidade virava altura da janela
+# dividida pela altura da janela e o teste 2 nao podia reprovar nada. Quem segura o fator e o
+# painel da cidade, 772.
 const CARTOES := [
 	"_cartao_tec",
 	"_cartao_dip",
 	"_painel_cidade",
 	"_painel_casa",
-	"_painel_menu",
 	"_painel_prog",
 ]
 # Piso do menor texto do HUD, em unidades lógicas: 12, o mesmo número que o TEXTO_MINIMO de

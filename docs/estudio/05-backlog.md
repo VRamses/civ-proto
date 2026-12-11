@@ -670,5 +670,12 @@ assinatura. Teste de injecao em 31 casos e bateria de oito portoes verde. Ver
 
 As seis tarefas do escopo estão fechadas e medidas. O consolidado com antes e depois de cada uma,
 o comando que reproduz a prova e o que continua sem prova está em
-[72-relatorio-final-das-seis-tarefas](72-relatorio-final-das-seis-tarefas.md). Falta só a revisão
-final do Opus 5.5, parada por saldo vazio na rota da API.
+[72-relatorio-final-das-seis-tarefas](72-relatorio-final-das-seis-tarefas.md).
+
+A revisão final que o escopo pedia do Opus 5.5 não foi feita por ele: a rota da API responde saldo
+vazio em toda tentativa, inclusive para `deepseek-v4-pro`. Por instrução do dono, quem auditou foi
+DeepSeek, e o resultado está em
+[73-auditoria-final-por-outro-modelo](73-auditoria-final-por-outro-modelo.md): oito achados, cinco
+deles consertados na mesma rodada, entre eles o teto de 250 ms que estourou na rodada do portão 2
+(264,75 ms) e o segundo teste do medidor de escala, que media a cortina do menu em vez do painel da
+cidade e não podia reprovar nada. O que ele deixou aberto está lá com critério de aceite.

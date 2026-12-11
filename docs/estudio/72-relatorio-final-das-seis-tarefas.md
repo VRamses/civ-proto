@@ -30,10 +30,13 @@ rever o alvo absoluto depois de medir a linha de base, exigindo queda mínima de
 | queda no total | 1 vez | 3,75 vezes | 13,3 vezes | **17,4 vezes** |
 
 O alvo de 100 ms **não foi alcançado**: o p95 medido é 172,16 ms. A cláusula de escape foi cumprida
-com folga, porque a queda mínima pedida era 5 vezes e a medida é 32,0. O pior turno, 223,07 ms, está
-abaixo do teto de 250 ms. O que sobrou de gordura é o plano da IA, 43,5 ms por turno medidos antes do
-nono corte, e o único caminho para mexer nele muda decisão da IA, então ficou parado esperando
-autorização do dono.
+com folga, porque a queda mínima pedida era 5 vezes e a medida é 32,0. O pior turno da rodada de
+medição foi 223,07 ms. **O teto de 250 ms, porém, não vale para toda rodada:** o portão 2, que roda o
+mesmo mapa de 44x30 com semente 20261211 e seis povos, mediu p95 200,32 ms e máximo **264,75 ms** às
+15:27 deste mesmo dia, ou seja, 5,9 por cento acima do teto. A diferença entre as duas rodadas é o
+que a nota 71 chama de deriva do relógio, que nesta máquina chega a 17 por cento entre horas. O que
+sobra de gordura é o plano da IA, 43,5 ms por turno medidos antes do nono corte, e o único caminho
+para mexer nele muda decisão da IA, então ficou parado esperando autorização do dono.
 
 Nove cortes foram tentados, e a coluna final da tabela é o nono. O oitavo foi **recusado** porque
 deixou o estado do jogo errado desde o turno 30, mesmo tendo deixado a suíte de 540 assinaturas
@@ -107,8 +110,16 @@ medido**. A rodada da ferramenta fechou com 0 falhas em nove resoluções, de 64
 incluindo a janela do dono em 2410x1439 e a tela cheia em 3440x1440; quem lista as nove é a nota do
 backlog, não a nota 64.
 
+A auditoria de outro modelo pegou um dente faltando nessa prova. O segundo teste da ferramenta
+compara o fator de interface com o painel mais alto, e a lista de cartões incluía a cortina do menu,
+que é `PRESET_FULL_RECT` e mede sempre a altura da janela: 900 na base e 790,3 na tela cheia. A conta
+virava altura da janela dividida pela altura da janela e o teste não podia reprovar nada. A cortina
+saiu da lista, o teste passou a medir o painel da cidade em 772, e a rodada nova continua verde, com
+`falhas: 0` e os mesmos 1,8221, 282 e 102,0.
+
 Prova: `godot --path . --script res://tools/medir_escala.gd --medir-escala`. Notas 64 e
-[05-backlog](05-backlog.md).
+[05-backlog](05-backlog.md), logs `build\r_escala.txt` (antes do conserto) e `build\r_escala2.txt`
+(depois).
 
 ## T5 - Peças legíveis a 40 px
 
@@ -121,12 +132,20 @@ trabalhador, porque não tinha linha em `TINTA`; nenhuma peça dizia de quem era
 | colono | sem linha em `TINTA`, nascia no default claro, o dobro do trabalhador | peça própria, **832 triângulos** de corpo e 12 de prato, na tinta do colono |
 | base de posse no chão | nenhuma | **sete marcas, uma por classe**, na malha da peça, de 9 a 144 triângulos |
 | área visível fora da silhueta, a 40 px | não medida | 343,4 px² no arqueiro a 1.406,7 px² na galera |
-| pior Jaccard entre classes | não medido | **0,331** no medidor e 0,332 na suíte, corpo contra aéreo, teto 0,25 |
+| pior distância entre classes | não medida | **0,332** no medidor e 0,332 na suíte, corpo contra aéreo, contra mínimo de 0,25 |
 | pior variação de área sob giro | não medida | **0,65 por cento**, teto 2, sem o aro na conta |
-| delta E entre donos no tampo da base | não medido | **28,3** no pior par, azul contra roxo, contra mínimo de 20 |
+| delta E entre donos no tampo da base | não medido | **27,9** no pior par, naval, dono 3 contra dono 5, contra mínimo de 20 |
 | teto de polígonos | sem teto | 2.500 na infantaria e 1.200 no resto, e a peça mais cara com prato mede 1.356 |
 
-Prova: `tools\medir_leitura.gd` mede na janela e `tools\teste_modelos.gd` cobra forma e giro. Nota 65.
+Dois ajustes de nome, para o número não ser lido ao contrário: o que o medidor chama de distância é
+`1` menos a similaridade de Jaccard, então 0,332 quer dizer **similaridade 0,668**, e os 0,25 são
+**piso**, não teto: o par passa porque as classes ficam distantes. A nota 65 escreve "Jaccard 0,331"
+e "teto"; o número é o mesmo, o sentido é o inverso. O delta E também mudou de fonte: a nota 65 diz
+28,3 "azul contra roxo" e nenhum log guardado tem esse número; os dois últimos medidores, das 12:59 e
+das 13:16, dizem 27,9 no par naval do dono 3 contra o dono 5, e é esse valor que fica aqui.
+
+Prova: `tools\medir_leitura.gd` mede na janela e `tools\teste_modelos.gd` cobra forma e giro. Nota 65,
+logs `build\r_leitura2.txt` e `build\r_leitura3.txt`.
 
 ## T6 - O portão da silhueta na inclinação de jogo
 
