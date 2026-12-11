@@ -1109,13 +1109,8 @@ func opcoes_producao(dono: int) -> Array:
 	# Retrato do dono inteiro, sem cidade: o bloqueio olha a tecnologia dele e o "já construído"
 	# de qualquer cidade dele. Regra que depende da casa, como a costa, fica de fora de
 	# propósito nesta lista de visão geral; quem manda nela é disponibilidade(), cidade a cidade.
-	var construidos := {}
-	for c in cidades:
-		if int(c.dono) != dono:
-			continue
-		for ed_id in c.get("edificios", []):
-			construidos[String(ed_id)] = true
-	return _opcoes_producao_com(construidos, dono)
+	var construidos := _edificios_do_dono(dono)
+	return _opcoes_producao_com(construidos, dono, _tecnologias_do_dono(dono))
 
 
 func opcoes_da_cidade(cidade_id: int) -> Array:
@@ -1125,19 +1120,28 @@ func opcoes_da_cidade(cidade_id: int) -> Array:
 	if c.is_empty():
 		return []
 	var saida := []
-	var povo := povo_do_dono(int(c.dono))
+	var dono := int(c.dono)
+	var povo := povo_do_dono(dono)
+	# A lista inteira faz a mesma pergunta quarenta e quatro vezes: o que o dono já ergueu em
+	# qualquer cidade e o que ele já pesquisou não mudam de um item para o outro. Montar os dois
+	# uma vez por lista é a mesma conta, no lugar certo: nada fica guardado entre chamadas.
+	var construidos := {}
+	for ed_id in c.get("edificios", []):
+		construidos[String(ed_id)] = true
+	var erguidos := _edificios_do_dono(dono)
+	var prontas := _tecnologias_do_dono(dono)
 	for chave in catalogo_unidades.keys():
 		var u: Dictionary = catalogo_unidades[chave]
 		if not unidade_na_lista(povo, String(u.id)):
 			continue
-		var d := disponibilidade(cidade_id, String(u.id))
+		var d := _disponibilidade_com(c, String(u.id), construidos, erguidos, prontas)
 		saida.append({
 			"id": String(u.id), "nome": String(u.nome), "tipo": "unidade",
 			"custo": int(u.custo), "bloqueio": String(d.motivo),
 		})
 	for chave in catalogo_edificios.keys():
 		var e: Dictionary = catalogo_edificios[chave]
-		var d := disponibilidade(cidade_id, String(e.id))
+		var d := _disponibilidade_com(c, String(e.id), construidos, erguidos, prontas)
 		saida.append({
 			"id": String(e.id), "nome": String(e.nome), "tipo": "edificio",
 			"custo": int(e.custo), "bloqueio": String(d.motivo),
@@ -1165,25 +1169,33 @@ func disponibilidade(cidade_id: int, alvo: String) -> Dictionary:
 	var construidos := {}
 	for ed_id in c.get("edificios", []):
 		construidos[String(ed_id)] = true
-	var motivo := _bloqueio_do_catalogo(int(c.dono), alvo, construidos)
+	return _disponibilidade_com(c, alvo, construidos, {}, {})
+
+
+# O corpo da consulta, com o que já foi montado por quem chamou. Lista com conjunto vazio pede
+# que o jogo descubra na hora, que é o caminho de uma consulta só.
+func _disponibilidade_com(c: Dictionary, alvo: String, construidos: Dictionary, erguidos: Dictionary, prontas: Dictionary) -> Dictionary:
+	var motivo := _bloqueio_do_catalogo(int(c.dono), alvo, construidos, erguidos, prontas)
 	if motivo == "" and catalogo_unidades.has(alvo):
 		if bool(catalogo_unidades[alvo].get("precisa_costa", false)) and not _cidade_tem_costa(c):
 			motivo = "exige cidade costeira"
 	return {"pode": motivo == "", "motivo": motivo}
 
 
-func _bloqueio_do_catalogo(dono: int, alvo: String, construidos: Dictionary) -> String:
+func _bloqueio_do_catalogo(dono: int, alvo: String, construidos: Dictionary, erguidos := {}, prontas := {}) -> String:
 	# Parte da disponibilidade que não olha a casa: tecnologia do dono, o que já está erguido
 	# na cidade que pergunta e o povo do dono. Vale para as duas listas, a da cidade e a do dono.
+	# `erguidos` e `prontas` chegam prontos de quem monta a lista inteira, e vazio quer dizer
+	# "pergunta ao jogo": é o caminho de uma consulta só, como a do pedido de produção.
 	if catalogo_edificios.has(alvo):
 		if construidos.has(alvo):
 			return "já construído"
 		# Peça única é da civilização, não da cidade: erguida numa cidade, sai da lista das
 		# outras. A Nave é o caso, como as peças de nave do Civ V: uma por dono.
-		if bool(catalogo_edificios[alvo].get("peca_unica", false)) and _dono_tem_edificio(dono, alvo):
+		if bool(catalogo_edificios[alvo].get("peca_unica", false)) and _erguido(dono, alvo, erguidos):
 			return "já construído"
 		var exige := String(catalogo_edificios[alvo].get("requer_tecnologia", ""))
-		if exige != "" and not tecnologias_concluidas(dono).has(exige):
+		if exige != "" and not _concluida(dono, exige, prontas):
 			return "exige a tecnologia %s" % _nome_da_tecnologia(exige)
 		# Obra que exige outra obra: conta o que o dono tem erguido em qualquer cidade,
 		# porque a obra é da civilização e não da cidade que pergunta. É a porta da Nave,
@@ -1191,7 +1203,7 @@ func _bloqueio_do_catalogo(dono: int, alvo: String, construidos: Dictionary) -> 
 		var faltam := []
 		for obra_bruta in catalogo_edificios[alvo].get("requer_edificios", []):
 			var obra := String(obra_bruta)
-			if not _dono_tem_edificio(dono, obra):
+			if not _erguido(dono, obra, erguidos):
 				faltam.append(_nome_do_edificio(obra))
 		if not faltam.is_empty():
 			return "exige %s" % " e ".join(faltam)
@@ -1209,7 +1221,7 @@ func _bloqueio_do_catalogo(dono: int, alvo: String, construidos: Dictionary) -> 
 		# da unidade era o povo, e por isso o mosqueteiro aparecia no turno 1: o dado dizia que
 		# a Pólvora o libera e a simulação não perguntava nada.
 		var exige := String(tecnologia_da_unidade.get(alvo, ""))
-		if exige != "" and not tecnologias_concluidas(dono).has(exige):
+		if exige != "" and not _concluida(dono, exige, prontas):
 			return "exige a tecnologia %s" % _nome_da_tecnologia(exige)
 		return _bloqueio_da_unidade(povo_do_dono(dono), catalogo_unidades[alvo])
 	return "alvo inexistente"
@@ -1253,7 +1265,7 @@ func _cidade_tem_costa(c: Dictionary) -> bool:
 	return false
 
 
-func _opcoes_producao_com(construidos: Dictionary, dono: int) -> Array:
+func _opcoes_producao_com(construidos: Dictionary, dono: int, prontas := {}) -> Array:
 	var saida := []
 	var povo := povo_do_dono(dono)
 	for chave in catalogo_unidades.keys():
@@ -1266,14 +1278,14 @@ func _opcoes_producao_com(construidos: Dictionary, dono: int) -> Array:
 			# A lista do dono passa pela mesma regra da cidade: a IA não pode enfileirar o que
 			# a tecnologia dele ainda não liberou. Só a costa fica de fora, porque ela depende
 			# da casa e não do dono.
-			"bloqueio": _bloqueio_do_catalogo(dono, String(u.id), construidos),
+			"bloqueio": _bloqueio_do_catalogo(dono, String(u.id), construidos, construidos, prontas),
 		})
 	for chave in catalogo_edificios.keys():
 		var e: Dictionary = catalogo_edificios[chave]
 		saida.append({
 			"id": String(e.id), "nome": String(e.nome), "tipo": "edificio",
 			"custo": int(e.custo),
-			"bloqueio": _bloqueio_do_catalogo(dono, String(e.id), construidos),
+			"bloqueio": _bloqueio_do_catalogo(dono, String(e.id), construidos, construidos, prontas),
 			# A IA escolhe o edifício pela felicidade e pela defesa, então as duas vêm na
 			# lista em vez de ela ter de conhecer o catálogo.
 			"felicidade": _rendimento_do_edificio(String(e.id), "felicidade"),
@@ -1453,6 +1465,42 @@ func _dono_tem_edificio(dono: int, ed_id: String) -> bool:
 			if String(erguido) == ed_id:
 				return true
 	return false
+
+
+# Tudo o que um dono ergueu em qualquer cidade, em conjunto, para a lista inteira perguntar uma
+# vez por item em vez de varrer as cidades quarenta e quatro vezes.
+func _edificios_do_dono(dono: int) -> Dictionary:
+	var conjunto := {}
+	for c in cidades:
+		if int(c.dono) != dono:
+			continue
+		for ed_id in c.get("edificios", []):
+			conjunto[String(ed_id)] = true
+	return conjunto
+
+
+# As tecnologias concluídas do dono em conjunto. A lista guardada na pesquisa é uma matriz de
+# strings e o `.has()` dela é varredura: a pergunta é a mesma para todos os itens da lista.
+func _tecnologias_do_dono(dono: int) -> Dictionary:
+	var conjunto := {}
+	for concluida in tecnologias_concluidas(dono):
+		conjunto[String(concluida)] = true
+	return conjunto
+
+
+# "O dono já ergueu isto?" pelo conjunto pronto, com queda para a varredura quando o conjunto não
+# veio de uma lista.
+func _erguido(dono: int, ed_id: String, erguidos: Dictionary) -> bool:
+	if not erguidos.is_empty():
+		return erguidos.has(ed_id)
+	return _dono_tem_edificio(dono, ed_id)
+
+
+# "O dono já pesquisou isto?" com a mesma regra.
+func _concluida(dono: int, id_da_tecnologia: String, prontas: Dictionary) -> bool:
+	if not prontas.is_empty():
+		return prontas.has(id_da_tecnologia)
+	return tecnologias_concluidas(dono).has(id_da_tecnologia)
 
 
 func estado_pesquisa(dono: int) -> Dictionary:

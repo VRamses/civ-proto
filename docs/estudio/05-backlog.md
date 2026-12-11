@@ -646,3 +646,13 @@ que sobrou de gordo e o plano da IA, com 43,5 ms por turno em _marchas, que e o 
 trabalho do Opus e a unica peca capaz de mover o p95 de forma grande, e a lista de producao com 16,3
 ms por turno. Mesmo zerando as duas, o p95 desta maquina fica perto de 150 ms. Ver
 [69-oitavo-corte-recusado](69-oitavo-corte-recusado.md).
+
+O nono corte entrou e mexeu no p95 pela primeira vez desde o sexto. A lista de producao que a visao
+do rival monta para cada cidade tem 44 itens, e cada item refazia a mesma pergunta: remontava o
+conjunto de construidos da cidade, varria todas as cidades do dono procurando o edificio para
+peca unica e para requer edificios, e varria a matriz de tecnologias concluidas. O nono corte monta
+esses tres conjuntos uma vez por lista e passa por parametro. Nao guarda nada entre chamadas, entao
+nao tem a classe de defeito que reprovou o oitavo. Par de execucoes minutos uma da outra, 200
+turnos: p50 138,91 para 125,62 ms e p95 213,10 para 172,16 ms, com as 20 assinaturas de estado
+identicas nas duas. Bateria verde em 34 suites e 13.700 provas, autoteste 748, RESULTADO: ok. Ver
+[70-nono-corte-da-lista-de-producao](70-nono-corte-da-lista-de-producao.md).
