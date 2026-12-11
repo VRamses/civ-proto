@@ -35,9 +35,10 @@ abaixo do teto de 250 ms. O que sobrou de gordura é o plano da IA, 43,5 ms por 
 nono corte, e o único caminho para mexer nele muda decisão da IA, então ficou parado esperando
 autorização do dono.
 
-Oito cortes foram tentados. O oitavo foi **recusado** porque deixou o estado do jogo errado desde o
-turno 30, mesmo tendo deixado a suíte de 540 assinaturas verde. É esse episódio que justifica o
-portão 2, o único item deste relatório que não estava no escopo original.
+Nove cortes foram tentados, e a coluna final da tabela é o nono. O oitavo foi **recusado** porque
+deixou o estado do jogo errado desde o turno 30, mesmo tendo deixado a suíte de 540 assinaturas
+verde. É esse episódio que justifica o portão 2, o único item deste relatório que não estava no
+escopo original.
 
 Prova: 540 assinaturas de turno iguais às da tabela, 193 provas em `tools/teste_ia.gd`, e as 20
 assinaturas de estado do portão 2. Comando: `python ferramentas\conferir_estado.py --falhar`.
@@ -100,9 +101,14 @@ O preço é a rolagem vertical na árvore de tecnologia, porque a era mais alta 
 em 545,8.
 
 Em 3440x1440 a medição do medidor de escala dá **1,8221 de escala, 282 hexágonos e barra de 102 px**,
-dentro dos 5 por cento de tolerância. Nove resoluções medidas, nenhuma falha.
+dentro dos 5 por cento de tolerância. Existem dois números parecidos nessa resolução e não são a mesma
+coisa: **1,8233 é a previsão** (1,6 do motor vezes 1,1395, publicado na nota 64) e **1,8221 é o
+medido**. A rodada da ferramenta fechou com 0 falhas em nove resoluções, de 640x360 a 3840x2160,
+incluindo a janela do dono em 2410x1439 e a tela cheia em 3440x1440; quem lista as nove é a nota do
+backlog, não a nota 64.
 
-Prova: `godot --path . --script res://tools/medir_escala.gd` e a suíte de HUD. Nota 64.
+Prova: `godot --path . --script res://tools/medir_escala.gd --medir-escala`. Notas 64 e
+[05-backlog](05-backlog.md).
 
 ## T5 - Peças legíveis a 40 px
 
