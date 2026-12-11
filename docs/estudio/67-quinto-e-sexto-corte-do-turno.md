@@ -53,8 +53,9 @@ verdadeira no começo do bloco dos donos, volta a falsa antes de `_obra_do_turno
 em `iniciar` e em `carregar_retrato`, junto com o dicionário. Fora do bloco, nem leitura nem escrita:
 a conta é sempre a do estado atual.
 
-Ganho, com o mesmo comando de 200 turnos: p50 de 393,00 para 170,73 ms, p95 de 1.385,54 para 349,71
-ms e total de 108.075 para 37.657 ms.
+Ganho, com o mesmo comando de 200 turnos e ainda sem a trava descrita abaixo: p50 de 393,00 para
+170,73 ms, p95 de 1.385,54 para 349,71 ms e total de 108.075 para 37.657 ms. A trava entrou depois e
+o número final do código que ficou está na conta do fim da nota.
 
 ## A armadilha que a bateria pegou
 
@@ -81,22 +82,29 @@ montava um dicionário de cinco chaves.
 Agora a função calcula o valor de cada casa uma vez, na ordem de `tiles_do_raio`, e anda com duas
 listas lado a lado: a das casas e a dos valores. A seleção continua sendo seleção, na mesma ordem e
 com o mesmo desempate, então o conjunto escolhido é exatamente o de antes; o que saiu foi a conta
-repetida. Ganho: p50 de 170,73 para 145,75 ms, p95 de 349,71 para 196,59 ms e total de 37.657 para
-27.769 ms.
+repetida. Ganho isolado, medido sobre a versão ainda sem a trava: p50 de 170,73 para 153,12 ms, p95
+de 349,71 para 216,88 ms e total de 37.657 para 30.525 ms.
 
 ## A conta final
 
-Medido com `tools/medir_turno.gd`, mapa 44 por 30, seis povos, semente 20261211, 200 turnos, headless:
+Medido com `tools/medir_turno.gd`, mapa 44 por 30, seis povos, semente 20261211, 200 turnos, headless.
+As três colunas da direita são três execuções do mesmo dia, com a mesma semente e o mesmo comando:
 
-| medida | linha de base | quatro podas | seis podas | ganho sobre a linha de base | ganho sobre as quatro |
+| medida | linha de base | quatro podas | quinta poda | quinta e sexta | final, com a trava |
 |---|---|---|---|---|---|
-| p50 | 1.653,52 ms | 393,00 ms | 145,75 ms | 11,3 vezes | 2,70 vezes |
-| p95 | 5.502,51 ms | 1.385,54 ms | 196,59 ms | 28,0 vezes | 7,05 vezes |
-| máximo | 6.744,65 ms | 1.770,60 ms | 216,91 ms | 31,1 vezes | 8,16 vezes |
-| total dos 200 turnos | 405.626 ms | 108.075 ms | 27.769 ms | 14,6 vezes | 3,89 vezes |
+| p50 | 1.653,52 ms | 393,00 ms | 170,73 ms | 153,12 ms | 145,75 ms |
+| p95 | 5.502,51 ms | 1.385,54 ms | 349,71 ms | 216,88 ms | 196,59 ms |
+| máximo | 6.744,65 ms | 1.770,60 ms | 401,46 ms | 338,82 ms | 216,91 ms |
+| total dos 200 turnos | 405.626 ms | 108.075 ms | 37.657 ms | 30.525 ms | 27.769 ms |
 
-A linha de base e a coluna das quatro podas são as da nota 61, com o mesmo comando e a mesma semente.
-A coluna das seis podas é desta rodada.
+A linha de base e a coluna das quatro podas são as da nota 61. Contra a linha de base, o código
+final está 11,3 vezes melhor no p50, 28,0 no p95, 31,1 no pior caso e 14,6 no total. Contra as quatro
+podas, são 2,70, 7,05, 8,16 e 3,89 vezes.
+
+A última coluna é o código que ficou, com a trava. A diferença entre ela e a coluna anterior não é
+ganho de poda: a trava não muda resultado nenhum, ela só impede que a memória valha fora do bloco, e
+o que aparece ali é a trava mais a variação de rodada. Quem responde pelo ganho do sexto corte é a
+coluna "quinta e sexta", medida antes da trava sobre a versão sem ela.
 
 ## A prova de que nada mudou
 
