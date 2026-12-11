@@ -367,6 +367,9 @@ func _ready() -> void:
 	var bench := false
 	var so_textura := false
 	var so_construcao := false
+	# A névoa desligada pela linha de comando é uma captura: o quadro sai com o mapa à vista sem
+	# rodar o autoteste inteiro, que é o único caminho que liga sem_nevoa hoje.
+	var sem_nevoa_na_captura := false
 	for arg in OS.get_cmdline_args():
 		if arg.begins_with("--shot="):
 			shot_path = arg.substr(7)
@@ -501,6 +504,12 @@ func _ready() -> void:
 			# Só serve para a captura: anda com o batedor e funda cidade para a névoa ter
 			# os três estados na mesma imagem.
 			nevoa_na_captura = true
+		elif arg == "--sem-nevoa":
+			# Só serve para a captura: abre a partida com a névoa desligada, igual ao modo de
+			# teste, para o quadro sair com o mapa todo à vista sem rodar o autoteste inteiro.
+			# A variável já vale antes de o HUD e o minimapa serem montados.
+			sem_nevoa = true
+			sem_nevoa_na_captura = true
 		elif arg.begins_with("--res="):
 			# Só serve para a captura: abre a janela nesta resolução, no formato 1920x1080.
 			resolucao_pedida = _resolucao_do_texto(arg.substr(6))
@@ -539,7 +548,7 @@ func _ready() -> void:
 	# fotografa o menu da HUD sobre a partida, que agora é outro caminho.
 	var abre_no_titulo := titulo_na_captura or (not bench and not autotest and not so_textura
 			and not so_construcao and not medindo_escala and not menu_na_captura
-			and shot_path == "")
+			and not sem_nevoa_na_captura and shot_path == "")
 	if abre_no_titulo:
 		_montar_tela_de_titulo()
 		if titulo_na_captura and shot_path != "":
@@ -551,6 +560,11 @@ func _ready() -> void:
 		return
 
 	_montar_partida()
+
+	# Com a névoa desligada pela linha de comando, o minimapa recebe o estado já na montagem, em
+	# vez de esperar o primeiro quadro do jogo.
+	if sem_nevoa_na_captura:
+		_aplicar_nevoa_no_minimapa()
 
 	if bench:
 		_bench()
@@ -3387,8 +3401,24 @@ func _atualizar_minimapa() -> void:
 		_jogo_do_minimapa = jogo
 		if not mapa_pequeno.pedido_de_centro.is_connected(_ao_pedir_centro):
 			mapa_pequeno.pedido_de_centro.connect(_ao_pedir_centro)
+	# Depois de a partida estar configurada, o minimapa recebe o interruptor da névoa: é o caso da
+	# partida nova que nasce com o modo de teste ligado.
+	_aplicar_nevoa_no_minimapa()
 	mapa_pequeno.atualizar()
 	_atualizar_vista_do_minimapa(mapa_pequeno)
+
+
+func _aplicar_nevoa_no_minimapa() -> void:
+	# O minimapa desenha a névoa dele por conta própria e não sabe do modo de teste que desliga a
+	# camada no mapa 3D: quem guarda esse estado é este arquivo. A chamada sai daqui, de um lugar
+	# só, para nenhum ponto que mexa em sem_nevoa ficar sem avisar o minimapa.
+	# A API do minimapa pode não existir ainda (ela vem de outro arquivo): sem os métodos, a
+	# captura e o autoteste seguem como antes, sem erro nenhum.
+	if hud == null or hud.minimapa == null:
+		return
+	var mapa_pequeno = hud.minimapa
+	if mapa_pequeno.has_method("definir_sem_nevoa"):
+		mapa_pequeno.definir_sem_nevoa(sem_nevoa)
 
 
 func _atualizar_vista_do_minimapa(mapa_pequeno) -> void:
@@ -5221,6 +5251,7 @@ func _autotest() -> void:
 	# do terreno e comparam quadro com quadro, e com metade do mapa coberto as contagens e as
 	# medidas deixariam de valer. A prova da névoa liga e desliga a camada por conta própria.
 	sem_nevoa = true
+	_aplicar_nevoa_no_minimapa()
 	_sincronizar_pecas()
 	print("unidades no início: ", jogo.unidades.size(), " cidades: ", jogo.cidades.size())
 	print("assinatura inicial: ", jogo.assinatura().hash())
@@ -6418,6 +6449,30 @@ func _autotest_partida_nova() -> void:
 			and absf(rig.target.z - alvo_no_mundo.z) < 0.5,
 			"clicar o minimapa leva a câmera para a casa pedida (%.1f, %.1f)"
 				% [rig.target.x, rig.target.z])
+
+	# O minimapa também obedece ao interruptor da névoa: o modo de teste desliga a camada no mapa
+	# 3D e a caixa pequena tem de desenhar o mapa à vista, não um retângulo coberto. A API é de
+	# outro arquivo, então a falta de qualquer um dos três métodos reprova a prova com o nome do
+	# que faltou, em vez de passar calada.
+	if mini != null and (mini.has_method("definir_sem_nevoa")
+			and mini.has_method("sem_nevoa_ligado")
+			and mini.has_method("versao_da_imagem")):
+		var versao_antes: int = mini.versao_da_imagem()
+		_ok_print(not mini.sem_nevoa_ligado(),
+			"sem_nevoa_ligado() começa falso, com a névoa desenhada no minimapa")
+		mini.definir_sem_nevoa(true)
+		_ok_print(mini.sem_nevoa_ligado(),
+			"e definir_sem_nevoa(true) faz sem_nevoa_ligado() responder verdadeiro")
+		mini.atualizar()
+		_ok_print(mini.versao_da_imagem() > versao_antes,
+			"e a imagem do minimapa é montada de novo, versão de %d para %d"
+				% [versao_antes, mini.versao_da_imagem()])
+		mini.definir_sem_nevoa(false)
+		_ok_print(not mini.sem_nevoa_ligado(),
+			"e definir_sem_nevoa(false) devolve sem_nevoa_ligado() falso")
+	else:
+		_ok_print(false, "o minimapa não tem a API da névoa inteira: definir_sem_nevoa, "
+			+ "sem_nevoa_ligado e versao_da_imagem")
 
 	# 11. O R recomeça pela mesma função que ele chama: a escolha tem que sobreviver.
 	_reiniciar_partida()
@@ -8680,6 +8735,7 @@ func _autotest_nevoa() -> void:
 		_ok_print(false, "a névoa foi montada na cena")
 		return
 	sem_nevoa = false
+	_aplicar_nevoa_no_minimapa()
 	_nevoa_digital = ""
 	_cenario_digital = ""
 	_sincronizar_pecas()
@@ -9140,6 +9196,7 @@ func _autotest_nevoa() -> void:
 	# Com a pintura desligada, nada fica coberto: é o estado que as provas antigas de cena usam, e o
 	# shader tem de devolver o terreno intacto, sem tinta nenhuma.
 	sem_nevoa = true
+	_aplicar_nevoa_no_minimapa()
 	_nevoa_digital = ""
 	_sincronizar_pecas()
 	var sem_tinta: Dictionary = nevoa.contar_por_tinta()
@@ -9148,6 +9205,7 @@ func _autotest_nevoa() -> void:
 	_ok_print(is_equal_approx(float(mat.get_shader_parameter("nevoa_ligada")), 0.0),
 		"com a névoa desligada o shader do terreno não pinta nada")
 	sem_nevoa = false
+	_aplicar_nevoa_no_minimapa()
 	_nevoa_digital = ""
 	_sincronizar_pecas()
 	_ok_print(int(nevoa.contar_por_tinta()["desconhecida"]) > 0,
@@ -10148,6 +10206,7 @@ func _so_textura() -> void:
 	# em casa não explorada, que o shader pinta de escuro, e a conta compara duas imagens quase
 	# pretas. Medido em 08/12/2026 na primeira rodada deste modo: razão 1.0002, faixa no escuro.
 	sem_nevoa = true
+	_aplicar_nevoa_no_minimapa()
 	_nevoa_digital = ""
 	_sincronizar_pecas()
 	await get_tree().create_timer(0.6).timeout

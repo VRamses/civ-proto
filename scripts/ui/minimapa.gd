@@ -13,13 +13,37 @@ extends Control
 # pousa 8 px acima, e a margem de 20 px de baixo.
 #
 # O que entra no desenho, nesta ordem: fundo escuro, terreno casa a casa, tinta do dono no
-# território possuído, névoa (casa nunca vista em ardósia, casa explorada fora de visão em meio
-# tom), quadrado claro nas cidades conhecidas, ponto nas unidades do jogador, moldura de 1 px e o
-# retângulo da vista atual.
+# território possuído, camada de custo de movimento (casa caro escurece e casa intransponível ganha
+# um traço na diagonal), névoa (casa nunca vista em ardósia, casa explorada fora de visão em meio
+# tom), quadrado da cidade (âmbar com a fila vazia, cinza enquanto produz), ponto nas unidades do
+# jogador, moldura de 1 px e o retângulo da vista atual.
+#
+# O minimapa não serve só para se localizar: ele existe para decidir. Por isso entram três camadas
+# de decisão, e todas têm número, medido no mapa normal (34x24, 3 px de cidade e 2 px de unidade):
+#   custo de movimento  custo 1 fica no tom puro; custo 2 (floresta e colina, mapa.gd) escurece 18
+#                       por cento; custo 3 ou mais escurece 34 por cento (o modelo de hoje não
+#                       gera, a regra fica pronta); custo 0 escurece 55 por cento. Casa
+#                       intransponível ganha ainda um traço de 1 px na diagonal, porque casa que o
+#                       exército não atravessa precisa se distinguir de casa só cara: 34 e 55 por
+#                       cento da mesma tinta não diriam onde o caminho acaba, e o traço é a mesma
+#                       ardósia da casa nunca vista. A camada vale para casa em visão e casa
+#                       explorada, e nunca pinta por cima da ardósia de casa nunca vista. A água
+#                       fica fora da camada e do traço: a cor do mar já é a marca, e escurecida ela
+#                       era mais escura que a névoa e listrava mais de um terço da caixa.
+#   cidade ociosa       quadrado em âmbar (tokens.gd) quando a fila da cidade está vazia, e não no
+#                       cinza de sempre: cidade parada é turno perdido, e é o que o jogador
+#                       precisa ver sem abrir painel. Cidade produzindo continua no cinza.
+#   névoa desligável    sem névoa, nenhuma casa recebe ardósia de não vista nem meio tom de
+#                       explorada: o mapa inteiro desenha território como se estivesse em visão,
+#                       para decidir com o mapa todo à vista. A cor das cidades, dos pontos e a
+#                       moldura continuam iguais, e a regra de visibilidade das cidades fica como
+#                       está (só o quadrado muda de cor).
 #
 # Custo: a imagem da caixa é montada só quando a assinatura muda (atualizar). A assinatura é uma
-# volta barata nas fontes do desenho: semente e tamanho do mapa, cidades com as casas, unidades do
-# jogador, casas em visão e casas exploradas. Fora isso não nasce imagem nem textura nova.
+# volta barata nas fontes do desenho: semente e tamanho do mapa, cidades com as casas e a fila de
+# cada uma, unidades do jogador, casas em visão, casas exploradas e o interruptor de névoa. Fora
+# isso não nasce imagem nem textura nova, e versao_da_imagem() conta quantas imagens nasceram, que
+# é como a alternância da névoa prova que refez o desenho.
 #
 # Contrato público (quem chama é a cena):
 #   pedido_de_centro(posicao: Vector2)       casa clicada ou arrastada, com fração
@@ -29,15 +53,19 @@ extends Control
 #   definir_vista(centro, largura, altura)   retângulo da câmera, em casas
 #   posicao_do_mapa(ponto_local) -> Vector2  ponto da caixa (pixel) para casa com fração
 #   esta_pronto() -> bool                    tem partida e mapa de tamanho válido
+#   definir_sem_nevoa(ligado)                liga e desliga a névoa, refazendo a imagem
+#   sem_nevoa_ligado() -> bool               estado do interruptor
+#   versao_da_imagem() -> int                quantas imagens já foram montadas
 #
 # A cada quadro a cena chama atualizar() e, quando a câmera anda ou o zoom muda, definir_vista().
 # Ao receber pedido_de_centro, converte a casa em mundo e muda o alvo do rig, sem mexer na
 # distância da câmera (a conta está no relatório desta entrega).
 #
 # Leitura do jogo: jogo.mapa (jogo.gd), jogo.cidades (jogo.gd), jogo.unidades (jogo.gd),
-# jogo.visivel_para (jogo.gd) e jogo.explorado_por (jogo.gd), que leem os dois dicionários
-# de névoa de jogo.gd e 192. Tamanho e terreno vêm do modelo: mapa.largura e mapa.altura
-# (mapa.gd e 37), mapa.semente (mapa.gd) e mapa.tipo (mapa.gd).
+# jogo.visivel_para (jogo.gd) e jogo.explorado_por (jogo.gd), que leem os dois dicionários de
+# névoa do jogo. Da cidade saem a casa, o dono, as casas e a fila; do mapa saem tamanho e terreno
+# (mapa.largura, mapa.altura, mapa.semente e mapa.tipo) e o custo de cada casa, em
+# mapa.custo_movimento, que no modelo de hoje devolve 0, 1 ou 2.
 
 signal pedido_de_centro(posicao: Vector2)
 
@@ -75,6 +103,10 @@ const CONTORNO_DA_VISTA := Color(T.TINTA_DO_TOPO.r, T.TINTA_DO_TOPO.g, T.TINTA_D
 # A água não está em GRADE.CORES: hex_grid.gd sorteia um tom entre dois para ela. Aqui vai o
 # tom do meio, o mesmo da costa clara, para o mar do minimapa não piscar de casa em casa.
 const COR_DA_AGUA := Color(0.135, 0.23, 0.31)
+# O tipo da água é a palavra acentuada, como está em TIPOS de mapa.gd. Comparar com "agua" sem
+# acento nunca casa: a primeira versão da camada de custo saiu com o mar escurecido e listrado por
+# causa disso, medido em build/vila_final.png contra build/vila_limpa.png.
+const TIPO_DA_AGUA := "água"
 # A nevoa da view 3D e quase preta de proposito (nevoa3d.gd), porque no mapa 3D ela esconde o
 # terreno e so a borda entrega o limite. Numa caixa de 280x190 o preto devolve um retangulo
 # ilegivel no turno 1, medido em build/minimapa.png: a casa nunca vista usa um ardosia que mostra o
@@ -82,6 +114,18 @@ const COR_DA_AGUA := Color(0.135, 0.23, 0.31)
 # mais clara que os 0,62 da view 3D, que sobre o fundo escuro do cartao somem.
 const COR_NAO_VISTA := Color(0.145, 0.16, 0.185)
 const TINTA_DA_MEMORIA := 0.78
+# Camada de custo de movimento, lida de mapa.custo_movimento(casa): 1 em campo aberto, 2 em
+# floresta e colina, 0 em água, montanha e casa fora do mapa. O degrau de 18 por cento separa
+# floresta e colina de campo aberto sem apagar o bioma; 34 por cento é o custo 3 ou mais, que o
+# modelo de hoje não gera mas a regra aceita; 55 por cento é a casa que o exército não atravessa,
+# escura o bastante para ler como barreira e ainda deixar o tom por baixo. Os degraus são
+# decrescentes e nenhum chega a 100 por cento de propósito: casa bloqueada em preto viraria a
+# mesma ardósia da névoa, e o traço da diagonal é que diz o motivo. A água não passa por aqui: ela
+# usa CUSTO_LEVE em _cor_da_casa, porque o mar já é a própria barreira.
+const CUSTO_LEVE := 1
+const ESCURECE_PESADO := 0.18
+const ESCURECE_MUITO := 0.34
+const ESCURECE_BLOQUEADO := 0.55
 # Quanto da cor do dono entra por cima do terreno. Em 0,45 a casa continua lendo o bioma e o
 # território lê de quem é; a paleta clara de fronteira3d.gd foi escolhida para o terreno que este
 # minimapa desenha, porque a paleta escura de main.gd é a das peças e sumiria na floresta.
@@ -110,6 +154,8 @@ var _vista_largura := 0.0             # em casas
 var _vista_altura := 0.0              # em casas
 var _tem_vista := false
 var _arrastando := false
+var _sem_nevoa := false             # interruptor de depuração e de decisão
+var _versao_da_imagem := 0          # quantas imagens já nasceram
 var _hash_a := 0
 var _hash_b := 0
 
@@ -161,7 +207,8 @@ func atualizar() -> void:
 
 func assinatura() -> String:
 	# Chave de cache, não prova de integridade: dois acumuladores de 32 bits viram um texto curto.
-	# Entra tudo que muda o desenho, na ordem: terreno, donos, unidades do jogador e névoa.
+	# Entra tudo que muda o desenho, na ordem: terreno, donos, fila das cidades, unidades do jogador,
+	# névoa e o interruptor de névoa.
 	if _jogo == null:
 		return "sem-jogo"
 	if not esta_pronto():
@@ -175,6 +222,10 @@ func assinatura() -> String:
 	_digitar(int(mapa.semente))
 	_digitar(_largura)
 	_digitar(_altura)
+	# O interruptor de névoa entra com dois marcadores próprios, 5 e 6, e não com 0 ou 1: 0 e 1 já
+	# são custo de casa e contagem na mesma digital, e um marcador que se confunde com dado some
+	# quando outro valor cresce ao lado.
+	_digitar(5 if _sem_nevoa else 6)
 	# Donos: mesma ideia da digital de posses de main.gd (id, dono, número de casas e soma das
 	# coordenadas). Casa que troca de lado com o total empatado muda a soma.
 	var cidades: Array = _jogo.cidades
@@ -191,6 +242,13 @@ func assinatura() -> String:
 		_digitar(int(cidade.get("dono", -1)))
 		_digitar(casas.size())
 		_digitar(soma)
+		# A fila decide a cor do quadrado da cidade (âmbar vazia, cinza produzindo), então ela entra
+		# na assinatura: sem isto, escolher a produção não refaria a imagem e a cidade continuaria
+		# âmbar até outra coisa mudar. Vão o tamanho e o hash do texto, porque _digitar só recebe
+		# inteiro e o tamanho sozinho não separa duas filas do mesmo comprimento.
+		var fila := String(cidade.get("fila", ""))
+		_digitar(fila.length())
+		_digitar(fila.hash())
 	# Unidades do jogador: só elas aparecem no minimapa, então só elas entram na assinatura.
 	var unidades: Array = _jogo.unidades
 	for bruta_unidade in unidades:
@@ -251,6 +309,55 @@ func esta_pronto() -> bool:
 	# Pronto é ter partida e mapa de tamanho válido. A textura pode ainda não existir: antes do
 	# primeiro atualizar o desenho sai com o fundo e a moldura, sem quebrar.
 	return _jogo != null and _largura > 0 and _altura > 0
+
+
+func definir_sem_nevoa(ligado: bool) -> void:
+	# Ligar e desligar a névoa olhando o mapa todo à vista. A assinatura é jogada fora na troca, e
+	# não só deixada diferente, para a próxima atualização montar a imagem sem depender de o hash
+	# ter caído em outro valor: a troca é a intenção, e a imagem velha já não serve.
+	if _sem_nevoa == ligado:
+		return
+	_sem_nevoa = ligado
+	_assinatura = ""
+	queue_redraw()
+
+
+func sem_nevoa_ligado() -> bool:
+	return _sem_nevoa
+
+
+func versao_da_imagem() -> int:
+	# Sobe a cada imagem montada. É a prova de que a alternância da névoa refez o desenho: o
+	# número muda mesmo quando a assinatura nova por acaso volta a bater com uma assinatura antiga.
+	return _versao_da_imagem
+
+
+# ------------------------------------------------------------------ camadas de decisão
+
+static func tinta_do_custo(tom: Color, custo: int) -> Color:
+	# Função pura e estática: recebe o tom e o custo lidos de fora, não pergunta nada ao jogo, para
+	# a suíte headless poder provar os quatro degraus sem montar partida. A ordem dos testes importa:
+	# custo 0 é menor que CUSTO_LEVE, então a casa bloqueada é a primeira a sair, senão ela voltaria
+	# como campo aberto.
+	if custo <= 0:
+		return tom.darkened(ESCURECE_BLOQUEADO)
+	if custo <= CUSTO_LEVE:
+		return tom
+	if custo == 2:
+		return tom.darkened(ESCURECE_PESADO)
+	return tom.darkened(ESCURECE_MUITO)
+
+
+static func casa_intransponivel(custo: int) -> bool:
+	# A mesma pergunta do desenho, separada para a suíte provar a marca da diagonal sem varrer
+	# pixel. Verdadeiro só em custo 0, que é água, montanha e casa fora do mapa.
+	return custo <= 0
+
+
+static func cidade_ociosa(cidade: Dictionary) -> bool:
+	# A fila mora em cidade["fila"] e é texto (jogo.gd): vazia quer dizer cidade sem produção
+	# escolhida. Campo ausente conta como vazio, que é o estado da cidade recém-fundada.
+	return String(cidade.get("fila", "")) == ""
 
 
 # ------------------------------------------------------------------ entrada
@@ -349,24 +456,72 @@ func _montar_imagem() -> void:
 			var x1 := roundi(float(coluna + 1) * LARGURA / float(_largura))
 			var casa := Vector2i(coluna, linha)
 			var dono := int(posses.get(casa, -1))
-			imagem.fill_rect(Rect2i(x0, y0, x1 - x0, y1 - y0), _cor_da_casa(casa, dono))
+			var custo := int(_jogo.mapa.custo_movimento(casa))
+			var celula := Rect2i(x0, y0, x1 - x0, y1 - y0)
+			imagem.fill_rect(celula, _cor_da_casa(casa, dono, custo))
+			# Casa que o exército não atravessa ganha um traço de 1 px na diagonal, na ardósia da
+			# casa nunca vista: escurecida 55 por cento ela ainda lê como terreno caro, e o traço é
+			# o que diz que ali não se passa. Só nas casas em que a camada de custo vale, porque em
+			# casa nunca vista o traço entregaria uma barreira que o jogador não descobriu.
+			# A água fica de fora: ela já é a única casa com a cor do mar, e o traço no mar inteiro
+			# virou listra em mais de um terço da caixa, medido em build/canto_vila_limpa.png. O
+			# traço existe para a barreira que a cor sozinha não entrega, que é a montanha.
+			var agua := String(_jogo.mapa.tipo(casa)) == TIPO_DA_AGUA
+			if casa_intransponivel(custo) and not agua and _casa_com_custo(casa):
+				_traco_da_barreira(imagem, celula)
 	_textura = ImageTexture.create_from_image(imagem)
+	_versao_da_imagem += 1
 
 
-func _cor_da_casa(casa: Vector2i, dono: int) -> Color:
-	# Terreno, dono e névoa na mesma cor final: a imagem nasce pronta e o desenho não pinta a casa
-	# de novo por cima. A água é o único bioma que não está em GRADE.CORES (hex_grid.gd).
+func _casa_com_custo(casa: Vector2i) -> bool:
+	# Onde a camada de custo pode pintar: casa em visão, casa explorada e qualquer casa com a névoa
+	# desligada. Casa nunca vista fica de fora em qualquer modo, porque ali não há território
+	# desenhado, só a ardósia.
+	if _sem_nevoa:
+		return true
+	if bool(_jogo.visivel_para(DONO_HUMANO, casa)):
+		return true
+	return bool(_jogo.explorado_por(DONO_HUMANO, casa))
+
+
+func _traco_da_barreira(imagem: Image, celula: Rect2i) -> void:
+	# Traço de 1 px na diagonal da casa, do canto superior esquerdo ao inferior direito. O número de
+	# passos é o maior lado da célula e cada passo anda a fração certa nos dois eixos: numa célula de
+	# 9x8 saem 9 pixels ligados, sem buraco visível. A célula tem no máximo 20x16 no mapa grande.
+	var passos := maxi(celula.size.x, celula.size.y)
+	if passos <= 0:
+		return
+	for passo in range(passos):
+		var px := celula.position.x + int(float(passo) * celula.size.x / float(passos))
+		var py := celula.position.y + int(float(passo) * celula.size.y / float(passos))
+		imagem.set_pixel(
+			clampi(px, 0, imagem.get_width() - 1),
+			clampi(py, 0, imagem.get_height() - 1),
+			COR_NAO_VISTA)
+
+
+func _cor_da_casa(casa: Vector2i, dono: int, custo: int) -> Color:
+	# Terreno, dono, custo e névoa na mesma cor final: a imagem nasce pronta e o desenho não pinta a
+	# casa de novo por cima. A água é o único bioma que não está em GRADE.CORES (hex_grid.gd).
 	var tipo := String(_jogo.mapa.tipo(casa))
 	var cor: Color = GRADE.CORES.get(tipo, COR_DA_AGUA)
 	if dono >= 0:
 		cor = cor.lerp(_cor_do_dono(dono), TINTA_DO_DONO)
-	# Névoa na mesma regra da view 3D (nevoa3d.gd), com tom próprio: memória escurece o que já era
-	# conhecido e casa nunca vista fica coberta pela ardósia do minimapa.
-	if not bool(_jogo.visivel_para(DONO_HUMANO, casa)):
-		if bool(_jogo.explorado_por(DONO_HUMANO, casa)):
-			cor = cor * TINTA_DA_MEMORIA
-		else:
-			cor = COR_NAO_VISTA
+	# A água não recebe a tinta de custo: a cor do mar já é a marca da barreira, e escurecida 55 por
+	# cento ela saía em 15,26,35, mais escura que a ardósia da casa nunca vista, que é o contrário
+	# do que o mapa precisa dizer. Só a névoa escurece a água.
+	var custo_da_tinta := CUSTO_LEVE if tipo == TIPO_DA_AGUA else custo
+	# Custo antes da névoa, para a memória continuar escurecendo o que já era conhecido. Névoa na
+	# mesma regra da view 3D (nevoa3d.gd), com tom próprio: memória escurece e casa nunca vista fica
+	# coberta pela ardósia do minimapa, sem custo nenhum por cima.
+	if _sem_nevoa:
+		cor = tinta_do_custo(cor, custo_da_tinta)
+	elif bool(_jogo.visivel_para(DONO_HUMANO, casa)):
+		cor = tinta_do_custo(cor, custo_da_tinta)
+	elif bool(_jogo.explorado_por(DONO_HUMANO, casa)):
+		cor = tinta_do_custo(cor, custo_da_tinta) * TINTA_DA_MEMORIA
+	else:
+		cor = COR_NAO_VISTA
 	cor.a = 1.0
 	return cor
 
@@ -412,7 +567,11 @@ func _desenhar_cidades() -> void:
 		if not bool(_jogo.explorado_por(DONO_HUMANO, casa)):
 			continue
 		var canto := (_pixel_da_casa(casa) - Vector2(lado, lado) * 0.5).round()
-		draw_rect(Rect2(canto, Vector2(lado, lado)), QUADRADO_DA_CIDADE)
+		# Cidade com a fila vazia pinta em âmbar e cidade produzindo no cinza de sempre: parada é
+		# turno perdido, e o quadrado é o aviso que o jogador vê sem abrir o painel. A fila vem como
+		# texto em cidade["fila"] (jogo.gd), e quem responde é cidade_ociosa.
+		var cor_do_quadrado: Color = T.AMBAR if cidade_ociosa(cidade) else QUADRADO_DA_CIDADE
+		draw_rect(Rect2(canto, Vector2(lado, lado)), cor_do_quadrado)
 
 
 func _desenhar_unidades() -> void:
