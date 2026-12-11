@@ -680,8 +680,8 @@ deles consertados na mesma rodada, entre eles o teto de 250 ms que estourou na r
 (264,75 ms) e o segundo teste do medidor de escala, que media a cortina do menu em vez do painel da
 cidade e não podia reprovar nada. O que ele deixou aberto está lá com critério de aceite.
 
-Quatro das cinco pendências daquela auditoria fecharam, e a quinta (a aprovação do dono nas capturas
-do T5) espera a resposta dele. Uma delas valeu por um defeito novo. O T1 ganhou
+As cinco pendências daquela auditoria fecharam: quatro por medição e a quinta pela aprovação do dono
+nas capturas do T5, registrada em 11/12/2026 às 19h33. Uma delas valeu por um defeito novo. O T1 ganhou
 alvo escrito (`p95` de no máximo 250 ms e pior turno de no máximo 250 ms em três rodadas seguidas),
 linha de base na árvore de antes do T1 (`9231cbc`, p95 de 5138,30 ms) e oito rodadas seguidas do nono
 corte (p95 entre 198,99 e 229,22 ms, 25,7 vezes menor), com as vinte assinaturas de estado idênticas à

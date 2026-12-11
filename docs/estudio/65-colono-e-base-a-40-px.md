@@ -382,5 +382,9 @@ medida e o conserto de uma linha estão na
 [74](74-prato-invisivel-e-pendencias-fechadas.md).
 
 **Situação da aprovação:** capturas apresentadas ao dono em 11/12/2026, às 18h, com a folha acima. A
-pendência 4 da [73](73-auditoria-final-por-outro-modelo.md) só fecha quando ele responder, e a
-resposta entra aqui com data e nome do arquivo. Aprovação não se escreve sozinha.
+**aprovação veio em 11/12/2026, às 19h33**, na resposta dele à pergunta que nomeava a folha e as quatro
+capturas de origem: "Aprovo as capturas do T5". Fica registrado o que ele aprovou: a folha
+`docs/estudio/telas/T5-antes-depois.png` (1870x2036) e as quatro capturas de origem,
+`t5_antes_fila.png` e `t5_depois_claro.png` a 16,0 sem sombra de sol, `t5_antes_jogo.png` e
+`t5_depois_jogo.png` a 24,0 com sombra, quatro classes e mesmo dono. Nada foi regerado depois da
+aprovação.
