@@ -210,19 +210,15 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . --script tools/teste_t
 
 ## 10. Limite honesto: o que esta nota não prova
 
-- **Desligamento forçado no meio do turno.** Nenhuma prova mata o processo com o turno em curso. O
-  que está provado é a escrita atômica do arquivo (temporário mais duas renomeações, com a cópia do
-  anterior), que é o mesmo caminho do F5 e está coberto pela suíte do salvar. Uma queda entre as
-  duas renomeações não foi exercitada.
+- **Queda entre as duas renomeações da escrita atômica.** A prova da seção 10.1 mata o jogo com
+  `taskkill /F` depois de um turno gravado, e o arquivo volta inteiro; o instante exato que separa o
+  temporário da primeira renomeação, não. Continua sem exercício.
 - **Disco cheio, permissão negada e antivírus segurando o arquivo** não foram testados no autosave.
   A suíte do salvar cobre o temporário bloqueado por uma pasta de mesmo nome, e só.
-- **O autosave numa sessão real do jogador** não foi observado à mão. A suíte do título é a cena de
-  verdade rodando sem tela, com os dois caminhos apontados para a pasta da prova; ela prova que o
-  `user://` do jogador fica byte por byte igual, mas não que o arquivo aparece no `user://` depois
-  de uma partida jogada com janela. Não conferi.
 - **O botão Continuar e a cortina de 240 ms** não são clicados por suíte nenhuma. O que está provado
   é `_tem_jogo_salvo`, `_caminho_mais_novo` e `_carregar_partida`; o caminho do botão até a carga,
-  com a transição no meio, não.
+  com a transição no meio, não. A prova da seção 10.1 usa o mesmo `_caminho_mais_novo` e o mesmo
+  `_carregar_da_lista` do botão, mas monta a partida por chamada direta em vez de clique.
 - **A gravação de saída** (Sair do menu e X da janela) compartilha o portão com o autosave, mas não
   tem prova própria: nenhuma suíte chama `_salvar_ao_sair` nem fecha a janela, e o portão
   `_deve_gravar_ao_sair` não é perguntado por nenhuma prova.
@@ -239,6 +235,39 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . --script tools/teste_t
 - **Sem checksum.** Um arquivo que é JSON válido, na versão certa e com todos os campos na forma
   certa passa, mesmo que os valores não façam sentido no jogo. Integridade de conteúdo não é
   conferida.
+
+## 10.1 A morte brusca, executada
+
+O que faltava nas duas primeiras versões desta nota, agora medido. `tools/prova_autosave.gd` tem dois
+modos, e os dois rodam sobre a cena de verdade, com janela e Vulkan, porque a partida precisa de
+viewport para montar grade, HUD e peças:
+
+1. `--modo=jogar`: monta `main.tscn`, abre uma partida de 30 por 22 com a semente 20261212, Roma
+   contra Egito e Maias, e vira turno a turno. Depois de cada virada grava no log o turno, o tamanho
+   do autosave em disco e a assinatura de estado da simulação viva.
+2. De fora, `taskkill /F` no processo, no meio da pausa depois de um turno gravado, sem aviso nenhum
+   ao jogo.
+3. `--modo=reabrir`: processo novo, nada em memória. Monta a partida, escolhe o arquivo por
+   `_caminho_mais_novo()`, confere o envelope, carrega o retrato num `Jogo` novo e depois carrega pela
+   cena com `_carregar_da_lista`, o mesmo caminho do botão Continuar.
+
+Medido em 11/12/2026, nesta máquina:
+
+| Passo | Número |
+| --- | --- |
+| turnos gravados antes da morte | 21 |
+| último autosave em disco | 11.596 bytes, assinatura `25d412a6e0d882ee` |
+| `taskkill /F` | PID 20180 morto, processo já não estava vivo no teste seguinte |
+| arquivo escolhido ao reabrir | `user://autosave.json`, formato 6 |
+| turno ao reabrir | 21 |
+| assinatura lida do arquivo | `25d412a6e0d882ee` |
+| assinatura lida da cena carregada | `25d412a6e0d882ee` |
+| data de modificação do arquivo | intocada pelo segundo processo |
+
+Três coisas ficam provadas com isso: o autosave aparece no `user://` do jogador numa sessão real com
+janela, o arquivo sobrevive a um processo morto à força e a partida volta no turno em que estava, com
+o estado inteiro igual ao que a simulação tinha em memória. O que continua fora: a queda no meio da
+escrita atômica, que a pausa de 400 ms entre turnos não alcança.
 
 ## 11. O que continua aberto
 

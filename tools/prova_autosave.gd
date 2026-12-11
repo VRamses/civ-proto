@@ -1,0 +1,157 @@
+extends SceneTree
+# Prova do autosave sob morte brusca, a que faltava na nota 62.
+#
+# Modo jogar: monta a cena real (main.tscn), comeca uma partida de 30x22 com dois rivais e vira
+# turno a turno. Depois de cada virada escreve no arquivo de log o turno, o tamanho do autosave em
+# disco e a assinatura de estado da simulacao viva. Quem mata o processo e o script de fora, com
+# taskkill /F, sem aviso nenhum ao jogo: e isso que a prova quer reproduzir.
+#
+# Modo reabrir: outro processo, sem nada em memoria, monta a partida, escolhe o arquivo pelo mesmo
+# caminho que o botao Continuar usa (_caminho_mais_novo), confere o envelope, carrega o retrato
+# num Jogo novo e imprime turno e assinatura, do arquivo e da cena. Se a assinatura for a mesma do
+# ultimo turno gravado antes da morte, o arquivo sobreviveu inteiro e a partida volta no turno
+# certo. O autosave da partida do dono e sobrescrito: guarde o arquivo antes de rodar.
+#
+# Rodar, na raiz do projeto:
+#   1) Godot --path . --script res://tools/prova_autosave.gd --quit-after 9000 -- --modo=jogar
+#   2) esperar o log em user://prova_autosave.txt passar do turno 20 e matar:
+#      taskkill /F /PID <pid>
+#   3) Godot --path . --script res://tools/prova_autosave.gd --quit-after 900 -- --modo=reabrir
+
+const SALVAR := preload("res://scripts/sim/salvar.gd")
+const JOGO := preload("res://scripts/sim/jogo.gd")
+
+const LOG := "user://prova_autosave.txt"
+const SEMENTE := 20261212
+const LARGURA := 30
+const ALTURA := 22
+const OPONENTES := ["egito", "maias"]
+const TURNOS := 80
+const PAUSA := 0.4
+
+
+func _initialize() -> void:
+	# A cena precisa do primeiro quadro para ter viewport, camera e HUD de verdade.
+	_rodar.call_deferred()
+
+
+func _argumento(nome: String, padrao: String) -> String:
+	for bruto in OS.get_cmdline_user_args():
+		var texto := String(bruto)
+		if texto.begins_with(nome + "="):
+			return texto.substr(nome.length() + 1)
+	return padrao
+
+
+func _hash(jogo) -> String:
+	return String(String(jogo.assinatura()).sha256_text()).substr(0, 16)
+
+
+func _tamanho(caminho: String) -> int:
+	if not FileAccess.file_exists(caminho):
+		return 0
+	var arquivo := FileAccess.open(caminho, FileAccess.READ)
+	if arquivo == null:
+		return 0
+	var bytes := int(arquivo.get_length())
+	arquivo.close()
+	return bytes
+
+
+func _rodar() -> void:
+	var modo := _argumento("--modo", "jogar")
+	await process_frame
+	var cena = load("res://main.tscn").instantiate()
+	get_root().add_child(cena)
+	await process_frame
+	await process_frame
+	if modo == "reabrir":
+		await _conferir(cena)
+	else:
+		await _jogar(cena)
+
+
+func _jogar(cena) -> void:
+	var log := FileAccess.open(LOG, FileAccess.WRITE)
+	if log == null:
+		print("prova: nao consegui escrever o log em %s" % LOG)
+		quit(1)
+		return
+	log.store_line("diretorio %s" % OS.get_user_data_dir())
+	log.store_line("automatico %s" % String(cena.get("caminho_automatico")))
+	log.flush()
+	print("prova: diretorio %s" % OS.get_user_data_dir())
+	print("prova: automatico %s" % String(cena.get("caminho_automatico")))
+	# A cena nasce no titulo: a grade, o HUD e as pecas so existem depois de a partida ser montada,
+	# que e o que a transicao do botao Comecar faz antes de a tela de partida nova aparecer.
+	if cena.get("tela_de_titulo") != null:
+		cena._fechar_tela_de_titulo()
+	cena.set("_no_titulo", false)
+	cena.set("_deriva_ativa", false)
+	cena._montar_partida(true)
+	await process_frame
+	await process_frame
+	await cena._comecar_partida_nova(SEMENTE, LARGURA, ALTURA, "roma", "", OPONENTES, {})
+	await process_frame
+	if cena.get("jogo") == null:
+		log.store_line("FALHA: a partida nao montou")
+		log.flush()
+		print("prova: a partida nao montou")
+		quit(1)
+		return
+	log.store_line("inicio turno=%d assinatura=%s" % [int(cena.jogo.turno), _hash(cena.jogo)])
+	log.flush()
+	for i in range(TURNOS):
+		if bool(cena.get("partida_encerrada")):
+			log.store_line("fim partida encerrada no turno %d" % int(cena.jogo.turno))
+			log.flush()
+			break
+		var antes := int(cena.jogo.turno)
+		cena._next_turn()
+		await process_frame
+		log.store_line("salvo turno=%d antes=%d assinatura=%s bytes=%d" % [
+			int(cena.jogo.turno), antes, _hash(cena.jogo), _tamanho(String(cena.get("caminho_automatico")))])
+		log.flush()
+		await create_timer(PAUSA).timeout
+	print("prova: rodou %d turnos e nao foi morto" % TURNOS)
+	quit(2)
+
+
+func _conferir(cena) -> void:
+	# O botao Continuar monta a partida e depois carrega o arquivo mais novo: o mesmo caminho aqui,
+	# para a prova nao testar um atalho que o jogador nao tem.
+	if cena.get("tela_de_titulo") != null:
+		cena._fechar_tela_de_titulo()
+	cena.set("_no_titulo", false)
+	cena.set("_deriva_ativa", false)
+	cena._montar_partida(true)
+	await process_frame
+	await process_frame
+	var alvo := String(cena._caminho_mais_novo())
+	print("prova: mais novo %s" % alvo)
+	var res: Dictionary = SALVAR.ler(alvo)
+	if not bool(res.get("ok", false)):
+		print("prova: o arquivo nao abriu: %s" % String(res.get("motivo", "")))
+		quit(1)
+		return
+	var estado: Dictionary = res.get("estado", {})
+	var conferido: Dictionary = SALVAR.conferir(estado, int(res.get("versao_origem", SALVAR.versao())))
+	if not bool(conferido.get("ok", false)):
+		print("prova: o arquivo nao passou na conferencia: %s" % String(conferido.get("motivo", "")))
+		quit(1)
+		return
+	var jogo = JOGO.new()
+	if not jogo.carregar_retrato(estado):
+		print("prova: a partida nao voltou do retrato")
+		quit(1)
+		return
+	print("prova: arquivo turno=%d assinatura=%s versao=%d bytes=%d" % [
+		int(jogo.turno), _hash(jogo), int(res.get("versao_origem", 0)), _tamanho(alvo)])
+	await cena._carregar_da_lista(alvo)
+	await process_frame
+	if cena.get("jogo") == null:
+		print("prova: a cena ficou sem partida depois de carregar")
+		quit(1)
+		return
+	print("prova: cena turno=%d assinatura=%s" % [int(cena.jogo.turno), _hash(cena.jogo)])
+	quit(0)

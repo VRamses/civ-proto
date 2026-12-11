@@ -558,8 +558,11 @@ os sete portões de `tools/portoes.ps1` saíram com código 0 e `RESULTADO: ok`.
 2. **Gravação automática por turno.** O save por turno entra com 40 amostras medidas em 8,27 ms no
    p50, 10,38 ms no p95 e 11,96 ms no pior caso, contra orçamento de 30 ms no p95, com arquivo de
    38.053 bytes e 0 falhas. `scripts/sim/salvar.gd` subiu para a versão 6 de formato, e a prova de
-   que o arquivo abre depois de o jogo morrer no meio do `taskkill` continua **pendente**: ela não
-   foi executada nesta rodada. Ver [62-partida-automatica](62-partida-automatica.md).
+   que o arquivo abre depois de o jogo morrer no meio do `taskkill` foi executada com
+   `tools/prova_autosave.gd`: a cena de verdade, com janela, gravou o turno 21 em 11.596 bytes, o
+   `taskkill /F` matou o processo e um segundo processo reabriu o mesmo arquivo no turno 21 com a
+   assinatura `25d412a6e0d882ee` igual nas duas leituras. Ver
+   [62-partida-automatica](62-partida-automatica.md).
 3. **Portões com código de saída.** `tools/portoes.ps1` virou a porta única de veredito: sete
    portões, cada um com código de saída e marcador no log inteiro, espelho em `build/portoes.txt` e
    log por portão em `build/portoes_logs`. O teste de injeção foi de 26 para 28 casos, todos verdes,

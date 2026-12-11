@@ -958,6 +958,7 @@ relógio e precisa de janela de verdade.
 | `tools/medir_salvar.gd` | quanto custa gravar o autosave | p50 8,27 ms, p95 10,38 ms | p95 de 30 ms, passou |
 | `tools/medir_escala.gd` | a tela estica sem quebrar o cartão | 0 falhas em nove resoluções | 0 falhas |
 | `tools/medir_leitura.gd` | a base se lê a 40 px de altura | 38 provas, 0 falhas | todas as provas |
+| `tools/prova_autosave.gd` | o autosave volta depois de morte brusca | turno 21, 11.596 bytes, assinatura igual | assinatura igual |
 
 O `medir_turno` imprime também uma assinatura de estado a cada dez turnos. É ela que autoriza dizer
 que uma poda não mudou o jogo: a assinatura tem de sair igual antes e depois, e saiu nas quatro
