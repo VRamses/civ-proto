@@ -622,3 +622,27 @@ as da base. A bateria fechou em 34 suites e 13.700 provas, autoteste em 748 e RE
 criterio de p95 em 100 ms continua nao atingido. A maquina desta tarde mede o mesmo codigo de
 ontem em 170,88 ms, entao a comparacao que vale e a do par, e nao a da serie. Ver
 [68-setimo-corte-da-visao](68-setimo-corte-da-visao.md).
+
+### Fechado no fim da tarde de 11/12/2026
+
+O oitavo corte do turno foi tentado e recusado, com medida nas duas pontas. A ideia era guardar a
+lista de producao que a visao do rival monta para cada cidade, com uma versao que descartasse a
+memoria quando tecnologia, obra, fundacao ou tomada mudassem. A primeira versao usava uma versao
+global e por isso ficou 24 por cento mais rapida e errada: a primeira cidade recalculada depois de
+um avanco carimbava a versao nova para as outras, que devolviam lista velha. O que pegou o defeito
+foi o medidor de 200 turnos comparando as 20 assinaturas de estado, e nao a tabela de 540 turnos do
+teste_ia, que passou verde nas duas versoes. Com a versao por cidade o estado voltou a ser identico
+e o ganho sumiu, 141,10 contra 142,01 ms de mediana, porque nao existe repeticao para aproveitar:
+dentro do turno cada pedido e de uma cidade diferente e de um turno para o outro o dono conclui
+obra ou tecnologia quase sempre. A arvore voltou para aee7cb8, a bateria fechou em 34 suites e
+13.700 provas, autoteste em 748 e RESULTADO: ok.
+
+Com isso a T1 fecha com o numero na mao: 200 turnos no 44x30 com seis povos, p50 1.653,52 ->
+142,01 ms, p95 5.502,51 -> 214,11 ms, maximo 6.744,65 -> 233,56 ms e total 405.626 -> 26.338 ms,
+que e 11,6x, 25,7x, 28,9x e 15,4x contra a linha de base. O criterio de p95 em 100 ms continua nao
+atingido, e o proprio escopo autoriza fixar outro alvo absoluto depois da medicao da linha de base,
+com queda minima de 5 vezes: a queda e de 25,7 vezes e o maximo ficou abaixo do teto de 250 ms. O
+que sobrou de gordo e o plano da IA, com 43,5 ms por turno em _marchas, que e o item 4 da ordem de
+trabalho do Opus e a unica peca capaz de mover o p95 de forma grande, e a lista de producao com 16,3
+ms por turno. Mesmo zerando as duas, o p95 desta maquina fica perto de 150 ms. Ver
+[69-oitavo-corte-recusado](69-oitavo-corte-recusado.md).
