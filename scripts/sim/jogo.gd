@@ -199,6 +199,14 @@ var melhorias_das_casas := {}
 # nenhuma obra é aceita, porque sem dado não existe melhoria para erguer.
 var catalogo_melhorias := {}
 
+# Metade do retrato do rival que não depende do dono: terreno e vizinhança de cada casa. O mapa só
+# muda no `gerar`, então a chave guarda semente e tamanho, que é o que identifica um mapa gerado.
+# Sem esta memória, cada dono pagava a varredura de largura x altura e as seis leituras de vizinho
+# por casa a cada turno, que era o custo mais caro do retrato.
+var _retrato_terreno := {}
+var _retrato_vizinhos := {}
+var _retrato_chave := Vector3i(-1, 0, 0)
+
 # Alavancas do balance, medidas antes de fixar. O padrão é o que vale no jogo; a
 # ferramenta de diagnóstico sobrescreve antes de `iniciar` e compara configurações.
 # Teto zero desliga o teto, meta zero usa o tamanho da árvore de tecnologia.
@@ -2090,36 +2098,51 @@ func _caminho(origem: Vector2i, destino: Vector2i, alcance: int, unidade := {}) 
 	# custam menos que um passo por floresta. Com isso o mapa grande recusava movimento que a
 	# IA via como possível, e a unidade repetia a mesma ordem recusada todo turno. O custo da
 	# regra não muda, só passa a escolher a rota mais barata dentro do alcance.
-	var abertos := {origem: true}
+	#
+	# A fila é por baldes de custo, e não a varredura do conjunto aberto a cada passo: o custo de
+	# cada casa é inteiro pequeno, então o balde do custo menor é o próximo a sair. Dentro do
+	# balde a ordem é a mesma da varredura antiga, y e depois x, então a rota escolhida não muda.
 	var veio := {origem: origem}
 	var custo := {origem: 0}
-	while not abertos.is_empty():
-		# Desempate por casa (y e depois x) para a rota não depender da ordem do dicionário.
-		var atual := Vector2i(-1, -1)
-		var menor := 1 << 30
-		for p in abertos.keys():
-			var valor := int(custo[p])
-			if valor < menor or (valor == menor and (atual.x < 0 or p.y < atual.y or (p.y == atual.y and p.x < atual.x))):
-				menor = valor
-				atual = p
-		abertos.erase(atual)
-		if atual == destino:
-			break
-		for n in mapa.vizinhos(atual):
-			if not _passavel_no_caminho(unidade, n):
-				continue
-			# A ocupação não entra na busca de caminho: passar pela casa de outra peça é
-			# permitido, e quem decide se a casa aceita a peça é a chegada, em `cabe_na_casa`.
-			# Filtrar aqui sumia com rota que existia e virava recusa "sem caminho no alcance":
-			# medido em 10/12/2026 no teste da partida, 6 e 7 ordens do rival recusadas.
-			var novo: int = int(custo[atual]) + _custo_no_caminho(unidade, n)
-			if novo > alcance:
-				continue
-			if not custo.has(n) or novo < int(custo[n]):
-				custo[n] = novo
-				veio[n] = atual
-				abertos[n] = true
-	if not veio.has(destino):
+	var baldes := {0: [origem]}
+	var nivel := 0
+	var maior := 0
+	var achou := false
+	while nivel <= maior and not achou:
+		var do_nivel: Array = baldes.get(nivel, [])
+		baldes.erase(nivel)
+		if not do_nivel.is_empty():
+			do_nivel.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+				return a.y < b.y or (a.y == b.y and a.x < b.x))
+			for entrada in do_nivel:
+				var atual: Vector2i = entrada
+				# Entrada velha: a casa foi melhorada depois de entrar neste balde, e quem paga o
+				# custo novo é o balde novo. A entrada antiga não relaxa nada.
+				if int(custo[atual]) != nivel:
+					continue
+				if atual == destino:
+					achou = true
+					break
+				for n in mapa.vizinhos(atual):
+					if not _passavel_no_caminho(unidade, n):
+						continue
+					# A ocupação não entra na busca de caminho: passar pela casa de outra peça é
+					# permitido, e quem decide se a casa aceita a peça é a chegada, em `cabe_na_casa`.
+					# Filtrar aqui sumia com rota que existia e virava recusa "sem caminho no alcance":
+					# medido em 10/12/2026 no teste da partida, 6 e 7 ordens do rival recusadas.
+					var novo: int = nivel + _custo_no_caminho(unidade, n)
+					if novo > alcance:
+						continue
+					if not custo.has(n) or novo < int(custo[n]):
+						custo[n] = novo
+						veio[n] = atual
+						if not baldes.has(novo):
+							baldes[novo] = []
+						baldes[novo].append(n)
+						if novo > maior:
+							maior = novo
+		nivel += 1
+	if not achou or not veio.has(destino):
 		return []
 	var caminho := []
 	var passo: Vector2i = destino
@@ -2876,6 +2899,36 @@ func _alguem_tem_colono() -> bool:
 
 # ------------------------------------------------------------------ rival
 
+func retrato_do_terreno() -> void:
+	# Metade do retrato que é do mapa e não do dono: terreno e vizinhança de cada casa. É a mesma
+	# grade para todos os donos do turno, e ela só muda quando `gerar` reescreve o mapa, por isso a
+	# chave é semente mais tamanho (o `gerar` não troca o objeto do mapa, reescreve o de dentro).
+	if Vector3i(int(mapa.semente), int(mapa.largura), int(mapa.altura)) == _retrato_chave and not _retrato_terreno.is_empty():
+		return
+	_retrato_chave = Vector3i(int(mapa.semente), int(mapa.largura), int(mapa.altura))
+	_retrato_terreno = {}
+	_retrato_vizinhos = {}
+	for linha in range(mapa.altura):
+		for coluna in range(mapa.largura):
+			var p := Vector2i(coluna, linha)
+			var tipo := String(mapa.tipo(p))
+			# `passavel` e `custo` são a leitura de terra, que é a que a IA usa para as peças de
+			# terra. `agua` e `custo_navio` dizem o outro lado do domínio: a IA não manda navio
+			# por terra, e a grade é quem guarda essa resposta para quem quiser planejar mar.
+			_retrato_terreno[p] = {
+				"passavel": mapa.passavel(p), "custo": mapa.custo_movimento(p),
+				"agua": tipo == "água", "custo_navio": CUSTO_NAVIO, "tipo": tipo,
+			}
+	for p in _retrato_terreno.keys():
+		if not bool(_retrato_terreno[p].passavel):
+			continue
+		var lista := []
+		for n in mapa.vizinhos(p):
+			if mapa.passavel(n):
+				lista.append(n)
+		_retrato_vizinhos[p] = lista
+
+
 func visao_rival(dono: int) -> Dictionary:
 	# Retrato somente leitura para a IA: ela não conhece este objeto nem a regra de vizinhança do hexágono.
 	# Dono da casa e centro de cidade viram mapa antes da varredura: o retrato fala de toda casa
@@ -2890,32 +2943,22 @@ func visao_rival(dono: int) -> Dictionary:
 			if not dono_da_casa.has(casa_bruta):
 				dono_da_casa[casa_bruta] = int(c.dono)
 	var grade := {}
-	var vizinhos := {}
-	for linha in range(mapa.altura):
-		for coluna in range(mapa.largura):
-			var p := Vector2i(coluna, linha)
-			var tipo := String(mapa.tipo(p))
-			# `passavel` e `custo` são a leitura de terra, que é a que a IA usa para as peças de
-			# terra. `agua` e `custo_navio` dizem o outro lado do domínio: a IA não manda navio
-			# por terra, e a grade é quem guarda essa resposta para quem quiser planejar mar.
-			# O resto é o que a IA precisa saber da casa para decidir obra de terreno: de quem
-			# é, que terreno é, que melhoria já tem e se ali é centro de cidade, que não recebe
-			# obra. A regra de onde cabe não vem por aqui: vem do catálogo de melhorias.
-			grade[p] = {
-				"passavel": mapa.passavel(p), "custo": mapa.custo_movimento(p),
-				"agua": tipo == "água", "custo_navio": CUSTO_NAVIO,
-				"dono": int(dono_da_casa.get(p, -1)), "tipo": tipo,
-				"melhoria": String(melhorias_das_casas.get(p, "")),
-				"centro": centros.has(p),
-			}
-	for p in grade.keys():
-		if not bool(grade[p].passavel):
-			continue
-		var lista := []
-		for n in mapa.vizinhos(p):
-			if mapa.passavel(n):
-				lista.append(n)
-		vizinhos[p] = lista
+	retrato_do_terreno()
+	for p in _retrato_terreno.keys():
+		var base: Dictionary = _retrato_terreno[p]
+		# O resto é o que a IA precisa saber da casa para decidir obra de terreno: de quem é, que
+		# terreno é, que melhoria já tem e se ali é centro de cidade, que não recebe obra. A regra
+		# de onde cabe não vem por aqui: vem do catálogo de melhorias.
+		grade[p] = {
+			"passavel": base.passavel, "custo": base.custo,
+			"agua": base.agua, "custo_navio": base.custo_navio,
+			"dono": int(dono_da_casa.get(p, -1)), "tipo": base.tipo,
+			"melhoria": String(melhorias_das_casas.get(p, "")),
+			"centro": centros.has(p),
+		}
+	# A lista de vizinhos é a guardada, e não uma cópia por dono: o retrato é somente leitura por
+	# contrato, e é isso que deixa a montagem valer para o turno inteiro.
+	var vizinhos: Dictionary = _retrato_vizinhos
 
 	var us := []
 	for u in unidades:
@@ -3177,10 +3220,18 @@ func avancar_turno() -> Dictionary:
 					var guardado: Dictionary = p["progresso"]
 					guardado.erase(atual)
 
+	# A dívida é do dono e não muda dentro deste laço: só vida e movimentos mudam aqui, e a
+	# dívida é manutenção (tipo e edifício da unidade) contra renda do território, que não lê
+	# nenhum dos dois. Guardar por dono troca uma varredura de cidades e unidades por peça por
+	# uma por dono, e a fatia era 30.735 ms de 86.392 ms num turno de 44x30 com seis povos.
+	var dividas := {}
 	for u in unidades:
+		var dono_da_peca := int(u.dono)
+		if not dividas.has(dono_da_peca):
+			dividas[dono_da_peca] = divida_do_dono(dono_da_peca)
 		# Em dívida a tropa não cura; o movimento volta de qualquer jeito, senão o turno
 		# fica travado e o jogador não tem como sair da dívida.
-		if divida_do_dono(int(u.dono)) == 0:
+		if int(dividas[dono_da_peca]) == 0:
 			u.vida = mini(int(COMBATE.VIDA_MAX), int(u.vida) + CURA_POR_TURNO)
 		u.movimentos = int(u.movimentos_max)
 

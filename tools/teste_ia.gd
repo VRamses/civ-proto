@@ -1,21 +1,34 @@
 extends SceneTree
 # Prova da IA rival contra o contrato docs/estudio/08-contrato-combate-ia.md, secao 2.
-# Preload da IA e da tabela de melhorias: nenhuma visão vem de jogo.gd, todas são montadas à mão
-# aqui, e a prova de obra confere a decisão contra a mesma regra que a simulação consulta.
+# Preload da IA e da tabela de melhorias: as visões dos cenários são montadas à mão aqui, e a prova
+# de obra confere a decisão contra a mesma regra que a simulação consulta. A prova de equivalência
+# é a exceção: ela abre partidas de verdade com jogo.gd para conferir, turno a turno, que o retrato
+# e as primitivas da IA continuam os mesmos depois da fila por baldes e da memória de passos.
 # Rodar: Godot --headless --path . --script tools/teste_ia.gd --quit
 
 const IA := preload("res://scripts/sim/ia_rival.gd")
+const JOGO := preload("res://scripts/sim/jogo.gd")
 const MELHORIAS := preload("res://scripts/sim/melhorias.gd")
 const CAMINHO_IA := "res://scripts/sim/ia_rival.gd"
+const CAMINHO_DA_BASE := "res://build/assinaturas_base.txt"
 const LARGURA := 8
 const ALTURA := 8
 const LONGE := 9999
+
+# Equivalência da partida inteira: três sementes, os três tamanhos de mapa e uma linha por turno.
+# A tabela base sai de `tools/medir_turno.gd --golden` rodado na árvore antiga, com esta mesma
+# configuração; sem ela a prova avisa que não conferiu assinatura.
+const SEMENTES_DA_EQUIVALENCIA := [20261211, 771, 424242]
+const TAMANHOS_DA_EQUIVALENCIA := ["pequeno", "normal", "grande"]
+const OPONENTES_DA_EQUIVALENCIA := ["roma"]
+const TURNOS_DA_EQUIVALENCIA := 60
+const CADA_DAS_PRIMITIVAS := 5
 
 # Total esperado de provas: o N é um contrato, não um acidente da máquina.
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 155
+const TOTAL_ESPERADO := 193
 
 var falhas := 0
 var provas := 0
@@ -29,6 +42,11 @@ func _initialize() -> void:
 	_ok(not catalogo.is_empty(), "a tabela de melhorias carrega para as provas de obra")
 	_conferir_pureza()
 	_conferir_determinismo()
+	_conferir_distancias_por_balde()
+	_conferir_passos_guardados()
+	_conferir_espaco_por_mapa()
+	_conferir_escolhas_do_plano()
+	_conferir_partida_equivalente()
 	_conferir_visao_vazia()
 	_conferir_producao()
 	_conferir_producao_com_ameaca()
@@ -1356,3 +1374,521 @@ func _conferir_producao_da_corrida() -> void:
 	var plano: Array = IA.planejar(vc)
 	_ok(plano.size() > 0 and String((plano[0] as Dictionary).get("tipo", "")) == "produzir",
 		"o plano da cidade sem fila começa pelo produzir")
+
+
+# --------------------------------------------------- equivalência das primitivas
+
+# Estas provas entram pela primitiva, e não pelo `planejar`: o que mudou foi a fila de custo e a
+# memória de passos, e o plano inteiro não isola uma da outra. O algoritmo de antes fica copiado
+# aqui como referência, e a prova é que a versão nova devolve o mesmo dicionário, na mesma ordem de
+# inserção, porque é a ordem de descoberta que decide os empates das fases seguintes.
+func _conferir_distancias_por_balde() -> void:
+	var origens := [Vector2i(0, 0), Vector2i(4, 3), Vector2i(7, 7)]
+	for bruto in _terrenos_de_prova():
+		var cenario: Dictionary = bruto
+		var visao: Dictionary = cenario.visao
+		var rotulo := String(cenario.rotulo)
+		for origem in origens:
+			var o: Vector2i = origem
+			var novo: Dictionary = IA._distancias(visao, o)
+			var velho := _distancias_do_jeito_velho(visao, o)
+			_ok(var_to_str(novo.keys()) == var_to_str(velho.keys()),
+				"a fila por baldes descobre as casas na mesma ordem que a varredura do conjunto aberto em %s, saindo de %s" % [rotulo, str(o)])
+			_ok(var_to_str(novo) == var_to_str(velho),
+				"a fila por baldes dá os mesmos custos que a varredura do conjunto aberto em %s, saindo de %s" % [rotulo, str(o)])
+
+
+func _conferir_passos_guardados() -> void:
+	var grade := _grade()
+	var visao := _visao(grade, _vizinhos_de(grade), [], [])
+	var memoria := {}
+	var solto: Dictionary = IA._passos(visao, Vector2i(2, 2), {})
+	var guardado: Dictionary = IA._passos(visao, Vector2i(2, 2), memoria)
+	_ok(var_to_str(guardado) == var_to_str(solto), "a memória de passos devolve a mesma distância da busca solta")
+	_ok(memoria.size() == 1, "a memória guarda uma entrada por origem consultada")
+	var outra: Dictionary = IA._passos(visao, Vector2i(5, 1), memoria)
+	_ok(var_to_str(outra) == var_to_str(IA._passos(visao, Vector2i(5, 1), {})), "a memória não mistura origens")
+	var denovo: Dictionary = IA._passos(visao, Vector2i(2, 2), memoria)
+	_ok(var_to_str(denovo) == var_to_str(solto) and memoria.size() == 2,
+		"a segunda consulta da mesma origem sai da memória, sem busca nova")
+
+
+func _conferir_espaco_por_mapa() -> void:
+	# A regra de duas casas de distância passou a sair do mapa de cidades que o colono já calculava,
+	# em vez de uma busca inteira por casa candidata. A pergunta de ameaça e guarnição é o mesmo
+	# mapa cortado num raio, então a prova cobre os dois usos: a casa a casa, a nota decide o
+	# espaço como a busca por casa candidata, e a nota contra o raio decide como a busca por cidade.
+	var grade := _grade()
+	var cidades := [_cidade(1, 1, Vector2i(1, 1), 2, -1, ""), _cidade(2, 1, Vector2i(6, 5), 2, -1, "")]
+	var visao := _visao(grade, _vizinhos_de(grade), [], cidades)
+	var tiles: Array = []
+	var campos_do_jeito_velho: Array = []
+	for bruto in cidades:
+		var cidade: Dictionary = bruto
+		tiles.append(cidade.tile)
+		campos_do_jeito_velho.append(_passos_do_jeito_velho(visao, cidade.tile))
+	var mapa: Dictionary = IA._mapa_multi(visao, tiles)
+	var iguais := 0
+	var raios := 0
+	for chave in mapa.keys():
+		var p: Vector2i = chave
+		var nota := int(mapa.get(p, LONGE))
+		# `_espaco_para_cidade` devolve true quando NENHUMA cidade está a menos de duas casas, que é
+		# o mesmo que a nota do mapa ser dois ou mais. Fora do mapa alcançável a nota é LONGE e a
+		# busca também não acha cidade perto: o vazio é "tem espaço" dos dois lados.
+		if bool(IA._espaco_para_cidade(mapa, p)) == (nota >= int(IA.DISTANCIA_ENTRE_CIDADES)):
+			iguais += 1
+		for raio in [IA.RAIO_GUARNICAO, IA.RAIO_AMEACA]:
+			var perto_do_jeito_velho := false
+			for campo in campos_do_jeito_velho:
+				var da_cidade: Dictionary = campo
+				if int(da_cidade.get(p, LONGE)) <= int(raio):
+					perto_do_jeito_velho = true
+					break
+			if (nota <= int(raio)) == perto_do_jeito_velho:
+				raios += 1
+	_ok(mapa.size() > 0 and iguais == mapa.size() and raios == mapa.size() * 2,
+		"o mapa de cidades decide espaço e raio como a busca por cidade (%d de %d casas, %d de %d raios)"
+		% [iguais, mapa.size(), raios, mapa.size() * 2])
+
+
+# ------------------------------------------------- escolha de casa, casa a casa
+
+# As duas escolhas em que o empate decide para onde a peça vai: o colono sem alvo e a peça que
+# encurta caminho até um alvo. A varredura é exaustiva de propósito: toda casa passável como
+# partida, dois raios de movimento, dois desenhos de cidade e os três terrenos. Provar uma casa só
+# não pega empate; esta compara a casa escolhida em cada partida com o algoritmo antigo, que é
+# exatamente a diferença que passou batida na primeira rodada de equivalência.
+func _conferir_escolhas_do_plano() -> void:
+	for bruto in _terrenos_de_prova():
+		var cenario: Dictionary = bruto
+		var visao: Dictionary = cenario.visao
+		var rotulo := String(cenario.rotulo)
+		var erros_do_colono := 0
+		var colonos := 0
+		var erros_da_peca := 0
+		var pecas := 0
+		for bruto_layout in _layouts_de_cidade():
+			var cidades: Array = bruto_layout
+			var primeira: Dictionary = cidades[0]
+			var alvo: Vector2i = primeira.tile
+			# O campo de cidades é do plano, não da chamada: aqui ele é montado uma vez por
+			# desenho de cidade e entregue pronto, como o plano faz.
+			var mapa_cidades := IA._mapa_multi(visao, IA._tiles_de(cidades))
+			for y in range(ALTURA):
+				for x in range(LARGURA):
+					var casa := Vector2i(x, y)
+					if not _passavel(visao.grade, casa):
+						continue
+					for movimentos in [1, 2]:
+						var colono := _unidade(1, 1, "colono", "civil", casa, movimentos)
+						var minhas: Array = [colono]
+						var novo_colono := IA._caminhadas(visao, minhas, cidades, [], {}, mapa_cidades)
+						var velho_colono := _caminhadas_do_jeito_velho(visao, minhas, cidades, [], {})
+						colonos += 1
+						if var_to_str(novo_colono) != var_to_str(velho_colono):
+							erros_do_colono += 1
+						var nova_casa := IA._aproximar(visao, casa, alvo, movimentos, {}, {})
+						var velha_casa := _aproximar_do_jeito_velho(visao, casa, alvo, movimentos, {})
+						pecas += 1
+						if nova_casa != velha_casa:
+							erros_da_peca += 1
+		_ok(erros_do_colono == 0,
+			"o colono para na mesma casa do algoritmo antigo em %d partidas do %s (%d diferentes)"
+			% [colonos, rotulo, erros_do_colono])
+		_ok(erros_da_peca == 0,
+			"a peça para na mesma casa do algoritmo antigo em %d caminhos do %s (%d diferentes)"
+			% [pecas, rotulo, erros_da_peca])
+		# Primitivas com todas as casas como origem, e não três: ordem de descoberta e custo.
+		var erros_dos_custos := 0
+		var erros_dos_passos := 0
+		var origens := 0
+		for bruto_origem in visao.grade.keys():
+			var origem: Vector2i = bruto_origem
+			if not _passavel(visao.grade, origem):
+				continue
+			origens += 1
+			if var_to_str(IA._distancias(visao, origem)) != var_to_str(_distancias_do_jeito_velho(visao, origem)):
+				erros_dos_custos += 1
+			if var_to_str(IA._passos(visao, origem, {})) != var_to_str(_passos_do_jeito_velho(visao, origem)):
+				erros_dos_passos += 1
+		_ok(erros_dos_custos == 0,
+			"o custo por baldes é o do conjunto aberto nas %d origens do %s" % [origens, rotulo])
+		_ok(erros_dos_passos == 0,
+			"a busca de passos sem memória é a mesma nas %d origens do %s" % [origens, rotulo])
+
+
+# Duas cidades: uma no canto e duas no meio do mapa. O segundo desenho é o que dá empate de nota
+# para lados diferentes, que é o caso em que a ordem de descoberta decide sozinha.
+func _layouts_de_cidade() -> Array:
+	return [
+		[_cidade(1, 1, Vector2i(0, 0), 2, -1, "")],
+		[_cidade(1, 1, Vector2i(1, 1), 2, -1, ""), _cidade(2, 1, Vector2i(6, 5), 2, -1, "")],
+	]
+
+
+# ---------------------------------------------- equivalência da partida inteira
+
+# O retrato que a IA recebe e as primitivas, turno a turno, em partidas de verdade: três sementes e
+# os três tamanhos de mapa. A assinatura de cada turno é comparada com a tabela da árvore antiga
+# (build/assinaturas_base.txt, que sai de `tools/medir_turno.gd --golden` com esta configuração);
+# sem a tabela a prova avisa que não conferiu assinatura e o resto da prova continua valendo.
+func _conferir_partida_equivalente() -> void:
+	var base := _assinaturas_da_base()
+	var retratos := 0
+	var retratos_errados := 0
+	var primitivas := 0
+	var primitivas_erradas := 0
+	var turnos_comparados := 0
+	var divergencias := 0
+	var primeiro_erro := ""
+	var base_descrita := "ausente"
+	if not base.is_empty():
+		base_descrita = "%d turnos" % base.size()
+	print("equivalencia: %d turnos por partida, %d sementes, %s | base de assinaturas %s" % [
+		TURNOS_DA_EQUIVALENCIA, SEMENTES_DA_EQUIVALENCIA.size(),
+		", ".join(PackedStringArray(TAMANHOS_DA_EQUIVALENCIA)), base_descrita])
+	for bruto_semente in SEMENTES_DA_EQUIVALENCIA:
+		var semente := int(bruto_semente)
+		for bruto_tamanho in TAMANHOS_DA_EQUIVALENCIA:
+			var nome := String(bruto_tamanho)
+			var tamanho: Vector2i = JOGO.TAMANHOS_DE_MAPA[nome]
+			var jogo = JOGO.new()
+			if not bool(jogo.iniciar(semente, tamanho.x, tamanho.y, {"oponentes": OPONENTES_DA_EQUIVALENCIA})):
+				continue
+			var turnos := 0
+			while turnos < TURNOS_DA_EQUIVALENCIA:
+				var antes := int(jogo.turno)
+				jogo.avancar_turno()
+				var agora := int(jogo.turno)
+				if agora == antes:
+					break
+				turnos += 1
+				var donos := int(jogo.numero_de_donos())
+				# Um dono por turno leva a conferência cara: o retrato é de todos, a primitiva é
+				# de um, e o rodízio passa por todos os donos ao longo da partida.
+				var conferido := 1 + (turnos % maxi(1, donos - 1))
+				for dono in range(1, donos):
+					var visao: Dictionary = jogo.visao_rival(dono)
+					var erros := _conferir_retrato(jogo, visao, dono == conferido)
+					retratos += 1
+					if erros > 0:
+						retratos_errados += 1
+						if primeiro_erro.is_empty():
+							primeiro_erro = "retrato do dono %d no turno %d da semente %d, mapa %s" % [
+								dono, agora, semente, nome]
+						continue
+					if dono != conferido:
+						continue
+					if turnos % CADA_DAS_PRIMITIVAS != 0:
+						continue
+					var origens := _origens_do_dono(visao, dono)
+					if origens.is_empty():
+						continue
+					var origem: Vector2i = origens[turnos % origens.size()]
+					primitivas += 1
+					if var_to_str(IA._distancias(visao, origem)) != var_to_str(_distancias_do_jeito_velho(visao, origem)):
+						primitivas_erradas += 1
+						if primeiro_erro.is_empty():
+							primeiro_erro = "custo por baldes saindo de %s no turno %d da semente %d" % [
+								str(origem), agora, semente]
+					primitivas += 1
+					if var_to_str(IA._passos(visao, origem, {})) != var_to_str(_passos_do_jeito_velho(visao, origem)):
+						primitivas_erradas += 1
+						if primeiro_erro.is_empty():
+							primeiro_erro = "busca de passos saindo de %s no turno %d da semente %d" % [
+								str(origem), agora, semente]
+				if base.is_empty():
+					continue
+				var chave := "%d;%d;%d;%d" % [semente, tamanho.x, tamanho.y, agora]
+				if not base.has(chave):
+					continue
+				turnos_comparados += 1
+				if jogo.assinatura().sha256_text() != String(base[chave]):
+					divergencias += 1
+					if primeiro_erro.is_empty():
+						primeiro_erro = "assinatura do turno %d da semente %d, mapa %s, diverge da base" % [
+							agora, semente, nome]
+	_ok(retratos_errados == 0 and retratos > 0,
+		"o retrato da IA continua o do mapa em %d visões de partida (%d erradas)" % [retratos, retratos_errados])
+	_ok(primitivas_erradas == 0 and primitivas > 0,
+		"custo por baldes e busca de passos iguais aos do algoritmo antigo em %d consultas de partida (%d erradas)"
+		% [primitivas, primitivas_erradas])
+	_ok(divergencias == 0,
+		"assinatura da partida igual à da tabela antiga em %d turnos (%d divergentes)" % [turnos_comparados, divergencias])
+	if not primeiro_erro.is_empty():
+		print("equivalencia: primeiro erro em " + primeiro_erro)
+	if base.is_empty():
+		print("equivalencia: assinatura por turno NAO conferida, falta %s" % CAMINHO_DA_BASE)
+
+
+# Confere o retrato de um dono: a ordem das casas e da vizinhança, e, para o dono do rodízio, o
+# valor de cada campo contra a leitura do mapa. Nada aqui escreve na visão: ela é somente leitura.
+func _conferir_retrato(jogo, visao: Dictionary, conferir_valores: bool) -> int:
+	var erros := 0
+	var mapa = jogo.mapa
+	var grade: Dictionary = visao.get("grade", {})
+	var vizinhos: Dictionary = visao.get("vizinhos", {})
+	var esperado: Array = []
+	var esperado_vizinhos: Array = []
+	for linha in range(mapa.altura):
+		for coluna in range(mapa.largura):
+			var p := Vector2i(coluna, linha)
+			esperado.append(p)
+			if mapa.passavel(p):
+				esperado_vizinhos.append(p)
+	if not _mesma_ordem(grade.keys(), esperado):
+		erros += 1
+	if not _mesma_ordem(vizinhos.keys(), esperado_vizinhos):
+		erros += 1
+	if not conferir_valores:
+		return erros
+	var dono_da_casa := {}
+	var centros := {}
+	for bruto in jogo.cidades:
+		var cidade = bruto
+		centros[cidade.tile] = true
+		for casa in cidade.get("tiles", []):
+			if not dono_da_casa.has(casa):
+				dono_da_casa[casa] = int(cidade.dono)
+	for bruto_casa in esperado:
+		var p: Vector2i = bruto_casa
+		var info: Dictionary = grade.get(p, {})
+		var tipo := String(mapa.tipo(p))
+		if (bool(info.get("passavel", false)) != bool(mapa.passavel(p))
+				or int(info.get("custo", 0)) != int(mapa.custo_movimento(p))
+				or String(info.get("tipo", "")) != tipo
+				or bool(info.get("agua", false)) != (tipo == "água")
+				or int(info.get("custo_navio", 0)) != JOGO.CUSTO_NAVIO
+				or int(info.get("dono", -1)) != int(dono_da_casa.get(p, -1))
+				or String(info.get("melhoria", "")) != String(jogo.melhorias_das_casas.get(p, ""))
+				or bool(info.get("centro", false)) != centros.has(p)):
+			erros += 1
+			break
+	var erros_da_vizinhanca := 0
+	for bruto_casa in esperado_vizinhos:
+		var p: Vector2i = bruto_casa
+		var lista: Array = []
+		for n in mapa.vizinhos(p):
+			if mapa.passavel(n):
+				lista.append(n)
+		if not _mesma_ordem(vizinhos.get(p, []), lista):
+			erros_da_vizinhanca += 1
+	erros += erros_da_vizinhanca
+	return erros
+
+
+func _mesma_ordem(a: Array, b: Array) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in range(a.size()):
+		if a[i] != b[i]:
+			return false
+	return true
+
+
+# Origens que o plano consulta de verdade: as peças e as cidades do dono.
+func _origens_do_dono(visao: Dictionary, dono: int) -> Array:
+	var origens: Array = []
+	for bruto in visao.get("unidades", []):
+		var u: Dictionary = bruto
+		if int(u.get("dono", -1)) == dono:
+			origens.append(Vector2i(u.get("tile", Vector2i(-1, -1))))
+	for bruto in visao.get("cidades", []):
+		var c: Dictionary = bruto
+		if int(c.get("dono", -1)) == dono:
+			origens.append(Vector2i(c.get("tile", Vector2i(-1, -1))))
+	return origens
+
+
+# Tabela da árvore antiga: uma linha por turno, `semente;largura;altura;turno;sha256`.
+func _assinaturas_da_base() -> Dictionary:
+	var tabela := {}
+	if not FileAccess.file_exists(CAMINHO_DA_BASE):
+		return tabela
+	var arquivo := FileAccess.open(CAMINHO_DA_BASE, FileAccess.READ)
+	if arquivo == null:
+		return tabela
+	while not arquivo.eof_reached():
+		var linha := arquivo.get_line().strip_edges()
+		if linha.is_empty() or linha.begins_with("#"):
+			continue
+		var partes := linha.split(";")
+		if partes.size() != 5:
+			continue
+		tabela["%s;%s;%s;%s" % [partes[0], partes[1], partes[2], partes[3]]] = String(partes[4])
+	arquivo.close()
+	return tabela
+
+
+# Terrenos das provas de equivalência: custo uniforme, custo misto com água bloqueada e vizinhança
+# de hexágono, que é a do mapa de verdade e não a de quatro lados dos outros cenários.
+func _terrenos_de_prova() -> Array:
+	var plana := _grade()
+	var mista := {}
+	for y in range(ALTURA):
+		for x in range(LARGURA):
+			var p := Vector2i(x, y)
+			var agua := (x + y) % 7 == 3
+			mista[p] = {
+				"passavel": not agua, "custo": 1 + (x * 3 + y) % 3, "agua": agua,
+				"custo_navio": 1, "dono": 1, "tipo": "água" if agua else "planície",
+				"melhoria": "", "centro": false,
+			}
+	var direcoes := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, -1)]
+	var hex := {}
+	var hex_viz := {}
+	for y in range(ALTURA):
+		for x in range(LARGURA):
+			var p := Vector2i(x, y)
+			var lista: Array = []
+			for bruto in direcoes:
+				var d: Vector2i = bruto
+				var n: Vector2i = p + d
+				if n.x >= 0 and n.y >= 0 and n.x < LARGURA and n.y < ALTURA:
+					lista.append(n)
+			hex[p] = {
+				"passavel": true, "custo": 1, "agua": false, "custo_navio": 1,
+				"dono": 1, "tipo": "planície", "melhoria": "", "centro": false,
+			}
+			hex_viz[p] = lista
+	return [
+		{"rotulo": "terreno plano", "visao": _visao(plana, _vizinhos_de(plana), [], [])},
+		{"rotulo": "terreno misto", "visao": _visao(mista, _vizinhos_de(mista), [], [])},
+		{"rotulo": "vizinhança de hexágono", "visao": _visao(hex, hex_viz, [], [])},
+	]
+
+
+# Algoritmo de antes, copiado para servir de referência: escolhe a casa de menor custo varrendo o
+# conjunto aberto, com desempate por y e depois x, e tira a escolhida com `remove_at`. Usa os mesmos
+# leitores de visão da versão nova, então a única diferença que sobra é a ordem de retirada da fila,
+# que é exatamente o que a prova quer medir.
+func _distancias_do_jeito_velho(visao: Dictionary, origem: Vector2i) -> Dictionary:
+	var custos := {}
+	custos[origem] = 0
+	var abertos: Array = [origem]
+	while not abertos.is_empty():
+		var escolhido := 0
+		for i in range(1, abertos.size()):
+			var p: Vector2i = abertos[i]
+			var q: Vector2i = abertos[escolhido]
+			var custo_p := int(custos.get(p, LONGE))
+			var custo_q := int(custos.get(q, LONGE))
+			if custo_p < custo_q or (custo_p == custo_q and _antes_de(p, q)):
+				escolhido = i
+		var atual: Vector2i = abertos[escolhido]
+		abertos.remove_at(escolhido)
+		for bruto in IA._vizinhos(visao, atual):
+			var proximo: Vector2i = bruto
+			var custo: int = IA._custo(visao, proximo)
+			if custo <= 0:
+				continue
+			var novo: int = int(custos[atual]) + custo
+			if custos.has(proximo) and int(custos[proximo]) <= novo:
+				continue
+			custos[proximo] = novo
+			abertos.append(proximo)
+	return custos
+
+
+func _antes_de(a: Vector2i, b: Vector2i) -> bool:
+	if a.y != b.y:
+		return a.y < b.y
+	return a.x < b.x
+
+
+# Busca em largura de antes, sem memória: a mesma fila de vizinhança, com `dist` na ordem de
+# descoberta. É a referência de valor e de ordem para a busca que agora guarda resultado por origem.
+func _passos_do_jeito_velho(visao: Dictionary, origem: Vector2i) -> Dictionary:
+	var dist := {origem: 0}
+	var fila: Array = [origem]
+	var i := 0
+	while i < fila.size():
+		var atual: Vector2i = fila[i]
+		i += 1
+		for bruto in IA._vizinhos(visao, atual):
+			var proximo: Vector2i = bruto
+			if dist.has(proximo):
+				continue
+			dist[proximo] = int(dist[atual]) + 1
+			fila.append(proximo)
+	return dist
+
+
+# Regra de duas casas de distância de antes, por casa candidata: uma busca em largura por candidata.
+func _espaco_do_jeito_velho(visao: Dictionary, tile: Vector2i, cidades: Array) -> bool:
+	var da_casa := _passos_do_jeito_velho(visao, tile)
+	for bruto in cidades:
+		var cidade: Dictionary = bruto
+		var outro: Vector2i = cidade.get("tile", Vector2i(-1, -1))
+		if int(da_casa.get(outro, LONGE)) < int(IA.DISTANCIA_ENTRE_CIDADES):
+			return false
+	return true
+
+
+# Colono sem alvo de antes, copiado inteiro: varre as casas na ordem em que `_distancias` as
+# descobriu e fica com a primeira de nota máxima, com comparação estrita. A decisão é o que se
+# compara com a versão nova, casa a casa, e não só o custo.
+func _caminhadas_do_jeito_velho(visao: Dictionary, unidades: Array, cidades: Array, cidades_inimigas: Array, usados: Dictionary) -> Array:
+	var saida: Array = []
+	var todas: Array = []
+	todas.append_array(cidades)
+	todas.append_array(cidades_inimigas)
+	var ocupados := IA._tiles_ocupados(cidades, cidades_inimigas, unidades)
+	var mapa_cidades := IA._mapa_multi(visao, IA._tiles_de(todas))
+	for bruto in unidades:
+		var u: Dictionary = bruto
+		var id := int(u.get("id", -1))
+		if usados.has(id):
+			continue
+		if String(u.get("tipo", "")) != "colono":
+			continue
+		var movimentos := int(u.get("movimentos", 0))
+		if movimentos <= 0:
+			continue
+		var pos: Vector2i = u.get("tile", Vector2i(-1, -1))
+		var alcancaveis := _distancias_do_jeito_velho(visao, pos)
+		var melhor := pos
+		var melhor_nota := int(mapa_cidades.get(pos, LONGE))
+		for chave in alcancaveis.keys():
+			var p: Vector2i = chave
+			if p == pos:
+				continue
+			if int(alcancaveis[p]) > movimentos:
+				continue
+			if ocupados.has(p):
+				continue
+			if not _espaco_do_jeito_velho(visao, p, todas):
+				continue
+			var nota := int(mapa_cidades.get(p, LONGE))
+			if nota > melhor_nota:
+				melhor_nota = nota
+				melhor = p
+		if melhor != pos:
+			saida.append({"tipo": "mover", "unidade": id, "destino": melhor})
+			usados[id] = true
+	return saida
+
+
+# Peça que encurta caminho de antes, copiada inteira: mesma varredura, mesma comparação estrita.
+func _aproximar_do_jeito_velho(visao: Dictionary, pos: Vector2i, alvo: Vector2i, movimentos: int, ocupados: Dictionary) -> Vector2i:
+	var passos_do_alvo := _passos_do_jeito_velho(visao, alvo)
+	var atual := int(passos_do_alvo.get(pos, LONGE))
+	if atual <= 1:
+		return pos
+	var alcancaveis := _distancias_do_jeito_velho(visao, pos)
+	var melhor := pos
+	var melhor_dist := atual
+	for chave in alcancaveis.keys():
+		var p: Vector2i = chave
+		if p == pos:
+			continue
+		if int(alcancaveis[p]) > movimentos:
+			continue
+		if ocupados.has(p):
+			continue
+		var d := int(passos_do_alvo.get(p, LONGE))
+		if d < melhor_dist:
+			melhor_dist = d
+			melhor = p
+	return melhor

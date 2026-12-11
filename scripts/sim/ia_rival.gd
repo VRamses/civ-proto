@@ -18,6 +18,12 @@ const VIDA_PARA_ATACAR := 60
 const VIDA_DO_ALVO_FRACO := 40
 const DISTANCIA_ENTRE_CIDADES := 2
 const LONGE := 9999
+# Desempate por casa em ordem de (y, x): a casa vira um inteiro com a coluna nos bits baixos e
+# a linha nos altos, e aí a ordenação é a nativa do Array. A coluna cabe em 16 bits com folga
+# (o mapa maior tem 44 casas de largura), e o mapa só nasce com coluna e linha não negativas.
+const BITS_DA_COLUNA := 16
+const MASCARA_DA_COLUNA := 65535
+const CHAVE_DA_COLUNA := 65536
 
 
 static func planejar(visao: Dictionary) -> Array:
@@ -28,17 +34,28 @@ static func planejar(visao: Dictionary) -> Array:
 	var inimigos: Array = _de_outros(visao.get("unidades", []), dono)
 	var usados := {}
 	var saida: Array = []
+	# Memória dos passos deste plano: a mesma peça e o mesmo alvo são consultados por mais de
+	# uma fase, e a busca em passos é a conta que domina o turno. A memória morre no fim do
+	# plano, então a IA continua sem estado entre turnos e entre partidas.
+	var passos := {}
+	# Um campo só de cidades para a fundação e a caminhada: as duas perguntam a distância em
+	# passos até a cidade mais próxima, do mesmo conjunto de cidades. Antes a fundação pagava
+	# uma busca na grade inteira por colono, e a caminhada pagava a sua.
+	var todas: Array = []
+	todas.append_array(cidades)
+	todas.append_array(cidades_inimigas)
+	var mapa_cidades := _mapa_multi(visao, _tiles_de(todas))
 	saida.append_array(_producao(visao, cidades, unidades, inimigos))
 	# Tratado em vigor fecha o ataque para os dois lados no motor: planejar ataque agora só
 	# produziria ordem recusada, que aparece na tela como IA desalinhada.
 	if not bool(visao.get("tratado", false)):
-		saida.append_array(_ataques(visao, unidades, cidades_inimigas, inimigos, usados))
-	saida.append_array(_fundacoes(visao, unidades, cidades, cidades_inimigas, usados))
-	saida.append_array(_caminhadas(visao, unidades, cidades, cidades_inimigas, usados))
+		saida.append_array(_ataques(visao, unidades, cidades_inimigas, inimigos, usados, passos))
+	saida.append_array(_fundacoes(visao, unidades, cidades, cidades_inimigas, usados, mapa_cidades))
+	saida.append_array(_caminhadas(visao, unidades, cidades, cidades_inimigas, usados, mapa_cidades))
 	# Obra de terreno vem antes da marcha: é a marcha que levava o trabalhador embora da casa e
 	# cancelava a obra no turno seguinte, então quem ganha obra neste turno não anda neste turno.
 	saida.append_array(_melhorias(visao, unidades, usados))
-	saida.append_array(_marchas(visao, unidades, cidades, cidades_inimigas, inimigos, usados))
+	saida.append_array(_marchas(visao, unidades, cidades, cidades_inimigas, inimigos, usados, passos))
 	saida = _uma_casa_por_movimento(saida)
 	var pesquisa := _pesquisa(visao, dono)
 	if not pesquisa.is_empty():
@@ -95,6 +112,10 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, inimig
 	# ainda limpa, com terreno e tecnologia que aceitam alguma melhoria da tabela. Sem essa conta a
 	# cidade gastava produção num civil parado na praça. Teto: um por cidade, no máximo dois vivos.
 	var casas_de_obra := _casas_de_obra(visao)
+	# "Perto de inimigo" é uma pergunta só, repetida por cidade: a resposta é a distância até a
+	# peça inimiga mais próxima, então um campo de raio curto saindo de todas elas serve a todas
+	# as cidades. Antes cada cidade pagava uma busca na grade inteira para responder o mesmo.
+	var perto_de_inimigo := _mapa_multi(visao, _tiles_de(inimigos), RAIO_AMEACA)
 	var teto_trabalhadores := mini(cidades.size(), MAX_TRABALHADORES)
 	# Teto zero quer dizer sem teto: o espaço livre fica grande em vez de virar caso especial.
 	var livre := LONGE
@@ -112,14 +133,7 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, inimig
 		if itens.is_empty():
 			continue
 		var tile: Vector2i = cidade.get("tile", Vector2i(-1, -1))
-		var passos := _passos(visao, tile)
-		var ameaca := false
-		for inimigo_bruto in inimigos:
-			var inimigo: Dictionary = inimigo_bruto
-			var alvo: Vector2i = inimigo.get("tile", Vector2i(-1, -1))
-			if int(passos.get(alvo, LONGE)) <= RAIO_AMEACA:
-				ameaca = true
-				break
+		var ameaca := int(perto_de_inimigo.get(tile, LONGE)) <= RAIO_AMEACA
 		var item := ""
 		if ameaca:
 			item = _mais_barato(itens, "militar")
@@ -232,7 +246,7 @@ static func _antes_texto(a: String, b: String) -> bool:
 
 # ------------------------------------------------------------------- combate
 
-static func _ataques(visao: Dictionary, unidades: Array, cidades_inimigas: Array, inimigos: Array, usados: Dictionary) -> Array:
+static func _ataques(visao: Dictionary, unidades: Array, cidades_inimigas: Array, inimigos: Array, usados: Dictionary, passos: Dictionary) -> Array:
 	var saida: Array = []
 	# O jogo aplica as ordens em sequencia: o alvo de um ataque pode morrer antes do proximo,
 	# e o tile vazio faz a segunda ordem ser recusada e virar aviso na tela do jogador. A IA
@@ -250,8 +264,8 @@ static func _ataques(visao: Dictionary, unidades: Array, cidades_inimigas: Array
 		if int(u.get("forca", 0)) <= 0:
 			continue
 		var origem: Vector2i = u.get("tile", Vector2i(-1, -1))
-		var passos := _passos(visao, origem)
-		var alvo := _escolher_alvo(u, passos, cidades_inimigas, inimigos, alvos_consumidos)
+		var da_peca := _passos(visao, origem, passos)
+		var alvo := _escolher_alvo(u, da_peca, cidades_inimigas, inimigos, alvos_consumidos)
 		if alvo.x < 0:
 			continue
 		saida.append({"tipo": "atacar", "unidade": id, "alvo": alvo})
@@ -329,7 +343,7 @@ static func _alvo_melhor(candidato: Dictionary, atual: Dictionary) -> bool:
 
 # ----------------------------------------------------------------- fundação
 
-static func _fundacoes(visao: Dictionary, unidades: Array, cidades: Array, cidades_inimigas: Array, usados: Dictionary) -> Array:
+static func _fundacoes(visao: Dictionary, unidades: Array, cidades: Array, cidades_inimigas: Array, usados: Dictionary, mapa_cidades: Dictionary) -> Array:
 	var saida: Array = []
 	if cidades.size() >= MAX_CIDADES:
 		return saida
@@ -348,7 +362,7 @@ static func _fundacoes(visao: Dictionary, unidades: Array, cidades: Array, cidad
 			continue
 		if _unidade_vizinha(visao, id, tile, int(visao.get("dono", 1))):
 			continue
-		if not _espaco_para_cidade(visao, tile, todas):
+		if not _espaco_para_cidade(mapa_cidades, tile):
 			continue
 		saida.append({"tipo": "fundar", "unidade": id})
 		usados[id] = true
@@ -374,25 +388,17 @@ static func _unidade_vizinha(visao: Dictionary, id: int, tile: Vector2i, dono: i
 	return false
 
 
-static func _espaco_para_cidade(visao: Dictionary, tile: Vector2i, cidades: Array) -> bool:
-	var passos := _passos(visao, tile)
-	for bruto in cidades:
-		var cidade: Dictionary = bruto
-		var outro: Vector2i = cidade.get("tile", Vector2i(-1, -1))
-		if int(passos.get(outro, LONGE)) < DISTANCIA_ENTRE_CIDADES:
-			return false
-	return true
+static func _espaco_para_cidade(mapa_cidades: Dictionary, tile: Vector2i) -> bool:
+	# `mapa_cidades` é a distância em passos até a cidade mais próxima do conjunto todo, meu e
+	# inimigo, o mesmo campo que a caminhada usa. Duas casas de distância é a regra de espaço.
+	return int(mapa_cidades.get(tile, LONGE)) >= DISTANCIA_ENTRE_CIDADES
 
 
 # ---------------------------------------------------------- colono sem alvo
 
-static func _caminhadas(visao: Dictionary, unidades: Array, cidades: Array, cidades_inimigas: Array, usados: Dictionary) -> Array:
+static func _caminhadas(visao: Dictionary, unidades: Array, cidades: Array, cidades_inimigas: Array, usados: Dictionary, mapa_cidades: Dictionary) -> Array:
 	var saida: Array = []
-	var todas: Array = []
-	todas.append_array(cidades)
-	todas.append_array(cidades_inimigas)
 	var ocupados := _tiles_ocupados(cidades, cidades_inimigas, unidades)
-	var mapa_cidades := _mapa_multi(visao, _tiles_de(todas))
 	for bruto in unidades:
 		var u: Dictionary = bruto
 		var id := int(u.get("id", -1))
@@ -415,9 +421,17 @@ static func _caminhadas(visao: Dictionary, unidades: Array, cidades: Array, cida
 				continue
 			if ocupados.has(p):
 				continue
-			if not _espaco_para_cidade(visao, p, todas):
-				continue
+			# Espaço entre cidades: `mapa_cidades` é a distância em passos até a cidade mais
+			# próxima, a mesma conta que `_espaco_para_cidade` fazia com uma busca inteira por
+			# casa candidata, então a regra de duas casas de distância continua a mesma e a
+			# distância já está na mão.
 			var nota := int(mapa_cidades.get(p, LONGE))
+			if nota < DISTANCIA_ENTRE_CIDADES:
+				continue
+			# Empate não se desempata: vence a primeira casa de nota máxima na ordem em que
+			# `_distancias` descobriu as casas, que é a ordem do dicionário antigo. A comparação é
+			# estrita de propósito, igual à do plano de antes dos baldes: qualquer critério a mais
+			# aqui troca a casa escolhida e muda a partida inteira.
 			if nota > melhor_nota:
 				melhor_nota = nota
 				melhor = p
@@ -513,6 +527,22 @@ static func _casas_de_obra(visao: Dictionary) -> Dictionary:
 	var dono := int(visao.get("dono", 1))
 	var concluidas: Array = visao.get("tecnologias_concluidas", [])
 	var grade: Dictionary = visao.get("grade", {})
+	# A pergunta por casa é só "algum item da tabela cabe neste terreno com a tecnologia de hoje",
+	# então a tabela é varrida uma vez e vira o conjunto de terrenos que aceitam obra. Antes cada
+	# casa pagava a varredura inteira da tabela de novo, e o censo roda mais de uma vez no plano.
+	var aceitam := {}
+	for chave in catalogo.keys():
+		var no_variante: Variant = catalogo[chave]
+		if typeof(no_variante) != TYPE_DICTIONARY:
+			continue
+		var no: Dictionary = no_variante
+		var tecnologia := String(no.get("requer", ""))
+		if not tecnologia.is_empty() and not concluidas.has(tecnologia):
+			continue
+		for tipo_bruto in no.get("onde", []):
+			aceitam[String(tipo_bruto)] = true
+	if aceitam.is_empty():
+		return casas
 	for chave in grade.keys():
 		var p: Vector2i = chave
 		var info: Dictionary = grade[p]
@@ -522,24 +552,24 @@ static func _casas_de_obra(visao: Dictionary) -> Dictionary:
 			continue
 		if not String(info.get("melhoria", "")).is_empty():
 			continue
-		if _obra_que_cabe(catalogo, String(info.get("tipo", "")), concluidas, "").is_empty():
+		if not aceitam.has(String(info.get("tipo", ""))):
 			continue
 		casas[p] = true
 	return casas
 
 
-static func _casa_de_obra_mais_proxima(visao: Dictionary, pos: Vector2i, ocupados: Dictionary) -> Vector2i:
+static func _casa_de_obra_mais_proxima(visao: Dictionary, pos: Vector2i, ocupados: Dictionary, passos: Dictionary) -> Vector2i:
 	# A casa que aceita obra mais perto da peça, contada em passos. Casa com unidade em cima ou já
 	# reservada por outra peça neste turno não entra: duas peças não disputam a mesma obra.
 	var casas := _casas_de_obra(visao)
-	var passos := _passos(visao, pos)
+	var da_peca := _passos(visao, pos, passos)
 	var melhor := Vector2i(-1, -1)
 	var melhor_dist := LONGE
 	for chave in casas.keys():
 		var p: Vector2i = chave
 		if ocupados.has(p):
 			continue
-		var d := int(passos.get(p, LONGE))
+		var d := int(da_peca.get(p, LONGE))
 		if d >= LONGE:
 			continue
 		if d < melhor_dist or (d == melhor_dist and _antes(p, melhor)):
@@ -548,10 +578,10 @@ static func _casa_de_obra_mais_proxima(visao: Dictionary, pos: Vector2i, ocupado
 	return melhor
 
 
-static func _caminho_ate_casa(visao: Dictionary, pos: Vector2i, casa: Vector2i, movimentos: int, ocupados: Dictionary) -> Vector2i:
+static func _caminho_ate_casa(visao: Dictionary, pos: Vector2i, casa: Vector2i, movimentos: int, ocupados: Dictionary, passos: Dictionary) -> Vector2i:
 	# Caminhada até a casa da obra: o último passo entra na casa, então a reserva que está em
 	# `ocupados` não fecha a porta para a peça que chega primeiro, e só ela.
-	var passos_da_casa := _passos(visao, casa)
+	var passos_da_casa := _passos(visao, casa, passos)
 	var atual := int(passos_da_casa.get(pos, LONGE))
 	if atual <= 0 or atual >= LONGE:
 		return pos
@@ -575,7 +605,7 @@ static func _caminho_ate_casa(visao: Dictionary, pos: Vector2i, casa: Vector2i, 
 
 # ------------------------------------------------------------------- marcha
 
-static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades_inimigas: Array, inimigos: Array, usados: Dictionary) -> Array:
+static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades_inimigas: Array, inimigos: Array, usados: Dictionary, passos: Dictionary) -> Array:
 	var saida: Array = []
 	var ocupados := _tiles_ocupados(cidades, cidades_inimigas, unidades)
 	# Casa de inimigo também está ocupada: entrar nela é atacar, e atacar é a fase de ataque.
@@ -584,6 +614,10 @@ static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades
 	for bruto in inimigos:
 		var inimigo: Dictionary = bruto
 		ocupados[Vector2i(inimigo.get("tile", Vector2i(-1, -1)))] = true
+	# "Esta cidade está sob ameaça" é a distância até a peça inimiga mais próxima, e todas as
+	# cidades do plano fazem a mesma pergunta: um campo de raio curto saindo de todas as peças
+	# inimigas responde por todas elas. Antes cada cidade pagava uma busca na grade inteira.
+	var perto_de_inimigo := _mapa_multi(visao, _tiles_de(inimigos), RAIO_GUARNICAO)
 	for bruto in unidades:
 		var u: Dictionary = bruto
 		var id := int(u.get("id", -1))
@@ -603,15 +637,15 @@ static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades
 		var alvo := Vector2i(-1, -1)
 		var destino := pos
 		if String(u.get("classe", "")) == "militar":
-			var guarnicao := _cidade_ameacada(visao, pos, cidades, inimigos)
-			alvo = _alvo_da_marcha(visao, pos, cidades, cidades_inimigas, inimigos, guarnicao)
+			var guarnicao := _cidade_ameacada(visao, pos, cidades, perto_de_inimigo, passos)
+			alvo = _alvo_da_marcha(visao, pos, cidades, cidades_inimigas, inimigos, guarnicao, passos)
 			if alvo.x < 0:
 				continue
-			destino = _aproximar(visao, pos, alvo, movimentos, ocupados)
+			destino = _aproximar(visao, pos, alvo, movimentos, ocupados, passos)
 		else:
 			# Civil fora do colono: o trabalhador vai para a casa própria que aceita obra, e o
 			# civil sem casa para trabalhar volta para a cidade mais próxima, que é o de antes.
-			destino = _destino_do_civil(visao, u, pos, cidades, movimentos, ocupados)
+			destino = _destino_do_civil(visao, u, pos, cidades, movimentos, ocupados, passos)
 		if destino == pos:
 			continue
 		saida.append({"tipo": "mover", "unidade": id, "destino": destino})
@@ -619,33 +653,33 @@ static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades
 	return saida
 
 
-static func _destino_do_civil(visao: Dictionary, u: Dictionary, pos: Vector2i, cidades: Array, movimentos: int, ocupados: Dictionary) -> Vector2i:
+static func _destino_do_civil(visao: Dictionary, u: Dictionary, pos: Vector2i, cidades: Array, movimentos: int, ocupados: Dictionary, passos: Dictionary) -> Vector2i:
 	# Decisão do dono: o rival constrói melhoria como o jogador. O trabalhador sem obra e sem casa
 	# boa debaixo dele anda até a casa própria mais próxima que ainda aceita obra, em vez de
 	# recolher para a cidade. A casa entra na mesma marca de ocupação da marcha (`ocupados`), então
 	# duas peças não reservam a mesma obra no turno; a que sobra sem casa recolhe como antes.
 	if String(u.get("tipo", "")) == "trabalhador":
-		var casa := _casa_de_obra_mais_proxima(visao, pos, ocupados)
+		var casa := _casa_de_obra_mais_proxima(visao, pos, ocupados, passos)
 		if casa.x >= 0:
 			ocupados[casa] = true
-			return _caminho_ate_casa(visao, pos, casa, movimentos, ocupados)
-	var alvo := _mais_proximo(visao, pos, cidades)
+			return _caminho_ate_casa(visao, pos, casa, movimentos, ocupados, passos)
+	var alvo := _mais_proximo(visao, pos, cidades, passos)
 	if alvo.x < 0:
 		return pos
-	return _aproximar(visao, pos, alvo, movimentos, ocupados)
+	return _aproximar(visao, pos, alvo, movimentos, ocupados, passos)
 
 
-static func _cidade_ameacada(visao: Dictionary, pos: Vector2i, cidades: Array, inimigos: Array) -> Vector2i:
+static func _cidade_ameacada(visao: Dictionary, pos: Vector2i, cidades: Array, perto_de_inimigo: Dictionary, passos: Dictionary) -> Vector2i:
 	# Guarnecer a própria cidade ameaçada mais próxima desta unidade.
-	if inimigos.is_empty() or cidades.is_empty():
+	if cidades.is_empty() or perto_de_inimigo.is_empty():
 		return Vector2i(-1, -1)
-	var passos_da_unidade := _passos(visao, pos)
+	var passos_da_unidade := _passos(visao, pos, passos)
 	var melhor := Vector2i(-1, -1)
 	var melhor_dist := LONGE
 	for bruto in cidades:
 		var cidade: Dictionary = bruto
 		var tile: Vector2i = cidade.get("tile", Vector2i(-1, -1))
-		if not _cidade_sob_ameaca(visao, tile, inimigos):
+		if not _cidade_sob_ameaca(perto_de_inimigo, tile):
 			continue
 		var d := int(passos_da_unidade.get(tile, LONGE))
 		if d < melhor_dist or (d == melhor_dist and _antes(tile, melhor)):
@@ -654,30 +688,24 @@ static func _cidade_ameacada(visao: Dictionary, pos: Vector2i, cidades: Array, i
 	return melhor
 
 
-static func _cidade_sob_ameaca(visao: Dictionary, tile: Vector2i, inimigos: Array) -> bool:
-	var passos := _passos(visao, tile)
-	for bruto in inimigos:
-		var inimigo: Dictionary = bruto
-		var outro: Vector2i = inimigo.get("tile", Vector2i(-1, -1))
-		if int(passos.get(outro, LONGE)) <= RAIO_GUARNICAO:
-			return true
-	return false
+static func _cidade_sob_ameaca(perto_de_inimigo: Dictionary, tile: Vector2i) -> bool:
+	return int(perto_de_inimigo.get(tile, LONGE)) <= RAIO_GUARNICAO
 
 
-static func _alvo_da_marcha(visao: Dictionary, pos: Vector2i, cidades: Array, cidades_inimigas: Array, inimigos: Array, guarnicao: Vector2i) -> Vector2i:
+static func _alvo_da_marcha(visao: Dictionary, pos: Vector2i, cidades: Array, cidades_inimigas: Array, inimigos: Array, guarnicao: Vector2i, passos: Dictionary) -> Vector2i:
 	if guarnicao.x >= 0:
 		return guarnicao
 	if not cidades_inimigas.is_empty():
-		return _mais_proximo(visao, pos, cidades_inimigas)
+		return _mais_proximo(visao, pos, cidades_inimigas, passos)
 	if not inimigos.is_empty():
-		return _mais_proximo(visao, pos, inimigos)
+		return _mais_proximo(visao, pos, inimigos, passos)
 	if not cidades.is_empty():
-		return _mais_proximo(visao, pos, cidades)
+		return _mais_proximo(visao, pos, cidades, passos)
 	return Vector2i(-1, -1)
 
 
-static func _aproximar(visao: Dictionary, pos: Vector2i, alvo: Vector2i, movimentos: int, ocupados: Dictionary) -> Vector2i:
-	var passos_do_alvo := _passos(visao, alvo)
+static func _aproximar(visao: Dictionary, pos: Vector2i, alvo: Vector2i, movimentos: int, ocupados: Dictionary, passos: Dictionary) -> Vector2i:
+	var passos_do_alvo := _passos(visao, alvo, passos)
 	var atual := int(passos_do_alvo.get(pos, LONGE))
 	if atual <= 1:
 		return pos
@@ -693,20 +721,23 @@ static func _aproximar(visao: Dictionary, pos: Vector2i, alvo: Vector2i, movimen
 		if ocupados.has(p):
 			continue
 		var d := int(passos_do_alvo.get(p, LONGE))
+		# Empate não se desempata: vence a primeira casa de menor distância na ordem em que
+		# `_distancias` descobriu as casas, que é a ordem do dicionário antigo. Comparação
+		# estrita, igual à de antes dos baldes, para a peça parar na mesma casa de sempre.
 		if d < melhor_dist:
 			melhor_dist = d
 			melhor = p
 	return melhor
 
 
-static func _mais_proximo(visao: Dictionary, pos: Vector2i, alvos: Array) -> Vector2i:
-	var passos := _passos(visao, pos)
+static func _mais_proximo(visao: Dictionary, pos: Vector2i, alvos: Array, passos: Dictionary) -> Vector2i:
+	var da_peca := _passos(visao, pos, passos)
 	var melhor := Vector2i(-1, -1)
 	var melhor_dist := LONGE
 	for bruto in alvos:
 		var alvo: Dictionary = bruto
 		var tile: Vector2i = alvo.get("tile", Vector2i(-1, -1))
-		var d := int(passos.get(tile, LONGE))
+		var d := int(da_peca.get(tile, LONGE))
 		if d < melhor_dist or (d == melhor_dist and _antes(tile, melhor)):
 			melhor_dist = d
 			melhor = tile
@@ -800,8 +831,16 @@ static func _tiles_ocupados(cidades: Array, cidades_inimigas: Array, unidades: A
 	return ocupados
 
 
-static func _passos(visao: Dictionary, origem: Vector2i) -> Dictionary:
+static func _passos(visao: Dictionary, origem: Vector2i, passos: Dictionary) -> Dictionary:
 	# Distância em passos de vizinhança, exatamente a lista que a visão entrega.
+	# A memória é do plano inteiro, e não da chamada: a mesma peça consulta a mesma origem na
+	# fase de ataque, na de fundação e na de marcha, e a busca é a conta cara do turno. O
+	# dicionário de entrada nunca é alterado: quem chama recebe a resposta guardada.
+	var guardado: Variant = passos.get(origem)
+	if typeof(guardado) == TYPE_DICTIONARY:
+		return guardado
+	# A lista de vizinhos sai do dicionário da visão uma vez só, e não a cada casa visitada.
+	var vizinhos: Dictionary = visao.get("vizinhos", {})
 	var dist := {}
 	dist[origem] = 0
 	var fila: Array = [origem]
@@ -809,46 +848,78 @@ static func _passos(visao: Dictionary, origem: Vector2i) -> Dictionary:
 	while i < fila.size():
 		var atual: Vector2i = fila[i]
 		i += 1
-		for bruto in _vizinhos(visao, atual):
+		for bruto in vizinhos.get(atual, []):
 			var proximo: Vector2i = bruto
 			if dist.has(proximo):
 				continue
 			dist[proximo] = int(dist[atual]) + 1
 			fila.append(proximo)
+	passos[origem] = dist
 	return dist
 
 
 static func _distancias(visao: Dictionary, origem: Vector2i) -> Dictionary:
 	# Custo de entrada de cada tile alcançável, com Dijkstra (custo vem da visão).
+	# O custo de cada passo é inteiro de 1 a 3, então a fila de prioridade é por baldes (Dial):
+	# um balde por custo, e o balde do custo menor é o próximo a sair. A ordem antiga era
+	# (custo, casa), com a casa desempatada por y e depois x; dentro do balde a ordenação por
+	# (y, x) devolve exatamente essa ordem, o que mantém idêntica a ordem de descoberta dos
+	# tiles, que é o que decide os empates das fases seguintes.
+	# A ordenação do balde usa a casa empacotada em inteiro, coluna nos bits baixos: chave
+	# inteira a ordenação é a nativa do Array, sem um comparador de script por par comparado,
+	# que era o custo dominante daqui. `grade` e `vizinhos` saem do dicionário da visão uma vez
+	# só, fora do laço: a leitura por casa e por vizinho era o segundo custo.
+	var grade: Dictionary = visao.get("grade", {})
+	var vizinhos: Dictionary = visao.get("vizinhos", {})
 	var custos := {}
 	custos[origem] = 0
-	var abertos: Array = [origem]
-	while not abertos.is_empty():
-		var escolhido := 0
-		for i in range(1, abertos.size()):
-			var p: Vector2i = abertos[i]
-			var q: Vector2i = abertos[escolhido]
-			var custo_p := int(custos.get(p, LONGE))
-			var custo_q := int(custos.get(q, LONGE))
-			if custo_p < custo_q or (custo_p == custo_q and _antes(p, q)):
-				escolhido = i
-		var atual: Vector2i = abertos[escolhido]
-		abertos.remove_at(escolhido)
-		for bruto in _vizinhos(visao, atual):
-			var proximo: Vector2i = bruto
-			var custo := _custo(visao, proximo)
-			if custo <= 0:
+	var baldes := {0: [origem]}
+	var nivel := 0
+	var maior := 0
+	while nivel <= maior:
+		var do_nivel: Array = baldes.get(nivel, [])
+		baldes.erase(nivel)
+		if do_nivel.is_empty():
+			nivel += 1
+			continue
+		var ordenadas: Array = []
+		for entrada in do_nivel:
+			var casa: Vector2i = entrada
+			ordenadas.append(casa.y * CHAVE_DA_COLUNA + casa.x)
+		ordenadas.sort()
+		for chave in ordenadas:
+			var atual := Vector2i(int(chave) & MASCARA_DA_COLUNA, int(chave) >> BITS_DA_COLUNA)
+			# Entrada velha: o tile foi relaxado para um custo menor depois de entrar neste
+			# balde, e quem paga o custo novo é o balde novo. A entrada antiga não relaxa nada.
+			if int(custos.get(atual, LONGE)) != nivel:
 				continue
-			var novo := int(custos[atual]) + custo
-			if custos.has(proximo) and int(custos[proximo]) <= novo:
-				continue
-			custos[proximo] = novo
-			abertos.append(proximo)
+			for bruto in vizinhos.get(atual, []):
+				var proximo: Vector2i = bruto
+				var info: Dictionary = grade.get(proximo, {})
+				if not bool(info.get("passavel", false)):
+					continue
+				var custo := int(info.get("custo", 1))
+				if custo <= 0:
+					continue
+				var novo := nivel + custo
+				if custos.has(proximo) and int(custos[proximo]) <= novo:
+					continue
+				custos[proximo] = novo
+				if not baldes.has(novo):
+					baldes[novo] = []
+				baldes[novo].append(proximo)
+				if novo > maior:
+					maior = novo
+		nivel += 1
 	return custos
 
 
-static func _mapa_multi(visao: Dictionary, origens: Array) -> Dictionary:
+static func _mapa_multi(visao: Dictionary, origens: Array, raio := 0) -> Dictionary:
 	# Distância mínima em passos até qualquer origem, para o colono se afastar.
+	# `raio` maior que zero corta a busca nessa profundidade, para quem só compara com um limite
+	# até ali: a casa que ficou de fora responde LONGE, que é a resposta de antes, e o campo
+	# custa punhado de casas em vez da grade inteira.
+	var vizinhos: Dictionary = visao.get("vizinhos", {})
 	var dist := {}
 	var fila: Array = []
 	for bruto in origens:
@@ -861,10 +932,13 @@ static func _mapa_multi(visao: Dictionary, origens: Array) -> Dictionary:
 	while i < fila.size():
 		var atual: Vector2i = fila[i]
 		i += 1
-		for bruto in _vizinhos(visao, atual):
+		var daqui := int(dist[atual])
+		if raio > 0 and daqui >= raio:
+			continue
+		for bruto in vizinhos.get(atual, []):
 			var proximo: Vector2i = bruto
 			if dist.has(proximo):
 				continue
-			dist[proximo] = int(dist[atual]) + 1
+			dist[proximo] = daqui + 1
 			fila.append(proximo)
 	return dist
