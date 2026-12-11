@@ -556,7 +556,9 @@ os sete portões de `tools/portoes.ps1` saíram com código 0 e `RESULTADO: ok`.
    100 ms que a análise propôs **não** foi atingido, e a nota diz onde ficou o que sobrou: a grade
    da visão remontada por dono, as opções de cidade e a marcha, que ainda faz uma busca por peça.
    `tools/teste_ia.gd` em 193 provas. Ver
-   [61-turno-e-ia-medidos](61-turno-e-ia-medidos.md).
+   [61-turno-e-ia-medidos](61-turno-e-ia-medidos.md). As duas podas seguintes, do mesmo dia, cortaram
+   mais: p50 145,75 ms, p95 196,59 ms e total 27.769 ms, com as mesmas assinaturas. Ver
+   [67-quinto-e-sexto-corte-do-turno](67-quinto-e-sexto-corte-do-turno.md).
 2. **Gravação automática por turno.** O save por turno entra com 40 amostras medidas em 8,27 ms no
    p50, 10,38 ms no p95 e 11,96 ms no pior caso, contra orçamento de 30 ms no p95, com arquivo de
    38.053 bytes e 0 falhas. `scripts/sim/salvar.gd` subiu para a versão 6 de formato, e a prova de
@@ -592,3 +594,16 @@ os sete portões de `tools/portoes.ps1` saíram com código 0 e `RESULTADO: ok`.
    que as 14 peças dividem, sobe de 96 px na frontal para 209 px a 52 graus: a vista inclinada
    esconde mais do que cada peça tem de diferente, e é por isso que o limite próprio passou a valer
    nessa vista. Ver [66-silhueta-a-52-graus](66-silhueta-a-52-graus.md).
+
+### Fechado na noite de 11/12/2026
+
+Duas podas a mais no avanco de turno, sem mudar o que o jogo faz. A primeira deu memoria ao
+rendimento das casas dentro do bloco dos donos do vancar_turno: a chave guarda o id da cidade, a
+populacao e o raio, e a memoria so acende dentro do bloco, onde o mapa nao muda e melhoria nao e
+escrita. A segunda tirou a conta repetida de TERRITORIO.melhor_conjunto, que recalculava o
+rendimento de todas as casas ainda disponiveis a cada rodada da selecao. Resultado em 200 turnos no
+mapa 44 por 30: p50 393,00 -> 145,75 ms, p95 1.385,54 -> 196,59 ms, maximo 1.770,60 -> 216,91 ms e
+total 108.075 -> 27.769 ms, com as 20 assinaturas de estado identicas e a tabela de 540 turnos
+conferida em 	ools/teste_ia.gd. A bateria fechou em 34 suites e 13.700 provas, autoteste em 748 e
+RESULTADO: ok. O criterio de p95 em 100 ms continua nao atingido, e o que sobrou esta na visao e no
+plano do rival. Ver [67-quinto-e-sexto-corte-do-turno](67-quinto-e-sexto-corte-do-turno.md).

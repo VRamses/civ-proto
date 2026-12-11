@@ -3,7 +3,8 @@
 Escrito em 11/12/2026. Este documento guarda a frente que atacou o congelamento de fim de turno: o
 tempo que o jogo passava calculando a vez dos seis povos antes de devolver o controle ao jogador. A
 nota 60 guarda os modelos, a 62 a partida automática, a 63 os portões, a 64 a tela larga, a 65 o
-colono a 40 pixels e a 66 a silhueta a 52 graus. Esta guarda o turno.
+colono a 40 pixels e a 66 a silhueta a 52 graus. Esta guarda o turno até a quarta poda; o quinto e o
+sexto corte, que baixaram o p95 para 196,59 ms, estão na [67](67-quinto-e-sexto-corte-do-turno.md).
 
 O trabalho mexeu em dois arquivos: `scripts/sim/jogo.gd`, no avanço de turno e na manutenção, e
 `scripts/sim/ia_rival.gd`, no planejamento do rival. Nenhum dos dois mudou o que o jogo faz, e a
