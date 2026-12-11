@@ -46,7 +46,7 @@ outra família). As outras 28 suítes têm a mesma contagem de 09/12/2026.
 Os portões fecharam verdes nesta árvore: `checar_mortos.py` com 1.231 constantes de arquivo e 0 sem
 uso, `checar_refs.py` com 83 arquivos e 0 referência com número de linha, `checar_fontes.py` com 42
 `.glb`, 42 com fonte e 0 problema, `checar_travessoes.py` com 304 arquivos de texto e 0 achados,
-`silhuetas.py --portao` com 14 peças, núcleo de 96 pixels e 0 falhas, e `validar.cmd` com 0 aviso.
+`silhuetas.py --portao` com 14 peças, núcleo de 96 pixels na vista frontal e 209 a 52 graus e 0 falhas, e `validar.cmd` com 0 aviso.
 
 | suíte | provas | suíte | provas | suíte | provas |
 |---|---|---|---|---|---|
@@ -775,20 +775,40 @@ Prova: 33 suítes, 13.432 provas, 0 falhas; autoteste ok; peças de modelo 274 p
 
 ### O portão da silhueta, 4e
 
-`python ferramentas/silhuetas.py --portao` projeta as catorze peças de infantaria no plano X-Z, que
-é o plano da vista de frente do jogo, normaliza a altura para 40 pixels, apoia os pés no fundo de uma
-tela de 48 e compara as máscaras pixel a pixel. `nucleo` é o que todas têm em comum e `assinatura` é
-o que sobra de cada uma. Reprova com código 1 quando alguma assinatura fica abaixo de 12 % da área,
-porque a peça deixou de ter identidade própria, ou quando duas assinaturas se contêm em 0.80 ou mais
-e têm IoU de 0.80 ou mais, porque viram a mesma peça a 40 pixels.
+`python ferramentas/silhuetas.py --portao` projeta as catorze peças de infantaria em duas vistas e
+mede cada par nas duas. A frontal é o plano X por Y: X é a largura e Y é a altura, que é o eixo de
+cima no glTF. A segunda é a inclinação de 52 graus, que é o `pitch_deg` -52 de
+`scripts/camera_rig.gd` e portanto a vista que o jogador vê no mapa: a conta sai do eixo de cima
+daquela câmera, `v = y * cos(52) - z * sin(52)` com `u = x`, então a profundidade entra comprimida
+na vertical. Cada vista normaliza a altura para 40 pixels, apoia os pés no fundo de uma tela de 48,
+rasteriza os triângulos e compara as máscaras pixel a pixel. `nucleo` é o que todas têm em comum e
+`assinatura` é o que sobra de cada uma, calculados vista por vista.
+
+Reprova com código 1 quando alguma assinatura fica abaixo de 12 % da área em qualquer das duas
+vistas, porque a peça deixou de ter identidade própria; quando duas assinaturas se contêm em 0.80 ou
+mais e têm IoU de 0.80 ou mais em qualquer vista, porque viram a mesma peça a 40 pixels; e quando um
+par cai na faixa de alerta, que é IoU de 0.75 ou mais, sem estar na lista `EXCECOES` do script com o
+valor medido. A lista é piso, não passe livre: subiu o IoU acima do valor registrado, o portão
+reprova.
 
 Os 40 pixels não são escolha: é o tamanho em que a unidade aparece na câmera de jogo, e acima disso
-qualquer peça parece boa. A projeção ser X-Z é o que corrige o erro da primeira versão do medidor,
-que projetava em Z e lia a peça deitada, porque o glTF exporta com Y para cima.
+qualquer peça parece boa. A vista frontal é X por Y, e não X-Z: a primeira versão do medidor
+projetava em Z e lia a peça deitada, porque o glTF exporta com Y para cima, e ler o plano X-Z daria
+a profundidade da peça como se fosse altura.
 
-Medido em 10/12/2026: 14 peças, núcleo de 99 pixels, 0 pares de mesma peça, 0 falhas. O caso que ele
-pegou foi o legião contra o espadachim, com 0.931 de sobreposição e IoU de 0.812: os dois eram escudo
-à esquerda e haste fina à direita. O conserto foi a pica do legião plantar em diagonal.
+Medido em 10/12/2026, com a vista frontal só: 14 peças, núcleo de 99 pixels, 0 pares de mesma peça,
+0 falhas. O caso que ele pegou foi o legião contra o espadachim, com 0.931 de sobreposição e IoU de
+0.812: os dois eram escudo à esquerda e haste fina à direita. O conserto foi a pica do legião
+plantar em diagonal.
+
+Medido em 11/12/2026, com as duas vistas e o portão novo: 14 peças, núcleo de 96 pixels na frontal
+e 209 na de 52 graus, 0 pares de mesma peça nas duas vistas e 2 pares na faixa de alerta, os dois
+registrados em `EXCECOES` com o valor medido: batedor e colono com IoU 0.792 na frontal e 0.631 a 52
+graus, e atlatlista e fundibulario com 0.725 na frontal e 0.775 a 52 graus. A prova de que o portão
+pega regressão: o batedor com 5 % de deformação em Y, num `.glb` de teste fora do repositório,
+reprova com 0.947 de contenção e 0.801 de IoU na frontal, onde vira mesma peça, e com 0.640 contra
+0.631 registrado a 52 graus. A mesma peça deformada 5 % em Z reprova só na inclinação, com 0.639
+contra 0.631, que é o caso que a medição frontal não via.
 
 O mesmo `soldadinho.py` imprime, a cada peça gerada, `ALCANCE OMBRO MAO` com as duas mãos,
 `MAO FORA DE ALCANCE`, que tem de sair vazio, e `FORA DO VOLUME`, que tem de sair vazio. O teto de
@@ -917,3 +937,51 @@ lei nova e a guarda subiu de 862 para 868.
   não desenha pixel: saem do recorte do minimapa na captura de 3440x1440, e a conta e a imagem dos
   três painéis estão em [36-interface-estado](36-interface-estado.md) e em
   `build/minimapa_antes_depois.png`.
+
+## Rodada 77, os medidores e os portões (11/12/2026)
+
+Seis frentes entraram na mesma árvore e, com elas, quatro medidores novos e um portão único. O que
+importa para quem lê esta nota é a diferença entre três coisas que costumam ser confundidas: prova
+que passa, portão que reprova de verdade e medidor que mede o que diz medir. Esta rodada achou dois
+casos em que a segunda e a terceira não valiam.
+
+**Números da árvore final.** 34 suítes e **13.700 provas com 0 falhas** (`suites com falha: 0`,
+código de saída 0), `--autotest` com **748 provas ok e 0 falhas**, e os sete portões de
+`tools/portoes.ps1` com código 0 e `RESULTADO: ok`, espelho em `build/portoes.txt`.
+
+**Os medidores.** Cada um responde uma pergunta que a bateria não responde, porque custa tempo de
+relógio e precisa de janela de verdade.
+
+| medidor | pergunta | medida de hoje | orçamento |
+|---|---|---|---|
+| `tools/medir_turno.gd` | quanto custa um turno com seis povos | p50 503,10 ms, p95 1.582,40 ms | p95 de 100 ms, não atingido |
+| `tools/medir_salvar.gd` | quanto custa gravar o autosave | p50 8,27 ms, p95 10,38 ms | p95 de 30 ms, passou |
+| `tools/medir_escala.gd` | a tela estica sem quebrar o cartão | 0 falhas em nove resoluções | 0 falhas |
+| `tools/medir_leitura.gd` | a base se lê a 40 px de altura | 38 provas, 0 falhas | todas as provas |
+
+O `medir_turno` imprime também uma assinatura de estado a cada dez turnos. É ela que autoriza dizer
+que uma poda não mudou o jogo: a assinatura tem de sair igual antes e depois, e saiu nas quatro
+conferências registradas na nota 61.
+
+**O portão que reprovava por acidente.** Na primeira rodada real, o 4e caiu com código 0 do script:
+o portão procurava o marcador `silhuetas:.*0 falhas` e o script escreve `falhas: 0`. O teste de
+injeção não pegava porque a fixture repetia o texto do comentário em vez da linha que o processo
+imprime. Duas coisas foram consertadas: o 4e passou a exigir as duas linhas reais, com o `falhas: 0`
+literal e a faixa de alerta presa em 2, e o runner ganhou o `-SimularFixture`, que injeta o texto
+copiado de um log de verdade. O teste de injeção foi de 26 para **28 casos, 28 verdes**. A lição
+vale para todo portão futuro: fixture inventada prova a regex, não o gate.
+
+**O medidor que media zero.** O `medir_leitura` reprovou na primeira rodada com 24 falhas e área de
+0,0 px em todas as sete classes, enquanto acertava a calibração da câmera, a contagem de triângulos
+e os seis donos. O defeito estava na rasterização da máscara: `px` já era índice de pixel e o ponto
+de amostra dividia por `AMOSTRAS` outra vez, então a face (0 a 98 px) era comparada com um ponto de
+0 a 24,5 px, e as dezesseis sub-amostras de um mesmo pixel caíam todas no mesmo lugar. Corrigido, e
+com a pegada separada do aro do prato, as 38 provas fecharam: pegada do guerreiro em 1.531,4 px²,
+pior Jaccard em 0,332 e pior variação de área sob giro em 0,65 por cento, contra teto de 2.
+
+**A prova que dependia da máquina.** O `--autotest` reprovou uma vez em `o cursor vira mao durante o
+arrasto`, com 747 provas ok e 1 falha, e passou na repetição com 748 e 0 falhas. A causa era a
+espera de 8 quadros entre o evento de arrasto e a leitura da forma do cursor, curta demais com a
+máquina ocupada. A espera passou a 40 quadros com um reenvio do movimento antes de reprovar, e a
+asserção final ficou igual ou mais forte. Repetir a bateria inteira para investigar isso custou 18
+minutos, e é a única repetição legítima desta nota: houve mudança de código no meio.

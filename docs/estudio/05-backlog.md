@@ -538,3 +538,52 @@ autoteste de cena em 682 provas ok.
    tocar no servidor. O servidor respondeu ao teste de leitura, com o serviço `civproto-release`
    ativo e o funnel do tailscale de pé. O que falta é só a palavra do dono para rodar sem
    `-SemEnviar`, porque o envio troca o zip que o amigo dele vai baixar.
+
+### Fechado na tarde de 11/12/2026
+
+Seis frentes entraram juntas, definidas a partir da análise do Opus 5.5 sobre o estado do projeto.
+A bateria fechou em 34 suítes e 13.700 provas com 0 falhas, o autoteste de cena em 748 provas ok, e
+os sete portões de `tools/portoes.ps1` saíram com código 0 e `RESULTADO: ok`.
+
+1. **O turno e a IA rival.** A vez dos seis povos caía no mesmo lugar e custava caro: p50 de
+   1.653,52 ms e p95 de 5.502,51 ms por turno, com total de 405.626 ms em 200 turnos num mapa 40 por
+   30. Três podas, todas sem mexer no resultado: uma dívida por dono em vez de uma por unidade, um
+   mapa de cidades compartilhado entre fundação e caminhada, e busca em largura com o raio declarado
+   cortando a profundidade. Agora p50 503,10 ms, p95 1.582,40 ms, total 133.646 ms: 3,29 vezes no
+   p50 e 3,03 no total, com a assinatura de estado idêntica byte a byte em 20 conferências. O
+   critério de p95 em 100 ms que a análise propôs **não** foi atingido, e a nota diz onde ficou o
+   que sobrou: `visao_rival` remonta a grade por dono e `_distancias` só cai trocando algoritmo, o
+   que muda desempate. `tools/teste_ia.gd` em 193 provas. Ver
+   [61-turno-e-ia-medidos](61-turno-e-ia-medidos.md).
+2. **Gravação automática por turno.** O save por turno entra com 40 amostras medidas em 8,27 ms no
+   p50, 10,38 ms no p95 e 11,96 ms no pior caso, contra orçamento de 30 ms no p95, com arquivo de
+   38.053 bytes e 0 falhas. `scripts/sim/salvar.gd` subiu para a versão 6 de formato, e a prova de
+   que o arquivo abre depois de o jogo morrer no meio do `taskkill` continua **pendente**: ela não
+   foi executada nesta rodada. Ver [62-partida-automatica](62-partida-automatica.md).
+3. **Portões com código de saída.** `tools/portoes.ps1` virou a porta única de veredito: sete
+   portões, cada um com código de saída e marcador no log inteiro, espelho em `build/portoes.txt` e
+   log por portão em `build/portoes_logs`. O teste de injeção foi de 26 para 28 casos, todos verdes,
+   e a fixture de cada portão passou a usar a linha que o processo imprime de verdade. Foi assim que
+   o 4e caiu na primeira rodada real: o marcador procurava `0 falhas` e o script escreve
+   `falhas: 0`, e a fixture antiga escondia isso porque repetia o texto do comentário. Ver
+   [63-portoes-com-codigo-de-saida](63-portoes-com-codigo-de-saida.md).
+4. **Tela larga e cartão adaptativo.** `tools/medir_escala.gd --medir-escala` fechou com 0 falhas em
+   nove resoluções, de 640 por 360 a 3840 por 2160, incluindo a janela do dono em 2410 por 1439 e a
+   tela cheia em 3440 por 1440, que mede 1,8221 de escala, 282 hexágonos e barra de 102 px. Os
+   cartões deixaram de ter altura fixa e a tela de tecnologia passou a rolar dentro do cartão em vez
+   de esconder o rodapé. Ver
+   [64-tela-larga-e-cartao-adaptativo](64-tela-larga-e-cartao-adaptativo.md).
+5. **O colono e a base a 40 px.** `tools/medir_leitura.gd` mede a leitura das sete classes de base a
+   40 px de altura de peça, na janela de verdade, com 38 provas e 0 falhas. A pegada do prato do
+   guerreiro mede 1.531,4 px², a malha inteira 1.616,8 px² e o aro 85,4 px². O pior par de classes
+   em Jaccard é corpo contra aéreo em 0,332, acima do limite de 0,25, e a pior variação de área sob
+   giro é 0,65 por cento no cerco, contra teto de 2 por cento. A primeira rodada desta ferramenta
+   deu 24 falhas com área 0,0 em todas as classes, e o defeito era a rasterização da máscara: o
+   ponto de amostra dividia por `AMOSTRAS` duas vezes e caía fora da unidade das faces. Ver
+   [65-colono-e-base-a-40-px](65-colono-e-base-a-40-px.md).
+6. **A silhueta a 52 graus.** O portão 4e de `ferramentas/silhuetas.py` passou a medir duas vistas:
+   a frontal de sempre e a inclinação de 52 graus, que é o `pitch_deg` da câmera do jogo. Com 14
+   peças, 0 pares gêmeos, 2 pares na faixa de alerta registrada e 0 falhas. O núcleo comum, o pixel
+   que as 14 peças dividem, sobe de 96 px na frontal para 209 px a 52 graus: a vista inclinada
+   esconde mais do que cada peça tem de diferente, e é por isso que o limite próprio passou a valer
+   nessa vista. Ver [66-silhueta-a-52-graus](66-silhueta-a-52-graus.md).
