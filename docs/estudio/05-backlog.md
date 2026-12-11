@@ -549,11 +549,13 @@ os sete portões de `tools/portoes.ps1` saíram com código 0 e `RESULTADO: ok`.
    1.653,52 ms e p95 de 5.502,51 ms por turno, com total de 405.626 ms em 200 turnos num mapa 40 por
    30. Três podas, todas sem mexer no resultado: uma dívida por dono em vez de uma por unidade, um
    mapa de cidades compartilhado entre fundação e caminhada, e busca em largura com o raio declarado
-   cortando a profundidade. Agora p50 503,10 ms, p95 1.582,40 ms, total 133.646 ms: 3,29 vezes no
-   p50 e 3,03 no total, com a assinatura de estado idêntica byte a byte em 20 conferências. O
-   critério de p95 em 100 ms que a análise propôs **não** foi atingido, e a nota diz onde ficou o
-   que sobrou: `visao_rival` remonta a grade por dono e `_distancias` só cai trocando algoritmo, o
-   que muda desempate. `tools/teste_ia.gd` em 193 provas. Ver
+   cortando a profundidade. Uma quarta poda veio depois do perfil novo: a busca de custo da marcha
+   passou a cortar no raio de movimentos da peça, que era o limite que quem chamava já aplicava.
+   Agora p50 393,00 ms, p95 1.385,54 ms, total 108.075 ms: 4,21 vezes no p50 e 3,75 no total, com a
+   assinatura de estado idêntica byte a byte em 20 conferências em cada etapa. O critério de p95 em
+   100 ms que a análise propôs **não** foi atingido, e a nota diz onde ficou o que sobrou: a grade
+   da visão remontada por dono, as opções de cidade e a marcha, que ainda faz uma busca por peça.
+   `tools/teste_ia.gd` em 193 provas. Ver
    [61-turno-e-ia-medidos](61-turno-e-ia-medidos.md).
 2. **Gravação automática por turno.** O save por turno entra com 40 amostras medidas em 8,27 ms no
    p50, 10,38 ms no p95 e 11,96 ms no pior caso, contra orçamento de 30 ms no p95, com arquivo de
