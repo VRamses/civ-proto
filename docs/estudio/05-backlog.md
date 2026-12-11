@@ -604,6 +604,21 @@ escrita. A segunda tirou a conta repetida de TERRITORIO.melhor_conjunto, que rec
 rendimento de todas as casas ainda disponiveis a cada rodada da selecao. Resultado em 200 turnos no
 mapa 44 por 30: p50 393,00 -> 145,75 ms, p95 1.385,54 -> 196,59 ms, maximo 1.770,60 -> 216,91 ms e
 total 108.075 -> 27.769 ms, com as 20 assinaturas de estado identicas e a tabela de 540 turnos
-conferida em 	ools/teste_ia.gd. A bateria fechou em 34 suites e 13.700 provas, autoteste em 748 e
+conferida em tools/teste_ia.gd. A bateria fechou em 34 suites e 13.700 provas, autoteste em 748 e
 RESULTADO: ok. O criterio de p95 em 100 ms continua nao atingido, e o que sobrou esta na visao e no
 plano do rival. Ver [67-quinto-e-sexto-corte-do-turno](67-quinto-e-sexto-corte-do-turno.md).
+
+### Fechado na tarde de 11/12/2026
+
+O setimo corte do turno tirou a grade da visao de dentro do laco dos donos: ela nao depende de
+quem pergunta, entao passou a ser montada uma vez por versao e dividida entre os seis donos do
+turno, com a versao avancando nos quatro pontos em que a grade muda (melhoria erguida, casa
+anexada, cidade fundada e cidade tomada). O mesmo corte deu memoria a distancia em passos do
+plano do rival, que so depende da topologia do mapa e agora vale de um turno para o outro. Em
+200 turnos no mapa 44 por 30, medidos em par de rodadas minutos antes e depois do mesmo minuto:
+p50 170,88 -> 146,50 ms, p95 246,28 -> 214,18 ms, maximo 324,04 -> 274,04 ms e total 33.015 ->
+27.436 ms, com a tabela de 540 turnos do teste_ia identica e as 20 assinaturas de estado iguais
+as da base. A bateria fechou em 34 suites e 13.700 provas, autoteste em 748 e RESULTADO: ok. O
+criterio de p95 em 100 ms continua nao atingido. A maquina desta tarde mede o mesmo codigo de
+ontem em 170,88 ms, entao a comparacao que vale e a do par, e nao a da serie. Ver
+[68-setimo-corte-da-visao](68-setimo-corte-da-visao.md).

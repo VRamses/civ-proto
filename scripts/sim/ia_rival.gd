@@ -18,6 +18,10 @@ const VIDA_PARA_ATACAR := 60
 const VIDA_DO_ALVO_FRACO := 40
 const DISTANCIA_ENTRE_CIDADES := 2
 const LONGE := 9999
+# Teto da memória de passos que a partida entrega na visão: passando dele a memória é descartada
+# inteira, que é seguro porque ela é só memória. O mapa maior tem 1.320 casas, então o teto cobre
+# com folga as origens de um turno cheio e não deixa a memória crescer sem fim.
+const TETO_DA_MEMORIA_DE_PASSOS := 600
 # Desempate por casa em ordem de (y, x): a casa vira um inteiro com a coluna nos bits baixos e
 # a linha nos altos, e aí a ordenação é a nativa do Array. A coluna cabe em 16 bits com folga
 # (o mapa maior tem 44 casas de largura), e o mapa só nasce com coluna e linha não negativas.
@@ -839,6 +843,15 @@ static func _passos(visao: Dictionary, origem: Vector2i, passos: Dictionary) -> 
 	var guardado: Variant = passos.get(origem)
 	if typeof(guardado) == TYPE_DICTIONARY:
 		return guardado
+	# A resposta só depende da topologia do mapa, e não do turno nem de quem pergunta: a partida
+	# guarda a distância por casa de origem e entrega a memória na visão, então a peça parada, a
+	# cidade de sempre e o alvo de marcha repetido não pagam a busca outra vez. A memória é
+	# somente leitura para quem chama, como o resto do retrato.
+	var do_mapa: Dictionary = visao.get("passos_do_mapa", {})
+	var achado: Variant = do_mapa.get(origem)
+	if typeof(achado) == TYPE_DICTIONARY:
+		passos[origem] = achado
+		return achado
 	# A lista de vizinhos sai do dicionário da visão uma vez só, e não a cada casa visitada.
 	var vizinhos: Dictionary = visao.get("vizinhos", {})
 	var dist := {}
@@ -855,6 +868,10 @@ static func _passos(visao: Dictionary, origem: Vector2i, passos: Dictionary) -> 
 			dist[proximo] = int(dist[atual]) + 1
 			fila.append(proximo)
 	passos[origem] = dist
+	# A memória da partida tem teto: passando dele ela é descartada inteira, que é barato e não
+	# muda resposta nenhuma, porque o que se perde é só a busca já feita.
+	if not do_mapa.is_empty() and do_mapa.size() < TETO_DA_MEMORIA_DE_PASSOS:
+		do_mapa[origem] = dist
 	return dist
 
 

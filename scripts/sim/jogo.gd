@@ -216,6 +216,23 @@ var _casas_do_bloco := {}
 # estado atual, porque nada de fora do bloco pode escrever nem ler o que ficou guardado.
 var _memoria_das_casas_acesa := false
 
+# Metade do retrato do rival que não fala de quem pergunta: a grade de casas (dono, terreno,
+# melhoria, centro). Ela só muda em quatro pontos conhecidos do turno, e cada um deles avança
+# `_visao_versao`. Com a versão igual, os donos do turno compartilham a mesma grade em vez de
+# cada um pagar a varredura do mapa inteiro: é a conta mais cara da visão, e a resposta é a
+# mesma para todos, porque a grade não depende de quem pergunta. O contrato é o de `vizinhos`:
+# o retrato é somente leitura, e quem recebe não escreve na grade.
+var _visao_versao := 0
+var _visao_versao_da_grade := -1
+var _visao_grade := {}
+
+# Distância em passos de vizinhança por casa de origem, do plano da IA. Só depende da topologia
+# do mapa, que não muda depois de gerado: vale para o turno inteiro e para os turnos seguintes,
+# e é descartada quando o mapa nasce e quando um retrato é carregado. A busca é a conta cara do
+# plano, e a mesma peça parada, a mesma cidade e o mesmo alvo de marcha não pagam de novo.
+# O teto de casas guardadas é da IA, que é quem escreve nela: TETO_DA_MEMORIA_DE_PASSOS.
+var _passos_do_mapa := {}
+
 # Alavancas do balance, medidas antes de fixar. O padrão é o que vale no jogo; a
 # ferramenta de diagnóstico sobrescreve antes de `iniciar` e compara configurações.
 # Teto zero desliga o teto, meta zero usa o tamanho da árvore de tecnologia.
@@ -322,6 +339,11 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 	melhorias_das_casas = {}
 	_memoria_das_casas_acesa = false
 	_casas_do_bloco.clear()
+	# Mapa novo a partir daqui: a memória da visão e a dos passos do plano são do mapa velho.
+	_visao_versao += 1
+	_visao_versao_da_grade = -1
+	_visao_grade = {}
+	_passos_do_mapa.clear()
 
 	mapa = MAPA.new()
 	mapa.gerar(semente, largura, altura)
@@ -843,6 +865,8 @@ func _anexar_casa(c: Dictionary, p: Vector2i) -> void:
 	var casas: Array = c.get("tiles", [])
 	casas.append(p)
 	c.tiles = casas
+	# Território novo é dono de casa novo: a grade da visão do rival perde a validade aqui.
+	_visao_versao += 1
 	var dist := _distancia_hex(c.tile, p)
 	c.raio = maxi(int(c.get("raio", TERRITORIO.RAIO_INICIAL)), dist)
 
@@ -1831,6 +1855,8 @@ func _obra_do_turno(avisos: Array) -> void:
 		if int(u.obra_turnos) > 0:
 			continue
 		melhorias_das_casas[casa] = melhoria_id
+		# Melhoria erguida muda a grade da visão do rival: a versão avança aqui.
+		_visao_versao += 1
 		_cancelar_obra(u)
 		_avisar("obra", "%s ergueu %s em %d,%d." % [String(jogador(int(u.dono)).get("nome", "")), MELHORIAS.nome(catalogo_melhorias, melhoria_id), casa.x, casa.y], int(u.dono))
 		if not avisos.has("obra"):
@@ -2196,6 +2222,8 @@ func _comando_fundar(comando: Dictionary) -> Dictionary:
 	var capital := capital_do_dono(dono) < 0
 	var id := _proximo_id
 	_proximo_id += 1
+	# Cidade nova é dono de casa e centro novos: a grade da visão do rival perde a validade.
+	_visao_versao += 1
 	cidades.append({
 		"id": id, "dono": dono, "nome": nome, "tile": p,
 		"populacao": 1, "comida": 0, "vida": COMBATE.vida_de_cidade(1),
@@ -2547,6 +2575,8 @@ func _capturar_cidade(c: Dictionary, novo_dono: int) -> void:
 	# e o aviso de capital dominada continua querendo dizer alguma coisa depois.
 	c["capital"] = false
 	c.dono = novo_dono
+	# Cidade tomada troca o dono das casas dela: a grade da visão do rival perde a validade.
+	_visao_versao += 1
 	c.populacao = maxi(1, int(c.populacao) / 2)
 	c.vida = maxi(1, COMBATE.vida_de_cidade(int(c.populacao)) / 2)
 	c.comida = 0
@@ -2950,11 +2980,12 @@ func retrato_do_terreno() -> void:
 		_retrato_vizinhos[p] = lista
 
 
-func visao_rival(dono: int) -> Dictionary:
-	# Retrato somente leitura para a IA: ela não conhece este objeto nem a regra de vizinhança do hexágono.
-	# Dono da casa e centro de cidade viram mapa antes da varredura: o retrato fala de toda casa
-	# do mapa e é montado a cada turno de cada dono, então a varredura de cidade por casa aqui
-	# seria o custo mais caro da visão.
+func _grade_da_visao() -> Dictionary:
+	# A grade do retrato do rival, montada uma vez por versão e dividida entre os donos do
+	# turno. Dono da casa e centro de cidade viram mapa antes da varredura, porque o retrato
+	# fala de toda casa do mapa e a varredura de cidade por casa seria o custo mais caro.
+	if _visao_versao_da_grade == _visao_versao and not _visao_grade.is_empty():
+		return _visao_grade
 	var dono_da_casa := {}
 	var centros := {}
 	for c in cidades:
@@ -2977,6 +3008,17 @@ func visao_rival(dono: int) -> Dictionary:
 			"melhoria": String(melhorias_das_casas.get(p, "")),
 			"centro": centros.has(p),
 		}
+	_visao_grade = grade
+	_visao_versao_da_grade = _visao_versao
+	return _visao_grade
+
+
+func visao_rival(dono: int) -> Dictionary:
+	# Retrato somente leitura para a IA: ela não conhece este objeto nem a regra de vizinhança do hexágono.
+	# A grade vem da memória do turno: ela não depende de quem pergunta, e o dono que chega
+	# depois não paga de novo a varredura do mapa. Ela avança de versão nos quatro pontos em
+	# que muda, e é isso que garante que ninguém recebe grade velha.
+	var grade := _grade_da_visao()
 	# A lista de vizinhos é a guardada, e não uma cópia por dono: o retrato é somente leitura por
 	# contrato, e é isso que deixa a montagem valer para o turno inteiro.
 	var vizinhos: Dictionary = _retrato_vizinhos
@@ -3030,6 +3072,10 @@ func visao_rival(dono: int) -> Dictionary:
 		"dono": dono, "turno": turno,
 		"largura": mapa.largura, "altura": mapa.altura,
 		"grade": grade, "vizinhos": vizinhos,
+		# Memória de distância em passos do plano da IA: a partida é dona dela, porque só a
+		# topologia do mapa manda na resposta, e o plano devolve o que somou para a próxima
+		# peça e para o próximo turno não pagarem a mesma busca.
+		"passos_do_mapa": _passos_do_mapa,
 		"unidades": us, "cidades": cs,
 		"producao_disponivel": prod,
 		"tecnologias": disponiveis(dono),
@@ -4867,6 +4913,12 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	melhorias_das_casas = {}
 	_memoria_das_casas_acesa = false
 	_casas_do_bloco.clear()
+	# Retrato carregado: a grade compartilhada da visão e a memória de passos são do que havia
+	# antes da carga e não valem para o estado que acabou de entrar.
+	_visao_versao += 1
+	_visao_versao_da_grade = -1
+	_visao_grade = {}
+	_passos_do_mapa.clear()
 	for bruto in novo.get("melhorias", []):
 		var texto := String(bruto)
 		var separado := texto.split(":", false, 1)
