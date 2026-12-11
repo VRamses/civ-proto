@@ -774,6 +774,10 @@ exe exportado do commit anterior, o depois das fontes):
   todas verdes, em 626 linhas de log. A bateria de cena `--autotest` fechou em 748 provas em zero
   falha, eram 744, e o passo novo do minimapa prova que `sem_nevoa_ligado()` começa falso, que
   `definir_sem_nevoa(true)` responde verdadeiro e refaz a imagem, com a versão de 20 para 21, e
-  que desligar devolve falso. A imagem dos três painéis está em `build/minimapa_antes_depois.png`:
+  que desligar devolve falso. O canto da tela com o botão de turno acima do minimapa está em
+  `build/canto_minimapa_ampliado.png`, recorte de 2x da captura de 3440x1440, e as marcas aparecem
+  ampliadas 15 vezes em `build/tres_marcas.png`: cidade ociosa em âmbar, floresta e colina a 18 por
+  cento e montanha a 55 por cento com o risco na diagonal. A imagem dos três painéis está em
+  `build/minimapa_antes_depois.png`:
   o antes com o quadrado claro, o depois com o quadrado âmbar e o depois sem névoa com as bandas
   de custo.
