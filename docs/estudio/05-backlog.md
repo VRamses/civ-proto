@@ -667,3 +667,8 @@ parametros, `--oponentes 5` virou a lista `["5"]` e a partida nasceu com dois do
 medindo 4 ms por turno; por isso o script agora confere o cabecalho da rodada antes de comparar
 assinatura. Teste de injecao em 31 casos e bateria de oito portoes verde. Ver
 [71-portao-2-estado-do-jogo](71-portao-2-estado-do-jogo.md).
+
+As seis tarefas do escopo estão fechadas e medidas. O consolidado com antes e depois de cada uma,
+o comando que reproduz a prova e o que continua sem prova está em
+[72-relatorio-final-das-seis-tarefas](72-relatorio-final-das-seis-tarefas.md). Falta só a revisão
+final do Opus 5.5, parada por saldo vazio na rota da API.
