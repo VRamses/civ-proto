@@ -315,3 +315,10 @@ arquivo, com código 0: é o que permite injetar a saída real de um log, como n
 que roda limpo porque é o texto que o script imprime. O `-LogDir` e o `-Mirror` desviam o log e
 o espelho, e é assim que a suíte de injeção não encosta no espelho real: rodada simulada sem
 eles sobrescreve o `build\portoes.txt` de verdade, então aponte os dois para `%TEMP%`.
+
+## Oitavo portao
+
+Em 11/12/2026 entrou o portao 2, o estado do jogo em 200 turnos, no numero que estava vago. Ele nao
+decide por marcador de texto do jogo: compara 20 assinaturas de estado com uma tabela travada. Ver
+[71-portao-2-estado-do-jogo](71-portao-2-estado-do-jogo.md). A suite de injecao passou de 7 para 8
+portoes e de 28 para 31 casos.

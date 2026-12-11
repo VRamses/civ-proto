@@ -12,6 +12,9 @@
 # Portoes (marcadores conferidos contra o texto que cada processo imprime, na
 # rodada real de 11/12/2026, com os logs em build\portoes_logs\):
 #   1  suites      rodar_testes.cmd              "suites com falha: 0"
+#   2  estado      conferir_estado.py           "ESTADO: turnos 200, 20 ponto(s) de controle,
+#                                                  20 igual(is), 0 divergente(s)" e nada de
+#                                                  "DIVERGE turno"
 #   3  autoteste   Godot --autotest              "AUTOTEST OK" e provas_ok >= 748
 #   4b refs        checar_refs.py --falhar       "RESULTADO: ok"
 #   4c fontes      checar_fontes.py --falhar     "RESULTADO: ok"
@@ -37,6 +40,11 @@
 #
 # Sem nenhum caminho absoluto de usuario: a raiz vem de $PSScriptRoot, o Godot
 # vem de %LOCALAPPDATA% e o Python vem do PATH ou de %LOCALAPPDATA%.
+#
+# O portao 2 saiu do medidor que eu rodava a mao. Em 11/12/2026 o oitavo corte
+# do turno deixou o jogo errado desde o turno 30 e a suite de equivalencia do
+# turno passou verde, porque ela olha 60 turnos com outras sementes. O log do
+# medidor dentro do portao fica em build\estado_portao.txt (fora do git).
 #
 # Simulacao (teste de injecao, nao chama Godot, Python nem git):
 #   -Simular 4c -SimularModo codigo    troca o portao 4c por uma fixture e faz a
@@ -190,6 +198,7 @@ $cmdRefs = @()
 $cmdFontes = @()
 $cmdTravessoes = @()
 $cmdSilhuetas = @()
+$cmdEstado = @()
 
 if ($godotExe -ne "") {
     $cmdAutoteste = @($godotExe, "--path", $raiz, "--autotest", "--quit-after", "2400")
@@ -199,6 +208,11 @@ if ($pyExe -ne "") {
     $cmdFontes = @($pyExe, "-X", "utf8", (Join-Path $raiz "ferramentas\checar_fontes.py"), "--falhar")
     $cmdTravessoes = @($pyExe, "-X", "utf8", (Join-Path $raiz "ferramentas\checar_travessoes.py"), "--falhar")
     $cmdSilhuetas = @($pyExe, "-X", "utf8", (Join-Path $raiz "ferramentas\silhuetas.py"), "--portao")
+    # O portao 2 roda o medidor de 200 turnos e compara as 20 assinaturas de
+    # estado com tools\assinaturas_estado.txt. Passa o Godot que este script ja
+    # achou, para os dois nao discordarem de caminho.
+    $cmdEstado = @($pyExe, "-X", "utf8", (Join-Path $raiz "ferramentas\conferir_estado.py"), "--falhar")
+    if ($godotExe -ne "") { $cmdEstado += @("--godot", $godotExe) }
 }
 
 $erroGodot = "Godot 4.7.2 nao encontrado: passe -Godot <exe> ou defina CIVPROTO_GODOT"
@@ -214,6 +228,22 @@ $defs = @(
         ProvaNome = "provas das suites"
         Fixture = @("--- teste_retrato", "provas: 165 | falhas: 0", "TESTE DE RETRATO OK", "suites com falha: 0")
         CabecaFalha = "provas: 165 | falhas: 3"
+    },
+    @{
+        Id = "2"; Nome = "estado"; Titulo = "2 estado (conferir_estado.py, 200 turnos)"
+        Comando = $cmdEstado; ComandoErro = $erroPython
+        # Marcador com os valores medidos presos de proposito: 20 pontos, 20
+        # iguais, 0 divergentes. Se qualquer um mudar, o portao fica vermelho
+        # para alguem conferir se a mudanca de comportamento foi querida.
+        Marcadores = @('ESTADO: turnos 200, 20 ponto\(s\) de controle, 20 igual\(is\), 0 divergente\(s\)')
+        Proibidos = @("DIVERGE turno", "RESULTADO: falha", "nao imprimiu a linha de resumo")
+        ProvaRegex = ""; ProvaSoma = $false; ProvaMinimo = 0; ProvaNome = ""
+        Fixture = @(
+            "ESTADO tempo: turnos medidos 200 | p50 125.62 ms | p95 172.16 ms | max 223.07 ms | media 116.34 ms | total 23268 ms"
+            "ESTADO: turnos 200, 20 ponto(s) de controle, 20 igual(is), 0 divergente(s)"
+            "RESULTADO: ok"
+        )
+        CabecaFalha = "  DIVERGE turno 100: esperado 439c12054d309c9b, medido d1d99e147edff9b8"
     },
     @{
         Id = "3"; Nome = "autoteste"; Titulo = "3 autoteste (Godot --autotest)"
@@ -383,7 +413,7 @@ if ($SimularTudoVerde) {
 $idValido = $false
 foreach ($def in $defs) { if ($def.Id -eq $Simular) { $idValido = $true } }
 if ($Simular -ne "" -and -not $idValido) {
-    Write-Output ("FALHOU: simulacao: portao [" + $Simular + "] nao existe, use 1, 3, 4b, 4c, 4d, 4e ou 5")
+    Write-Output ("FALHOU: simulacao: portao [" + $Simular + "] nao existe, use 1, 2, 3, 4b, 4c, 4d, 4e ou 5")
     exit 1
 }
 

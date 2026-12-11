@@ -656,3 +656,14 @@ nao tem a classe de defeito que reprovou o oitavo. Par de execucoes minutos uma 
 turnos: p50 138,91 para 125,62 ms e p95 213,10 para 172,16 ms, com as 20 assinaturas de estado
 identicas nas duas. Bateria verde em 34 suites e 13.700 provas, autoteste 748, RESULTADO: ok. Ver
 [70-nono-corte-da-lista-de-producao](70-nono-corte-da-lista-de-producao.md).
+
+O buraco que o oitavo corte expôs está fechado: entrou o portao 2 na bateria, o numero que estava
+vago desde a T3. `ferramentas/conferir_estado.py` roda o medidor de 200 turnos e compara as 20
+assinaturas de estado com `tools/assinaturas_estado.txt`, travada no commit 6ecf0b2. A prova de que
+tem dentes veio dos logs antigos: contra o log do oitavo corte (estado errado) ele reprova 18 dos 20
+pontos e sai com codigo 1, com a divergencia comecando no turno 30; contra o log do nono corte
+(estado correto) passa nos 20. A estreia tambem pegou um erro meu de comando: sem `--` antes dos
+parametros, `--oponentes 5` virou a lista `["5"]` e a partida nasceu com dois donos em vez de seis,
+medindo 4 ms por turno; por isso o script agora confere o cabecalho da rodada antes de comparar
+assinatura. Teste de injecao em 31 casos e bateria de oito portoes verde. Ver
+[71-portao-2-estado-do-jogo](71-portao-2-estado-do-jogo.md).

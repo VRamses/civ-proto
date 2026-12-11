@@ -19,7 +19,7 @@
 #                 codigo. Foi esse caso que faltava quando o marcador antigo
 #                 ("silhuetas:.*0 falhas") passou com uma fixture que repetia o
 #                 comentario em vez do texto do script.
-#   limpa         todos os portoes saudaveis: tem de sair 0 com 7 [OK]
+#   limpa         todos os portoes saudaveis: tem de sair 0 com 8 [OK]
 #   casca-*       build\portoes.ps1, a casca local, tem de propagar o codigo
 #   ambiente-*    injecao por variavel de ambiente, sem parametro nenhum
 #
@@ -50,15 +50,15 @@ $temp = Join-Path $env:TEMP ("civproto-portoes-teste-" + [guid]::NewGuid().ToStr
 New-Item -ItemType Directory -Force -Path $temp | Out-Null
 
 $nomePortao = @{
-    "1" = "suites"; "3" = "autoteste"; "4b" = "refs"; "4c" = "fontes";
+    "1" = "suites"; "2" = "estado"; "3" = "autoteste"; "4b" = "refs"; "4c" = "fontes";
     "4d" = "travessoes"; "4e" = "silhuetas"; "5" = "validar"
 }
 $cabecaEsperada = @{
-    "1" = "falhas: 3"; "3" = "AUTOTEST FALHOU"; "4b" = "RESULTADO: falha";
+    "1" = "falhas: 3"; "2" = "DIVERGE turno"; "3" = "AUTOTEST FALHOU"; "4b" = "RESULTADO: falha";
     "4c" = "RESULTADO: falha"; "4d" = "RESULTADO: falha";
     "4e" = "FALTA "; "5" = "Dados invalidos"
 }
-$ids = @("1", "3", "4b", "4c", "4d", "4e", "5")
+$ids = @("1", "2", "3", "4b", "4c", "4d", "4e", "5")
 
 $casos = @()
 foreach ($id in $ids) {
@@ -135,7 +135,7 @@ foreach ($caso in $casos) {
         if ($texto -match "FALHOU") { $problemas += "saiu FALHOU numa rodada que devia ser limpa" }
         if ($texto -notmatch "RESULTADO: ok") { $problemas += "sem 'RESULTADO: ok'" }
         $quantosVerdes = ([regex]::Matches($texto, "\[OK\] ")).Count
-        if ($quantosVerdes -ne 7) { $problemas += ("portoes [OK]: " + $quantosVerdes + ", esperado 7") }
+        if ($quantosVerdes -ne 8) { $problemas += ("portoes [OK]: " + $quantosVerdes + ", esperado 8") }
         if ($texto -notmatch "provas: 748") { $problemas += "autoteste nao reportou 748 provas" }
     }
     if ($caso.ContainsKey("Trecho") -and $caso.Trecho -ne "") {
