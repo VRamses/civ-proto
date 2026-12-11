@@ -26,6 +26,10 @@ const PlacaScript := preload("res://scripts/placa_cidade.gd")
 const ConfigScript := preload("res://scripts/ui/config.gd")
 const InspecaoScript := preload("res://scripts/ui/inspecao.gd")
 const ArvoresScript := preload("res://scripts/arvores.gd")
+# Tela de carregamento (scripts/ui/carregamento.gd): a cortina entre o Começar da tela de
+# partida nova e o mapa pronto. Camada de tela própria, acima de todas as outras, montada em
+# _setup_hud. Sem ela o mundo nascia no mesmo quadro do clique e o jogador caía seco no mapa.
+const CarregamentoScript := preload("res://scripts/ui/carregamento.gd")
 
 # Uma cor por dono, até o teto de seis jogadores (MAX_JOGADORES em jogo.gd). Com duas cores, os
 # donos 2 a 5 desenhavam todos o mesmo cinza de reserva e no mapa não se sabia de quem era a peça.
@@ -116,6 +120,11 @@ var salvamentos
 # tela de título, montada em _setup_hud. Ele não decide nada: só desenha o que tile_info.gd
 # classificou, e não pega o mouse.
 var inspecao
+# A cortina do Começar. Vive uma partida por vez: nasce em _setup_hud, morre em
+# _desmontar_partida junto com o resto, e é recriada no próximo Começar.
+var carregamento
+# Qual objeto de jogo o minimapa já conhece. Trocou a partida, ele é configurado de novo.
+var _jogo_do_minimapa = null
 # De onde a lista foi aberta: o menu volta para o menu, o F9 volta para a partida. Sem isso o
 # fechar da lista devolveria o jogador ao menu mesmo quando ele nunca esteve lá.
 var _lista_veio_do_menu := false
@@ -313,6 +322,9 @@ var partida_escolhida_na_captura := false
 # Só serve para a captura: abre a lista de salvamentos numa pasta de demonstração, com vários
 # arquivos de datas e turnos diferentes, porque a pasta do jogador pode estar vazia.
 var salvamentos_na_captura := false
+# Só serve para a captura: sobe a cortina do Começar sobre a partida, no ponto em que ela
+# costuma aparecer, para a imagem registrar a tela de carregamento de verdade.
+var carregamento_na_captura := false
 # Só serve para a captura: seleciona uma unidade e clica com o botão direito num destino
 # explorado, para a imagem registrar a linha da rota agendada sem prévia de ponteiro.
 var linha_na_captura := false
@@ -453,6 +465,9 @@ func _ready() -> void:
 			# dela e três adversárias marcadas, que é o estado que só existe depois de clicar.
 			partida_nova_na_captura = true
 			partida_escolhida_na_captura = true
+		elif arg == "--carregamento":
+			# Só serve para a captura: sobe a cortina do Começar sobre a partida montada.
+			carregamento_na_captura = true
 		elif arg == "--salvamentos":
 			# Só serve para a captura: abre a lista de salvamentos com uma pasta de demonstração.
 			salvamentos_na_captura = true
@@ -1947,6 +1962,10 @@ func _setup_hud() -> void:
 	salvamentos.montar()
 	# O cartão de inspeção é a última camada da HUD: ele pousa sobre o mapa, some quando um painel
 	# de verdade abre por cima e não pega o ponteiro, então clicar e arrastar seguem passando.
+	# A cortina do Começar é a última camada montada: ela cobre o mapa, o HUD e as placas
+	# enquanto o mundo é montado, e a camada 7 do próprio script a põe acima de todas.
+	carregamento = CarregamentoScript.new()
+	add_child(carregamento)
 	inspecao = InspecaoScript.new()
 	add_child(inspecao)
 	salvamentos.pedido_carregar.connect(_carregar_da_lista)
@@ -2236,10 +2255,60 @@ func _comecar_partida_nova(semente: int, largura: int, altura: int, povo: String
 		hud.esconder_partida_nova()
 	# O painel do fim já se fechou no próprio botão, mas o caminho do R não passa por ele.
 	_esconder_painel_fim()
+	await _carregar_o_mundo()
+	_atualizar_tutorial()
+	_esconder_painel_fim()
 	_reiniciar_partida()
 	_atualizar_tutorial()
 
 
+# A cortina se libera sozinha depois de sair, e aí o membro aponta para um objeto morto: a
+# checagem de validade vem antes de perguntar qualquer coisa a ele.
+func _cortina_visivel() -> bool:
+	return is_instance_valid(carregamento) and carregamento.esta_visivel()
+
+
+func _garantir_carregamento():
+	# A tela se libera sozinha depois de sair, então quem precisa dela de novo cria outra. O
+	# retorno existe para o caminho da captura, que mostra a cortina sem começar partida.
+	if carregamento == null or not is_instance_valid(carregamento):
+		carregamento = CarregamentoScript.new()
+		add_child(carregamento)
+	return carregamento
+
+
+func _nacao_do_jogador() -> String:
+	# Nome da civilização que o jogador está jogando, para a cortina e para a captura. Sai da
+	# simulação, e não da tela: com o sorteio ligado o povo escolhido é vazio.
+	if jogo != null:
+		var nome := String(jogo.nome_do_povo(String(jogo.povo_do_dono(DONO_HUMANO))))
+		if nome != "":
+			return nome
+	return String(_nomes_dos_povos().get(povo_escolhido, povo_escolhido))
+
+
+func _carregar_o_mundo() -> void:
+	# A queixa de 10/12/2026 foi que começar já no mapa soa abrupto: o clique no Começar
+	# montava o mundo no mesmo quadro, sem nenhum intervalo. A cortina sobe antes, o mundo é
+	# montado atrás dela, e ela sai quando o quadro está de pé.
+	var cortina = _garantir_carregamento()
+	cortina.mostrar(String(_nomes_dos_povos().get(povo_escolhido, povo_escolhido)))
+	cortina.marcar(0.35)
+	# Um quadro antes do trabalho pesado: _reiniciar_partida chama jogo.iniciar e
+	# grid.generate de uma vez, e sem esta pausa a cortina existiria sem nunca ser desenhada.
+	await get_tree().process_frame
+	cortina.marcar(0.6)
+	await get_tree().process_frame
+	_reiniciar_partida()
+	# A nação só existe depois de a simulação nascer: quando o jogador deixa o sorteio
+	# escolher, é aqui que o nome dela entra, e mostrar de novo com a tela já montada só troca
+	# o texto, sem reiniciar a barra nem o relógio do tempo mínimo.
+	cortina.mostrar(_nacao_do_jogador())
+	cortina.marcar(1.0)
+	# O mínimo de 0,6 s é para a cortina não piscar num mapa pequeno; a saída espera ele vencer.
+	while not cortina.pronto_para_sair():
+		await get_tree().process_frame
+	cortina.esconder()
 func _voltar_da_partida_nova() -> void:
 	# Queixa de 07/12/2026, com o print na mao: no caminho do titulo o Voltar caia no menu da
 	# partida, com Continuar e Salvar de um jogo que o jogador nao escolheu comecar e que ele
@@ -2379,6 +2448,9 @@ func _desmontar_partida() -> void:
 		no.queue_free()
 	grid = null
 	rig = null
+	hud = null
+	salvamentos = null
+	carregamento = null
 	hud = null
 	salvamentos = null
 	placas = null
@@ -3267,6 +3339,9 @@ func _process(delta: float) -> void:
 	_ajustar_barras()
 	_desenhar_placas()
 	_handle_camera(delta)
+	_atualizar_minimapa()
+	_desarmar_turno_vencido()
+	_handle_camera(delta)
 	_desarmar_turno_vencido()
 
 
@@ -3298,6 +3373,62 @@ func _handle_camera(delta: float) -> void:
 	if move != Vector3.ZERO:
 		rig.target += move.normalized() * speed * 60.0 * delta
 		rig.clamp_target()
+
+
+func _atualizar_minimapa() -> void:
+	# O minimapa é do HUD, mas quem sabe qual é a partida e o que a câmera enxerga é este
+	# arquivo. A ligação é refeita quando a partida troca: R, painel do fim e carregar save
+	# criam outro objeto de jogo, e o minimapa guardava o antigo.
+	if hud == null or hud.minimapa == null or jogo == null:
+		return
+	var mapa_pequeno = hud.minimapa
+	if not mapa_pequeno.esta_pronto() or _jogo_do_minimapa != jogo:
+		mapa_pequeno.configurar(jogo)
+		_jogo_do_minimapa = jogo
+		if not mapa_pequeno.pedido_de_centro.is_connected(_ao_pedir_centro):
+			mapa_pequeno.pedido_de_centro.connect(_ao_pedir_centro)
+	mapa_pequeno.atualizar()
+	_atualizar_vista_do_minimapa(mapa_pequeno)
+
+
+func _atualizar_vista_do_minimapa(mapa_pequeno) -> void:
+	# O retângulo da vista sai dos quatro cantos da tela projetados no chão, pela mesma
+	# receita do clique: sem isso o minimapa seria um desenho parado sem dizer onde o jogador
+	# está, que é metade da utilidade dele.
+	if rig == null or grid == null:
+		return
+	var area: Vector2 = get_viewport().get_visible_rect().size
+	var plano := Plane(Vector3.UP, 0.0)
+	var menor := Vector2(INF, INF)
+	var maior := Vector2(-INF, -INF)
+	var achou := false
+	for canto in [Vector2.ZERO, Vector2(area.x, 0.0), Vector2(0.0, area.y), area]:
+		var raio: Array = rig.ray_from_screen(canto)
+		var acerto = plano.intersects_ray(raio[0], raio[1])
+		if acerto == null:
+			continue
+		var casa: Vector2i = grid.world_to_tile(acerto)
+		var ponto := Vector2(casa)
+		menor = Vector2(minf(menor.x, ponto.x), minf(menor.y, ponto.y))
+		maior = Vector2(maxf(maior.x, ponto.x), maxf(maior.y, ponto.y))
+		achou = true
+	if not achou:
+		return
+	var centro := (menor + maior) * 0.5
+	mapa_pequeno.definir_vista(centro, maior.x - menor.x, maior.y - menor.y)
+
+
+func _ao_pedir_centro(posicao: Vector2) -> void:
+	# Clique no minimapa leva a câmera para a casa, sem mexer em distância nem em ângulo: o
+	# minimapa é um mapa de navegação, não um controle de zoom.
+	if rig == null or grid == null:
+		return
+	var casa := Vector2i(floori(posicao.x), floori(posicao.y))
+	var mundo: Vector3 = grid.tile_to_world(casa.x, casa.y)
+	rig.target.x = mundo.x
+	rig.target.z = mundo.z
+	rig.clamp_target()
+	_atualizar_minimapa()
 
 
 func _painel_usa_as_setas() -> bool:
@@ -4964,6 +5095,18 @@ func _frame_for_shot() -> void:
 	# Tipografia: as telas de captura (tecnologia, diplomacia, menu, partida nova, salvamentos)
 	# nascem nas chamadas acima, depois do _setup_hud. Aplicar de novo aqui garante que o quadro
 	# fotografado é o quadro com o tema, e a chamada é um no-op quando nada nasceu depois.
+	if carregamento_na_captura:
+		# A captura fotografa a cortina no ponto em que o jogador a vê ao Começar: barra
+		# subindo, nação escrita e a dica da vez. O quadro sai em 1,5 s, antes do teto de
+		# 2,4 s que a própria tela usa para não prender ninguém.
+		var cortina = _garantir_carregamento()
+		var nacao := _nacao_do_jogador()
+		cortina.mostrar(nacao)
+		cortina.marcar(0.62)
+		await get_tree().process_frame
+		print("carregamento na captura: visivel=%s fracao=%.2f nacao=%s dica=%s cabe=%s" % [
+			str(cortina.esta_visivel()), cortina.fracao_atual(), nacao, cortina.dica_atual(),
+			str(cortina.dica_atual().length() <= 96)])
 	_aplicar_tema()
 	await get_tree().create_timer(1.4).timeout
 	if cidade_na_captura and lista_na_captura and hud._rolo_cidade != null:
@@ -5964,13 +6107,17 @@ func _autotest_partida_nova() -> void:
 	# depender de montar o título no meio.
 	_abrir_partida_nova()
 
-	# 1. A tela abre no mapa normal, sem nação escolhida e com semente sorteada.
+	# 1. A tela abre no mapa normal com as cinco vagas de IA ocupadas, como o Civ V abre a
+	# configuração avançada. Chegar ao mapa sem oponente passou a exigir fechar as cinco, uma a
+	# uma, porque a partida não começa sem adversária.
 	_ok_print(hud.partida_nova_em_exibicao(), "a tela de partida nova abre")
 	_ok_print(not hud.menu_em_exibicao(), "e o menu se fecha atrás dela")
 	_ok_print(hud.tamanho_da_partida_nova() == "normal", "a tela abre com o mapa normal escolhido")
 	_ok_print(hud.povo_da_partida_nova() == "", "e sem nação escolhida, porque o sorteio manda")
 	_ok_print(hud.lider_da_partida_nova() == "", "sem nação escolhida não há líder escolhido")
-	_ok_print(hud.oponentes_da_partida_nova().is_empty(), "e nenhuma adversária marcada")
+	var sentadas_no_inicio: Array = hud.oponentes_da_partida_nova()
+	_ok_print(sentadas_no_inicio.size() == 5,
+		"e as cinco vagas de IA do mapa normal já vêm ocupadas, achou %d" % sentadas_no_inicio.size())
 	_ok_print(hud.foco_da_partida_nova().begins_with("[x] Normal"),
 		"e o foco começa no mapa normal (%s)" % hud.foco_da_partida_nova())
 	var semente_inicial: int = hud.semente_da_partida_nova()
@@ -5979,12 +6126,11 @@ func _autotest_partida_nova() -> void:
 	var campo: LineEdit = hud.campo_da_partida_nova()
 	_ok_print(campo != null and campo.text == str(semente_inicial),
 		"o campo da semente mostra o número escolhido")
+	# O resumo mudou em 10/12/2026 junto com a coluna: as adversárias não são mais sorteadas, são
+	# as que o jogador senta nos slots, e o texto conta quantas são.
 	var resumo_inicial: String = hud.resumo_da_partida_nova()
-	# A premissa antiga era "rival sorteado pela semente": a tela herdou o nome que a simulação
-	# usa por dentro. Em 04/12/2026 o resumo passou a dizer "nação e adversária sorteadas", que
-	# é o que o jogador vê na captura. A prova segue conferindo o texto inteiro, com o número.
-	_ok_print(resumo_inicial == "Mapa normal, semente %d, nação e adversária sorteadas" % semente_inicial,
-		"o resumo abre no formato do contrato: %s" % resumo_inicial)
+	_ok_print(resumo_inicial == "Mapa normal, semente %d, nação e líder sorteados, contra 5"
+		% semente_inicial, "o resumo abre no formato do contrato: %s" % resumo_inicial)
 	_ok_print(not resumo_inicial.contains("rival"),
 		"e o resumo não usa a palavra interna rival: %s" % resumo_inicial)
 	_ok_print(hud.resumo_cabe_na_linha(), "e o resumo cabe numa linha só do cartão")
@@ -5996,10 +6142,33 @@ func _autotest_partida_nova() -> void:
 			"a cortina cobre o quadro inteiro (%s)" % cortina.get_global_rect())
 		_ok_print(is_equal_approx(tinta.a, 1.0), "e é opaca (alfa %.2f)" % tinta.a)
 
-	# 2. As duas etapas: a nação vem primeiro, e só então os líderes dela aparecem.
+	# 2. A coluna da direita é de slots de jogador, um por vaga, e não uma lista de nações: o
+	# slot 1 é o seu e os outros cinco são as vagas de IA, como no Civ V.
+	_ok_print(hud.botao_da_adversaria(5) != null and hud.botao_da_adversaria(6) == null,
+		"a coluna de jogadores tem os seis slots")
+	_ok_print(hud.slot_ativo_da_partida_nova() == 0,
+		"e o slot 1 abre ativo, achou %d" % hud.slot_ativo_da_partida_nova())
+	var eu: Button = hud.botao_da_adversaria(0)
+	_ok_print(_texto_de(eu, "Rotulo") == "Sortear pela semente",
+		"o slot 1 escreve o sorteio enquanto a nação não foi escolhida: %s"
+			% _texto_de(eu, "Rotulo"))
+	_ok_print(_texto_de(eu, "Estado") == "VOCÊ", "e se identifica como o seu")
+	var vistos := {}
+	for i in range(1, 6):
+		var vaga: Button = hud.botao_da_adversaria(i)
+		var escrito := _texto_de(vaga, "Rotulo")
+		_ok_print(escrito != "" and escrito != "Vaga livre",
+			"o slot %d escreve a nação que o ocupa: %s" % [i + 1, escrito])
+		_ok_print(_texto_de(vaga, "Estado") == "IA",
+			"e o slot %d se identifica como IA (%s)" % [i + 1, _texto_de(vaga, "Estado")])
+		vistos[escrito] = true
+	_ok_print(vistos.size() == 5, "as cinco vagas têm nações distintas, achou %d" % vistos.size())
+
+	# 3. A sua nação vem da coluna da esquerda e senta no slot 1; a nação que a ocupava numa vaga
+	# de IA sai dela, porque a simulação não aceita o mesmo povo dos dois lados.
 	var povos: Array = jogo.lideres_para_escolha()
 	_ok_print(povos.size() == 8, "a tela recebe as oito nações da simulação, achou %d" % povos.size())
-	if povos.size() < 3:
+	if povos.size() < 6:
 		return
 	_ok_print(hud.botao_da_nacao(0) != null, "a coluna das nações abre com a linha do sorteio")
 	if hud.botao_da_nacao(0) != null:
@@ -6029,13 +6198,21 @@ func _autotest_partida_nova() -> void:
 		"com o nome da nação (%s)" % String(alvo.get("nome", "")))
 	_ok_print(_texto_de(linha_da_nacao, "Unidade") != "",
 		"e a unidade exclusiva dela embaixo (%s)" % _texto_de(linha_da_nacao, "Unidade"))
-	_ok_print(hud.oponentes_da_partida_nova().is_empty(),
-		"escolher a nação não marca adversária sozinha")
+	var depois_da_escolha: Array = hud.oponentes_da_partida_nova()
+	_ok_print(not depois_da_escolha.has(id_alvo),
+		"a nação escolhida para você sai da vaga de IA que a tinha")
+	_ok_print(depois_da_escolha.size() == 5,
+		"e a vaga dela se recompõe com outra nação: cinco sentadas, achou %d"
+			% depois_da_escolha.size())
+	_ok_print(_texto_de(eu, "Rotulo") == String(alvo.get("nome", "")),
+		"o slot 1 passa a escrever a sua nação: %s" % _texto_de(eu, "Rotulo"))
+	_ok_print(hud.resumo_da_partida_nova().ends_with("contra 5"),
+		"o resumo conta as cinco: %s" % hud.resumo_da_partida_nova())
 	_ok_print(hud.botao_de_lider(0) != null and hud.botao_de_lider(1) != null,
 		"a coluna dos líderes passa a mostrar os dois da nação")
 	_ok_print(hud.botao_de_lider(2) == null, "e nenhum cartão além dos dois")
 
-	# 3. O líder é a segunda escolha: o cartão marca o escolhido e o resumo acompanha.
+	# 4. O líder é a segunda escolha: o cartão marca o escolhido e o resumo acompanha.
 	var primeiro_lider: Dictionary = lideres_do_alvo[0]
 	var segundo_lider: Dictionary = lideres_do_alvo[1]
 	_ok_print(hud.lider_da_partida_nova() == String(primeiro_lider.get("id", "")),
@@ -6069,59 +6246,105 @@ func _autotest_partida_nova() -> void:
 		"e o líder escolhido (%s)" % hud.resumo_da_partida_nova())
 	_ok_print(hud.resumo_cabe_na_linha(), "o resumo com nação e líder ainda cabe numa linha")
 
-	# 4. A coluna das adversárias: a nação do jogador fica de fora e o mapa limita o número.
-	var propria: Button = hud.botao_da_adversaria(1)
-	_ok_print(propria != null and propria.disabled,
-		"a linha da nação do jogador fica desabilitada na coluna das adversárias")
-	if propria != null:
-		_ok_print(_texto_de(propria, "Caixa") == "eu",
-			"e ela mostra eu no lugar da caixa de marcar (%s)" % _texto_de(propria, "Caixa"))
-	# A tela já abre com uma adversária sorteada pela semente. Quando o sorteio caía na linha que
-	# a prova clica, o clique desmarcava em vez de marcar e a contagem saía 1 (aconteceu com a
-	# semente 698898 em 05/12/2026). A coluna é limpa antes de contar clique a clique.
-	var sorteadas_antes: Array[Button] = []
-	for i in 12:
-		var linha_adv: Button = hud.botao_da_adversaria(i)
-		if linha_adv == null:
-			break
-		if not linha_adv.disabled and _texto_de(linha_adv, "Caixa") == "[x]":
-			sorteadas_antes.append(linha_adv)
-	for linha_sorteada in sorteadas_antes:
-		await _clicar(linha_sorteada)
-	_ok_print(hud.oponentes_da_partida_nova().is_empty(),
-		"a coluna das adversárias fica limpa antes da contagem")
-	var uma: Button = hud.botao_da_adversaria(0)
-	var outra: Button = hud.botao_da_adversaria(2)
-	await _marcar_adversaria(uma, 1)
-	await _marcar_adversaria(outra, 2)
-	var marcadas: Array = hud.oponentes_da_partida_nova()
-	_ok_print(marcadas.size() == 2,
-		"clicar duas linhas marca duas adversárias, achou %d" % marcadas.size())
-	_ok_print(marcadas.has(String(povos[0].get("id", "")))
-		and marcadas.has(String(povos[2].get("id", ""))),
-		"e são as duas nações clicadas")
-	_ok_print(_texto_de(uma, "Caixa") == "[x]",
-		"a linha marcada mostra a caixa cheia (%s)" % _texto_de(uma, "Caixa"))
-	_ok_print(hud.resumo_da_partida_nova().ends_with("contra 2"),
-		"o resumo passa a contar as adversárias: %s" % hud.resumo_da_partida_nova())
-	_ok_print(hud.resumo_cabe_na_linha(), "e ainda cabe numa linha")
+	# 5. A vaga se fecha e se reabre pelo slot, sem botão de apagar: com a vaga ativa, a linha do
+	# sorteio fecha a vaga e a nação clicada senta nela. É o seletor por slot que o dono pediu.
+	var vaga_livre: Button = hud.botao_da_adversaria(1)
+	await _clicar(vaga_livre)
+	_ok_print(hud.slot_ativo_da_partida_nova() == 1,
+		"clicar uma vaga de IA faz dela o slot ativo, achou %d" % hud.slot_ativo_da_partida_nova())
+	# Com a vaga de IA ativa, a nação do jogador fica bloqueada na coluna da esquerda.
+	var linha_sua: Button = null
+	for i in povos.size():
+		var linha: Button = hud.botao_da_nacao(i + 1)
+		if linha != null and String(linha.get_meta("id", "")) == id_alvo:
+			linha_sua = linha
+	_ok_print(linha_sua != null and linha_sua.disabled,
+		"com a vaga de IA ativa, a linha da sua nação fica bloqueada")
+	await _clicar(hud.botao_da_nacao(0))
+	_ok_print(hud.oponentes_da_partida_nova().size() == 4,
+		"a linha do sorteio fecha a vaga de IA, achou %d" % hud.oponentes_da_partida_nova().size())
+	_ok_print(_texto_de(vaga_livre, "Rotulo") == "Vaga livre",
+		"e a vaga fechada escreve Vaga livre: %s" % _texto_de(vaga_livre, "Rotulo"))
+	_ok_print(_texto_de(vaga_livre, "Estado") == "LIVRE",
+		"e o estado dela é LIVRE (%s)" % _texto_de(vaga_livre, "Estado"))
+	_ok_print(hud.resumo_da_partida_nova().ends_with("contra 4"),
+		"o resumo conta quatro: %s" % hud.resumo_da_partida_nova())
+	# A nação que ficou de fora senta na vaga ativa, e a coluna volta a cinco.
+	var livre := _nacao_livre(povos, id_alvo)
+	_ok_print(livre != "", "há nação de fora para sentar na vaga")
+	var linha_livre: Button = _linha_da_nacao(povos, livre)
+	_ok_print(linha_livre != null and not linha_livre.disabled,
+		"a linha da nação de fora aceita clique")
+	if linha_livre != null:
+		await _clicar(linha_livre)
+		var cinco_sentadas: Array = hud.oponentes_da_partida_nova()
+		_ok_print(cinco_sentadas.size() == 5 and cinco_sentadas.has(livre),
+			"a nação clicada senta na vaga e a coluna volta a cinco (%d)" % cinco_sentadas.size())
+		_ok_print(_texto_de(vaga_livre, "Estado") == "IA",
+			"e a vaga passa a se identificar como IA (%s)" % _texto_de(vaga_livre, "Estado"))
+		_ok_print(hud.resumo_da_partida_nova().ends_with("contra 5"),
+			"o resumo acompanha a vaga preenchida: %s" % hud.resumo_da_partida_nova())
 
-	# 5. O teto vem do mapa: o pequeno tem quatro jogadores, então três adversárias.
+	# 6. Sem nenhuma adversária a partida não começa. Este é o buraco que o dono mandou fechar em
+	# 10/12/2026: antes, lista vazia queria dizer uma adversária sorteada, e dava para cair no
+	# mapa sozinho sem nunca ter escolhido oponente.
+	var voltas := 0
+	while not hud.oponentes_da_partida_nova().is_empty() and voltas < 10:
+		voltas += 1
+		var aberta := -1
+		for i in range(1, 6):
+			if _texto_de(hud.botao_da_adversaria(i), "Estado") == "IA":
+				aberta = i
+				break
+		if aberta < 0:
+			break
+		await _clicar(hud.botao_da_adversaria(aberta))
+		await _clicar(hud.botao_da_nacao(0))
+	_ok_print(hud.oponentes_da_partida_nova().is_empty(),
+		"fechando as cinco vagas a coluna fica sem adversária")
+	_ok_print(hud.resumo_da_partida_nova().ends_with("sem adversária escolhida"),
+		"e o resumo avisa que não há nenhuma: %s" % hud.resumo_da_partida_nova())
+	var comecar: Button = hud.botao_do_comecar()
+	_ok_print(comecar != null, "a tela tem o botão de começar")
+	if comecar != null:
+		comecar.pressed.emit()
+		await get_tree().process_frame
+		_ok_print(hud.partida_nova_em_exibicao(), "Começar sem adversária não começa a partida")
+		_ok_print(hud.nota_das_adversarias_da_partida_nova().contains("adversária"),
+			"e a tela escreve o motivo na coluna: %s" % hud.nota_das_adversarias_da_partida_nova())
+	# Sentar uma de volta devolve o direito de começar.
+	await _clicar(hud.botao_da_adversaria(1))
+	await _clicar(hud.botao_da_nacao(4))
+	_ok_print(hud.oponentes_da_partida_nova().size() == 1,
+		"sentar uma adversária basta para a partida poder começar, achou %d"
+			% hud.oponentes_da_partida_nova().size())
+
+	# 7. O teto vem do mapa: o pequeno tem quatro jogadores, então três adversárias, e as vagas
+	# que não cabem fecham em vez de sumirem.
 	await _clicar(hud.botao_do_tamanho("pequeno"))
 	_ok_print(hud.tamanho_da_partida_nova() == "pequeno", "clicar Pequeno escolhe o mapa pequeno")
-	_ok_print(hud.oponentes_da_partida_nova().size() == 2,
-		"trocar de mapa não desmarca quem cabe no teto novo")
-	await _marcar_adversaria(hud.botao_da_adversaria(3), 3)
+	_ok_print(_texto_de(hud.botao_da_adversaria(4), "Rotulo") == "Fechado pelo mapa",
+		"o slot 5 escreve Fechado pelo mapa: %s" % _texto_de(hud.botao_da_adversaria(4), "Rotulo"))
+	_ok_print(_texto_de(hud.botao_da_adversaria(4), "Estado") == "FECHADO",
+		"e o estado dele é FECHADO (%s)" % _texto_de(hud.botao_da_adversaria(4), "Estado"))
+	_ok_print(hud.botao_da_adversaria(4).disabled and hud.botao_da_adversaria(5).disabled,
+		"e os slots 5 e 6 não aceitam clique")
+	# Sentar mais duas preenche as três vagas que o mapa pequeno suporta.
+	for vaga_i in [2, 3]:
+		await _clicar(hud.botao_da_adversaria(vaga_i))
+		var candidata := _nacao_livre(povos, id_alvo)
+		var linha_candidata: Button = _linha_da_nacao(povos, candidata)
+		_ok_print(linha_candidata != null and not linha_candidata.disabled,
+			"a linha da nação de fora aceita clique com o slot %d ativo" % (vaga_i + 1))
+		if linha_candidata != null:
+			await _clicar(linha_candidata)
 	_ok_print(hud.oponentes_da_partida_nova().size() == 3,
-		"a terceira marca enche o mapa pequeno")
+		"o mapa pequeno senta três adversárias, achou %d" % hud.oponentes_da_partida_nova().size())
 	_ok_print(hud.resumo_da_partida_nova().ends_with("contra 3"),
-		"e o resumo conta três: %s" % hud.resumo_da_partida_nova())
-	var bloqueada: Button = hud.botao_da_adversaria(4)
-	_ok_print(bloqueada != null and bloqueada.disabled,
-		"com o teto cheio as linhas restantes ficam desabilitadas")
+		"o resumo conta três: %s" % hud.resumo_da_partida_nova())
 	_ok_print(hud.resumo_cabe_na_linha(), "o resumo com três adversárias cabe numa linha")
 
-	# 6. A semente é digitada de verdade no campo e o Enter entrega o número sem começar.
+	# 8. A semente é digitada de verdade no campo e o Enter entrega o número sem começar.
 	await _clicar(campo)
 	_ok_print(hud.foco_da_partida_nova() == "campo", "clicar o campo da semente põe o cursor nele")
 	await _apertar_tecla(KEY_END)
@@ -6141,8 +6364,17 @@ func _autotest_partida_nova() -> void:
 	_ok_print(hud.partida_nova_em_exibicao() and hud.semente_da_partida_nova() == 1234,
 		"e não começa a partida: a tela segue aberta com a semente 1234")
 
-	# 7. Começar: o que estava na tela é o que a simulação recebe.
+	# 9. Começar: o que estava na tela é o que a simulação recebe, e a cortina de carregamento
+	# cobre a troca de mundo em vez de o jogador cair no mapa sem aviso.
+	var escolhidas: Array = hud.oponentes_da_partida_nova()
 	await _clicar(hud.botao_do_comecar())
+	_ok_print(_cortina_visivel(), "Começar acende a tela de carregamento por cima do mundo")
+	var quadros_de_cortina := 0
+	while _cortina_visivel() and quadros_de_cortina < 600:
+		await get_tree().process_frame
+		quadros_de_cortina += 1
+	_ok_print(not _cortina_visivel(),
+		"e ela sai sozinha depois de %d quadros" % quadros_de_cortina)
 	_ok_print(not hud.partida_nova_em_exibicao(), "Começar fecha a tela de partida nova")
 	_ok_print(int(jogo.mapa.largura) == 24 and int(jogo.mapa.altura) == 18,
 		"o mapa nasce no tamanho escolhido, 24x18, veio %dx%d" % [jogo.mapa.largura, jogo.mapa.altura])
@@ -6152,18 +6384,39 @@ func _autotest_partida_nova() -> void:
 	_ok_print(String(jogo.lider_jogador) == id_do_segundo,
 		"e o líder escolhido é o do jogador (%s), veio %s" % [id_do_segundo, jogo.lider_jogador])
 	_ok_print(jogo.oponentes.size() == 3,
-		"a partida tem as três adversárias marcadas, achou %d" % jogo.oponentes.size())
-	_ok_print(jogo.oponentes.has(String(povos[0].get("id", "")))
-		and jogo.oponentes.has(String(povos[2].get("id", "")))
-		and jogo.oponentes.has(String(povos[3].get("id", ""))),
-		"e são exatamente as três nações clicadas")
+		"a partida tem as três adversárias sentadas, achou %d" % jogo.oponentes.size())
+	_ok_print(jogo.oponentes == escolhidas,
+		"e são exatamente as da coluna: %s contra %s" % [str(jogo.oponentes), str(escolhidas)])
 	_ok_print(jogo.numero_de_donos() == 4,
 		"quatro donos no mapa: o jogador e três adversárias, achou %d" % jogo.numero_de_donos())
 	_ok_print(int(jogo.turno) == 1, "a partida começa no turno 1")
 	_ok_print(povo_escolhido == id_alvo and oponentes_escolhidos.size() == 3,
 		"e a escolha fica guardada para o R recomeçar com ela")
 
-	# 8. O R recomeça pela mesma função que ele chama: a escolha tem que sobreviver.
+	# 10. O minimapa fica no canto inferior direito, abaixo do botão do turno, e leva a câmera
+	# para a casa clicada.
+	var mini = hud.minimapa
+	_ok_print(mini != null and mini.esta_pronto(), "o minimapa existe e já conhece a partida")
+	if mini != null:
+		var caixa: Rect2 = mini.get_global_rect()
+		_ok_print(caixa.size == Vector2(232.0, 156.0),
+			"o minimapa mede 232x156 (%s)" % str(caixa.size))
+		var quadro: Rect2 = get_viewport().get_visible_rect()
+		_ok_print(is_equal_approx(quadro.end.x - caixa.end.x, 20.0)
+			and is_equal_approx(quadro.end.y - caixa.end.y, 20.0),
+			"e encosta 20 px nas bordas direita e de baixo (%s)" % str(caixa))
+		var botao_do_turno: Button = hud.botao_do_turno()
+		_ok_print(botao_do_turno != null
+			and botao_do_turno.get_global_rect().end.y <= caixa.position.y,
+			"o botão do turno fica acima do minimapa")
+		_ao_pedir_centro(Vector2(3.0, 2.0))
+		var alvo_no_mundo: Vector3 = grid.tile_to_world(3, 2)
+		_ok_print(absf(rig.target.x - alvo_no_mundo.x) < 0.5
+			and absf(rig.target.z - alvo_no_mundo.z) < 0.5,
+			"clicar o minimapa leva a câmera para a casa pedida (%.1f, %.1f)"
+				% [rig.target.x, rig.target.z])
+
+	# 11. O R recomeça pela mesma função que ele chama: a escolha tem que sobreviver.
 	_reiniciar_partida()
 	_ok_print(String(jogo.povo_jogador) == id_alvo and String(jogo.lider_jogador) == id_do_segundo,
 		"recomeçar mantém nação e líder escolhidos (%s, %s)" % [jogo.povo_jogador, jogo.lider_jogador])
@@ -6172,7 +6425,7 @@ func _autotest_partida_nova() -> void:
 	_ok_print(int(jogo.semente) == 1234 and int(jogo.turno) == 1,
 		"e a semente 1234 no turno 1 (semente %d, turno %d)" % [jogo.semente, jogo.turno])
 
-	# 9. Voltar não começa nada: a partida anterior continua no mesmo turno e na mesma semente.
+	# 12. Voltar não começa nada: a partida anterior continua no mesmo turno e na mesma semente.
 	var turno_antes := int(jogo.turno)
 	var semente_no_voltar := int(jogo.semente)
 	_abrir_partida_nova()
@@ -6183,7 +6436,7 @@ func _autotest_partida_nova() -> void:
 	_ok_print(int(jogo.turno) == turno_antes and int(jogo.semente) == semente_no_voltar,
 		"Voltar não mexe na partida em andamento (turno %d, semente %d)" % [jogo.turno, jogo.semente])
 
-	# 10. Teclado: Tab anda pela ordem das colunas e Enter escolhe o controle com foco.
+	# 13. Teclado: Tab anda pela ordem das colunas e Enter escolhe o controle com foco.
 	_abrir_partida_nova()
 	_ok_print(hud.partida_nova_em_exibicao() and hud.tamanho_da_partida_nova() == "normal"
 		and hud.povo_da_partida_nova() == "",
@@ -6211,7 +6464,7 @@ func _autotest_partida_nova() -> void:
 		"Esc na tela volta ao menu sem começar partida")
 	_ok_print(int(jogo.turno) == turno_antes, "e o Esc não mexeu no turno")
 
-	# 11. O outro caminho de entrada: com a partida encerrada, o painel do fim leva à tela e o
+	# 14. O outro caminho de entrada: com a partida encerrada, o painel do fim leva à tela e o
 	# Começar começa uma partida nova de verdade, sem o fim da anterior grudado por cima. O menu
 	# fica fechado de propósito: aberto, ele fica na frente do painel de fim e o clique da prova
 	# cairia num botão do menu em vez do botão do painel.
@@ -6235,8 +6488,28 @@ func _autotest_partida_nova() -> void:
 			% [jogo.mapa.largura, jogo.mapa.altura, jogo.turno])
 	_ok_print(String(jogo.povo_jogador) == id_alvo,
 		"e com a nação escolhida agora no lugar da nação da partida encerrada (%s)" % jogo.povo_jogador)
-	_ok_print(jogo.numero_de_donos() == 2 and oponentes_escolhidos.is_empty(),
-		"sem adversária marcada a partida volta ao rival único (%d dono(s))" % jogo.numero_de_donos())
+	_ok_print(jogo.numero_de_donos() == 4 and oponentes_escolhidos.size() == 3,
+		"e o mapa pequeno começa com três adversárias sentadas (%d dono(s))" % jogo.numero_de_donos())
+
+
+# A primeira nação da lista que não está sentada em vaga nenhuma nem é a do jogador: é a
+# candidata que a bateria senta quando quer provar o caminho da vaga vazia.
+func _nacao_livre(povos: Array, id_do_jogador: String) -> String:
+	var sentadas: Array = hud.oponentes_da_partida_nova()
+	for entrada in povos:
+		var id := String((entrada as Dictionary).get("id", ""))
+		if id != "" and id != id_do_jogador and not sentadas.has(id):
+			return id
+	return ""
+
+
+# A linha da coluna das nações que senta esta nação: o índice 1 da coluna é a primeira nação,
+# porque o índice 0 é a linha do sorteio.
+func _linha_da_nacao(povos: Array, id: String) -> Button:
+	for i in povos.size():
+		if String((povos[i] as Dictionary).get("id", "")) == id:
+			return hud.botao_da_nacao(i + 1)
+	return null
 
 
 # Os rótulos dos botões da tela de partida nova são filhos do botão: o texto do Button fica vazio

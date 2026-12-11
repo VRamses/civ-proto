@@ -583,3 +583,98 @@ zoom e não é cortado pela geometria do telhado.
   respeitam o contrato, e a placa fica dentro da tela, abaixo da barra do topo e acima do topo da
   cidade. A captura de `--vila` fica em `build/placa_cidade.png`, 3440x1440, com a placa lendo
   `3 | WASHINGTON | DEF 9` acima do castelo.
+
+## Nota de 10/12/2026: seis slots de jogador, tela de carregamento e minimapa
+
+O pedido do Ramses, com a tela do Advanced Setup do Civilization V ao lado: *"Não deve ser possível
+começar um jogo sem nenhum oponente. O seletor de oponente deve ser por slot de jogador ... Insira
+uma tela de carregamento após clicar em novo jogo ... Por fim, quero um minimapa no lado direito
+inferior, com o botão de novo turno acima dele"*.
+
+### 1. A coluna de jogadores
+
+Seis linhas, uma por slot, na geometria que antes era só da coluna de adversárias. A linha 1 é o
+jogador humano; as linhas 2 a 6 são as vagas de IA. Cada linha tem três pedaços: `Numero` (o
+número do slot), `Rotulo` com 136 pixels de largura e `clip_text` ligado (o nome da nação, ou
+`Sortear pela semente` no slot 1, ou `Vaga livre`, ou `Fechado pelo mapa`) e `Estado`, com 62
+pixels alinhado à direita, que escreve `VOCÊ`, `IA`, `LIVRE` ou `FECHADO`.
+
+- **O seletor é por slot, como no Civ V.** Clicar a linha 3 faz dela o slot ativo e a coluna da
+  esquerda passa a sentar a nação clicada ali. No slot 1 a nação escolhida é a do jogador.
+- **O teto vem do mapa.** `SIM.maximo_de_donos(...)` devolve 4 para área menor que 700 e 6 acima
+  disso, então o mapa pequeno (24x18) tem três vagas de IA e os slots 5 e 6 escrevem
+  `Fechado pelo mapa` com o estado `FECHADO`, desabilitados. Trocar de mapa limpa as vagas acima do
+  teto novo e nunca repõe sozinho: o que fecha continua fechado.
+- **Sem adversária não começa.** Esvaziar as cinco vagas desabilita o `Começar` e escreve o motivo
+  na coluna, `Escolha ao menos uma adversária antes de começar.` O caminho de recusa fica no
+  `_comecar()` e não só no `disabled` do botão, porque o `pressed.emit()` de uma prova passa por
+  cima do desabilitado. Foi esse o buraco que o dono mandou fechar: antes, lista vazia virava "um
+  rival sorteado" dentro do `main.gd`.
+- **Fechar e reabrir uma vaga.** A linha `Sortear pela semente` com uma vaga de IA ativa fecha a
+  vaga, e a nação clicada depois senta nela. Não há botão de apagar.
+- **A sua nação não se repete.** Escolher no slot 1 a nação que estava numa vaga de IA tira ela de
+  lá e repõe a vaga com a primeira nação que ficou de fora (`_preencher_a_vaga`), para o jogador
+  não perder uma adversária ao escolher o próprio povo. Só essa vaga é recomposta; as outras
+  abertas são escolha do jogador e ficam abertas.
+- **Leitura de estado para fora.** `slot_ativo()`, `oponentes()`, `slots()`, `pode_comecar()`,
+  `resumo()`, `nota_das_adversarias()` e, na HUD, `slot_ativo_da_partida_nova()` e
+  `nota_das_adversarias_da_partida_nova()`.
+
+A conta do resumo também mudou: ele escreve `contra 5` ou `contra 3` conforme as vagas sentadas, e
+`sem adversária escolhida` quando a coluna está vazia.
+
+### 2. A tela de carregamento
+
+`scripts/ui/carregamento.gd`, uma `CanvasLayer` na camada 7, com um bloco centrado a 352 pixels do
+topo: nome da nação em `TEXTO_5`, uma dica rotativa e a barra de 520x6.
+
+- **Por que ela existe.** Clicar em `Começar` montava o mundo inteiro dentro do mesmo quadro e o
+  jogador caía no mapa sem transição. A cortina cobre a montagem.
+- **Tempos.** Fica no ar no mínimo 0,6 s, para não piscar, e no máximo 2,4 s; a saída tem 0,18 s de
+  fade. O mundo é montado um quadro depois de `mostrar()`, porque `_reiniciar_partida()` é
+  síncrono e pesado: sem esse `await` a barra nunca apareceria.
+- **Progresso honesto.** A barra marca 0,35 antes de montar, 0,6 depois, e 1,0 quando o mundo está
+  pronto; o teto de 0,95 é o que a barra alcança enquanto espera. `pronto_para_sair()` só devolve
+  verdadeiro depois do mínimo.
+- **Nação vazia.** Quando a semente sorteia a nação, `povo_escolhido` chega vazio ao começo; por
+  isso o nome é escrito de novo depois de `_reiniciar_partida()`, com `_nacao_do_jogador()`. Sem
+  isso a tela mostrava `Sem nação escolhida`.
+- **Prova.** `build/carregando.png`, 3440x1440, com `nacao=Estados Unidos` e a barra em 62 por
+  cento.
+
+### 3. O minimapa
+
+`scripts/ui/minimapa.gd`, um `Control` de 232x156 na margem direita inferior, 20 pixels das duas
+bordas, logo abaixo do botão de turno.
+
+- **Desenho.** Uma casa por pixel de terreno, na cor do dono (`CORES_DONO`), com a névoa por cima
+  lida de `jogo.explorado_por(0, casa)`. A moldura é de 1 pixel.
+- **Tom próprio de névoa.** A primeira versão copiava os tons da view 3D e a caixa saía preta: no
+  turno 1 a média de luminância do recorte era 8 e o `build/minimapa.png` mostrava um retângulo
+  ilegível. A casa nunca vista passou a usar ardósia de 0,145/0,16/0,185 e a casa explorada fora de
+  visão a 0,78 do próprio tom, em vez dos 0,62 da view 3D. A mesma captura medida depois disso dá
+  média 48, com o recorte do mapa e o quadrado da vista legíveis.
+- **Clique.** Emitir `pedido_de_centro(posicao)` leva a câmera para a casa; o `main.gd` liga esse
+  sinal em `_ao_pedir_centro`, que chama `grid.tile_to_world`. A prova do autoteste compara o
+  centro da câmera com `tile_to_world(3, 2)` e os dois batem.
+- **Atualização.** `atualizar()` só redesenha quando `assinatura()` muda, e a assinatura é o turno
+  mais o tamanho do mapa mais o número de donos. `_desmontar_partida()` zera o jogo do minimapa,
+  então ele se reconfigura quando o objeto do jogo muda.
+- **Limites declarados.** Não tem camada de recurso, nem custo de movimento, nem água doce, nem
+  marca de cidade ociosa. O terreno de casa nunca vista continua escondido por desenho: o que mudou
+  foi o fundo, que agora mostra o recorte do mapa em ardósia em vez de preto.
+- **Prova.** `build/minimapa.png`, com o minimapa no canto e o botão de turno acima dele, e a
+  captura de `build/escolha_slots.png` da coluna de seis slots.
+
+### 4. O que isso custou em prova
+
+`tools/teste_escolha.gd` vai a 320 provas em zero falha, com o `TOTAL_ESPERADO` descido de 330 para
+320 porque as provas do rival único saíram com a regra nova. A bateria de cena `--autotest` vai a 743
+provas em zero falha, e as três telas têm captura nova nesta rodada.
+
+O contrato de contagem da acessibilidade pegou um defeito de verdade nesta rodada: `montar()` ficou
+com duas chamadas de `_botao_turno(raiz)`, então o HUD nascia com dois botões de próximo turno
+empilhados no mesmo canto, os dois ligados em `pedido_turno`. A suíte contou 716 provas contra as 713
+esperadas e falhou por um botão a mais, que é exatamente três provas por `_conferir_alvos`. Tirada a
+chamada repetida, voltou a 713 em zero falha. Nenhum toque na tela teria mostrado o problema: as duas
+caixas caem no mesmo pixel.

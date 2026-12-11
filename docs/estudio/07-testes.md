@@ -817,6 +817,36 @@ A pose da besta, medida às 16:40 do mesmo dia: besteiro com 0.292 por 0.343 por
 volume 0.0781 e 968 triângulos. Com o fuste em diagonal e as hastes fora da silhueta do corpo, o
 núcleo do medidor caiu de 99 para 96 pixels e o portão seguiu com 0 pares de mesma peça e 0 falhas.
 
+### A partida nova com seis slots, a cortina e o minimapa (10/12/2026, rodada 76)
+
+Três telas mudaram no mesmo pedido, e cada uma tem prova própria:
+
+- **`tools/teste_escolha.gd`**: 320 provas em zero falha. Cobre os seis slots, os estados
+  (`VOCÊ`, `IA`, `LIVRE`, `FECHADO`), o slot ativo mandando na coluna das nações, a vaga que fecha
+  pela linha do sorteio e reabre pela nação clicada, a recusa de começar sem adversária com o
+  motivo escrito na coluna, o teto do mapa pequeno com os slots 5 e 6 fechados, e a nação do
+  jogador saindo da vaga de IA com a vaga recomposta. O `TOTAL_ESPERADO` desceu de 330 para 320
+  porque as provas do rival único saíram.
+- **`--autotest` (bateria de cena, com janela)**: 743 provas em zero falha. As provas novas abrem
+  a tela pelo menu e medem, na ordem: seis linhas, slot 1 ativo, o sorteio no slot 1, as nações e
+  os `IA` das cinco vagas, a sua nação no slot 1, a vaga que fecha e reabre, a recusa sem
+  adversária, o mapa pequeno com três vagas sentadas, a semente digitada, o `Começar`, a cortina
+  visível por menos de 600 quadros e escondida depois, o minimapa de 232x156 a 20 pixels das duas
+  bordas com o botão de turno acima dele, e o clique no minimapa levando a câmera para a casa
+  `(3, 2)`. Fecha com quatro donos no mapa pequeno: o jogador e três adversárias.
+- **`tools/teste_acessibilidade.gd`**: 713 provas em zero falha. O contrato de contagem pegou um
+  defeito de montagem desta rodada: `montar()` chamava `_botao_turno(raiz)` duas vezes, e o HUD
+  nascia com dois botões de próximo turno empilhados no mesmo pixel, os dois ligados em
+  `pedido_turno`. A suíte contou 716 e falhou por um botão a mais, que é três provas em
+  `_conferir_alvos`; tirada a chamada repetida, voltou a 713. Nenhuma captura mostraria o defeito,
+  porque as duas caixas caem no mesmo lugar.
+- **Capturas**: `build/escolha_slots.png`, `build/carregando.png` e `build/minimapa.png`, todas
+  3440x1440 pela janela, não pelo modo headless.
+
+O que a bateria ainda não vê do minimapa: a camada de recurso, o custo de movimento, a água doce e
+a marca de cidade ociosa não existem, então não há o que provar. Também não há prova de que o
+minimapa ignora `sem_nevoa`, porque hoje ele ignora.
+
 ## Estabilidade e entrega (10/12/2026, rodada 73)
 
 O dono saiu às 18h20 e pediu duas coisas para a volta: uma versão estável para jogar e um pacote para

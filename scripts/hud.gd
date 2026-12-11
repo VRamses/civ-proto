@@ -84,6 +84,10 @@ const ICONES := preload("res://scripts/ui/icones.gd")
 # A seta do cabeçalho da lista é forma, não texto: o título do bloco deixou de ser legenda e
 # virou botão que abre e fecha as linhas, e um "v" no rótulo entraria na leitura de tela.
 const SETA := preload("res://scripts/ui/seta.gd")
+# Minimapa do canto inferior direito (scripts/ui/minimapa.gd). É do HUD e nasce antes dos
+# painéis: assim cidade, tecnologia e diplomacia, que são criados depois, cobrem ele quando
+# abrem em vez de ficar com o mapa pequeno por cima do cartão.
+const MINIMAPA_SCRIPT := preload("res://scripts/ui/minimapa.gd")
 
 const FUNDO := T.FUNDO
 const CARTAO := T.CARTAO
@@ -391,6 +395,9 @@ var _btn_parar: Button
 # Linha de ajuda do cartão: é ela que diz o motivo do botão apagado e a frase do estado vazio.
 var _lbl_unid_ajuda: Label
 var _btn_turno: Button
+# O minimapa mora no HUD e o main alimenta: configurar(jogo), atualizar() por quadro e
+# definir_vista() com o retângulo que a câmera enxerga.
+var minimapa
 var _turno_armado := false
 # Unidades do jogador ainda com movimento, guardadas para o rótulo de repouso voltar certo
 # depois de um "Virar mesmo?" cancelado.
@@ -622,6 +629,7 @@ func montar() -> void:
 	_cartao_da_unidade(raiz)
 	_cartao_da_previa(raiz)
 	_botao_turno(raiz)
+	_painel_do_minimapa(raiz)
 	_painel_da_cidade(raiz)
 	_painel_da_casa(raiz)
 	_painel_do_progresso(raiz)
@@ -1484,9 +1492,12 @@ func _botao_turno(raiz: Control) -> void:
 	# ainda esperam ordem, e "2 sem ordem  ·  Próximo turno  N" mede 218 px na fonte de ação.
 	# Com 36 px de recheio à esquerda (a seta) e 20 à direita, 280 deixa 224 px de texto.
 	_btn_turno.offset_left = -300.0
-	_btn_turno.offset_top = -72.0
+	# O botão subiu 164 px em 10/12/2026 para o minimapa ocupar o canto: a caixa do mapa vai
+	# de 20 a 176 px da borda de baixo, então o botão pousa 8 px acima dela, com a mesma borda
+	# direita de antes e a mesma altura de 52.
+	_btn_turno.offset_top = -236.0
 	_btn_turno.offset_right = -20.0
-	_btn_turno.offset_bottom = -20.0
+	_btn_turno.offset_bottom = -184.0
 	var caixa := _btn_turno.get_theme_stylebox("normal")
 	if caixa is StyleBoxFlat:
 		# O rótulo começa depois da seta: 36 px de recheio à esquerda abrem o espaço dela, e
@@ -1504,6 +1515,20 @@ func _botao_turno(raiz: Control) -> void:
 	_btn_turno.add_child(seta)
 	_btn_turno.pressed.connect(func(): pedido_turno.emit())
 	raiz.add_child(_btn_turno)
+
+
+# O minimapa e o botão do turno andam juntos no canto de baixo, então a bateria de prova
+# confere a altura de um contra o outro por aqui.
+func botao_do_turno() -> Button:
+	return _btn_turno
+
+
+func _painel_do_minimapa(raiz: Control) -> void:
+	# Montagem só: quem dá o mapa e a vista é o main, que é o único que conhece a simulação e
+	# a câmera. Nasce aqui, entre o botão do turno e os painéis, pela ordem de desenho.
+	minimapa = MINIMAPA_SCRIPT.new()
+	minimapa.name = "Minimapa"
+	raiz.add_child(minimapa)
 
 
 # O botão do turno é o clique mais repetido da tela e o único que gasta o turno inteiro. Com
@@ -4636,6 +4661,17 @@ func lider_da_partida_nova() -> String:
 
 func oponentes_da_partida_nova() -> Array:
 	return [] if _escolha_pn == null else _escolha_pn.oponentes()
+
+
+# Slot ativo da coluna de jogadores: 0 é você, 1 a 5 são as vagas de IA. A bateria de prova
+# confere por aqui que clicar uma vaga aponta a coluna das nações para ela.
+func slot_ativo_da_partida_nova() -> int:
+	return 0 if _escolha_pn == null else int(_escolha_pn.slot_ativo())
+
+
+# A nota da coluna de jogadores é onde a tela escreve por que a partida não começa.
+func nota_das_adversarias_da_partida_nova() -> String:
+	return "" if _escolha_pn == null else String(_escolha_pn.nota_das_adversarias())
 
 
 func opcoes_da_partida_nova() -> Dictionary:

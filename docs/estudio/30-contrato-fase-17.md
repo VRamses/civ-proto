@@ -170,3 +170,6 @@ calculada pelo tampo e não pelo ponto mais alto da casa.
 - Rival que se desgasta contra cidade que não pode derrubar, medido na fase 16: no mapa pequeno ele
   perde todas as unidades entre os turnos 48 e 60.
 - Escolha de tecnologia do rival: hoje ele segue a ordem do arquivo.
+- A tela de partida nova mudou depois deste contrato: são seis slots de jogador, com o seletor de
+  adversária por slot, e a partida não começa sem ao menos uma adversária sentada. O registro
+  completo, com as medidas, está em `36-interface-estado.md`, na nota de 10/12/2026.

@@ -28,6 +28,16 @@ O jogador não encontra estes termos explicados na tela. Aqui eles vêm antes do
 
 Premissas fixas desta partida: janela de 1600 por 900 pixels (`project.godot:15-18`), mapa de 34 por 24 hexágonos (`scripts/sim/mapa.gd:20-21`), semente 20261129 (`scripts/main.gd:49`), então toda partida nova começa igual. Os tempos são estimativas de leitura calma, não medições.
 
+### Passo 0 (antes do cronômetro): a tela de partida nova
+
+O jogo abre no menu; `Nova partida` leva à tela de escolha, que agora tem seis linhas de jogador.
+O slot 1 é você; as linhas 2 a 6 são as vagas de IA. Clicar uma linha faz dela o slot ativo, e a
+coluna da esquerda senta a nação clicada ali; no slot 1 a nação é a sua. As linhas escrevem o
+estado em letras pequenas à direita: `VOCÊ`, `IA`, `LIVRE` ou `FECHADO`. No mapa pequeno as vagas 5
+e 6 escrevem `Fechado pelo mapa`: o mapa só suporta quatro jogadores. Fechar todas as vagas desliga
+o `Começar` e a coluna diz por quê. Depois do `Começar` há uma tela de carregamento com o nome da
+nação escolhida e uma barra; ela fica no ar entre 0,6 e 2,4 segundos e sai com um fade.
+
 ### Passo 1 (0:00 a 0:30): reconhecer a tela inicial
 
 - **Olhar:** o mapa de hexágonos, com água azul-escura nas bordas, planície verde, campo amarelado, floresta verde-escura, colina marrom e montanha cinza (`scripts/hex_grid.gd:60-84`). No meio, o colono é uma cápsula na cor do jogador, mais clara que a do rival (`scripts/main.gd:241-249`).
@@ -314,6 +324,15 @@ F5 grava e F9 abre a lista de salvamentos (`scripts/main.gd:3069-3074`). O Esc e
 Carregar deixou de ser um toque que apaga a partida em andamento: F9 abre a lista, o arquivo é escolhido na linha, e com a partida viva a linha de baixo do título avisa que abrir um arquivo troca a partida de agora pela do arquivo (`scripts/ui/salvamentos.gd:50`, decidido por `_partida_em_andamento()` em `scripts/main.gd:1785-1789` e passado em `scripts/main.gd:1813`). Fora da partida a mesma linha só explica onde ficam os arquivos, e o aviso sai em âmbar em vez de cinza. Quatro provas de cena cobram a abertura da lista por cima da partida, os dois textos e a volta ao menu (`scripts/main.gd:4837-4856`).
 
 A coluna da civilização passou a escrever o nome do povo e não o id do arquivo: o retrato guarda `estados_unidos`, e a lista recebia esse texto com o sublinhado à mostra. O catálogo é da simulação, então ela empresta o dicionário id para nome em `_nomes_dos_povos()` (`scripts/main.gd:1779-1790`), a lista consulta em `_texto_da_civilizacao` (`scripts/ui/salvamentos.gd:247-257`) e um id fora do catálogo cai nele mesmo, para um save antigo continuar legível. Duas provas cobram os dois casos.
+
+### G23. No turno 1 o minimapa mostra só o bairro do colono
+
+O minimapa do canto direito inferior desenha a névoa como casa não explorada, e no primeiro turno
+quase todo o mapa está na névoa. O tom estava errado e foi corrigido em 10/12/2026: a casa nunca
+vista usava o quase preto da view 3D e a caixa saía com média de luminância 8, um retângulo preto; com
+ardósia de 0,145/0,16/0,185 a mesma captura mede 48 e o recorte do mapa aparece, sem entregar
+terreno. O que sobra é de desenho, não de tom: só a área explorada tem cor, então no turno 1 o
+minimapa mostra um punhado de casas em volta do colono e o resto em ardósia, como no Civ V.
 
 ## 3. Dez verificações manuais
 

@@ -49,7 +49,7 @@ const TETO_PEQUENO := 3
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 330
+const TOTAL_ESPERADO := 320
 
 var provas := 0
 var falhas := 0
@@ -149,25 +149,48 @@ func _conferir_nomes_das_adversarias(povos: Array) -> void:
 			"a primeira linha de nação é o sorteio pela semente")
 	_ok(tela.botao_da_nacao(NAOES) != null and tela.botao_da_nacao(NAOES + 1) == null,
 			"a coluna de nações tem o sorteio mais %d nações" % NAOES)
-	_ok(tela.botao_da_adversaria(NAOES - 1) != null and tela.botao_da_adversaria(NAOES) == null,
-			"a coluna de adversárias tem %d linhas" % NAOES)
-
-	# A regressão: linha de adversária sem nome. Cada linha precisa dizer a nação que marca.
-	for i in NAOES:
+	# A coluna da direita é de slots de jogador, um por vaga, e não uma lista de nações: é a
+	# regra que o dono pediu, com o slot humano separado das vagas de IA.
+	_ok(tela.botao_da_adversaria(5) != null and tela.botao_da_adversaria(6) == null,
+			"a coluna de jogadores tem os seis slots")
+	_ok(tela.slots().size() == 6, "a tela guarda seis slots, achou %d" % tela.slots().size())
+	_ok(tela.slot_ativo() == 0, "a tela abre com o slot 1 ativo, achou %d" % tela.slot_ativo())
+	var proprio: Button = tela.botao_da_adversaria(0)
+	_ok(_rotulo_de(proprio, "Rotulo") == "Sortear pela semente",
+			"o slot 1 escreve o sorteio enquanto a nação não foi escolhida: %s"
+			% _rotulo_de(proprio, "Rotulo"))
+	_ok(_rotulo_de(proprio, "Estado") == "VOCÊ", "o slot 1 se identifica como o seu")
+	_ok(not proprio.disabled, "o slot 1 sempre pode ser escolhido")
+	# O mapa normal abre com as cinco vagas ocupadas: chegar ao mapa sem oponente exigiria
+	# apagar todas, e a partida não começa sem uma.
+	_ok(tela.oponentes().size() == TETO_NORMAL,
+			"a tela abre com as %d vagas do mapa ocupadas, achou %d"
+			% [TETO_NORMAL, tela.oponentes().size()])
+	var vistos := {}
+	for i in range(1, TETO_NORMAL + 1):
 		var b: Button = tela.botao_da_adversaria(i)
-		var esperado := String((povos[i] as Dictionary).get("nome", ""))
 		var escrito := _rotulo_de(b, "Rotulo")
-		_ok(escrito == esperado,
-				"a linha %d de adversária escreve o nome da nação: esperado %s, achou %s"
-				% [i, esperado, escrito])
-		_ok(_rotulo_de(b, "Caixa") == "[ ]", "a linha %s começa desmarcada" % esperado)
-		_ok(not b.disabled, "a linha %s aceita marcação" % esperado)
+		_ok(escrito != "" and escrito != "Vaga livre",
+				"o slot %d escreve a nação que o ocupa: %s" % [i + 1, escrito])
+		_ok(_rotulo_de(b, "Estado") == "IA", "o slot %d se identifica como IA" % (i + 1))
 		_ok(_cabe(b, "Rotulo"),
-				"o nome %s cabe nos %.0f px do rótulo" % [esperado, (b.get_node("Rotulo") as Label).size.x])
-		_ok(String(b.get_meta("rotulo", "")) == "[ ] " + esperado,
-				"o texto de foco da linha %s repete a marca e o nome" % esperado)
-		_ok(b.get_node_or_null("Emblema") != null or b.get_child_count() >= 3,
-				"a linha %s traz emblema e nome" % esperado)
+				"o nome %s cabe nos %.0f px do rótulo do slot"
+				% [escrito, (b.get_node("Rotulo") as Label).size.x])
+		_ok(String(b.get_meta("rotulo", "")).begins_with("%d " % (i + 1)),
+				"o texto de foco do slot %d começa pelo número da vaga: %s"
+				% [i + 1, String(b.get_meta("rotulo", ""))])
+		_ok(b.get_node_or_null("Numero") != null and b.get_node_or_null("Estado") != null,
+				"o slot %d traz número e estado" % (i + 1))
+		vistos[escrito] = true
+	_ok(vistos.size() == TETO_NORMAL,
+			"as %d vagas têm nações distintas, achou %d" % [TETO_NORMAL, vistos.size()])
+	# A nação do jogador sai da coluna das vagas.
+	var ultima := String((povos[NAOES - 1] as Dictionary).get("id", ""))
+	tela.botao_da_nacao(NAOES).pressed.emit()
+	_ok(tela.povo() == ultima, "o slot 1 recebe a nação escolhida: %s" % tela.povo())
+	_ok(tela.slots()[0] == ultima, "e o slot 1 guarda o id dela: %s" % str(tela.slots()))
+	_ok(not tela.oponentes().has(ultima),
+			"a nação do jogador não fica também numa vaga de IA")
 	for i in NAOES:
 		var b: Button = tela.botao_da_nacao(i + 1)
 		_ok(_cabe(b, "Rotulo"), "o nome da nação %d cabe no rótulo da coluna esquerda" % i)
@@ -175,33 +198,51 @@ func _conferir_nomes_das_adversarias(povos: Array) -> void:
 	_ok(not tela.em_exibicao(), "esconder tira a tela da exibição")
 
 
+
 # ------------------------------------------------------------------ escolha e líderes
 
 
 func _conferir_escolha_e_lideres(povos: Array) -> void:
 	var tela = _tela(povos)
-	var primeira := String((povos[0] as Dictionary).get("id", ""))
-	var segunda := String((povos[1] as Dictionary).get("id", ""))
-
-	# Marcar e desmarcar.
-	var alvo: Button = tela.botao_da_adversaria(1)
-	alvo.pressed.emit()
-	_ok(tela.oponentes() == [String((povos[1] as Dictionary).get("id", ""))],
-			"marcar a segunda linha põe aquela nação na lista, achou %s" % str(tela.oponentes()))
-	_ok(_rotulo_de(alvo, "Caixa") == "[x]", "a linha marcada escreve [x] na caixa")
-	alvo.pressed.emit()
-	_ok(tela.oponentes().is_empty(), "clicar de novo desmarca a linha")
-
-	# A nação do jogador sai da lista.
-	var nacao: Button = tela.botao_da_nacao(1)
-	nacao.pressed.emit()
-	_ok(tela.povo() == primeira, "escolher a primeira nação põe %s no estado" % primeira)
-	var propria: Button = tela.botao_da_adversaria(0)
-	_ok(propria.disabled, "a linha da própria nação fica desabilitada")
-	_ok(_rotulo_de(propria, "Caixa") == "eu", "a linha da própria nação escreve eu na caixa")
-	_ok(String(propria.tooltip_text) != "", "a linha da própria nação explica por que não entra")
-	propria.pressed.emit()
-	_ok(tela.oponentes().is_empty(), "clicar na própria nação não marca nada")
+	# A vaga de IA se escolhe pelo slot: clicar no slot 2 aponta a coluna das nações para ele.
+	var vaga: Button = tela.botao_da_adversaria(1)
+	var ocupante := _rotulo_de(vaga, "Rotulo")
+	vaga.pressed.emit()
+	_ok(tela.slot_ativo() == 1, "clicar no slot 2 faz dele o slot ativo, achou %d" % tela.slot_ativo())
+	_ok(_rotulo_de(vaga, "Rotulo") == ocupante,
+			"apontar o slot 2 não troca a nação dele: %s" % _rotulo_de(vaga, "Rotulo"))
+	var terceira := String((povos[2] as Dictionary).get("id", ""))
+	tela.botao_da_nacao(3).pressed.emit()
+	_ok(tela.slots()[1] == terceira, "a nação da linha 3 senta no slot 2: %s" % str(tela.slots()))
+	_ok(tela.oponentes().has(terceira), "e entra na lista que a partida recebe")
+	_ok(_rotulo_de(tela.botao_da_adversaria(1), "Rotulo") != ocupante,
+			"o slot 2 passa a escrever a nação nova: %s" % _rotulo_de(tela.botao_da_adversaria(1), "Rotulo"))
+	# A linha de sorteio, com vaga de IA ativa, fecha a vaga.
+	tela.botao_da_nacao(0).pressed.emit()
+	_ok(tela.slots()[1] == "" and tela.oponentes().size() == TETO_NORMAL - 1,
+			"a linha de sorteio fecha a vaga de IA: %s" % str(tela.slots()))
+	_ok(_rotulo_de(tela.botao_da_adversaria(1), "Rotulo") == "Vaga livre",
+			"a vaga fechada escreve Vaga livre")
+	# Escolher a nação para você passa pelo slot 1.
+	tela.botao_da_adversaria(0).pressed.emit()
+	tela.botao_da_nacao(1).pressed.emit()
+	_ok(tela.slots()[0] == tela.povo() and tela.povo() != "",
+			"a sua nação ocupa o slot 1: %s" % str(tela.slots()))
+	# A nação sua não senta numa vaga de IA, e a tela diz o motivo.
+	var sua := tela.povo()
+	tela.botao_da_adversaria(1).pressed.emit()
+	var linha_sua: Button = null
+	for i in NAOES:
+		var b: Button = tela.botao_da_nacao(i + 1)
+		if String(b.get_meta("id", "")) == sua:
+			linha_sua = b
+	_ok(linha_sua != null and linha_sua.disabled,
+			"com a sua nação escolhida, a linha dela fica bloqueada nas vagas de IA")
+	if linha_sua != null:
+		linha_sua.pressed.emit()
+	_ok(tela.slots()[1] == "", "apertar mesmo assim não senta a sua nação na vaga")
+	_ok(tela.nota_das_adversarias().contains("slot 1"),
+			"a nota diz por que a vaga recusou: %s" % tela.nota_das_adversarias())
 
 	# Os líderes da nação escolhida.
 	_ok(tela.botao_do_lider(0) != null and tela.botao_do_lider(1) != null,
@@ -232,15 +273,15 @@ func _conferir_escolha_e_lideres(povos: Array) -> void:
 	_ok(not _rotulo_de(tela.botao_do_lider(0), "Nome").begins_with("[x]"),
 			"o primeiro cartão perde a marca")
 
-	# A nação sorteada é a segunda, e a primeira volta a poder ser adversária.
+	# O sorteio limpa a sua nação e o líder, e o slot 1 volta a escrever o sorteio.
+	tela.botao_da_adversaria(0).pressed.emit()
 	tela.botao_da_nacao(0).pressed.emit()
 	_ok(tela.povo() == "" and tela.lider() == "", "o sorteio limpa nação e líder")
 	_ok(tela.botao_do_lider(0) == null, "sem nação a coluna de líderes não tem cartão")
-	_ok(not tela.botao_da_adversaria(0).disabled,
-			"com a nação sorteada, a primeira linha volta a aceitar marcação")
-	_ok(tela.botao_da_adversaria(1).disabled == false, "e a segunda também")
-	var _nao_usado := segunda
+	_ok(_rotulo_de(tela.botao_da_adversaria(0), "Rotulo") == "Sortear pela semente",
+			"o slot 1 volta a escrever o sorteio pela semente")
 	tela.esconder()
+
 
 
 # ------------------------------------------------------------------ o teto do mapa
@@ -249,37 +290,37 @@ func _conferir_escolha_e_lideres(povos: Array) -> void:
 func _conferir_teto(povos: Array) -> void:
 	var tela = _tela(povos)
 	_ok(tela.tamanho() == "normal", "a tela abre no mapa normal")
-	var marcadas := 0
-	for i in NAOES:
-		var b: Button = tela.botao_da_adversaria(i)
-		if b.disabled:
-			continue
-		b.pressed.emit()
-		marcadas += 1
+	# O mapa normal tem seis donos: você e cinco vagas, e nenhuma fica fechada.
+	var abertas := 0
+	for i in 6:
+		if not tela.botao_da_adversaria(i).disabled:
+			abertas += 1
+	_ok(abertas == 6, "no mapa normal os seis slots estão abertos, achou %d" % abertas)
 	_ok(tela.oponentes().size() == TETO_NORMAL,
-			"o mapa normal aceita %d adversárias, achou %d" % [TETO_NORMAL, tela.oponentes().size()])
-	var livres := 0
-	for i in NAOES:
-		if not tela.botao_da_adversaria(i).disabled and not tela.oponentes().has(
-				String(tela.botao_da_adversaria(i).get_meta("id", ""))):
-			livres += 1
-	_ok(livres == 0, "com o teto cheio nenhuma linha desmarcada continua clicável, sobraram %d" % livres)
-	_ok(marcadas == TETO_NORMAL, "só %d cliques marcaram, os outros foram recusados pelo teto"
-			% TETO_NORMAL)
-
-	# O mapa pequeno tem teto menor, e o excesso é cortado sem o jogador pedir.
+			"e as %d vagas de IA abrem ocupadas, achou %d" % [TETO_NORMAL, tela.oponentes().size()])
+	# O mapa pequeno tem quatro donos: as duas últimas vagas fecham e as adversárias do fim
+	# saem da lista, sem o jogador precisar apagar nada.
 	tela.botao_do_mapa("pequeno").pressed.emit()
 	_ok(tela.tamanho() == "pequeno", "o botão do mapa pequeno troca o tamanho")
 	_ok(tela.oponentes().size() == TETO_PEQUENO,
 			"o mapa pequeno corta a lista para %d adversárias, sobrou %d"
 			% [TETO_PEQUENO, tela.oponentes().size()])
 	var bloqueadas := 0
-	for i in NAOES:
-		if tela.botao_da_adversaria(i).disabled:
+	for i in 6:
+		var b: Button = tela.botao_da_adversaria(i)
+		if b.disabled:
 			bloqueadas += 1
-	_ok(bloqueadas >= NAOES - TETO_PEQUENO,
-			"no mapa pequeno %d linhas ficam bloqueadas" % bloqueadas)
+			_ok(_rotulo_de(b, "Rotulo") == "Fechado pelo mapa",
+					"o slot fechado diz por quê: %s" % _rotulo_de(b, "Rotulo"))
+	_ok(bloqueadas == 6 - (TETO_PEQUENO + 1),
+			"no mapa pequeno %d slots fecham, achou %d" % [6 - TETO_PEQUENO - 1, bloqueadas])
+	# Encher a última vaga do mapa pequeno não passa do teto.
+	tela.botao_da_adversaria(TETO_PEQUENO).pressed.emit()
+	tela.botao_da_nacao(5).pressed.emit()
+	_ok(tela.oponentes().size() == TETO_PEQUENO,
+			"encher a última vaga do mapa pequeno não passa de %d adversárias" % TETO_PEQUENO)
 	tela.esconder()
+
 
 
 # ------------------------------------------------------------------ resumo e pedido
@@ -290,53 +331,75 @@ func _conferir_resumo_e_pedido(povos: Array) -> void:
 	_ok(tela.semente() == SEMENTE, "a semente recebida é a que a tela guarda: %d" % tela.semente())
 	_ok(tela.resumo().contains("semente %d" % SEMENTE),
 			"o resumo escreve a semente: %s" % tela.resumo())
-	_ok(tela.oponentes().is_empty(), "a tela abre sem adversária marcada")
+	# A tela abre com as vagas ocupadas e a partida pode começar: é o oposto do buraco que o
+	# dono apontou, em que dava para cair no mapa sem nenhum oponente.
+	_ok(tela.oponentes().size() == TETO_NORMAL,
+			"a tela abre com %d adversárias" % tela.oponentes().size())
+	_ok(tela.pode_comecar(), "e o Começar abre habilitado")
+	_ok(not tela.botao_do_comecar().disabled, "o botão do Começar não está desabilitado")
 	# "rival" é o nome que a simulação usa por dentro. A tela é a primeira coisa que o
 	# jogador lê, e em 04/12/2026 o resumo e a nota trocaram a palavra por "adversária".
 	_ok(not tela.resumo().to_lower().contains("rival"),
 			"o resumo não usa a palavra interna rival: %s" % tela.resumo())
-	_ok(tela.resumo().contains("adversária sorteada"),
-			"sem nação escolhida o resumo diz que a adversária é sorteada: %s" % tela.resumo())
+	_ok(tela.resumo().contains("contra %d" % tela.oponentes().size()),
+			"o resumo conta as adversárias dos slots: %s" % tela.resumo())
+	_ok(not tela.resumo().contains("adversária sorteada"),
+			"o resumo não promete adversária sorteada: %s" % tela.resumo())
 	var textos_com_rival: Array = []
 	for texto in _textos(tela):
 		if String(texto).to_lower().contains("rival"):
 			textos_com_rival.append(String(texto))
 	_ok(textos_com_rival.is_empty(),
 			"nenhum texto visível da tela usa rival: %s" % ", ".join(textos_com_rival))
-	var notas: Array = []
-	for texto in _textos(tela):
-		if String(texto).begins_with("Nenhuma marcada"):
-			notas.append(String(texto))
-	_ok(notas.size() == 1, "a nota das adversárias aparece uma vez, achou %d" % notas.size())
-	if notas.size() == 1:
-		_ok(String(notas[0]).contains("sorteia uma adversária"),
-				"a nota diz o que acontece sem marcação: %s" % String(notas[0]))
-		_ok(tela.nota_cabe_na_caixa(),
-				"sem marcação a nota cabe nas duas linhas da caixa: %s" % tela.nota_das_adversarias())
-	tela.botao_da_nacao(1).pressed.emit()
-	_ok(tela.resumo().contains("adversária sorteada"),
-			"com nação escolhida e sem marcação a adversária continua sorteada: %s" % tela.resumo())
-	tela.botao_da_nacao(0).pressed.emit()
 
-	# O resumo mais longo é o de uma nação com líder escolhido e o teto cheio de adversárias.
-	for i in NAOES:
-		tela.botao_da_nacao(i + 1).pressed.emit()
-		tela.botao_do_lider(1).pressed.emit()
-		_ok(tela.resumo_cabe_na_linha(),
-				"o resumo de %s cabe na linha: %s" % [String((povos[i] as Dictionary)
-				.get("nome", "")), tela.resumo()])
-	for i in NAOES:
-		var b: Button = tela.botao_da_adversaria(i)
-		if not b.disabled:
-			b.pressed.emit()
-	_ok(tela.resumo_cabe_na_linha(), "com o teto cheio o resumo ainda cabe na linha: %s"
-			% tela.resumo())
-	_ok(tela.resumo().contains("contra %d" % tela.oponentes().size()),
-			"o resumo conta as adversárias marcadas: %s" % tela.resumo())
-	# A nota do teto cheio é a mais longa das três: se ela cabe em duas linhas, as outras cabem.
+	# Sem nenhuma adversária a partida não começa: o botão desabilita e a nota diz o motivo.
+	for i in range(1, TETO_NORMAL + 1):
+		tela.botao_da_adversaria(i).pressed.emit()
+		tela.botao_da_nacao(0).pressed.emit()
+	_ok(tela.oponentes().is_empty(),
+			"apagar as vagas deixa zero adversárias, achou %d" % tela.oponentes().size())
+	_ok(not tela.pode_comecar(), "sem adversária a tela recusa começar")
+	_ok(tela.botao_do_comecar().disabled, "e o botão do Começar fica desabilitado")
+	_ok(tela.nota_das_adversarias().contains("ao menos uma"),
+			"a nota pede ao menos uma adversária: %s" % tela.nota_das_adversarias())
 	_ok(tela.nota_cabe_na_caixa(),
-			"com o teto cheio a nota ainda cabe nas duas linhas da caixa: %s"
-			% tela.nota_das_adversarias())
+			"a nota do vazio cabe nas duas linhas da caixa: %s" % tela.nota_das_adversarias())
+	tela.comecar.connect(_ao_comecar)
+	tela.voltar.connect(_ao_voltar)
+	tela.botao_do_comecar().pressed.emit()
+	_ok(_pedidos.is_empty(), "o Começar desabilitado não emite pedido, achou %d" % _pedidos.size())
+	_ok(tela.nota_das_adversarias().contains("antes de começar"),
+			"e a nota diz que falta adversária antes de começar: %s" % tela.nota_das_adversarias())
+
+	# Uma vaga basta para começar, e o pedido leva exatamente o que a tela mostra.
+	tela.botao_da_adversaria(1).pressed.emit()
+	tela.botao_da_nacao(2).pressed.emit()
+	_ok(tela.oponentes().size() == 1 and tela.pode_comecar(),
+			"uma vaga com adversária já habilita a partida: %s" % str(tela.oponentes()))
+	var propria := String((povos[0] as Dictionary).get("id", ""))
+	tela.botao_da_adversaria(0).pressed.emit()
+	tela.botao_da_nacao(1).pressed.emit()
+	_ok(tela.povo() == propria, "a sua nação ocupa o slot 1 antes do pedido: %s" % tela.povo())
+	# O resumo mais longo é o de uma nação com líder escolhido e a vaga cheia.
+	_ok(tela.resumo_cabe_na_linha(), "o resumo cabe na linha: %s" % tela.resumo())
+	tela.botao_do_comecar().pressed.emit()
+	_ok(_pedidos.size() == 1, "Começar emite o pedido uma vez, achou %d" % _pedidos.size())
+	if _pedidos.size() == 1:
+		var pedido: Array = _pedidos[0]
+		var medida: Vector2i = SIM.TAMANHOS_DE_MAPA.get(tela.tamanho(), Vector2i.ZERO)
+		_ok(int(pedido[0]) == SEMENTE, "o pedido leva a semente %d" % int(pedido[0]))
+		_ok(int(pedido[1]) == medida.x and int(pedido[2]) == medida.y,
+				"o pedido leva o mapa %dx%d" % [medida.x, medida.y])
+		_ok(String(pedido[3]) == tela.povo() and String(pedido[3]) != "",
+				"o pedido leva a nação %s" % String(pedido[3]))
+		_ok(String(pedido[4]) != "", "o pedido leva o líder %s" % String(pedido[4]))
+		_ok((pedido[5] as Array) == tela.oponentes(),
+				"o pedido leva exatamente as adversárias dos slots: %s" % str(pedido[5]))
+		_ok((pedido[5] as Array).size() == 1, "e é uma, a que o jogador sentou")
+		_ok(pedido.size() == 7 and bool((pedido[6] as Dictionary).get(
+				"vitoria_construcao", false))
+				and String((pedido[6] as Dictionary).get("modelo_vitoria", "")) == VITORIA.MODELO_INFLUENCIA,
+				"o pedido leva a regra da vitória por obras e o modelo de cultura: %s" % str(pedido[6]))
 
 	# A regra da partida: nasce ligada, o clique desliga, a nota acompanha e o pedido leva.
 	# Os números saem do módulo de vitória, não desta prova, pela mesma razão da tela.
@@ -369,27 +432,6 @@ func _conferir_resumo_e_pedido(povos: Array) -> void:
 	_ok(VITORIA.modelo_ativo({}) == VITORIA.MODELO_INFLUENCIA,
 			"e o modelo ligado no JSON é o de influência por rival")
 
-	# O pedido inteiro no sinal.
-	tela.comecar.connect(_ao_comecar)
-	tela.voltar.connect(_ao_voltar)
-	tela.botao_do_comecar().pressed.emit()
-	_ok(_pedidos.size() == 1, "Começar emite o pedido uma vez, achou %d" % _pedidos.size())
-	if _pedidos.size() == 1:
-		var pedido: Array = _pedidos[0]
-		var medida: Vector2i = SIM.TAMANHOS_DE_MAPA.get(tela.tamanho(), Vector2i.ZERO)
-		_ok(int(pedido[0]) == SEMENTE, "o pedido leva a semente %d" % int(pedido[0]))
-		_ok(int(pedido[1]) == medida.x and int(pedido[2]) == medida.y,
-				"o pedido leva o mapa %dx%d" % [medida.x, medida.y])
-		_ok(String(pedido[3]) == tela.povo() and String(pedido[3]) != "",
-				"o pedido leva a nação %s" % String(pedido[3]))
-		_ok(String(pedido[4]) != "", "o pedido leva o líder %s" % String(pedido[4]))
-		_ok((pedido[5] as Array).size() == tela.oponentes().size(),
-				"o pedido leva as %d adversárias" % (pedido[5] as Array).size())
-		_ok(pedido.size() == 7 and bool((pedido[6] as Dictionary).get(
-				"vitoria_construcao", false))
-				and String((pedido[6] as Dictionary).get("modelo_vitoria", "")) == VITORIA.MODELO_INFLUENCIA,
-				"o pedido leva a regra da vitória por obras e o modelo de cultura: %s" % str(pedido[6]))
-
 	# Esc fecha a tela.
 	var evento := InputEventAction.new()
 	evento.action = "ui_cancel"
@@ -405,6 +447,7 @@ func _conferir_resumo_e_pedido(povos: Array) -> void:
 	_ok(tela.vitoria_por_construcao(), "reabrir a tela volta a regra para ligada")
 	_ok((tela.botao_da_construcao().get_node_or_null("Rotulo") as Label).text.begins_with("[x] "),
 			"e a marca visível volta a [x] junto com ela")
+
 
 
 func _ao_comecar(semente: int, largura: int, altura: int, povo: String, lider: String,

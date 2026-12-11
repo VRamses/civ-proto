@@ -52,6 +52,9 @@ const X_COMECAR := 700.0
 
 # Ordem dos mapas: do menor para o maior, com o normal no meio. O normal é o padrão da tela.
 const MAPAS := ["pequeno", "normal", "grande"]
+# Seis é o teto de donos que a partida sabe montar (o jogador e cinco adversárias), então a
+# coluna de jogadores tem seis slots, um por vaga.
+const SLOTS := 6
 const SEMENTE_MAX := 999999
 const NOMES_DOS_EIXOS := {
 	"comercio": "comércio",
@@ -93,6 +96,15 @@ var _povos: Array = []
 var _tamanho := "normal"
 var _povo := ""
 var _lider := ""
+# Os seis slots de jogador: o zero é o seu e os outros cinco são as vagas de adversária cinco sao as vagas de adversaria. O
+# valor e o id da nacao que ocupa o slot, e vazio quer dizer vaga fechada. A lista que a
+# partida recebe sai daqui a cada mudanca, entao o que esta na tela e o que a partida monta.
+var _slots: Array[String] = []
+# Slot que a coluna de nações está preenchendo: sem isso o clique numa nação cairia sempre
+# no jogador e não haveria como escolher a adversaria de cada vaga.
+var _slot_ativo: int = 0
+# Motivo curto de uma recusa de slot, mostrado na nota até a próxima escolha.
+var _motivo_do_slot: String = ""
 var _oponentes: Array[String] = []
 var _semente := 0
 # Regra da partida, não do jogo: nasce ligada, porque a corrida de obras é a vitória por
@@ -197,7 +209,7 @@ func _montar() -> void:
 
 	_criar_cabecalho("SUA NAÇÃO", X_NAO, COLUNA_NAO, true)
 	_criar_cabecalho("SEU LÍDER", X_LIDER, COLUNA_LIDER, false)
-	_criar_cabecalho("ADVERSÁRIAS", X_ADVERSARIA, COLUNA_ADVERSARIA, false)
+	_criar_cabecalho("JOGADORES", X_ADVERSARIA, COLUNA_ADVERSARIA, false)
 	_lbl_conta_nacoes = _rotulo("", T.TEXTO_1, T.FRACO)
 	_lbl_conta_nacoes.position = Vector2(X_NAO, Y_CABECALHO)
 	_lbl_conta_nacoes.size = Vector2(COLUNA_NAO, 18.0)
@@ -337,9 +349,13 @@ func mostrar(povos: Array, semente: int) -> void:
 	_tamanho = "normal"
 	_povo = ""
 	_lider = ""
-	_oponentes.clear()
+	_limpar_slots()
+	_slot_ativo = 0
+	_motivo_do_slot = ""
 	_semente = clampi(semente, 0, SEMENTE_MAX)
 	_vitoria_construcao = true
+	_semear_slots()
+	_sincronizar()
 	_semeando = true
 	_campo.text = str(_semente)
 	_semeando = false
@@ -558,48 +574,64 @@ func _nota_do_lider(texto: String, y: float, altura: float) -> void:
 func _construir_adversarias() -> void:
 	_limpar(_grupo_adversarias)
 	_botoes_adversaria.clear()
-	for i in _povos.size():
-		var povo: Dictionary = _povos[i]
-		var id := String(povo.get("id", ""))
+	for i in SLOTS:
 		var b := _botao_base()
-		b.name = "Adversaria%d" % i
+		b.name = "Slot%d" % (i + 1)
 		b.position = Vector2(X_ADVERSARIA, Y_LINHAS + float(i) * PASSO_LINHA)
 		b.size = Vector2(COLUNA_ADVERSARIA, ALTURA_LINHA)
-		b.set_meta("id", id)
-		b.set_meta("nome", String(povo.get("nome", "")))
+		b.set_meta("slot", i)
 		b.add_theme_stylebox_override("focus", _anel(T.RAIO_CARTAO))
-		var caixa := _rotulo("", T.TEXTO_2, T.TEXTO_SECUNDARIO)
-		caixa.name = "Caixa"
-		caixa.position = Vector2(8.0, 8.0)
-		caixa.size = Vector2(24.0, 24.0)
-		caixa.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		b.add_child(caixa)
-		var emblema := _controle_de_emblema(20.0, _cor_do_texto(povo.get("cor", "")),
-			String(povo.get("emblema", "")))
-		emblema.position = Vector2(36.0, 10.0)
-		b.add_child(emblema)
+		# O número é o slot de jogador, como a coluna de jogadores do Civ V: o 1 é você e
+		# os outros são as vagas de adversária, cada uma escolhida por si.
+		var numero := _rotulo(str(i + 1), T.TEXTO_2, T.FRACO)
+		numero.name = "Numero"
+		numero.position = Vector2(8.0, 8.0)
+		numero.size = Vector2(18.0, 24.0)
+		numero.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		numero.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		b.add_child(numero)
 		var nome := _rotulo("", T.TEXTO_3, T.TEXTO)
 		nome.name = "Rotulo"
-		nome.position = Vector2(62.0, 2.0)
-		nome.size = Vector2(172.0, 36.0)
+		nome.position = Vector2(30.0, 2.0)
+		# 136 em vez de 148: o estado da vaga ganhou 8 px porque "FECHADO" mede 61 px na
+		# fonte de 13 e saía cortado na captura de 10/12/2026.
+		nome.size = Vector2(136.0, 36.0)
 		nome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		nome.clip_text = true
 		nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.add_child(nome)
-		b.pressed.connect(_alternar_adversaria.bind(id))
+		var estado := _rotulo("", T.TEXTO_1, T.FRACO)
+		estado.name = "Estado"
+		estado.position = Vector2(COLUNA_ADVERSARIA - 72.0, 2.0)
+		estado.size = Vector2(62.0, 36.0)
+		estado.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		estado.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		b.add_child(estado)
+		b.pressed.connect(_clicar_slot.bind(i))
 		_grupo_adversarias.add_child(b)
 		_botoes_adversaria.append(b)
 
 
 func _atualizar_nacoes() -> void:
+	var atual := _povo_do_slot(_slot_ativo)
 	for b in _botoes_nacao:
 		var id := String(b.get_meta("id", ""))
-		var marcado := id == _povo
+		var marcado := id == atual
+		# Numa vaga de adversária a nação do jogador e as nações já sentadas em outra vaga
+		# não entram: duas vagas com o mesmo povo fariam a partida recusar o pedido.
+		var bloqueada := false
+		if _slot_ativo > 0:
+			if id != "" and id == _povo:
+				bloqueada = true
+			elif id != "" and _slot_da_nacao(id) > 0 and _slot_da_nacao(id) != _slot_ativo:
+				bloqueada = true
+		b.disabled = bloqueada
 		var nome := b.get_node_or_null("Rotulo") as Label
 		var unidade := b.get_node_or_null("Unidade") as Label
 		if nome != null:
 			nome.text = _marca(marcado) + String(b.get_meta("nome", ""))
-			nome.add_theme_color_override("font_color", T.AMBAR if marcado else T.TEXTO)
+			nome.add_theme_color_override("font_color",
+				T.FRACO if bloqueada else (T.AMBAR if marcado else T.TEXTO))
 		if unidade != null:
 			if id == "":
 				unidade.text = ""
@@ -607,7 +639,7 @@ func _atualizar_nacoes() -> void:
 				unidade.text = _texto_da_unidade(_povo_por_id(id))
 			unidade.add_theme_color_override("font_color", T.FRACO)
 		b.set_meta("rotulo", _marca(marcado) + String(b.get_meta("nome", "")))
-		_pintar_linha(b, marcado, true)
+		_pintar_linha(b, marcado, not bloqueada)
 
 
 func _atualizar_lideres() -> void:
@@ -631,54 +663,69 @@ func _atualizar_lideres() -> void:
 
 func _atualizar_adversarias() -> void:
 	var teto := _max_oponentes()
-	var cheio := _oponentes.size() >= teto
 	for b in _botoes_adversaria:
-		var id := String(b.get_meta("id", ""))
-		var marcado := _oponentes.has(id)
-		var propria := id == _povo
-		var bloqueada := propria or (not marcado and cheio)
-		b.disabled = bloqueada
-		var caixa := b.get_node_or_null("Caixa") as Label
-		var nome := b.get_node_or_null("Rotulo") as Label
-		if caixa != null:
-			# "eu" no lugar da caixa diz por que a nação do jogador não entra na lista,
-			# sem uma nota a mais num rodapé que já tem duas frases.
-			caixa.text = "eu" if propria else _caixa(marcado)
-			caixa.add_theme_color_override("font_color",
-				T.FRACO if bloqueada else (T.AMBAR if marcado else T.TEXTO_SECUNDARIO))
-		if nome != null:
-			# O nome da nação estava nascendo vazio: a linha da adversária só preenchia a cor,
-			# e a coluna inteira virava oito caixas com emblema e sem nome.
-			nome.text = String(b.get_meta("nome", ""))
-			nome.add_theme_color_override("font_color",
-				T.FRACO if bloqueada else (T.AMBAR if marcado else T.TEXTO))
+		var i := int(b.get_meta("slot", 0))
+		var id := String(_slots[i]) if i < _slots.size() else ""
+		var propria := i == 0
+		var acima := i > teto
+		var vazia := id == "" and not propria
+		b.disabled = acima
+		var texto := ""
+		var etiqueta := ""
 		if propria:
-			b.tooltip_text = "Sua nação não pode ser adversária."
+			texto = _nome_do_povo(_povo) if _povo != "" else "Sortear pela semente"
+			etiqueta = "VOCÊ"
+		elif acima:
+			texto = "Fechado pelo mapa"
+			etiqueta = "FECHADO"
+		elif vazia:
+			# Vaga livre não é vaga fechada: "LIVRE" diz o que ela é, e cabe nos 62 px.
+			texto = "Vaga livre"
+			etiqueta = "LIVRE"
 		else:
-			b.tooltip_text = ""
-		b.set_meta("rotulo", _marca(marcado) + String(b.get_meta("nome", "")))
-		_pintar_linha(b, marcado, not bloqueada)
-	if _oponentes.is_empty():
-		# Sem marcação a partida é a de sempre: uma adversária sorteada. A tela não completa
-		# o mapa sozinha, porque isso mudaria o número de jogadores sem o jogador pedir.
-		_lbl_adversarias_nota.text = "Nenhuma marcada: a partida sorteia uma adversária."
-	elif cheio:
-		_lbl_adversarias_nota.text = "Teto do mapa: %d adversárias, %d jogadores." % [
-			_oponentes.size(), _oponentes.size() + 1]
+			texto = _nome_do_povo(id)
+			etiqueta = "IA"
+		var numero := b.get_node_or_null("Numero") as Label
+		var nome := b.get_node_or_null("Rotulo") as Label
+		var estado := b.get_node_or_null("Estado") as Label
+		if nome != null:
+			nome.text = texto
+			nome.add_theme_color_override("font_color",
+				T.FRACO if (acima or vazia) else (T.AMBAR if i == _slot_ativo else T.TEXTO))
+		if numero != null:
+			numero.add_theme_color_override("font_color",
+				T.FRACO if (acima or vazia) else _cor_do_povo(id))
+		if estado != null:
+			estado.text = etiqueta
+			estado.add_theme_color_override("font_color",
+				T.FRACO if (acima or vazia) else (T.AMBAR if propria else T.TEXTO_SECUNDARIO))
+		b.set_meta("rotulo", "%d %s %s" % [i + 1, texto, etiqueta])
+		_pintar_linha(b, i == _slot_ativo, not acima)
+	# A nota diz as duas coisas que o dono pediu de uma vez: quantas vagas o mapa tem e que
+	# sem nenhuma adversária a partida não começa. O motivo de uma recusa vem na frente para
+	# o jogador ver o que acabou de acontecer, e não uma frase genérica de capacidade.
+	if _motivo_do_slot != "":
+		_lbl_adversarias_nota.text = _motivo_do_slot
+	elif _oponentes.is_empty():
+		_lbl_adversarias_nota.text = "Nenhuma vaga com adversária: escolha ao menos uma para começar."
 	else:
-		var quantas := _oponentes.size()
-		_lbl_adversarias_nota.text = "%d marcada%s: a partida terá %d jogadores." % [
-			quantas, "" if quantas == 1 else "s", quantas + 1]
+		_lbl_adversarias_nota.text = "%d adversária%s em %d vaga%s do mapa %s." % [
+			_oponentes.size(), "" if _oponentes.size() == 1 else "s",
+			teto, "" if teto == 1 else "s", _tamanho]
+	_btn_comecar.disabled = _oponentes.is_empty()
+	if _oponentes.is_empty():
+		_btn_comecar.tooltip_text = "Escolha ao menos uma adversária para começar."
+	else:
+		_btn_comecar.tooltip_text = ""
 	_atualizar_cabecalhos()
 
 
 func _atualizar_cabecalhos() -> void:
 	_lbl_conta_nacoes.text = "%d opções" % (_povos.size() + 1)
 	_lbl_conta_lideres.text = "sorteio" if _povo == "" else "%d" % _botoes_lider.size()
-	# "marcadas", não "contra": com zero marcadas a partida ainda tem uma adversária
-	# sorteada, e um contador "contra 0" faria o cabeçalho negar isso.
-	_lbl_conta_adversarias.text = "%d marcada%s · teto %d" % [
-		_oponentes.size(), "" if _oponentes.size() == 1 else "s", _max_oponentes()]
+	# A conta do cabeçalho é a que interessa na partida nova: quantas vagas estão ocupadas
+	# de quantas o mapa suporta, no formato "3 de 5".
+	_lbl_conta_adversarias.text = "%d de %d" % [_oponentes.size(), _max_oponentes()]
 
 
 func _atualizar_mapa() -> void:
@@ -728,19 +775,72 @@ func _atualizar_construcao() -> void:
 # ------------------------------------------------------------------ escolhas
 
 func _escolher_povo(id: String) -> void:
-	_povo = id
-	if id == "":
-		_lider = ""
+	_motivo_do_slot = ""
+	if _slot_ativo == 0:
+		_definir_povo_do_jogador(id)
 	else:
-		_oponentes.erase(id)
-		var lideres := _lideres_do_povo(id)
-		_lider = String(lideres[0].get("id", "")) if not lideres.is_empty() else ""
+		_definir_povo_do_slot(_slot_ativo, id)
+	_sincronizar()
 	_construir_lideres()
 	_atualizar_nacoes()
 	_atualizar_lideres()
 	_atualizar_adversarias()
 	_atualizar_resumo()
 	_ligar_focos()
+
+
+# A nação do jogador manda na coluna dos líderes, então escolher para o próprio slot é o
+# caminho de sempre. A vaga que estivesse com essa nação fica livre: o povo não se repete.
+func _definir_povo_do_jogador(id: String) -> void:
+	_povo = id
+	if id == "":
+		_lider = ""
+		return
+	var vaga := -1
+	for i in range(1, _slots.size()):
+		if _slots[i] == id:
+			_slots[i] = ""
+			vaga = i
+	# A vaga que a sua nação deixou não fica aberta: entra nela a primeira nação que ficou de
+	# fora, para escolher o seu povo não custar uma adversária que já estava sentada. Só essa
+	# vaga é recomposta, porque as outras abertas podem ser escolha do jogador.
+	if vaga > 0:
+		_preencher_a_vaga(vaga)
+	var lideres := _lideres_do_povo(id)
+	_lider = String(lideres[0].get("id", "")) if not lideres.is_empty() else ""
+
+
+# Recompõe uma vaga aberta com a primeira nação que ficou de fora, para a coluna não perder
+# uma adversária quando duas nações trocam de lugar. A sua nação e as já sentadas não entram.
+func _preencher_a_vaga(indice: int) -> void:
+	if indice <= 0 or indice >= _slots.size() or indice > _max_oponentes():
+		return
+	if _slots[indice] != "":
+		return
+	for entrada in _povos:
+		var id := String((entrada as Dictionary).get("id", ""))
+		if id == "" or id == _povo or _slot_da_nacao(id) != -1:
+			continue
+		_slots[indice] = id
+		return
+
+
+# A vaga de adversária aceita uma nação livre, e a linha de sorteio apertada com a vaga
+# ativa a fecha: é o gesto de tirar a adversária sem um botão de apagar na coluna.
+func _definir_povo_do_slot(indice: int, id: String) -> void:
+	if indice <= 0 or indice >= _slots.size() or indice > _max_oponentes():
+		return
+	if id == "":
+		_slots[indice] = ""
+		return
+	if id == _povo:
+		_motivo_do_slot = "Sua nação é a do slot 1: escolha outra para a vaga %d." % (indice + 1)
+		return
+	if _slots[indice] == id:
+		_slots[indice] = ""
+		return
+	_slots[indice] = id
+	_slots[0] = _povo
 
 
 func _escolher_lider(id: String) -> void:
@@ -752,29 +852,30 @@ func _escolher_lider(id: String) -> void:
 func _escolher_mapa(id: String) -> void:
 	_tamanho = id
 	var teto := _max_oponentes()
-	while _oponentes.size() > teto:
-		_oponentes.pop_back()
+	# Mapa menor que as vagas ocupadas: as vagas do fim fecham, para a tela nunca pedir mais
+	# adversárias do que o mapa sabe montar.
+	for i in _slots.size():
+		if i > teto:
+			_slots[i] = ""
+	_motivo_do_slot = ""
+	if _slot_ativo > teto:
+		_slot_ativo = 0
+	_sincronizar()
 	_atualizar_mapa()
+	_atualizar_nacoes()
 	_atualizar_adversarias()
 	_atualizar_resumo()
-	# O teto mudou: quem estava bloqueado por lotação volta a ser alcançável, e a ordem
-	# de foco não pode continuar apontando para uma linha que ficou desabilitada.
 	_ligar_focos()
 
 
-func _alternar_adversaria(id: String) -> void:
-	if id == _povo:
+func _clicar_slot(indice: int) -> void:
+	if indice < 0 or indice >= _slots.size() or indice > _max_oponentes():
 		return
-	if _oponentes.has(id):
-		_oponentes.erase(id)
-	elif _oponentes.size() < _max_oponentes():
-		_oponentes.append(id)
+	_slot_ativo = indice
+	_motivo_do_slot = ""
+	_atualizar_nacoes()
 	_atualizar_adversarias()
 	_atualizar_resumo()
-	# Marcar a última vaga desabilita as linhas restantes; refazer os vizinhos evita que a
-	# seta pare num cartão que o jogador não pode mais escolher.
-	_ligar_focos()
-
 
 func _alternar_construcao() -> void:
 	_vitoria_construcao = not _vitoria_construcao
@@ -829,6 +930,13 @@ func _atualizar_previa() -> void:
 
 
 func _comecar() -> void:
+	_sincronizar()
+	if _oponentes.is_empty():
+		# A partida nunca começa sem adversária: a simulação recusa a lista vazia, e a tela
+		# recusa antes de chegar lá para o jogador ver o motivo na própria coluna.
+		_motivo_do_slot = "Escolha ao menos uma adversária antes de começar."
+		_atualizar_adversarias()
+		return
 	var medida := _medida(_tamanho)
 	comecar.emit(_semente, medida.x, medida.y, _povo, _lider, Array(_oponentes), opcoes())
 
@@ -996,7 +1104,24 @@ func lider() -> String:
 
 
 func oponentes() -> Array:
+	_sincronizar()
 	return Array(_oponentes)
+
+
+# Os seis slots como a tela os mostra: o índice zero é você e o resto são as vagas.
+func slots() -> Array:
+	_sincronizar()
+	return Array(_slots)
+
+
+func slot_ativo() -> int:
+	return _slot_ativo
+
+
+# A regra do dono: sem adversária não há partida, e a tela não deixa o jogador esquecer.
+func pode_comecar() -> bool:
+	_sincronizar()
+	return not _oponentes.is_empty()
 
 
 # As regras que a partida nova leva além das escolhas de nação. Dicionário, e não mais um
@@ -1030,23 +1155,16 @@ func nota_das_regras() -> String:
 func resumo() -> String:
 	var texto := "Mapa %s, semente %d" % [_tamanho, _semente]
 	if _povo == "":
-		if _oponentes.is_empty():
-			# Texto sem a palavra "rival": ela é o nome que a simulação usa por dentro para
-			# "adversária", e a tela é a primeira coisa que o jogador lê. Quando tudo é
-			# sorteado, o resumo diz o que sai da semente sem repetir a palavra duas vezes.
-			texto += ", nação e adversária sorteadas"
-		else:
-			# Sem nação escolhida, a nação e o líder saem da semente, mas as adversárias
-			# marcadas não: dizer que a adversária foi sorteada contradiria a lista escolhida.
-			texto += ", nação e líder sorteados, contra %d" % _oponentes.size()
-		return texto
-	var nome := _nome_do_povo(_povo)
-	if _lider != "":
-		texto += ", líder " + _nome_curto(_lider_por_id(_lider))
-	texto += ", você com " + nome
+		# Sem nação escolhida, a nação e o líder saem da semente, mas as adversárias não:
+		# elas são as que o jogador sentou nos slots, e dizer que foram sorteadas seria
+		# negar a escolha que a coluna dos jogadores mostra.
+		texto += ", nação e líder sorteados"
+	else:
+		if _lider != "":
+			texto += ", líder " + _nome_curto(_lider_por_id(_lider))
+		texto += ", você com " + _nome_do_povo(_povo)
 	if _oponentes.is_empty():
-		# Uma adversária, não uma lista: é o que `iniciar` monta quando a lista chega vazia.
-		texto += ", adversária sorteada"
+		texto += ", sem adversária escolhida"
 	else:
 		texto += ", contra %d" % _oponentes.size()
 	return texto
@@ -1310,6 +1428,66 @@ func _medida(id: String) -> Vector2i:
 
 func _max_oponentes() -> int:
 	return maxi(0, _jogadores_do_mapa(_tamanho) - 1)
+
+
+func _limpar_slots() -> void:
+	while _slots.size() < SLOTS:
+		_slots.append("")
+	for i in SLOTS:
+		_slots[i] = ""
+
+
+# A partida abre com as vagas do mapa preenchidas, como o Civ V abre a configuração
+# avançada: chegar ao mapa sem oponente exigiria apagar todas, e não é um descuido possível.
+func _semear_slots() -> void:
+	while _slots.size() < SLOTS:
+		_slots.append("")
+	var teto := _max_oponentes()
+	var proxima := 0
+	for i in range(1, teto + 1):
+		if _slots[i] != "":
+			continue
+		while proxima < _povos.size():
+			var id := String((_povos[proxima] as Dictionary).get("id", ""))
+			proxima += 1
+			if id != "" and id != _povo:
+				_slots[i] = id
+				break
+
+
+# A lista que a partida recebe é derivada dos slots, e não guardada em paralelo: duas
+# listas poderiam divergir e a tela mostraria uma coisa enquanto a partida monta outra.
+func _sincronizar() -> void:
+	while _slots.size() < SLOTS:
+		_slots.append("")
+	_slots[0] = _povo
+	_oponentes.clear()
+	for i in range(1, SLOTS):
+		if _slots[i] != "":
+			_oponentes.append(_slots[i])
+
+
+func _povo_do_slot(indice: int) -> String:
+	if indice == 0:
+		return _povo
+	if indice < 0 or indice >= _slots.size():
+		return ""
+	return _slots[indice]
+
+
+func _slot_da_nacao(id: String) -> int:
+	if id == "":
+		return -1
+	for i in _slots.size():
+		if _slots[i] == id:
+			return i
+	return -1
+
+
+func _cor_do_povo(id: String) -> Color:
+	if id == "":
+		return T.FRACO
+	return _cor_do_texto(_povo_por_id(id).get("cor", ""))
 
 
 # O teto vem da simulação, que é quem recusa a partida: a tela não guarda uma segunda
