@@ -75,9 +75,16 @@ salvar e carregar.
 
 ### 4.3 Cidade que se defende
 
-Toda cidade ataca, no começo do turno do dono, a unidade hostil adjacente de menor vida, com dano
-que sai da defesa que ela já tem hoje mais os edifícios de defesa. Cidade sem alvo não faz nada e
-não consome nada. A regra é a mesma para a cidade do jogador e para a do rival.
+Desde 10/12/2026 (rodada 74) o ataque não é mais automático para toda cidade. A cidade revida no
+começo do turno do dono, contra a unidade hostil adjacente de menor vida, quando tem Muralha
+construída ou uma unidade militar estacionada na casa dela; é a regra pedida pelo dono, que limitou
+a defesa a essas duas portas. Cidade sem muralha e sem guarnição não ataca, e a defesa de edifício
+como o quartel só soma quando a cidade já se defende. Cidade que se defende e está sem alvo não faz
+nada e não consome nada. A regra é a mesma para a cidade do jogador e para a do rival, e
+`cidade_se_defende(cidade_id)` responde sim ou não antes de qualquer dano.
+
+> Histórico: até 09/12/2026 toda cidade atacava sem condição nenhuma, e o contrato dizia isso. Esta
+> nota corrige o texto do contrato para a regra que está no código hoje.
 
 ### 4.4 Nome da cidade
 

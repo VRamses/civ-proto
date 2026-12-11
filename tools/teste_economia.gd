@@ -11,7 +11,7 @@ const SEMENTE := 20261201
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 78
+const TOTAL_ESPERADO := 81
 
 var falhas := 0
 var provas := 0
@@ -372,10 +372,20 @@ func _conferir_defesa_do_dado() -> void:
 	_ok(int(j.defesa_da_cidade(cid)) == base + 3, "a muralha soma 3 de defesa, veio %d" % int(j.defesa_da_cidade(cid)))
 	_erguer(cidade, "quartel")
 	_ok(int(j.defesa_da_cidade(cid)) == base + 5, "quartel sobre muralha soma 5, veio %d" % int(j.defesa_da_cidade(cid)))
+	# Regra de 10/12/2026: sem muralha e sem tropa na casa a cidade nao se defende, entao o
+	# Quartel sozinho nao soma nada. Quem devolve o bonus e a guarnicao militar.
 	var j2 = _partida()
 	var cid2: int = _fundar(j2, 0)
-	if cid2 > 0:
-		var cidade2: Dictionary = j2.cidade_por_id(cid2)
-		var base2: int = int(j2.defesa_da_cidade(cid2))
-		_erguer(cidade2, "quartel")
-		_ok(int(j2.defesa_da_cidade(cid2)) == base2 + 2, "o quartel sozinho soma 2 de defesa")
+	if cid2 <= 0:
+		_ok(false, "existe cidade para a prova do quartel sem muralha")
+		return
+	var cidade2: Dictionary = j2.cidade_por_id(cid2)
+	var base2: int = int(j2.defesa_da_cidade(cid2))
+	_erguer(cidade2, "quartel")
+	_ok(int(j2.defesa_da_cidade(cid2)) == base2,
+		"o quartel sozinho nao soma defesa, veio %d e esperava %d" % [int(j2.defesa_da_cidade(cid2)), base2])
+	_ok(not bool(j2.cidade_se_defende(cid2)), "cidade sem muralha e sem guarnicao nao se defende")
+	j2._criar_unidade(0, "guerreiro", Vector2i(cidade2.tile), 2)
+	_ok(int(j2.defesa_da_cidade(cid2)) == base2 + 2,
+		"com guarnicao militar o quartel soma 2, veio %d" % int(j2.defesa_da_cidade(cid2)))
+	_ok(bool(j2.cidade_se_defende(cid2)), "cidade com guarnicao militar se defende")

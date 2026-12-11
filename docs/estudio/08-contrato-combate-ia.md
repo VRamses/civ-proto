@@ -167,7 +167,9 @@ Prioridade de decisão, nesta ordem, uma passada por turno:
 Regras de casa no plano, válidas para todos os passos acima:
 
 - Nenhuma ordem de `mover` aponta para tile ocupado por unidade, por cidade, nem para a casa do inimigo
-  (entrar na casa do inimigo é `atacar`, não `mover`; `jogo.gd` recusa como "casa ocupada").
+  (entrar na casa do inimigo é `atacar`, não `mover`; `jogo.gd` recusa como "casa ocupada", e
+  desde 10/12/2026 a recusa vale para ocupante de outro dono mesmo quando a peça é da outra família,
+  porque militar e civil só dividem a casa quando são do mesmo dono).
 - Duas ordens de `mover` do mesmo turno nunca apontam para a mesma casa: o filtro `_uma_casa_por_movimento`
   mantém a primeira e descarta a repetida, porque a segunda seria recusada pelo jogo.
 - Colono só escolhe destino que passe por `_espaco_para_cidade`: nunca funda nem estaciona a menos de

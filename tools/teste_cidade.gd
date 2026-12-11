@@ -12,7 +12,7 @@ const TURNO_LIMITE_DOCUMENTADO := 300
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 559
+const TOTAL_ESPERADO := 564
 
 var falhas := 0
 var provas := 0
@@ -1107,9 +1107,31 @@ func _conferir_ataque_da_cidade() -> void:
 	_ok(casas.size() >= 1, "a cidade tem casa livre encostada, veio %d" % casas.size())
 	if casas.is_empty():
 		return
+	# Regra de 10/12/2026: cidade sem Muralha e sem unidade de combate na propria casa nao
+	# ataca. A prova negativa vem antes da Muralha, no jogo proprio, para nao depender do que
+	# a IA do rival faz com o guerreiro encostado no turno dela.
+	var sem_muralha = _novo()
+	var cid_sem: int = _fundar(sem_muralha, 0)
+	if cid_sem <= 0:
+		_ok(false, "existe cidade para a prova do ataque sem muralha")
+	else:
+		var casas_sem: Array = _casas_livres_encostadas(sem_muralha, cid_sem)
+		if casas_sem.is_empty():
+			_ok(false, "sem casa livre encostada para a prova do ataque sem muralha")
+		else:
+			sem_muralha._criar_unidade(1, "guerreiro", casas_sem[0], 2)
+			var sem_ataque: Dictionary = sem_muralha.executar({"tipo": "turno"})
+			_ok(_ataque_da_cidade(sem_ataque, cid_sem).is_empty(),
+				"cidade sem muralha e sem guarnicao nao ataca o inimigo encostado")
 	var populacao := int(cidade.populacao)
 	var defesa := int(j.defesa_da_cidade(cid))
 	_ok(defesa == 6 + populacao, "a defesa da cidade e 6 mais populacao, veio %d com pop %d" % [defesa, populacao])
+	# A Muralha e o que da a esta cidade o direito de responder, e os 3 dela entram no dano.
+	_ok(not bool(j.cidade_se_defende(cid)), "a cidade da prova comeca sem se defender")
+	cidade["edificios"] = ["muralha"]
+	_ok(bool(j.cidade_se_defende(cid)), "com muralha a cidade se defende")
+	defesa = int(j.defesa_da_cidade(cid))
+	_ok(defesa == 6 + populacao + 3, "a muralha soma 3 na defesa da cidade, veio %d" % defesa)
 	var alvo := int(j._criar_unidade(1, "guerreiro", casas[0], 2))
 	var longe_em: Vector2i = _casa_a_dois_passos(j, cid)
 	var distante := -1
@@ -1156,6 +1178,9 @@ func _conferir_ataque_da_cidade() -> void:
 	_ok(casas2.size() >= 3, "a cidade tem tres casas livres encostadas, veio %d" % casas2.size())
 	if casas2.size() < 3:
 		return
+	# Regra de 10/12/2026: sem muralha e sem guarnicao a cidade nao ataca, entao o cenario de
+	# escolha de alvo ergue a Muralha antes do turno que dispara o ataque.
+	_erguer(j2.cidade_por_id(cid2), "muralha")
 	var cheio := int(j2._criar_unidade(1, "guerreiro", casas2[0], 2))
 	var baixo_a := int(j2._criar_unidade(1, "guerreiro", casas2[1], 2))
 	var baixo_b := int(j2._criar_unidade(1, "guerreiro", casas2[2], 2))
@@ -1214,6 +1239,7 @@ func _conferir_ataque_da_cidade() -> void:
 	_ok(casas4.size() >= 1, "a cidade do teste de derrubar tem casa livre, veio %d" % casas4.size())
 	if casas4.is_empty():
 		return
+	_erguer(j4.cidade_por_id(cid4), "muralha")
 	var morto := int(j4._criar_unidade(1, "guerreiro", casas4[0], 2))
 	j4.unidade_por_id(morto).vida = 5
 	var resultado4: Dictionary = j4.executar({"tipo": "turno"})
@@ -1248,6 +1274,7 @@ func _conferir_ataque_da_cidade() -> void:
 	_ok(casas6.size() >= 1, "a cidade do rival tem casa livre encostada, veio %d" % casas6.size())
 	if casas6.is_empty():
 		return
+	_erguer(j6.cidade_por_id(cid_rival), "muralha")
 	var nosso := int(j6._criar_unidade(0, "guerreiro", casas6[0], 2))
 	var defesa6 := int(j6.defesa_da_cidade(cid_rival))
 	var resultado6: Dictionary = j6.executar({"tipo": "turno"})

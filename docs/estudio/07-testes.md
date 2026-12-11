@@ -8,8 +8,8 @@ Roda sem abrir janela, sai com código 1 quando algo falha, e é o que o agente 
 
 ### Contagem medida em 09/12/2026, com a legião do Blender na árvore
 
-A tabela abaixo guarda a prosa de cada suíte desde a primeira rodada, e os números dela
-envelheceram: onde a prosa diz 651 provas a suíte já tem 713, onde diz 255 tem 356. Esta é a
+A tabela abaixo guarda a prosa de cada suíte desde a primeira rodada; as contagens de cada suíte
+mudaram de novo em 10/12/2026 e a tabela já está com os números de hoje. Esta é a
 contagem da bateria completa sobre o HEAD `92457a0`, medida em 09/12/2026 com a legião na árvore
 e remedida sem mudança de número no `793a11e`, depois da limpeza dos travessões,
 com a vitória por cultura ligada, o desconto por pré-requisito, o cancelar pesquisa, a IA rival
@@ -26,15 +26,37 @@ constantes de arquivo em `.gd`. Depois desta medição o
 teto de altura da serra subiu e o degrau de tom da parede da montanha entrou, e a mesma bateria passou
 a medir 1208 constantes de arquivo, com a mesma contagem de suítes, de provas e de falhas.
 
+### Contagem medida em 10/12/2026, com a placa da cidade e a casa de duas peças
+
+Esta é a contagem que vale hoje, remedida depois de três mudanças de regra da rodada 74: a placa de
+nome da cidade na camada de tela, a defesa da cidade condicionada a Muralha construída ou a unidade
+militar estacionada, e a casa que aceita uma peça de combate e uma civil, nunca duas da mesma
+família. O total fechou em **33 suítes, 13.467 provas, 0 falhas**, e a bateria de cena,
+`--autotest`, em **706 provas ok e 0 falhas**. A soma das guardas literais das 32 suítes de número
+fixo é 7.694, que mais os 5.773 da inspeção fecha os 13.467.
+
+Cresceram cinco suítes: `teste_cidade` de 559 para 564 (a cidade só ataca com muralha ou guarnição,
+e o quartel só soma defesa em cidade que já se defende), `teste_economia` de 78 para 81 (o mesmo
+quartel pelo lado da conta de defesa), `teste_modelos` de 254 para 275 (as peças de brinquedo e a
+faixa de time em 0,86), `teste_partida` de 182 para 184 (a guerra com cidade que se defende) e
+`teste_sim` de 862 para 868 (a lei da casa: o civil entra na casa do militar, a peça da mesma
+família é recusada com "casa ocupada" e a casa com peça de outro dono não é entrada nem sendo da
+outra família). As outras 28 suítes têm a mesma contagem de 09/12/2026.
+
+Os portões fecharam verdes nesta árvore: `checar_mortos.py` com 1.231 constantes de arquivo e 0 sem
+uso, `checar_refs.py` com 83 arquivos e 0 referência com número de linha, `checar_fontes.py` com 42
+`.glb`, 42 com fonte e 0 problema, `checar_travessoes.py` com 304 arquivos de texto e 0 achados,
+`silhuetas.py --portao` com 14 peças, núcleo de 96 pixels e 0 falhas, e `validar.cmd` com 0 aviso.
+
 | suíte | provas | suíte | provas | suíte | provas |
 |---|---|---|---|---|---|
-| teste_acessibilidade | 713 | teste_acoes | 207 | teste_cidade | 559 |
+| teste_acessibilidade | 713 | teste_acoes | 207 | teste_cidade | 564 |
 | teste_combate | 63 | teste_construcao | 131 | teste_conteudo | 55 |
-| teste_diplomacia | 1.183 | teste_economia | 78 | teste_escolha | 330 |
+| teste_diplomacia | 1.183 | teste_economia | 81 | teste_escolha | 330 |
 | teste_eventos | 97 | teste_exclusivas | 146 | teste_fronteira | 60 |
-| teste_ia | 155 | teste_melhoria | 112 | teste_modelos | 254 |
-| teste_painel_cidade | 119 | teste_pesquisa | 192 | teste_partida | 182 |
-| teste_salvar | 415 | teste_sim | 862 | teste_som | 35 |
+| teste_ia | 155 | teste_melhoria | 112 | teste_modelos | 275 |
+| teste_painel_cidade | 119 | teste_pesquisa | 192 | teste_partida | 184 |
+| teste_salvar | 415 | teste_sim | 868 | teste_som | 35 |
 | teste_tecnologias | 96 | teste_territorio | 76 | teste_textura | 109 |
 | teste_titulo | 263 | teste_tutorial | 113 | teste_visao | 150 |
 | teste_vitoria | 356 | teste_config | 112 | teste_retrato | 165 |
@@ -410,7 +432,7 @@ mudar de geometria, então `git status` limpo depois de um render exige decidir 
 
 `python ferramentas/checar_travessoes.py --falhar` varre os arquivos de texto versionados e reprova
 travessão (U+2014) em qualquer um deles. A lista vem do `git ls-files`, não de caminhar o disco, então
-log de console e rascunho de `build/` não entram na conta: 303 arquivos de texto varridos, 0 travessão,
+log de console e rascunho de `build/` não entram na conta: 304 arquivos de texto varridos, 0 travessão,
 1 isento, 0 ilegível. Eram 295 quando o portão entrou, porque a medição de antes do commit não contava o
 próprio portão, que ainda não estava versionado. O isento é `ferramentas/retratos/referencias.json`, que é metadado copiado da
 Wikimedia e não texto escrito aqui.
@@ -558,8 +580,8 @@ A meta da madrugada pedia seis coisas. Onde cada uma está provada, no HEAD `793
 5. **Guarda `TOTAL_ESPERADO`.** As 33 suítes declaram a constante, e em cada uma ela vale
    exatamente o que a suíte imprime. Trinta e duas usam número literal; `tools/teste_inspecao.gd`
    usa conta (`CASAS * PROVAS_POR_CASA + PROVAS_FIXAS`, que dá 5773), porque varre o mapa inteiro
-   e o total precisa acompanhar o tamanho dele. A soma das guardas literais é 7.678, que mais os
-   5.773 da inspeção fecha os 13.451 provas da bateria.
+   e o total precisa acompanhar o tamanho dele. A soma das guardas literais é 7.694, que mais os
+   5.773 da inspeção fecha os 13.467 provas da bateria.
 6. **Limpeza técnica.** Os 44 travessões versionados saíram e o portão 4d passou a reprovar
    travessão novo (seção acima); `checar_mortos.py`, `checar_refs.py`, `checar_fontes.py` e
    `validar.cmd` fecham verdes, e a bateria roda em 33 suítes sem falha.
@@ -834,3 +856,11 @@ Medição da rodada, com a árvore final: portões 1 a 5 verdes, **33 suítes, 1
 fontes 42 de 42, travessões 303 arquivos e 0 achados, silhuetas 14 peças e 0 falhas, `validar.cmd` com
 0 aviso. O executável exportado, 117.906.728 bytes (112,4 MB), abriu em janela sobre Vulkan 1.4.359 e
 gravou o quadro de prova com `erro=0`. O zip do pacote ficou em 43,8 MB.
+
+Medição da rodada 74, em 10/12/2026, com a árvore da placa da cidade: portões 1 a 5 verdes, **33
+suítes, 13.467 provas, 0 falhas**, `--autotest` com **706 provas ok e 0 falhas**, mortos 0 com 1.231
+constantes de arquivo, refs 83 arquivos e 0 referências quebradas, fontes 42 de 42 e 0 problema,
+travessões 304 arquivos e 0 achados, silhuetas 14 peças e 0 falhas, `validar.cmd` com 0 aviso. A
+única suíte que ficou vermelha no meio da rodada foi `teste_sim`, porque a prova da casa ocupada
+tinha sido escrita antes da lei que deixa militar e civil dividirem a casa; ela foi reescrita para a
+lei nova e a guarda subiu de 862 para 868.

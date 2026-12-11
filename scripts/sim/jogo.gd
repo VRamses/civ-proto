@@ -74,7 +74,9 @@ const CARACTERES_DO_NOME := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXY
 # rota do navio custa zero e a caminhada nunca anda, porque custo zero é rota inválida.
 const CUSTO_NAVIO := 1
 # A defesa do edifício saiu do código na fase 11: Muralha e Quartel declaram `defesa` no
-# dado, que é o campo que faltava no esquema. Ver docs/estudio/24-contrato-fase-11.md.
+# dado, que é o campo que faltava no esquema. Ver docs/estudio/24-contrato-fase-11.md. Regra de
+# 10/12/2026: esse bônus só conta para a cidade que se defende, ou seja, com Muralha erguida ou
+# com unidade de combate na própria casa.
 #
 # Manutenção de ouro: duas unidades por cidade não custam nada e o que passa disso custa
 # um de ouro cada. A isenção é metade do teto de quatro por cidade, e é isso que faz a
@@ -344,8 +346,10 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 	for i in range(inicios.size()):
 		var p: Vector2i = inicios[i]
 		_criar_unidade(i, "colono", p, 2)
-		# Guerreiro em casa vizinha livre: duas unidades no mesmo tile fazem o de baixo
-		# ficar inalcançável pelo clique e imune a ataque, porque a busca acha só a primeira.
+		# Guerreiro em casa vizinha livre. A regra da casa até permite uma peça de combate e uma
+		# civil juntas, mas a busca do clique devolve só uma peça por casa e é a de combate que
+		# vem primeiro: o colono empilhado ficaria inalcançável pelo ponteiro. A abertura
+		# continua separando as duas peças.
 		var vizinha: Array = _tile_livre_proximo(p)
 		var casa_guerreiro: Vector2i = vizinha[0] if not vizinha.is_empty() else p
 		_criar_unidade(i, "guerreiro", casa_guerreiro, 2)
@@ -432,12 +436,23 @@ func _primeira_casa_livre(livres: Array, ocupadas: Array) -> Vector2i:
 	return livres[livres.size() - 1]
 
 
+# Cria a peça na casa pedida. A casa aceita uma unidade de combate e uma civil ao mesmo tempo, e
+# por isso a peça de família diferente nasce onde foi pedida, dividindo a casa com a outra. Já a
+# peça da mesma família não pode entrar: aí vale o comportamento de antes, procurar casa livre
+# vizinha, e sem vizinha livre a unidade não nasce (-1), que é o mesmo desfecho da fila da cidade
+# quando não há casa para a peça sair.
 func _criar_unidade(dono: int, tipo: String, p: Vector2i, movimentos: int) -> int:
+	var casa := p
+	if not cabe_na_casa({"tipo": tipo, "dono": dono}, p):
+		var livres: Array = _tile_livre_proximo(p, tipo, dono)
+		if livres.is_empty():
+			return -1
+		casa = Vector2i(livres[0])
 	var id := _proximo_id
 	_proximo_id += 1
 	var dados: Dictionary = catalogo_unidades.get(tipo, {})
 	unidades.append({
-		"id": id, "dono": dono, "tipo": tipo, "tile": p,
+		"id": id, "dono": dono, "tipo": tipo, "tile": casa,
 		"movimentos": movimentos, "movimentos_max": movimentos,
 		"vida": COMBATE.VIDA_MAX,
 		"forca": int(dados.get("forca", 0)),
@@ -493,10 +508,80 @@ func dano_de_referencia(id_da_unidade: int) -> int:
 		int(u.get("forca", 0)))
 
 
-func unidade_no_tile(p: Vector2i) -> Dictionary:
+# Família da peça, lida do catálogo: "militar" e "naval" brigam, "civil" não. A casa aceita no
+# máximo uma de cada família, e é esta resposta que decide a vaga. Tipo fora do catálogo (retrato
+# montado à mão, save de antes do campo `classe`) cai na força, que é o sinal que sobrou.
+func unidade_e_de_combate(tipo: String) -> bool:
+	var dados: Dictionary = catalogo_unidades.get(tipo, {})
+	var classe := String(dados.get("classe", ""))
+	if classe == "civil":
+		return false
+	if classe == "militar" or classe == "naval":
+		return true
+	return int(dados.get("forca", 0)) > 0
+
+
+# Todas as unidades da casa, em ordem de id. A casa comporta duas agora, uma de combate e uma
+# civil, então quem precisa das duas não pode perguntar para `unidade_no_tile`, que devolve uma só.
+func unidades_no_tile(p: Vector2i) -> Array:
+	var saida := []
 	for u in unidades:
 		if u.tile == p:
+			saida.append(u)
+	saida.sort_custom(func(a, b): return int(a.id) < int(b.id))
+	return saida
+
+
+# A unidade que responde pela casa. Com duas peças juntas, a de combate vem primeiro porque quem
+# pergunta "quem está na casa" quer o ocupante que briga: é ele que ataca, que leva o golpe e que
+# segura a cidade. Sem peça de combate devolve a civil; sem ninguém, o dicionário vazio.
+func unidade_no_tile(p: Vector2i) -> Dictionary:
+	var civil := {}
+	for u in unidades:
+		if u.tile != p:
+			continue
+		if unidade_e_de_combate(String(u.tipo)):
 			return u
+		if civil.is_empty():
+			civil = u
+	return civil
+
+
+# A regra da casa: cabe a peça de família que ainda não está lá. Uma de combate e uma civil
+# dividem a casa; duas de combate ou duas civis, nunca. `u` pode ser amostra de peça que ainda não
+# existe na partida (só tipo e dono), e aí a própria peça nunca conta como ocupante.
+func cabe_na_casa(u: Dictionary, destino: Vector2i) -> bool:
+	var da_minha_familia := unidade_e_de_combate(String(u.get("tipo", "")))
+	var meu_id := int(u.get("id", -1))
+	# Varredura direta na lista, sem montar e ordenar a lista da casa: a busca de caminho chama
+	# esta função para cada casa vizinha de cada nó, e ordenar ali pesaria sem necessidade.
+	for bruta in unidades:
+		var outra: Dictionary = bruta
+		if outra.tile != destino:
+			continue
+		if meu_id >= 0 and int(outra.get("id", -1)) == meu_id:
+			continue
+		# Ocupante de outro dono nunca divide a casa: casa com peça adversária se ataca, não se
+		# entra, e isso vale mesmo quando a família é a outra (militar entrando no civil rival).
+		if int(outra.get("dono", -1)) != int(u.get("dono", -1)):
+			return false
+		if unidade_e_de_combate(String(outra.get("tipo", ""))) == da_minha_familia:
+			return false
+	return true
+
+
+# Ocupante da casa que disputa a vaga com esta peça, ou vazio quando a casa está livre ou quando
+# quem está lá é da outra família e divide o lugar. É a pergunta do cruzamento: só peça da mesma
+# família pode ficar presa esperando a outra sair.
+func _ocupante_da_mesma_familia(u: Dictionary, casa: Vector2i) -> Dictionary:
+	var da_minha_familia := unidade_e_de_combate(String(u.get("tipo", "")))
+	var meu_id := int(u.get("id", -1))
+	for bruta in unidades_no_tile(casa):
+		var outra: Dictionary = bruta
+		if int(outra.get("id", -1)) == meu_id:
+			continue
+		if unidade_e_de_combate(String(outra.get("tipo", ""))) == da_minha_familia:
+			return outra
 	return {}
 
 
@@ -840,6 +925,37 @@ func dados_da_casa(p: Vector2i, dono_da_vez := DONO_DA_VEZ) -> Dictionary:
 
 
 
+# A cidade se defende de duas maneiras: pela Muralha erguida nela ou por uma unidade de combate
+# estacionada na casa dela. As duas valem por si, e é delas que sai o bônus de edifício da defesa.
+func cidade_tem_muralha(c: Dictionary) -> bool:
+	for ed_id in c.get("edificios", []):
+		if String(ed_id) == "muralha":
+			return true
+	return false
+
+
+# Guarnição é a unidade de combate do dono parada na casa da cidade. Civil não segura cidade, e
+# peça de outro dono também não: quem ocupa a casa é o dono dela.
+func tem_guarnicao_militar(c: Dictionary) -> bool:
+	for bruta in unidades_no_tile(Vector2i(c.get("tile", Vector2i(-1, -1)))):
+		var u: Dictionary = bruta
+		if int(u.get("dono", -1)) != int(c.get("dono", -2)):
+			continue
+		if unidade_e_de_combate(String(u.get("tipo", ""))):
+			return true
+	return false
+
+
+# Regra de 10/12/2026: cidade sem Muralha e sem unidade de combate na própria casa não se defende.
+# Quem não tem com o que responder não atira e não conta com o bônus de edifício: o Quartel sozinho
+# não defende.
+func cidade_se_defende(cidade_id: int) -> bool:
+	var c := cidade_por_id(cidade_id)
+	if c.is_empty():
+		return false
+	return cidade_tem_muralha(c) or tem_guarnicao_militar(c)
+
+
 # Muralha e Quartel não rendem por turno, defendem, e o número vem do dado desde a fase 11:
 # o campo `defesa` do edifício. Enquanto ele não existia no esquema, a conta morava aqui.
 func defesa_da_cidade(cidade_id: int) -> int:
@@ -851,6 +967,10 @@ func defesa_da_cidade(cidade_id: int) -> int:
 
 func _defesa_do_alvo(c: Dictionary) -> int:
 	var total: int = COMBATE.defesa_de_cidade(int(c.get("populacao", 1)))
+	# Sem muralha e sem tropa na casa não há bônus de edifício, o Quartel sozinho não defende. A
+	# conta base, que é população mais o piso do módulo de combate, continua valendo para todos.
+	if not cidade_se_defende(int(c.get("id", -1))):
+		return total
 	for ed_id in c.get("edificios", []):
 		var ed: Dictionary = catalogo_edificios.get(String(ed_id), {})
 		total += int(ed.get("defesa", 0))
@@ -1156,6 +1276,12 @@ func cidade_detalhe(cidade_id: int) -> Dictionary:
 		"rendimento": rendimento_da_cidade(cidade_id),
 		"comida": int(c.comida), "comida_por_turno": comida_da_cidade(cidade_id),
 		"preco_tile": preco_do_tile(cidade_id), "cultura_expandir": cultura_para_expandir(cidade_id),
+		# Defesa da cidade como um número só, mais as duas condições que a ligam: Muralha
+		# erguida ou unidade de combate na casa. O painel precisa das três para explicar o bônus.
+		"defesa": defesa_da_cidade(cidade_id),
+		"muralha": cidade_tem_muralha(c),
+		"guarnicao": tem_guarnicao_militar(c),
+		"se_defende": cidade_se_defende(cidade_id),
 	}
 
 
@@ -1289,7 +1415,8 @@ func estado_pesquisa(dono: int) -> Dictionary:
 #   sozinha, sem ordem nova, até chegar ou ser interrompida. Não recusa por falta de movimento, nem
 #   com zero: a rota fica agendada e a caminhada começa (ou continua) no turno seguinte, porque a
 #   rota pode custar mais caro do que o turno paga. Recusa só o que nenhum turno resolve, com a
-#   mensagem de sempre: destino fora do mapa, casa não passável, casa ocupada, unidade de outro
+#   mensagem de sempre: destino fora do mapa, casa não passável, casa ocupada por peça da mesma
+#   família (a de outra família divide a casa e não recusa), unidade de outro
 #   jogador, unidade inexistente, destino igual à origem e rota nenhuma no mapa (destino sem
 #   caminho até ele). A rota que não cabe no turno fica agendada em vez de virar erro.
 # - parar {"tipo": "parar", "unidade": id}: cancela a rota e deixa a unidade parada na casa em que
@@ -1472,8 +1599,9 @@ func _avaliar_mover(u: Dictionary, destino: Vector2i, aguardar: bool) -> Diction
 	# mesmo que tenha alguém nela.
 	if not passavel_pela_unidade(u, destino):
 		return {"motivo": "destino inválido", "rota": []}
-	var ocupante: Dictionary = unidade_no_tile(destino)
-	if not ocupante.is_empty() and int(ocupante.id) != int(u.id):
+	# A casa aceita uma peça de combate e uma civil: só o ocupante da mesma família disputa a
+	# vaga e recusa a entrada. A de outra família divide a casa sem motivo de recusa.
+	if not cabe_na_casa(u, destino):
 		# `aguardar` é o pedido do adversário em lote, não o clique do jogador: em vez de recusar, a
 		# unidade agenda o destino e espera a casa vagar no próximo turno. Sem isso duas peças
 		# do adversário que querem passar uma pela outra viram ordem recusada na tela do jogador,
@@ -1484,7 +1612,7 @@ func _avaliar_mover(u: Dictionary, destino: Vector2i, aguardar: bool) -> Diction
 	# movimento renovar no turno seguinte. Era essa a promessa do "Botão direito move", e a recusa
 	# "unidade sem movimentos" a quebrava: com 0 de 2 o clique não deixava nem a linha desenhada.
 	# O que continua sendo recusa é o que nenhum turno resolve: destino fora do mapa, casa onde a
-	# peça não entra, casa ocupada por outra peça e destino sem caminho nenhum.
+	# peça não entra, casa com peça da mesma família e destino sem caminho nenhum.
 	# A rota é a inteira, sem teto de movimento: o que o turno não alcança fica agendado. A
 	# mensagem da recusa por falta de rota continua sendo a de hoje ("no alcance"), mas o alcance
 	# de agora é o mapa inteiro: o que sobra de impossível é destino ilhado, sem caminho nenhum.
@@ -1698,8 +1826,8 @@ func _comando_desbandar(comando: Dictionary) -> Dictionary:
 
 
 # Casa mais próxima que o dono ainda não viu, em passos, no mesmo formato da rota. Busca em
-# largura rasa: casa ocupada não entra no caminho e cidade de outro dono também não, porque
-# explorar é reconhecer o mapa, não atacar. Sem casa a revelar, volta vazio.
+# largura rasa: casa com peça da mesma família não entra no caminho e cidade de outro dono também
+# não, porque explorar é reconhecer o mapa, não atacar. Sem casa a revelar, volta vazio.
 func _caminho_para_o_escuro(u: Dictionary) -> Array:
 	# Unidade sem casa é retrato de tela, não peça do mapa: sem esta guarda, um cartão montado à
 	# mão derrubava a busca.
@@ -1723,7 +1851,7 @@ func _caminho_para_o_escuro(u: Dictionary) -> Array:
 				continue
 			if not mapa.existe(vizinha) or not passavel_pela_unidade(u, vizinha):
 				continue
-			if not unidade_no_tile(vizinha).is_empty():
+			if not cabe_na_casa(u, vizinha):
 				continue
 			var cidade: Dictionary = cidade_no_tile(vizinha)
 			if not cidade.is_empty() and int(cidade.get("dono", -1)) != dono:
@@ -1795,8 +1923,8 @@ func _inimigo_a_vista(u: Dictionary) -> bool:
 # Três coisas param a caminhada, e elas não são a mesma coisa:
 # - o passo custa mais do que o movimento que sobrou: a unidade espera o próximo turno e a rota
 #   continua guardada, porque é assim que a ordem de destino longe vale em vários turnos;
-# - a casa do passo tem outra unidade: a unidade para e tenta de novo no próximo turno, com a
-#   rota intacta. É o que faz duas unidades que se cruzam esperarem em vez de se travarem, e o
+# - a casa do passo tem peça da mesma família: a unidade para e tenta de novo no próximo turno, com
+#   a rota intacta. É o que faz duas unidades que se cruzam esperarem em vez de se travarem, e o
 #   cruzamento em que as duas querem a casa uma da outra é resolvido antes, em _resolver_cruzamentos;
 # - a casa saiu do mapa, deixou de ser casa que esta unidade alcança ou tem cidade de outro dono:
 #   a caminhada acaba com motivo guardado, e não some em silêncio.
@@ -1812,8 +1940,9 @@ func _andar_pela_rota(u: Dictionary) -> int:
 		if custo <= 0 or custo > int(u.movimentos_max):
 			_parar_com_motivo(u, "o passo custa mais que o movimento da unidade")
 			return gasto
-		var ocupante: Dictionary = unidade_no_tile(passo)
-		if not ocupante.is_empty() and int(ocupante.id) != int(u.id):
+		# A peça da outra família divide a casa e não segura a caminhada: só a da mesma família,
+		# que disputa a vaga, faz a unidade esperar o turno seguinte.
+		if not cabe_na_casa(u, passo):
 			break
 		if custo > int(u.movimentos):
 			break
@@ -1896,15 +2025,16 @@ func _revalidar_rota(u: Dictionary) -> bool:
 # cada uma está ocupado, e o ocupante só sai quando andar, e não anda porque o passo dele também
 # está ocupado. Como elas querem exatamente trocar de casa, a saída é trocar agora: cada uma paga
 # o próprio passo e as duas seguem viagem. Qualquer outra espera continua sendo espera, porque a
-# casa da frente pode vagar no turno seguinte.
+# casa da frente pode vagar no turno seguinte. O par é sempre da mesma família, porque é a única
+# que disputa a vaga: a peça da outra família divide a casa e não trava ninguém.
 func _resolver_cruzamentos() -> void:
 	for u in unidades:
 		var rota_a: Array = u.get("rota", [])
 		if rota_a.is_empty():
 			continue
 		var passo_a: Vector2i = rota_a[0]
-		var v := unidade_no_tile(passo_a)
-		if v.is_empty() or int(v.id) == int(u.id):
+		var v := _ocupante_da_mesma_familia(u, passo_a)
+		if v.is_empty():
 			continue
 		# O par é resolvido uma vez só, por quem tem o menor id.
 		if int(u.id) > int(v.id):
@@ -1978,6 +2108,10 @@ func _caminho(origem: Vector2i, destino: Vector2i, alcance: int, unidade := {}) 
 		for n in mapa.vizinhos(atual):
 			if not _passavel_no_caminho(unidade, n):
 				continue
+			# A ocupação não entra na busca de caminho: passar pela casa de outra peça é
+			# permitido, e quem decide se a casa aceita a peça é a chegada, em `cabe_na_casa`.
+			# Filtrar aqui sumia com rota que existia e virava recusa "sem caminho no alcance":
+			# medido em 10/12/2026 no teste da partida, 6 e 7 ordens do rival recusadas.
 			var novo: int = int(custo[atual]) + _custo_no_caminho(unidade, n)
 			if novo > alcance:
 				continue
@@ -2219,10 +2353,22 @@ func _distancia_hex(a: Vector2i, b: Vector2i) -> int:
 
 
 func _alvo_em(p: Vector2i, dono: int) -> Dictionary:
-	# O que está no tile e não é do dono. Unidade vem antes da cidade: quem guarnece leva o golpe.
-	var u := unidade_no_tile(p)
-	if not u.is_empty() and int(u.dono) != dono:
-		return {"tipo": "unidade", "dados": u}
+	# A casa pode ter duas peças inimigas. A ordem do alvo é a de quem briga: primeiro a unidade de
+	# combate, que é a que revida e a que morre defendendo; depois a civil, que fica exposta quando
+	# não há tropa; por último a cidade, que só entra quando não há ninguém em cima dela. Atacar a
+	# civil antes da tropa desperdiçaria o golpe em quem não defende, e a regra da cidade só conta
+	# com guarnição de combate.
+	var civil := {}
+	for bruta in unidades_no_tile(p):
+		var u: Dictionary = bruta
+		if int(u.dono) == dono:
+			continue
+		if unidade_e_de_combate(String(u.tipo)):
+			return {"tipo": "unidade", "dados": u}
+		if civil.is_empty():
+			civil = u
+	if not civil.is_empty():
+		return {"tipo": "unidade", "dados": civil}
 	var c := cidade_no_tile(p)
 	if not c.is_empty() and int(c.dono) != dono:
 		return {"tipo": "cidade", "dados": c}
@@ -3087,13 +3233,19 @@ func avancar_turno() -> Dictionary:
 
 # Ataque da cidade do dono, no começo do turno dele. Fórmula do dano, que é a defesa que a
 # cidade já tem: COMBATE.defesa_de_cidade(população), que é 6 mais a população, mais a soma do
-# campo `defesa` dos edifícios erguidos nela (muralha 3, quartel 2). Com população 1 a cidade
-# bate 7; com população 1 e muralha, 10; com muralha e quartel, 12. Uma vez por turno, num alvo
-# só: o de menor vida entre as unidades inimigas encostadas nela, com empate desempatado pelo
-# menor id para a mesma semente dar sempre o mesmo alvo. Unidade zerada sai do mapa.
+# campo `defesa` dos edifícios erguidos nela (muralha 3, quartel 2), e o bônus só conta para a
+# cidade que se defende. Com população 1 a cidade bate 7; com população 1 e muralha, 10; com
+# muralha e quartel, 12. Uma vez por turno, num alvo só: o de menor vida entre as unidades
+# inimigas encostadas nela, com empate desempatado pelo menor id para a mesma semente dar sempre
+# o mesmo alvo. Unidade zerada sai do mapa.
+# Regra de 10/12/2026: quem não tem Muralha nem unidade de combate na própria casa não se defende,
+# então não atira e não entra na lista de ataques do turno. Sem esta guarda, cidade nua batia com
+# a defesa de população e o Quartel virava muralha de graça.
 func _defender_cidades(dono: int, avisos: Array, ataques: Array) -> void:
 	for c in cidades:
 		if int(c.dono) != dono:
+			continue
+		if not cidade_se_defende(int(c.id)):
 			continue
 		var encostadas := {}
 		for casa_bruta in mapa.vizinhos(c.tile):
@@ -3217,7 +3369,17 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 		var destino: Vector2i = livres[0]
 		# O movimento vem do catálogo: cavaleiro e trirreme andam 4, o trabalhador anda 3.
 		var passos: int = int(catalogo_unidades.get(item_id, {}).get("movimento", MOVIMENTOS_PADRAO))
-		_criar_unidade(int(c.dono), item_id, destino, passos)
+		# A busca acima já devolve casa que aceita a peça. A guarda cobre a corrida em que a casa
+		# foi tomada entre a busca e a criação: a unidade não nasce em cima da mesma família e o
+		# progresso fica no custo, como no tile sem espaço.
+		if _criar_unidade(int(c.dono), item_id, destino, passos) < 0:
+			c.progresso = custo
+			if not bool(c.get("travada", false)):
+				c.travada = true
+				c.motivo_travada = "espaco"
+				_avisar("cidade", "Sem espaço para a unidade de %s." % nome, int(c.dono))
+				avisos.append("sem espaco")
+			return
 		_avisar("cidade", "Unidade pronta em %s." % nome, int(c.dono))
 	else:
 		var lista: Array = c.get("edificios", [])
@@ -3231,16 +3393,17 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 
 
 func _tile_livre_proximo(origem: Vector2i, tipo := "", dono := DONO_DA_VEZ) -> Array:
-	# Busca em largura por um tile que a unidade alcança e que está sem unidade. Devolve [destino]
+	# Busca em largura por um tile que a unidade alcança e que aceita a peça. Devolve [destino]
 	# ou []. O tipo importa porque a casa de nascimento segue o domínio do movimento: unidade
 	# naval nasce na água encostada na cidade, e não em cima do campo, que é onde a busca de terra
-	# largava o trirreme.
+	# largava o trirreme. Importa também pela família: casa com peça da mesma família não serve,
+	# e casa com peça da outra família serve, que é a regra da casa.
 	var amostra := {"tipo": tipo, "dono": dono}
 	var fila := [origem]
 	var vistos := {origem: true}
 	while not fila.is_empty():
 		var atual: Vector2i = fila.pop_front()
-		if passavel_pela_unidade(amostra, atual) and unidade_no_tile(atual).is_empty():
+		if passavel_pela_unidade(amostra, atual) and cabe_na_casa(amostra, atual):
 			return [atual]
 		for n in mapa.vizinhos(atual):
 			if vistos.has(n) or not passavel_pela_unidade(amostra, n):

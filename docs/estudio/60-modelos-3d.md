@@ -3350,3 +3350,20 @@ autoteste ok, peças de modelo 275 provas com 0 falhas, portão de silhueta com 
 correção é fechar os defeitos antes de mostrar, não explicar depois. O que ainda está aberto no
 conjunto das catorze é de outras peças: o colono segue todo marrom e a prancha do atlatlista segue
 como remo.
+
+## Nota de 10/12/2026: o corte da faixa de time subiu para 0,86
+
+A faixa de time deixou de começar em 0,58 da altura e passou a começar em 0,86 (`FAIXA_DE_TIME`),
+com a mesma regra nas peças de cor autoral (`FAIXA_DE_TIME_AUTORAL`). O motivo é medido, não gosto:
+com 0,58 a cor do dono pintava 59,3% dos triângulos do colono e 52,0% do guerreiro, e no mapa a peça
+inteira ficava verde, sem rosto. Com 0,86 sobram 16,6% no colono (138 de 832 triângulos), 11,5% no
+guerreiro (118 de 1024), 14,3% no batedor (118 de 828), 8,7% no espadachim (90 de 1032) e 17,0% no
+arqueiro longo (135 de 792): a cor do dono fica na coroa da cabeça e no alto do chapéu, que é o que
+se lê de longe, e o rosto volta a ter cor de pele. O pedido do dono foi explícito em 10/12/2026, ao
+escolher a opção de subir o corte em vez de repintar as texturas.
+
+Os trechos deste arquivo que dizem "a faixa de time começa em 0,58 da altura" são medições das
+rodadas anteriores e ficam como registro do que foi medido naquele dia; a regra de hoje é 0,86. A
+contrapartida de cor ainda não tem captura de close de peça em tela, porque nenhum sinalizador de
+`--shot` aproxima a câmera de uma unidade; o que existe é a folha do construtor em
+`build/sold_legiao.png` e a comparação de silhueta em 40 pixels.

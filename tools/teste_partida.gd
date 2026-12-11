@@ -16,7 +16,7 @@ const TAMANHOS_DA_PARTIDA := [
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 182
+const TOTAL_ESPERADO := 184
 
 var falhas := 0
 var provas := 0
@@ -703,8 +703,20 @@ func _conferir_determinismo() -> void:
 
 	# A rota agendada também é estado: as mesmas ordens nas duas partidas têm de dar a mesma
 	# assinatura no fim da caminhada, com a IA do rival andando no meio.
-	var ua := _unidade_do(a, 0, "guerreiro")
-	var ub := _unidade_do(b, 0, "guerreiro")
+	# O guerreiro do jogador pode morrer nos trinta turnos (o rival cresce e ataca), e a
+	# prova da rota nao pode depender de sobrevivente: o cenario poe um guerreiro novo no
+	# tile da capital, que e regiao grande o bastante para haver destino a cinco casas.
+	var capital: Vector2i = Vector2i(-1, -1)
+	for c in a.cidades:
+		if int(c.dono) == 0:
+			capital = c.tile
+			break
+	_ok(capital.x >= 0, "a partida do determinismo tem capital do jogador")
+	if capital.x < 0:
+		return
+	var ua: Dictionary = a.unidade_por_id(a._criar_unidade(0, "guerreiro", capital, 2))
+	var ub: Dictionary = b.unidade_por_id(b._criar_unidade(0, "guerreiro", capital, 2))
+	_ok(not ua.is_empty() and not ub.is_empty(), "as duas partidas tem guerreiro para a rota longa")
 	if ua.is_empty() or ub.is_empty():
 		return
 	var destino := _destino_longe(a, ua.tile, 5)

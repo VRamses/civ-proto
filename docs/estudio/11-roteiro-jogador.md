@@ -138,7 +138,8 @@ Premissas fixas desta partida: janela de 1600 por 900 pixels (`project.godot:15-
 - **Olhar:** a cidade rival com vida própria e defesa maior que a de uma unidade.
 - **Fazer:** aproxime o guerreiro de uma cidade rival e ataque (`scripts/main.gd:770-774`).
 - **Deve acontecer:** atacar cidade não sofre retaliação (`scripts/sim/combate.gd:45-46`), a defesa é 6 mais 1 por população (`scripts/sim/combate.gd:22-23`) e a cidade responde no turno dela com dano de 10 mais 2 por população (`scripts/sim/combate.gd:30-31`, `scripts/sim/jogo.gd:799`, `scripts/sim/jogo.gd:816-833`). A vida da cidade é 200 mais 50 por população, com teto de 400 (`scripts/sim/combate.gd:26-27`, `scripts/sim/jogo.gd:399`).
-- **Se não acontecer:** a cidade bate sozinha em quem está encostado nela (`scripts/sim/jogo.gd:816-833`), mas só avisa quando derruba a unidade, com "Roma derrubou um Guerreiro." (`scripts/sim/jogo.gd:831`). Dano que não mata é silencioso: só a barra de vida cai. A cidade só é tomada por quem está encostado nela, com alcance 1 (`scripts/sim/jogo.gd:553-556`).
+- **Desde 10/12/2026:** a cidade só responde quando tem Muralha construída ou uma unidade militar estacionada na casa dela. Sem nenhuma das duas ela não ataca, e a placa de nome mostra o `DEF` em âmbar para dizer isso antes de o jogador atacar (`cidade_se_defende` em `scripts/sim/jogo.gd`, `scripts/placa_cidade.gd`).
+- **Se não acontecer:** a cidade defende quem está encostado nela (`scripts/sim/jogo.gd:816-833`), mas só avisa quando derruba a unidade, com "Roma derrubou um Guerreiro." (`scripts/sim/jogo.gd:831`). Dano que não mata é silencioso: só a barra de vida cai. A cidade só é tomada por quem está encostado nela, com alcance 1 (`scripts/sim/jogo.gd:553-556`).
 
 ### Passo 17 (14:00 a 14:30): receber a unidade produzida
 

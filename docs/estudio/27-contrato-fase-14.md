@@ -248,7 +248,7 @@ por arquétipo, um fator por direção de face e, na unidade, uma faixa de time 
 | fator de fundo | 0,42 | `FATOR_DE_FUNDO` |
 | corte de normal para tampo | acima de 0,7 | `_cor_da_face` |
 | corte de normal para fundo | abaixo de 0,5 negativo | `_cor_da_face` |
-| altura relativa da faixa de time | acima de 0,58 | `FAIXA_DE_TIME` |
+| altura relativa da faixa de time | acima de 0,86 | `FAIXA_DE_TIME` |
 | peso da faixa sobre a tinta | 0,9 | `PESO_DE_TIME` |
 | cor do dono na faixa | multiplicada por 0,50 | `ESCALA_DE_TIME` |
 
@@ -259,9 +259,16 @@ desceu para a faixa escura de 0,03 a 0,13. Acima de 0,2 estoura, abaixo de 0,02 
 silhueta preta.
 
 O tampo claro contra lateral média e fundo escuro é o que separa volume no facetado. A
-faixa de time entra acima de 58% da altura, com a cor do dono escurecida para 0,50,
+faixa de time entra acima de 86% da altura, com a cor do dono escurecida para 0,50,
 porque `CORES_DONO` já é escura e a faixa no brilho cheio virava brinquedo em cima de um
 soldado apagado.
+
+> Em 10/12/2026 (rodada 74) o corte subiu de 0,58 para 0,86 a pedido do dono, que cobrou a peça
+> inteira verde em vez de soldado de brinquedo: com 0,58 a cor do dono pintava 59,3% dos triângulos
+> do colono e 52,0% do guerreiro, e o rosto sumia. Medido nos `.glb` com 0,86: colono 138 de 832
+> triângulos (16,6%), guerreiro 118 de 1024 (11,5%), batedor 118 de 828 (14,3%), espadachim 90 de
+> 1032 (8,7%) e arqueiro longo 135 de 792 (17,0%). O registro completo está em
+> [60-modelos-3d](60-modelos-3d.md), na nota de 10/12/2026.
 
 ### 4.5 Um material só para a cena inteira
 

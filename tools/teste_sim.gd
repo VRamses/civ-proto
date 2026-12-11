@@ -19,7 +19,7 @@ const ROTEIRO := [
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 862
+const TOTAL_ESPERADO := 868
 
 var falhas := 0
 var provas := 0
@@ -92,6 +92,22 @@ func _initialize() -> void:
 	else:
 		print("TESTE DA SIMULAÇÃO OK")
 		quit(0)
+
+
+func _vizinha_livre_para(j, alvo: Vector2i, evitar: Array) -> Vector2i:
+	# Vizinho passável, sem unidade e sem cidade, com custo que a peça de prova alcança no turno.
+	for bruta in j.mapa.vizinhos(alvo):
+		var p: Vector2i = bruta
+		if evitar.has(p):
+			continue
+		if not j.mapa.passavel(p):
+			continue
+		if j.mapa.custo_movimento(p) > 3:
+			continue
+		if not j.unidades_no_tile(p).is_empty() or not j.cidade_no_tile(p).is_empty():
+			continue
+		return p
+	return Vector2i(-1, -1)
 
 
 func _ok(condicao: bool, texto: String) -> void:
@@ -276,7 +292,9 @@ func _conferir_casa() -> void:
 	_ok(casas.size() == j.unidades.size(),
 		"cada unidade começa na própria casa, casas %d e unidades %d" % [casas.size(), j.unidades.size()])
 
-	# Mover para casa ocupada é recusado, e a recusa não mexe no estado.
+	# A lei da casa mudou em 10/12/2026: uma peça de combate e uma civil dividem a casa, e só a
+	# segunda peça da mesma família é recusada. A casa da prova é montada à mão para não depender
+	# do mapa que a semente sorteou.
 	var colono: Dictionary = {}
 	var outro: Dictionary = {}
 	for u in j.unidades:
@@ -284,17 +302,46 @@ func _conferir_casa() -> void:
 			continue
 		if String(u.tipo) == "colono":
 			colono = u
-		else:
+		elif j.unidade_e_de_combate(String(u.tipo)):
 			outro = u
-	_ok(not colono.is_empty() and not outro.is_empty(), "o jogador tem colono e mais uma unidade")
+	_ok(not colono.is_empty() and not outro.is_empty(),
+		"o jogador tem colono e uma unidade de combate")
 	if colono.is_empty() or outro.is_empty():
 		return
+	var ancora: Vector2i = Vector2i(outro.tile)
+	var vizinha := _vizinha_livre_para(j, ancora, [])
+	var vizinha_b := _vizinha_livre_para(j, ancora, [vizinha])
+	_ok(vizinha.x >= 0 and vizinha_b.x >= 0,
+		"há duas casas vizinhas livres para a prova da casa ocupada")
+	if vizinha.x < 0 or vizinha_b.x < 0:
+		return
+	# O civil entra na casa do militar: a peça de outra família divide o tile.
+	var civil_novo: int = j._criar_unidade(0, "colono", vizinha, 3)
+	var r_civil: Dictionary = j.executar({"tipo": "mover", "unidade": civil_novo, "destino": ancora})
+	_ok(bool(r_civil.get("ok", false)),
+		"o civil entra na casa onde já está o militar, motivo \"%s\"" % String(r_civil.get("motivo", "")))
+	_ok(j.unidades_no_tile(ancora).size() == 2,
+		"a casa passa a ter as duas peças, uma de cada família")
+	# A peça da mesma família é recusada, e a recusa não mexe no estado.
+	var combate_novo: int = j._criar_unidade(0, "guerreiro", vizinha_b, 3)
 	var antes_recusa := j.assinatura()
-	var r: Dictionary = j.executar({"tipo": "mover", "unidade": int(colono.id), "destino": outro.tile})
-	_ok(not bool(r.ok), "mover para casa ocupada por outra unidade é recusado")
+	var r: Dictionary = j.executar({"tipo": "mover", "unidade": combate_novo, "destino": ancora})
+	_ok(not bool(r.ok), "mover para casa ocupada por unidade da mesma família é recusado")
 	_ok(String(r.get("motivo", "")) == "casa ocupada",
 		"casa ocupada falha com motivo casa ocupada, veio \"%s\"" % String(r.get("motivo", "")))
 	_ok(j.assinatura() == antes_recusa, "estado intacto depois da recusa de casa ocupada")
+	# Ocupante de outro dono nunca divide a casa, nem sendo da outra família: a casa com peça
+	# adversária se ataca, não se entra.
+	var vizinha_c := _vizinha_livre_para(j, ancora, [vizinha, vizinha_b])
+	_ok(vizinha_c.x >= 0, "há uma terceira casa vizinha livre para a prova do dono")
+	if vizinha_c.x < 0:
+		return
+	var rival_novo: int = j._criar_unidade(1, "colono", vizinha_c, 3)
+	var r_rival: Dictionary = j.executar({"tipo": "mover", "unidade": combate_novo, "destino": vizinha_c})
+	_ok(not bool(r_rival.ok) and String(r_rival.get("motivo", "")) == "casa ocupada",
+		"a casa com peça de outro dono não é entrada, mesmo da outra família, motivo \"%s\"" % String(r_rival.get("motivo", "")))
+	_ok(Vector2i(j.unidade_por_id(combate_novo).tile) == vizinha_b,
+		"o guerreiro fica onde estava na recusa por peça de outro dono")
 
 	# A unidade produzida nasce com o movimento do catálogo, não com o padrão de 2.
 	var k = _novo()

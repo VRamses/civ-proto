@@ -20,6 +20,9 @@ const NevoaScript := preload("res://scripts/nevoa3d.gd")
 const TituloScript := preload("res://scripts/ui/titulo.gd")
 const AtualizacoesScript := preload("res://scripts/atualizacoes.gd")
 const TemaScript := preload("res://scripts/ui/tema.gd")
+# Placa de nome da cidade sobre o mapa (scripts/placa_cidade.gd): camada de tela própria, abaixo
+# do HUD, montada em _setup_placas e alimentada por _atualizar_dados_das_placas.
+const PlacaScript := preload("res://scripts/placa_cidade.gd")
 const ConfigScript := preload("res://scripts/ui/config.gd")
 const InspecaoScript := preload("res://scripts/ui/inspecao.gd")
 const ArvoresScript := preload("res://scripts/arvores.gd")
@@ -46,6 +49,10 @@ const UNIDADE_BASE := 0.02
 # Altura do anel de gasto sobre o tampo. Fica solta numa constante porque a peça aérea voa: o anel
 # marca a casa, não a altura da peça, então ele desconta o voo antes de desenhar.
 const ALTURA_DO_ANEL := 0.07
+# Desvio lateral de cada peça quando duas unidades dividem a casa (militar e civil). É desenho,
+# não regra: 0,34 cabe dentro do raio do hexágono de 1,0 e separa as peças em 34 px a 24 de
+# distância de câmera, que é o zoom em que a partida é jogada.
+const DESVIO_DO_PAR := 0.34
 # Árvore, pedra, silhueta e raio do cenário moram em scripts/vegetacao3d.gd: a cena só monta o nó
 # e entrega as duas perguntas que o módulo não pode responder sozinho (já explorado, já ocupado).
 const Vegetacao3D := preload("res://scripts/vegetacao3d.gd")
@@ -95,6 +102,13 @@ var grid
 var rig
 var sun: DirectionalLight3D
 var hud
+# Placa de nome de cada cidade, no desenho do Civ V. Camada de tela, não peça 3D: o nome tem de
+# sair nítido e do mesmo tamanho em qualquer zoom. Os dados vêm prontos da simulação.
+var placas
+var _dados_das_placas: Array = []
+# Altura e centro do telhado mais alto de cada cidade, medidos uma vez quando a peça nasce. É de
+# onde sai o ponto do mundo em que a placa flutua.
+var topos_de_cidade := {}
 # Tela de salvamentos (T13): lista os arquivos da pasta do usuário e devolve o escolhido para
 # _carregar_da_lista. É uma CanvasLayer própria, acima da HUD, montada em _setup_hud.
 var salvamentos
@@ -554,6 +568,7 @@ func _montar_partida(automatica := false) -> void:
 	_setup_linha_rota()
 	_setup_fronteira()
 	_setup_nevoa()
+	_setup_placas()
 	_setup_hud()
 	_setup_som()
 	_sincronizar_pecas()
@@ -1054,6 +1069,8 @@ func _sincronizar_pecas() -> void:
 				_apagar_marca_de_cidade(id)
 			cidades_view[id] = _criar_cidade_view(c)
 			cidades_assinatura[id] = assinatura
+			# A peça nova tem outro telhado: a altura guardada da anterior não vale mais.
+			topos_de_cidade[id] = _topo_da_cidade(cidades_view[id])
 		cidades_view[id].visible = _peca_visivel(int(c.dono), c.tile)
 		_atualizar_marca_de_cidade(id, c)
 	for id in cidades_view.keys():
@@ -1061,6 +1078,7 @@ func _sincronizar_pecas() -> void:
 			cidades_view[id].queue_free()
 			cidades_view.erase(id)
 			cidades_assinatura.erase(id)
+			topos_de_cidade.erase(id)
 			_apagar_marca_de_cidade(id)
 
 	if selecionada >= 0 and jogo.unidade_por_id(selecionada).is_empty():
@@ -1069,6 +1087,7 @@ func _sincronizar_pecas() -> void:
 	_atualizar_cenario()
 	_atualizar_marcador()
 	_update_hud()
+	_atualizar_dados_das_placas()
 
 
 func _cor_do_dono(dono: int) -> Color:
@@ -1320,7 +1339,24 @@ func _posicao_da_peca(u: Dictionary) -> Vector3:
 	# `_unit_position`, que continua sendo o ponto do chão. A barra de vida é filha da peça e sobe
 	# junto sem conta; o anel desconta o voo na hora de montar.
 	var arquetipo: String = modelos.arquetipo_de(String(u.tipo))
-	return _unit_position(u.tile) + Vector3(0.0, modelos.deslocamento(arquetipo), 0.0)
+	var base := _unit_position(u.tile) + Vector3(0.0, modelos.deslocamento(arquetipo), 0.0)
+	# Militar e civil agora dividem a casa: desenhados no mesmo ponto, um some dentro do outro. A
+	# de combate vai para a direita e a civil para a esquerda, na diagonal do hexágono, e o par lê
+	# como duas peças lado a lado. O desvio é de vista, não de regra: a casa continua sendo uma.
+	if _unidades_na_casa(u.tile) < 2:
+		return base
+	var sentido := 1.0 if int(u.get("forca", 0)) > 0 else -1.0
+	return base + Vector3(DESVIO_DO_PAR * sentido, 0.0, DESVIO_DO_PAR * 0.35 * sentido)
+
+
+func _unidades_na_casa(p: Vector2i) -> int:
+	# Contagem de vista: a simulação tem a lista de verdade, mas aqui é só para decidir se a peça
+	# precisa de desvio, e passar pela simulação a cada peça criada custaria mais do que contar.
+	var quantas := 0
+	for outra in jogo.unidades:
+		if Vector2i(outra.tile) == p:
+			quantas += 1
+	return quantas
 
 
 func _centralizar_no_inicio() -> void:
@@ -1746,6 +1782,156 @@ func _esconder_painel_fim() -> void:
 
 
 # ------------------------------------------------------------------ interface
+
+func _setup_placas() -> void:
+	# A placa é a primeira camada da partida e fica abaixo do HUD: ela é do mapa, não do painel,
+	# e um cartão do HUD tem de poder cobrir o nome de uma cidade. Numa partida nova a camada da
+	# partida anterior ainda pode estar viva, e por isso ela sai aqui antes de nascer a outra.
+	if placas != null and is_instance_valid(placas):
+		placas.apagar()
+		remove_child(placas)
+		placas.queue_free()
+	placas = null
+	_dados_das_placas.clear()
+	topos_de_cidade.clear()
+	if jogo == null:
+		return
+	placas = PlacaScript.new()
+	placas.name = "PlacasDeCidade"
+	add_child(placas)
+	placas.montar()
+
+
+func _atualizar_dados_das_placas() -> void:
+	# O que a placa escreve vem inteiro da simulação: nome, população, defesa e se a cidade se
+	# defende. A lista só é refeita quando a partida muda de estado (fim de ação, virada de
+	# turno); a cada quadro o trabalho é só projetar o ponto do mundo na tela.
+	_dados_das_placas.clear()
+	if placas == null or jogo == null:
+		return
+	for c in jogo.cidades:
+		var id := int(c.id)
+		var no: Node3D = cidades_view.get(id, null)
+		if no == null or not is_instance_valid(no):
+			continue
+		var topo: Dictionary = topos_de_cidade.get(id, {})
+		if topo.is_empty():
+			topo = _topo_da_cidade(no)
+			topos_de_cidade[id] = topo
+		# O topo do telhado mais alto, e mais nada: o afastamento da placa é medido em pixel de
+		# tela dentro de placa_cidade.gd. Somar altura em unidade de mundo aqui faria a placa
+		# descolar da cidade no zoom de perto, que é onde ela mais aparece.
+		var mundo: Vector3 = no.position + no.scale * Vector3(float(topo.centro.x),
+			float(topo.altura), float(topo.centro.z))
+		var detalhe: Dictionary = jogo.cidade_detalhe(id)
+		_dados_das_placas.append({
+			"id": id,
+			"nome": String(detalhe.get("nome", c.nome)),
+			"pop": int(detalhe.get("pop", 0)),
+			"defesa": int(detalhe.get("defesa", jogo.defesa_da_cidade(id))),
+			"se_defende": bool(detalhe.get("se_defende", true)),
+			"cor": _cor_do_dono(int(c.dono)),
+			"mundo": mundo,
+			"visivel": bool(no.visible)})
+
+
+func _desenhar_placas() -> void:
+	if placas == null or rig == null or not is_instance_valid(rig) or rig.cam == null:
+		return
+	placas.atualizar(_dados_das_placas, rig.cam, get_viewport().get_visible_rect().size)
+
+
+func ficha_das_placas() -> Array:
+	# O que a suíte de provas lê: nome, população, defesa e retângulo na tela de cada placa.
+	# A conta de onde a placa deveria estar fica no main; a placa só é medida por dentro.
+	if placas == null:
+		return []
+	return placas.ficha()
+
+
+func _autotest_placas() -> void:
+	# A placa é vista, não regra: as provas leem o retângulo que o jogador vê e os números que a
+	# simulação mandou desenhar. A câmera vai para cima da capital porque placa de cidade fora da
+	# tela fica escondida, e no fim volta para onde estava, senão as provas seguintes medem outra
+	# tela.
+	var c: Dictionary = _cidade_do_jogador()
+	_ok_print(not c.is_empty(), "há cidade do jogador para a prova da placa")
+	if c.is_empty():
+		return
+	var id := int(c.id)
+	var alvo_antes: Vector3 = rig.target
+	var camera_antes: Vector3 = rig.global_position
+	_center_on(c.tile)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var ficha := {}
+	for bruta in ficha_das_placas():
+		var f: Dictionary = bruta
+		if int(f.get("id", -1)) == id:
+			ficha = f
+	_ok_print(not ficha.is_empty(), "a cidade do jogador tem placa na camada da tela")
+	if not ficha.is_empty():
+		_ok_print(bool(ficha.get("visivel", false)), "a placa aparece com a câmera em cima da capital")
+		_ok_print(String(ficha.nome) == String(c.nome).to_upper(),
+			"a placa mostra o nome da cidade em caixa alta")
+		_ok_print(int(ficha.pop) == int(c.populacao), "a placa mostra a população da cidade")
+		_ok_print(int(ficha.defesa) == int(jogo.defesa_da_cidade(id)),
+			"a placa mostra a defesa que a simulação calcula")
+		_ok_print(bool(ficha.se_defende) == bool(jogo.cidade_se_defende(id)),
+			"a placa marca se a cidade se defende pela regra da simulação")
+		var retangulo: Rect2 = ficha.retangulo
+		_ok_print(is_equal_approx(retangulo.size.y, PlacaScript.ALTURA)
+			and retangulo.size.x >= PlacaScript.LARGURA_MINIMA - 0.001,
+			"a placa tem a altura do contrato e não encolhe abaixo da largura mínima")
+		var tela: Vector2 = get_viewport().get_visible_rect().size
+		_ok_print(retangulo.position.x >= 0.0 and retangulo.position.y >= 0.0
+			and retangulo.end.x <= tela.x and retangulo.end.y <= tela.y,
+			"a placa fica inteira dentro da tela")
+		_ok_print(retangulo.position.y >= PlacaScript.TOPO_RESERVADO - 0.5,
+			"a placa não passa por baixo da barra do topo")
+		var ancora := Vector2(-1.0, -1.0)
+		for d in _dados_das_placas:
+			if int(d.get("id", -1)) == id:
+				ancora = rig.cam.unproject_position(d.mundo)
+		_ok_print(ancora.y > 0.0 and retangulo.end.y <= ancora.y,
+			"a placa fica acima do topo da cidade, e não em cima do telhado")
+	rig.target = alvo_antes
+	rig.global_position = camera_antes
+	await get_tree().process_frame
+
+
+func _autotest_revezo() -> void:
+	# A pilha da casa: a lei deixa militar e civil juntos e proíbe duas da mesma família. O
+	# clique na mesma casa tem de alcançar as duas peças.
+	var c: Dictionary = _cidade_do_jogador()
+	if c.is_empty():
+		_ok_print(false, "há cidade do jogador para a prova da pilha")
+		return
+	var casa: Vector2i = _terra_livre_perto(Vector2i(c.tile))
+	_ok_print(casa != Vector2i(c.tile), "há casa livre perto da capital para a prova da pilha")
+	var guerreiro: int = jogo._criar_unidade(0, "guerreiro", casa, 2)
+	var colono: int = jogo._criar_unidade(0, "colono", casa, 2)
+	_ok_print(guerreiro > 0 and colono > 0
+			and Vector2i(jogo.unidade_por_id(colono).tile) == casa,
+		"o militar e o civil dividem a mesma casa")
+	_ok_print(not jogo.cabe_na_casa({"tipo": "guerreiro", "dono": 0}, casa),
+		"duas peças da mesma família não cabem na mesma casa")
+	_select(-1)
+	var primeira := _unidade_do_clique(casa)
+	_select(primeira)
+	var segunda := _unidade_do_clique(casa)
+	_select(segunda)
+	var terceira := _unidade_do_clique(casa)
+	_ok_print(primeira == guerreiro and segunda == colono,
+		"o segundo clique na mesma casa troca do militar para o civil")
+	_ok_print(terceira == primeira, "o terceiro clique volta para o militar")
+	for id in [guerreiro, colono]:
+		var u: Dictionary = jogo.unidade_por_id(int(id))
+		if not u.is_empty():
+			jogo.unidades.erase(u)
+	_select(-1)
+	_sincronizar_pecas()
+
 
 func _setup_hud() -> void:
 	hud = HudScript.new()
@@ -2195,6 +2381,9 @@ func _desmontar_partida() -> void:
 	rig = null
 	hud = null
 	salvamentos = null
+	placas = null
+	_dados_das_placas.clear()
+	topos_de_cidade.clear()
 	fronteira = null
 	nevoa = null
 	_linha_rota = null
@@ -3076,6 +3265,7 @@ func _process(delta: float) -> void:
 	_atualizar_linha_rota()
 	_atualizar_previa()
 	_ajustar_barras()
+	_desenhar_placas()
 	_handle_camera(delta)
 	_desarmar_turno_vencido()
 
@@ -3629,6 +3819,24 @@ func _zoom(direction: float, screen_pos: Vector2) -> void:
 
 # ------------------------------------------------------------------ comandos
 
+func _unidade_do_clique(tile: Vector2i) -> int:
+	# Casa com mais de uma unidade do jogador: clicar de novo na mesma casa reveza a seleção
+	# pela ordem dos ids, que é estável. Devolve -1 quando não há peça do jogador na casa.
+	var minhas := []
+	for bruta in jogo.unidades_no_tile(tile):
+		var un: Dictionary = bruta
+		if int(un.get("dono", -1)) == DONO_HUMANO:
+			minhas.append(int(un.id))
+	if minhas.is_empty():
+		return -1
+	if minhas.size() == 1:
+		return int(minhas[0])
+	var atual: int = minhas.find(selecionada)
+	if atual < 0:
+		return int(minhas[0])
+	return int(minhas[(atual + 1) % minhas.size()])
+
+
 func _click_select() -> void:
 	if not grid.has_tile(hovered):
 		# Clique fora do mapa fecha o painel, como o clique no chão; antes ele voltava
@@ -3661,21 +3869,21 @@ func _click_select() -> void:
 	if not cidade.is_empty():
 		# Guarnição do adversário não entra na seleção: o cartão é do jogador e daria a
 		# impressão de que a unidade inimiga é dele.
-		var guarnicao := -1
-		if not u.is_empty() and int(u.get("dono", 0)) == 0:
-			guarnicao = int(u.id)
-		_select(guarnicao)
+		_select(_unidade_do_clique(hovered))
 		_tocar("clique", -4.0)
 		_alternar_cidade_do_tile(int(cidade.id))
 		return
 	if not u.is_empty():
-		if int(u.get("dono", 0)) != 0:
+		var minha := _unidade_do_clique(hovered)
+		if minha < 0:
 			# Unidade do adversário não entra na seleção: o cartão e a prévia de ataque são
 			# do jogador e dariam a impressão de que ela é dele.
 			var nome_rival := String(jogo.jogador(1).get("nome", "Rival"))
 			hud.avisar("Unidade de %s. Selecione a sua para atacar." % nome_rival, COR_ESPERA)
 			return
-		_select(int(u.id))
+		# A casa pode ter duas peças do jogador: a de combate e a civil. O clique reveza entre
+		# elas, senão a de baixo (o colono sob o guerreiro) nunca ficaria selecionável.
+		_select(minha)
 		_tocar("clique", -4.0)
 		return
 	_select(-1)
@@ -5181,6 +5389,12 @@ func _autotest() -> void:
 	# Cidade desenhada: a peça da cena nasce do modelo, senta no tampo do hexágono, cabe no
 	# orçamento de triângulo e é refeita quando muda o que ela desenha.
 	await _autotest_cidade()
+	# A placa de nome da cidade: o retângulo que o jogador vê, o nome em caixa alta e os números
+	# iguais aos da simulação, com a câmera em cima da capital e devolvida ao lugar depois.
+	await _autotest_placas()
+	# A casa com duas peças: militar e civil dividem a casa e o clique reveza entre elas, senão a
+	# peça de baixo nunca seria alcançável pelo ponteiro.
+	await _autotest_revezo()
 	# Unidade e cenário desenhados: a peça autoral virou malha com o material único, assentou no
 	# tampo do hexágono, cabe no teto medido e o cenário só nasce onde o tipo de terreno deixa.
 	await _autotest_modelos()

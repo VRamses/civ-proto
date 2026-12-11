@@ -558,3 +558,28 @@ num `git stash` e sem ele, o mesmo número. As falhas se espalham por árvore de
 cidade e produção (17), mapa e visão (11), menu e HUD (10), diplomacia (6), partida nova (6) e
 som (1), e a lista completa está em `%USERPROFILE%\Documents\DSH\autotest-voltar.txt`. Não é
 regressão desta correção, e sim trabalho pendente de turnos anteriores.
+
+## Nota de 10/12/2026: a placa de nome da cidade
+
+A cidade passou a ter o nome sempre visível, como no Civilization V. A placa é uma camada de tela
+própria, `scripts/placa_cidade.gd`, e não um `Label3D` na cena: o texto continua nítido em qualquer
+zoom e não é cortado pela geometria do telhado.
+
+- **Forma.** 28 pixels de altura, raio de 14, borda de 2 na cor do dono (`CORES_DONO`) e pílula
+  escura com alfa 0,86 (`FUNDO`), porque os tokens de fundo são opacos e a placa deixa o terreno
+  aparecer atrás.
+- **Conteúdo.** População à esquerda em `TEXTO_2`, nome em caixa alta no centro em `TEXTO_3` e
+  `DEF <número>` à direita em `TEXTO_2`. O `DEF` sai em âmbar quando a cidade não se defende e em
+  tinta fraca quando se defende, então a cor da placa já responde a pergunta da defesa antes do
+  painel.
+- **Posição.** Ancora no topo da cidade, sobe 34 pixels (`FOLGA`), nunca entra por baixo da barra do
+  topo (`TOPO_RESERVADO` de 44 pixels) e é empurrada para dentro quando encosta na borda da tela. A
+  largura mínima é 92 pixels, para nome curto não virar comprimido.
+- **Quando some.** Câmera atrás da cidade (`is_position_behind`) ou cidade fora da visão: a placa não
+  é desenhada. Cidade do rival também tem placa, com a cor do dono dele.
+- **Prova.** `_autotest_placas()` em `scripts/main.gd` faz onze provas: a placa existe, está visível,
+  o nome está em caixa alta, a população bate com a simulação, a defesa bate com
+  `defesa_da_cidade`, a marca de quem se defende bate com `cidade_se_defende`, a altura e a largura
+  respeitam o contrato, e a placa fica dentro da tela, abaixo da barra do topo e acima do topo da
+  cidade. A captura de `--vila` fica em `build/placa_cidade.png`, 3440x1440, com a placa lendo
+  `3 | WASHINGTON | DEF 9` acima do castelo.

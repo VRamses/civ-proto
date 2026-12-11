@@ -191,15 +191,20 @@ const ESCALA_POR_ARQUETIPO := {
 
 # Faixa de time: a partir de que altura relativa a cor do dono entra, e com que peso. O dono
 # continua sendo lido do modelo, aqui so virou tinta.
-const FAIXA_DE_TIME := 0.58
+# O corte era 0.58 e pintava 59% dos triangulos do colono: no mapa o colono ficava de barrete
+# verde chapado e o guerreiro de cabeca verde, sem rosto. Com 0.86 a faixa pega so a coroa da
+# cabeca e o topo do chapeu, que e onde o dono se le de longe, e o rosto volta a ter cor. Medido
+# nos .glb em 10/12/2026: colono 493 de 832 triangulos na faixa com 0.58, 138 com 0.86 (16,6%,
+# contra 59,3%); guerreiro 532 (52,0%) contra 118 (11,5%).
+const FAIXA_DE_TIME := 0.86
 const PESO_DE_TIME := 0.9
 # A cor do dono em CORES_DONO ja e escura; multiplicar deixa a faixa na mesma familia de brilho
 # do corpo, e nao um brilho de brinquedo em cima de um soldado apagado.
 const ESCALA_DE_TIME := 0.50
 
 # Peca com cor autoral nao pode ser repintada: a legiao tem tunica vermelha, aco e ouro, e a regra
-# de faixa de 0.58 com peso 0.9 apagava tudo isso e ainda cortava o escudo no meio. Nela a faixa
-# vira um corte reto no alto, e so no alto: a crista e o capacete dizem de quem e a unidade e o resto
+# de faixa antiga, de 0.58 com peso 0.9, apagava tudo isso e ainda cortava o escudo no meio. Nela a
+# faixa vira um corte reto no alto, e so no alto: a crista e o capacete dizem de quem e a unidade e o resto
 # da peca guarda o material inteiro. O corte e reto de proposito, e nao um banho que sobe suave,
 # porque banho no corpo inteiro entra na media da faixa de baixo e desmancha a separacao entre o
 # alto e o pe (medido em 09/12/2026: com banho de 0.05 o pe da legiao ficava a 0.097 da cor do dono
