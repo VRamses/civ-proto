@@ -31,10 +31,12 @@ Tela 'T01-mapa.png' {
   Botao 'Fortificar' 170 800 122 36 'secundario' 14
   Botao 'Curar' 302 800 84 36 'secundario' 14
 
-  Caixa 1352 812 224 56 8 '#D9A441'
-  Texto 'Próximo turno' 1372 826 17 '#1B1F24' 'Bold'
-  Caixa 1548 828 20 20 4 '#1B1F2455'
-  TextoCentro 'N' 1548 831 20 11 '#D9A441' 'Bold'
+  Caixa 1300 630 280 52 8 '#D9A441'
+  Texto 'Próximo turno' 1320 647 14 '#1B1F24' 'Bold'
+  Caixa 1552 646 20 20 4 '#1B1F2455'
+  TextoCentro 'N' 1552 649 20 11 '#D9A441' 'Bold'
+
+  Caixa 1300 690 280 190 8 '#242A31' '#FFFFFF17'
 }
 
 # ============ T04 cidade: produção ============

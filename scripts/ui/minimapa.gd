@@ -1,12 +1,16 @@
 extends Control
-# Minimapa do canto inferior direito: o mapa inteiro numa caixa fixa de 232x156, com o botão de
+# Minimapa do canto inferior direito: o mapa inteiro numa caixa fixa de 280x190, com o botão de
 # próximo turno logo acima dela (hud.gd, que hoje ocupa esse canto e precisa subir).
 #
 # Uma casa por retângulo. O mapa é hexagonal de topo pontudo (mapa.gd), mas o minimapa desenha um
-# retângulo proporcional por casa: 24x18, 34x24 e 44x30 cabem inteiros na caixa, sem sobra, sem
-# corte e sem distorcer a proporção entre as casas. A conta é uma partição inteira da caixa
-# (roundi(coluna * LARGURA / largura)), então o último pixel da direita é exatamente o 232 e o
-# último de baixo é o 156.
+# retângulo por casa: 24x18, 34x24 e 44x30 cabem inteiros na caixa, sem sobra e sem corte. A conta
+# é uma partição inteira da caixa (roundi(coluna * LARGURA / largura)), então o último pixel da
+# direita é exatamente o 280 e o último de baixo é o 190. A casa não é exatamente quadrada: com
+# 280/190 = 1,474, ela fica no máximo 9,5 por cento mais larga que alta no mapa pequeno (24x18),
+# 3,9 por cento no normal (34x24) e 0,5 por cento no grande (44x30). A largura da caixa é a mesma
+# do botão de turno, por pedido do dono do projeto. A altura 190 é a proporção do mapa grande
+# arredondada (280 * 30 / 44 = 190,9) e, de quebra, é a altura que cabe entre o botão de turno, que
+# pousa 8 px acima, e a margem de 20 px de baixo.
 #
 # O que entra no desenho, nesta ordem: fundo escuro, terreno casa a casa, tinta do dono no
 # território possuído, névoa (casa nunca vista em ardósia, casa explorada fora de visão em meio
@@ -37,8 +41,8 @@ extends Control
 
 signal pedido_de_centro(posicao: Vector2)
 
-const LARGURA := 232.0
-const ALTURA := 156.0
+const LARGURA := 280.0
+const ALTURA := 190.0
 const BORDA := 1.0
 
 const T := preload("res://scripts/ui/tokens.gd")
@@ -72,7 +76,7 @@ const CONTORNO_DA_VISTA := Color(T.TINTA_DO_TOPO.r, T.TINTA_DO_TOPO.g, T.TINTA_D
 # tom do meio, o mesmo da costa clara, para o mar do minimapa não piscar de casa em casa.
 const COR_DA_AGUA := Color(0.135, 0.23, 0.31)
 # A nevoa da view 3D e quase preta de proposito (nevoa3d.gd), porque no mapa 3D ela esconde o
-# terreno e so a borda entrega o limite. Numa caixa de 232x156 o preto devolve um retangulo
+# terreno e so a borda entrega o limite. Numa caixa de 280x190 o preto devolve um retangulo
 # ilegivel no turno 1, medido em build/minimapa.png: a casa nunca vista usa um ardosia que mostra o
 # recorte do mapa sem entregar bioma, e a casa explorada fora de visao fica em 0,78 do proprio tom,
 # mais clara que os 0,62 da view 3D, que sobre o fundo escuro do cartao somem.
@@ -330,8 +334,8 @@ func _cor_do_dono(dono: int) -> Color:
 
 func _montar_imagem() -> void:
 	# Uma imagem do tamanho da caixa, repintada casa a casa. A partição é inteira: a fronteira de
-	# cada casa é roundi(coluna * LARGURA / largura), então a última coluna fecha em 232 e a última
-	# linha em 156, sem pixel órfão e sem casa cortada.
+	# cada casa é roundi(coluna * LARGURA / largura), então a última coluna fecha em 280 e a última
+	# linha em 190, sem pixel órfão e sem casa cortada.
 	var largura_px := roundi(LARGURA)
 	var altura_px := roundi(ALTURA)
 	var imagem := Image.create(largura_px, altura_px, false, Image.FORMAT_RGBA8)

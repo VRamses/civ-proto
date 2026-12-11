@@ -213,8 +213,9 @@ const FICHAS_MAX := 6
 # (cultura com meta e ganho escritos) e antes do resumo do adversário.
 const DICA_X := 780.0
 
-# Painel da cidade: sobreposição lateral direita, abaixo da barra superior e acima
-# do botão de turno, para não cobrir nenhum dos dois.
+# Painel da cidade: sobreposição lateral direita, abaixo da barra superior. Ele entra depois do
+# botão de turno e do minimapa na árvore e por isso os cobre: com 700 de altura a coluna fecha em
+# 772, e o minimapa começa em 690, então o painel passa por cima dos 82 px de cima do mapa.
 const LARGURA_CIDADE := 380.0
 const CIDADE_X := LARGURA - LARGURA_CIDADE - 16.0
 const CIDADE_Y := 72.0
@@ -1492,12 +1493,13 @@ func _botao_turno(raiz: Control) -> void:
 	# ainda esperam ordem, e "2 sem ordem  ·  Próximo turno  N" mede 218 px na fonte de ação.
 	# Com 36 px de recheio à esquerda (a seta) e 20 à direita, 280 deixa 224 px de texto.
 	_btn_turno.offset_left = -300.0
-	# O botão subiu 164 px em 10/12/2026 para o minimapa ocupar o canto: a caixa do mapa vai
-	# de 20 a 176 px da borda de baixo, então o botão pousa 8 px acima dela, com a mesma borda
-	# direita de antes e a mesma altura de 52.
-	_btn_turno.offset_top = -236.0
+	# O botão subiu 164 px em 10/12/2026 para o minimapa ocupar o canto e mais 34 px no mesmo
+	# dia, quando o dono pediu o minimapa com a mesma largura do botão: a caixa do mapa passou a
+	# 280x190 e vai de 20 a 210 px da borda de baixo, então o botão pousa 8 px acima dela, com a
+	# mesma borda direita e a mesma altura de 52.
+	_btn_turno.offset_top = -270.0
 	_btn_turno.offset_right = -20.0
-	_btn_turno.offset_bottom = -184.0
+	_btn_turno.offset_bottom = -218.0
 	var caixa := _btn_turno.get_theme_stylebox("normal")
 	if caixa is StyleBoxFlat:
 		# O rótulo começa depois da seta: 36 px de recheio à esquerda abrem o espaço dela, e

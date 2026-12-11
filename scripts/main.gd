@@ -6399,16 +6399,19 @@ func _autotest_partida_nova() -> void:
 	_ok_print(mini != null and mini.esta_pronto(), "o minimapa existe e já conhece a partida")
 	if mini != null:
 		var caixa: Rect2 = mini.get_global_rect()
-		_ok_print(caixa.size == Vector2(232.0, 156.0),
-			"o minimapa mede 232x156 (%s)" % str(caixa.size))
+		_ok_print(caixa.size == Vector2(280.0, 190.0),
+			"o minimapa mede 280x190 (%s)" % str(caixa.size))
 		var quadro: Rect2 = get_viewport().get_visible_rect()
 		_ok_print(is_equal_approx(quadro.end.x - caixa.end.x, 20.0)
 			and is_equal_approx(quadro.end.y - caixa.end.y, 20.0),
 			"e encosta 20 px nas bordas direita e de baixo (%s)" % str(caixa))
 		var botao_do_turno: Button = hud.botao_do_turno()
-		_ok_print(botao_do_turno != null
-			and botao_do_turno.get_global_rect().end.y <= caixa.position.y,
-			"o botão do turno fica acima do minimapa")
+		var caixa_do_botao: Rect2 = botao_do_turno.get_global_rect() if botao_do_turno != null else Rect2()
+		_ok_print(is_equal_approx(caixa.size.x, caixa_do_botao.size.x),
+			"e tem a mesma largura do botão do turno (%.0f px)" % caixa_do_botao.size.x)
+		_ok_print(is_equal_approx(caixa.position.y - caixa_do_botao.end.y, 8.0),
+			"o botão do turno pousa 8 px acima do minimapa (folga %.0f)"
+				% (caixa.position.y - caixa_do_botao.end.y))
 		_ao_pedir_centro(Vector2(3.0, 2.0))
 		var alvo_no_mundo: Vector3 = grid.tile_to_world(3, 2)
 		_ok_print(absf(rig.target.x - alvo_no_mundo.x) < 0.5

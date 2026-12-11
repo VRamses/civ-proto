@@ -1077,7 +1077,8 @@ func _conferir_limite_do_turno() -> void:
 func _conferir_aviso_no_botao_do_turno() -> void:
 	# O botão do turno gasta o turno inteiro, então ele diz antes do clique quantas unidades
 	# do jogador ainda esperam ordem. A prova mede o texto na fonte de ação contra o espaço
-	# que o botão reserva, porque 19 px não cabiam em 204 de largura.
+	# que o botão reserva: nos 280 px de largura do botão, o corpo de 14 px fica com 224 px
+	# de área de texto, porque 36 px são da seta à esquerda e 20 px do recheio da direita.
 	hud.mostrar_pendentes(0)
 	_ok(hud.texto_do_turno() == "Próximo turno  N",
 		"sem unidade pendente o botão diz só a ação: '%s'" % hud.texto_do_turno())

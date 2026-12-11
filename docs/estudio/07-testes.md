@@ -827,13 +827,16 @@ Três telas mudaram no mesmo pedido, e cada uma tem prova própria:
   motivo escrito na coluna, o teto do mapa pequeno com os slots 5 e 6 fechados, e a nação do
   jogador saindo da vaga de IA com a vaga recomposta. O `TOTAL_ESPERADO` desceu de 330 para 320
   porque as provas do rival único saíram.
-- **`--autotest` (bateria de cena, com janela)**: 743 provas em zero falha. As provas novas abrem
+- **`--autotest` (bateria de cena, com janela)**: 744 provas em zero falha, uma a mais que as 743
+  da rodada anterior, e a diferença é exatamente a prova nova da largura. As provas novas abrem
   a tela pelo menu e medem, na ordem: seis linhas, slot 1 ativo, o sorteio no slot 1, as nações e
   os `IA` das cinco vagas, a sua nação no slot 1, a vaga que fecha e reabre, a recusa sem
   adversária, o mapa pequeno com três vagas sentadas, a semente digitada, o `Começar`, a cortina
-  visível por menos de 600 quadros e escondida depois, o minimapa de 232x156 a 20 pixels das duas
-  bordas com o botão de turno acima dele, e o clique no minimapa levando a câmera para a casa
-  `(3, 2)`. Fecha com quatro donos no mapa pequeno: o jogador e três adversárias.
+  visível por menos de 600 quadros e escondida depois, o minimapa de 280x190 a 20 pixels das duas
+  bordas, com a largura igual à do botão de turno e o botão pousando 8 pixels acima dele, e o
+  clique no minimapa levando a câmera para a casa `(3, 2)`. A prova da largura nasceu nesta rodada:
+  compara a largura do minimapa com a do botão, e não só a caixa do minimapa com o número escrito.
+  Fecha com quatro donos no mapa pequeno: o jogador e três adversárias.
 - **`tools/teste_acessibilidade.gd`**: 713 provas em zero falha. O contrato de contagem pegou um
   defeito de montagem desta rodada: `montar()` chamava `_botao_turno(raiz)` duas vezes, e o HUD
   nascia com dois botões de próximo turno empilhados no mesmo pixel, os dois ligados em

@@ -644,11 +644,25 @@ topo: nome da nação em `TEXTO_5`, uma dica rotativa e a barra de 520x6.
 
 ### 3. O minimapa
 
-`scripts/ui/minimapa.gd`, um `Control` de 232x156 na margem direita inferior, 20 pixels das duas
+`scripts/ui/minimapa.gd`, um `Control` de 280x190 na margem direita inferior, 20 pixels das duas
 bordas, logo abaixo do botão de turno.
 
-- **Desenho.** Uma casa por pixel de terreno, na cor do dono (`CORES_DONO`), com a névoa por cima
-  lida de `jogo.explorado_por(0, casa)`. A moldura é de 1 pixel.
+- **Largura igual à do botão.** O dono pediu que a caixa tivesse a mesma largura do botão de
+  próximo turno, que mede 280x52 e mora logo acima dela. A caixa passou para 280x190, e o botão
+  subiu 34 pixels no mesmo dia, para manter 8 pixels de folga acima do minimapa. A altura de 190
+  tem dois motivos, e os dois estavam na mesa quando o número saiu: é a proporção do mapa grande
+  (280 vezes 30 dividido por 44 dá 190,9, arredondado para 190) e é a altura que cabe entre o pé do
+  botão e a margem de 20 pixels da borda de baixo, porque o pé do botão fica a 218 pixels dessa
+  borda e 218 menos 8 menos 20 dá 190. Um motivo não exclui o outro: a proporção do mapa e a folga
+  do canto caem no mesmo número.
+- **A casa não é exatamente quadrada, e é decisão.** A caixa reparte 280 pixels entre as colunas do
+  mapa e 190 entre as linhas, uma casa por retângulo. Com isso a casa deixa de ser exatamente
+  quadrada: fica até 9,5 por cento mais larga que alta no mapa pequeno (24x18), 3,9 por cento no
+  mapa normal (34x24) e 0,5 por cento no mapa grande (44x30), medida na largura da casa. Isso é
+  decisão, não defeito: a largura manda, porque o pedido é que o minimapa tenha a largura do botão.
+- **Desenho.** Uma casa por retângulo, com alguns pixels de lado: cerca de 11,7 por 10,6 no mapa
+  pequeno (24x18) e 6,4 por 6,3 no grande (44x30). A casa sai na cor do dono (`CORES_DONO`), com a
+  névoa por cima lida de `jogo.explorado_por(0, casa)`. A moldura é de 1 pixel.
 - **Tom próprio de névoa.** A primeira versão copiava os tons da view 3D e a caixa saía preta: no
   turno 1 a média de luminância do recorte era 8 e o `build/minimapa.png` mostrava um retângulo
   ilegível. A casa nunca vista passou a usar ardósia de 0,145/0,16/0,185 e a casa explorada fora de
