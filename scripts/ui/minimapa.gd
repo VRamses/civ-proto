@@ -63,7 +63,10 @@ const DONO_HUMANO := 0
 const FUNDO := T.CINZA_1
 const PAPEL := T.CINZA_2
 const QUADRADO_DA_CIDADE := T.CINZA_3
-const CONTORNO_DA_VISTA := T.TINTA_DO_TOPO
+# O retangulo da vista e a tinta do topo com 42 por cento, e nao a tinta cheia: medido em
+# build/minimapa.png, na tinta cheia ele fica tao claro quanto a moldura da caixa e o canto le como
+# duas bordas encaixadas em vez de mapa com uma area marcada.
+const CONTORNO_DA_VISTA := Color(T.TINTA_DO_TOPO.r, T.TINTA_DO_TOPO.g, T.TINTA_DO_TOPO.b, 0.42)
 
 # A água não está em GRADE.CORES: hex_grid.gd sorteia um tom entre dois para ela. Aqui vai o
 # tom do meio, o mesmo da costa clara, para o mar do minimapa não piscar de casa em casa.
