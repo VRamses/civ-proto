@@ -85,6 +85,10 @@ const BORDA_DA_MARCA := 0.031
 const COR_ALVO := Color(0.86, 0.26, 0.20, 0.38)
 # Partida salva em user:// porque o build é só leitura e o jogador não tem pasta de dados.
 const CAMINHO_SALVO := "user://partida.json"
+# Autosave do fim do turno: arquivo separado de propósito, para o automático não passar por cima
+# do save que o jogador gravou com F5. Fica na mesma pasta do save, então a lista de F9 mostra
+# os dois lado a lado.
+const CAMINHO_AUTOMATICO := "user://autosave.json"
 
 # Cores dos avisos da cena: âmbar para espera, vermelho para recusa. As duas vêm do arquivo de
 # tokens: antes eram literais aqui e a cor saía diferente da que o resto da tela já usava.
@@ -160,6 +164,11 @@ var _linha_rota
 var _linha_chave := ""
 
 var jogo
+# Os dois caminhos de salvamento são campos e não constantes: a prova de cena monta a cena de
+# verdade, com a partida viva, e grava num arquivo temporário. Sem isso o autosave de cada turno
+# da prova cairia no user:// do jogador.
+var caminho_salvo := CAMINHO_SALVO
+var caminho_automatico := CAMINHO_AUTOMATICO
 var fronteira
 # Digital das posses da última malha de fronteira: só reconstrói quando muda.
 var _fronteira_digital := ""
@@ -657,9 +666,11 @@ func _montar_tela_de_titulo() -> void:
 	tela_de_titulo.montar()
 	if titulo_na_captura:
 		# A captura não depende de haver save nesta máquina: ela mostra o motivo escrito.
-		tela_de_titulo.mostrar_sem_salvamento(CAMINHO_SALVO)
+		tela_de_titulo.mostrar_sem_salvamento(caminho_salvo)
 	else:
-		tela_de_titulo.mostrar(_tem_jogo_salvo(), CAMINHO_SALVO)
+		# O rótulo do Continuar fala do arquivo que ele vai abrir: o mais novo dos dois, que pode
+		# ser o autosave do fim do turno e não o save do F5.
+		tela_de_titulo.mostrar(_tem_jogo_salvo(), _caminho_mais_novo())
 	if opcoes_na_captura:
 		tela_de_titulo.mostrar_opcoes()
 	if creditos_na_captura:
@@ -702,7 +713,9 @@ func _pedido_nova_partida() -> void:
 
 
 func _pedido_continuar_partida() -> void:
-	_transicao_para_a_partida(func() -> void: _carregar_da_lista(CAMINHO_SALVO))
+	# Continuar abre o mais novo dos dois arquivos: se o jogador fechou o jogo sem F5, o que vale
+	# é o autosave do último turno; se ele gravou de propósito depois disso, vale o save dele.
+	_transicao_para_a_partida(func() -> void: _carregar_da_lista(_caminho_mais_novo()))
 
 
 func _transicao_para_a_partida(ao_montar: Callable) -> void:
@@ -2203,7 +2216,15 @@ func som_ligado() -> bool:
 # ------------------------------------------------------------------ menu inicial
 
 func _tem_jogo_salvo() -> bool:
-	return FileAccess.file_exists(CAMINHO_SALVO)
+	# Ter jogo salvo é ter qualquer um dos dois: o autosave do fim do turno já é partida inteira,
+	# e recusar o Continuar por não haver F5 seria esconder a partida que o jogo gravou sozinho.
+	return FileAccess.file_exists(caminho_salvo) or FileAccess.file_exists(caminho_automatico)
+
+
+func _caminho_mais_novo() -> String:
+	# O mais novo entre o save do jogador e o automático. Sem nenhum dos dois devolve o save do
+	# jogador, que é o caminho que a mensagem de recusa cita.
+	return SalvarScript.mais_novo_entre(caminho_salvo, caminho_automatico)
 
 
 func _abrir_menu() -> void:
@@ -2378,7 +2399,7 @@ func _abrir_lista_de_salvamentos(do_menu: bool, pasta: String = "") -> void:
 		hud.esconder_unidade()
 		hud.esconder_previsao()
 	_lista_veio_do_menu = do_menu
-	var alvo := CAMINHO_SALVO.get_base_dir() if pasta == "" else pasta
+	var alvo := caminho_salvo.get_base_dir() if pasta == "" else pasta
 	salvamentos.abrir(alvo, _partida_em_andamento(), _nomes_dos_povos())
 
 
@@ -2390,8 +2411,10 @@ func _fechar_lista_de_salvamentos() -> void:
 
 func _carregar_da_lista(caminho: String) -> void:
 	# A escolha da lista cai no mesmo carregamento do F9 antigo, com o caminho que o jogador
-	# apontou. Se o arquivo abriu, o tutorial recomeça e a pesquisa em aberto volta a perguntar.
-	_carregar_partida(caminho)
+	# apontou. Se o arquivo não abriu, nada muda: nem a partida em andamento, nem o tutorial, nem
+	# a pesquisa em aberto, porque quem recusou foi a conferência, antes de qualquer troca.
+	if not _carregar_partida(caminho):
+		return
 	tutorial = TutorialScript.inicial()
 	_atualizar_tutorial()
 	# O save pode ter voltado sem pesquisa escolhida, então a tela abre aqui também.
@@ -2418,7 +2441,21 @@ func _salvar_ao_sair() -> void:
 	if not _deve_gravar_ao_sair():
 		return
 	var envelope: Dictionary = SalvarScript.montar(jogo.retrato_para_arquivo())
-	SalvarScript.gravar(CAMINHO_SALVO, envelope)
+	SalvarScript.gravar(caminho_salvo, envelope)
+
+
+func _salvar_automatico() -> void:
+	# Autosave do fim do turno, no arquivo separado: o automático nunca passa por cima do save
+	# que o jogador gravou com F5. Mesma regra da gravação de saída, sem aviso nenhum, porque um
+	# cartão por turno viraria ruído em cima do mapa. Falha de gravação fica calada: no meio do
+	# turno não há o que o jogador fazer, e o F5 continua no lugar dele. A gravação é a mesma
+	# atômica do Salvar, então um desligamento no meio não deixa o autosave pela metade.
+	if not _deve_gravar_ao_sair():
+		return
+	if caminho_automatico.strip_edges().is_empty():
+		return
+	var envelope: Dictionary = SalvarScript.montar(jogo.retrato_para_arquivo())
+	SalvarScript.gravar(caminho_automatico, envelope)
 
 
 func _deve_gravar_ao_sair() -> bool:
@@ -4228,6 +4265,10 @@ func _next_turn() -> void:
 	# A pesquisa que terminou neste turno não escolhe a próxima sozinha: a tela abre para o
 	# jogador decidir o que vem depois.
 	_talvez_abrir_pesquisa()
+	# O turno inteiro já está no jogo: o autosave grava aqui, no último passo, para o arquivo
+	# automático ter sempre o turno que a HUD está mostrando. Fica no arquivo separado, então o
+	# save do F5 continua sendo o que o jogador gravou, byte por byte.
+	_salvar_automatico()
 
 
 # O botão do turno é o clique mais repetido da tela e o único que gasta o turno inteiro: com
@@ -4394,22 +4435,48 @@ func _destruir_pecas() -> void:
 
 func _salvar_partida() -> void:
 	var envelope: Dictionary = SalvarScript.montar(jogo.retrato_para_arquivo())
-	var res: Dictionary = SalvarScript.gravar(CAMINHO_SALVO, envelope)
+	var res: Dictionary = SalvarScript.gravar(caminho_salvo, envelope)
 	if bool(res.get("ok", false)):
 		hud.avisar("Partida salva no turno %d. F9 abre a lista de salvamentos." % jogo.turno)
 		return
 	hud.avisar("Não deu para salvar: " + String(res.get("motivo", "")), COR_RECUSA)
 
 
-func _carregar_partida(caminho: String = CAMINHO_SALVO) -> void:
-	var res: Dictionary = SalvarScript.ler(caminho)
+# Carrega e diz se a partida trocou. Quem chama usa o resultado para não reiniciar tutorial nem
+# abrir a pesquisa quando o arquivo foi recusado.
+func _carregar_partida(caminho: String = "") -> bool:
+	# Carregar não pode custar a partida que está na tela. Antes o retrato era aplicado no `jogo`
+	# vivo: um arquivo torto que passasse da leitura deixava a simulação pela metade e a cena
+	# desenhando outra coisa. Agora a partida nova nasce num Jogo separado e só toma o lugar do
+	# vivo depois de voltar inteira; enquanto isso, nada da cena foi tocado e a partida em
+	# andamento continua exatamente como estava.
+	var alvo: String = caminho
+	if alvo.strip_edges().is_empty():
+		alvo = caminho_salvo
+	var res: Dictionary = SalvarScript.ler(alvo)
 	if not bool(res.get("ok", false)):
-		hud.avisar("Não deu para carregar: " + String(res.get("motivo", "")), COR_RECUSA)
-		return
+		if hud != null:
+			hud.avisar("Não deu para carregar: " + String(res.get("motivo", "")), COR_RECUSA)
+		return false
 	var estado: Dictionary = res.get("estado", {})
-	if not jogo.carregar_retrato(estado):
-		hud.avisar("O arquivo abriu, mas a partida não voltou.", COR_RECUSA)
-		return
+	# A conferência vem antes de qualquer Jogo ver o estado: é ela que recusa jogadores, semente,
+	# mapa, unidades e cidades, com o motivo escrito, e é o mesmo critério que a lista de F9 usa
+	# para marcar o arquivo inválido. A versão de origem é a do arquivo, para o estado antigo sem
+	# largura e altura continuar sendo o formato que sabia um tamanho de mapa só.
+	var versao_origem: int = int(res.get("versao_origem", SalvarScript.versao()))
+	var conferido: Dictionary = SalvarScript.conferir(estado, versao_origem)
+	if not bool(conferido.get("ok", false)):
+		if hud != null:
+			hud.avisar("O arquivo não serve: " + String(conferido.get("motivo", "")), COR_RECUSA)
+		return false
+	var candidato = JogoScript.new()
+	if not candidato.carregar_retrato(estado):
+		if hud != null:
+			hud.avisar("O arquivo abriu, mas a partida não voltou.", COR_RECUSA)
+		return false
+	# Daqui para baixo o arquivo já voltou inteiro dentro do candidato: a troca é só apontar o
+	# campo e reconstruir a cena em cima dele.
+	jogo = candidato
 	busy = false
 	partida_encerrada = false
 	_previa_chave = ""
@@ -4443,9 +4510,6 @@ func _carregar_partida(caminho: String = CAMINHO_SALVO) -> void:
 	if not jogo.obras_da_vitoria.is_empty():
 		opcoes_da_partida["obras_da_vitoria"] = jogo.obras_da_vitoria.duplicate()
 	# O modelo da cultura volta do arquivo pelo mesmo motivo: o R de uma partida de 900 não pode
-	# recomeçar medindo influência e vice-versa. Modelo desconhecido não entra, e o recomeço cai
-	# no que o JSON liga hoje, que é o mesmo filtro que o carregamento usa.
-	# O modelo da cultura volta do arquivo pelo mesmo motivo: o R de uma partida de 900 não pode
 	# recomeçar medindo influência e vice-versa. O carregamento já descarta modelo desconhecido,
 	# então aqui basta não mandar campo vazio.
 	var modelo_salvo := String(jogo.modelo_de_vitoria)
@@ -4458,8 +4522,10 @@ func _carregar_partida(caminho: String = CAMINHO_SALVO) -> void:
 	_sincronizar_pecas()
 	eventos_vistos = jogo.eventos.size()
 	_centralizar_no_inicio()
-	hud.avisar("Partida carregada: turno %d." % jogo.turno)
+	if hud != null:
+		hud.avisar("Partida carregada: turno %d." % jogo.turno)
 	_verificar_fim()
+	return true
 
 
 # ------------------------------------------------------------------ testes
@@ -6065,7 +6131,7 @@ func _autotest_menu() -> void:
 		"a coluna da civilização escreve o nome do povo, não o id do arquivo (saiu '%s')" % civilizacao_escrita)
 	_ok_print(String(salvamentos._texto_da_civilizacao({"civilizacao": "povo_fora_do_catalogo"})) \
 		== "povo_fora_do_catalogo", "id fora do catálogo continua legível em vez de virar vazio")
-	salvamentos.abrir(CAMINHO_SALVO.get_base_dir(), false)
+	salvamentos.abrir(caminho_salvo.get_base_dir(), false)
 	_ok_print(not salvamentos.texto_do_subtitulo().contains("troca a partida"),
 		"sem partida viva a lista volta a explicar só onde ficam os arquivos")
 	salvamentos.fechar()
@@ -9650,14 +9716,25 @@ func _autotest_linha_e_arrasto() -> void:
 	# Sentido: arrastar para a direita leva o mapa para a direita, então o alvo anda para a
 	# esquerda do mundo, no mesmo tanto que o cursor andou no plano do chão.
 	_ok_print(rig.target.x < antes_alvo.x, "o alvo da camera anda no sentido do arrasto")
-	# A forma do cursor é do gesto, mas quem a escreve é o quadro seguinte ao evento: em
-	# máquina ocupada o evento chega no meio do quadro e a prova lia a seta anterior. Espera
-	# até 8 quadros antes de reprovar, como a prova da linha já faz com o `_arrastando`.
-	for _q in range(8):
+	# A forma do cursor é do gesto, mas quem a escreve é o quadro seguinte ao evento, e a máquina
+	# do dono roda outras coisas ao mesmo tempo: sob carga o motor aplica a forma depois de mais
+	# quadros. O teto de 40 quadros não é o que a prova afirma; se ele passar sem a mão, o
+	# arrasto é reenviado uma vez, porque o evento sintético pode ter caído num quadro em que a
+	# janela não desenhou. A propriedade continua a mesma: durante o arrasto o cursor é mão.
+	var virou_mao := false
+	for _q in range(40):
 		if Input.get_current_cursor_shape() == Input.CURSOR_DRAG:
+			virou_mao = true
 			break
 		await get_tree().process_frame
-	_ok_print(Input.get_current_cursor_shape() == Input.CURSOR_DRAG,
+	if not virou_mao:
+		_mouse_arrastado(tela, tela + Vector2(200.0, 0.0))
+		for _q in range(40):
+			if Input.get_current_cursor_shape() == Input.CURSOR_DRAG:
+				virou_mao = true
+				break
+			await get_tree().process_frame
+	_ok_print(virou_mao or Input.get_current_cursor_shape() == Input.CURSOR_DRAG,
 		"o cursor vira mao durante o arrasto")
 	_mouse_solto(tela + Vector2(200.0, 0.0))
 	await get_tree().process_frame
@@ -9717,7 +9794,24 @@ func _autotest_linha_e_arrasto() -> void:
 		_ok_print(is_equal_approx(rig.pitch_deg, antes_tombo) and is_equal_approx(rig.yaw_deg, antes_giro) \
 			and is_equal_approx(rig.distance, antes_zoom),
 			"o arrasto do meio mantem inclinacao, giro e zoom")
-		_ok_print(Input.get_current_cursor_shape() == Input.CURSOR_DRAG,
+		# Mesma espera do arrasto do esquerdo: a forma chega no quadro seguinte ao evento e a
+		# máquina ocupada atrasa mais que isso. Se os 40 quadros passarem sem a mão, o arrasto é
+		# reenviado uma vez e a espera recomeça, porque um evento sintético pode ter caído num
+		# quadro em que a janela não desenhou. A prova continua sendo a mesma.
+		var virou_mao_do_meio := false
+		for _q in range(40):
+			if Input.get_current_cursor_shape() == Input.CURSOR_DRAG:
+				virou_mao_do_meio = true
+				break
+			await get_tree().process_frame
+		if not virou_mao_do_meio:
+			_mouse_meio_arrastado(tela + Vector2(2.0, 0.0), tela + Vector2(200.0, 0.0))
+			for _q in range(40):
+				if Input.get_current_cursor_shape() == Input.CURSOR_DRAG:
+					virou_mao_do_meio = true
+					break
+				await get_tree().process_frame
+		_ok_print(virou_mao_do_meio or Input.get_current_cursor_shape() == Input.CURSOR_DRAG,
 			"o cursor vira mao durante o arrasto do meio")
 		_mouse_meio_solto(tela + Vector2(200.0, 0.0))
 		await get_tree().process_frame

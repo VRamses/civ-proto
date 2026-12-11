@@ -208,12 +208,61 @@ static func migrar(estado: Dictionary, de_versao: int) -> Dictionary:
 	return novo
 
 
-# Confere o mínimo que o jogo precisa para abrir uma partida salva.
-static func conferir(estado: Dictionary) -> Dictionary:
+# Confere o mínimo que o jogo precisa para abrir uma partida salva. Cada campo tem a sua
+# mensagem, porque a lista de salvamentos mostra o motivo ao jogador em vez de prometer uma
+# carga que falharia. "de_versao" é a versão do arquivo de onde o estado veio: largura e altura
+# só passaram a existir quando o jogador escolheu o tamanho do mapa, então arquivo antigo sem
+# elas continua aceito (34x24 era o único tamanho que ele sabia), e arquivo da versão de agora
+# sem elas é recusado, senão o retrato de 44x30 voltaria como 34x24 e as peças cairiam fora.
+static func conferir(estado: Dictionary, de_versao: int = VERSAO) -> Dictionary:
 	if not estado.has("turno"):
 		return _motivo("falta turno")
 	if not _inteiro(estado.get("turno", null)):
 		return _motivo("turno nao e inteiro")
+
+	# Semente e jogadores existem desde o primeiro formato: sem a semente o mapa carregado não
+	# é o mapa gravado, e sem os jogadores não há dono, ouro nem cor para ninguém.
+	if not estado.has("semente"):
+		return _motivo("falta semente")
+	if not _inteiro(estado.get("semente", null)):
+		return _motivo("semente nao e inteiro")
+	if not estado.has("jogadores"):
+		return _motivo("falta jogadores")
+	if typeof(estado.get("jogadores", null)) != TYPE_ARRAY:
+		return _motivo("jogadores nao e lista")
+	var jogadores: Array = estado["jogadores"]
+	if jogadores.is_empty():
+		return _motivo("jogadores vazio")
+	var donos_vistos := {}
+	for indice_do_jogador in range(jogadores.size()):
+		var posicao_do_jogador: int = indice_do_jogador + 1
+		if typeof(jogadores[indice_do_jogador]) != TYPE_DICTIONARY:
+			return _motivo("jogador %d nao e objeto" % posicao_do_jogador)
+		var jogador: Dictionary = jogadores[indice_do_jogador]
+		if not jogador.has("id"):
+			return _motivo("jogador %d sem id" % posicao_do_jogador)
+		if not _nao_negativo(jogador.get("id", null)):
+			return _motivo("id do jogador %d nao e inteiro nao negativo" % posicao_do_jogador)
+		var id_do_jogador := int(jogador.get("id", 0))
+		if donos_vistos.has(id_do_jogador):
+			return _motivo("jogador %d repete o id %d" % [posicao_do_jogador, id_do_jogador])
+		donos_vistos[id_do_jogador] = true
+		# "vivo" não está no retrato de hoje (quem caiu é "eliminados", que o jogo deriva do
+		# estado da partida). Quando um arquivo trouxer o campo, ele precisa ser booleano; a
+		# ausência continua sendo o arquivo antigo, que não guardava isso.
+		if jogador.has("vivo") and typeof(jogador.get("vivo", null)) != TYPE_BOOL:
+			return _motivo("vivo do jogador %d nao e booleano" % posicao_do_jogador)
+
+	if de_versao >= VERSAO:
+		if not estado.has("largura"):
+			return _motivo("falta largura")
+		if not estado.has("altura"):
+			return _motivo("falta altura")
+	for dimensao in ["largura", "altura"]:
+		if not estado.has(dimensao):
+			continue
+		if not _inteiro(estado.get(dimensao, null)) or int(estado.get(dimensao, 0)) < 2:
+			return _motivo("%s nao e inteiro de pelo menos 2" % String(dimensao))
 
 	if not estado.has("unidades"):
 		return _motivo("falta unidades")
@@ -400,7 +449,7 @@ static func _item_da_lista(caminho: String, arquivo: String) -> Dictionary:
 		item["motivo"] = String(lido.get("motivo", "arquivo invalido"))
 		return item
 	var estado_lido: Dictionary = lido.get("estado", {})
-	var conferido: Dictionary = conferir(estado_lido)
+	var conferido: Dictionary = conferir(estado_lido, int(lido.get("versao_origem", versao())))
 	if not bool(conferido.get("ok", false)):
 		item["motivo"] = String(conferido.get("motivo", "estado incompleto"))
 		return item
@@ -465,6 +514,32 @@ static func _povos() -> Dictionary:
 			continue
 		_catalogo_de_povos[id] = String(lider.get("nome", ""))
 	return _catalogo_de_povos
+
+
+# Entre dois arquivos de salvamento, o caminho do mais novo. É o que "Continuar" abre: a partida
+# mais perto de onde o jogador parou, seja o save do F5, seja o automático do fim do turno.
+# Arquivo que não existe e arquivo sem data declarada perdem; empate fica com o primeiro, porque
+# o primeiro é o save do jogador, o que ele mandou guardar de propósito.
+static func mais_novo_entre(a: String, b: String) -> String:
+	if not FileAccess.file_exists(b):
+		return a
+	if not FileAccess.file_exists(a):
+		return b
+	var da: String = _data_do_arquivo(a)
+	var db: String = _data_do_arquivo(b)
+	if db.is_empty():
+		return a
+	if da.is_empty() or da < db:
+		return b
+	return a
+
+
+# Data do envelope sem validar o resto: só ela decide qual dos dois arquivos é o mais novo.
+static func _data_do_arquivo(caminho: String) -> String:
+	var bruto: String = FileAccess.get_file_as_string(caminho)
+	if bruto.is_empty():
+		return ""
+	return String(_envelope_bruto(bruto).get("gravado_em", ""))
 
 
 # Data ISO 8601 em UTC ordena como texto, então a comparação direta basta. Data ausente (arquivo

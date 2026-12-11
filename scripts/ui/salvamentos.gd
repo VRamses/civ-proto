@@ -49,6 +49,11 @@ const ESPERA_DA_CONFIRMACAO := 4.0
 const SUBTITULO_PADRAO := "Os arquivos ficam na pasta do usuário, do mais novo para o mais antigo. F5 grava durante a partida."
 const SUBTITULO_COM_PARTIDA := "Abrir um arquivo troca a partida em andamento pela do arquivo. F5 grava a de agora."
 
+# Nome do arquivo que o jogo grava sozinho no fim de cada turno. A linha da lista não mostra
+# "autosave": mostra o que o arquivo é e em que turno ele está, porque é isso que o jogador
+# precisa saber para escolher entre a partida automática e a que ele gravou.
+const ARQUIVO_AUTOMATICO := "autosave.json"
+
 var _aberto := false
 var _pasta := ""
 var _nomes := {}
@@ -224,12 +229,8 @@ func texto_da_linha(indice: int) -> String:
 	if indice < 0 or indice >= _itens.size():
 		return ""
 	var item: Dictionary = _itens[indice]
-	var valido := bool(item.get("valido", false))
-	var nome := String(item.get("nome", ""))
-	if not valido:
-		nome += "  ·  inválido"
 	return "%s   %s   %s   %s" % [
-		nome,
+		_nome_do_item(item),
 		_data_legivel(String(item.get("gravado_em", ""))),
 		_texto_do_turno(item),
 		_texto_da_civilizacao(item),
@@ -336,9 +337,7 @@ func _criar_linha(indice: int) -> Button:
 	var x_data := x_nome + COL_NOME
 	var x_turno := x_data + COL_DATA
 	var x_civ := x_turno + COL_TURNO
-	var nome := String(item.get("nome", ""))
-	if not valido:
-		nome += "  ·  inválido"
+	var nome := _nome_do_item(item)
 	linha.add_child(_celula(nome, x_nome, COL_NOME - 12.0, T.TEXTO if valido else T.VERMELHO))
 	linha.add_child(_celula(_data_legivel(String(item.get("gravado_em", ""))), x_data, COL_DATA - 8.0, T.TEXTO_SECUNDARIO))
 	linha.add_child(_celula(_texto_do_turno(item), x_turno, COL_TURNO - 8.0, T.TEXTO_SECUNDARIO))
@@ -499,6 +498,20 @@ func _data_legivel(iso: String) -> String:
 		int(partes.get("day", 1)), int(partes.get("month", 1)), int(partes.get("year", 1970)),
 		int(partes.get("hour", 0)), int(partes.get("minute", 0)),
 	]
+
+
+# Nome que a linha mostra. O arquivo automático não se chama "autosave" na cara do jogador: ele
+# é o "Automático", e a linha diz o turno dele, que é o que decide se vale abrir no lugar do save
+# gravado à mão. Arquivo inválido continua marcado, mas sem prometer o turno que não foi lido.
+func _nome_do_item(item: Dictionary) -> String:
+	var valido := bool(item.get("valido", false))
+	var automatico := String(item.get("caminho", "")).get_file() == ARQUIVO_AUTOMATICO
+	var nome := String(item.get("nome", ""))
+	if automatico:
+		nome = "Automático" if not valido else "Automático, turno %d" % int(item.get("turno", 0))
+	if not valido:
+		nome += "  ·  inválido"
+	return nome
 
 
 func _texto_do_turno(item: Dictionary) -> String:

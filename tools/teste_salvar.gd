@@ -4,7 +4,9 @@ extends SceneTree
 # completo de uma partida real com território, e também de uma partida de seis donos com povo,
 # líder e uma relação por dono no arquivo. Cobre também a lista de salvamentos (T13): os
 # envelopes v1 a v4, o arquivo corrompido, o de versão futura, a pasta vazia, a que não existe e o
-# apagar de arquivo existente e de arquivo que já sumiu.
+# apagar de arquivo existente e de arquivo que já sumiu. Cobre ainda o arquivo automático do fim do
+# turno (T2): qual dos dois o "Continuar" abre, com empate e arquivo ausente, os cinco jeitos de
+# estragar um autosave e a volta exata de um autosave do turno 20.
 # Roda sem tela: Godot --headless --path . --script tools/teste_salvar.gd --quit
 # Contrato: docs/estudio/10-salvar-carregar.md
 
@@ -22,7 +24,7 @@ const SEMENTE := 20261202
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 415
+const TOTAL_ESPERADO := 477
 
 var falhas := 0
 var provas := 0
@@ -56,6 +58,7 @@ func _initialize() -> void:
 	_conferir_recusa_de_rota()
 	_conferir_recusa_de_melhoria()
 	_conferir_lista_e_apagar()
+	_conferir_arquivo_automatico()
 	_limpar()
 	_ok(not DirAccess.dir_exists_absolute(PASTA), "a pasta temporaria em user:// foi apagada no fim")
 	_ok(not DirAccess.dir_exists_absolute(PASTA_NO_PROJETO), "o projeto nao guarda pasta temporaria da suite")
@@ -84,6 +87,8 @@ func _estado_exemplo() -> Dictionary:
 	# que é como o JSON guarda a casa. Acentuação de propósito, para provar UTF-8.
 	return {
 		"semente": 20261201,
+		"largura": 34,
+		"altura": 24,
 		"turno": 12,
 		"jogadores": [
 			{"id": 0, "nome": "Jogador", "ouro": 20},
@@ -632,6 +637,96 @@ func _conferir_conferir() -> void:
 	var do_disco: Dictionary = _estado_exemplo()
 	do_disco["cidades"] = [{"id": 4, "tiles": [{"x": 9.0, "y": 7.0}], "raio": 2.0, "cultura_gasta": 4.0}]
 	_ok(bool(SALVAR.conferir(do_disco).get("ok", false)), "conferir aceita raio e cultura em float inteiro")
+
+	# Semente: sem ela a partida carregada não gera o mesmo mapa, então o arquivo não serve.
+	var sem_semente: Dictionary = _estado_exemplo()
+	sem_semente.erase("semente")
+	var r_semente: Dictionary = SALVAR.conferir(sem_semente)
+	_ok(not bool(r_semente.get("ok", true)), "conferir recusa estado sem a chave semente")
+	_ok(String(r_semente.get("motivo", "")) == "falta semente",
+		"o motivo da recusa é próprio da semente: " + String(r_semente.get("motivo", "")))
+	var semente_texto: Dictionary = _estado_exemplo()
+	semente_texto["semente"] = "20261201"
+	_ok(not bool(SALVAR.conferir(semente_texto).get("ok", true)),
+		"conferir recusa semente que não é inteiro")
+
+	# Jogadores: a lista de povos é o que diz de quem é cada peça, e a lista de F9 chamava de
+	# válido um arquivo que a carga não conseguiria abrir.
+	var sem_jogadores: Dictionary = _estado_exemplo()
+	sem_jogadores.erase("jogadores")
+	var r_jogadores: Dictionary = SALVAR.conferir(sem_jogadores)
+	_ok(not bool(r_jogadores.get("ok", true)), "conferir recusa estado sem a chave jogadores")
+	_ok(String(r_jogadores.get("motivo", "")) == "falta jogadores",
+		"o motivo da recusa é próprio dos jogadores: " + String(r_jogadores.get("motivo", "")))
+	var jogadores_texto: Dictionary = _estado_exemplo()
+	jogadores_texto["jogadores"] = "Jogador e Rival"
+	var r_jogadores_texto: Dictionary = SALVAR.conferir(jogadores_texto)
+	_ok(not bool(r_jogadores_texto.get("ok", true)), "conferir recusa jogadores que não são lista")
+	_ok(String(r_jogadores_texto.get("motivo", "")) == "jogadores nao e lista",
+		"o motivo diz que jogadores não é lista: " + String(r_jogadores_texto.get("motivo", "")))
+	var jogadores_vazio: Dictionary = _estado_exemplo()
+	jogadores_vazio["jogadores"] = []
+	_ok(not bool(SALVAR.conferir(jogadores_vazio).get("ok", true)),
+		"conferir recusa lista de jogadores vazia")
+	var jogador_sem_id: Dictionary = _estado_exemplo()
+	jogador_sem_id["jogadores"] = [{"nome": "Jogador"}]
+	var r_jogador_sem_id: Dictionary = SALVAR.conferir(jogador_sem_id)
+	_ok(not bool(r_jogador_sem_id.get("ok", true)), "conferir recusa jogador sem id")
+	_ok(String(r_jogador_sem_id.get("motivo", "")) == "jogador 1 sem id",
+		"o motivo diz qual jogador ficou sem id: " + String(r_jogador_sem_id.get("motivo", "")))
+	var jogador_id_texto: Dictionary = _estado_exemplo()
+	jogador_id_texto["jogadores"] = [{"id": "zero"}]
+	_ok(not bool(SALVAR.conferir(jogador_id_texto).get("ok", true)),
+		"conferir recusa id de jogador que não é inteiro")
+	var jogador_repetido: Dictionary = _estado_exemplo()
+	jogador_repetido["jogadores"] = [{"id": 0}, {"id": 0}]
+	var r_repetido: Dictionary = SALVAR.conferir(jogador_repetido)
+	_ok(not bool(r_repetido.get("ok", true)), "conferir recusa id de jogador repetido")
+	_ok(String(r_repetido.get("motivo", "")).contains("repete o id 0"),
+		"o motivo diz qual id se repetiu: " + String(r_repetido.get("motivo", "")))
+	var vivo_texto: Dictionary = _estado_exemplo()
+	vivo_texto["jogadores"] = [{"id": 0, "vivo": "sim"}]
+	_ok(not bool(SALVAR.conferir(vivo_texto).get("ok", true)),
+		"conferir recusa vivo que não é booleano")
+	var vivo_bom: Dictionary = _estado_exemplo()
+	vivo_bom["jogadores"] = [{"id": 0, "vivo": true}, {"id": 1, "vivo": false}]
+	_ok(bool(SALVAR.conferir(vivo_bom).get("ok", false)), "conferir aceita vivo booleano nos jogadores")
+
+	# Mapa: o tamanho com que a partida volta. É conferido na versão de hoje, porque só o
+	# formato atual guarda largura e altura; arquivo antigo não tinha de onde tirá-las.
+	var sem_largura: Dictionary = _estado_exemplo()
+	sem_largura.erase("largura")
+	var r_largura: Dictionary = SALVAR.conferir(sem_largura)
+	_ok(not bool(r_largura.get("ok", true)), "conferir recusa estado sem a chave largura")
+	_ok(String(r_largura.get("motivo", "")) == "falta largura",
+		"o motivo da recusa é próprio da largura: " + String(r_largura.get("motivo", "")))
+	var sem_altura: Dictionary = _estado_exemplo()
+	sem_altura.erase("altura")
+	var r_altura: Dictionary = SALVAR.conferir(sem_altura)
+	_ok(not bool(r_altura.get("ok", true)), "conferir recusa estado sem a chave altura")
+	_ok(String(r_altura.get("motivo", "")) == "falta altura",
+		"o motivo da recusa é próprio da altura: " + String(r_altura.get("motivo", "")))
+	var largura_texto: Dictionary = _estado_exemplo()
+	largura_texto["largura"] = "trinta e quatro"
+	_ok(not bool(SALVAR.conferir(largura_texto).get("ok", true)),
+		"conferir recusa largura que não é inteiro")
+	var largura_zero: Dictionary = _estado_exemplo()
+	largura_zero["largura"] = 0
+	_ok(not bool(SALVAR.conferir(largura_zero).get("ok", true)), "conferir recusa largura zero")
+	var altura_um: Dictionary = _estado_exemplo()
+	altura_um["altura"] = 1
+	_ok(not bool(SALVAR.conferir(altura_um).get("ok", true)), "conferir recusa altura 1")
+	var mapa_grande: Dictionary = _estado_exemplo()
+	mapa_grande["largura"] = 44
+	mapa_grande["altura"] = 30
+	_ok(bool(SALVAR.conferir(mapa_grande).get("ok", false)), "conferir aceita o mapa 44 por 30")
+	var v3_sem_mapa: Dictionary = _estado_exemplo()
+	v3_sem_mapa.erase("largura")
+	v3_sem_mapa.erase("altura")
+	_ok(bool(SALVAR.conferir(v3_sem_mapa, 3).get("ok", false)),
+		"conferir aceita arquivo v3 sem largura e altura, que é o formato que sabia um tamanho só")
+	_ok(not bool(SALVAR.conferir(v3_sem_mapa).get("ok", true)),
+		"e recusa o mesmo estado apresentado como versão de hoje")
 
 
 func _conferir_caminho_impossivel() -> void:
@@ -1715,6 +1810,121 @@ func _conferir_lista_e_apagar() -> void:
 	var do_nome_interno: Dictionary = _achado(itens_povo, "sem_lider")
 	_ok(String(do_nome_interno.get("civilizacao", "")) == "Jogador",
 		"arquivo sem lider cai no nome do jogador, veio \"%s\"" % String(do_nome_interno.get("civilizacao", "")))
+
+
+func _conferir_arquivo_automatico() -> void:
+	# O autosave é um envelope igual ao do F5, num arquivo separado, e o "Continuar" abre o mais
+	# novo dos dois. A prova cobre a escolha do mais novo (com empate e arquivo ausente), os cinco
+	# jeitos de estragar um autosave e a volta exata de um autosave do turno 20.
+	var pasta: String = PASTA + "/automatico"
+	DirAccess.make_dir_recursive_absolute(pasta)
+	var manual: String = pasta + "/partida.json"
+	var automatico: String = pasta + "/autosave.json"
+	var gravou_manual: bool = _gravar_para_lista(manual, SALVAR.versao(),
+		"2026-12-04T18:00:00Z", _estado_com_turno(24))
+	var gravou_automatico: bool = _gravar_para_lista(automatico, SALVAR.versao(),
+		"2026-12-04T19:00:00Z", _estado_com_turno(25))
+	_ok(gravou_manual and gravou_automatico,
+		"os dois arquivos da escolha do mais novo foram gravados")
+	_ok(SALVAR.mais_novo_entre(manual, automatico) == automatico,
+		"com o autosave mais novo, Continuar abre o autosave")
+	_ok(SALVAR.mais_novo_entre(automatico, manual) == automatico,
+		"a escolha nao depende da ordem dos argumentos")
+	gravou_automatico = _gravar_para_lista(automatico, SALVAR.versao(),
+		"2026-12-04T17:00:00Z", _estado_com_turno(23))
+	_ok(gravou_automatico, "o autosave foi regravado com data mais antiga")
+	_ok(SALVAR.mais_novo_entre(manual, automatico) == manual,
+		"com o F5 mais novo, Continuar abre o save do jogador")
+	# Empate: no mesmo segundo vale o save do jogador, que é a escolha explícita dele.
+	gravou_automatico = _gravar_para_lista(automatico, SALVAR.versao(),
+		"2026-12-04T18:00:00Z", _estado_com_turno(24))
+	_ok(gravou_automatico and SALVAR.mais_novo_entre(manual, automatico) == manual,
+		"no mesmo segundo dos dois, a escolha e o save do jogador")
+	_ok(SALVAR.mais_novo_entre(manual, pasta + "/nunca_existiu.json") == manual,
+		"arquivo que nao existe perde a escolha para o que existe")
+	_ok(SALVAR.mais_novo_entre(pasta + "/nunca_existiu.json", automatico) == automatico,
+		"e perde tambem quando e o primeiro da chamada")
+	_ok(SALVAR.mais_novo_entre(pasta + "/um.json", pasta + "/dois.json") == pasta + "/um.json",
+		"sem nenhum dos dois a escolha e o caminho do save do jogador, o primeiro da chamada")
+	_ok(SALVAR.mais_novo_entre("", automatico) == automatico
+			and SALVAR.mais_novo_entre(manual, "") == manual,
+		"caminho em branco nao vira escolha")
+
+	# Quatro jeitos de estragar o mesmo autosave: a leitura passa (o JSON existe e a versao e
+	# aceita) e quem recusa e a conferencia, cada um com o motivo proprio. O quinto e o texto
+	# cortado no meio, que nem chega a ser JSON.
+	var bom: Dictionary = _estado_com_turno(20)
+	var tortos: Array = []
+	var sem_largura: Dictionary = bom.duplicate(true)
+	sem_largura.erase("largura")
+	tortos.append(["falta largura", sem_largura])
+	var jogadores_como_texto: Dictionary = bom.duplicate(true)
+	jogadores_como_texto["jogadores"] = "Jogador e Rival"
+	tortos.append(["jogadores nao e lista", jogadores_como_texto])
+	var tile_torto: Dictionary = bom.duplicate(true)
+	var unidades_tortas: Array = (tile_torto.get("unidades", []) as Array).duplicate(true)
+	if not unidades_tortas.is_empty():
+		var primeira: Dictionary = unidades_tortas[0]
+		primeira["tile"] = {"x": 3}
+	tile_torto["unidades"] = unidades_tortas
+	tortos.append(["tile da unidade 1 nao tem dois numeros", tile_torto])
+	var sem_semente: Dictionary = bom.duplicate(true)
+	sem_semente.erase("semente")
+	tortos.append(["falta semente", sem_semente])
+	var indice_do_torto := 0
+	for torto_bruto in tortos:
+		var torto: Array = torto_bruto
+		indice_do_torto += 1
+		var caminho: String = pasta + "/torto_%d.json" % indice_do_torto
+		_ok(_gravar_para_lista(caminho, SALVAR.versao(), "2026-12-04T20:00:00Z", torto[1]),
+			"o arquivo torto %d foi gravado no disco" % indice_do_torto)
+		var lido: Dictionary = SALVAR.ler(caminho)
+		_ok(bool(lido.get("ok", false)),
+			"a leitura do arquivo torto %d passa: quem recusa e a conferencia" % indice_do_torto)
+		var conferido: Dictionary = SALVAR.conferir(lido.get("estado", {}),
+			int(lido.get("versao_origem", SALVAR.versao())))
+		_ok(not bool(conferido.get("ok", true)),
+			"a conferencia recusa o arquivo torto %d" % indice_do_torto)
+		_ok(String(conferido.get("motivo", "")) == String(torto[0]),
+			"o motivo do arquivo torto %d e proprio: %s" % [indice_do_torto,
+				String(conferido.get("motivo", ""))])
+	var texto: String = FileAccess.get_file_as_string(automatico)
+	_escrever(pasta + "/torto_5.json", texto.substr(0, texto.length() / 2))
+	var lido_cortado: Dictionary = SALVAR.ler(pasta + "/torto_5.json")
+	_ok(not bool(lido_cortado.get("ok", true)), "a leitura recusa o texto cortado no meio")
+	_ok(String(lido_cortado.get("motivo", "")) == "texto nao e JSON",
+		"e o motivo e o da leitura: " + String(lido_cortado.get("motivo", "")))
+
+	# Autosave do turno 20: uma partida de verdade jogada até lá, gravada no arquivo automático e
+	# carregada numa simulação nova, que tem de voltar exatamente igual.
+	var jogo = JOGO.new()
+	_ok(bool(jogo.iniciar(SEMENTE, 34, 24)), "a partida da prova do autosave inicia")
+	var jogou_ate_20 := true
+	var voltas_do_turno := 0
+	while int(jogo.turno) < 20 and voltas_do_turno < 40:
+		voltas_do_turno += 1
+		if not bool(jogo.executar({"tipo": "turno"}).get("ok", false)):
+			jogou_ate_20 = false
+			break
+	_ok(jogou_ate_20 and int(jogo.turno) == 20,
+		"a partida de prova chegou ao turno 20, veio no turno %d" % int(jogo.turno))
+	var estado_20: Dictionary = jogo.retrato_para_arquivo()
+	_ok(bool(SALVAR.gravar(automatico, SALVAR.montar(estado_20)).get("ok", false)),
+		"o autosave do turno 20 foi gravado no arquivo automatico")
+	var lido_20: Dictionary = SALVAR.ler(automatico)
+	_ok(bool(lido_20.get("ok", false)), "o autosave do turno 20 le de volta")
+	_ok(int(lido_20.get("estado", {}).get("turno", -1)) == 20,
+		"o autosave lido esta no turno 20, veio %s"
+			% str(lido_20.get("estado", {}).get("turno", "nada")))
+	_ok(bool(SALVAR.conferir(lido_20.get("estado", {}),
+			int(lido_20.get("versao_origem", 0))).get("ok", false)),
+		"a conferencia aceita o autosave do turno 20")
+	var volta = JOGO.new()
+	_ok(volta.carregar_retrato(lido_20.get("estado", {})),
+		"o autosave do turno 20 abre numa simulacao nova")
+	_ok(int(volta.turno) == 20, "a simulacao carregada esta no turno 20")
+	_ok(volta.assinatura() == jogo.assinatura(),
+		"o autosave do turno 20 devolve exatamente a partida que foi gravada")
 
 
 # Grava um envelope de versão escolhida para a prova da lista e diz se deu certo.
