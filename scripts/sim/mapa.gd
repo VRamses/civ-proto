@@ -1,6 +1,13 @@
 extends RefCounted
 # Modelo de terreno puro: sem malha, sem nó e sem câmera.
 # É a única fonte da fórmula de altura. A view (hex_grid.gd) só desenha o que este arquivo calcula.
+#
+# A camada de recurso também mora aqui, e só aqui: recurso é derivado da semente e do terreno,
+# igual ao relevo, então não entra no retrato salvo e não pode divergir do mapa que ele descreve.
+# A regra do sorteio fica em scripts/sim/recursos.gd; este arquivo só guarda o resultado e o
+# entrega pronto, uma vez por mapa.
+
+const RECURSOS := preload("res://scripts/sim/recursos.gd")
 
 const R := 1.0
 const SQRT3 := 1.7320508075688772
@@ -43,10 +50,21 @@ var _detalhe := FastNoiseLite.new()
 var _relevo := FastNoiseLite.new()
 # Nivel por cordilheira: preenchido de uma vez em _preencher_niveis_da_serra().
 var _niveis_da_serra := {}
+# Casa -> id do recurso, e o catalogo que o sorteio leu. Preenchido na primeira pergunta, nao em
+# gerar(): mapa que ninguem consulta nao paga o sorteio, e a suite do mapa gera dezenas.
+var recursos := {}
+var catalogo_recursos := {}
+var _recursos_prontos := false
 
 
 func gerar(semente_nova: int, largura_nova := 34, altura_nova := 24) -> void:
 	_niveis_da_serra.clear()
+	# Dicionario novo em vez de clear(): catalogo_recursos pode ser o mesmo objeto que outro mapa
+	# ou o cache do modulo esta lendo, e limpar aqui apagava a tabela debaixo dos pes de quem ja
+	# tinha consultado. A suite dos recursos pegou exatamente isso.
+	recursos = {}
+	catalogo_recursos = {}
+	_recursos_prontos = false
 	semente = semente_nova
 	largura = largura_nova
 	altura = altura_nova
@@ -234,5 +252,73 @@ func assinatura() -> String:
 		var linha_txt := ""
 		for coluna in range(largura):
 			linha_txt += tipo(Vector2i(coluna, linha)) + str(nivel(Vector2i(coluna, linha))) + "|"
+		partes.append(linha_txt)
+	return "\n".join(partes)
+
+
+# ------------------------------------------------------------------ camada de recurso
+
+# Sorteia os recursos na primeira pergunta. Não fica em gerar() porque mapa que ninguém consulta
+# não deve pagar o sorteio, e a mesma semente sempre dá o mesmo resultado: o estado aqui é cache,
+# não verdade separada.
+func _preparar_recursos() -> void:
+	if _recursos_prontos:
+		return
+	_recursos_prontos = true
+	# Copia defensiva: o modulo guarda a tabela num cache compartilhado e este mapa nao pode ser
+	# o dono dela, nem por acidente.
+	catalogo_recursos = RECURSOS.carregar().duplicate(true)
+	recursos = RECURSOS.colocar(catalogo_recursos, self)
+
+
+# O id do recurso que nasceu nesta casa, ou "" quando a casa está limpa.
+func recurso(p: Vector2i) -> String:
+	_preparar_recursos()
+	return String(recursos.get(p, ""))
+
+
+func tem_recurso(p: Vector2i) -> bool:
+	return not recurso(p).is_empty()
+
+
+# Quanto o recurso desta casa soma ao rendimento dela, nas cinco chaves de territorio.gd. Casa
+# limpa devolve tudo zerado, e o dicionário sai novo a cada chamada.
+func rendimento_do_recurso(p: Vector2i) -> Dictionary:
+	var recurso_id := recurso(p)
+	return RECURSOS.rendimento(catalogo_recursos, recurso_id)
+
+
+# Nome do recurso desta casa, para o painel. Casa limpa devolve "".
+func nome_do_recurso(p: Vector2i) -> String:
+	var recurso_id := recurso(p)
+	if recurso_id.is_empty():
+		return ""
+	return RECURSOS.nome(catalogo_recursos, recurso_id)
+
+
+# Quantas casas têm recurso. Leitura curta para o painel e para as provas.
+func recursos_colocados() -> int:
+	_preparar_recursos()
+	return recursos.size()
+
+
+# Casa -> id do recurso, para percorrer. Prepara a camada na primeira chamada, então quem varre
+# o mapa do jogo não precisa lembrar do sorteio preguiçoso. O dicionário é o interno: leia, não
+# mexa.
+func casas_com_recurso() -> Dictionary:
+	_preparar_recursos()
+	return recursos
+
+
+# Assinatura da camada, separada da assinatura do terreno de propósito: a do terreno é contrato
+# fechado de várias provas antigas, e recurso é camada nova que precisa da sua própria.
+func assinatura_dos_recursos() -> String:
+	_preparar_recursos()
+	var partes := PackedStringArray()
+	partes.append("recursos:%d:%dx%d" % [semente, largura, altura])
+	for linha in range(altura):
+		var linha_txt := ""
+		for coluna in range(largura):
+			linha_txt += recurso(Vector2i(coluna, linha)) + "|"
 		partes.append(linha_txt)
 	return "\n".join(partes)

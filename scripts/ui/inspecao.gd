@@ -1,6 +1,6 @@
 extends CanvasLayer
 # Cartão de inspeção da casa: o que o jogador lê ao passar o mouse no mapa, no formato do
-# Civ 6. Terreno, relevo, rendimento e quem ocupa a casa, em até doze linhas curtas.
+# Civ 6. Terreno, relevo, rendimento, recurso e quem ocupa a casa, em até treze linhas curtas.
 #
 # Quem classifica é scripts/tile_info.gd; aqui só se desenha o que ele devolveu. O cartão não
 # decide nada, não consulta a simulação e não guarda o mapa: recebe a casa pronta em
@@ -41,14 +41,15 @@ const DESLOCAMENTO := Vector2(T.ESPACO_3, T.ESPACO_2)
 const FOLGA_DA_TELA := T.ESPACO_2
 const TELA_PADRAO := Vector2(1600.0, 900.0)
 
-# Teto de linhas do cartão: título, classe, três cabeçalhos e no máximo três itens por seção.
-const LIMITE_DE_LINHAS := 12
+# Teto de linhas do cartão: título, classe, três cabeçalhos e no máximo três itens por seção,
+# mais o recurso, que é o segundo item do rendimento desde a fatia A1.
+const LIMITE_DE_LINHAS := 13
 
 # A ordem das seções e as chaves de cada uma, na ordem em que tile_info.gd devolve. O teto de
 # três itens por lista é o mesmo do resto do projeto (tokens.gd, TETO_DE_ACOES_POR_LINHA).
 const SECOES := [
 	{"titulo": "TERRENO", "chaves": ["margem", "relevo", "passagem"]},
-	{"titulo": "RENDIMENTO", "chaves": ["rendimento"]},
+	{"titulo": "RENDIMENTO", "chaves": ["rendimento", "recurso"]},
 	{"titulo": "OCUPAÇÃO", "chaves": ["dono", "unidade", "melhoria"]},
 ]
 

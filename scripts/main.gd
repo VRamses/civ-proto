@@ -3687,6 +3687,11 @@ func _inspecionar(tile: Vector2i) -> void:
 		"dono": nome_do_dono,
 		"unidade": String(unidade.get("nome", "")),
 		"melhoria": nome_da_obra,
+		# Recurso do mapa: o nome e a renda vêm de mapa.gd, e a casa coberta pelo nevoeiro não
+		# chega aqui, porque _casa_mostravel já barrou. Recurso é do mapa e não da casa, então
+		# ele não passa por jogo.melhoria_da_casa.
+		"recurso": jogo.mapa.nome_do_recurso(tile),
+		"recurso_renda": jogo.mapa.rendimento_do_recurso(tile),
 	})
 
 

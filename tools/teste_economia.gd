@@ -11,7 +11,7 @@ const SEMENTE := 20261201
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 81
+const TOTAL_ESPERADO := 82
 
 var falhas := 0
 var provas := 0
@@ -346,12 +346,16 @@ func _conferir_detalhe_da_cidade() -> void:
 	var d: Dictionary = j.cidade_detalhe(cid)
 	var chaves := [
 		"producao_base", "producao", "felicidade", "faixa_felicidade", "multiplicador_producao",
-		"felicidade_base", "felicidade_edificios", "felicidade_populacao", "manutencao", "divida",
+		"felicidade_base", "felicidade_edificios", "felicidade_populacao", "felicidade_luxos",
+		"manutencao", "divida",
 	]
 	for chave in chaves:
 		_ok(d.has(chave), "o painel da cidade traz a chave %s" % chave)
-	_ok(int(d.get("felicidade", 0)) == int(d.get("felicidade_base", 0)) + int(d.get("felicidade_edificios", 0)) + int(d.get("felicidade_populacao", 0)),
-		"a felicidade do painel é a soma das três parcelas")
+	# Quatro parcelas desde a fatia A1: a felicidade do painel é a soma de base, edifícios,
+	# população e luxos, e a prova confere a soma inteira, não três quartos dela.
+	_ok(int(d.get("felicidade", 0)) == int(d.get("felicidade_base", 0)) + int(d.get("felicidade_edificios", 0))
+			+ int(d.get("felicidade_populacao", 0)) + int(d.get("felicidade_luxos", 0)),
+		"a felicidade do painel é a soma das quatro parcelas")
 	_ok(int(d.get("producao", 0)) == int(j.producao_efetiva(cid)), "a produção do painel é a produção efetiva")
 	_ok(int(d.get("producao_base", 0)) == int(j.producao_turno(cid)), "a produção base do painel é a do turno")
 	_ok(int(d.get("divida", -1)) == int(j.divida_do_dono(0)), "a dívida do painel é a do dono da cidade")

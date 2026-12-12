@@ -50,7 +50,7 @@ const CONTRASTE_MINIMO := 4.5
 # resto são as provas de contexto, de cartão e de contraste, que não dependem do tamanho do
 # mapa. As duas constantes existem para o número abaixo ser conta, e não um número mágico.
 const PROVAS_POR_CASA := 7
-const PROVAS_FIXAS := 61
+const PROVAS_FIXAS := 67
 
 # Total esperado de provas: o N é um contrato, não um acidente da máquina. Uma prova que
 # aborta antes de contar (SCRIPT ERROR na avaliação do argumento do _ok, por exemplo) não
@@ -214,20 +214,31 @@ func _conferir_contexto(g) -> void:
 	_ok(not sem.has("dono"), "sem contexto a classificação não inventa dono")
 	_ok(not sem.has("unidade"), "sem contexto a classificação não inventa unidade")
 	_ok(not sem.has("melhoria"), "sem contexto a classificação não inventa melhoria")
+	_ok(not sem.has("recurso"), "sem contexto a classificação não inventa recurso")
 
-	var vazio: Dictionary = INFO.classificar(terra, {"passavel": true, "dono": "", "unidade": "", "melhoria": ""})
+	var vazio: Dictionary = INFO.classificar(terra, {"passavel": true, "dono": "", "unidade": "", "melhoria": "", "recurso": ""})
 	_ok(String(vazio.get("dono", "")) == "Sem dono", "dono vazio vira a frase que diz que não há")
 	_ok(String(vazio.get("unidade", "")) == "Sem unidade", "unidade vazia vira a frase que diz que não há")
 	_ok(String(vazio.get("melhoria", "")) == "Sem melhoria", "melhoria vazia vira a frase que diz que não há")
+	_ok(String(vazio.get("recurso", "")) == "Sem recurso", "recurso vazio vira a frase que diz que não há")
 	_ok(String(vazio.get("passagem", "")) == "Passável", "casa passável se diz passável")
 
 	var cheio: Dictionary = INFO.classificar(terra, {
 		"passavel": false, "dono": "Roma", "unidade": "Guerreiro", "melhoria": "Fazenda",
+		"recurso": "Trigo", "recurso_renda": {"comida": 1},
 	})
 	_ok(String(cheio.get("dono", "")) == "Roma", "o nome do dono vem do contexto")
 	_ok(String(cheio.get("unidade", "")) == "Guerreiro", "o nome da unidade vem do contexto")
 	_ok(String(cheio.get("melhoria", "")) == "Fazenda", "o nome da melhoria vem do contexto")
 	_ok(String(cheio.get("passagem", "")) == "Intransponível", "casa bloqueada se diz intransponível")
+	_ok(String(cheio.get("recurso", "")) == "Trigo (Comida +1)",
+		"o recurso sai com o que ele soma: %s" % String(cheio.get("recurso", "")))
+	# Recurso de luxo é o único que soma felicidade, e é a parcela que o cartão precisa saber
+	# escrever sem inventar número: a renda chega pronta do mapa.
+	var com_luxo: Dictionary = INFO.classificar(terra, {"recurso": "Especiarias", "recurso_renda": {"felicidade": 1}})
+	_ok(String(com_luxo.get("recurso", "")) == "Especiarias (Felicidade +1)",
+		"recurso de luxo escreve a felicidade: %s" % String(com_luxo.get("recurso", "")))
+	_ok(INFO.texto_do_recurso("Pedra", {}) == "Pedra", "recurso sem renda sai só com o nome")
 
 	var manchado: Dictionary = INFO.classificar(terra, {"dono": "  Roma  "})
 	_ok(String(manchado.get("dono", "")) == "Roma", "espaço em volta do nome não chega na tela")
@@ -268,6 +279,8 @@ func _conferir_cartao(g) -> void:
 		"dono": "Roma",
 		"unidade": "Guerreiro",
 		"melhoria": "Fazenda",
+		"recurso": "Trigo",
+		"recurso_renda": {"comida": 1},
 	}
 	cartao.mostrar(terra, contexto)
 	var linhas: Array = cartao.linhas()
@@ -278,6 +291,7 @@ func _conferir_cartao(g) -> void:
 	_ok(_tem_linha(linhas, "Dono: Roma"), "o cartão escreve o dono do contexto")
 	_ok(_tem_linha(linhas, "Unidade: Guerreiro"), "o cartão escreve a unidade do contexto")
 	_ok(_tem_linha(linhas, "Melhoria: Fazenda"), "o cartão escreve a melhoria do contexto")
+	_ok(_tem_linha(linhas, "Recurso: Trigo (Comida +1)"), "o cartão escreve o recurso do contexto")
 	_ok(_tem_linha(linhas, "TERRENO") and _tem_linha(linhas, "RENDIMENTO") and _tem_linha(linhas, "OCUPAÇÃO"),
 		"as três seções aparecem quando têm o que mostrar")
 	_ok(_tem_linha(linhas, "Passagem: Passável") == g.is_passable(pos_da_terra),

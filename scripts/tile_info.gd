@@ -18,12 +18,18 @@ extends RefCounted
 #   dono, unidade,     contexto["dono"], contexto["unidade"] e contexto["melhoria"], já em
 #   melhoria           texto: o main tira de jogo.dono_do_tile, jogo.unidade_no_tile e
 #                      jogo.melhoria_da_casa
+#   recurso            contexto["recurso"] (o nome) mais contexto["recurso_renda"] (o que ele
+#                      soma na casa), que o main tira de mapa.nome_do_recurso e
+#                      mapa.rendimento_do_recurso. O recurso mora na camada do mapa, não na
+#                      casa: por isso ele não entra em rendimento_do_tipo, que é a tabela pura
+#                      de territorio.gd.
 #
 # A passagem não é recalculada aqui de propósito: a regra é do modelo (passavel em sim/mapa.gd)
 # e cópia de regra em arquivo de desenho vira mentira no dia em que o mapa mudar.
 #
-# O projeto não tem camada de recurso: o que a casa guarda é a melhoria erguida, e é ela que
-# entra no lugar do "recurso" que o jogador de Civ 6 espera ler.
+# O projeto tem camada de recurso desde a fatia A1 (docs/estudio/85-a1-recursos-do-mundo.md):
+# a casa pode guardar um recurso do mapa, e o cartão diz qual é e quanto ele soma. A regra de
+# qual recurso nasce onde é de scripts/sim/recursos.gd, e não há cópia dela aqui.
 #
 # O contexto é opcional porque é a parte que depende do estado da partida. Sem ele o cartão
 # mostra só o que o terreno diz, em vez de inventar "Sem dono" para uma casa que tem dono.
@@ -67,11 +73,16 @@ const NOME_DO_RENDIMENTO := {
 	"ouro": "Ouro",
 	"ciencia": "Ciência",
 	"cultura": "Cultura",
+	"felicidade": "Felicidade",
 }
+# Ordem em que o ganho do recurso é escrito. É a mesma de territorio.gd com a felicidade no fim,
+# que só recurso de luxo tem: a tabela do terreno não conhece felicidade porque ela é da cidade.
+const CHAVES_DO_RECURSO := ["comida", "producao", "ouro", "ciencia", "cultura", "felicidade"]
 const SEM_RENDIMENTO := "Sem rendimento"
 const SEM_DONO := "Sem dono"
 const SEM_UNIDADE := "Sem unidade"
 const SEM_MELHORIA := "Sem melhoria"
+const SEM_RECURSO := "Sem recurso"
 
 # Rótulo de cada campo na lista do cartão. Campo sem rótulo aqui é desenhado sem prefixo,
 # porque o cabeçalho da seção já diz o que ele é.
@@ -82,13 +93,14 @@ const ROTULOS := {
 	"dono": "Dono",
 	"unidade": "Unidade",
 	"melhoria": "Melhoria",
+	"recurso": "Recurso",
 }
 
 # Toda chave que a classificação pode trazer. A prova percorre esta lista para garantir que
 # nenhum texto sai vazio.
 const CHAVES := [
 	"chave", "casa", "bioma", "camada", "classe", "margem", "relevo", "rendimento",
-	"passagem", "dono", "unidade", "melhoria",
+	"passagem", "dono", "unidade", "melhoria", "recurso",
 ]
 
 
@@ -129,6 +141,9 @@ static func classificar(tile: Dictionary, contexto: Dictionary = {}) -> Dictiona
 		dados["unidade"] = _texto_ou(String(contexto["unidade"]), SEM_UNIDADE)
 	if contexto.has("melhoria"):
 		dados["melhoria"] = _texto_ou(String(contexto["melhoria"]), SEM_MELHORIA)
+	if contexto.has("recurso"):
+		var renda_do_recurso: Dictionary = contexto.get("recurso_renda", {})
+		dados["recurso"] = texto_do_recurso(String(contexto["recurso"]), renda_do_recurso)
 	return dados
 
 
@@ -160,3 +175,21 @@ static func rendimento_do_tipo(tipo: String) -> String:
 static func _texto_ou(texto: String, padrao: String) -> String:
 	var limpo := texto.strip_edges()
 	return padrao if limpo.is_empty() else limpo
+
+
+# O recurso com o que ele soma na casa: "Trigo (Comida +1)". A renda vem do mapa, já somada
+# pelo módulo de recursos; aqui só se escolhe a ordem e as palavras, do mesmo jeito que
+# rendimento_do_tipo faz com a tabela do terreno.
+static func texto_do_recurso(nome: String, renda: Dictionary = {}) -> String:
+	var limpo := nome.strip_edges()
+	if limpo.is_empty():
+		return SEM_RECURSO
+	var partes := []
+	for chave_renda in CHAVES_DO_RECURSO:
+		var valor := int(renda.get(chave_renda, 0))
+		if valor <= 0:
+			continue
+		partes.append("%s +%d" % [String(NOME_DO_RENDIMENTO.get(chave_renda, chave_renda)), valor])
+	if partes.is_empty():
+		return limpo
+	return "%s (%s)" % [limpo, ", ".join(partes)]

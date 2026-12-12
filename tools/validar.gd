@@ -28,10 +28,12 @@ const MAPA := preload("res://scripts/sim/mapa.gd")
 const ARQUIVO_MARAVILHAS := "data/sim/maravilhas.json"
 const ARQUIVO_RECURSOS := "data/sim/recursos.json"
 # As cinco chaves do rendimento de edificio (data/sim/edificios.json, linha 2), que e a forma
-# que a maravilha e o recurso copiam. O rendimento de terreno (scripts/sim/territorio.gd,
-# RENDIMENTO_POR_TIPO, linha 29) tem outra ordem e troca felicidade por comida. Efeito de comida
-# nao vira sexta chave aqui: fica na secao Nao representavel hoje de docs/estudio/78.
+# que a maravilha copia. O rendimento de terreno (scripts/sim/territorio.gd, RENDIMENTO_POR_TIPO,
+# linha 29) tem outra ordem e troca felicidade por comida.
 const CHAVES_RENDIMENTO := ["ouro", "ciencia", "cultura", "producao", "felicidade"]
+# O recurso fala as duas linguas: as cinco do edificio mais a comida do terreno, porque recurso
+# de alimento rende comida na casa. A maravilha nao ganha a sexta chave: ela e edificio, nao casa.
+const CHAVES_RENDIMENTO_RECURSO := ["ouro", "ciencia", "cultura", "producao", "felicidade", "comida"]
 # O mesmo travessao de tools/validar_proposta.gd: texto de dado nao leva travessao.
 const TRAVESSAO := "\u2014"
 var identidade_injetada := false
@@ -522,7 +524,7 @@ static func conferir_maravilha(item: Dictionary, tecnologias: Dictionary) -> Arr
 		var tecnologia := str(item["requer_tecnologia"])
 		if tecnologia.is_empty() or not tecnologias.has(tecnologia):
 			achados.append("%s: maravilha \"%s\": campo requer_tecnologia aponta para \"%s\", que nao existe em data/sim/tecnologias.json" % [ARQUIVO_MARAVILHAS, ident, tecnologia])
-	achados.append_array(conferir_rendimento(item, "maravilha", ARQUIVO_MARAVILHAS))
+	achados.append_array(conferir_rendimento(item, "maravilha", ARQUIVO_MARAVILHAS, CHAVES_RENDIMENTO))
 	return achados
 
 
@@ -537,7 +539,7 @@ static func conferir_recurso(item: Dictionary, vocabulario: Dictionary) -> Array
 	achados.append_array(conferir_enum_do_item(item, "recurso", "tipo", ARQUIVO_RECURSOS, tipos))
 	achados.append_array(conferir_enum_do_item(item, "recurso", "terreno", ARQUIVO_RECURSOS, terrenos))
 	achados.append_array(conferir_enum_do_item(item, "recurso", "raridade", ARQUIVO_RECURSOS, raridades))
-	achados.append_array(conferir_rendimento(item, "recurso", ARQUIVO_RECURSOS))
+	achados.append_array(conferir_rendimento(item, "recurso", ARQUIVO_RECURSOS, CHAVES_RENDIMENTO_RECURSO))
 	return achados
 
 
@@ -610,7 +612,7 @@ static func conferir_enum_do_item(item: Dictionary, entidade: String, campo: Str
 	return achados
 
 
-static func conferir_rendimento(item: Dictionary, entidade: String, arquivo: String) -> Array[String]:
+static func conferir_rendimento(item: Dictionary, entidade: String, arquivo: String, chaves: Array) -> Array[String]:
 	var achados: Array[String] = []
 	var ident := str(item.get("id", "?"))
 	if not item.has("rendimento"):
@@ -621,12 +623,12 @@ static func conferir_rendimento(item: Dictionary, entidade: String, arquivo: Str
 		achados.append("%s: %s \"%s\": campo rendimento precisa ser mapa de inteiro" % [arquivo, entidade, ident])
 		return achados
 	var mapa: Dictionary = valor
-	for chave in CHAVES_RENDIMENTO:
+	for chave in chaves:
 		if not mapa.has(chave):
 			achados.append("%s: %s \"%s\": campo rendimento sem a chave %s" % [arquivo, entidade, ident, str(chave)])
 	for chave in mapa.keys():
-		if not CHAVES_RENDIMENTO.has(str(chave)):
-			achados.append("%s: %s \"%s\": campo rendimento com a chave \"%s\", fora das cinco medidas [%s]" % [arquivo, entidade, ident, str(chave), _lista_texto(CHAVES_RENDIMENTO)])
+		if not chaves.has(str(chave)):
+			achados.append("%s: %s \"%s\": campo rendimento com a chave \"%s\", fora das medidas [%s]" % [arquivo, entidade, ident, str(chave), _lista_texto(chaves)])
 			continue
 		var n = mapa[chave]
 		if typeof(n) != TYPE_INT and typeof(n) != TYPE_FLOAT:

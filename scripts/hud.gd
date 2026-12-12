@@ -1035,10 +1035,39 @@ func _reflow_da_barra() -> void:
 		limite = esquerda_das_fichas - float(T.ESPACO_2)
 	_lbl_dica.position.x = inicio
 	_lbl_dica.size.x = maxf(limite - inicio, 0.0)
+	_ajustar_fonte_da_dica()
 	# A altura do rótulo segue a quebra do texto, e o Control não encolhe sozinho quando a
 	# largura aumenta: a altura da largura antiga ficava grudada e a caixa passava do fundo da
 	# barra (86 px numa barra de 56). Recalcular depois da largura devolve as duas linhas.
 	_lbl_dica.size.y = _lbl_dica.get_combined_minimum_size().y
+
+
+# A dica cabe na largura que sobra encolhendo a fonte antes de encolher a caixa. A régua de
+# 1600 px não cresce e os números do topo (ouro, produção, ciência, cultura) ficam mais largos
+# conforme a partida avança, então o espaço à direita da fita varia; com a fonte presa em 13 px
+# o texto quebrava em quatro linhas e a caixa passava do fundo da barra. A fonte desce de um em
+# um até 12 px, que é o último tamanho legível de legenda neste projeto: se nem em 12 couber, a
+# prova geométrica da dica fica vermelha de propósito e alguém decide entre cortar atalho da
+# dica ou redesenhar a barra.
+func _ajustar_fonte_da_dica() -> void:
+	if _lbl_dica == null:
+		return
+	var piso: int = int(T.TEXTO_1) - 1
+	var tamanho: int = int(T.TEXTO_LEGENDA)
+	while true:
+		_lbl_dica.add_theme_font_size_override("font_size", tamanho)
+		if _linhas_cabem_na_dica() or tamanho <= piso:
+			return
+		tamanho -= 1
+
+
+func _linhas_cabem_na_dica() -> bool:
+	if _lbl_dica == null:
+		return false
+	for largura in largura_das_linhas_da_dica():
+		if largura > _lbl_dica.size.x - 4.0:
+			return false
+	return true
 
 
 # Alfa sobre uma cor dos tokens sem inventar cor nova: a régua e a borda de baixo da fita são
@@ -2856,6 +2885,15 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 		var povo := String(detalhe.get("dono_nome", ""))
 		info += "   ·   %s, só leitura" % (povo if povo != "" else "outro povo")
 	_lbl_cid_info.text = info
+	# A conta da felicidade inteira vai na dica da linha: as quatro parcelas não cabem nos 378 px
+	# do painel, e um número que ninguém consegue abrir é pior do que número com conta atrás.
+	# A dica diz de onde vem cada ponto, inclusive os luxos que a cidade alcança (fatia A1).
+	_lbl_cid_info.tooltip_text = "Felicidade: base %d, população %d, edifícios %d, luxos %d" % [
+		int(detalhe.get("felicidade_base", 0)),
+		int(detalhe.get("felicidade_populacao", 0)),
+		int(detalhe.get("felicidade_edificios", 0)),
+		int(detalhe.get("felicidade_luxos", 0)),
+	]
 	# Cidade de outro povo é leitura: o botão de renomear some em vez de abrir um campo
 	# que a simulação recusaria.
 	if _btn_renomear != null:

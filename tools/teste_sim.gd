@@ -2072,7 +2072,10 @@ func _conferir_producao() -> void:
 	var turnos_esperado := -1
 	var turnos_feitos := 0
 	while turnos_feitos < 3:
-		var prod_antes := j.producao_turno(cid)
+		# A fila acumula producao_efetiva, e nao producao_turno: cidade contente entrega 1,25 vez a
+		# base e cidade infeliz entrega 0,75, e a prova tem de comparar com o que o turno entrega de
+		# verdade. Com a felicidade dos luxos da fatia A1 a cidade nova ja pode nascer contente.
+		var prod_antes: int = j.producao_efetiva(cid)
 		var prog_antes := int(cidade.progresso)
 		if prod_antes <= 0 or prog_antes + prod_antes >= custo:
 			break
@@ -2080,7 +2083,7 @@ func _conferir_producao() -> void:
 		turnos_feitos += 1
 		var prog_agora := int(cidade.progresso)
 		# A cidade cresce antes de somar a produção, então o valor do turno é o do fim dele.
-		var prod_turno := j.producao_turno(cid)
+		var prod_turno: int = j.producao_efetiva(cid)
 		if prog_agora != prog_antes + prod_turno:
 			soma_ok = false
 			soma_obtida = prog_agora

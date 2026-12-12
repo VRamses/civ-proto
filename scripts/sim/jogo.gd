@@ -7,6 +7,7 @@ const MAPA := preload("res://scripts/sim/mapa.gd")
 const COMBATE := preload("res://scripts/sim/combate.gd")
 const TERRITORIO := preload("res://scripts/sim/territorio.gd")
 const MELHORIAS := preload("res://scripts/sim/melhorias.gd")
+const RECURSOS := preload("res://scripts/sim/recursos.gd")
 const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
 const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
@@ -729,27 +730,38 @@ func _rendimento_das_casas(c: Dictionary) -> Dictionary:
 		if not guardado.is_empty() and int(guardado.populacao) == populacao and int(guardado.raio) == raio:
 			return guardado.renda
 	var renda := TERRITORIO.rendimento_da_cidade(
-		mapa, c.tile, raio, populacao, _extras_das_melhorias()
+		mapa, c.tile, raio, populacao, _extras_das_casas()
 	)
 	if id >= 0 and _memoria_das_casas_acesa:
 		_casas_do_bloco[id] = {"populacao": populacao, "raio": raio, "renda": renda}
 	return renda
 
 
-# Rendimento que as melhorias somam, na forma que territorio.gd espera: casa -> delta de cinco
-# chaves. Vazio é mundo sem melhoria erguida, e aí a conta é a de sempre.
-func _extras_das_melhorias() -> Dictionary:
+# Rendimento que as melhorias de terreno erguidas e os recursos do mapa somam, na forma que
+# territorio.gd espera: casa -> delta de cinco chaves. Vazio é mundo sem melhoria e sem recurso,
+# e aí a conta é a de sempre.
+func _extras_das_casas() -> Dictionary:
 	if _memoria_das_casas_acesa and not _extras_do_bloco.is_empty():
 		return _extras_do_bloco
 	var saida := {}
-	if melhorias_das_casas.is_empty():
-		return saida
 	for casa_bruta in melhorias_das_casas.keys():
 		var casa: Vector2i = casa_bruta
 		var melhoria_id := String(melhorias_das_casas[casa])
 		if melhoria_id.is_empty():
 			continue
 		saida[casa] = MELHORIAS.rendimento(catalogo_melhorias, melhoria_id)
+	# O recurso entra pela mesma porta da melhoria: é delta de casa, não campo novo. Casa com
+	# melhoria e recurso soma os dois, e é isso que faz uma fazenda sobre trigo valer mais que
+	# uma fazenda sobre planície limpa.
+	var casas_do_recurso: Dictionary = mapa.casas_com_recurso()
+	for casa_bruta in casas_do_recurso.keys():
+		var casa_do_recurso: Vector2i = casa_bruta
+		var do_recurso: Dictionary = mapa.rendimento_do_recurso(casa_do_recurso)
+		var da_melhoria: Dictionary = saida.get(casa_do_recurso, {})
+		var somado := {}
+		for chave: String in TERRITORIO.CHAVES:
+			somado[chave] = int(do_recurso.get(chave, 0)) + int(da_melhoria.get(chave, 0))
+		saida[casa_do_recurso] = somado
 	if _memoria_das_casas_acesa:
 		_extras_do_bloco = saida
 	return saida
@@ -1067,18 +1079,41 @@ func _rendimento_do_edificio(ed_id: String, chave: String) -> int:
 # é a pressão que dá função a Monumento, Templo, Teatro, Aqueduto e Catedral.
 func felicidade_da_cidade(cidade_id: int) -> int:
 	var partes := _partes_da_felicidade(cidade_id)
-	return int(partes.base) + int(partes.edificios) + int(partes.populacao)
+	return int(partes.base) + int(partes.edificios) + int(partes.populacao) + int(partes.luxos)
 
 
 func _partes_da_felicidade(cidade_id: int) -> Dictionary:
 	var c := cidade_por_id(cidade_id)
 	if c.is_empty():
-		return {"base": 0, "edificios": 0, "populacao": 0}
+		return {"base": 0, "edificios": 0, "populacao": 0, "luxos": 0}
 	var edificios := 0
 	for ed_id in c.get("edificios", []):
 		edificios += _rendimento_do_edificio(String(ed_id), "felicidade")
 	var populacao := -int(int(c.get("populacao", 1)) / FELICIDADE_POR_POPULACAO)
-	return {"base": FELICIDADE_BASE, "edificios": edificios, "populacao": populacao}
+	return {
+		"base": FELICIDADE_BASE,
+		"edificios": edificios,
+		"populacao": populacao,
+		"luxos": _luxos_da_cidade(c),
+	}
+
+
+# Um ponto de felicidade por luxo distinto que a cidade alcança, no mesmo raio das casas que ela
+# trabalha, sem exigir que a casa esteja sendo trabalhada. Repetir o mesmo luxo não soma: o
+# conjunto é de ids, não de casas, então duas pratas não contentam ninguém duas vezes.
+func _luxos_da_cidade(c: Dictionary) -> int:
+	var raio := int(c.get("raio", TERRITORIO.RAIO_INICIAL))
+	var centro: Vector2i = c.tile
+	var vistos := {}
+	var felicidade := 0
+	for casa_bruta in TERRITORIO.tiles_validos(mapa, centro, raio):
+		var casa: Vector2i = casa_bruta
+		var recurso_id: String = mapa.recurso(casa)
+		if recurso_id.is_empty() or vistos.has(recurso_id):
+			continue
+		vistos[recurso_id] = true
+		felicidade += RECURSOS.felicidade(mapa.catalogo_recursos, recurso_id)
+	return felicidade
 
 
 func faixa_da_felicidade(cidade_id: int) -> String:
@@ -1343,6 +1378,9 @@ func cidade_detalhe(cidade_id: int) -> Dictionary:
 		"felicidade_base": int(felicidade.base),
 		"felicidade_edificios": int(felicidade.edificios),
 		"felicidade_populacao": int(felicidade.populacao),
+		# Luxo é recurso raro dentro do raio da cidade: cada um distinto vale um ponto, e é a
+		# quarta parcela da conta que o painel abre (fatia A1).
+		"felicidade_luxos": int(felicidade.luxos),
 		# Ouro: quanto esta cidade paga e quanto falta para a manutenção do dono caber.
 		"manutencao": manutencao_de_edificios(int(c.dono)),
 		"divida": divida_do_dono(int(c.dono)),

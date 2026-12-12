@@ -295,7 +295,10 @@ func _conferir_detalhe_chaves() -> void:
 	_ok(int(d.get("progresso", -1)) == 5, "com fila o detalhe traz o progresso, veio %d" % int(d.get("progresso", -1)))
 	var custo := int(d.get("custo", -1))
 	_ok(custo == 20, "o custo do monumento e 20, veio %d" % custo)
-	var prod := j.producao_turno(cid)
+	# A conta usa producao_efetiva, que e a mesma que cidade_detalhe usa e a mesma que acumula
+	# na fila: cidade contente entrega 1,25 vez a base e cidade infeliz 0,75, e desde a fatia A1
+	# a cidade nova ja pode nascer contente com luxo no raio.
+	var prod := j.producao_efetiva(cid)
 	var esperado := ceili(float(custo - 5) / float(maxi(prod, 1)))
 	_ok(int(d.get("turnos_restantes", -1)) == esperado,
 		"turnos_restantes bate com a conta, veio %d e esperava %d com producao %d" % [
@@ -855,7 +858,9 @@ func _conferir_edificio_soma_no_tile() -> void:
 
 # ------------------------------------------------------------------ 15: piso de um
 
-# Mapa falso só de leitura, para provar o piso sem depender do relevo da semente.
+# Mapa falso só de leitura, para provar o piso sem depender do relevo da semente. Ele responde
+# também a camada de recurso: num mundo só de montanha não há recurso nenhum, porque montanha é
+# o terreno sem recurso em scripts/sim/recursos.gd (TERRENO_SEM_RECURSO).
 class MapaFalso extends RefCounted:
 	var tipos := {}
 
@@ -864,6 +869,18 @@ class MapaFalso extends RefCounted:
 
 	func tipo(p: Vector2i) -> String:
 		return String(tipos.get(p, ""))
+
+	func casas_com_recurso() -> Dictionary:
+		return {}
+
+	func recurso(_p: Vector2i) -> String:
+		return ""
+
+	func nome_do_recurso(_p: Vector2i) -> String:
+		return ""
+
+	func rendimento_do_recurso(_p: Vector2i) -> Dictionary:
+		return {}
 
 
 func _conferir_piso_de_um() -> void:

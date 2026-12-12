@@ -6,26 +6,27 @@
 # teste_ia passou verde e o estado do jogo estava errado desde o turno 100.
 #
 # comando: godot --headless --path . --script res://tools/medir_turno.gd --semente 20261211 --tamanho 44x30 --turnos 200 --oponentes 5
-# travado em: 11/12/2026, commit 6ecf0b2, depois do nono corte do turno
+# travado em: 12/12/2026, commit dc6ebc3
+# motivo: A1: recurso rende na casa e luxo soma felicidade na cidade
 # so mudar com motivo declarado em nota em docs/estudio: esta tabela e a prova de
 # que o turno nao mexeu no jogo.
-10=f036bada9d3735c3
-20=4526d58a26a6cd57
-30=0573df7d53c01726
-40=e1964b891986492c
-50=b1731410ad4ae2ea
-60=5807309a26783d2d
-70=bcddfb681db88739
-80=6a11021c428ae718
-90=a154e7d726b3d5e4
-100=439c12054d309c9b
-110=527e9358112a0dde
-120=058d3aed4713fa5d
-130=32ab3c39f6de29aa
-140=bfe193af350c06a4
-150=5222e1bb781537c3
-160=d7b39257fbc3833c
-170=d4bf9c0a83c17593
-180=bec3520f74666f7c
-190=b49894756068c3ad
-200=3bf087c83ffe2049
+10=9897919e8c462320
+20=030cfed7247dc87a
+30=c6bccd78ba9a27df
+40=9bd83830b975d458
+50=a2f98e1ef92a9d92
+60=b8a3801745bd1ec5
+70=a253a16812a94edb
+80=248b6dbf6d2bdea2
+90=d2013319312e4906
+100=fb67cfbe9930e5cb
+110=1437df2bc978faea
+120=9c703cef615053d9
+130=8a603369ea4e0c8a
+140=16004e306ef85523
+150=f88a0b29172c5c36
+160=13c61ad4773c25e0
+170=bb909f4fdba80cf1
+180=79b49e3249af7058
+190=958f0aee2501a100
+200=59eaf62d2df1c8cf

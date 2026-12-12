@@ -166,6 +166,12 @@ aqui virou campo novo, por decisão da fatia.
 
 ## 7. O que não existe ainda
 
+> Revisão de 12/12/2026: os itens 1, 3, 4 e 6 já não valem para recurso. O arquivo
+> `recursos.json` passou a ser lido, a camada de recurso existe no mapa e rende na
+> casa, e a sexta chave de rendimento, comida, agora é representável. A seção 10 conta
+> o que mudou, fatia por fatia. O que segue valendo é tudo o que fala de maravilha, e
+> os itens de recurso que dependem de tela.
+
 1. **A simulação não lê os dois arquivos.** Os catálogos em uso são carregados por
    `scripts/sim/jogo.gd`: constantes em `ARQUIVO_*` (linhas 15 a 24) e `_carregar_catalogos`
    (linha 3749). Nenhuma das duas lista `maravilhas.json` ou `recursos.json`, e nenhum arquivo
@@ -251,3 +257,34 @@ continua verdadeira: ela exige que maravilha e recurso da proposta não apareça
 os dois catálogos novos são arquivos separados que a simulação ainda não carrega. Se a próxima
 fatia ligar os arquivos na simulação, essa prova passa a ser falsa de propósito, e aí ela precisa
 mudar junto com o código que consome o dado.
+
+## 10. O estado depois da fatia A1 (12/12/2026)
+
+A fatia A1 da nota 83 ligou o recurso no mundo. O que passou a valer:
+
+- **ecursos.json é lido de verdade.** O caminho é novo e não passa por
+  `_carregar_catalogos`: `scripts/sim/recursos.gd` é módulo puro com cache próprio e o
+  mapa pergunta a ele na primeira leitura. Ficou assim para o catálogo não virar campo de
+  save nem estado de `jogo.gd`.
+- **A camada de recurso existe e é derivada da semente.** `scripts/sim/mapa.gd` sorteia
+  as casas na primeira consulta; 816 casas dão 81 recursos, na proporção 10 comuns, 7
+  incomuns e 4 raros por recurso.
+- **O recurso rende na casa** pelo mesmo caminho `extras` que a melhoria já usava, e
+  **luxo distinto soma felicidade** na cidade. A sexta chave, comida, deixou de ser
+  "não representável": ela vale para recurso e não para maravilha, e o esquema diz isso.
+- **A regra de terreno mudou onde precisava.** `prata` e `gemas` saíram da montanha,
+  que é o único terreno sem rendimento nenhum.
+- **Nada disso é campo novo no save**, então partida antiga abre com os mesmos recursos.
+
+O que continua em aberto, e é o que a nota 83 chama de A2 e de casca:
+
+1. **Maravilha continua inerte.** Nem lista de produção, nem portão de tecnologia, nem
+   regra de uma por mundo.
+2. **O cartão da casa não escreve o nome do recurso** e o painel da cidade não tem linha
+   própria para a parcela de luxo, embora o dado já chegue nos dois lugares.
+3. **aridade e 	erreno do recurso passaram a ter consumidor** (a colocação usa os
+   dois), mas nenhum sistema de jogo pergunta por eles: bônus, luxo e estratégico rendem
+   igual, só o luxo tem efeito extra hoje.
+
+A prova de execução está em `tools/teste_recursos.gd` (215 provas, suíte registrada no
+`rodar_testes.cmd`), e o histórico do que a suíte pegou está na nota 85.

@@ -101,7 +101,7 @@ const EDIFICIOS_DE_LARGADA: Array[String] = ["monumento", "celeiro"]
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 55
+const TOTAL_ESPERADO := 56
 
 var provas: int = 0
 var falhas: int = 0
@@ -463,15 +463,28 @@ func _tech_tem_novo(tech: Dictionary) -> bool:
 # ------------------------------------------------------------------ fora de escopo
 
 func _conferir_fora_de_escopo() -> void:
+	# Maravilha continua fora dos dados em uso até a fatia A2: ela não pode aparecer como
+	# edifício, como unidade nem como alvo de tecnologia antes de existir o item de produção
+	# com pré-requisito e custo. Recurso saiu desta lista na fatia A1 (ele já é catálogo em uso,
+	# data/sim/recursos.json), mas continua com a regra de nunca virar item de produção: recurso
+	# não se constrói, se acha no mapa.
 	var vazados: Array[String] = []
-	for nome: String in ["maravilhas", "recursos"]:
-		for item: Dictionary in _lista_da_proposta(nome):
-			var ident: String = String(item.get("id", ""))
-			if not _item_por_id(edificios, ident).is_empty() or not _item_por_id(unidades, ident).is_empty():
-				vazados.append(nome + "/" + ident)
-			if int(contagem_do_alvo.get(ident, 0)) != 0:
-				vazados.append("desbloqueia/" + ident)
-	_ok(vazados.is_empty(), "maravilhas e recursos da proposta ficaram fora dos dados em uso", _j(vazados))
+	for item: Dictionary in _lista_da_proposta("maravilhas"):
+		var ident: String = String(item.get("id", ""))
+		if not _item_por_id(edificios, ident).is_empty() or not _item_por_id(unidades, ident).is_empty():
+			vazados.append("maravilhas/" + ident)
+		if int(contagem_do_alvo.get(ident, 0)) != 0:
+			vazados.append("desbloqueia/" + ident)
+	_ok(vazados.is_empty(), "maravilhas da proposta ficaram fora dos dados em uso", _j(vazados))
+
+	var recursos_na_producao: Array[String] = []
+	for item: Dictionary in _lista_da_proposta("recursos"):
+		var ident: String = String(item.get("id", ""))
+		if not _item_por_id(edificios, ident).is_empty() or not _item_por_id(unidades, ident).is_empty():
+			recursos_na_producao.append(ident)
+		if int(contagem_do_alvo.get(ident, 0)) != 0:
+			recursos_na_producao.append("desbloqueia/" + ident)
+	_ok(recursos_na_producao.is_empty(), "recurso não é item de produção nem alvo de tecnologia", _j(recursos_na_producao))
 
 
 # ------------------------------------------------------------------ contrato

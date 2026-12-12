@@ -20,6 +20,9 @@ const CAMINHO_PROPOSTA := "res://data/sim/propostas/conteudo-v1.json"
 const ARQUIVO_MARAVILHAS := "data/sim/maravilhas.json"
 const ARQUIVO_RECURSOS := "data/sim/recursos.json"
 const CHAVES_RENDIMENTO: Array[String] = ["ouro", "ciencia", "cultura", "producao", "felicidade"]
+# Recurso tem a sexta chave, comida, que maravilha nao tem: recurso e casa de mapa e pode
+# alimentar a cidade, maravilha e edificio erguido e nao rende comida (nota 85).
+const CHAVES_RENDIMENTO_RECURSO: Array[String] = ["ouro", "ciencia", "cultura", "producao", "felicidade", "comida"]
 # O travessao entra por codigo para este arquivo nao carregar o caractere proibido.
 const TRAVESSAO := "\u2014"
 const TOTAL_ESPERADO := 37
@@ -137,7 +140,7 @@ func _recurso_base() -> Dictionary:
 		"tipo": "bonus",
 		"terreno": "planície",
 		"raridade": "comum",
-		"rendimento": {"ouro": 0, "ciencia": 0, "cultura": 0, "producao": 0, "felicidade": 0},
+		"rendimento": {"ouro": 0, "ciencia": 0, "cultura": 0, "producao": 0, "felicidade": 0, "comida": 0},
 	}
 
 
@@ -254,12 +257,15 @@ func _conferir_esquema() -> void:
 	_ok(mesmo, "o enum de terreno do esquema e exatamente o TIPOS de scripts/sim/mapa.gd, os seis tipos", "esquema e modelo divergem")
 	var chaves_maravilha: Array = _regra_campo("maravilha", "rendimento").get("chaves", [])
 	var chaves_recurso: Array = _regra_campo("recurso", "rendimento").get("chaves", [])
-	var mesmas := chaves_maravilha.size() == CHAVES_RENDIMENTO.size() and chaves_recurso.size() == CHAVES_RENDIMENTO.size()
+	var mesmas := chaves_maravilha.size() == CHAVES_RENDIMENTO.size() and chaves_recurso.size() == CHAVES_RENDIMENTO_RECURSO.size()
 	for chave in CHAVES_RENDIMENTO:
-		if not chaves_maravilha.has(chave) or not chaves_recurso.has(chave):
+		if not chaves_maravilha.has(chave):
+			mesmas = false
+	for chave in CHAVES_RENDIMENTO_RECURSO:
+		if not chaves_recurso.has(chave):
 			mesmas = false
 	var faixa := int(_regra_campo("maravilha", "rendimento").get("min", -1)) == 0 and int(_regra_campo("recurso", "rendimento").get("max", -1)) == 5
-	_ok(mesmas and faixa, "o rendimento das duas entidades declara exatamente as cinco chaves medidas, de 0 a 5", "chaves ou faixa divergem")
+	_ok(mesmas and faixa, "o rendimento da maravilha declara as cinco chaves medidas e o do recurso as cinco mais comida, de 0 a 5", "chaves ou faixa divergem")
 	var tipos: Array = _regra_campo("recurso", "tipo").get("enum", [])
 	var raridades: Array = _regra_campo("recurso", "raridade").get("enum", [])
 	var listas_ok := tipos.size() == 3 and raridades.size() == 3
@@ -307,23 +313,24 @@ func _conferir_dado_real() -> void:
 		if typeof(item_variante) != TYPE_DICTIONARY:
 			continue
 		var item: Dictionary = item_variante
+		var chaves_do_item: Array[String] = CHAVES_RENDIMENTO_RECURSO if recursos.has(item) else CHAVES_RENDIMENTO
 		var renda = item.get("rendimento", {})
 		if typeof(renda) != TYPE_DICTIONARY:
 			renda_ok = false
 			motivo_renda = str(item.get("id", "?")) + ": rendimento nao e mapa"
 			continue
 		var mapa: Dictionary = renda
-		if mapa.size() != CHAVES_RENDIMENTO.size():
+		if mapa.size() != chaves_do_item.size():
 			renda_ok = false
-			motivo_renda = "%s: %d chaves" % [str(item.get("id", "?")), mapa.size()]
+			motivo_renda = "%s: %d chaves, esperado %d" % [str(item.get("id", "?")), mapa.size(), chaves_do_item.size()]
 		for chave in mapa.keys():
 			var n = mapa[chave]
 			var tipo_ok := typeof(n) == TYPE_INT or typeof(n) == TYPE_FLOAT
 			var inteiro_ok := tipo_ok and absf(float(n) - roundf(float(n))) <= 0.0001
-			if not CHAVES_RENDIMENTO.has(str(chave)) or not inteiro_ok or int(n) < 0 or int(n) > 5:
+			if not chaves_do_item.has(str(chave)) or not inteiro_ok or int(n) < 0 or int(n) > 5:
 				renda_ok = false
 				motivo_renda = "%s.%s = %s" % [str(item.get("id", "?")), str(chave), str(n)]
-	_ok(renda_ok, "todo rendimento do dado real tem exatamente as cinco chaves, com inteiro de 0 a 5", _ascii(motivo_renda))
+	_ok(renda_ok, "todo rendimento do dado real tem as chaves da sua entidade, sem sobra e sem falta, com inteiro de 0 a 5", _ascii(motivo_renda))
 
 
 func _conferir_proposta() -> void:

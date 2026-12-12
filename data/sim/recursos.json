@@ -1,14 +1,14 @@
 [
-  {"id":"trigo","nome":"Trigo","tipo":"bonus","terreno":"planície","raridade":"comum","rendimento":{"ouro":0,"ciencia":0,"cultura":0,"producao":0,"felicidade":0}},
-  {"id":"pedra","nome":"Pedra","tipo":"bonus","terreno":"colina","raridade":"comum","rendimento":{"ouro":0,"ciencia":0,"cultura":0,"producao":1,"felicidade":0}},
-  {"id":"peixe","nome":"Peixe","tipo":"bonus","terreno":"água","raridade":"comum","rendimento":{"ouro":0,"ciencia":0,"cultura":0,"producao":0,"felicidade":0}},
-  {"id":"veio_de_ouro","nome":"Ouro","tipo":"luxo","terreno":"colina","raridade":"incomum","rendimento":{"ouro":0,"ciencia":0,"cultura":0,"producao":0,"felicidade":1}},
-  {"id":"prata","nome":"Prata","tipo":"luxo","terreno":"montanha","raridade":"incomum","rendimento":{"ouro":1,"ciencia":0,"cultura":0,"producao":0,"felicidade":1}},
-  {"id":"gemas","nome":"Gemas","tipo":"luxo","terreno":"montanha","raridade":"incomum","rendimento":{"ouro":0,"ciencia":0,"cultura":1,"producao":0,"felicidade":1}},
-  {"id":"ferro","nome":"Ferro","tipo":"estrategico","terreno":"colina","raridade":"raro","rendimento":{"ouro":0,"ciencia":0,"cultura":0,"producao":0,"felicidade":0}},
-  {"id":"cavalos","nome":"Cavalos","tipo":"estrategico","terreno":"campo","raridade":"raro","rendimento":{"ouro":0,"ciencia":0,"cultura":0,"producao":0,"felicidade":0}},
-  {"id":"carvao","nome":"Carvão","tipo":"estrategico","terreno":"colina","raridade":"raro","rendimento":{"ouro":0,"ciencia":0,"cultura":0,"producao":0,"felicidade":0}},
-  {"id":"especiarias","nome":"Especiarias","tipo":"luxo","terreno":"floresta","raridade":"incomum","rendimento":{"ouro":1,"ciencia":0,"cultura":0,"producao":0,"felicidade":1}},
-  {"id":"marfim","nome":"Marfim","tipo":"luxo","terreno":"campo","raridade":"incomum","rendimento":{"ouro":0,"ciencia":0,"cultura":1,"producao":0,"felicidade":1}},
-  {"id":"petroleo","nome":"Petróleo","tipo":"estrategico","terreno":"planície","raridade":"raro","rendimento":{"ouro":0,"ciencia":0,"cultura":0,"producao":0,"felicidade":0}}
+  {"id":"trigo","nome":"Trigo","tipo":"bonus","terreno":"planície","raridade":"comum","rendimento":{"ouro":0,"ciencia":0,"cultura":0,"producao":0,"felicidade":0,"comida":1}},
+  {"id":"pedra","nome":"Pedra","tipo":"bonus","terreno":"colina","raridade":"comum","rendimento":{"ouro":0,"ciencia":0,"cultura":0,"producao":1,"felicidade":0,"comida":0}},
+  {"id":"peixe","nome":"Peixe","tipo":"bonus","terreno":"água","raridade":"comum","rendimento":{"ouro":1,"ciencia":0,"cultura":0,"producao":0,"felicidade":0,"comida":1}},
+  {"id":"veio_de_ouro","nome":"Ouro","tipo":"luxo","terreno":"colina","raridade":"incomum","rendimento":{"ouro":1,"ciencia":0,"cultura":0,"producao":0,"felicidade":1,"comida":0}},
+  {"id":"prata","nome":"Prata","tipo":"luxo","terreno":"colina","raridade":"incomum","rendimento":{"ouro":2,"ciencia":0,"cultura":0,"producao":0,"felicidade":1,"comida":0}},
+  {"id":"gemas","nome":"Gemas","tipo":"luxo","terreno":"floresta","raridade":"incomum","rendimento":{"ouro":1,"ciencia":0,"cultura":1,"producao":0,"felicidade":1,"comida":0}},
+  {"id":"ferro","nome":"Ferro","tipo":"estrategico","terreno":"colina","raridade":"raro","rendimento":{"ouro":0,"ciencia":0,"cultura":0,"producao":1,"felicidade":0,"comida":0}},
+  {"id":"cavalos","nome":"Cavalos","tipo":"estrategico","terreno":"campo","raridade":"raro","rendimento":{"ouro":0,"ciencia":0,"cultura":0,"producao":1,"felicidade":0,"comida":0}},
+  {"id":"carvao","nome":"Carvão","tipo":"estrategico","terreno":"colina","raridade":"raro","rendimento":{"ouro":0,"ciencia":0,"cultura":0,"producao":2,"felicidade":0,"comida":0}},
+  {"id":"especiarias","nome":"Especiarias","tipo":"luxo","terreno":"floresta","raridade":"incomum","rendimento":{"ouro":1,"ciencia":0,"cultura":0,"producao":0,"felicidade":1,"comida":1}},
+  {"id":"marfim","nome":"Marfim","tipo":"luxo","terreno":"campo","raridade":"incomum","rendimento":{"ouro":1,"ciencia":0,"cultura":0,"producao":0,"felicidade":1,"comida":0}},
+  {"id":"petroleo","nome":"Petróleo","tipo":"estrategico","terreno":"planície","raridade":"raro","rendimento":{"ouro":1,"ciencia":0,"cultura":0,"producao":1,"felicidade":0,"comida":0}}
 ]
