@@ -215,6 +215,11 @@ var _casas_do_bloco := {}
 # A memória acima só existe acesa dentro do bloco dos donos. Fora dele a conta é sempre a do
 # estado atual, porque nada de fora do bloco pode escrever nem ler o que ficou guardado.
 var _memoria_das_casas_acesa := false
+# Os extras das melhorias na forma que territorio.gd espera, montados uma vez por bloco. A
+# montagem percorre todas as melhorias do mundo e antes acontecia uma vez por cidade que
+# errava a memória das casas; dentro do bloco a melhoria não muda, então vale a mesma guarda
+# da memória acima e ele morre junto com ela.
+var _extras_do_bloco := {}
 
 # Metade do retrato do rival que não fala de quem pergunta: a grade de casas (dono, terreno,
 # melhoria, centro). Ela só muda em quatro pontos conhecidos do turno, e cada um deles avança
@@ -339,6 +344,7 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 	melhorias_das_casas = {}
 	_memoria_das_casas_acesa = false
 	_casas_do_bloco.clear()
+	_extras_do_bloco.clear()
 	# Mapa novo a partir daqui: a memória da visão e a dos passos do plano são do mapa velho.
 	_visao_versao += 1
 	_visao_versao_da_grade = -1
@@ -733,6 +739,8 @@ func _rendimento_das_casas(c: Dictionary) -> Dictionary:
 # Rendimento que as melhorias somam, na forma que territorio.gd espera: casa -> delta de cinco
 # chaves. Vazio é mundo sem melhoria erguida, e aí a conta é a de sempre.
 func _extras_das_melhorias() -> Dictionary:
+	if _memoria_das_casas_acesa and not _extras_do_bloco.is_empty():
+		return _extras_do_bloco
 	var saida := {}
 	if melhorias_das_casas.is_empty():
 		return saida
@@ -742,6 +750,8 @@ func _extras_das_melhorias() -> Dictionary:
 		if melhoria_id.is_empty():
 			continue
 		saida[casa] = MELHORIAS.rendimento(catalogo_melhorias, melhoria_id)
+	if _memoria_das_casas_acesa:
+		_extras_do_bloco = saida
 	return saida
 
 
@@ -1212,7 +1222,7 @@ func _bloqueio_do_catalogo(dono: int, alvo: String, construidos: Dictionary, erg
 		# Utopia é quem já é Dominante com todos os rivais, e o motivo do bloqueio sai com o
 		# mesmo texto que o módulo usa na tela, para não existirem duas frases para a faixa.
 		var exige_vitoria := String(catalogo_edificios[alvo].get("requisito_vitoria", ""))
-		if exige_vitoria == VITORIA.REQUISITO_DOMINANTE_EM_TODOS and not VITORIA.requisito_da_utopia(estado_para_vitoria(), dono):
+		if exige_vitoria == VITORIA.REQUISITO_DOMINANTE_EM_TODOS and not VITORIA.requisito_da_utopia(_retrato_da_influencia(), dono):
 			return "exige %s" % String(VITORIA.obra_da_utopia().get("requisito_texto", VITORIA.REQUISITO_DA_UTOPIA))
 		return ""
 	if catalogo_unidades.has(alvo):
@@ -1905,6 +1915,8 @@ func _obra_do_turno(avisos: Array) -> void:
 		melhorias_das_casas[casa] = melhoria_id
 		# Melhoria erguida muda a grade da visão do rival: a versão avança aqui.
 		_visao_versao += 1
+		# E muda o extra que a conta das casas soma: a cópia do bloco morre junto.
+		_extras_do_bloco.clear()
 		_cancelar_obra(u)
 		_avisar("obra", "%s ergueu %s em %d,%d." % [String(jogador(int(u.dono)).get("nome", "")), MELHORIAS.nome(catalogo_melhorias, melhoria_id), casa.x, casa.y], int(u.dono))
 		if not avisos.has("obra"):
@@ -2714,6 +2726,25 @@ func _tem_cidades_ou_unidades(dono: int) -> bool:
 	return false
 
 
+# Retrato com só o que a pergunta da Utopia lê: a lista de jogadores e a cultura de cada um.
+func _retrato_da_influencia() -> Dictionary:
+	# A pergunta da Utopia é uma só: a cultura acumulada do dono domina a de cada rival. Para
+	# ela o módulo de vitória lê apenas a lista de jogadores, e não as cidades, as unidades e a
+	# pesquisa do retrato inteiro. Como a disponibilidade faz essa pergunta uma vez por cidade,
+	# o retrato inteiro (0,48 ms) virava mais de dez montagens por turno; esta montagem leva os
+	# mesmos campos do jogador, da mesma fonte, e responde exatamente o mesmo.
+	var lista_jogadores := []
+	for j in jogadores:
+		lista_jogadores.append({
+			"id": int(j.get("id", 0)),
+			"nome": String(j.get("nome", "")),
+			"ouro": int(j.get("ouro", 0)),
+			"cultura": int(j.get("cultura", 0)),
+			"cultura_total": int(j.get("cultura_total", int(j.get("cultura", 0)))),
+		})
+	return {"turno": turno, "modelo": modelo_de_vitoria, "jogadores": lista_jogadores}
+
+
 # Retrato só com o que o módulo de vitória lê: os objetos da partida (cidade, unidade)
 # não são dicionários, então a avaliação recebe uma cópia rasa em vez de mexer neles.
 func estado_para_vitoria() -> Dictionary:
@@ -3257,6 +3288,7 @@ func avancar_turno() -> Dictionary:
 	# vale lá dentro, onde nem a melhoria nem o mapa mudam. Quem a esvazia de novo é o fim do
 	# bloco, antes da obra do turno.
 	_casas_do_bloco.clear()
+	_extras_do_bloco.clear()
 	_memoria_das_casas_acesa = true
 	for j in jogadores:
 		var dono := int(j.id)
@@ -3360,6 +3392,7 @@ func avancar_turno() -> Dictionary:
 	# A memória do rendimento morre aqui: a obra muda a melhoria de uma casa, e daqui para a
 	# frente a conta é sempre a do estado atual.
 	_casas_do_bloco.clear()
+	_extras_do_bloco.clear()
 	_memoria_das_casas_acesa = false
 	_obra_do_turno(avisos)
 
@@ -4961,6 +4994,7 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	melhorias_das_casas = {}
 	_memoria_das_casas_acesa = false
 	_casas_do_bloco.clear()
+	_extras_do_bloco.clear()
 	# Retrato carregado: a grade compartilhada da visão e a memória de passos são do que havia
 	# antes da carga e não valem para o estado que acabou de entrar.
 	_visao_versao += 1

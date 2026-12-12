@@ -18,6 +18,14 @@ const RAIO_MAXIMO := 3
 # Ordem das cinco chaves em todo dicionário que este módulo devolve.
 const CHAVES := ["comida", "producao", "ouro", "ciencia", "cultura"]
 
+# A seleção das casas trabalhadas compara comida, produção, ouro, ciência e cultura nesta
+# ordem, e a comparação tem de ser exata. Para ela custar uma comparação de inteiro só, cada
+# casa viaja como um pacote de 12 bits por chave, com a comida no campo mais alto: assim
+# `a > b` em inteiro responde o mesmo que a comparação chave por chave. Doze bits dão 0 a
+# 4095 por chave, e o maior valor do jogo hoje é 3 de colina mais o extra da melhoria.
+const BITS_POR_CHAVE := 12
+const MASCARA_DA_CHAVE := (1 << BITS_POR_CHAVE) - 1
+
 const RENDIMENTO_POR_TIPO := {
 	"água": {"comida": 1, "producao": 0, "ouro": 1, "ciencia": 0, "cultura": 0},
 	"planície": {"comida": 2, "producao": 1, "ouro": 0, "ciencia": 0, "cultura": 0},
@@ -89,36 +97,34 @@ static func melhor_conjunto(mapa, centro: Vector2i, raio: int, quantos: int, ext
 	if quantos <= 0:
 		return saida
 	var restantes := tiles_validos(mapa, centro, raio)
-	# O valor de cada casa é lido uma vez só. Antes a seleção montava o dicionário de rendimento
-	# de novo em toda comparação, e a mesma casa era lida uma vez por rodada; agora a lista de
-	# valores anda lado a lado com a de casas e a comparação é só leitura. A ordem do raio e o
-	# desempate continuam os mesmos, então o conjunto escolhido é o de sempre.
-	var valores := []
+	# O valor de cada casa virou um inteiro só, o pacote de _pacote_da_casa. Antes cada casa
+	# carregava um dicionário de cinco chaves e a comparação era chave por chave; agora a lista
+	# de pacotes anda lado a lado com a de casas e a escolha é uma comparação de inteiro. A
+	# ordem do raio e o desempate continuam os mesmos, então o conjunto escolhido é o de sempre.
+	var pacotes := []
 	for casa_bruta in restantes:
-		valores.append(_valor_da_casa(mapa, casa_bruta, extras))
-	while saida.size() < quantos and not restantes.is_empty():
-		var melhor_indice := 0
-		var melhor_valor: Dictionary = valores[0]
-		for indice: int in range(1, restantes.size()):
-			var valor: Dictionary = valores[indice]
-			if _melhor_que(valor, melhor_valor):
-				melhor_indice = indice
-				melhor_valor = valor
-		saida.append(restantes[melhor_indice])
-		restantes.remove_at(melhor_indice)
-		valores.remove_at(melhor_indice)
+		var casa: Vector2i = casa_bruta
+		pacotes.append(_pacote_da_casa(mapa, casa, extras))
+	for indice in _melhores_indices(pacotes, quantos):
+		saida.append(restantes[int(indice)])
 	return saida
 
 
 # Rendimento da cidade: soma o rendimento das casas trabalhadas. A população define as
 # casas e o centro entra de graça, por isso a conta pede populacao + 1 casas.
 static func rendimento_da_cidade(mapa, centro: Vector2i, raio: int, populacao: int, extras := {}) -> Dictionary:
-	var total := {"comida": 0, "producao": 0, "ouro": 0, "ciencia": 0, "cultura": 0}
-	for casa_bruta in melhor_conjunto(mapa, centro, raio, populacao + 1, extras):
+	var casas := tiles_validos(mapa, centro, raio)
+	var pacotes := []
+	for casa_bruta in casas:
 		var casa: Vector2i = casa_bruta
-		var renda: Dictionary = _valor_da_casa(mapa, casa, extras)
-		for chave: String in CHAVES:
-			total[chave] = int(total.get(chave, 0)) + int(renda.get(chave, 0))
+		pacotes.append(_pacote_da_casa(mapa, casa, extras))
+	var total := {"comida": 0, "producao": 0, "ouro": 0, "ciencia": 0, "cultura": 0}
+	for indice in _melhores_indices(pacotes, populacao + 1):
+		var pacote := int(pacotes[int(indice)])
+		for posicao in range(CHAVES.size()):
+			var chave: String = CHAVES[posicao]
+			var deslocamento := (CHAVES.size() - 1 - posicao) * BITS_POR_CHAVE
+			total[chave] = int(total[chave]) + ((pacote >> deslocamento) & MASCARA_DA_CHAVE)
 	return total
 
 
@@ -140,27 +146,76 @@ static func _tipo_da_casa(mapa, casa: Vector2i) -> String:
 	return tipo
 
 
-# Rendimento da casa com o extra que veio de fora, chave por chave. Extra ausente ou de outro
-# tipo é ignorado em vez de derrubar a conta: a soma é só a base do terreno.
-static func _valor_da_casa(mapa, casa: Vector2i, extras) -> Dictionary:
-	var renda: Dictionary = rendimento_do_tile(_tipo_da_casa(mapa, casa))
+# Pacote de cada tipo de terreno, montado uma vez a partir da tabela. Tipo desconhecido vira
+# zero, do mesmo jeito que rendimento_do_tile devolve as cinco chaves zeradas.
+static var _pacotes_por_tipo := {}
+
+
+static func _pacote_do_tipo(tipo: String) -> int:
+	if _pacotes_por_tipo.is_empty():
+		for nome in RENDIMENTO_POR_TIPO:
+			var base: Dictionary = RENDIMENTO_POR_TIPO[nome]
+			var valores := []
+			for chave: String in CHAVES:
+				valores.append(int(base.get(chave, 0)))
+			_pacotes_por_tipo[nome] = _embalar(valores)
+	if not _pacotes_por_tipo.has(tipo):
+		return 0
+	return int(_pacotes_por_tipo[tipo])
+
+
+# Pacote da casa com o extra que veio de fora somado chave a chave. Extra ausente ou de outro
+# tipo é ignorado: vale só a base do terreno, como na conta antiga.
+static func _pacote_da_casa(mapa, casa: Vector2i, extras) -> int:
+	var pacote := _pacote_do_tipo(_tipo_da_casa(mapa, casa))
 	if typeof(extras) != TYPE_DICTIONARY or not extras.has(casa):
-		return renda
+		return pacote
 	var delta_variante = extras[casa]
 	if typeof(delta_variante) != TYPE_DICTIONARY:
-		return renda
+		return pacote
 	var delta: Dictionary = delta_variante
-	for chave: String in CHAVES:
-		renda[chave] = int(renda.get(chave, 0)) + int(delta.get(chave, 0))
-	return renda
+	var valores := _desembalar(pacote)
+	for posicao in range(CHAVES.size()):
+		var chave: String = CHAVES[posicao]
+		valores[posicao] = clampi(int(valores[posicao]) + int(delta.get(chave, 0)), 0, MASCARA_DA_CHAVE)
+	return _embalar(valores)
 
 
-# Comparação do contrato: comida, produção, ouro, ciência, cultura, nesta ordem. Só
-# devolve true quando a primeira casa é estritamente melhor, para o empate ficar estável.
-static func _melhor_que(a: Dictionary, b: Dictionary) -> bool:
-	for chave: String in CHAVES:
-		var valor_a := int(a.get(chave, 0))
-		var valor_b := int(b.get(chave, 0))
-		if valor_a != valor_b:
-			return valor_a > valor_b
-	return false
+static func _embalar(valores: Array) -> int:
+	var pacote := 0
+	for posicao in range(CHAVES.size()):
+		pacote = (pacote << BITS_POR_CHAVE) | clampi(int(valores[posicao]), 0, MASCARA_DA_CHAVE)
+	return pacote
+
+
+static func _desembalar(pacote: int) -> Array:
+	var valores := []
+	valores.resize(CHAVES.size())
+	var resto := pacote
+	for posicao in range(CHAVES.size() - 1, -1, -1):
+		valores[posicao] = resto & MASCARA_DA_CHAVE
+		resto = resto >> BITS_POR_CHAVE
+	return valores
+
+
+# Índices das `quantos` casas de maior pacote, na ordem em que foram escolhidas. A varredura
+# pega sempre a primeira ocorrência do maior valor, então o empate cai na ordem do raio, que
+# é a regra de desempate documentada em melhor_conjunto.
+static func _melhores_indices(pacotes: Array, quantos: int) -> Array:
+	var saida := []
+	if quantos <= 0 or pacotes.is_empty():
+		return saida
+	var livres := []
+	for indice in range(pacotes.size()):
+		livres.append(indice)
+	while saida.size() < quantos and not livres.is_empty():
+		var posicao_do_melhor := 0
+		var melhor := int(pacotes[int(livres[0])])
+		for posicao in range(1, livres.size()):
+			var valor := int(pacotes[int(livres[posicao])])
+			if valor > melhor:
+				posicao_do_melhor = posicao
+				melhor = valor
+		saida.append(int(livres[posicao_do_melhor]))
+		livres.remove_at(posicao_do_melhor)
+	return saida

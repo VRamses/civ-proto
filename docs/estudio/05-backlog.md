@@ -284,6 +284,13 @@ decisão do dono** e o que **ainda não existe**, separado do que já está no r
    diferença é de sete centésimos. A outra leitura de "10 por cento por nó de pré-requisito", que
    multiplicaria o desconto pelo número de pré-requisitos, daria 19,62 por cento e não é a que está no
    código. Ver [58-eureka-e-desconto](58-eureka-e-desconto.md), seções 2.1 e 9.
+5. **Corte no plano da IA.** Desde 12/12/2026 o turno é `82%` IA: `63,1` dos `70,69` ms de média, com o
+   lado do jogo em `13,3` ms depois de quatro rodadas de corte. Mexer no plano muda o que o rival decide,
+   então a regra desta frente (estado congelado) não cobre. As duas peças candidatas estão medidas:
+   `ia_plano` `25,23` ms por turno, recalculado por completo a cada turno embora a maior parte das
+   decisões não mude, e a lista de produção da visão `10,20` ms por turno. Ver
+   [77-a-casa-vira-um-numero-e-a-utopia-para-de-montar-o-retrato](77-a-casa-vira-um-numero-e-a-utopia-para-de-montar-o-retrato.md),
+   seção 7.
 
 ### Ainda não existe
 
@@ -741,3 +748,24 @@ diferença de 25,67 ms no p50 é em boa parte máquina, não código. Sobra no p
 plano, 24,7 ms por turno, e mesmo zerando o plano inteiro a média ficaria perto de 76 ms e o p95 na
 casa dos 140 a 150 ms, porque `p_renda` e `v_prod` somam 49 ms por turno do lado do jogo. Ver
 [76-censo-e-campo-uma-vez-por-plano](76-censo-e-campo-uma-vez-por-plano.md).
+
+A manhã de 12/12/2026 saiu do plano da IA e foi para o lado do jogo, que o perfil da madrugada tinha
+deixado como maior item isolado. Três cortes: a conta das casas de uma cidade (`rendimento_da_cidade` e
+`melhor_conjunto` em `scripts/sim/territorio.gd`) parou de comparar dicionário campo a campo e passou a
+embalar os cinco números num inteiro só, com a mesma ordem lexicográfica; o dicionário de extras das
+melhorias passou a ser montado uma vez por bloco de casas, limpo nos mesmos quatro pontos em que as casas
+do bloco são limpas e também quando uma obra conclui; e a linha da Utopia, que montava o retrato de
+vitória inteiro `14,3` vezes por turno só para ler a cultura acumulada de seis jogadores, passou a montar
+um retrato estreito, com os mesmos cinco campos por jogador. Instrumentos `build/perfil6.py` e
+`build/perfil7.py`: a conta das casas caiu de `23,05` para `6,07` ms por turno e o turno inteiro de
+`91,36` para `70,70` ms no mesmo instrumento. Par de execuções alternadas na mesma janela de carga
+(`build/ab4.txt`, base `5771871` numa árvore de trabalho separada): média de `90,25` para `74,27` e de
+`91,38` para `69,77` ms, `-18,80` ms por turno, `-20,9%`. Dez corridas seguidas em processo novo, vinte
+assinaturas de estado idênticas à base `9231cbc` nas dez: p50 mediano `75,66` ms, p95 mediano `98,41` ms,
+média `70,69` ms, pior turno mediano `122,57` ms e o pior de todos em `128,47` ms. O p95 de 100 ms
+**foi atingido em cinco corridas seguidas**, da r6 à r10, e em seis das dez, e o teto de 250 ms foi
+respeitado nas dez; a carga média desta janela foi `57,00%`, contra `69,45%` da nota 76, então boa parte
+da diferença de p95 entre as duas tabelas é máquina, não código, e o número que isola o código é o par.
+Com o lado do jogo em `13,3` ms por turno, `63,1` ms dos `70,69` do turno saem da IA, `82%`: daqui para
+baixo o turno é a IA, e cortar a IA muda o que ela decide. Ver
+[77-a-casa-vira-um-numero-e-a-utopia-para-de-montar-o-retrato](77-a-casa-vira-um-numero-e-a-utopia-para-de-montar-o-retrato.md).
