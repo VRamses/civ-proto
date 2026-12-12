@@ -722,3 +722,22 @@ iguais. Média da carga sem queimador nas dezesseis corridas: 87%, com picos de 
 alvo, com número: mesmo zerando o plano da IA sobram uns 89 ms de média e p95 perto de 150 ms, porque
 `p_renda` e `v_prod` somam uns 49 ms por turno e não são plano de rival. Ver
 [75-turno-da-ia-pela-metade](75-turno-da-ia-pela-metade.md).
+
+A madrugada seguinte foi atrás do que a IA perguntava mais de uma vez por plano, e não de função
+quente: o censo de casas de obra, que rodava uma vez em `_producao` e mais uma por trabalhador,
+passou a ser calculado uma vez em `planejar` e entregue pronto às fases, e o campo multi-origem de
+"perto de inimigo", que a produção montava com raio 4 e a marcha remontava com raio 3, virou um campo
+só com o maior dos dois raios, que é o que mantém a resposta de cada fase idêntica. O instrumento
+desta rodada, `build/perfil5.py`, mostrou o censo custando 0,79 ms por chamada em 1.721 chamadas por
+mil planos e o anel do mais próximo já no tamanho do problema, 58 casas andadas por chamada. Par de
+execuções alternadas na mesma janela de carga: média do turno de 92,34 para 85,63 e de 108,67 para
+103,20 ms, `-6,09` ms por turno na média dos dois pares, contra `5,95` previstos pela contagem de
+chamadas, e o plano da IA de 6,11 para 4,93 ms por plano. Dez corridas seguidas em processo novo com
+as vinte assinaturas de estado idênticas à base `9231cbc` em treze execuções: p50 mediano 107,67 ms,
+p95 mediano 173,43 ms, média 100,71 ms, pior turno mediano 202,13 ms e o pior de todos em 211,94 ms,
+então o teto de 250 ms foi respeitado nas dez e o alvo de p95 em 100 ms **continua não atingido**. A
+tabela desta janela não se compara com a da nota 75 pela carga: 69,45% de média contra 87,65%, e a
+diferença de 25,67 ms no p50 é em boa parte máquina, não código. Sobra no plano da IA 4,93 ms por
+plano, 24,7 ms por turno, e mesmo zerando o plano inteiro a média ficaria perto de 76 ms e o p95 na
+casa dos 140 a 150 ms, porque `p_renda` e `v_prod` somam 49 ms por turno do lado do jogo. Ver
+[76-censo-e-campo-uma-vez-por-plano](76-censo-e-campo-uma-vez-por-plano.md).

@@ -49,7 +49,16 @@ static func planejar(visao: Dictionary) -> Array:
 	todas.append_array(cidades)
 	todas.append_array(cidades_inimigas)
 	var mapa_cidades := _mapa_multi(visao, _tiles_de(todas))
-	saida.append_array(_producao(visao, cidades, unidades, inimigos))
+	# Duas perguntas que a produção e a marcha fazem com a mesma resposta no plano inteiro: o censo
+	# de casas que aceitam obra é do dono e não muda entre fases, e "perto de inimigo" é a distância
+	# até a peça inimiga mais próxima, que serve tanto ao limite de ameaça da cidade quanto ao de
+	# guarnição da peça. As duas eram refeitas dentro das fases: o censo uma vez na produção e mais
+	# uma por trabalhador, o campo de inimigo uma vez em cada fase. O raio do campo é o maior dos
+	# dois limites, então a casa que cada fase lê continua a mesma e a que fica de fora responde
+	# LONGE, como antes.
+	var casas_de_obra := _casas_de_obra(visao)
+	var perto_de_inimigo := _mapa_multi(visao, _tiles_de(inimigos), maxi(RAIO_AMEACA, RAIO_GUARNICAO))
+	saida.append_array(_producao(visao, cidades, unidades, casas_de_obra, perto_de_inimigo))
 	# Tratado em vigor fecha o ataque para os dois lados no motor: planejar ataque agora só
 	# produziria ordem recusada, que aparece na tela como IA desalinhada.
 	if not bool(visao.get("tratado", false)):
@@ -59,7 +68,7 @@ static func planejar(visao: Dictionary) -> Array:
 	# Obra de terreno vem antes da marcha: é a marcha que levava o trabalhador embora da casa e
 	# cancelava a obra no turno seguinte, então quem ganha obra neste turno não anda neste turno.
 	saida.append_array(_melhorias(visao, unidades, usados))
-	saida.append_array(_marchas(visao, unidades, cidades, cidades_inimigas, inimigos, usados, passos))
+	saida.append_array(_marchas(visao, unidades, cidades, cidades_inimigas, inimigos, usados, passos, casas_de_obra, perto_de_inimigo))
 	saida = _uma_casa_por_movimento(saida)
 	var pesquisa := _pesquisa(visao, dono)
 	if not pesquisa.is_empty():
@@ -89,7 +98,7 @@ static func _uma_casa_por_movimento(comandos: Array) -> Array:
 
 # ------------------------------------------------------------------ produção
 
-static func _producao(visao: Dictionary, cidades: Array, unidades: Array, inimigos: Array) -> Array:
+static func _producao(visao: Dictionary, cidades: Array, unidades: Array, casas_de_obra: Dictionary, perto_de_inimigo: Dictionary) -> Array:
 	var opcoes: Dictionary = visao.get("producao_disponivel", {})
 	var dono := int(visao.get("dono", -1))
 	var teto := int(visao.get("teto_unidades", 0))
@@ -115,11 +124,7 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, inimig
 	# trabalhador só é pedido quando existe obra para ele: casa do próprio dono, fora do centro,
 	# ainda limpa, com terreno e tecnologia que aceitam alguma melhoria da tabela. Sem essa conta a
 	# cidade gastava produção num civil parado na praça. Teto: um por cidade, no máximo dois vivos.
-	var casas_de_obra := _casas_de_obra(visao)
-	# "Perto de inimigo" é uma pergunta só, repetida por cidade: a resposta é a distância até a
-	# peça inimiga mais próxima, então um campo de raio curto saindo de todas elas serve a todas
-	# as cidades. Antes cada cidade pagava uma busca na grade inteira para responder o mesmo.
-	var perto_de_inimigo := _mapa_multi(visao, _tiles_de(inimigos), RAIO_AMEACA)
+	# O censo e o campo de inimigo chegam prontos do plano, que os calcula uma vez para as duas fases.
 	var teto_trabalhadores := mini(cidades.size(), MAX_TRABALHADORES)
 	# Teto zero quer dizer sem teto: o espaço livre fica grande em vez de virar caso especial.
 	var livre := LONGE
@@ -566,13 +571,13 @@ static func _casas_de_obra(visao: Dictionary) -> Dictionary:
 	return casas
 
 
-static func _casa_de_obra_mais_proxima(visao: Dictionary, pos: Vector2i, ocupados: Dictionary) -> Vector2i:
+static func _casa_de_obra_mais_proxima(visao: Dictionary, pos: Vector2i, ocupados: Dictionary, casas_de_obra: Dictionary) -> Vector2i:
 	# A casa que aceita obra mais perto da peça, contada em passos. Casa com unidade em cima ou já
 	# reservada por outra peça neste turno não entra: duas peças não disputam a mesma obra. A busca
-	# por anel devolve a mesma casa da grade inteira, com o mesmo desempate por (y, x).
-	var casas := _casas_de_obra(visao)
+	# por anel devolve a mesma casa da grade inteira, com o mesmo desempate por (y, x). O censo
+	# chega pronto do plano, que o calcula uma vez só em vez de uma vez por trabalhador.
 	var livres := {}
-	for chave in casas.keys():
+	for chave in casas_de_obra.keys():
 		var p: Vector2i = chave
 		if ocupados.has(p):
 			continue
@@ -610,7 +615,7 @@ static func _caminho_ate_casa(visao: Dictionary, pos: Vector2i, casa: Vector2i, 
 
 # ------------------------------------------------------------------- marcha
 
-static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades_inimigas: Array, inimigos: Array, usados: Dictionary, passos: Dictionary) -> Array:
+static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades_inimigas: Array, inimigos: Array, usados: Dictionary, passos: Dictionary, casas_de_obra: Dictionary, perto_de_inimigo: Dictionary) -> Array:
 	var saida: Array = []
 	var ocupados := _tiles_ocupados(cidades, cidades_inimigas, unidades)
 	# Casa de inimigo também está ocupada: entrar nela é atacar, e atacar é a fase de ataque.
@@ -620,9 +625,8 @@ static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades
 		var inimigo: Dictionary = bruto
 		ocupados[Vector2i(inimigo.get("tile", Vector2i(-1, -1)))] = true
 	# "Esta cidade está sob ameaça" é a distância até a peça inimiga mais próxima, e todas as
-	# cidades do plano fazem a mesma pergunta: um campo de raio curto saindo de todas as peças
-	# inimigas responde por todas elas. Antes cada cidade pagava uma busca na grade inteira.
-	var perto_de_inimigo := _mapa_multi(visao, _tiles_de(inimigos), RAIO_GUARNICAO)
+	# cidades do plano fazem a mesma pergunta: o plano já montou esse campo uma vez, com o raio
+	# dele que cobre o limite da guarnição, e a marcha lê daqui em vez de refazer a busca.
 	for bruto in unidades:
 		var u: Dictionary = bruto
 		var id := int(u.get("id", -1))
@@ -650,7 +654,7 @@ static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades
 		else:
 			# Civil fora do colono: o trabalhador vai para a casa própria que aceita obra, e o
 			# civil sem casa para trabalhar volta para a cidade mais próxima, que é o de antes.
-			destino = _destino_do_civil(visao, u, pos, cidades, movimentos, ocupados, passos)
+			destino = _destino_do_civil(visao, u, pos, cidades, movimentos, ocupados, passos, casas_de_obra)
 		if destino == pos:
 			continue
 		saida.append({"tipo": "mover", "unidade": id, "destino": destino})
@@ -658,13 +662,13 @@ static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades
 	return saida
 
 
-static func _destino_do_civil(visao: Dictionary, u: Dictionary, pos: Vector2i, cidades: Array, movimentos: int, ocupados: Dictionary, passos: Dictionary) -> Vector2i:
+static func _destino_do_civil(visao: Dictionary, u: Dictionary, pos: Vector2i, cidades: Array, movimentos: int, ocupados: Dictionary, passos: Dictionary, casas_de_obra: Dictionary) -> Vector2i:
 	# Decisão do dono: o rival constrói melhoria como o jogador. O trabalhador sem obra e sem casa
 	# boa debaixo dele anda até a casa própria mais próxima que ainda aceita obra, em vez de
 	# recolher para a cidade. A casa entra na mesma marca de ocupação da marcha (`ocupados`), então
 	# duas peças não reservam a mesma obra no turno; a que sobra sem casa recolhe como antes.
 	if String(u.get("tipo", "")) == "trabalhador":
-		var casa := _casa_de_obra_mais_proxima(visao, pos, ocupados)
+		var casa := _casa_de_obra_mais_proxima(visao, pos, ocupados, casas_de_obra)
 		if casa.x >= 0:
 			ocupados[casa] = true
 			return _caminho_ate_casa(visao, pos, casa, movimentos, ocupados, passos)
