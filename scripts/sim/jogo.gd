@@ -3278,6 +3278,19 @@ func _jogar_ia(dono: int) -> Array:
 # ------------------------------------------------------------------ turno
 
 func avancar_turno() -> Dictionary:
+	# Um passo só: abre, deixa cada rival jogar e fecha. É o caminho da suíte, do portão 2 e
+	# do autoteste, onde o turno precisa estar inteiro quando a chamada volta. A cena usa as
+	# três partes em quadros separados para a janela não congelar entre donos; a divisão é só
+	# de lugar, o que cada parte faz é o mesmo de antes.
+	var abertura := abrir_turno()
+	jogar_rival()
+	return fechar_turno(abertura["avisos"], abertura["ataques"])
+
+
+# Primeira parte do turno: tudo o que acontece antes de o rival jogar. Devolve as duas listas
+# que atravessam o turno, os tipos de aviso e os ataques de cidade, porque a cena fatia o turno
+# em quadros e precisa carregar as duas de uma parte para a outra.
+func abrir_turno() -> Dictionary:
 	var avisos := []
 	# Passo a passo deste avanço, na ordem em que cada povo jogou: o HUD mostra um por um.
 	passos_do_turno = []
@@ -3404,9 +3417,17 @@ func avancar_turno() -> Dictionary:
 	# adversário decide olhando a peça na casa nova, e não na casa velha. Sem esta chamada a ordem de
 	# destino longe morria no primeiro turno e o jogador tinha de repetir o clique todo turno.
 	_continuar_rotas()
+	return {"avisos": avisos, "ataques": ataques}
 
-	jogar_rival()
 
+# Um dono só da IA, na mesma ordem de antes: é o pedaço que a cena pode separar por quadro.
+func jogar_rival_de(dono: int) -> Array:
+	return _jogar_ia(int(dono))
+
+
+# Última parte do turno: o que acontece depois de todos os rivais jogarem, incluindo o
+# fechamento da conta, a visão nova e o retorno que a cena e o autoteste leem.
+func fechar_turno(avisos: Array, ataques: Array) -> Dictionary:
 	# Paz entre os outros povos: quem não troca golpe há seis turnos senta para conversar. A
 	# regra é da simulação, não do aviso: sem ela, "fizeram as pazes" nunca aconteceria.
 	_paz_dos_outros()

@@ -44,10 +44,14 @@ func _rodar() -> void:
 		quit(1)
 		return
 	cena = packed.instantiate()
-	# Monta a partida direto, sem passar pelo titulo: e o mesmo atalho que o --bench usa.
-	cena.set("sem_nevoa_na_captura", true)
 	get_root().add_child(cena)
 	await process_frame
+	# O jogo normal abre na tela de titulo, sem partida montada: aqui a partida e montada pelo
+	# mesmo caminho da transicao do titulo. Antes esta linha pedia a flag de captura por nome, mas
+	# ela e local do _ready e nao membro, entao o pedido sumia calado e a cena ficava no titulo.
+	if cena.get("jogo") == null:
+		cena.call("_montar_partida", false)
+		await process_frame
 	if cena.get("jogo") == null:
 		print("trava: a cena nao abriu partida nenhuma")
 		quit(1)
@@ -75,6 +79,14 @@ func _rodar() -> void:
 		return
 
 	var jogo = cena.get("jogo")
+	# O caminho padrao da medida e o de um passo so, para o bloco continuar comparavel com a serie
+	# de 11 e 12/12/2026. Com --fatiado a cena faz o turno em pedacos, um dono por quadro, que e o
+	# caminho do jogo de verdade: ali o que vale e o pior quadro do meio, e nao o tempo de dentro
+	# da chamada, porque a chamada volta no primeiro await.
+	var fatiado := _tem_flag("--fatiado")
+	cena.set("fatiar_turno", fatiado)
+	if fatiado:
+		print("trava: turno fatiado, um dono por quadro")
 	# A partida foi montada pelo atalho da captura, que desliga a nevoa para a imagem sair igual. O
 	# jogo do dono tem nevoa: com --com-nevoa ela volta antes da medida, porque a nevoa muda o
 	# custo do turno (ela e uma das caudas do _sincronizar_pecas).
@@ -128,10 +140,33 @@ func _rodar() -> void:
 			print("trava: a cena ficou ocupada no meio da medida, parando no turno %d" % i)
 			break
 		var comeco := Time.get_ticks_usec()
-		cena.call("_next_turn")
-		var bloco := float(Time.get_ticks_usec() - comeco) / 1000.0
-		await process_frame
-		var quadro := float(Time.get_ticks_usec() - comeco) / 1000.0
+		# Duas portas: o `_next_turn` roda o turno num passo so e volta com tudo pronto; a porta do
+		# jogador fatia o turno entre donos e volta no primeiro quadro. Medir a errada daria numero
+		# bonito e falso, entao a porta segue o modo pedido.
+		if fatiado:
+			cena.call("_virar_turno_do_jogador")
+		else:
+			cena.call("_next_turn")
+		var bloco := 0.0
+		var quadro := 0.0
+		if fatiado:
+			# O turno fatiado volta no primeiro await, com `busy` ligado: o bloco e o tempo todo
+			# do turno e o quadro e o pior intervalo de quadro do meio, que e o que o dono ve
+			# travado. Medir so o primeiro pedaco daria um numero bonito e falso.
+			var anterior := comeco
+			var guarda := 0
+			while bool(cena.get("busy")) and guarda < 900:
+				guarda += 1
+				await process_frame
+				var agora := Time.get_ticks_usec()
+				quadro = maxf(quadro, float(agora - anterior) / 1000.0)
+				anterior = agora
+			bloco = float(Time.get_ticks_usec() - comeco) / 1000.0
+			await process_frame
+		else:
+			bloco = float(Time.get_ticks_usec() - comeco) / 1000.0
+			await process_frame
+			quadro = float(Time.get_ticks_usec() - comeco) / 1000.0
 		blocos.append(bloco)
 		quadros.append(quadro)
 		if quadro > 33.0:

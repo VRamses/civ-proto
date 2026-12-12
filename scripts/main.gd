@@ -366,6 +366,13 @@ var medindo_escala := false
 # Ligada pelo --autotest: a bateria roda na base de 1600x900, em vez de herdar a tela do dono.
 # É membro e não local do _ready porque o _aplicar_tela() também precisa dela.
 var no_autoteste := false
+# Liga o turno fatiado na porta do jogador (tecla N e botão do turno): abre o turno, dá um quadro
+# entre um rival e outro e fecha no fim, para a janela não congelar por até 113 ms, que é o pior
+# quadro medido em 12/12/2026 com o turno de um passo só. Provas, portão 2, autoteste, captura e
+# medidor de trava chamam o `_next_turn`, que continua de um passo só e é o que prova que as 20
+# assinaturas de estado não mudaram. O --autotest desliga a fatia porque a bateria lê o turno na
+# linha seguinte ao clique; a suíte tools/teste_turno_fatiado.gd é que prova o caminho fatiado.
+var fatiar_turno := true
 # Verdadeiro só durante a chamada que injeta um evento da prova: separa o mouse sintético do
 # mouse de verdade, que o sistema entrega no meio do gesto e cai no `_input` sem passar por
 # `_injetar_mouse`. A referência é a função, e não o número da linha, porque o número anda a cada
@@ -469,6 +476,11 @@ func _ready() -> void:
 		elif arg == "--autotest":
 			autotest = true
 			no_autoteste = true
+			# A bateria do autoteste é síncrona: ela aperta a tecla N e lê o turno na linha
+			# seguinte, então o turno fatiado (um quadro por rival) faria a leitura cair antes de
+			# o turno fechar. O caminho fatiado tem suíte própria, tools/teste_turno_fatiado.gd,
+			# que liga a fatia de propósito e compara o estado com o do turno de um passo só.
+			fatiar_turno = false
 		elif arg == "--fim":
 			# So serve para a captura: fecha a partida por cultura antes do quadro.
 			fim_na_captura = true
@@ -4016,7 +4028,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_N:
-				_next_turn()
+				_virar_turno_do_jogador()
 			KEY_B:
 				_found_city()
 			KEY_C:
@@ -4342,14 +4354,60 @@ func _found_city() -> void:
 
 
 func _next_turn() -> void:
-	if busy:
-		# N e o botão Próximo turno no meio da animação voltavam calados: o turno só pode
-		# começar com a cena parada, então a tecla explica a espera em vez de sumir.
-		hud.avisar("O turno está em andamento: aguarde a animação terminar.", COR_ESPERA)
+	if not _pode_virar_turno():
 		return
-	if partida_encerrada:
-		return
+	# Turno de um passo só: é o que as provas, o portão 2, o autoteste e o medidor de trava
+	# chamam, e eles precisam do turno inteiro quando a chamada volta. A porta do jogador, que dá
+	# o mesmo turno em pedaços para a janela não congelar, é a `_virar_turno_do_jogador`.
 	jogo.executar({"tipo": "turno"})
+	_depois_do_turno()
+
+
+# A guarda dos dois caminhos, para o aviso da espera não existir em duas versões: enquanto a cena
+# não está parada o turno não começa, e a tecla explica a espera em vez de sumir.
+func _pode_virar_turno() -> bool:
+	if busy:
+		hud.avisar("O turno está em andamento: aguarde a animação terminar.", COR_ESPERA)
+		return false
+	return not partida_encerrada and jogo != null
+
+
+# A porta do jogador: tecla N e clique no botão do turno. Fatia o turno em pedaços, um dono da IA
+# por quadro, para a janela desenhar entre um rival e outro em vez de ficar parada o turno
+# inteiro. A ordem dos pedaços é a do `avancar_turno`, então a regra decide exatamente o mesmo que
+# decidiria num quadro só; o que muda é onde o quadro termina.
+func _virar_turno_do_jogador() -> void:
+	if not _pode_virar_turno():
+		return
+	if not fatiar_turno:
+		_next_turn()
+		return
+	await _virar_turno_fatiado()
+
+
+# O turno em pedaços, um pedaço por quadro. Cada `await` é o que devolve o quadro ao sistema: sem
+# ele, os cinco donos da IA mais a abertura e o fechamento caem todos no mesmo quadro de 50 a 130
+# ms. A ordem é a mesma do `avancar_turno` de um passo só, então o resultado é idêntico: o que muda
+# é onde o quadro termina, não o que a regra decide. `busy` fica ligado do começo ao fim, e é ele
+# que impede um segundo turno de entrar no meio.
+func _virar_turno_fatiado() -> void:
+	busy = true
+	var abertura: Dictionary = jogo.abrir_turno()
+	for dono in range(JogoScript.DONO_RIVAL, jogo.numero_de_donos()):
+		await get_tree().process_frame
+		# A partida pode ser desmontada (menu, fim de jogo) no meio da fatia: quem desmonta já
+		# limpou o `busy` e o `jogo`, e continuar aqui escreveria em nulo.
+		if jogo == null:
+			return
+		jogo.jogar_rival_de(dono)
+	jogo.fechar_turno(abertura["avisos"], abertura["ataques"])
+	_depois_do_turno()
+	busy = false
+
+
+# O que a cena faz depois que a simulação fechou o turno, igual nos dois caminhos: um passo só ou
+# fatiado. Fica aqui para os dois não divergirem com o tempo.
+func _depois_do_turno() -> void:
 	_tocar("turno")
 	_publicar_avisos()
 	# O adversário move, ataca e pode matar unidade do jogador: a cena inteira volta a sincronizar,
@@ -4378,18 +4436,18 @@ func _next_turn() -> void:
 # rodapé não é. Nada aqui toca na simulação: desistir do clique não custa nada.
 func _virar_turno_do_botao() -> void:
 	if busy or partida_encerrada:
-		_next_turn()
+		_virar_turno_do_jogador()
 		return
 	var sem_ordem := _unidades_sem_ordem()
 	var agora := Time.get_ticks_msec() / 1000.0
 	if _turno_armado_em > 0.0 and agora - _turno_armado_em <= 4.0:
 		_turno_armado_em = 0.0
 		hud.desarmar_turno()
-		_next_turn()
+		_virar_turno_do_jogador()
 		return
 	if sem_ordem <= 0:
 		hud.desarmar_turno()
-		_next_turn()
+		_virar_turno_do_jogador()
 		return
 	_turno_armado_em = agora
 	hud.armar_turno(sem_ordem)

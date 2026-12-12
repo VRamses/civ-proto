@@ -769,3 +769,75 @@ da diferença de p95 entre as duas tabelas é máquina, não código, e o númer
 Com o lado do jogo em `13,3` ms por turno, `63,1` ms dos `70,69` do turno saem da IA, `82%`: daqui para
 baixo o turno é a IA, e cortar a IA muda o que ela decide. Ver
 [77-a-casa-vira-um-numero-e-a-utopia-para-de-montar-o-retrato](77-a-casa-vira-um-numero-e-a-utopia-para-de-montar-o-retrato.md).
+
+### Fechado na noite de 12/12/2026
+
+O dono pediu as quatro pendências de uma vez, com equipe de personas e quatro frentes em paralelo. A
+bateria fechou em 39 suítes e 13.777 provas, autoteste em 748, os oito portões verdes e o commit
+`3fa32e9` na `main`. A segunda metade da mesma noite fechou o fatiamento do turno: quarenta suítes,
+13.790 provas, autoteste em 748 e os oito portões verdes outra vez.
+
+**O travamento do turno, medido na janela.** O instrumento novo `tools/medir_trava.gd` monta a
+partida grande (44x30, seis povos) na janela de verdade e mede duas coisas por turno: o bloco (tempo
+de relógio dentro do `_next_turn`, que é simulação mais sincronização mais autosave) e o quadro
+(intervalo entre sinais de quadro, que é o que o dono vê). A primeira rodada apontou a placa da
+cidade custando `52,04` ms por turno, dentro de `_setup_placas`/`cidade_detalhe`, e esse foi o corte:
+`52,04` para `0,35` ms. O resto veio junto, na mesma árvore e na mesma janela de carga: bloco p50
+`116,83` para `83,17` ms, p95 `201,09` para `108,30` (-46,1%), pior `214,28` para `146,31`; quadro p50
+`134,21` para `93,04`, p95 `219,53` para `134,43`, pior `256,03` para `161,72`; quadros acima de 100 ms
+de `67` para `37`; ocioso `40` quadros p50 `8,08` p95 `8,81` pior `18,45` ms. A atribuição por fase
+depois do corte: `sim 57,31`, `pecas 7,67`, `placas 0,35`, `hud 4,01`, `autosave 15,97`, `fim 2,65`
+ms. Cerca de 90% do travamento visível era do lado do desenho, não da simulação, e o alvo de p95 em
+100 ms ainda não estava atingido (134,43 contra 100); a frente seguinte da mesma noite fechou isso,
+como o último parágrafo conta. Ver
+[80-o-turno-travava-na-placa-da-cidade](80-o-turno-travava-na-placa-da-cidade.md).
+
+**A música nasce do código.** Decisão 002 proíbe arquivo de áudio, então a trilha é sintetizada em
+`scripts/musica.gd` sobre um `AudioStreamGenerator`: quatro climas (dórico, pentatônica maior, menor,
+frígio) escolhidos pelas oito eras da árvore de tecnologia, melodia de oito notas por compasso, baixo
+com segundo harmônico e percussão, mais uma camada de tensão que liga quando o dono está em guerra
+(0,8 de tensão) e desliga na paz (0,2). Um compasso de 0,5 s custa `5,61` ms, contra o limite de 10 ms
+por segundo de áudio; a tentativa de trocar o `sin()` nativo por tabela de consulta foi medida em
+`14,97` ms e descartada. Barramento próprio `musica` em `-12 dB`, nenhum `await`, nenhuma thread.
+Quarenta provas na suíte `tools/teste_musica.gd` e onze provas na janela com placa de som
+(`tools/prova_musica_jogo.gd`), com o contador de compasso subindo de 1 para 2 durante a espera, que
+é a prova de que o gerador entrega som e não só existe. As referências (estrutura de melodia por era
+do Civ VI, `AudioStreamGenerator` e `AudioStreamGeneratorPlayback` do Godot, composição por cadeia de
+Markov) foram pesquisadas antes de escrever o código, com `busca.mjs` e `ler-url.mjs`, porque o
+`web_search` está fora por saldo. Ver [79-a-musica-nasce-do-codigo](79-a-musica-nasce-do-codigo.md).
+
+**Maravilhas e recursos ganharam contrato.** A pendência "maravilhas e recursos continuam fora porque
+o projeto não tem contrato nem código para eles", de 02/12/2026, ficou metade fechada: existe
+contrato, existem dados, existe validação, e **não existe consumo pela simulação**. Seis maravilhas
+(`data/sim/maravilhas.json`) e doze recursos (`data/sim/recursos.json`), entidades `maravilha` e
+`recurso` no `data/schema/v2.json`, regras cruzadas em `tools/validar.gd` e a suíte
+`tools/teste_maravilhas.gd` com 37 provas, sendo 16 negativas que chamam as mesmas funções `static`
+do validador com dado estragado de propósito. Nenhum arquivo em `scripts/` lê os dois JSON ainda: a
+próxima fatia é a simulação consumir. Ver
+[78-contrato-maravilhas-e-recursos](78-contrato-maravilhas-e-recursos.md).
+
+**Quatro peças de infantaria que liam igual.** `atlatlista`, `besteiro`, `colono` e `guerreiro` foram
+refeitas em `ferramentas/blender/soldadinhos/soldadinho.py` (fonte única das quatro) e reexportadas
+para `assets/modelos/`: `876`, `968`, `1.064` e `1.120` triângulos, todas abaixo até do teto apertado
+de 1.200. O portão 4e ficou vermelho no fim, e a causa era o medidor: o núcleo comum da medida caiu
+de 96 para 87 px no frontal e de 209 para 179 px a 52 graus porque as caixas das peças mudaram. A
+prova de que não era a forma foi montada antes de mexer em teto: com as 14 peças novas e o atlatlista
+antigo no lugar, o par já media 0,728 no frontal. O rebaseline foi feito com número medido
+(`0,770` no frontal e `0,751` a 52 graus para atlatlista com fundibulário) e o par `batedor` com
+`colono` saiu da faixa de alerta de vez (`0,649` e `0,526`), então a contagem do portão caiu de 2 para
+1 par registrado. O risco que sobra está escrito: a medida não é estável entre rodadas, e congelar o
+núcleo no repositório é a consertação definitiva. Ver
+[81-quatro-pecas-de-infantaria](81-quatro-pecas-de-infantaria.md).
+
+**O turno parou de travar a janela.** O fatiamento que a nota 80 tinha deixado para uma frente própria
+entrou: `jogo.avancar_turno` foi partido em `abrir_turno`, `jogar_rival_de` e `fechar_turno`, e a porta
+do jogador (tecla N e botão de Próximo turno) espera um quadro entre um dono da IA e o seguinte. O
+`_next_turn` continuou de um passo só, que é o caminho das suítes, do portão 2 e do autoteste. Medida
+pareada nos turnos 49 a 60 do mapa 44x30 com seis povos, mesma semente e mesma janela de 3440x1440:
+quadro p50 `97,28` para `36,71` ms, p95 `113,48` para `45,26`, pior `121,31` para `62,38`, quadros
+acima de 100 ms de `6 de 12` para `0 de 12`, e o medidor passou a imprimir `RESULTADO: ok`. O turno
+inteiro ficou `31,02` ms mais longo em p50 (`84,68` para `115,38`) porque agora espera o desenho entre
+um dono e outro, e isso é o preço declarado. O portão 2 continuou verde com as vinte assinaturas de
+estado iguais ao `baseline` `9231cbc`, e a suíte nova `tools/teste_turno_fatiado.gd` prova, com 13
+provas, que o estado depois do turno fatiado é o mesmo do turno de um passo só. Ver
+[82-o-turno-nao-trava-mais-a-janela](82-o-turno-nao-trava-mais-a-janela.md).
