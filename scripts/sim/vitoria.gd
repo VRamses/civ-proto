@@ -565,7 +565,24 @@ static func legado_do_dono(estado: Dictionary, dono: int) -> int:
 	pontos += PONTOS_POR_TILE * _tiles_do_dono(estado, dono)
 	pontos += _cultura_do_dono(estado, dono) / PONTOS_POR_CULTURA
 	pontos += _ouro_do_dono(estado, dono) / PONTOS_POR_OURO
+	# Maravilha vale o que a tabela dela já decidiu: o retrato traz os pontos prontos, porque o
+	# módulo de vitória não conhece data/sim/maravilhas.json. Arquivo ou partida anterior à fatia
+	# A2 não tem a chave, e a ausência é zero ponto, que é o que aquela partida tinha.
+	pontos += _pontos_das_maravilhas(estado, dono)
 	return pontos
+
+
+# Pontos de Legado das maravilhas erguidas pelo dono, já somados por quem montou o retrato.
+static func _pontos_das_maravilhas(estado: Dictionary, dono: int) -> int:
+	var total := 0
+	for bruto_obra in estado.get("maravilhas", []):
+		if typeof(bruto_obra) != TYPE_DICTIONARY:
+			continue
+		var obra: Dictionary = bruto_obra
+		if int(obra.get("dono", -1)) != dono:
+			continue
+		total += int(obra.get("pontos", 0))
+	return total
 
 
 static func texto_do_motivo(tipo: String, nome: String, meta_ciencia := 0, estado := {}) -> String:

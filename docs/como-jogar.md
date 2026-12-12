@@ -106,11 +106,17 @@ recomeça e o painel também abre outra partida.
 - 48 tecnologias em oito eras, com escolha de pesquisa e desconto por pré-requisito.
 - Ouro com manutenção, dívida que corta a produção, felicidade que muda a produção da cidade.
 - Fazenda, mina e serraria, erguidas pelo trabalhador em alguns turnos.
+- Doze recursos espalhados pelo mapa (três de bônus, sete de luxo, dois estratégicos): cada casa com
+  recurso rende a mais e aparece no cartão da casa, e luxo dentro do raio da cidade soma felicidade.
+- Seis maravilhas, uma por mundo: Grande Pirâmide, Jardins Suspensos, Farol de Alexandria, Universidade
+  de Oxford, Catedral de Notre Dame e Máquina de Antikythera. Cada uma exige uma tecnologia, custa de
+  200 a 450 de produção, rende ao império inteiro e vale Legado, que conta na vitória. A primeira
+  civilização que termina a obra leva; as outras perdem a fila e o acumulado. O rival também corre
+  por elas.
 
 ## O que ainda não está
 
 - Multijogador: a partida é contra a inteligência artificial, no mesmo computador.
-- Maravilhas e camada de recursos no mapa. O que a casa guarda é a melhoria erguida nela.
 - Vitória por diplomacia. As três condições são as de cima.
 - Mais de um salvamento por partida: **F5** grava sempre o mesmo arquivo, por cima do anterior. A lista do
   **F9** mostra todos os arquivos de salvamento que existirem na pasta de dados, então cópias feitas à mão

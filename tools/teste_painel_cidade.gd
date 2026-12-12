@@ -1,11 +1,14 @@
 extends SceneTree
 # Prova de que a lista de produção do painel da cidade agrupa por tipo: unidades primeiro,
-# edifícios depois, cada bloco com seu cabeçalho, nenhuma linha de um bloco no meio do outro,
-# e a ordem de dentro do bloco igual à que a simulação mandou. Também prova que o painel não
-# mexe na lista que recebeu, porque quem lê a mesma lista é a IA.
+# edifícios depois, maravilhas por último, cada bloco com seu cabeçalho, nenhuma linha de um
+# bloco no meio do outro, e a ordem de dentro do bloco igual à que a simulação mandou. Também
+# prova que o painel não mexe na lista que recebeu, porque quem lê a mesma lista é a IA.
 # O cabeçalho de cada bloco é o controle que esconde e mostra as linhas do bloco: ele é botão,
 # tem alvo de 32 px, guarda a contagem do que está escondido e sobrevive à remontagem do painel,
 # que acontece a cada ordem de produção.
+# A maravilha é o único bloco cuja linha carrega dois números a mais, o que a obra rende e o
+# Legado que ela vale: a prova confere os dois na linha e confere a quinta parcela da conta da
+# felicidade na dica da linha de informação, que só aparece quando existe maravilha erguida.
 # Roda sem tela: Godot --headless --path . --script tools/teste_painel_cidade.gd --quit
 
 const HUD := preload("res://scripts/hud.gd")
@@ -16,7 +19,7 @@ const T := preload("res://scripts/ui/tokens.gd")
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 119
+const TOTAL_ESPERADO := 136
 
 var provas := 0
 var falhas := 0
@@ -42,6 +45,8 @@ func _rodar() -> void:
 	_conferir_cabecalho_como_titulo()
 	_conferir_lombada_e_sombra()
 	_conferir_cancelar_em_dois_cliques()
+	_conferir_bloco_de_maravilhas()
+	_conferir_felicidade_e_obra_erguida()
 	await _conferir_rolagem_e_foco()
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: PAINEL DA CIDADE: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -530,6 +535,112 @@ func _conferir_sombra_dura(painel: Panel, quem: String) -> void:
 	_ok(caixa.shadow_color.a > 0.0, "%s tem sombra visível" % quem)
 
 
+func _conferir_bloco_de_maravilhas() -> void:
+	# Maravilha é assunto próprio: entre vinte edifícios a obra sumia. O painel ganha um terceiro
+	# bloco, depois dos edifícios, e a linha da obra passa a escrever os dois números que decidem
+	# a compra: o que ela rende e o Legado que vale. O resto da linha continua sendo o de sempre.
+	hud._blocos_fechados[0] = false
+	hud._blocos_fechados[1] = false
+	hud._blocos_fechados[2] = false
+	var piramides := _opcao("piramides", "maravilha", 200)
+	piramides["legado"] = 10
+	piramides["felicidade"] = 0
+	var jardins := _opcao("jardins_suspensos", "maravilha", 300)
+	jardins["legado"] = 15
+	jardins["felicidade"] = 2
+	var detalhe := _detalhe([
+		_opcao("batedor", "unidade", 15),
+		_opcao("monumento", "edificio", 20),
+		piramides,
+		jardins,
+	])
+	detalhe["producao"] = 10
+	hud.mostrar_cidade(detalhe)
+
+	var na_tela := _na_tela()
+	_ok(_so_grupos(na_tela) == ["UNIDADES", "EDIFÍCIOS", "MARAVILHAS"],
+		"o bloco de maravilhas vem depois dos edifícios: %s" % [str(_so_grupos(na_tela))])
+	var linhas := _so_linhas(na_tela)
+	_ok(linhas == ["batedor", "monumento", "piramides", "jardins_suspensos"],
+		"a maravilha fica no fim da lista, na ordem que a simulação mandou: %s" % [str(linhas)])
+
+	var linha_da_obra := _linha_da_lista("jardins_suspensos")
+	if not _ok(linha_da_obra != null, "a linha da maravilha existe na lista"):
+		return
+	var conta := _texto_do_papel(linha_da_obra, "detalhe")
+	_ok(conta.contains("300 produção") and conta.contains("30 turnos"),
+		"a linha da obra mantém o custo e os turnos: %s" % conta)
+	var legado := _texto_do_papel(linha_da_obra, "legado")
+	_ok(legado == "Legado +15", "e escreve quanto Legado a obra vale: %s" % legado)
+	var renda := _texto_do_papel(linha_da_obra, "renda")
+	_ok(renda == "Felicidade +2", "e o que ela rende: %s" % renda)
+	# Obra que não rende felicidade não escreve "sem rendimento": a linha diz o que sabe, e o
+	# que ela sabe é o Legado. Prometer rendimento nenhum seria mentira para a obra de ciência.
+	var linha_das_piramides := _linha_da_lista("piramides")
+	_ok(linha_das_piramides != null
+			and _texto_do_papel(linha_das_piramides, "renda") == ""
+			and _texto_do_papel(linha_das_piramides, "legado") == "Legado +10",
+		"sem felicidade a linha fica só com o Legado, sem inventar rendimento")
+
+	# Fechar o bloco das maravilhas não mexe nos outros dois, e o cabeçalho continua contando
+	# quantas linhas escondeu.
+	var cabecalho := _cabecalho_da_lista(2)
+	if not _ok(cabecalho != null, "o bloco de maravilhas tem cabeçalho próprio"):
+		return
+	_ok(_contagem_do_cabecalho(cabecalho) == "2",
+		"o cabeçalho conta as duas obras do bloco: %s" % _contagem_do_cabecalho(cabecalho))
+	cabecalho.emit_signal("pressed")
+	_ok(_so_linhas(_na_tela()) == ["batedor", "monumento"],
+		"fechado, o bloco das maravilhas some e os outros ficam: %s"
+			% [str(_so_linhas(_na_tela()))])
+	_ok(_so_grupos(_na_tela()) == ["UNIDADES", "EDIFÍCIOS", "MARAVILHAS"],
+		"e o cabeçalho das maravilhas continua na tela para trazer as linhas de volta")
+	hud._blocos_fechados[2] = false
+
+
+func _conferir_felicidade_e_obra_erguida() -> void:
+	# A conta da felicidade na dica da linha de informação ganha a quinta parcela, e só quando ela
+	# existe: cidade sem maravilha continua lendo exatamente a frase de quatro parcelas.
+	var sem_maravilha := _detalhe([_opcao("batedor", "unidade", 15)])
+	sem_maravilha["felicidade_base"] = 2
+	sem_maravilha["felicidade_populacao"] = -1
+	sem_maravilha["felicidade_edificios"] = 4
+	sem_maravilha["felicidade_luxos"] = 1
+	hud.mostrar_cidade(sem_maravilha)
+	var dica: String = hud._lbl_cid_info.tooltip_text
+	_ok(dica == "Felicidade: base 2, população -1, edifícios 4, luxos 1",
+		"sem maravilha a conta fica nas quatro parcelas: %s" % dica)
+	_ok(not dica.contains("maravilhas"), "e não escreve a quinta parcela zerada")
+
+	# Obra já erguida é fato da cidade, não opção: ela não vira linha de produção, entra na
+	# quinta parcela da conta e aparece numa nota discreta com o nome, que é o nome da própria
+	# lista de opções (a obra construída continua lá, bloqueada).
+	var com_maravilha := _detalhe([
+		_opcao("batedor", "unidade", 15),
+		_opcao("jardins_suspensos", "maravilha", 300, "já construída nesta cidade"),
+	])
+	com_maravilha["felicidade_base"] = 2
+	com_maravilha["felicidade_populacao"] = -1
+	com_maravilha["felicidade_edificios"] = 4
+	com_maravilha["felicidade_luxos"] = 1
+	com_maravilha["felicidade_maravilhas"] = 3
+	com_maravilha["maravilhas"] = [
+		{"id": "jardins_suspensos", "dono": 0, "cidade": 1, "turno": 12},
+	]
+	hud.mostrar_cidade(com_maravilha)
+	var conta_com_maravilha: String = hud._lbl_cid_info.tooltip_text
+	_ok(conta_com_maravilha
+			== "Felicidade: base 2, população -1, edifícios 4, luxos 1, maravilhas 3",
+		"com maravilha a dica ganha a quinta parcela no fim: %s" % conta_com_maravilha)
+	_ok(_so_grupos(_na_tela()) == ["UNIDADES"],
+		"obra já erguida não vira linha nem cabeçalho de produção: %s"
+			% [str(_so_grupos(_na_tela()))])
+	_ok(_label_com_texto("Erguidas nesta cidade: Jardins Suspensos") != null,
+		"e a lista escreve o nome da obra erguida numa linha só")
+	_ok(_label_com_texto("1 oculto: 1 já construído") != null,
+		"a obra construída fica no resumo dos ocultos, com o motivo")
+
+
 # Cancelar joga fora o acumulado para sempre, e era um clique só. A prova cobre os dois
 # cliques: o primeiro arma e escreve o número perdido sem cancelar nada, o segundo cancela,
 # e um painel redesenhado volta ao repouso.
@@ -665,7 +776,8 @@ func _linha_da_lista(item_id: String) -> Button:
 	return null
 
 
-## Cabeçalho do bloco 0 (UNIDADES) ou 1 (EDIFÍCIOS), pelo bloco que ele carrega na meta.
+## Cabeçalho do bloco 0 (UNIDADES), 1 (EDIFÍCIOS) ou 2 (MARAVILHAS), pelo bloco que ele carrega
+## na meta.
 func _cabecalho_da_lista(indice: int) -> Button:
 	for filho in hud._lista_cidade.get_children():
 		if not (filho is Button):
@@ -680,6 +792,17 @@ func _cabecalho_da_lista(indice: int) -> Button:
 func _contagem_do_cabecalho(botao: Button) -> String:
 	for neto in botao.find_children("*", "Label", true, false):
 		if String(neto.get_meta("papel", "")) == "contagem":
+			return String((neto as Label).text)
+	return ""
+
+
+## Texto do rótulo marcado com um papel dentro da linha. A linha da maravilha tem três pedaços
+## de texto no mesmo botão, então "detalhe", "legado" e "renda" precisam ser lidos separados.
+func _texto_do_papel(linha: Button, papel: String) -> String:
+	if linha == null:
+		return ""
+	for neto in linha.find_children("*", "Label", true, false):
+		if String(neto.get_meta("papel", "")) == papel:
 			return String((neto as Label).text)
 	return ""
 

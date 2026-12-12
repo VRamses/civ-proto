@@ -8,6 +8,7 @@ const COMBATE := preload("res://scripts/sim/combate.gd")
 const TERRITORIO := preload("res://scripts/sim/territorio.gd")
 const MELHORIAS := preload("res://scripts/sim/melhorias.gd")
 const RECURSOS := preload("res://scripts/sim/recursos.gd")
+const MARAVILHAS := preload("res://scripts/sim/maravilhas.gd")
 const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
 const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
@@ -17,6 +18,7 @@ const ARQUIVO_TECNOLOGIAS := "res://data/sim/tecnologias.json"
 const ARQUIVO_UNIDADES := "res://data/sim/unidades.json"
 const ARQUIVO_UNIDADES_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const ARQUIVO_EDIFICIOS := "res://data/sim/edificios.json"
+const ARQUIVO_MARAVILHAS := "res://data/sim/maravilhas.json"
 const ARQUIVO_LIDERES := "res://data/sim/lideres.json"
 # Nação e líder passaram a ser dados separados: povos.json diz quais são os oito povos (cor,
 # emblema, unidade exclusiva) e lideres.json diz quem os lidera, dois líderes por povo. O
@@ -111,6 +113,13 @@ var pesquisa := {}
 var tecnologias := {}
 var catalogo_unidades := {}
 var catalogo_edificios := {}
+# Maravilhas do mundo: id -> ficha de data/sim/maravilhas.json. O catálogo diz o que a obra exige
+# e o que ela rende; a lista `maravilhas` abaixo diz quais já estão de pé e de quem são.
+var catalogo_maravilhas := {}
+# Maravilhas erguidas no mundo, na ordem em que ficaram de pé: {"id", "dono", "cidade", "turno"}.
+# É a fonte única do "já construída", porque maravilha é única no MAPA e não por dono: erguida por
+# um, sai da lista de todo mundo. Edifício com peca_unica é o contrário, uma por dono.
+var maravilhas := []
 var lideres := {}
 # Povos do catálogo, no formato {id_da_nacao: {...}} com nome, cor, emblema, resumo e a lista
 # de líderes. Sem povos.json o dicionário nasce com um povo por líder e o id do povo é o id do
@@ -659,6 +668,14 @@ func rendimento(dono: int) -> Dictionary:
 			r.ouro += _rendimento_do_edificio(ed, "ouro")
 			r.ciencia += _rendimento_do_edificio(ed, "ciencia")
 			r.cultura += _rendimento_do_edificio(ed, "cultura")
+	# Maravilha entra na mesma porta do edifício, e no império inteiro de propósito: a obra é da
+	# civilização que a ergueu, não da cidade que pagou a conta. Produção e felicidade, que são
+	# medidas por cidade, somam no lugar delas (producao_turno e _partes_da_felicidade).
+	var maravilhas_do_dono: Array = MARAVILHAS.do_dono(maravilhas, dono)
+	if not maravilhas_do_dono.is_empty():
+		r.ouro += MARAVILHAS.soma(maravilhas_do_dono, catalogo_maravilhas, "ouro")
+		r.ciencia += MARAVILHAS.soma(maravilhas_do_dono, catalogo_maravilhas, "ciencia")
+		r.cultura += MARAVILHAS.soma(maravilhas_do_dono, catalogo_maravilhas, "cultura")
 	if multiplicador_de_ciencia > 1.0:
 		# Alavanca de diagnóstico: a ciência do turno vale mais, e o painel de cima lê o
 		# mesmo número, então barra e pesquisa não divergem.
@@ -1061,6 +1078,11 @@ func producao_turno(cidade_id: int) -> int:
 	var total := maxi(1, int(_rendimento_das_casas(c).producao))
 	for ed_id in c.get("edificios", []):
 		total += _rendimento_do_edificio(String(ed_id), "producao")
+	# A maravilha erguida pela cidade rende produção nela. Jardins Suspensos e as outras obras de
+	# felicidade mexem na faixa da cidade; esta linha só cuida da produção da obra.
+	var obras_da_cidade: Array = MARAVILHAS.da_cidade(maravilhas, int(c.get("id", -1)))
+	if not obras_da_cidade.is_empty():
+		total += MARAVILHAS.soma(obras_da_cidade, catalogo_maravilhas, "producao")
 	return total
 
 
@@ -1079,22 +1101,27 @@ func _rendimento_do_edificio(ed_id: String, chave: String) -> int:
 # é a pressão que dá função a Monumento, Templo, Teatro, Aqueduto e Catedral.
 func felicidade_da_cidade(cidade_id: int) -> int:
 	var partes := _partes_da_felicidade(cidade_id)
-	return int(partes.base) + int(partes.edificios) + int(partes.populacao) + int(partes.luxos)
+	return int(partes.base) + int(partes.edificios) + int(partes.populacao) + int(partes.luxos) + int(partes.maravilhas)
 
 
 func _partes_da_felicidade(cidade_id: int) -> Dictionary:
 	var c := cidade_por_id(cidade_id)
 	if c.is_empty():
-		return {"base": 0, "edificios": 0, "populacao": 0, "luxos": 0}
+		return {"base": 0, "edificios": 0, "populacao": 0, "luxos": 0, "maravilhas": 0}
 	var edificios := 0
 	for ed_id in c.get("edificios", []):
 		edificios += _rendimento_do_edificio(String(ed_id), "felicidade")
 	var populacao := -int(int(c.get("populacao", 1)) / FELICIDADE_POR_POPULACAO)
+	# Felicidade de maravilha é parcela própria, e não edifício: a obra única é do mapa inteiro e a
+	# cidade precisa poder explicar de onde vieram os dois pontos dos Jardins Suspensos.
+	var maravilhas_da_cidade := MARAVILHAS.soma(
+		MARAVILHAS.da_cidade(maravilhas, int(c.id)), catalogo_maravilhas, "felicidade")
 	return {
 		"base": FELICIDADE_BASE,
 		"edificios": edificios,
 		"populacao": populacao,
 		"luxos": _luxos_da_cidade(c),
+		"maravilhas": maravilhas_da_cidade,
 	}
 
 
@@ -1195,6 +1222,10 @@ func opcoes_da_cidade(cidade_id: int) -> Array:
 			"felicidade": _rendimento_do_edificio(String(e.id), "felicidade"),
 			"defesa": int(e.get("defesa", 0)),
 		})
+	# Maravilha entra na lista da cidade pelo mesmo caminho do edifício: a linha diz o custo, o
+	# que rende e o motivo do bloqueio, e nenhuma tela recalcula regra.
+	for chave in catalogo_maravilhas.keys():
+		saida.append(_linha_da_maravilha(dono, String(chave), construidos, prontas))
 	saida.sort_custom(func(a, b):
 		if int(a.custo) == int(b.custo):
 			return String(a.id) < String(b.id)
@@ -1269,6 +1300,19 @@ func _bloqueio_do_catalogo(dono: int, alvo: String, construidos: Dictionary, erg
 		if exige != "" and not _concluida(dono, exige, prontas):
 			return "exige a tecnologia %s" % _nome_da_tecnologia(exige)
 		return _bloqueio_da_unidade(povo_do_dono(dono), catalogo_unidades[alvo])
+	if catalogo_maravilhas.has(alvo):
+		# Maravilha é única no MUNDO, e não no dono: a lista `maravilhas` é a única fonte do "já
+		# erguida". O motivo diz de quem é a obra para o jogador entender que perdeu a corrida,
+		# e não que errou a conta.
+		var dona := MARAVILHAS.dono_da_maravilha(maravilhas, alvo)
+		if dona >= 0:
+			if dona == dono:
+				return "já construída por você"
+			return "já construída por %s" % nome_do_dono(dona)
+		var exige_maravilha := MARAVILHAS.tecnologia(catalogo_maravilhas, alvo)
+		if exige_maravilha != "" and not _concluida(dono, exige_maravilha, prontas):
+			return "exige a tecnologia %s" % _nome_da_tecnologia(exige_maravilha)
+		return ""
 	return "alvo inexistente"
 
 
@@ -1336,12 +1380,29 @@ func _opcoes_producao_com(construidos: Dictionary, dono: int, prontas := {}) -> 
 			"felicidade": _rendimento_do_edificio(String(e.id), "felicidade"),
 			"defesa": int(e.get("defesa", 0)),
 		})
+	# Maravilha entra na mesma lista pelo mesmo caminho: o bloqueio diz se pode, a linha diz
+	# quanto custa e o que rende. A IA lê a mesma lista, então o rival corre com o jogador.
+	for chave in catalogo_maravilhas.keys():
+		saida.append(_linha_da_maravilha(dono, String(chave), construidos, prontas))
 	saida.sort_custom(func(a, b):
 		if int(a.custo) == int(b.custo):
 			return String(a.id) < String(b.id)
 		return int(a.custo) < int(b.custo)
 	)
 	return saida
+
+
+# A linha da maravilha na lista de produção. Existe uma vez só para a lista do dono e a da cidade
+# não divergirem no formato: id, nome, tipo, custo, bloqueio e o que a obra rende e vale.
+func _linha_da_maravilha(dono: int, id: String, construidos: Dictionary, prontas: Dictionary) -> Dictionary:
+	return {
+		"id": id, "nome": MARAVILHAS.nome(catalogo_maravilhas, id), "tipo": "maravilha",
+		"custo": MARAVILHAS.custo(catalogo_maravilhas, id),
+		"bloqueio": _bloqueio_do_catalogo(dono, id, construidos, construidos, prontas),
+		"felicidade": MARAVILHAS.rendimento(catalogo_maravilhas, id, "felicidade"),
+		"defesa": 0,
+		"legado": MARAVILHAS.pontos_de_legado(catalogo_maravilhas, id),
+	}
 
 
 func cidade_detalhe(cidade_id: int) -> Dictionary:
@@ -1381,6 +1442,10 @@ func cidade_detalhe(cidade_id: int) -> Dictionary:
 		# Luxo é recurso raro dentro do raio da cidade: cada um distinto vale um ponto, e é a
 		# quarta parcela da conta que o painel abre (fatia A1).
 		"felicidade_luxos": int(felicidade.luxos),
+		# A quinta parcela, da fatia A2: maravilha erguida pela cidade que soma felicidade.
+		"felicidade_maravilhas": int(felicidade.maravilhas),
+		# As maravilhas erguidas nesta cidade, para o painel listar o que ela já tem de pé.
+		"maravilhas": MARAVILHAS.da_cidade(maravilhas, cidade_id),
 		# Ouro: quanto esta cidade paga e quanto falta para a manutenção do dono caber.
 		"manutencao": manutencao_de_edificios(int(c.dono)),
 		"divida": divida_do_dono(int(c.dono)),
@@ -2511,6 +2576,13 @@ func _item_do_catalogo(item_id: String) -> Dictionary:
 			"id": String(e.id), "nome": String(e.nome),
 			"tipo": "edificio", "custo": int(e.custo),
 		}
+	# Maravilha é o terceiro tipo da fila: custo da tabela, nome da tabela, e o mesmo tratamento
+	# de progresso que a unidade e o edifício, porque a fila só guarda id.
+	if catalogo_maravilhas.has(item_id):
+		return {
+			"id": item_id, "nome": MARAVILHAS.nome(catalogo_maravilhas, item_id),
+			"tipo": "maravilha", "custo": MARAVILHAS.custo(catalogo_maravilhas, item_id),
+		}
 	return {}
 
 
@@ -2817,11 +2889,29 @@ func estado_para_vitoria() -> Dictionary:
 		"modelo": modelo_de_vitoria,
 		"vitoria_construcao": vitoria_por_construcao,
 		"obras_da_corrida": _obras_com_nome(),
+		# As maravilhas de pé entram no retrato da vitória porque o Legado conta cada uma. O
+		# módulo não lê o catálogo por baixo: quem manda o valor já somado é a partida.
+		"maravilhas": _maravilhas_para_a_vitoria(),
 		"jogadores": lista_jogadores,
 		"cidades": lista_cidades,
 		"unidades": lista_unidades,
 		"pesquisa": pesquisa,
 	}
+
+
+# As maravilhas erguidas como dono e pontos de Legado já calculados, que é a forma que o módulo de
+# vitória lê no retrato. O módulo não conhece a tabela de maravilhas de propósito: a regra de
+# quanto vale cada obra mora em maravilhas.gd, e o retrato leva o resultado pronto.
+func _maravilhas_para_a_vitoria() -> Array:
+	var saida := []
+	for bruto in maravilhas:
+		var entrada: Dictionary = bruto
+		var id := String(entrada.get("id", ""))
+		saida.append({
+			"id": id, "dono": int(entrada.get("dono", -1)),
+			"pontos": MARAVILHAS.pontos_de_legado(catalogo_maravilhas, id),
+		})
+	return saida
 
 
 # As obras da corrida desta partida como id e nome de tela, que é a forma que o módulo de
@@ -3648,6 +3738,22 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 				avisos.append("sem espaco")
 			return
 		_avisar("cidade", "Unidade pronta em %s." % nome, int(c.dono))
+	elif String(item.tipo) == "maravilha":
+		# A corrida da maravilha é resolvida aqui, no turno em que a conta fecha: quem chega
+		# primeiro ergue, e quem já tinha o item na fila perde a obra e o progresso. Sem este
+		# teste, dois donos ergueriam a mesma obra única, que é o que a lista do mundo impede.
+		var dona := MARAVILHAS.dono_da_maravilha(maravilhas, item_id)
+		if dona >= 0:
+			c.fila = ""
+			c.progresso = 0
+			c.travada = false
+			_avisar("maravilha", "Outro povo ergueu %s antes: %s perdeu a obra e a produção." % [
+				String(item.nome), nome], int(c.dono), int(c.id), true)
+			return
+		maravilhas.append(MARAVILHAS.entrada_nova(item_id, int(c.dono), int(c.id), turno))
+		_avisar("maravilha", "Maravilha concluída em %s: %s (%s). Legado +%d." % [
+			nome, String(item.nome), MARAVILHAS.texto_da_renda(catalogo_maravilhas, item_id),
+			MARAVILHAS.pontos_de_legado(catalogo_maravilhas, item_id)], int(c.dono), int(c.id), true)
 	else:
 		var lista: Array = c.get("edificios", [])
 		lista.append(item_id)
@@ -3817,6 +3923,9 @@ func _carregar_catalogos() -> bool:
 	# Melhoria de terreno é catálogo opcional, como povos.json: projeto sem o arquivo continua
 	# abrindo, e só a ordem de erguer melhoria é recusada, porque sem dado não há obra.
 	_carregar_melhorias()
+	# Maravilha também é catálogo opcional, e pela mesma razão da melhoria: projeto sem o arquivo
+	# abre e joga, só não oferece obra única nenhuma na fila.
+	catalogo_maravilhas = MARAVILHAS.carregar()
 	_montar_tecnologia_das_unidades()
 	return ok_tecnologias and ok_unidades and ok_lideres and ok_povos and ok_exclusivas and ok_edificios
 
@@ -4636,6 +4745,16 @@ func assinatura() -> String:
 	var melhorias_assinatura := melhorias_em_texto()
 	if not melhorias_assinatura.is_empty():
 		partes.append("melhorias=" + ",".join(melhorias_assinatura))
+	# Maravilha erguida muda o rendimento do império e trava a obra para os outros, então entra na
+	# assinatura do mesmo jeito que a melhoria: só quando existe, para a partida sem maravilha
+	# continuar assinando igual à de antes desta fatia.
+	if not maravilhas.is_empty():
+		var maravilhas_assinatura := PackedStringArray()
+		for bruto_obra in maravilhas:
+			var obra: Dictionary = bruto_obra
+			maravilhas_assinatura.append("%s:%d:%d" % [
+				String(obra.get("id", "")), int(obra.get("dono", -1)), int(obra.get("cidade", -1))])
+		partes.append("maravilhas=" + ",".join(maravilhas_assinatura))
 	partes.append("lider=%s" % lider_atual)
 	var tratado_assinatura: Dictionary = relacao.get("tratado", {})
 	partes.append("diplomacia:guerra=%s:tratado=%s:%d:%d:segredo=%s" % [
@@ -4729,6 +4848,9 @@ func retrato() -> Dictionary:
 		# Melhorias de terreno erguidas, em texto ordenado: casa e id. Sem isto no arquivo, o
 		# save voltava com as casas limpas e a cidade rendendo menos do que rendia.
 		"melhorias": melhorias_em_texto(),
+		# Maravilhas de pé: sem elas no arquivo, carregar uma partida derrubava as obras do mapa e
+		# a corrida voltava a oferecer uma maravilha que já tinha dono.
+		"maravilhas": maravilhas.duplicate(true),
 		# Guerra entre os outros povos e quem já saiu do mapa: sem os dois no arquivo, carregar
 		# uma partida esquecia a guerra em curso e voltava a anunciar o mesmo eliminado.
 		"guerras_dos_outros": guerras_dos_outros.duplicate(true),
@@ -5075,6 +5197,23 @@ func carregar_retrato(novo: Dictionary) -> bool:
 		if not catalogo_melhorias.is_empty() and not catalogo_melhorias.has(melhoria_id):
 			continue
 		melhorias_das_casas[casa] = melhoria_id
+	# Maravilhas erguidas: arquivo anterior à fatia A2 não tem a chave, e a ausência quer dizer
+	# mundo sem obra única, que é a verdade daquela partida. Id fora do catálogo e id repetido
+	# são descartados em vez de derrubar a carga, pela mesma razão das melhorias.
+	maravilhas = []
+	for bruto_maravilha in novo.get("maravilhas", []):
+		if typeof(bruto_maravilha) != TYPE_DICTIONARY:
+			continue
+		var entrada_da_obra: Dictionary = bruto_maravilha
+		var id_da_obra := String(entrada_da_obra.get("id", "")).strip_edges()
+		if id_da_obra.is_empty() or not catalogo_maravilhas.has(id_da_obra):
+			continue
+		if MARAVILHAS.construida(maravilhas, id_da_obra):
+			continue
+		maravilhas.append(MARAVILHAS.entrada_nova(id_da_obra,
+			int(entrada_da_obra.get("dono", -1)),
+			int(entrada_da_obra.get("cidade", -1)),
+			int(entrada_da_obra.get("turno", 0))))
 	# Encontros: o arquivo novo traz quem o jogador já viu; o antigo não trazia nada e volta
 	# com todo mundo conhecido, que é o que aquela partida sabia. Mudo para o encontro já
 	# registrado não se apresentar de novo a cada carga.

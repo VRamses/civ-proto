@@ -130,10 +130,11 @@ volta em partida nova ou carregada (`scripts/main.gd:973-981`, `scripts/main.gd:
 
 As linhas são montadas por `_desenhar_opcoes` (`scripts/hud.gd:4841-4919`) a partir de `detalhe.opcoes`,
 na ordem que a simulação manda: custo crescente e, no empate, o id em ordem alfabética
-(`scripts/sim/jogo.gd:252-256`). A simulação entrega uma lista só, com unidade e edifício intercalados; o
-que separa um assunto do outro é o painel, que joga cada opção num de dois blocos pelo campo `tipo` e
-desenha o bloco de unidades antes do de edifícios (`scripts/hud.gd:4875-4892`). Dentro do bloco a ordem da
-simulação é mantida. Cada linha, em `_linha_da_opcao` (`scripts/hud.gd:5117-5200`):
+(`scripts/sim/jogo.gd:252-256`). A simulação entrega uma lista só, com unidade, edifício e maravilha
+intercalados; o que separa um assunto do outro é o painel, que joga cada opção num de três blocos pelo
+campo `tipo` e desenha `UNIDADES`, depois `EDIFÍCIOS`, depois `MARAVILHAS` (`GRUPOS_DA_LISTA`, em
+`scripts/hud.gd`). Dentro do bloco a ordem da simulação é mantida. Cada linha, em `_linha_da_opcao`
+(`scripts/hud.gd:5733`):
 
 - altura fixa de 56 px (`scripts/hud.gd:218`, `scripts/hud.gd:5124`), para a lista não pular quando um item
   entra ou sai;
@@ -146,10 +147,28 @@ simulação é mantida. Cada linha, em `_linha_da_opcao` (`scripts/hud.gd:5117-5
   `_grupo_do_bloqueio` (`scripts/hud.gd:5054`) são quem decidem; a opção de produção que já foi construída
   entra no grupo `construido`, e o navio sem costa no grupo `costa`.
 
-### 4.1.1 O cabeçalho do bloco esconde e mostra as linhas
+### 4.1.1 A linha da maravilha
+
+Maravilha não é edifício caro: ela é única no mundo e vale Legado, então a linha diz isso. A legenda
+não repete o tipo (`Unidade` ou `Edifício`); no lugar dela, a linha ganha dois rótulos à direita, e
+ambos vêm prontos da simulação, não de conta feita no painel:
+
+- `Legado +N`, em âmbar, na linha do nome, porque é o que a obra vale na vitória;
+- o rendimento em tinta fraca na linha da conta (`Felicidade +2`), e nada quando a obra não rende
+  felicidade, em vez de escrever `sem rendimento` numa obra de ciência.
+
+O nome e a legenda encolhem para os rótulos não encostarem, e a linha bloqueada continua sem clique,
+com o motivo escrito: `já construída por você`, `já construída por <povo>` ou `exige a tecnologia <nome>`.
+
+Obra já erguida sai da lista, como qualquer item construído, mas não some do painel: o bloco de
+maravilhas fecha com a linha discreta `Erguidas nesta cidade: <nomes>`, que lê `detalhe.maravilhas`.
+Ela é a única memória de que a cidade pagou aquela conta, já que a obra rende ao império inteiro.
+
+### 4.1.2 O cabeçalho do bloco esconde e mostra as linhas
 
 O título de cada bloco é um botão. Clicar em `UNIDADES` esconde as linhas de unidade e clicar de novo as
-traz de volta; o mesmo vale para `EDIFÍCIOS` (`scripts/hud.gd:4984-5051`, `_cabecalho_do_grupo`). Ele
+traz de volta; o mesmo vale para `EDIFÍCIOS` e `MARAVILHAS` (`scripts/hud.gd:4984-5051`,
+`_cabecalho_do_grupo`). Ele
 nasceu cabeçalho e continua cabeçalho: o botão não tem texto próprio, então não entra na conta das opções
 nem é lido como item de produção, e o desenho de dentro (seta, título, fio, contagem) é um
 `MarginContainer` filho, com os mesmos 14/7/2 px de recuo da margem das linhas.
@@ -161,17 +180,17 @@ nem é lido como item de produção, e o desenho de dentro (seta, título, fio, 
   tela e mudaria de largura com a fonte.
 - **A contagem fica sempre visível**, à direita, no mesmo eixo do `Custo` das linhas. Fechado, ela é a
   única coisa que diz quantos itens estão escondidos; aberto, ela diz quantos o bloco tem.
-- **O estado sobrevive à remontagem.** Quem guarda é `_blocos_fechados` (`scripts/hud.gd:494`), não o nó:
+- **O estado sobrevive à remontagem.** Quem guarda é `_blocos_fechados` (`scripts/hud.gd:516`), não o nó:
   o painel refaz a lista a cada ordem e a cada troca de cidade, e sem isso o bloco reabriria sozinho.
 - **O foco volta para o mesmo cabeçalho** depois de fechar ou abrir (`scripts/hud.gd:4948-4959`), então dá
   para fechar com `Enter` e abrir de novo com `Enter`, sem mouse.
 
 O rodapé não mente quando o bloco está fechado: a nota `Nada disponível para produzir agora.` só aparece
-com os dois blocos sem item nenhum (`scripts/hud.gd:4906-4907`), e o resumo dos ocultos continua no fim da
+com os três blocos sem item nenhum, e o resumo dos ocultos continua no fim da
 lista, porque esses itens não estão escondidos pelo jogador e sim pela regra da simulação. As provas estão em
 `tools/teste_painel_cidade.gd`, `_conferir_cabecalho_clicavel` e `_conferir_recolher_bloco`: alvo de
-32 px, contagem, ordem dos dois blocos, remontagem que não reabre, teclado pelo `Enter` que entra pelo
-viewport, e o caso dos dois blocos fechados.
+32 px, contagem, ordem dos três blocos (o de maravilhas em `_conferir_bloco_de_maravilhas`), remontagem
+que não reabre, teclado pelo `Enter` que entra pelo viewport, e o caso dos blocos fechados.
 
 Clique em linha habilitada emite `pedido_produzir(_cidade_id, item_id)` (`scripts/hud.gd:835`, sinal
 declarado em `scripts/hud.gd:8`). A cena recebe em `scripts/main.gd:566` e chama `_produzir`

@@ -218,8 +218,10 @@ Na ordem em que o trabalho destrava, cada passo com o arquivo e a função que j
 
 `tools/teste_maravilhas.gd` roda com
 `Godot --headless --path . --script res://tools/teste_maravilhas.gd`, imprime só ASCII e sai com
-código 1 se qualquer prova falhar ou se o número de provas sair do fluxo (`TOTAL_ESPERADO := 37`,
-linha 25; `_relatorio`, linha 91). São 37 provas, distribuídas pelas funções de prova:
+código 1 se qualquer prova falhar ou se o número de provas sair do fluxo (`TOTAL_ESPERADO := 59`,
+linha 40; `_relatorio`, linha 112). Eram 37 provas até a fatia A2, que acrescentou 22 de integração
+com a partida (registro em `docs/estudio/86-a2-maravilhas-na-partida.md`). As 37 de contrato de
+dado, distribuídas pelas funções de prova:
 
 - `_carregar` e `_conferir_arquivos` (7): os cinco arquivos abrem, os dois catálogos têm 6 e 12
   itens, os 18 ids são ASCII minúsculo, nenhum id nem nome repetido, nenhum travessão em nome.
@@ -241,6 +243,33 @@ linha 25; `_relatorio`, linha 91). São 37 provas, distribuídas pelas funções
 
 As 16 negativas injetam dado ruim e chamam `tools/validar.gd` por `preload`, nas mesmas funções
 `static` que o validador usa. A prova é negativa do validador, não de uma cópia da regra.
+
+## 9.1 As 22 provas de integração da fatia A2
+
+As de contrato provam que o dado é bom; estas provam que o jogo usa o dado. Entraram em seis
+funções novas, chamadas junto das antigas, e cobrem:
+
+- catálogo na partida (5): a partida nova carrega as 6 fichas, a lista do mundo nasce vazia, a fila
+  aceita maravilha com tipo, nome e custo da ficha, a lista de produção da cidade traz as 6 com
+  custo, Legado e o mesmo bloqueio da consulta, e a lista do dono sem cidade também;
+- tecnologia (2): bloqueio com o motivo citando a tecnologia exigida, e liberação depois dela;
+- obra única no mundo (5): conclusão entra na lista com id, dono, cidade e turno; a mesma cidade
+  recebe `já construída por você`; a cidade do outro povo recebe o nome de quem ergueu; fechar de
+  novo não duplica e derruba a fila e o acumulado; a assinatura só ganha a linha `maravilhas=`
+  depois da obra;
+- rendimento e felicidade (5): Jardins Suspensos somam 2 de felicidade na parcela própria, a ficha
+  da cidade lista a obra, Notre Dame soma mais 2, o rendimento do dono sobe em ciência e cultura
+  com o ouro parado, e o ouro de obra só se prova com ficha injetada, porque nenhuma das seis rende
+  ouro;
+- Legado e vitória (2): `VITORIA.legado_do_dono` soma os pontos das obras, e o retrato da vitória
+  leva as obras com dono e pontos;
+- retrato (3): a obra erguida durante o turno é gravada, volta com o mesmo dono, cidade e turno, e
+  retrato sem a chave `maravilhas` carrega sem erro com a lista vazia.
+
+Uma destas provas nasceu vermelha e o defeito era dela, não do jogo: a ciência do turno passa pela
+alavanca de diagnóstico `multiplicador_de_ciencia` (1,5 por padrão em `jogo.gd`), então a obra de
++2 de ciência aparecia como +3 na barra. A prova zera a alavanca antes de medir, com o motivo
+escrito no código, em vez de aceitar uma faixa de tolerância.
 
 **O que eu conferi sem Godot** (medido hoje, nos cinco arquivos: os quatro JSON e os dois
 scripts): os quatro JSON fazem parse (6 maravilhas, 12 recursos, 48 tecnologias, sete entidades

@@ -511,8 +511,9 @@ var _nomes_opcoes := {}
 # Blocos da lista de produção fechados pelo jogador, na ordem de GRUPOS_DA_LISTA. O estado
 # mora aqui e não nos nós porque o painel refaz a lista a cada ordem: fechar EDIFÍCIOS e
 # produzir uma unidade não pode reabrir o bloco. Também é o estado que sobrevive a trocar de
-# cidade, que é o que o jogador espera de uma preferência de leitura.
-var _blocos_fechados: Array[bool] = [false, false]
+# cidade, que é o que o jogador espera de uma preferência de leitura. Três blocos: unidades,
+# edifícios e maravilhas.
+var _blocos_fechados: Array[bool] = [false, false, false]
 # Último detalhe desenhado: o cabeçalho, ao ser clicado, precisa refazer a própria lista sem
 # esperar o próximo turno, e o painel não guarda o detalhe em nenhum outro lugar.
 var _ultimo_detalhe := {}
@@ -2887,13 +2888,19 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 	_lbl_cid_info.text = info
 	# A conta da felicidade inteira vai na dica da linha: as quatro parcelas não cabem nos 378 px
 	# do painel, e um número que ninguém consegue abrir é pior do que número com conta atrás.
-	# A dica diz de onde vem cada ponto, inclusive os luxos que a cidade alcança (fatia A1).
-	_lbl_cid_info.tooltip_text = "Felicidade: base %d, população %d, edifícios %d, luxos %d" % [
+	# A dica diz de onde vem cada ponto, inclusive os luxos que a cidade alcança (fatia A1) e as
+	# maravilhas erguidas (fatia A2). A quinta parcela só entra quando existe: cidade sem
+	# maravilha não ganha "maravilhas 0", que só faria a conta parecer maior do que é.
+	var conta_da_felicidade := "Felicidade: base %d, população %d, edifícios %d, luxos %d" % [
 		int(detalhe.get("felicidade_base", 0)),
 		int(detalhe.get("felicidade_populacao", 0)),
 		int(detalhe.get("felicidade_edificios", 0)),
 		int(detalhe.get("felicidade_luxos", 0)),
 	]
+	var de_maravilhas := int(detalhe.get("felicidade_maravilhas", 0))
+	if de_maravilhas != 0:
+		conta_da_felicidade += ", maravilhas %d" % de_maravilhas
+	_lbl_cid_info.tooltip_text = conta_da_felicidade
 	# Cidade de outro povo é leitura: o botão de renomear some em vez de abrir um campo
 	# que a simulação recusaria.
 	if _btn_renomear != null:
@@ -5374,8 +5381,10 @@ const GRUPOS_DE_BLOQUEIO := {
 }
 
 
-# Cabeçalho de cada bloco da lista de produção, na ordem em que os blocos aparecem.
-const GRUPOS_DA_LISTA := ["UNIDADES", "EDIFÍCIOS"]
+# Cabeçalho de cada bloco da lista de produção, na ordem em que os blocos aparecem. Maravilha
+# é assunto próprio e vem depois dos edifícios: entre vinte edifícios a obra sumia, e a obra
+# que a cidade ergue uma vez no mundo inteiro não se procura no meio de um muro de granjas.
+const GRUPOS_DA_LISTA := ["UNIDADES", "EDIFÍCIOS", "MARAVILHAS"]
 # Altura da faixa clicável do cabeçalho. 32 px é o alvo mínimo que o teste de acessibilidade
 # do projeto exige (teste_acessibilidade.gd), e a faixa inteira é o alvo: não é o rótulo que
 # se clica, é a linha do bloco.
@@ -5416,12 +5425,13 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 	var bruta = detalhe.get("opcoes", [])
 	var opcoes: Array = bruta if bruta is Array else []
 	var ocultos := {}
-	# A simulação entrega uma lista só, ordenada por custo, com unidade e edifício
+	# A simulação entrega uma lista só, ordenada por custo, com unidade, edifício e maravilha
 	# intercalados: era isso que fazia "Batedor" encostar em "Monumento" sem o jogador ver
-	# onde acabava um assunto e começava o outro. O painel separa em dois blocos, unidade
-	# primeiro, e dentro do bloco mantém a ordem que veio (custo crescente, desempate por id).
-	# O agrupamento é do painel, não da simulação: a IA continua lendo a mesma lista.
-	var blocos := [[], []]
+	# onde acabava um assunto e começava o outro. O painel separa em três blocos, unidade
+	# primeiro, maravilha por último, e dentro do bloco mantém a ordem que veio (custo
+	# crescente, desempate por id). O agrupamento é do painel, não da simulação: a IA continua
+	# lendo a mesma lista.
+	var blocos := [[], [], []]
 	for item in opcoes:
 		if not (item is Dictionary):
 			continue
@@ -5432,10 +5442,15 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 			var grupo := _grupo_do_bloqueio(op)
 			ocultos[grupo] = int(ocultos.get(grupo, 0)) + 1
 			continue
-		var bloco := 0 if String(op.get("tipo", "")) == "unidade" else 1
+		var tipo := String(op.get("tipo", ""))
+		var bloco := 1
+		if tipo == "unidade":
+			bloco = 0
+		elif tipo == "maravilha":
+			bloco = 2
 		blocos[bloco].append(op)
 	var visiveis := 0
-	for bloco in 2:
+	for bloco in 3:
 		var lista: Array = blocos[bloco]
 		if lista.is_empty():
 			continue
@@ -5447,10 +5462,17 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 		for op in lista:
 			_lista_cidade.add_child(_linha_da_opcao(op, fila_id, progresso, producao, rival))
 			visiveis += 1
-	if visiveis == 0 and blocos[0].is_empty() and blocos[1].is_empty():
+	if visiveis == 0 and blocos[0].is_empty() and blocos[1].is_empty() \
+			and blocos[2].is_empty():
 		_lista_cidade.add_child(_nota_da_lista("Nada disponível para produzir agora.", T.TEXTO_1, FRACO))
+	# As maravilhas já erguidas são fato da cidade, não opção de produção: entram numa linha
+	# discreta no fim, com os nomes, e não ganham cartão nem lista própria. Vêm depois do
+	# resumo dos ocultos, que é o rodapé do assunto "o que dá para produzir".
 	if not ocultos.is_empty():
 		_lista_cidade.add_child(_nota_da_lista(_resumo_dos_ocultos(ocultos), T.TEXTO_1, FRACO))
+	var erguidas := _texto_das_maravilhas_erguidas(detalhe)
+	if erguidas != "":
+		_lista_cidade.add_child(_nota_da_lista(erguidas, T.TEXTO_1, FRACO))
 	# Devolve a rolagem e o foco para onde estavam. O foco era o que morria de verdade a cada
 	# ordem, porque a linha antiga ia embora com o foco dentro. A rolagem costuma sobreviver
 	# sozinha, já que a lista nova tem a mesma altura, mas repor é o que segura o caso de a
@@ -5642,6 +5664,41 @@ func _resumo_dos_ocultos(ocultos: Dictionary) -> String:
 		", ".join(partes)]
 
 
+func _texto_das_maravilhas_erguidas(detalhe: Dictionary) -> String:
+	# A simulação manda as maravilhas da cidade como {id, dono, cidade, turno}; o nome de cada
+	# uma é o mesmo da linha da lista, e a lista de opções é a única fonte de nomes que o painel
+	# tem (a obra já erguida continua nela, bloqueada). Obra sem nome cai no id escrito, que é o
+	# que a fila faz quando não acha o nome. Lista vazia devolve vazio: cidade sem maravilha não
+	# ganha linha nenhuma.
+	var bruta = detalhe.get("maravilhas", [])
+	if not (bruta is Array):
+		return ""
+	var nomes_das_opcoes := {}
+	var opcoes_brutas = detalhe.get("opcoes", [])
+	if opcoes_brutas is Array:
+		for item in opcoes_brutas:
+			if not (item is Dictionary):
+				continue
+			var op: Dictionary = item
+			if String(op.get("tipo", "")) != "maravilha":
+				continue
+			nomes_das_opcoes[String(op.get("id", ""))] = String(op.get("nome", ""))
+	var nomes := []
+	for item in bruta:
+		if not (item is Dictionary):
+			continue
+		var id := String((item as Dictionary).get("id", ""))
+		if id == "":
+			continue
+		var nome := String(nomes_das_opcoes.get(id, ""))
+		if nome == "":
+			nome = id.capitalize()
+		nomes.append(nome)
+	if nomes.is_empty():
+		return ""
+	return "Erguidas nesta cidade: %s" % ", ".join(nomes)
+
+
 func _nota_da_lista(texto: String, tamanho: int, cor: Color) -> MarginContainer:
 	# O VBox não tem margem interna; a caixa dá o mesmo respiro de 12 px das linhas e
 	# deixa o texto do resumo alinhado com o nome dos itens.
@@ -5656,6 +5713,21 @@ func _nota_da_lista(texto: String, tamanho: int, cor: Color) -> MarginContainer:
 	rotulo.custom_minimum_size = Vector2(0.0, 18.0)
 	caixa.add_child(rotulo)
 	return caixa
+
+
+func _renda_da_maravilha(op: Dictionary) -> String:
+	# O que a linha da maravilha carrega do rendimento é a parcela de felicidade: ouro, ciência,
+	# cultura e produção ficam no catálogo da simulação, que o painel não lê. Texto pronto, se
+	# um dia vier no campo "renda", manda mais do que a conta daqui. Sem felicidade a linha não
+	# escreve nada: "sem rendimento" seria mentira para a obra que rende só ciência, e a linha
+	# comum de custo já carrega os turnos que faltam.
+	var pronto := String(op.get("renda", "")).strip_edges()
+	if pronto != "":
+		return pronto
+	var felicidade := int(op.get("felicidade", 0))
+	if felicidade == 0:
+		return ""
+	return "Felicidade +%d" % felicidade
 
 
 func _linha_da_opcao(op: Dictionary, fila_id: String, progresso: int,
@@ -5679,7 +5751,11 @@ func _linha_da_opcao(op: Dictionary, fila_id: String, progresso: int,
 	b.add_child(nome)
 
 	var na_fila := fila_id != "" and fila_id == item_id
+	var eh_maravilha := String(op.get("tipo", "")) == "maravilha"
 	var tipo := "Unidade" if String(op.get("tipo", "")) == "unidade" else "Edifício"
+	# A maravilha já diz o assunto no cabeçalho do bloco: a linha dela gasta o espaço com
+	# custo, turnos, rendimento e Legado, e o nome do tipo sairia caro no meio disso.
+	var prefixo := "" if eh_maravilha else tipo + " · "
 	var detalhe := ""
 	if na_fila:
 		var restante := maxi(custo - progresso, 0)
@@ -5690,9 +5766,11 @@ func _linha_da_opcao(op: Dictionary, fila_id: String, progresso: int,
 			detalhe = "faltam %d de %d · sem produção" % [restante, custo]
 	elif producao > 0:
 		var turnos := int(ceil(float(custo) / float(producao)))
-		detalhe = "%s · %d produção · %s" % [tipo, custo, _texto_turnos(turnos)]
+		detalhe = "%s%d produção · %s" % [prefixo, custo, _texto_turnos(turnos)]
+	elif eh_maravilha:
+		detalhe = "%d produção" % custo
 	else:
-		detalhe = "%s · %d produção · sem produção" % [tipo, custo]
+		detalhe = "%s%d produção · sem produção" % [prefixo, custo]
 
 	var preco := int(op.get("preco_ouro", 0))
 	var tem_compra := not rival and preco > 0
@@ -5703,6 +5781,32 @@ func _linha_da_opcao(op: Dictionary, fila_id: String, progresso: int,
 	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	d.set_meta("papel", "detalhe")
 	b.add_child(d)
+
+	if eh_maravilha and not tem_compra:
+		# Maravilha não tem preço em ouro, então a direita da linha está livre, e é onde os dois
+		# números que decidem a obra cabem sem empurrar nome, custo e turnos: o Legado que ela
+		# vale depois de erguida fica na linha do nome, e o que ela rende, na linha da conta.
+		var legado := int(op.get("legado", 0))
+		if legado > 0:
+			var lbl_legado := _rotulo("Legado +%d" % legado, T.TEXTO_1,
+				FRACO if rival else AMBAR)
+			lbl_legado.position = Vector2(CIDADE_INTERNA - 12.0 - 80.0, 7.0)
+			lbl_legado.size = Vector2(80.0, 20.0)
+			lbl_legado.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			lbl_legado.set_meta("papel", "legado")
+			b.add_child(lbl_legado)
+			nome.size = Vector2(CIDADE_INTERNA - 24.0 - 88.0, 20.0)
+		var renda := _renda_da_maravilha(op)
+		if renda != "":
+			var lbl_renda := _rotulo(renda, T.TEXTO_1, FRACO)
+			lbl_renda.position = Vector2(CIDADE_INTERNA - 12.0 - 96.0, 29.0)
+			lbl_renda.size = Vector2(96.0, 18.0)
+			lbl_renda.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			lbl_renda.clip_text = true
+			lbl_renda.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			lbl_renda.set_meta("papel", "renda")
+			b.add_child(lbl_renda)
+			d.size = Vector2(CIDADE_INTERNA - 24.0 - 102.0, 18.0)
 
 	if tem_compra:
 		# Preço em ouro é opcional: sem o campo a simulação não oferece compra e nenhum

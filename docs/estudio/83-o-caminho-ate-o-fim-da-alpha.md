@@ -30,9 +30,11 @@ Cada um desses tem suíte própria, e o portão 1 soma 13.790 provas em 40 suít
 1. **Recursos, os doze.** Colocação no mapa por viés de terreno, rendimento na casa trabalhada,
    luxo, estratégico e bônus, efeito na felicidade, entrada no save e leitura no HUD. O contrato
    está pronto em `78-contrato-maravilhas-e-recursos.md` e o arquivo em `data/sim/recursos.json`,
-   e **nenhuma linha de `scripts/sim/` lê esse arquivo hoje**.
+   e **nenhuma linha de `scripts/sim/` lê esse arquivo hoje**. Feito na fatia A1, registro em
+   `85-a1-recursos-do-mundo.md`.
 2. **Maravilhas, as seis.** Produção única, pré-requisito de tecnologia, efeito forte, pontos de
    Legado, uma por mundo, HUD e save. Mesma situação: contrato e dado prontos, simulação cega.
+   Feito na fatia A2, registro em `86-a2-maravilhas-na-partida.md`.
 
 ### Família B, progressão
 

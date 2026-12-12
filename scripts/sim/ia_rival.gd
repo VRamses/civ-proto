@@ -130,6 +130,12 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, casas_
 	var livre := LONGE
 	if teto > 0:
 		livre = teto - minhas
+	# A maravilha que o dono pode erguer neste turno, por id: a linha dela chega na mesma lista da
+	# unidade e do edifício e o jogo já tirou a bloqueada, então o conjunto é o que a cidade pode
+	# de fato enfileirar. O id da maravilha é global, e é ele que reconhece a obra que já está na
+	# fila de alguma cidade do dono.
+	var maravilhas: Dictionary = _ids_das_maravilhas(opcoes)
+	var maravilha_em_jogo: String = _maravilha_na_fila(cidades, maravilhas)
 	var saida: Array = []
 	for bruto in cidades:
 		var cidade: Dictionary = bruto
@@ -157,6 +163,14 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, casas_
 		# recusado e a produção da cidade se perdia, então a IA terminava com zero edifício.
 		if item == "" and int(cidade.get("felicidade", 4)) <= 0:
 			item = _melhor_edificio(itens, true)
+		# A maravilha é a obra que o rival faz com a produção sobrando: entra só na cidade sem
+		# vaga de tropa, nunca com inimigo perto e nunca com outra já na fila ou já pedida neste
+		# plano. Assim ela disputa a vez com o edifício de verdade, mas não come a vaga da tropa
+		# quando o rival está sob ataque, que é a hora de gastar produção em defesa.
+		if item == "" and livre <= 0 and not ameaca and maravilha_em_jogo == "":
+			item = _maravilha_da_vez(itens)
+			if item != "":
+				maravilha_em_jogo = item
 		if item == "" and livre <= 0:
 			item = _melhor_edificio(itens, false)
 		if item == "" and cidades.size() < MAX_CIDADES and not colono_vivo:
@@ -166,7 +180,14 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, casas_
 		if item == "" and livre > 0 and trabalhadores < teto_trabalhadores and not casas_de_obra.is_empty():
 			item = _por_id(itens, "trabalhador")
 		if item == "" and livre > 0:
-			item = _mais_barato(itens, "")
+			# Com uma maravilha já em jogo, o passo do mais barato não abre a segunda: a obra
+			# única sai da lista e a cidade escolhe entre o que sobrou.
+			if maravilha_em_jogo == "":
+				item = _mais_barato(itens, "")
+			else:
+				item = _mais_barato_sem_maravilha(itens)
+			if maravilhas.has(item):
+				maravilha_em_jogo = item
 		if item == "":
 			# Sem edifício disponível e sem espaço, a unidade fica na fila e espera o teto
 			# abrir: o progresso para no custo, então nada se perde.
@@ -218,6 +239,75 @@ static func _obra_da_corrida(itens: Array, faltam: Array) -> String:
 		if not faltam.has(id):
 			continue
 		var custo := int(item.get("custo", LONGE))
+		if custo < melhor_custo or (custo == melhor_custo and _antes_texto(id, melhor)):
+			melhor_custo = custo
+			melhor = id
+	return melhor
+
+
+# Ids da maravilha que o dono pode erguer agora: a linha da maravilha vem na mesma lista da
+# unidade e do edifício, e o jogo já tirou dela a obra bloqueada por tecnologia ou já erguida,
+# então o conjunto é o que a cidade pode de fato enfileirar. O id da maravilha é global, e é ele
+# que reconhece a obra que já está na fila de qualquer cidade do dono.
+static func _ids_das_maravilhas(opcoes: Dictionary) -> Dictionary:
+	var maravilhas := {}
+	for chave in opcoes.keys():
+		var itens: Array = opcoes[chave]
+		for bruto in itens:
+			var item: Dictionary = bruto
+			if String(item.get("tipo", "")) != "maravilha":
+				continue
+			# A guarda repete a regra do bloqueio, para linha com motivo nunca virar obra pedida.
+			if String(item.get("bloqueio", "")) != "":
+				continue
+			maravilhas[String(item.get("id", ""))] = true
+	return maravilhas
+
+
+# A maravilha que já está na fila de alguma cidade do dono, ou "" quando a corrida está livre. A
+# fila guarda o id do item, e o conjunto de ids de maravilha diz qual deles é obra única: é o
+# mesmo cuidado do trabalhador na fila, que conta como vivo.
+static func _maravilha_na_fila(cidades: Array, maravilhas: Dictionary) -> String:
+	for bruto in cidades:
+		var cidade: Dictionary = bruto
+		var na_fila := String(cidade.get("fila", ""))
+		if maravilhas.has(na_fila):
+			return na_fila
+	return ""
+
+
+# A maravilha mais barata que a cidade pode começar agora, com o id desempatando como no resto do
+# arquivo. A barata é a que a cidade paga em menos turnos e a que perde a corrida para outro povo
+# mais tarde: o Legado da obra sai do custo, então a barata também é a que rende mais cedo.
+static func _maravilha_da_vez(itens: Array) -> String:
+	var melhor := ""
+	var melhor_custo := LONGE
+	for bruto in itens:
+		var item: Dictionary = bruto
+		if String(item.get("tipo", "")) != "maravilha":
+			continue
+		if String(item.get("bloqueio", "")) != "":
+			continue
+		var custo := int(item.get("custo", LONGE))
+		var id := String(item.get("id", ""))
+		if custo < melhor_custo or (custo == melhor_custo and _antes_texto(id, melhor)):
+			melhor_custo = custo
+			melhor = id
+	return melhor
+
+
+# O item mais barato da lista sem nenhuma maravilha, para o passo que escolhe entre o que sobrou
+# quando o plano já tem uma obra única em jogo e não pode abrir a segunda. Lista só de maravilha
+# devolve "", e a cadeia cai no edifício como cai quando a lista está vazia.
+static func _mais_barato_sem_maravilha(itens: Array) -> String:
+	var melhor := ""
+	var melhor_custo := LONGE
+	for bruto in itens:
+		var item: Dictionary = bruto
+		if String(item.get("tipo", "")) == "maravilha":
+			continue
+		var custo := int(item.get("custo", LONGE))
+		var id := String(item.get("id", ""))
 		if custo < melhor_custo or (custo == melhor_custo and _antes_texto(id, melhor)):
 			melhor_custo = custo
 			melhor = id

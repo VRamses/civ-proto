@@ -1,17 +1,24 @@
 extends SceneTree
 
-# Prova do contrato de maravilhas e recursos: as entidades maravilha e recurso de
-# data/schema/v2.json, os arquivos data/sim/maravilhas.json e data/sim/recursos.json, e as
-# checagens cruzadas que tools/validar.gd roda no dado.
-# Le o esquema, os dois arquivos de data, o vocabulario de terreno do modelo (scripts/sim/mapa.gd),
-# a arvore de tecnologias e a proposta de conteudo; confere o dado real e injeta dado ruim nas
-# mesmas funcoes estaticas que o validador chama, para a prova negativa provar o validador, e nao
-# uma copia da regra.
-# Nao roda a simulacao, nao altera arquivo nenhum e imprime so ASCII.
+# Prova do contrato de maravilhas e recursos e da maravilha dentro da partida: as entidades
+# maravilha e recurso de data/schema/v2.json, os arquivos data/sim/maravilhas.json e
+# data/sim/recursos.json, as checagens cruzadas que tools/validar.gd roda no dado e, no fim, a
+# partida de verdade que carrega o catalogo, bloqueia a obra por tecnologia e por corrida, soma
+# rendimento, felicidade e Legado, e leva a obra na assinatura e no retrato.
+# A primeira metade le o esquema, os dois arquivos de data, o vocabulario de terreno do modelo
+# (scripts/sim/mapa.gd), a arvore de tecnologias e a proposta de conteudo; confere o dado real e
+# injeta dado ruim nas mesmas funcoes estaticas que o validador chama, para a prova negativa
+# provar o validador, e nao uma copia da regra.
+# A segunda metade sobe partidas pequenas com JOGO.new() e pergunta a elas pelo mesmo caminho do
+# painel: comando entra, estado sai. Nada de tela, nada de esperar quadro.
+# Nao abre janela, nao altera arquivo nenhum e imprime so ASCII.
 # Rodar: Godot_v4.7.2-stable_win64_console.exe --headless --path . --script res://tools/teste_maravilhas.gd
 
 const VALIDADOR := preload("res://tools/validar.gd")
 const MAPA := preload("res://scripts/sim/mapa.gd")
+const JOGO := preload("res://scripts/sim/jogo.gd")
+const MARAVILHAS := preload("res://scripts/sim/maravilhas.gd")
+const VITORIA := preload("res://scripts/sim/vitoria.gd")
 const CAMINHO_MARAVILHAS := "res://data/sim/maravilhas.json"
 const CAMINHO_RECURSOS := "res://data/sim/recursos.json"
 const CAMINHO_ESQUEMA := "res://data/schema/v2.json"
@@ -25,7 +32,12 @@ const CHAVES_RENDIMENTO: Array[String] = ["ouro", "ciencia", "cultura", "produca
 const CHAVES_RENDIMENTO_RECURSO: Array[String] = ["ouro", "ciencia", "cultura", "producao", "felicidade", "comida"]
 # O travessao entra por codigo para este arquivo nao carregar o caractere proibido.
 const TRAVESSAO := "\u2014"
-const TOTAL_ESPERADO := 37
+# Partida pequena de proposito: 24x18 e o tamanho pequeno do contrato, e partida sem oponentes
+# pedidos nasce com dois donos, que e o que a corrida da maravilha precisa para ter um rival.
+const SEMENTE := 20261201
+const LARGURA := 24
+const ALTURA := 18
+const TOTAL_ESPERADO := 59
 
 var provas := 0
 var falhas := 0
@@ -46,6 +58,12 @@ func _initialize() -> void:
 	_conferir_formato()
 	_provar_maravilha_ruim()
 	_provar_recurso_ruim()
+	_conferir_catalogo_da_partida()
+	_conferir_tecnologia()
+	_conferir_obra_unica()
+	_conferir_rendimento_e_felicidade()
+	_conferir_legado_e_vitoria()
+	_conferir_retrato()
 	quit(0 if _relatorio() else 1)
 
 
@@ -468,3 +486,308 @@ func _provar_recurso_ruim() -> void:
 	renda.erase("felicidade")
 	achados = VALIDADOR.conferir_recurso(item, vocabulario)
 	_ok(achados.size() == 1 and achados[0].contains("sem a chave felicidade"), "recusa rendimento de recurso sem a chave felicidade e diz qual falta", _ascii(_j(achados)))
+
+
+# ------------------------------------------------------------------ a maravilha dentro da partida
+#
+# Daqui para baixo a prova nao confere tabela: sobe uma partida de verdade e pergunta a ela. O
+# caminho e o do painel, comando entra e estado sai, e o que se le e o estado do mundo.
+
+func _nova_partida():
+	# Partida pequena com o catalogo do disco. `iniciar` recusar aqui seria falha do projeto, e nao
+	# da regra que esta prova mede: as provas seguintes falham com motivo, sem derrubar o arquivo.
+	var j = JOGO.new()
+	var iniciou: bool = j.iniciar(SEMENTE, LARGURA, ALTURA)
+	if not iniciou:
+		print("FALHOU a partida de %dx%d da prova de integracao nao iniciou" % [LARGURA, ALTURA])
+	return j
+
+
+# Funda a cidade do dono com o colono que a partida deu a ele, pelo mesmo comando que o painel
+# manda. -1 quer dizer que nao fundou, e a prova que chamou mostra o motivo.
+func _fundar(j, dono: int) -> int:
+	var colono: Dictionary = {}
+	for bruto in j.unidades:
+		var unidade: Dictionary = bruto
+		if String(unidade.get("tipo", "")) == "colono" and int(unidade.get("dono", -1)) == dono:
+			colono = unidade
+			break
+	if colono.is_empty():
+		return -1
+	var casa: Vector2i = colono.tile
+	var resposta: Dictionary = j.executar({"tipo": "fundar", "unidade": int(colono.id), "jogador": dono})
+	if not bool(resposta.get("ok", false)):
+		return -1
+	var c: Dictionary = j.cidade_no_tile(casa)
+	if c.is_empty():
+		return -1
+	return int(c.id)
+
+
+# A tecnologia entra na lista de concluidas do dono, que e a fonte que disponibilidade() le.
+# Pesquisar de verdade custaria dezenas de turnos por obra, e o que esta prova mede e o que muda
+# DEPOIS da pesquisa, nao quanto custa pesquisar.
+func _liberar(j, dono: int, tec_id: String) -> void:
+	var de_todos: Dictionary = j.pesquisa
+	if not de_todos.has(dono):
+		return
+	var do_dono: Dictionary = de_todos[dono]
+	var prontas: Array = do_dono.get("concluidas", [])
+	if not prontas.has(tec_id):
+		prontas.append(tec_id)
+	do_dono["concluidas"] = prontas
+
+
+func _enfileirar(j, cidade_id: int, item: String, dono := 0) -> Dictionary:
+	return j.executar({"tipo": "produzir", "cidade": cidade_id, "item": item, "jogador": dono})
+
+
+# A fila da cidade ja tem a obra: adiantar o progresso ao custo inteiro e o que permite fechar a
+# maravilha num passo so, sem vinte turnos de producao na prova.
+func _pagar_obra(j, cidade_id: int) -> void:
+	var c: Dictionary = j.cidade_por_id(cidade_id)
+	var fila := String(c.get("fila", ""))
+	if fila == "":
+		return
+	var item: Dictionary = j._item_do_catalogo(fila)
+	if item.is_empty():
+		return
+	c["progresso"] = int(item.custo)
+
+
+# A producao de um turno desta cidade, pela mesma funcao que abrir_turno chama: a conclusao passa
+# pelo caminho de verdade, com a corrida da maravilha resolvida no ponto certo.
+func _passo_de_producao(j, cidade_id: int) -> void:
+	var c: Dictionary = j.cidade_por_id(cidade_id)
+	if c.is_empty():
+		return
+	j._produzir_cidade(c, [])
+
+
+# Enfileira, paga e conclui a obra num passo. Devolve se o mundo ficou com a maravilha erguida.
+func _erguer_obra(j, cidade_id: int, item: String, dono := 0) -> bool:
+	var resposta: Dictionary = _enfileirar(j, cidade_id, item, dono)
+	if not bool(resposta.get("ok", false)):
+		return false
+	_pagar_obra(j, cidade_id)
+	_passo_de_producao(j, cidade_id)
+	return MARAVILHAS.construida(j.maravilhas, item)
+
+
+# A ficha crua do arquivo, para a prova comparar o que a partida carregou com o que esta escrito,
+# e nao com uma copia da tabela.
+func _ficha_do_arquivo(id: String) -> Dictionary:
+	for bruto in maravilhas:
+		var ficha: Dictionary = bruto
+		if String(ficha.get("id", "")) == id:
+			return ficha
+	return {}
+
+
+# As linhas de um tipo da lista de producao, por id, para a prova olhar o que interessa sem varrer
+# a lista de quarenta e quatro itens em cada conferencia.
+func _linhas_do_tipo(lista: Array, tipo: String) -> Dictionary:
+	var saida := {}
+	for bruto in lista:
+		if typeof(bruto) != TYPE_DICTIONARY:
+			continue
+		var linha: Dictionary = bruto
+		if String(linha.get("tipo", "")) == tipo:
+			saida[String(linha.get("id", ""))] = linha
+	return saida
+
+
+func _conferir_catalogo_da_partida() -> void:
+	var j = _nova_partida()
+	var faltando: Array[String] = []
+	var erradas: Array[String] = []
+	for bruto in maravilhas:
+		var ficha: Dictionary = bruto
+		var id := String(ficha.get("id", ""))
+		if not j.catalogo_maravilhas.has(id):
+			faltando.append(id)
+			continue
+		if MARAVILHAS.custo(j.catalogo_maravilhas, id) != int(ficha.get("custo", -1)):
+			erradas.append(id)
+	_ok(faltando.is_empty() and erradas.is_empty() and j.catalogo_maravilhas.size() == maravilhas.size(), "a partida nova carrega as 6 maravilhas do arquivo no catalogo, com o custo da ficha", _ascii("faltando=%s custo=%s" % [_j(faltando), _j(erradas)]))
+	_ok(j.maravilhas.is_empty(), "a lista de maravilhas do mundo nasce vazia na partida nova", "veio com %d" % j.maravilhas.size())
+	var piramides := _ficha_do_arquivo("grandes_piramides")
+	var item: Dictionary = j._item_do_catalogo("grandes_piramides")
+	_ok(String(item.get("tipo", "")) == "maravilha" and int(item.get("custo", -1)) == int(piramides.get("custo", -2)) and String(item.get("nome", "")) == String(piramides.get("nome", "")), "a fila de producao aceita maravilha: o item sai com tipo maravilha, nome e custo da ficha", _ascii(str(item)))
+	var cidade_id := _fundar(j, 0)
+	var da_cidade := _linhas_do_tipo(j.opcoes_da_cidade(cidade_id), "maravilha")
+	var problemas: Array[String] = []
+	for bruto in maravilhas:
+		var ficha: Dictionary = bruto
+		var id := String(ficha.get("id", ""))
+		if not da_cidade.has(id):
+			problemas.append(id + " fora da lista")
+			continue
+		var linha: Dictionary = da_cidade[id]
+		if int(linha.get("custo", -1)) != int(ficha.get("custo", -2)):
+			problemas.append(id + " custo")
+		if int(linha.get("legado", -1)) != MARAVILHAS.pontos_de_legado(j.catalogo_maravilhas, id):
+			problemas.append(id + " legado")
+		# A linha da tela e a consulta que decide tem de dizer o mesmo motivo: e a prova de que a
+		# lista de producao nao guarda uma segunda copia da regra de bloqueio.
+		var consulta: Dictionary = j.disponibilidade(cidade_id, id)
+		if String(linha.get("bloqueio", "")) != String(consulta.get("motivo", "")):
+			problemas.append(id + " bloqueio")
+	_ok(da_cidade.size() == maravilhas.size() and problemas.is_empty(), "a lista de producao da cidade traz as 6 maravilhas, com custo e Legado da ficha e o bloqueio igual ao da consulta", _ascii(_j(problemas)))
+	var do_dono := _linhas_do_tipo(j.opcoes_producao(0), "maravilha")
+	_ok(do_dono.size() == maravilhas.size(), "a lista de producao do dono, sem cidade, tambem traz as 6 maravilhas", "veio com %d" % do_dono.size())
+
+
+func _conferir_tecnologia() -> void:
+	var j = _nova_partida()
+	var cidade_id := _fundar(j, 0)
+	var ficha := _ficha_do_arquivo("jardins_suspensos")
+	var exige := String(ficha.get("requer_tecnologia", ""))
+	var nome_da_tecnologia := String(j.tecnologias.get(exige, {}).get("nome", exige))
+	var esperado := "exige a tecnologia " + nome_da_tecnologia
+	var antes: Dictionary = j.disponibilidade(cidade_id, "jardins_suspensos")
+	_ok(not bool(antes.get("pode", true)) and String(antes.get("motivo", "")) == esperado, "sem a pesquisa, a maravilha fica bloqueada e o motivo diz a tecnologia exigida", _ascii("motivo=\"%s\" esperado=\"%s\"" % [String(antes.get("motivo", "")), esperado]))
+	_liberar(j, 0, exige)
+	var depois: Dictionary = j.disponibilidade(cidade_id, "jardins_suspensos")
+	_ok(bool(depois.get("pode", false)) and String(depois.get("motivo", "")) == "", "concluida a tecnologia, a mesma consulta libera a maravilha sem motivo", _ascii(str(depois)))
+
+
+func _conferir_obra_unica() -> void:
+	var j = _nova_partida()
+	var minha := _fundar(j, 0)
+	var do_rival := _fundar(j, 1)
+	var id := "jardins_suspensos"
+	_liberar(j, 0, "matematica")
+	var assinatura_antes: String = j.assinatura()
+	var resposta: Dictionary = _enfileirar(j, minha, id, 0)
+	var enfileirou := bool(resposta.get("ok", false)) and String(j.cidade_por_id(minha).get("fila", "")) == id
+	_pagar_obra(j, minha)
+	_passo_de_producao(j, minha)
+	var entrada: Dictionary = MARAVILHAS.erguida(j.maravilhas, id)
+	_ok(enfileirou and j.maravilhas.size() == 1 and String(entrada.get("id", "")) == id and int(entrada.get("dono", -1)) == 0 and int(entrada.get("cidade", -1)) == minha and int(entrada.get("turno", -1)) == int(j.turno), "a maravilha enfileirada por comando e concluida no turno entra na lista do mundo com id, dono, cidade e turno", _ascii("resposta=%s lista=%s" % [str(resposta), str(j.maravilhas)]))
+	var repetida: Dictionary = j.disponibilidade(minha, id)
+	_ok(not bool(repetida.get("pode", true)) and String(repetida.get("motivo", "")) == "já construída por você", "a mesma cidade que ja ergueu consulta de novo e recebe o motivo de ja construida por voce", _ascii(str(repetida)))
+	var nome_do_povo: String = j.nome_do_dono(0)
+	var do_outro: Dictionary = j.disponibilidade(do_rival, id)
+	_ok(do_rival >= 0 and not bool(do_outro.get("pode", true)) and String(do_outro.get("motivo", "")) == "já construída por " + nome_do_povo, "a cidade do outro povo consulta a mesma maravilha e o motivo diz o nome de quem a ergueu", _ascii("rival=%d motivo=\"%s\" povo=\"%s\"" % [do_rival, String(do_outro.get("motivo", "")), nome_do_povo]))
+	# Concluir a mesma obra de novo, numa cidade que ja tem a entrada no mundo: a corrida e
+	# resolvida antes de a lista crescer, entao o mundo continua com uma entrada so e a fila cai.
+	var c: Dictionary = j.cidade_por_id(minha)
+	c["fila"] = id
+	c["progresso"] = 0
+	_pagar_obra(j, minha)
+	_passo_de_producao(j, minha)
+	_ok(j.maravilhas.size() == 1 and String(c.get("fila", "")) == "" and int(c.get("progresso", -1)) == 0, "fechar a mesma maravilha de novo nao duplica a entrada no mundo e derruba a fila e o progresso", _ascii("lista=%d fila=\"%s\" progresso=%d" % [j.maravilhas.size(), String(c.get("fila", "")), int(c.get("progresso", -1))]))
+	var assinatura_depois: String = j.assinatura()
+	var linha_da_obra := "%s:0:%d" % [id, minha]
+	_ok(not assinatura_antes.contains("maravilhas=") and assinatura_depois.contains("maravilhas=") and assinatura_depois.contains(linha_da_obra), "a assinatura so ganha a linha maravilhas depois da obra, no formato id:dono:cidade", _ascii(assinatura_depois))
+
+
+func _conferir_rendimento_e_felicidade() -> void:
+	var j = _nova_partida()
+	var cidade_id := _fundar(j, 0)
+	for tec in ["matematica", "teologia", "astronomia"]:
+		_liberar(j, 0, String(tec))
+	var felicidade_antes: int = j.felicidade_da_cidade(cidade_id)
+	# A ciencia do turno passa pela alavanca de diagnostico (jogo.gd, multiplicador_de_ciencia,
+	# 1.5 por padrao), entao a conta exata da parcela da maravilha so fecha com ela em 1.0: sem
+	# isso a obra de +2 de ciencia aparece como +3 na barra, e a prova mediria a alavanca.
+	j.multiplicador_de_ciencia = 1.0
+	var renda_antes: Dictionary = j.rendimento(0)
+	var ergueu_jardins := _erguer_obra(j, cidade_id, "jardins_suspensos")
+	var detalhe: Dictionary = j.cidade_detalhe(cidade_id)
+	_ok(ergueu_jardins and j.felicidade_da_cidade(cidade_id) == felicidade_antes + 2 and int(detalhe.get("felicidade_maravilhas", -1)) == 2, "os Jardins Suspensos somam 2 de felicidade na cidade que pagou a obra, na parcela propria", _ascii("antes=%d depois=%d parcela=%s" % [felicidade_antes, j.felicidade_da_cidade(cidade_id), str(detalhe.get("felicidade_maravilhas", -1))]))
+	var lista_do_detalhe: Array = detalhe.get("maravilhas", [])
+	var achou := false
+	for bruto in lista_do_detalhe:
+		var obra: Dictionary = bruto
+		if String(obra.get("id", "")) == "jardins_suspensos":
+			achou = true
+	_ok(achou and lista_do_detalhe.size() == 1, "a ficha da cidade lista a obra que ela ergueu no campo maravilhas", _ascii(str(lista_do_detalhe)))
+	var ergueu_catedral := _erguer_obra(j, cidade_id, "catedral_notre_dame")
+	var detalhe_dois: Dictionary = j.cidade_detalhe(cidade_id)
+	var lista_dois: Array = detalhe_dois.get("maravilhas", [])
+	_ok(ergueu_catedral and j.felicidade_da_cidade(cidade_id) == felicidade_antes + 4 and int(detalhe_dois.get("felicidade_maravilhas", -1)) == 4 and lista_dois.size() == 2, "Notre Dame soma mais 2 de felicidade, e as duas obras aparecem na parcela da cidade", _ascii("depois=%d parcela=%s" % [j.felicidade_da_cidade(cidade_id), str(detalhe_dois.get("felicidade_maravilhas", -1))]))
+	# Antikythera rende ciencia e Notre Dame rende cultura: o rendimento do dono sobe nessas duas
+	# chaves e nao no ouro, que nenhuma das seis maravilhas do arquivo rende.
+	_erguer_obra(j, cidade_id, "maquina_antikythera")
+	var renda_depois: Dictionary = j.rendimento(0)
+	_ok(int(renda_depois.ciencia) == int(renda_antes.ciencia) + 2 and int(renda_depois.cultura) == int(renda_antes.cultura) + 2 and int(renda_depois.ouro) == int(renda_antes.ouro), "o rendimento do dono sobe em ciencia e cultura com as obras erguidas e o ouro nao muda", _ascii("antes=%s depois=%s" % [str(renda_antes), str(renda_depois)]))
+	# Nenhuma das seis rende ouro, entao a linha do ouro so se prova com uma ficha injetada. A
+	# copia do catalogo e local de proposito: o modulo guarda a tabela em cache estatico, e mexer
+	# no dicionario compartilhado contaminaria as outras partidas deste arquivo.
+	var catalogo_local: Dictionary = j.catalogo_maravilhas.duplicate(true)
+	var id_do_ouro := "obra_de_ouro_da_prova"
+	catalogo_local[id_do_ouro] = {
+		"id": id_do_ouro, "nome": "Obra de ouro da prova", "custo": 100,
+		"requer_tecnologia": "matematica",
+		"rendimento": {"ouro": 3, "ciencia": 0, "cultura": 0, "producao": 0, "felicidade": 0},
+	}
+	j.catalogo_maravilhas = catalogo_local
+	j.maravilhas.append(MARAVILHAS.entrada_nova(id_do_ouro, 0, cidade_id, int(j.turno)))
+	var renda_com_ouro: Dictionary = j.rendimento(0)
+	_ok(int(renda_com_ouro.ouro) == int(renda_depois.ouro) + 3 and int(renda_com_ouro.ciencia) == int(renda_depois.ciencia) and int(renda_com_ouro.cultura) == int(renda_depois.cultura), "o ouro da obra entra no rendimento do dono: ficha injetada, porque nenhuma das seis rende ouro", _ascii("antes=%s depois=%s" % [str(renda_depois), str(renda_com_ouro)]))
+
+
+func _conferir_legado_e_vitoria() -> void:
+	var j = _nova_partida()
+	var cidade_id := _fundar(j, 0)
+	for tec in ["matematica", "teologia"]:
+		_liberar(j, 0, String(tec))
+	var antes: Dictionary = j.estado_para_vitoria()
+	var legado_antes := VITORIA.legado_do_dono(antes, 0)
+	var esperado := 0
+	for obra in ["jardins_suspensos", "catedral_notre_dame"]:
+		_erguer_obra(j, cidade_id, String(obra))
+		esperado += MARAVILHAS.pontos_de_legado(j.catalogo_maravilhas, String(obra))
+	var depois: Dictionary = j.estado_para_vitoria()
+	var legado_depois := VITORIA.legado_do_dono(depois, 0)
+	_ok(esperado > 0 and legado_depois == legado_antes + esperado, "o Legado do dono sobe pela soma dos pontos_de_legado das obras que ele ergueu", _ascii("antes=%d depois=%d esperado=%d" % [legado_antes, legado_depois, esperado]))
+	var da_vitoria: Array = depois.get("maravilhas", [])
+	var problemas: Array[String] = []
+	for bruto in da_vitoria:
+		if typeof(bruto) != TYPE_DICTIONARY:
+			problemas.append("entrada que nao e dicionario")
+			continue
+		var obra: Dictionary = bruto
+		var id := String(obra.get("id", ""))
+		if int(obra.get("dono", -1)) != 0:
+			problemas.append(id + " dono=" + str(obra.get("dono", -1)))
+		if int(obra.get("pontos", -1)) != MARAVILHAS.pontos_de_legado(j.catalogo_maravilhas, id):
+			problemas.append(id + " pontos=" + str(obra.get("pontos", -1)))
+	_ok(da_vitoria.size() == 2 and problemas.is_empty(), "o retrato da vitoria leva as duas obras com dono e pontos ja calculados pela partida", _ascii(_j(problemas)))
+
+
+func _conferir_retrato() -> void:
+	var j = _nova_partida()
+	var cidade_id := _fundar(j, 0)
+	_liberar(j, 0, "matematica")
+	_enfileirar(j, cidade_id, "jardins_suspensos", 0)
+	# A fila ja tem a obra com a conta fechada: quem entrega a maravilha e o avanco do turno, que
+	# passa por _produzir_cidade como no jogo, e nao um atalho da prova.
+	_pagar_obra(j, cidade_id)
+	j.avancar_turno()
+	var entrada: Dictionary = MARAVILHAS.erguida(j.maravilhas, "jardins_suspensos")
+	var retrato: Dictionary = j.retrato()
+	var na_memoria: Array = retrato.get("maravilhas", [])
+	var achou := false
+	for bruto in na_memoria:
+		var obra: Dictionary = bruto
+		if String(obra.get("id", "")) == "jardins_suspensos":
+			achou = true
+	_ok(not entrada.is_empty() and achou and na_memoria.size() == 1, "o retrato da partida guarda a maravilha erguida durante o turno", _ascii("lista=%s retrato=%s" % [str(j.maravilhas), str(na_memoria)]))
+	var arquivo: Dictionary = j.retrato_para_arquivo()
+	var outro = JOGO.new()
+	var carregou: bool = outro.carregar_retrato(arquivo)
+	var relida: Dictionary = MARAVILHAS.erguida(outro.maravilhas, "jardins_suspensos")
+	var dono_salvo := int(entrada.get("dono", -1))
+	var cidade_salva := int(entrada.get("cidade", -1))
+	var turno_salvo := int(entrada.get("turno", -1))
+	_ok(carregou and outro.maravilhas.size() == 1 and int(relida.get("dono", -2)) == dono_salvo and int(relida.get("cidade", -2)) == cidade_salva and int(relida.get("turno", -2)) == turno_salvo, "carregar o retrato da partida devolve a obra com o mesmo dono, a mesma cidade e o mesmo turno", _ascii("carregou=%s lista=%s esperado=dono %d cidade %d turno %d" % [str(carregou), str(outro.maravilhas), dono_salvo, cidade_salva, turno_salvo]))
+	# Save anterior a esta fatia: a chave nao existe, e a ausencia e lista vazia, que e o mundo
+	# sem maravilha que aquela partida tinha.
+	var anterior: Dictionary = arquivo.duplicate(true)
+	anterior.erase("maravilhas")
+	var terceiro = JOGO.new()
+	var carregou_anterior: bool = terceiro.carregar_retrato(anterior)
+	_ok(carregou_anterior and terceiro.maravilhas.is_empty(), "retrato sem a chave maravilhas carrega sem erro e com a lista do mundo vazia", _ascii("carregou=%s lista=%s" % [str(carregou_anterior), str(terceiro.maravilhas)]))
