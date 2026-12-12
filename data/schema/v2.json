@@ -1,7 +1,7 @@
 {
   "versao": 2,
-  "atualizado_em": "2026-12-06",
-  "nota": "Contrato C1, versao 2. Formato proprio, subconjunto de JSON Schema. O validador em tools/validar.gd entende exatamente estes campos e nada alem. A versao 2 acrescenta defesa e manutencao ao edificio e manutencao a unidade: com isso Muralha e Quartel param de ter efeito escrito no codigo. A fase 17 acrescenta dois campos opcionais: requer_tecnologia no edificio e precisa_costa na unidade, cada um com o significado em description. Esta revisao acrescenta o povo: o lider aponta para um povo de data/sim/povos.json, que passa a ser entidade do contrato. O povo guarda id, nome, unidade_exclusiva e resumo no arquivo, e cor, papel_cor e emblema sao injetados pelo validador a partir dos desenhadores, para o vocabulario fechado nao existir em dois lugares. Esta revisao acrescenta genero ao lider (m ou f), que e o que faz o dossie de diplomacia falar dele em terceira pessoa sem chutar pelo id. Esta revisao acrescenta requer_edificios ao edificio, que e o degrau da escada da vitoria por ciencia: a Nave Espacial pede Biblioteca e Academia erguidas antes de entrar na lista de construcao. Esta revisao acrescenta peca_unica e o teto_peca_unica da regra de custo: a Nave Espacial e peca final de corrida e custa 400, acima do teto da era industrial, sem afrouxar a faixa das outras 24 edificacoes. Esta revisao acrescenta tres eras depois da industrial: moderna, contemporanea e futuro, cada uma com a sua faixa de custo nas tres entidades que tem era, e a era da tecnologia continua sendo o que ordena as colunas da tela de pesquisa. Esta revisao acrescenta requisito_vitoria ao edificio e sobe o teto_peca_unica de 480 para 600: a Utopia da vitoria por cultura e a segunda peca final de corrida, e ela pede Dominante com todos os rivais antes de entrar na lista de construcao.",
+  "atualizado_em": "2026-12-12",
+  "nota": "Contrato C1, versao 2. Formato proprio, subconjunto de JSON Schema. O validador em tools/validar.gd entende exatamente estes campos e nada alem. A versao 2 acrescenta defesa e manutencao ao edificio e manutencao a unidade: com isso Muralha e Quartel param de ter efeito escrito no codigo. A fase 17 acrescenta dois campos opcionais: requer_tecnologia no edificio e precisa_costa na unidade, cada um com o significado em description. Esta revisao acrescenta o povo: o lider aponta para um povo de data/sim/povos.json, que passa a ser entidade do contrato. O povo guarda id, nome, unidade_exclusiva e resumo no arquivo, e cor, papel_cor e emblema sao injetados pelo validador a partir dos desenhadores, para o vocabulario fechado nao existir em dois lugares. Esta revisao acrescenta genero ao lider (m ou f), que e o que faz o dossie de diplomacia falar dele em terceira pessoa sem chutar pelo id. Esta revisao acrescenta requer_edificios ao edificio, que e o degrau da escada da vitoria por ciencia: a Nave Espacial pede Biblioteca e Academia erguidas antes de entrar na lista de construcao. Esta revisao acrescenta peca_unica e o teto_peca_unica da regra de custo: a Nave Espacial e peca final de corrida e custa 400, acima do teto da era industrial, sem afrouxar a faixa das outras 24 edificacoes. Esta revisao acrescenta tres eras depois da industrial: moderna, contemporanea e futuro, cada uma com a sua faixa de custo nas tres entidades que tem era, e a era da tecnologia continua sendo o que ordena as colunas da tela de pesquisa. Esta revisao acrescenta requisito_vitoria ao edificio e sobe o teto_peca_unica de 480 para 600: a Utopia da vitoria por cultura e a segunda peca final de corrida, e ela pede Dominante com todos os rivais antes de entrar na lista de construcao. Esta revisao acrescenta maravilha e recurso: as duas entidades nascem como dado e contrato, sem consumidor na simulacao. O rendimento delas so aceita as cinco chaves do rendimento de edificio (ouro, ciencia, cultura, producao, felicidade), e efeito que nenhuma dessas chaves expressa fica no documento docs/estudio/78-contrato-maravilhas-e-recursos.md, nao vira campo. A maravilha nao tem era de proposito: a era dela e a da tecnologia que ela exige, e copiar a era para o item criaria duas fontes de verdade. O recurso ganha tipo (o vocabulario da proposta de conteudo), terreno (os seis tipos de scripts/sim/mapa.gd) e raridade (vocabulario novo desta revisao).",
   "tipos_validos": ["texto", "inteiro", "lista_texto", "mapa_inteiro", "logico"],
   "entidades": {
     "tecnologia": {
@@ -180,6 +180,70 @@
           "min": 60,
           "max": 200,
           "description": "Resumo de uma frase sobre o povo, para a tela de escolha da civilizacao. E a unica prosa do arquivo: nome e id continuam curtos e a prosa fica aqui."
+        }
+      },
+      "checagens": []
+    },
+    "maravilha": {
+      "arquivo": "res://data/sim/maravilhas.json",
+      "campos": {
+        "id": { "tipo": "texto", "obrigatorio": true, "unico": true, "padrao": "^[a-z][a-z0-9_]*$" },
+        "nome": { "tipo": "texto", "obrigatorio": true, "min": 2, "max": 60 },
+        "custo": {
+          "tipo": "inteiro",
+          "obrigatorio": true,
+          "min": 100,
+          "max": 600,
+          "description": "Custo de producao da maravilha, na mesma moeda do custo do edificio. A maravilha nao tem o campo era, entao a faixa por era do edificio nao vale aqui: a era dela e a da tecnologia que ela exige, e repetir a era no item criaria duas fontes de verdade. A faixa 100..600 cobre as seis maravilhas propostas, que vao de 200 a 450, e deixa espaco para maravilha de era tardia sem afrouxar o teto das edificacoes comuns."
+        },
+        "requer_tecnologia": {
+          "tipo": "texto",
+          "obrigatorio": true,
+          "ref": "tecnologia",
+          "padrao": "^[a-z][a-z0-9_]*$",
+          "description": "Id de uma tecnologia de data/sim/tecnologias.json. E a unica fonte da era da maravilha: a tecnologia ja tem era e custo, e a maravilha herda a posicao dela na arvore sem copiar o dado para o item."
+        },
+        "rendimento": {
+          "tipo": "mapa_inteiro",
+          "obrigatorio": true,
+          "chaves": ["ouro", "ciencia", "cultura", "producao", "felicidade"],
+          "min": 0,
+          "max": 5,
+          "description": "Rendimento da maravilha nas cinco chaves do rendimento de edificio (data/sim/edificios.json, linha 2), na mesma escala. Nao e a tabela do rendimento de terreno (scripts/sim/territorio.gd, RENDIMENTO_POR_TIPO), que troca felicidade por comida. Efeito que a proposta descreve e que estas cinco chaves nao expressam, como velocidade de construcao, movimento naval, escopo de imperio ou comida, nao vira campo: fica na secao Nao representavel hoje de docs/estudio/78-contrato-maravilhas-e-recursos.md."
+        }
+      },
+      "checagens": []
+    },
+    "recurso": {
+      "arquivo": "res://data/sim/recursos.json",
+      "campos": {
+        "id": { "tipo": "texto", "obrigatorio": true, "unico": true, "padrao": "^[a-z][a-z0-9_]*$" },
+        "nome": { "tipo": "texto", "obrigatorio": true, "min": 2, "max": 60 },
+        "tipo": {
+          "tipo": "texto",
+          "obrigatorio": true,
+          "enum": ["bonus", "luxo", "estrategico"],
+          "description": "Tipo do recurso, no vocabulario que a proposta de conteudo ja usava: bonus e o que so rende, luxo e o que a cidade troca por felicidade, estrategico e o que libera unidade ou edificio. Nenhum dos tres muda comportamento hoje."
+        },
+        "terreno": {
+          "tipo": "texto",
+          "obrigatorio": true,
+          "enum": ["água", "planície", "campo", "floresta", "colina", "montanha"],
+          "description": "Tipo de terreno onde o recurso pode nascer, escrito exatamente como os seis tipos de scripts/sim/mapa.gd (const TIPOS, linha 18). A acentuacao faz parte do valor: o modelo compara com planície acentuado, e nao com planicie, e o validador confere que este enum e o TIPOS do modelo falam a mesma lingua. Sem o campo, o recurso nao teria onde nascer quando a camada de recurso existir."
+        },
+        "raridade": {
+          "tipo": "texto",
+          "obrigatorio": true,
+          "enum": ["comum", "incomum", "raro"],
+          "description": "Raridade do recurso no mapa, vocabulario novo desta revisao do contrato. Hoje e so dado: a regra que sorteia recurso no mapa ainda nao existe, e quando existir ela pergunta esta coluna em vez de ter uma tabela propria no codigo."
+        },
+        "rendimento": {
+          "tipo": "mapa_inteiro",
+          "obrigatorio": true,
+          "chaves": ["ouro", "ciencia", "cultura", "producao", "felicidade"],
+          "min": 0,
+          "max": 5,
+          "description": "Rendimento do recurso nas cinco chaves do rendimento de edificio (data/sim/edificios.json, linha 2). O rendimento de terreno (scripts/sim/territorio.gd, RENDIMENTO_POR_TIPO) tem comida no lugar de felicidade, e comida nao entra aqui: recurso que a proposta descreve como alimento, como trigo e peixe, fica com rendimento zero e o efeito vai para a secao Nao representavel hoje de docs/estudio/78-contrato-maravilhas-e-recursos.md, em vez de virar uma sexta chave inventada."
         }
       },
       "checagens": []

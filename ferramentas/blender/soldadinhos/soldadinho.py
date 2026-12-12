@@ -415,65 +415,79 @@ def arma_arco_longo(cfg):
 
 
 def arma_atlatl(cfg):
-    # Atlatl na pose de arremesso: mao na altura do rosto, dardo curto (0.20) apontando para cima
-    # e para frente, penas vermelhas logo abaixo da mao e a prancha do arremessador encaixada na
-    # base do dardo. Tudo mora no canto superior direito, entao nao vira cajado atravessado.
-    mao = Vector((0.192, -0.112, 0.610))
-    topo = Vector((0.182, -0.126, 0.800))
-    eixo = (topo - mao).normalized()
+    # Atlatl na pose de arremesso: braco direito esticado para fora e para baixo, dardo grosso
+    # subindo em diagonal com a ponta de silex escura no canto de cima, penas vermelhas no punho e a
+    # prancha do arremessador passando dentro da mao, com empunhadura em T embaixo e gancho em cima.
+    # A prancha era uma tabua larga na frente do peito, que lia como remo, e a ponta do dardo era um
+    # bico claro escondido abaixo do cabelo (defeitos medidos em 12/12/2026).
+    mao = Vector((0.196, -0.095, 0.585))
+    eixo = Vector((0.340, -0.100, 0.935)).normalized()
+    topo = mao + eixo * 0.150
     rot = EIXO_Z.rotation_difference(eixo).to_euler()
-    entre("dardo", 0.009, mao - eixo * 0.018, topo, "madeira", 5)
-    entre("ponta_dardo", 0.012, topo - eixo * 0.030, topo + eixo * 0.008, "ferro", 5)
+    entre("dardo", 0.014, mao - eixo * 0.030, topo, "madeira", 5)
+    # ponta de silex de quatro lados, escura e larga, no canto de cima: e o pixel escuro que
+    # aparece acima da linha do ombro do lado de fora do corpo, e o que diz que o dardo tem ponta
+    entre_afina("ponta_dardo", 0.028, 0.002, topo - eixo * 0.008, topo + eixo * 0.048,
+                "ferro_escuro", 4)
     for lado, nome in ((1.0, "dir"), (-1.0, "esq")):
-        caixa("pena_%s" % nome, 0.006, 0.020, 0.072,
-              (mao - eixo * 0.056 + Vector((0.0, 0.020 * lado, 0.0))).to_tuple(),
+        caixa("pena_%s" % nome, 0.010, 0.030, 0.090,
+              (mao - eixo * 0.062 + Vector((0.0, 0.028 * lado, 0.0))).to_tuple(),
               rot=(rot.x, rot.y, rot.z), cor="vermelho")
-    base = mao + Vector((0.018, 0.022, -0.080))
-    caixa("prancha", 0.042, 0.013, 0.132, base.to_tuple(), rot=(rot.x, rot.y, rot.z), cor="couro")
-    caixa("gancho", 0.013, 0.020, 0.024,
-          (base + eixo * 0.052).to_tuple(), rot=(rot.x, rot.y, rot.z), cor="ferro")
+    # prancha do atlatl: vara fina que passa dentro do punho, desce por tras do antebraco e termina
+    # na empunhadura em T. Era a peca que faltava: sem ela o conjunto lia como remo, nao como
+    # arremesso
+    pe = mao + eixo * 0.070
+    base = mao - eixo * 0.150
+    eixo_p = (pe - base).normalized()
+    rot_p = EIXO_Z.rotation_difference(eixo_p).to_euler()
+    entre_afina("prancha", 0.011, 0.007, base, pe, "couro", 5)
+    caixa("empunhadura", 0.048, 0.020, 0.026, (base - eixo_p * 0.014).to_tuple(),
+          rot=(rot_p.x, rot_p.y, rot_p.z), cor="couro")
+    caixa("gancho", 0.014, 0.018, 0.030, (pe + eixo_p * 0.010).to_tuple(),
+          rot=(rot_p.x, rot_p.y, rot_p.z), cor="ferro")
     return (mao, mao - eixo * 0.045)
 
 
 def arma_besta(cfg):
-    # Besta apontada para a frente, na altura do ombro: a coronha encosta no ombro direito, o fuste
-    # vai deitado para a frente e o arco transversal fica na ponta, formando um T visto de cima. A
-    # mao esquerda segura o fuste logo atras do arco, com o braco esticado, e a direita fecha no
-    # punho atras da noz. Antes a besta ficava em pe na frente do peito e lia como martelinho: o
-    # dono pediu a pose de mira em 10/12/2026.
-    culatra = Vector((0.078, -0.030, 0.606))
-    bico = Vector((-0.030, -0.185, 0.520))
+    # Besta em mira na altura do queixo: a coronha encosta no ombro direito, o fuste vai reto para
+    # a frente e o arco transversal passa na frente do pescoco. O arco tem 0,34 de ponta a ponta,
+    # mais largo que os ombros, e e a unica barra horizontal da figura a 40 pixels: e ele que faz a
+    # besta ler. Antes o fuste apontava para baixo e o arco morava dentro da largura do corpo, entao
+    # a peca lia como um molho de cacetes no peito (defeito medido em 12/12/2026).
+    culatra = Vector((0.110, 0.010, 0.600))
+    bico = Vector((-0.020, -0.135, 0.640))
     eixo = (bico - culatra).normalized()
     comp = (bico - culatra).length
     rot = EIXO_Z.rotation_difference(eixo).to_euler()
-    entre_afina("fuste", 0.020, 0.015, culatra, bico, "madeira", 6)
-    caixa("encosto", 0.038, 0.030, 0.056, (culatra + eixo * 0.014).to_tuple(),
+    entre_afina("fuste", 0.021, 0.014, culatra, bico, "madeira", 6)
+    caixa("encosto", 0.040, 0.030, 0.058, (culatra + eixo * 0.010).to_tuple(),
           rot=(rot.x, rot.y, rot.z), cor="couro")
-    caixa("chapa", 0.030, 0.024, 0.010, (culatra + eixo * 0.046).to_tuple(),
+    caixa("chapa", 0.032, 0.024, 0.010, (culatra + eixo * 0.044).to_tuple(),
           rot=(rot.x, rot.y, rot.z), cor="ferro")
-    # arco transversal na ponta do fuste, com as duas pontas puxadas para tras pela corda
+    # arco transversal na ponta do fuste: 0,36 de ponta a ponta, na frente do pescoco, com as
+    # pontas viradas para a frente e a corda em V puxada ate a noz
     pontas = []
     for lado, nome in ((1.0, "dir"), (-1.0, "esq")):
-        base = bico - eixo * 0.008
-        ponta = bico + Vector((0.118 * lado, 0.014, 0.004))
-        # Os bracos do arco transversal em ferro escuro: em madeira sobre a tunica ocre a besta lia
-        # como cacete atravessado no peito, defeito que o dono viu em 10/12/2026.
-        entre("haste_%s" % nome, 0.016, base, ponta, "ferro_escuro", 5)
-        entre("ponta_%s" % nome, 0.010, ponta, ponta + Vector((0.014 * lado, 0.010, 0.0)),
+        base = bico - eixo * 0.006
+        ponta = base + Vector((0.180 * lado, 0.024, 0.002))
+        entre("haste_%s" % nome, 0.017, base, ponta, "ferro_escuro", 5)
+        entre("ponta_%s" % nome, 0.011, ponta, ponta + Vector((0.016 * lado, 0.014, 0.0)),
               "ferro", 5)
         pontas.append(ponta)
-    noz = culatra + eixo * (comp * 0.62)
+    noz = culatra + eixo * (comp * 0.60)
     for i, ponta in enumerate(pontas):
         entre("corda_%d" % i, 0.004, ponta, noz, "branco", 4)
-    caixa("noz", 0.032, 0.026, 0.024, noz.to_tuple(), rot=(rot.x, rot.y, rot.z), cor="ferro")
-    # Virote apontado para a frente: e o que diz que a besta esta em mira, e nao apoiada no peito.
-    entre("virote", 0.007, bico - eixo * 0.010, bico + eixo * 0.070, "ferro_escuro", 5)
-    caixa("pena_virote", 0.020, 0.004, 0.030, (bico + eixo * 0.018).to_tuple(),
+    caixa("noz", 0.034, 0.028, 0.026, noz.to_tuple(), rot=(rot.x, rot.y, rot.z), cor="ferro")
+    # virote grosso apontado para a frente, com a pena branca aparecendo na ponta do fuste
+    entre("virote", 0.008, bico - eixo * 0.012, bico + eixo * 0.052, "ferro_escuro", 5)
+    caixa("pena_virote", 0.022, 0.004, 0.034, (bico + eixo * 0.018).to_tuple(),
           rot=(rot.x, rot.y, rot.z), cor="branco")
-    caixa("gatilho", 0.010, 0.014, 0.026, (noz - Vector((0.0, 0.0, 0.028))).to_tuple(),
+    caixa("gatilho", 0.010, 0.014, 0.026, (noz - Vector((0.0, 0.0, 0.030))).to_tuple(),
           rot=(rot.x, rot.y, rot.z), cor="ferro_escuro")
-    # a mao direita fecha no punho, atras da noz; a esquerda segura o fuste na frente, esticada
-    return (culatra + eixo * (comp * 0.26), culatra + eixo * (comp * 0.86))
+    # a mao direita fecha no gatilho, na altura do ombro, e a esquerda segura o fuste na frente,
+    # com o braco esticado: e a pose de quem aponta, nao de quem apoia a besta no peito
+    return (culatra + eixo * (comp * 0.60) - Vector((0.0, 0.0, 0.006)),
+            culatra + eixo * (comp * 0.90))
 
 
 def arma_machado(cfg):
@@ -490,34 +504,59 @@ def arma_machado(cfg):
 
 
 def arma_clava(cfg):
-    # Clava de pedra erguida na altura do ombro, com a cabeca escura a frente do braco: antes ela
-    # subia colada no corpo e a cabeca encostava na orelha, lendo como saco no ombro (visto em
-    # 10/12/2026). Escura porque marrom sobre marrom nao separa a 40 pixels.
-    mao = Vector((0.130, -0.058, 0.350))
-    topo = Vector((0.168, -0.086, 0.582))
-    eixo = (topo - mao).normalized()
-    entre("cabo_clava", 0.018, mao, topo, "madeira", 6)
-    esfera("cabeca_clava", 0.040, topo + eixo * 0.020, "ferro_escuro", 8, 5)
-    caixa("anel_clava", 0.034, 0.034, 0.018, (topo - eixo * 0.028).to_tuple(), cor="couro")
-    caixa("empunhadura_clava", 0.032, 0.032, 0.028, (mao + eixo * 0.026).to_tuple(), cor="couro")
+    # Clava de ferro erguida na altura da cabeca: o cabo sai do punho na altura do quadril, a cabeca
+    # escura fica ao lado do rosto, acima da linha do ombro, e os seis espinhos claros apontam para
+    # cima e para dentro, onde nao gastam largura. Era a peca que lia inteira marrom a 40 pixels,
+    # com a cabeca da clava pequena e na altura do ombro, dentro da largura do corpo (defeito
+    # medido em 12/12/2026). A cabeca encostada no cabelo tambem nao pode passar da altura do
+    # cabelo: peca que cresce para cima encolhe o corpo inteiro na normalizacao de 40 pixels.
+    mao = Vector((0.150, -0.072, 0.436))
+    cabeca = Vector((0.162, -0.052, 0.716))
+    eixo = (cabeca - mao).normalized()
+    rot = EIXO_Z.rotation_difference(eixo).to_euler()
+    entre("cabo_clava", 0.019, mao, cabeca, "madeira", 6)
+    caixa("empunhadura_clava", 0.034, 0.034, 0.030, (mao + eixo * 0.030).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor="couro")
+    esfera("cabeca_clava", 0.050, cabeca, "ferro_escuro", 8, 5)
+    caixa("anel_clava", 0.040, 0.040, 0.020, (cabeca - eixo * 0.064).to_tuple(),
+          rot=(rot.x, rot.y, rot.z), cor="ferro")
+    # seis espinhos de ferro claro no plano da figura, todos virados para cima, para a esquerda ou
+    # para baixo: os claros desenham a borda da cabeca contra o fundo sem empurrar a largura da peca
+    for grau in (70.0, 110.0, 150.0, 190.0, 230.0, 270.0):
+        ang = math.radians(grau)
+        dir_e = Vector((math.cos(ang), 0.0, math.sin(ang)))
+        entre_afina("espinho_%d" % int(grau), 0.015, 0.003, cabeca + dir_e * 0.042,
+                    cabeca + dir_e * 0.074, "ferro", 5)
     return (mao, mao)
 
 
 def arma_fardo(cfg):
-    # Colono: pau atravessado no ombro direito com o rolo de esteira pendurado atras do ombro.
-    # E a silhueta que separa ele do trabalhador, que carrega o cajado na vertical e a sacola.
+    # Colono: pau atravessado no ombro direito com o feixe de lenha amarrado atras do ombro,
+    # subindo acima da linha do ombro. Sete varas grossas, com as pontas cortadas em alturas
+    # diferentes e a face clara do corte aparecendo, dizem lenha a 40 pixels; antes era um rolo
+    # gordo e fechado com duas argolas e um rolo de esteira embaixo, que lia como barril e custava
+    # mais volume que o teto (defeito medido em 12/12/2026). O feixe tem que ser gordo tambem
+    # porque e ele que aparece ao lado da cabeca na vista de 52 graus.
     mao = Vector((0.150, -0.070, 0.352))
-    ponta = Vector((0.142, 0.132, 0.664))
-    eixo = (ponta - mao).normalized()
-    rot = EIXO_Z.rotation_difference(eixo).to_euler()
+    ponta = Vector((0.130, 0.120, 0.700))
     entre("pau_fardo", 0.013, mao, ponta, "madeira", 6)
-    # corda curta do pau ate o rolo, e o rolo pendurado abaixo da ponta
-    entre("corda_fardo", 0.006, ponta + Vector((0.0, 0.002, -0.008)),
-          (0.140, 0.138, 0.606), "couro", 6)
-    conico("rolo", 0.050, 0.046, 0.168, (0.140, 0.138, 0.560), cor="ocre", lados=8)
-    for i, z in enumerate((0.640, 0.486)):
-        conico("cinta_rolo_%d" % i, 0.053, 0.053, 0.014, (0.140, 0.138, z),
-               cor="couro", lados=8)
+    base = Vector((0.112, 0.098, 0.470))
+    alto = Vector((0.178, 0.108, 0.740))
+    eixo_f = (alto - base).normalized()
+    rot_f = EIXO_Z.rotation_difference(eixo_f).to_euler()
+    varas = ((0.000, 0.000, 0.000), (0.040, 0.000, 0.008), (-0.040, 0.000, -0.006),
+             (0.020, 0.026, 0.014), (-0.020, -0.026, -0.010), (0.020, -0.026, 0.006),
+             (-0.020, 0.026, -0.014))
+    for i, desvio in enumerate(varas):
+        passo = Vector(desvio)
+        a = base + passo
+        b = alto + passo
+        entre("vara_%d" % i, 0.021, a, b, "madeira", 6)
+        entre("corte_%d" % i, 0.017, b, b + eixo_f * 0.010, "bege", 6)
+    for i, t in enumerate((0.30, 0.72)):
+        pos = base + (alto - base) * t
+        conico("cinta_feixe_%d" % i, 0.060, 0.060, 0.016, pos.to_tuple(),
+               (rot_f.x, rot_f.y, rot_f.z), "linho", 8)
     return (mao, mao)
 
 
@@ -611,14 +650,16 @@ PECAS = {
     ),
     "guerreiro": dict(
         tunica="terra",
-        acento="couro",
+        # ferro como acento e escudo de madeira clara: o acento antes era couro, e couro sobre
+        # terra deixava a peca inteira marrom a 40 pixels (defeito medido em 12/12/2026)
+        acento="ferro",
         capacete="nenhum",
         grevas=True,
         braceletes=True,
         cabelo=True,
         barba=True,
         escudo=True,
-        escudo_cor="couro",
+        escudo_cor="bege",
         arma="clava",
         extras=("sacola",),
         cotovelos=((0.156, -0.024, 0.470), (-0.120, -0.090, 0.410)),

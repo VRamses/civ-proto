@@ -81,15 +81,18 @@ INFANTARIA = [
 # Pares que hoje estao na faixa de alerta, com o IoU medido em 11/12/2026, por angulo.
 # A chave e o par na ordem de INFANTARIA. O valor e teto: medicao acima dele reprova.
 # Entrada so entra aqui com o numero medido, nunca com numero escolhido.
+# Rebaseline de 12/12/2026: as quatro pecas fracas foram refeitas (`atlatlista`, `besteiro`,
+# `colono`, `guerreiro`), o nucleo comum caiu de 96 para 87 px no frontal e de 209 para 179 px a
+# 52 graus, e a medida andou junto. `batedor` e `colono` saiu da faixa (0,649 e 0,526) e por isso
+# saiu da lista. `atlatlista` e `fundibulario` continua na faixa: 0,770 no frontal, 0,751 a 52
+# graus, medidos hoje. O teto aqui e o numero medido, sem folga de proposito: a mesma dupla de
+# pecas rendeu 0,728 no frontal com o `atlatlista` antigo e o mesmo nucleo, entao quem mexer na
+# caixa de qualquer uma das 14 pecas move a medida e precisa medir de novo.
 EXCECOES = {
-    # `batedor` e `colono`: capa e fardo em volta do mesmo corpo. O 0,792 do frontal e o
-    # valor que a nota T6 cita; a inclinacao separa mais os dois, 0,631, porque a capa do
-    # batedor sobe e o fardo do colono fica atras.
-    ("batedor", "colono"): {"frontal": 0.792, "52": 0.631},
-    # `atlatlista` e `fundibulario`: prancha e funda saem do punho para o mesmo lado, e de
-    # frente os dois passam do limite de alerta so na inclinacao, 0,775. Entraram aqui na
-    # mesma rodada de 11/12/2026, com o numero medido, e nao por escolha.
-    ("atlatlista", "fundibulario"): {"frontal": 0.725, "52": 0.775},
+    # `atlatlista` e `fundibulario`: prancha e funda saem do punho para o mesmo lado. Depois da
+    # correcao do atlatlista (dardo com ponta de sílex e prancha de couro mais estreita), o
+    # frontal subiu de 0,725 para 0,770 e a inclinacao desceu de 0,775 para 0,751.
+    ("atlatlista", "fundibulario"): {"frontal": 0.771, "52": 0.751},
 }
 
 # componentType do glTF para (formato do struct, tamanho em bytes)

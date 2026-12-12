@@ -1,0 +1,243 @@
+extends SceneTree
+# Prova da música gerada em código: o contrato da API, o PCM do compasso (tamanho, taxa, pico,
+# média, determinismo), o baixo presente no compasso, o custo por compasso, o barramento próprio e
+# o nó nascendo calado. Roda sem tela:
+# Godot --headless --path . --script tools/teste_musica.gd --quit-after 900
+
+const MUSICA := preload("res://scripts/musica.gd")
+
+const AMOSTRAS := 11025
+# Total esperado de provas: o N é um contrato, não um acidente da máquina.
+const TOTAL_ESPERADO := 40
+
+var falhas := 0
+var provas := 0
+
+
+func _initialize() -> void:
+	print("== teste da musica ==")
+	_conferir_contrato()
+	_conferir_pcm()
+	_conferir_determinismo()
+	_conferir_tensao()
+	_conferir_baixo()
+	_conferir_custo()
+	# O nó só entra na árvore no primeiro quadro: durante _initialize o root ainda não está pronto
+	# e _ready não roda, então o barramento nem existiria. Uma espera de quadro resolve.
+	await process_frame
+	_conferir_no()
+	_conferir_sem_arquivo()
+	print("")
+	if provas != TOTAL_ESPERADO:
+		print("FALHOU: TESTE DA MUSICA: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
+		falhas += 1
+	print("provas: %d | falhas: %d" % [provas, falhas])
+	if falhas > 0:
+		print("TESTE DA MUSICA FALHOU")
+		quit(1)
+	else:
+		print("TESTE DA MUSICA OK")
+		quit(0)
+
+
+func _ok(condicao: bool, texto: String) -> void:
+	provas += 1
+	if not condicao:
+		falhas += 1
+		print("FALHOU: ", texto)
+
+
+func _media(vetor: PackedFloat32Array) -> float:
+	var soma := 0.0
+	for v in vetor:
+		soma += v
+	return soma / float(maxi(vetor.size(), 1))
+
+
+func _pico(vetor: PackedFloat32Array) -> float:
+	var maior := 0.0
+	for v in vetor:
+		maior = maxf(maior, absf(v))
+	return maior
+
+
+func _tem_nan(vetor: PackedFloat32Array) -> bool:
+	for v in vetor:
+		if is_nan(v) or is_inf(v):
+			return true
+	return false
+
+
+func _iguais(a: PackedFloat32Array, b: PackedFloat32Array) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in range(a.size()):
+		if a[i] != b[i]:
+			return false
+	return true
+
+
+func _diferentes(a: PackedFloat32Array, b: PackedFloat32Array) -> bool:
+	if a.size() != b.size():
+		return true
+	for i in range(a.size()):
+		if absf(a[i] - b[i]) > 0.0001:
+			return true
+	return false
+
+
+func _energia_em(vetor: PackedFloat32Array, frequencia: float) -> float:
+	# Uma linha só da transformada, sem biblioteca: a magnitude de uma frequência exata basta para
+	# provar que o baixo está no compasso e que a nota não saiu muda.
+	var real := 0.0
+	var imaginario := 0.0
+	var passo := TAU * frequencia / float(MUSICA.TAXA)
+	for i in range(vetor.size()):
+		real += vetor[i] * cos(passo * float(i))
+		imaginario += vetor[i] * sin(passo * float(i))
+	return sqrt(real * real + imaginario * imaginario) / float(vetor.size())
+
+
+func _conferir_contrato() -> void:
+	_ok(MUSICA != null, "o script da musica carrega")
+	_ok(MUSICA.TAXA == 22050, "a musica toca a 22050 Hz, achou %d" % MUSICA.TAXA)
+	_ok(MUSICA.AMOSTRAS_POR_COMPASSO == AMOSTRAS,
+		"o compasso tem meio segundo, %d amostras, achou %d" % [AMOSTRAS, MUSICA.AMOSTRAS_POR_COMPASSO])
+	_ok(MUSICA.BARRA == "musica", "o barramento da musica se chama musica, achou %s" % MUSICA.BARRA)
+	_ok(MUSICA.VOLUME_DB == -12.0, "a musica entra a -12 dB, achou %.1f" % MUSICA.VOLUME_DB)
+
+
+func _conferir_pcm() -> void:
+	var tamanhos_ok := true
+	var picos_ok := true
+	var finitos_ok := true
+	var media_ok := true
+	var tem_som_ok := true
+	for epoca in range(4):
+		var pcm: PackedFloat32Array = MUSICA.pcm_do_compasso(epoca, 0, 7)
+		if pcm.size() != AMOSTRAS:
+			tamanhos_ok = false
+		if _pico(pcm) >= 0.80 or _pico(pcm) < 0.05:
+			picos_ok = false
+		if _tem_nan(pcm):
+			finitos_ok = false
+		if absf(_media(pcm)) > 0.05:
+			media_ok = false
+		# O compasso tem de ter som de verdade: sem isso quatro vetores de zero passariam em tudo.
+		var quadrados := 0.0
+		for v in pcm:
+			quadrados += v * v
+		if sqrt(quadrados / float(pcm.size())) < 0.02:
+			tem_som_ok = false
+	_ok(tamanhos_ok, "cada compasso tem %d amostras nas quatro épocas" % AMOSTRAS)
+	_ok(picos_ok, "o pico de cada compasso fica abaixo de 0,80 e acima de 0,05")
+	_ok(finitos_ok, "nenhuma amostra do compasso é NaN ou infinito")
+	_ok(media_ok, "o compasso não tem corrente contínua (média perto de zero)")
+	_ok(tem_som_ok, "o compasso tem energia de verdade, não é silêncio")
+	# Época fora da faixa não inventa clima novo: cai na última que existe.
+	_ok(_iguais(MUSICA.pcm_do_compasso(9, 3, 5), MUSICA.pcm_do_compasso(3, 3, 5)),
+		"época 9 é a época 3, o limite é aplicado")
+	_ok(_iguais(MUSICA.pcm_do_compasso(-2, 3, 5), MUSICA.pcm_do_compasso(0, 3, 5)),
+		"época negativa é a época 0, o limite é aplicado")
+	# A chamada de três argumentos é a de quatro com a tensão padrão.
+	_ok(_iguais(MUSICA.pcm_do_compasso(2, 4, 11), MUSICA.pcm_do_compasso_com_tensao(2, 4, 11, 0.5)),
+		"a chamada curta é a de tensão 0,5")
+	# Compasso negativo não derruba a conta.
+	var negativo: PackedFloat32Array = MUSICA.pcm_do_compasso(1, -3, 2)
+	_ok(negativo.size() == AMOSTRAS and not _tem_nan(negativo),
+		"compasso negativo devolve compasso inteiro e sem NaN")
+
+
+func _conferir_determinismo() -> void:
+	var a: PackedFloat32Array = MUSICA.pcm_do_compasso(0, 9, 42)
+	var b: PackedFloat32Array = MUSICA.pcm_do_compasso(0, 9, 42)
+	_ok(_iguais(a, b), "o mesmo pedido devolve o mesmo compasso, amostra por amostra")
+	_ok(_diferentes(a, MUSICA.pcm_do_compasso(0, 10, 42)),
+		"compasso seguinte é outra música, não repetição")
+	_ok(_diferentes(a, MUSICA.pcm_do_compasso(0, 9, 43)),
+		"outra semente é outra música")
+	_ok(_diferentes(a, MUSICA.pcm_do_compasso(1, 9, 42)),
+		"outra época é outra música")
+	# Impressão digital para conferir a mesma música em dois processos diferentes.
+	var impressao := 0
+	for v in a:
+		impressao = (impressao * 31 + int(round(v * 100000.0))) % 1000000007
+	print("musica: impressao da época 0 compasso 9 semente 42: %d" % impressao)
+
+
+func _conferir_tensao() -> void:
+	var calmo: PackedFloat32Array = MUSICA.pcm_do_compasso_com_tensao(3, 6, 21, 0.0)
+	var tenso: PackedFloat32Array = MUSICA.pcm_do_compasso_com_tensao(3, 6, 21, 1.0)
+	_ok(_diferentes(calmo, tenso), "tensão muda o compasso")
+	_ok(_pico(calmo) < 0.80 and _pico(tenso) < 0.80, "as duas tensões ficam abaixo do teto")
+	_ok(_iguais(MUSICA.pcm_do_compasso_com_tensao(3, 6, 21, 2.0), tenso),
+		"tensão 2,0 é a tensão 1,0, o limite é aplicado")
+	_ok(_iguais(MUSICA.pcm_do_compasso_com_tensao(3, 6, 21, -1.0), calmo),
+		"tensão negativa é a tensão 0,0, o limite é aplicado")
+
+
+func _conferir_baixo() -> void:
+	# A fundamental da época 0 é 110 Hz: ela tem de aparecer no compasso, e o segundo harmônico
+	# (220 Hz) também, que é o que dá corpo ao chão harmônico.
+	var pcm: PackedFloat32Array = MUSICA.pcm_do_compasso(0, 0, 1)
+	var fundamental := _energia_em(pcm, 110.0)
+	var harmonico := _energia_em(pcm, 220.0)
+	var longe := _energia_em(pcm, 5000.0)
+	_ok(fundamental > longe * 3.0,
+		"o baixo em 110 Hz domina o agudo distante: %.4f contra %.4f" % [fundamental, longe])
+	_ok(harmonico > longe, "o segundo harmônico em 220 Hz está no compasso")
+	_ok(fundamental > 0.01, "o baixo tem amplitude audível, achou %.4f" % fundamental)
+
+
+func _conferir_custo() -> void:
+	# A regra do projeto é 10 ms por segundo de áudio, e um segundo são dois compassos.
+	var inicio := Time.get_ticks_usec()
+	for i in range(10):
+		MUSICA.pcm_do_compasso(2, i, 3)
+	var gasto := float(Time.get_ticks_usec() - inicio) / 10000.0
+	print("musica: um compasso custa %.2f ms (limite 10 ms por segundo de audio, dois compassos)" % gasto)
+	_ok(gasto < 10.0, "um compasso custa %.2f ms, abaixo dos 10 ms por segundo de áudio" % gasto)
+
+
+func _conferir_no() -> void:
+	var no: Musica = MUSICA.new()
+	no.name = "MusicaDaProva"
+	root.add_child(no)
+	_ok(AudioServer.get_bus_index("musica") >= 0, "o barramento musica existe depois do nó nascer")
+	var indice := AudioServer.get_bus_index("musica")
+	_ok(absf(AudioServer.get_bus_volume_db(indice) - (-12.0)) < 0.01,
+		"o barramento musica está a -12 dB, está a %.2f" % AudioServer.get_bus_volume_db(indice))
+	_ok(not no.esta_ligada(), "a musica nasce calada")
+	_ok(no.get_child_count() == 1, "o nó da musica tem um tocador só, achou %d" % no.get_child_count())
+	no.definir_epoca(9)
+	_ok(no.epoca == 3, "definir época 9 guarda 3, guardou %d" % no.epoca)
+	no.definir_epoca(-4)
+	_ok(no.epoca == 0, "definir época negativa guarda 0, guardou %d" % no.epoca)
+	no.definir_tensao(2.5)
+	_ok(no.tensao == 1.0, "definir tensão 2,5 guarda 1,0, guardou %.2f" % no.tensao)
+	no.definir_tensao(-1.0)
+	_ok(no.tensao == 0.0, "definir tensão negativa guarda 0,0, guardou %.2f" % no.tensao)
+	no.ligar()
+	_ok(no.esta_ligada(), "ligar liga a musica")
+	no.ligar()
+	_ok(no.get_child_count() == 1, "ligar duas vezes não cria segundo tocador, achou %d" % no.get_child_count())
+	no.desligar()
+	_ok(not no.esta_ligada(), "desligar desliga a musica")
+	no.ligar()
+	_ok(no.esta_ligada(), "a musica religa depois de desligada")
+	no.desligar()
+	no.queue_free()
+
+
+func _conferir_sem_arquivo() -> void:
+	# Sem arquivo de áudio: a música é gerada, e o caminho do arquivo não pode citar nenhum formato
+	# de áudio pronto, nem carregar um.
+	var arquivo := FileAccess.open("res://scripts/musica.gd", FileAccess.READ)
+	var texto := arquivo.get_as_text() if arquivo != null else ""
+	arquivo = null
+	var limpo := true
+	for extensao in [".wav", ".ogg", ".mp3", ".flac"]:
+		if texto.contains(extensao):
+			limpo = false
+	_ok(limpo, "o script da musica não cita arquivo de áudio")
+	_ok(texto.contains("pcm_do_compasso"), "o script tem a função que entrega o compasso")

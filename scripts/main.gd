@@ -137,6 +137,17 @@ var _lista_veio_do_menu := false
 # main que conhece os eventos que merecem som: ordem aceita, ordem recusada, turno, fundação.
 var _som: Som
 var _som_ligado := true
+# Trilha do jogo (decisão 002 vale igual: gerada em código, sem arquivo). Nasce com a partida,
+# calada, e o clima segue a era alcançada pelo jogador e a guerra em que ele está.
+var _musica: Musica = null
+# Quantas tecnologias o jogador tinha na última troca de clima: a era da trilha só é recalculada
+# quando a pesquisa fecha uma tecnologia, e não a cada turno.
+var _musica_tecnologias := -1
+# Era de cada tecnologia, montada uma vez do arquivo: era -> lista de tecnologias.
+var _era_por_tecnologia := {}
+# Quantas eras o arquivo tem: são oito, e a trilha tem quatro climas, então o clima muda no meio
+# da era e não a cada pesquisa.
+var _eras_da_trilha := 1
 # Configurações do jogador (som, tela, gráficos). O objeto nasce no _ready, antes do HUD, porque
 # a tela de Configurações lê dele para desenhar, e é este objeto que sabe gravar em
 # user://config.cfg. O main é o único que aplica: AudioServer, janela, viewport e sol.
@@ -609,6 +620,7 @@ func _montar_partida(automatica := false) -> void:
 	_setup_placas()
 	_setup_hud()
 	_setup_som()
+	_setup_musica()
 	_sincronizar_pecas()
 	_centralizar_no_inicio()
 	_abertura_automatica = automatica
@@ -1800,6 +1812,8 @@ func _verificar_fim() -> void:
 	if fase == "jogando":
 		return
 	partida_encerrada = true
+	# Partida encerrada fica em silêncio de trilha: a música é do jogo que continua.
+	_aplicar_musica()
 	_fim_estado = estado
 	_previa_chave = ""
 	_marcar_alvo(Vector2i(-999, -999))
@@ -1865,13 +1879,16 @@ func _atualizar_dados_das_placas() -> void:
 		# descolar da cidade no zoom de perto, que é onde ela mais aparece.
 		var mundo: Vector3 = no.position + no.scale * Vector3(float(topo.centro.x),
 			float(topo.altura), float(topo.centro.z))
-		var detalhe: Dictionary = jogo.cidade_detalhe(id)
+		# A placa escreve quatro números da simulação e nada mais. Antes os quatro vinham do
+		# cidade_detalhe, que monta fila, opções de construção, rendimento e felicidade da cidade:
+		# 52,0 ms por sincronização no turno 61 (medido em 12/12/2026). São os mesmos valores, tirados
+		# direto da cidade e da simulação, então a tela não muda: só o custo da conta some.
 		_dados_das_placas.append({
 			"id": id,
-			"nome": String(detalhe.get("nome", c.nome)),
-			"pop": int(detalhe.get("pop", 0)),
-			"defesa": int(detalhe.get("defesa", jogo.defesa_da_cidade(id))),
-			"se_defende": bool(detalhe.get("se_defende", true)),
+			"nome": String(c.nome),
+			"pop": int(c.populacao),
+			"defesa": jogo.defesa_da_cidade(id),
+			"se_defende": jogo.cidade_se_defende(id),
 			"cor": _cor_do_dono(int(c.dono)),
 			"mundo": mundo,
 			"visivel": bool(no.visible)})
@@ -2115,6 +2132,7 @@ func _aplicar_som() -> void:
 		_som.definir_mudo(mudo)
 		_som.definir_canais(
 			config.obter_booleano("som_interface"), config.obter_booleano("som_jogo"))
+	_aplicar_musica()
 
 
 func _aplicar_tela() -> void:
@@ -2211,6 +2229,77 @@ func _alternar_som() -> void:
 
 func som_ligado() -> bool:
 	return _som_ligado
+
+
+func _setup_musica() -> void:
+	# A trilha nasce calada, como o som: quem liga é o fim da montagem da partida, quando já existe
+	# jogo para dizer a era do jogador. A semente vem do mapa, então o mesmo mapa toca a mesma
+	# música e um mapa novo toca outra. Partida nova no mesmo main reaproveita o nó: um tocador
+	# por partida deixaria duas trilhas tocando juntas.
+	if _musica != null and is_instance_valid(_musica):
+		remove_child(_musica)
+		_musica.queue_free()
+	_musica = null
+	_musica = Musica.new()
+	_musica.name = "Musica"
+	add_child(_musica)
+	_musica_tecnologias = -1
+	_era_por_tecnologia.clear()
+	if jogo != null:
+		_musica.semente_da_partida = int(jogo.semente)
+	_musica.definir_epoca(0)
+	_musica.definir_tensao(0.0)
+	_atualizar_musica()
+	_aplicar_musica()
+
+
+func _aplicar_musica() -> void:
+	# O Silêncio do som vale para a trilha também: um ajuste só para os dois canais. A bateria roda
+	# sem trilha, senão o áudio entraria na conta do quadro que ela mede.
+	if _musica == null:
+		return
+	if _som_ligado and not no_autoteste and jogo != null and not partida_encerrada:
+		_musica.ligar()
+	else:
+		_musica.desligar()
+
+
+func _atualizar_musica() -> void:
+	# Dois números mandam no clima: a era mais alta que o jogador alcançou (quatro climas, um por
+	# faixa de era) e se ele está em guerra. A era só é recalculada quando fecha uma tecnologia: o
+	# resto é leitura de dicionário e vale a cada turno.
+	if _musica == null or jogo == null:
+		return
+	var estado: Dictionary = jogo.estado_pesquisa(DONO_HUMANO)
+	var bruto_concluidas = estado.get("concluidas", [])
+	var concluidas: Array = bruto_concluidas if bruto_concluidas is Array else []
+	if concluidas.size() != _musica_tecnologias:
+		_musica_tecnologias = concluidas.size()
+		_musica.definir_epoca(_epoca_da_trilha(concluidas))
+	_musica.definir_tensao(0.8 if jogo.em_guerra_com(DONO_HUMANO) else 0.2)
+
+
+func _epoca_da_trilha(concluidas: Array) -> int:
+	# A era da trilha é a maior era com pelo menos uma tecnologia concluída pelo jogador. O mapa
+	# era -> tecnologias é montado do arquivo uma vez e não muda durante a partida.
+	if jogo == null:
+		return 0
+	if _era_por_tecnologia.is_empty():
+		var tecno: Dictionary = jogo.tecnologias
+		var arvore: Dictionary = TecnologiasScript.arvore(tecno)
+		var eras: Array = TecnologiasScript.eras(tecno)
+		_eras_da_trilha = maxi(eras.size(), 1)
+		for posicao in range(eras.size()):
+			var bruto_ids = arvore.get(String(eras[posicao]), [])
+			var ids: Array = bruto_ids if bruto_ids is Array else []
+			for bruto_id in ids:
+				_era_por_tecnologia[String(bruto_id)] = posicao
+	var maior := 0
+	for bruto_id in concluidas:
+		maior = maxi(maior, int(_era_por_tecnologia.get(String(bruto_id), 0)))
+	# O arquivo tem oito eras e a trilha tem quatro climas: 0 e 1 na segunda, 2 e 3 na terceira, e
+	# assim por diante, para a música não trocar de cara a cada pesquisa concluída.
+	return mini(3, int(float(maior) * 4.0 / float(_eras_da_trilha)))
 
 
 # ------------------------------------------------------------------ menu inicial
@@ -2517,6 +2606,11 @@ func _desmontar_partida() -> void:
 	selecionada = -1
 	busy = false
 	partida_encerrada = false
+	# A trilha era filha deste nó e foi junto com o resto: o ponteiro não pode continuar aqui, e a
+	# próxima partida monta o tocador novo em _setup_musica.
+	_musica = null
+	_musica_tecnologias = -1
+	_era_por_tecnologia.clear()
 	eventos_vistos = 0
 	tutorial = {}
 	_fim_estado = {}
@@ -4265,9 +4359,16 @@ func _next_turn() -> void:
 	# A pesquisa que terminou neste turno não escolhe a próxima sozinha: a tela abre para o
 	# jogador decidir o que vem depois.
 	_talvez_abrir_pesquisa()
+	# Clima da trilha: era nova quando a pesquisa fechou tecnologia, e guerra viva apertando o baixo.
+	# Custa leitura de dicionário por turno, então fica antes da gravação, que é o passo caro.
+	_atualizar_musica()
 	# O turno inteiro já está no jogo: o autosave grava aqui, no último passo, para o arquivo
 	# automático ter sempre o turno que a HUD está mostrando. Fica no arquivo separado, então o
 	# save do F5 continua sendo o que o jogador gravou, byte por byte.
+	# A gravação custa 20,6 ms no turno 61 (medido em 12/12/2026) e foi tentada fora do quadro do
+	# clique, com call_deferred. Voltou para cá porque cinco provas do autoteste leem o arquivo no
+	# mesmo passo do turno, e adiar a gravação um quadro mudaria o que elas provam sem ganho que
+	# pague o risco: o turno só pode ser dado por terminado quando o autosave dele existe.
 	_salvar_automatico()
 
 

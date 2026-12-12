@@ -20,6 +20,20 @@ const FUNDO_DO_MEDALHAO := Color(0.086, 0.102, 0.122)
 const CONTRASTE_TEXTO := 4.5
 const CONTRASTE_GRAFICO := 3.0
 const MATIZ_MINIMO := 20.0
+
+# Maravilha e recurso: as duas entidades novas, sem consumidor na simulacao ainda. O vocabulario
+# de terreno vem do modelo, e nao de uma copia aqui: o esquema enumera os seis nomes de
+# scripts/sim/mapa.gd e a checagem abaixo prova que os dois conjuntos sao o mesmo.
+const MAPA := preload("res://scripts/sim/mapa.gd")
+const ARQUIVO_MARAVILHAS := "data/sim/maravilhas.json"
+const ARQUIVO_RECURSOS := "data/sim/recursos.json"
+# As cinco chaves do rendimento de edificio (data/sim/edificios.json, linha 2), que e a forma
+# que a maravilha e o recurso copiam. O rendimento de terreno (scripts/sim/territorio.gd,
+# RENDIMENTO_POR_TIPO, linha 29) tem outra ordem e troca felicidade por comida. Efeito de comida
+# nao vira sexta chave aqui: fica na secao Nao representavel hoje de docs/estudio/78.
+const CHAVES_RENDIMENTO := ["ouro", "ciencia", "cultura", "producao", "felicidade"]
+# O mesmo travessao de tools/validar_proposta.gd: texto de dado nao leva travessao.
+const TRAVESSAO := "\u2014"
 var identidade_injetada := false
 
 var erros: Array = []
@@ -43,6 +57,7 @@ func _initialize() -> void:
 	_conferir_defesa()
 	_conferir_referencias()
 	_conferir_grafo()
+	_conferir_conteudo_novo()
 	_relatorio()
 	quit(1 if erros.size() > 0 else 0)
 
@@ -422,3 +437,244 @@ func _relatorio() -> void:
 		print("RESULTADO: ok, %d aviso(s)" % avisos.size())
 	else:
 		print("RESULTADO: %d erro(s), %d aviso(s)" % [erros.size(), avisos.size()])
+
+
+# ------------------------------------------------------------------ maravilha e recurso
+
+# As duas entidades novas nascem sem consumidor na simulacao: esta fatia e contrato e dado. O
+# esquema confere tipo, faixa, enum e referencia de cada campo; aqui ficam as contas que esquema
+# de campo sozinho nao faz e que o jogo vai precisar no dia em que ler os arquivos: o arquivo
+# existe, o id e ASCII e nao repete, o custo e positivo, a tecnologia exigida existe de verdade,
+# o terreno e um dos seis tipos de scripts/sim/mapa.gd, o rendimento so tem as cinco chaves que
+# o jogo mede, o nome nao repete e nenhum texto carrega travessao.
+#
+# As funcoes sao estaticas de proposito: tools/teste_maravilhas.gd injeta dado ruim e chama
+# exatamente estas funcoes, entao a prova negativa prova o validador, e nao uma copia da regra.
+func _conferir_conteudo_novo() -> void:
+	for nome in ["maravilha", "recurso"]:
+		if not regras.has(nome):
+			erros.append("%s: o esquema v2 nao declara a entidade" % nome)
+			continue
+		if not listas.has(nome):
+			erros.append("%s: o arquivo %s nao existe ou nao tem a raiz em lista" % [nome, _arquivo_de(nome)])
+			continue
+		var lista: Array = listas[nome]
+		erros.append_array(conferir_ids_repetidos(lista, nome, _arquivo_de(nome)))
+		erros.append_array(conferir_nomes_repetidos(lista, nome, _arquivo_de(nome)))
+	var tecnologias: Dictionary = ids.get("tecnologia", {})
+	for item_variante in listas.get("maravilha", []):
+		if typeof(item_variante) != TYPE_DICTIONARY:
+			continue
+		var item: Dictionary = item_variante
+		erros.append_array(conferir_maravilha(item, tecnologias))
+	var vocabulario := {
+		"tipo": _enum_do_esquema("recurso", "tipo"),
+		"terreno": _enum_do_esquema("recurso", "terreno"),
+		"raridade": _enum_do_esquema("recurso", "raridade"),
+	}
+	var terreno_do_esquema: Array = vocabulario["terreno"]
+	_conferir_vocabulario_do_modelo(terreno_do_esquema)
+	for item_variante in listas.get("recurso", []):
+		if typeof(item_variante) != TYPE_DICTIONARY:
+			continue
+		var item: Dictionary = item_variante
+		erros.append_array(conferir_recurso(item, vocabulario))
+
+
+func _arquivo_de(nome: String) -> String:
+	return str(regras.get(nome, {}).get("arquivo", "")).trim_prefix("res://")
+
+
+func _enum_do_esquema(entidade: String, campo: String) -> Array:
+	var regra: Dictionary = regras.get(entidade, {})
+	var campos: Dictionary = regra.get("campos", {})
+	var regra_campo: Dictionary = campos.get(campo, {})
+	var lista: Array = regra_campo.get("enum", [])
+	return lista
+
+
+# O enum de terreno do esquema e o TIPOS de scripts/sim/mapa.gd precisam ser o mesmo conjunto,
+# senao o dado valida contra uma lista que o mapa nao fala. A comparacao e de conjunto: a ordem
+# do modelo e a ordem em que o mapa corta a forma, e o esquema nao depende dela.
+func _conferir_vocabulario_do_modelo(terrenos: Array) -> void:
+	var do_modelo: Array = MAPA.TIPOS
+	var faltando: Array[String] = []
+	for tipo in do_modelo:
+		if not terrenos.has(tipo):
+			faltando.append(str(tipo))
+	var sobrando: Array[String] = []
+	for tipo in terrenos:
+		if not do_modelo.has(tipo):
+			sobrando.append(str(tipo))
+	if not faltando.is_empty() or not sobrando.is_empty():
+		erros.append("recurso: o enum de terreno do esquema nao bate com scripts/sim/mapa.gd (TIPOS, linha 18): falta [%s], sobra [%s]" % [_lista_texto(faltando), _lista_texto(sobrando)])
+
+
+static func conferir_maravilha(item: Dictionary, tecnologias: Dictionary) -> Array[String]:
+	var achados: Array[String] = []
+	var ident := str(item.get("id", ""))
+	achados.append_array(conferir_id(ident, "maravilha", ARQUIVO_MARAVILHAS))
+	achados.append_array(conferir_nome(item, "maravilha", ARQUIVO_MARAVILHAS))
+	achados.append_array(conferir_custo(item, "maravilha", ARQUIVO_MARAVILHAS))
+	if not item.has("requer_tecnologia"):
+		achados.append("%s: maravilha \"%s\": campo requer_tecnologia e obrigatorio e nao veio" % [ARQUIVO_MARAVILHAS, ident])
+	else:
+		var tecnologia := str(item["requer_tecnologia"])
+		if tecnologia.is_empty() or not tecnologias.has(tecnologia):
+			achados.append("%s: maravilha \"%s\": campo requer_tecnologia aponta para \"%s\", que nao existe em data/sim/tecnologias.json" % [ARQUIVO_MARAVILHAS, ident, tecnologia])
+	achados.append_array(conferir_rendimento(item, "maravilha", ARQUIVO_MARAVILHAS))
+	return achados
+
+
+static func conferir_recurso(item: Dictionary, vocabulario: Dictionary) -> Array[String]:
+	var achados: Array[String] = []
+	var ident := str(item.get("id", ""))
+	achados.append_array(conferir_id(ident, "recurso", ARQUIVO_RECURSOS))
+	achados.append_array(conferir_nome(item, "recurso", ARQUIVO_RECURSOS))
+	var tipos: Array = vocabulario.get("tipo", [])
+	var terrenos: Array = vocabulario.get("terreno", [])
+	var raridades: Array = vocabulario.get("raridade", [])
+	achados.append_array(conferir_enum_do_item(item, "recurso", "tipo", ARQUIVO_RECURSOS, tipos))
+	achados.append_array(conferir_enum_do_item(item, "recurso", "terreno", ARQUIVO_RECURSOS, terrenos))
+	achados.append_array(conferir_enum_do_item(item, "recurso", "raridade", ARQUIVO_RECURSOS, raridades))
+	achados.append_array(conferir_rendimento(item, "recurso", ARQUIVO_RECURSOS))
+	return achados
+
+
+static func conferir_id(ident: String, entidade: String, arquivo: String) -> Array[String]:
+	var achados: Array[String] = []
+	if ident.is_empty():
+		achados.append("%s: %s sem id" % [arquivo, entidade])
+	elif not _e_id_ascii(ident):
+		achados.append("%s: %s com id \"%s\" fora do padrao ASCII minusculo (a-z, 0-9 e _ depois da primeira letra)" % [arquivo, entidade, ident])
+	return achados
+
+
+static func _e_id_ascii(ident: String) -> bool:
+	if ident.is_empty():
+		return false
+	for i in ident.length():
+		var codigo := ident.unicode_at(i)
+		var minuscula := codigo >= 97 and codigo <= 122
+		var digito := codigo >= 48 and codigo <= 57
+		if i == 0 and not minuscula:
+			return false
+		if not minuscula and not digito and codigo != 95:
+			return false
+	return true
+
+
+static func conferir_nome(item: Dictionary, entidade: String, arquivo: String) -> Array[String]:
+	var achados: Array[String] = []
+	var ident := str(item.get("id", "?"))
+	if not item.has("nome"):
+		achados.append("%s: %s \"%s\": campo nome e obrigatorio e nao veio" % [arquivo, entidade, ident])
+		return achados
+	var nome := str(item["nome"])
+	if nome.strip_edges().is_empty():
+		achados.append("%s: %s \"%s\": campo nome vazio" % [arquivo, entidade, ident])
+	elif nome.length() < 2 or nome.length() > 60:
+		achados.append("%s: %s \"%s\": campo nome com %d caracteres, fora da faixa 2..60" % [arquivo, entidade, ident, nome.length()])
+	if nome.contains(TRAVESSAO):
+		achados.append("%s: %s \"%s\": campo nome com travessao, que nao vai em texto do projeto" % [arquivo, entidade, ident])
+	return achados
+
+
+static func conferir_custo(item: Dictionary, entidade: String, arquivo: String) -> Array[String]:
+	var achados: Array[String] = []
+	var ident := str(item.get("id", "?"))
+	if not item.has("custo"):
+		achados.append("%s: %s \"%s\": campo custo e obrigatorio e nao veio" % [arquivo, entidade, ident])
+		return achados
+	var valor = item["custo"]
+	if typeof(valor) != TYPE_INT and typeof(valor) != TYPE_FLOAT:
+		achados.append("%s: %s \"%s\": campo custo precisa ser inteiro, veio %s" % [arquivo, entidade, ident, str(valor)])
+		return achados
+	var numero := float(valor)
+	if absf(numero - roundf(numero)) > 0.0001:
+		achados.append("%s: %s \"%s\": campo custo precisa ser inteiro, veio %s" % [arquivo, entidade, ident, str(valor)])
+	elif numero <= 0.0:
+		achados.append("%s: %s \"%s\": campo custo precisa ser positivo, veio %d" % [arquivo, entidade, ident, int(numero)])
+	return achados
+
+
+static func conferir_enum_do_item(item: Dictionary, entidade: String, campo: String, arquivo: String, validos: Array) -> Array[String]:
+	var achados: Array[String] = []
+	var ident := str(item.get("id", "?"))
+	if not item.has(campo):
+		achados.append("%s: %s \"%s\": campo %s e obrigatorio e nao veio" % [arquivo, entidade, ident, campo])
+		return achados
+	var valor := str(item[campo])
+	if not validos.has(valor):
+		achados.append("%s: %s \"%s\": campo %s com \"%s\", fora da lista [%s]" % [arquivo, entidade, ident, campo, valor, _lista_texto(validos)])
+	return achados
+
+
+static func conferir_rendimento(item: Dictionary, entidade: String, arquivo: String) -> Array[String]:
+	var achados: Array[String] = []
+	var ident := str(item.get("id", "?"))
+	if not item.has("rendimento"):
+		achados.append("%s: %s \"%s\": campo rendimento e obrigatorio e nao veio" % [arquivo, entidade, ident])
+		return achados
+	var valor = item["rendimento"]
+	if typeof(valor) != TYPE_DICTIONARY:
+		achados.append("%s: %s \"%s\": campo rendimento precisa ser mapa de inteiro" % [arquivo, entidade, ident])
+		return achados
+	var mapa: Dictionary = valor
+	for chave in CHAVES_RENDIMENTO:
+		if not mapa.has(chave):
+			achados.append("%s: %s \"%s\": campo rendimento sem a chave %s" % [arquivo, entidade, ident, str(chave)])
+	for chave in mapa.keys():
+		if not CHAVES_RENDIMENTO.has(str(chave)):
+			achados.append("%s: %s \"%s\": campo rendimento com a chave \"%s\", fora das cinco medidas [%s]" % [arquivo, entidade, ident, str(chave), _lista_texto(CHAVES_RENDIMENTO)])
+			continue
+		var n = mapa[chave]
+		if typeof(n) != TYPE_INT and typeof(n) != TYPE_FLOAT:
+			achados.append("%s: %s \"%s\": campo rendimento.%s precisa ser inteiro, veio %s" % [arquivo, entidade, ident, str(chave), str(n)])
+		elif absf(float(n) - roundf(float(n))) > 0.0001:
+			achados.append("%s: %s \"%s\": campo rendimento.%s precisa ser inteiro, veio %s" % [arquivo, entidade, ident, str(chave), str(n)])
+		elif float(n) < 0.0 or float(n) > 5.0:
+			achados.append("%s: %s \"%s\": campo rendimento.%s com %d, fora da faixa 0..5" % [arquivo, entidade, ident, str(chave), int(n)])
+	return achados
+
+
+static func conferir_ids_repetidos(lista: Array, entidade: String, arquivo: String) -> Array[String]:
+	var achados: Array[String] = []
+	var posicao := {}
+	for i in lista.size():
+		var item = lista[i]
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var ident := str(item.get("id", ""))
+		if ident.is_empty():
+			continue
+		if posicao.has(ident):
+			achados.append("%s: %s com id \"%s\" repetido no item %d, que ja apareceu no item %d" % [arquivo, entidade, ident, i + 1, int(posicao[ident]) + 1])
+		else:
+			posicao[ident] = i
+	return achados
+
+
+static func conferir_nomes_repetidos(lista: Array, entidade: String, arquivo: String) -> Array[String]:
+	var achados: Array[String] = []
+	var dono := {}
+	for i in lista.size():
+		var item = lista[i]
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var nome := str(item.get("nome", ""))
+		var ident := str(item.get("id", "?"))
+		if nome.is_empty():
+			continue
+		if dono.has(nome):
+			achados.append("%s: %s com nome \"%s\" repetido nos ids \"%s\" e \"%s\"" % [arquivo, entidade, nome, str(dono[nome]), ident])
+		else:
+			dono[nome] = ident
+	return achados
+
+
+static func _lista_texto(partes: Array) -> String:
+	var textos: Array[String] = []
+	for parte in partes:
+		textos.append(str(parte))
+	return ", ".join(PackedStringArray(textos))

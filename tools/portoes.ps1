@@ -21,16 +21,17 @@
 #   4d travessoes  checar_travessoes.py --falhar "RESULTADO: ok"
 #   4e silhuetas   silhuetas.py --portao         as DUAS linhas:
 #                  "silhuetas: <n> pecas, nucleo de <n> px no frontal e de <n> px a 52 graus"
-#                  "silhuetas: pares de mesma peca: 0, na faixa de alerta registrada: 2,
+#                  "silhuetas: pares de mesma peca: 0, na faixa de alerta registrada: 1,
 #                   na faixa sem registro: 0, falhas: 0"
 #   5  validar     validar.cmd                   "Dados validos."
 #
 # O marcador do 4e nasceu errado ("silhuetas:.*0 falhas"): o script imprime
 # "falhas: 0", nunca "0 falhas", e a fixture do teste de injecao repetia o texto
 # do comentario em vez do texto real, entao o verde era falso. Agora o 4e exige a
-# linha do nucleo E a linha de pares, com "falhas: 0" literal; o "2" da faixa de
-# alerta fica preso no marcador porque e valor medido na rodada, nao coringa: se
-# mudar, o portao fica vermelho de proposito para alguem conferir.
+# linha do nucleo E a linha de pares, com "falhas: 0" literal; a contagem da faixa
+# de alerta fica presa no marcador porque e valor medido na rodada, nao coringa: se
+# mudar, o portao fica vermelho de proposito para alguem conferir. Em 12/12/2026 ela
+# caiu de 2 para 1 no rebaseline das quatro pecas fracas, com a medicao registrada.
 #
 # Numeracao: o autoteste sai como 3, numero do criterio de aceite da T3 e do
 # script antigo ("=== 3. autotest ==="). A lista da tarefa T3 o chama de 2 e a
@@ -285,20 +286,23 @@ $defs = @(
     @{
         Id = "4e"; Nome = "silhuetas"; Titulo = "4e silhuetas (silhuetas.py --portao)"
         Comando = $cmdSilhuetas; ComandoErro = $erroPython
-        # Texto copiado da rodada real (build\portoes_logs\4e-silhuetas.log,
-        # 11/12/2026). Exige as DUAS linhas: a do nucleo (a medida da silhueta) e a
-        # de pares, com "falhas: 0" literal. O "2" da faixa de alerta fica preso
-        # porque e valor medido: se mudar, o portao fica vermelho para alguem
-        # conferir se a peca nova entrou de proposito na faixa registrada.
+        # Texto copiado da rodada real (build\portoes_logs\4e-silhuetas.log).
+        # Exige as DUAS linhas: a do nucleo (a medida da silhueta) e a de pares, com
+        # "falhas: 0" literal. O "1" da faixa de alerta fica preso porque e valor
+        # medido: se mudar, o portao fica vermelho para alguem conferir se a peca nova
+        # entrou de proposito na faixa registrada. Em 12/12/2026 eram 2 pares na faixa
+        # e o rebaseline das quatro pecas fracas levou para 1: `batedor` e `colono`
+        # saiu da faixa (0,649 no frontal e 0,526 a 52 graus) porque o colono deixou de
+        # ler como o batedor.
         Marcadores = @(
             'silhuetas: \d+ pecas, nucleo de \d+ px no frontal e de \d+ px a 52 graus'
-            'silhuetas: pares de mesma peca: 0, na faixa de alerta registrada: 2, na faixa sem registro: 0, falhas: 0'
+            'silhuetas: pares de mesma peca: 0, na faixa de alerta registrada: 1, na faixa sem registro: 0, falhas: 0'
         )
         Proibidos = @("FALTA ", "nenhuma peca encontrada")
         ProvaRegex = ""; ProvaSoma = $false; ProvaMinimo = 0; ProvaNome = ""
         Fixture = @(
-            "silhuetas: 14 pecas, nucleo de 96 px no frontal e de 209 px a 52 graus"
-            "silhuetas: pares de mesma peca: 0, na faixa de alerta registrada: 2, na faixa sem registro: 0, falhas: 0"
+            "silhuetas: 14 pecas, nucleo de 87 px no frontal e de 179 px a 52 graus"
+            "silhuetas: pares de mesma peca: 0, na faixa de alerta registrada: 1, na faixa sem registro: 0, falhas: 0"
             "4e: PASSOU"
         )
         CabecaFalha = "FALTA assets/modelos/teste.glb"
