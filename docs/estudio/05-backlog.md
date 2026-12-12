@@ -702,3 +702,23 @@ no Opus 5.5 previsto na cláusula de escopo: ela achou cinco coisas, todas confe
 fechou o parecer dizendo que o pacote não fecha enquanto falta a
 aprovação do dono nas capturas do T5. Bateria de oito portões verde, 13.700 provas e 748 no autoteste.
 Ver [74-prato-invisivel-e-pendencias-fechadas](74-prato-invisivel-e-pendencias-fechadas.md).
+
+A madrugada de 12/12/2026 foi atrás do que essa mesma nota apontou como resto de gordura, e o plano da
+IA caiu pela metade em três cortes: o ataque parou de montar campo de mapa inteiro para perguntar se
+havia alvo a um ou dois passos (BFS limitado pelo alcance da peça), as três buscas de "mais próximo"
+pararam de varrer a grade e passaram a andar em anel a partir da peça parando no primeiro anel com
+candidata, e o anel parou de alocar duas listas por nível. Os cortes B e C preservam o desempate por
+`(y, x)` da varredura antiga. Par de execuções carimbadas na mesma janela: `_ataques` mais `_marchas`
+de 11.148,1 para 4.794,4 ms por mil planos, BFS de `_passos` de 9.882 para 1.615, e o plano inteiro de
+14.433,8 para 7.925,8 ms em 200 turnos, que é 72,17 para 39,63 ms por turno (-45,1%), com as fases do
+lado do jogo 1% **mais caras** no par novo, então o ganho é todo da IA. Dez corridas seguidas em
+processo novo, vinte assinaturas de estado idênticas à base `9231cbc` nas dez: p50 mediano 133,34 ms,
+p95 mediano 203,84 ms, média 128,69 ms. O alvo de p95 em 100 ms **continua não atingido** (p95 entre
+195,69 e 213,07 nas dez) e o teto de 250 ms no pior turno foi respeitado em oito das dez. A hipótese de
+máquina da nota 74 deixou de ser hipótese: com `LoadPercentage` amostrado a cada 1,5 s em dezoito
+corridas, a carga contra a média do turno dá `r` 0,765, e quatro queimadores de CPU com carga presa em
+100% deixam o mesmo código 1,80 vez mais lento (média 231,47 contra 128,69 ms), com as vinte assinaturas
+iguais. Média da carga sem queimador nas dezesseis corridas: 87%, com picos de 96 a 100%. A conta do
+alvo, com número: mesmo zerando o plano da IA sobram uns 89 ms de média e p95 perto de 150 ms, porque
+`p_renda` e `v_prod` somam uns 49 ms por turno e não são plano de rival. Ver
+[75-turno-da-ia-pela-metade](75-turno-da-ia-pela-metade.md).

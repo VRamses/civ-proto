@@ -53,7 +53,7 @@ static func planejar(visao: Dictionary) -> Array:
 	# Tratado em vigor fecha o ataque para os dois lados no motor: planejar ataque agora só
 	# produziria ordem recusada, que aparece na tela como IA desalinhada.
 	if not bool(visao.get("tratado", false)):
-		saida.append_array(_ataques(visao, unidades, cidades_inimigas, inimigos, usados, passos))
+		saida.append_array(_ataques(visao, unidades, cidades_inimigas, inimigos, usados))
 	saida.append_array(_fundacoes(visao, unidades, cidades, cidades_inimigas, usados, mapa_cidades))
 	saida.append_array(_caminhadas(visao, unidades, cidades, cidades_inimigas, usados, mapa_cidades))
 	# Obra de terreno vem antes da marcha: é a marcha que levava o trabalhador embora da casa e
@@ -250,7 +250,7 @@ static func _antes_texto(a: String, b: String) -> bool:
 
 # ------------------------------------------------------------------- combate
 
-static func _ataques(visao: Dictionary, unidades: Array, cidades_inimigas: Array, inimigos: Array, usados: Dictionary, passos: Dictionary) -> Array:
+static func _ataques(visao: Dictionary, unidades: Array, cidades_inimigas: Array, inimigos: Array, usados: Dictionary) -> Array:
 	var saida: Array = []
 	# O jogo aplica as ordens em sequencia: o alvo de um ataque pode morrer antes do proximo,
 	# e o tile vazio faz a segunda ordem ser recusada e virar aviso na tela do jogador. A IA
@@ -268,7 +268,11 @@ static func _ataques(visao: Dictionary, unidades: Array, cidades_inimigas: Array
 		if int(u.get("forca", 0)) <= 0:
 			continue
 		var origem: Vector2i = u.get("tile", Vector2i(-1, -1))
-		var da_peca := _passos(visao, origem, passos)
+		# A fase de ataque só pergunta se o alvo está dentro do alcance da peça, então a busca
+		# para no anel do alcance em vez de varrer a grade inteira. A resposta é a mesma: casa
+		# fora do alcance continua fora do dicionário, e quem pergunta já lia a ausência como
+		# LONGE, que é maior que o alcance.
+		var da_peca := _passos_ate(visao, origem, int(u.get("alcance", 1)))
 		var alvo := _escolher_alvo(u, da_peca, cidades_inimigas, inimigos, alvos_consumidos)
 		if alvo.x < 0:
 			continue
@@ -562,24 +566,21 @@ static func _casas_de_obra(visao: Dictionary) -> Dictionary:
 	return casas
 
 
-static func _casa_de_obra_mais_proxima(visao: Dictionary, pos: Vector2i, ocupados: Dictionary, passos: Dictionary) -> Vector2i:
+static func _casa_de_obra_mais_proxima(visao: Dictionary, pos: Vector2i, ocupados: Dictionary) -> Vector2i:
 	# A casa que aceita obra mais perto da peça, contada em passos. Casa com unidade em cima ou já
-	# reservada por outra peça neste turno não entra: duas peças não disputam a mesma obra.
+	# reservada por outra peça neste turno não entra: duas peças não disputam a mesma obra. A busca
+	# por anel devolve a mesma casa da grade inteira, com o mesmo desempate por (y, x).
 	var casas := _casas_de_obra(visao)
-	var da_peca := _passos(visao, pos, passos)
-	var melhor := Vector2i(-1, -1)
-	var melhor_dist := LONGE
+	var livres := {}
 	for chave in casas.keys():
 		var p: Vector2i = chave
 		if ocupados.has(p):
 			continue
-		var d := int(da_peca.get(p, LONGE))
-		if d >= LONGE:
-			continue
-		if d < melhor_dist or (d == melhor_dist and _antes(p, melhor)):
-			melhor_dist = d
-			melhor = p
-	return melhor
+		livres[p] = true
+	var achado := _mais_perto_por_anel(visao, pos, livres)
+	if achado.is_empty():
+		return Vector2i(-1, -1)
+	return achado.get("tile", Vector2i(-1, -1))
 
 
 static func _caminho_ate_casa(visao: Dictionary, pos: Vector2i, casa: Vector2i, movimentos: int, ocupados: Dictionary, passos: Dictionary) -> Vector2i:
@@ -641,8 +642,8 @@ static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades
 		var alvo := Vector2i(-1, -1)
 		var destino := pos
 		if String(u.get("classe", "")) == "militar":
-			var guarnicao := _cidade_ameacada(visao, pos, cidades, perto_de_inimigo, passos)
-			alvo = _alvo_da_marcha(visao, pos, cidades, cidades_inimigas, inimigos, guarnicao, passos)
+			var guarnicao := _cidade_ameacada(visao, pos, cidades, perto_de_inimigo)
+			alvo = _alvo_da_marcha(visao, pos, cidades, cidades_inimigas, inimigos, guarnicao)
 			if alvo.x < 0:
 				continue
 			destino = _aproximar(visao, pos, alvo, movimentos, ocupados, passos)
@@ -663,48 +664,45 @@ static func _destino_do_civil(visao: Dictionary, u: Dictionary, pos: Vector2i, c
 	# recolher para a cidade. A casa entra na mesma marca de ocupação da marcha (`ocupados`), então
 	# duas peças não reservam a mesma obra no turno; a que sobra sem casa recolhe como antes.
 	if String(u.get("tipo", "")) == "trabalhador":
-		var casa := _casa_de_obra_mais_proxima(visao, pos, ocupados, passos)
+		var casa := _casa_de_obra_mais_proxima(visao, pos, ocupados)
 		if casa.x >= 0:
 			ocupados[casa] = true
 			return _caminho_ate_casa(visao, pos, casa, movimentos, ocupados, passos)
-	var alvo := _mais_proximo(visao, pos, cidades, passos)
+	var alvo := _mais_proximo(visao, pos, cidades)
 	if alvo.x < 0:
 		return pos
 	return _aproximar(visao, pos, alvo, movimentos, ocupados, passos)
 
 
-static func _cidade_ameacada(visao: Dictionary, pos: Vector2i, cidades: Array, perto_de_inimigo: Dictionary, passos: Dictionary) -> Vector2i:
-	# Guarnecer a própria cidade ameaçada mais próxima desta unidade.
+static func _cidade_ameacada(visao: Dictionary, pos: Vector2i, cidades: Array, perto_de_inimigo: Dictionary) -> Vector2i:
+	# Guarnecer a própria cidade ameaçada mais próxima desta unidade. A busca por anel responde
+	# a mesma casa que a grade inteira de distâncias da peça respondia, com o mesmo desempate.
 	if cidades.is_empty() or perto_de_inimigo.is_empty():
 		return Vector2i(-1, -1)
-	var passos_da_unidade := _passos(visao, pos, passos)
-	var melhor := Vector2i(-1, -1)
-	var melhor_dist := LONGE
+	var ameacadas := {}
 	for bruto in cidades:
-		var cidade: Dictionary = bruto
-		var tile: Vector2i = cidade.get("tile", Vector2i(-1, -1))
-		if not _cidade_sob_ameaca(perto_de_inimigo, tile):
-			continue
-		var d := int(passos_da_unidade.get(tile, LONGE))
-		if d < melhor_dist or (d == melhor_dist and _antes(tile, melhor)):
-			melhor_dist = d
-			melhor = tile
-	return melhor
+		var tile: Vector2i = (bruto as Dictionary).get("tile", Vector2i(-1, -1))
+		if _cidade_sob_ameaca(perto_de_inimigo, tile):
+			ameacadas[tile] = true
+	var achado := _mais_perto_por_anel(visao, pos, ameacadas)
+	if achado.is_empty():
+		return Vector2i(-1, -1)
+	return achado.get("tile", Vector2i(-1, -1))
 
 
 static func _cidade_sob_ameaca(perto_de_inimigo: Dictionary, tile: Vector2i) -> bool:
 	return int(perto_de_inimigo.get(tile, LONGE)) <= RAIO_GUARNICAO
 
 
-static func _alvo_da_marcha(visao: Dictionary, pos: Vector2i, cidades: Array, cidades_inimigas: Array, inimigos: Array, guarnicao: Vector2i, passos: Dictionary) -> Vector2i:
+static func _alvo_da_marcha(visao: Dictionary, pos: Vector2i, cidades: Array, cidades_inimigas: Array, inimigos: Array, guarnicao: Vector2i) -> Vector2i:
 	if guarnicao.x >= 0:
 		return guarnicao
 	if not cidades_inimigas.is_empty():
-		return _mais_proximo(visao, pos, cidades_inimigas, passos)
+		return _mais_proximo(visao, pos, cidades_inimigas)
 	if not inimigos.is_empty():
-		return _mais_proximo(visao, pos, inimigos, passos)
+		return _mais_proximo(visao, pos, inimigos)
 	if not cidades.is_empty():
-		return _mais_proximo(visao, pos, cidades, passos)
+		return _mais_proximo(visao, pos, cidades)
 	return Vector2i(-1, -1)
 
 
@@ -734,18 +732,57 @@ static func _aproximar(visao: Dictionary, pos: Vector2i, alvo: Vector2i, movimen
 	return melhor
 
 
-static func _mais_proximo(visao: Dictionary, pos: Vector2i, alvos: Array, passos: Dictionary) -> Vector2i:
-	var da_peca := _passos(visao, pos, passos)
-	var melhor := Vector2i(-1, -1)
-	var melhor_dist := LONGE
+static func _mais_proximo(visao: Dictionary, pos: Vector2i, alvos: Array) -> Vector2i:
+	# O alvo mais perto em passos, com empate por (y, x). Antes isto era a grade inteira de
+	# distâncias da peça, e a peça só precisava da casa mais perto: a busca por anel para no
+	# primeiro anel que tem alvo e devolve a mesma casa, porque a ordem é a mesma.
+	var tiles := {}
 	for bruto in alvos:
-		var alvo: Dictionary = bruto
-		var tile: Vector2i = alvo.get("tile", Vector2i(-1, -1))
-		var d := int(da_peca.get(tile, LONGE))
-		if d < melhor_dist or (d == melhor_dist and _antes(tile, melhor)):
-			melhor_dist = d
-			melhor = tile
-	return melhor
+		tiles[Vector2i((bruto as Dictionary).get("tile", Vector2i(-1, -1)))] = true
+	var achado := _mais_perto_por_anel(visao, pos, tiles)
+	if achado.is_empty():
+		return Vector2i(-1, -1)
+	return achado.get("tile", Vector2i(-1, -1))
+
+
+static func _mais_perto_por_anel(visao: Dictionary, pos: Vector2i, alvos: Dictionary) -> Dictionary:
+	# Casa mais perto da peça entre as candidatas, andando anel por anel a partir dela. Para no
+	# primeiro anel que tem candidata e desempata por (y, x), que é o mesmo critério da varredura
+	# da grade inteira: a distância em passos é a mesma e o anel corta antes de visitar o mapa.
+	# Resposta vazia quer dizer que nenhuma candidata é alcançável, do mesmo jeito que antes a
+	# varredura devolvia (-1, -1) quando todas ficavam em LONGE.
+	if alvos.is_empty():
+		return {}
+	if alvos.has(pos):
+		return {"tile": pos, "dist": 0}
+	# Uma fila só, com o fim do anel marcado por índice, em vez de uma lista nova por anel: era a
+	# alocação das listas que pesava, não a caminhada. A ordem de visita é a mesma, e o empate
+	# continua resolvido no fim do anel inteiro, nunca no meio dele.
+	var vizinhos: Dictionary = visao.get("vizinhos", {})
+	var visto := {pos: true}
+	var fila: Array = [pos]
+	var inicio := 0
+	var fim := 1
+	var nivel := 0
+	while inicio < fila.size():
+		var melhor := Vector2i(-1, -1)
+		while inicio < fim:
+			var casa: Vector2i = fila[inicio]
+			inicio += 1
+			if alvos.has(casa):
+				if melhor.x < 0 or _antes(casa, melhor):
+					melhor = casa
+			for vizinho_bruto in vizinhos.get(casa, []):
+				var vizinho: Vector2i = vizinho_bruto
+				if visto.has(vizinho):
+					continue
+				visto[vizinho] = true
+				fila.append(vizinho)
+		if melhor.x >= 0:
+			return {"tile": melhor, "dist": nivel}
+		fim = fila.size()
+		nivel += 1
+	return {}
 
 
 # ------------------------------------------------------------------ pesquisa
@@ -833,6 +870,35 @@ static func _tiles_ocupados(cidades: Array, cidades_inimigas: Array, unidades: A
 		var unidade: Dictionary = bruto
 		ocupados[Vector2i(unidade.get("tile", Vector2i(-1, -1)))] = true
 	return ocupados
+
+
+static func _passos_ate(visao: Dictionary, origem: Vector2i, raio: int) -> Dictionary:
+	# Distância em passos só até o anel `raio`, que é a pergunta da fase de ataque: ela compara
+	# com o alcance da peça e descarta o resto. A busca para no último anel em vez de varrer a
+	# grade inteira, e a resposta é a mesma porque a casa fora do alcance não entra no
+	# dicionário, do mesmo jeito que antes ela ficava de fora da grade lida por inteiro.
+	# Memória não entra aqui: a peça que ataca tem origem própria neste turno, e o campo curto
+	# não serve para as fases seguintes, que perguntam distância de grade inteira.
+	var vizinhos: Dictionary = visao.get("vizinhos", {})
+	var dist := {}
+	dist[origem] = 0
+	if raio <= 0:
+		return dist
+	var fila: Array = [origem]
+	var i := 0
+	while i < fila.size():
+		var atual: Vector2i = fila[i]
+		i += 1
+		var daqui := int(dist[atual])
+		if daqui >= raio:
+			continue
+		for bruto in vizinhos.get(atual, []):
+			var proximo: Vector2i = bruto
+			if dist.has(proximo):
+				continue
+			dist[proximo] = daqui + 1
+			fila.append(proximo)
+	return dist
 
 
 static func _passos(visao: Dictionary, origem: Vector2i, passos: Dictionary) -> Dictionary:
