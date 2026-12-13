@@ -592,7 +592,7 @@ static func _melhorias(visao: Dictionary, unidades: Array, usados: Dictionary) -
 		if bool(info.get("centro", false)):
 			continue
 		var melhoria := _obra_que_cabe(catalogo, String(info.get("tipo", "")), concluidas,
-			String(info.get("melhoria", "")))
+			String(info.get("melhoria", "")), _encosta_na_agua_na_visao(grade, casa))
 		if melhoria.is_empty():
 			continue
 		saida.append({"tipo": "melhorar", "unidade": id, "melhoria": melhoria})
@@ -600,16 +600,23 @@ static func _melhorias(visao: Dictionary, unidades: Array, usados: Dictionary) -
 	return saida
 
 
-static func _obra_que_cabe(catalogo: Dictionary, tipo: String, concluidas: Array, melhoria_da_casa: String) -> String:
+static func _obra_que_cabe(catalogo: Dictionary, tipo: String, concluidas: Array, melhoria_da_casa: String, encosta_na_agua: bool = false) -> String:
 	# A mesma resposta de MELHORIAS.pode_construir, montada com os campos que a visão carrega:
-	# a visão traz o que cada melhoria exige (`requer`), onde cabe (`onde`) e quanto demora
-	# (`turnos`), e o estado da casa vem na grade. A regra continua numa versão só, a do
-	# módulo de melhorias; a prova compara as duas respostas em toda combinação de melhoria,
-	# terreno e tecnologia, então divergência aqui vira falha de prova e não ordem recusada
-	# no jogo. Água e montanha caem sozinhas: não estão no `onde` de melhoria nenhuma.
+	# a visão traz o que cada melhoria exige (`requer`), onde cabe (`onde`), quanto demora
+	# (`turnos`) e se ela só cabe na costa (`costa`), e o estado da casa vem na grade. A regra
+	# continua numa versão só, a do módulo de melhorias; a prova compara as duas respostas em
+	# toda combinação de melhoria, terreno e tecnologia, então divergência aqui vira falha de
+	# prova e não ordem recusada no jogo. Água e montanha caem sozinhas: não estão no `onde` de
+	# melhoria nenhuma, e o porto cai pela costa quando a casa não encosta em água.
 	if not melhoria_da_casa.is_empty():
 		return ""
+	# Regra de escolha, nesta ordem: obra que rende primeiro, obra mais curta depois, id desempata.
+	# A estrada da fatia 11 não soma rendimento nenhum, ela só corta o custo de movimento, então
+	# ela nunca tira o lugar da mina na colina: sem essa ordem o rival gastaria os turnos dele
+	# asfaltando a casa em vez de produzindo. A estrada continua sendo a escolha quando é a única
+	# que cabe, que é o caso da casa cuja tecnologia abre estrada e não abre rendimento.
 	var melhor := ""
+	var melhor_rende := false
 	var melhor_turnos := LONGE
 	for chave in catalogo.keys():
 		var no_variante: Variant = catalogo[chave]
@@ -619,14 +626,28 @@ static func _obra_que_cabe(catalogo: Dictionary, tipo: String, concluidas: Array
 		var onde: Array = no.get("onde", [])
 		if not onde.has(tipo):
 			continue
+		if bool(no.get("costa", false)) and not encosta_na_agua:
+			continue
 		var tecnologia := String(no.get("requer", ""))
 		if not tecnologia.is_empty() and not concluidas.has(tecnologia):
 			continue
 		var id := String(no.get("id", chave))
 		var turnos := int(no.get("turnos", 0))
-		# Obra mais curta primeiro, e o id desempata: a mesma tabela dá sempre a mesma escolha.
-		if melhor.is_empty() or turnos < melhor_turnos or (turnos == melhor_turnos and _antes_texto(id, melhor)):
+		var rende := false
+		var rendimento: Variant = no.get("rendimento", {})
+		if typeof(rendimento) == TYPE_DICTIONARY:
+			for chave_de_renda in (rendimento as Dictionary).keys():
+				if int((rendimento as Dictionary)[chave_de_renda]) > 0:
+					rende = true
+					break
+		var ganha := false
+		if melhor.is_empty() or (rende and not melhor_rende):
+			ganha = true
+		elif rende == melhor_rende:
+			ganha = turnos < melhor_turnos or (turnos == melhor_turnos and _antes_texto(id, melhor))
+		if ganha:
 			melhor = id
+			melhor_rende = rende
 			melhor_turnos = turnos
 	return melhor
 
@@ -646,6 +667,7 @@ static func _casas_de_obra(visao: Dictionary) -> Dictionary:
 	# então a tabela é varrida uma vez e vira o conjunto de terrenos que aceitam obra. Antes cada
 	# casa pagava a varredura inteira da tabela de novo, e o censo roda mais de uma vez no plano.
 	var aceitam := {}
+	var aceitam_na_costa := {}
 	for chave in catalogo.keys():
 		var no_variante: Variant = catalogo[chave]
 		if typeof(no_variante) != TYPE_DICTIONARY:
@@ -654,9 +676,10 @@ static func _casas_de_obra(visao: Dictionary) -> Dictionary:
 		var tecnologia := String(no.get("requer", ""))
 		if not tecnologia.is_empty() and not concluidas.has(tecnologia):
 			continue
+		var destino := aceitam_na_costa if bool(no.get("costa", false)) else aceitam
 		for tipo_bruto in no.get("onde", []):
-			aceitam[String(tipo_bruto)] = true
-	if aceitam.is_empty():
+			destino[String(tipo_bruto)] = true
+	if aceitam.is_empty() and aceitam_na_costa.is_empty():
 		return casas
 	for chave in grade.keys():
 		var p: Vector2i = chave
@@ -667,10 +690,26 @@ static func _casas_de_obra(visao: Dictionary) -> Dictionary:
 			continue
 		if not String(info.get("melhoria", "")).is_empty():
 			continue
-		if not aceitam.has(String(info.get("tipo", ""))):
+		var tipo_da_casa := String(info.get("tipo", ""))
+		var serve := aceitam.has(tipo_da_casa)
+		if not serve and aceitam_na_costa.has(tipo_da_casa):
+			serve = _encosta_na_agua_na_visao(grade, p)
+		if not serve:
 			continue
 		casas[p] = true
 	return casas
+
+
+static func _encosta_na_agua_na_visao(grade: Dictionary, casa: Vector2i) -> bool:
+	# Vizinho que a visão não carrega conta como seco: a IA não inventa água que não viu, e o
+	# porto dela continua sendo escolha de costa conhecida. Os seis passos são os mesmos de
+	# mapa.DIRS, escritos aqui porque a IA só enxerga a grade que a visão entregou.
+	for passo in [Vector2i(1, 0), Vector2i(1, -1), Vector2i(0, -1),
+			Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(0, 1)]:
+		var vizinho: Dictionary = grade.get(casa + passo, {})
+		if String(vizinho.get("tipo", "")) == "água":
+			return true
+	return false
 
 
 static func _casa_de_obra_mais_proxima(visao: Dictionary, pos: Vector2i, ocupados: Dictionary, casas_de_obra: Dictionary) -> Vector2i:

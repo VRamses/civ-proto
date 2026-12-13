@@ -1,0 +1,8 @@
+# Porto: cais de pedra comprido, com galpao de telhado de duas aguas na ponta da terra. O cais
+# assenta no chao (z=0) em vez de flutuar sobre estacas, porque o GLB tem de chegar com a base do
+# AABB em y=0. Base em z=0.
+# Custo: 52 triangulos, 0.170 de altura, 0.150 de largura por 0.320 de profundidade.
+cais = box(0.14, 0.30, 0.06, z0=0)
+galpao = box(0.11, 0.09, 0.055, z0=0.06) | move(-0.02, 0.10, 0)
+telhado = extrude2d([(-0.065, 0.0), (0.065, 0.0), (0.0, 0.06)], -0.05, 0.05) | rot(90, 0, 0) | rot(0, 0, 90) | move(-0.02, 0.10, 0.115)
+porto = cais | add(galpao) | add(telhado)

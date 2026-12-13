@@ -40,7 +40,20 @@ func _partida():
 	var j = JOGO.new()
 	var ok: bool = j.iniciar(SEMENTE, 34, 24)
 	_ok(ok, "iniciar a partida da prova")
+	_revelar_mapa(j)
 	return j
+
+
+# Abre a memória do mapa inteiro para o dono da vez. A fatia 12 fez a rota do jogador só pisar em
+# casa explorada, e esta suíte mede vaga e ordem de grupo, não névoa: sem a revelação ela mediria a
+# fronteira do que o jogador conhece. A visão do turno fica como está, e é a memória que a busca de
+# caminho consulta.
+func _revelar_mapa(j) -> void:
+	var todas := {}
+	for linha in range(j.mapa.altura):
+		for coluna in range(j.mapa.largura):
+			todas[Vector2i(coluna, linha)] = true
+	j.explorado_do_jogador = todas
 
 
 func _minhas(j) -> Array:

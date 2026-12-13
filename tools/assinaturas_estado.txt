@@ -4,29 +4,29 @@
 # jogo muda de comportamento sem querer, a assinatura muda e o portao 2 fica
 # vermelho. Foi o que pegou o oitavo corte do turno: a tabela de 540 turnos do
 # teste_ia passou verde e o estado do jogo estava errado desde o turno 100.
-#
-# comando: godot --headless --path . --script res://tools/medir_turno.gd --semente 20261211 --tamanho 44x30 --turnos 200 --oponentes 5
-# travado em: 13/12/2026, commit abf370a
-# motivo: C: barbaro caca dentro de 8 tiles do acampamento (ALCANCE_DE_CACA) e a busca de caminho dele fica no mesmo raio; antes ele mirava o mapa inteiro. O estado muda porque o barbaro passa a alcancar e atacar unidades que ficavam fora do alcance, e o turno cai de p95 227 ms para 108 ms na configuracao travada (seis donos, 44x30, semente 20261211)
+# travado em: 14/12/2026, depois das fatias 11 e 12 (pasto, estrada, porto e a prévia na névoa)
+# motivo: fatia 11 põe a estrada no custo do passo (a casa com estrada custa o menor entre o terreno e 1), leva o catálogo de melhorias de três para seis e muda a ordem de escolha da IA, que passou a preferir rendimento, depois menos turnos, depois o id; o estado muda onde a IA ergue estrada e onde a peça anda mais barato. Fatia 12 só aperta o plano do jogador: a rota do jogador só pisa em casa explorada e vira marcha parcial até a borda do conhecido, enquanto rival, bárbaro e cidade-estado seguem planejando com o mapa inteiro, porque explorado_por devolve true para todo dono que não é o da vez. Justificativa completa em docs/estudio/90-d-grupo-melhorias-e-nevoa.md
+# motivo anterior: 13/12/2026, depois do raio de caça do bárbaro (fatia C): o bárbaro deixou de mirar o mapa inteiro e passou a caçar dentro de 8 tiles do acampamento, com a busca de caminho limitada ao mesmo raio. O turno caiu de p95 227 ms para p95 108 ms medidos no portão 2
+# motivo anterior: 13/12/2026, fatia C e corte de rota na fundação da cidade (2 linhas de 540 divergentes, semente 771 mapa 44x30 turno 18 e semente 424242 mapa 44x30 turno 25)
 # so mudar com motivo declarado em nota em docs/estudio: esta tabela e a prova de
 # que o turno nao mexeu no jogo.
 10=e31e9f3bdb832d1f
 20=760b35f6747ee681
-30=49ca6bee888544b3
-40=fb217ccb400d7f0b
-50=d3290ef7b9e2208e
-60=6508c5a4d8964cf2
-70=04f2bd8c35c0352b
-80=98112cab27ce3407
-90=cd5a7bea68394f70
-100=fd4e956466e22e5f
-110=11008f3a9a0acccc
-120=3bdc1e090bf33368
-130=d2d67dd383372514
-140=cfba57aaca54d6e3
-150=1b01a97fb0a749f1
-160=d3259ea97d274f41
-170=5d551d83227db70f
-180=7c860d5e2dca3292
-190=377b6201a4a7bf6d
-200=9dbdd8fae9d3e315
+30=f4528d8473bdf6f3
+40=fbe38d686b784692
+50=efc7d73c73cbbe1e
+60=ec5e0bb26bb7f361
+70=b142338d16707fd1
+80=4c6c4e2b913bfe55
+90=7032fbae4111a48c
+100=060e714be9579465
+110=08abbeacc2615040
+120=9a6e749007de5935
+130=7d3ede4220c270be
+140=01c6e71d6121dbfe
+150=2566eac189ef4f6d
+160=37e7eff2e468d269
+170=ebeea7fec6c7370d
+180=4de0c0e1bda7db7a
+190=666c67d97c45ec43
+200=90ee40ff785e73f7

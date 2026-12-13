@@ -19,7 +19,7 @@ const ROTEIRO := [
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 874
+const TOTAL_ESPERADO := 901
 
 var falhas := 0
 var provas := 0
@@ -61,6 +61,9 @@ func _initialize() -> void:
 	_conferir_nevoa_captura()
 	_conferir_nevoa_determinismo()
 	_conferir_nevoa_borda_do_mapa()
+	_conferir_nevoa_no_caminho()
+	_conferir_nevoa_no_destino()
+	_conferir_rival_planeja_com_mapa_inteiro()
 	_conferir_ataque_fora_de_vista()
 	_conferir_ataque_rival_sem_nevoa()
 	_conferir_unidade_nova_visao()
@@ -126,6 +129,18 @@ func _novo(semente := SEMENTE):
 		quit(1)
 	_ok(ok, "iniciar com a semente %d" % semente)
 	return j
+
+
+# Abre o mapa inteiro para o dono da vez. É o contrário da regra do jogo de propósito: serve só às
+# provas de planejamento que não são sobre a névoa (orçamento de movimento, rota longa agendada),
+# porque desde a fatia 12 a rota do jogador só pisa em casa que ele já viu. A visão do turno não é
+# mexida: o que se abre é a memória, que é o que a busca de caminho consulta.
+func _revelar_mapa(j) -> void:
+	var todas := {}
+	for linha in range(j.mapa.altura):
+		for coluna in range(j.mapa.largura):
+			todas[Vector2i(coluna, linha)] = true
+	j.explorado_do_jogador = todas
 
 
 func _conferir_texto() -> void:
@@ -874,6 +889,233 @@ func _conferir_nevoa_borda_do_mapa() -> void:
 		"visivel_para e explorado_por respondem falso para a casa %s fora do mapa" % str(inexistente))
 
 
+# Fatia 12: a prévia de movimento respeita a névoa. A rota do jogador é calculada só com o que ele
+# já viu, então o pedaço visível da linha não carrega desvio escolhido em terreno escondido.
+func _conferir_nevoa_no_caminho() -> void:
+	var j = _novo()
+	var u := _unidade_do_jogador(j)
+	_ok(not u.is_empty(), "ha unidade do jogador para a prova da rota na nevoa")
+	if u.is_empty():
+		return
+	var origem: Vector2i = u.tile
+	var alcance := 1 << 20
+	var rotas := 0
+	var fora := 0
+	var exemplo_fora := ""
+	for peca in j.unidades:
+		if int(peca.dono) != 0:
+			continue
+		var de: Vector2i = peca.tile
+		for casa_bruta in j.tiles_explorados(0):
+			var destino: Vector2i = casa_bruta
+			if destino == de or not j.mapa.passavel(destino):
+				continue
+			var rota: Array = j.caminho(de, destino, alcance, peca)
+			if rota.is_empty():
+				continue
+			rotas += 1
+			for passo_bruto in rota:
+				if not j.explorado_por(0, passo_bruto):
+					fora += 1
+					if exemplo_fora == "":
+						exemplo_fora = str(passo_bruto)
+	_ok(rotas >= 30, "a conferencia de rota na nevoa mediu %d rotas do jogador" % rotas)
+	_ok(fora == 0, "nenhuma rota do jogador pisa em casa desconhecida, %d fora (%s)" % [fora, exemplo_fora])
+	# O contraste que mostra que a diferença vem do conhecimento, e não do mapa: a mesma peça,
+	# com dono que enxerga tudo, acha rota para a casa que o jogador não alcança hoje.
+	var vidente: Dictionary = u.duplicate(true)
+	vidente.dono = 1
+	var escura := Vector2i(-9999, -9999)
+	var aberta: Array = []
+	for linha in range(j.mapa.altura):
+		for coluna in range(j.mapa.largura):
+			var casa := Vector2i(coluna, linha)
+			if casa == origem or j.explorado_por(0, casa) or not j.mapa.passavel(casa):
+				continue
+			var rota_vidente: Array = j.caminho(origem, casa, alcance, vidente)
+			if rota_vidente.is_empty():
+				continue
+			escura = casa
+			aberta = rota_vidente
+			break
+		if escura != Vector2i(-9999, -9999):
+			break
+	_ok(escura != Vector2i(-9999, -9999), "o mapa tem casa passavel fora do explorado do jogador")
+	if escura != Vector2i(-9999, -9999):
+		var cega: Array = j.caminho(origem, escura, alcance, u)
+		_ok(cega.is_empty(), "a rota do jogador para a casa %s na nevoa volta vazia" % str(escura))
+		_ok(not aberta.is_empty(),
+			"quem enxerga tudo acha a rota para a mesma casa, %d passos" % aberta.size())
+	# Mesma informação, mesma conta: quando a rota que enxerga tudo não sai do explorado, o
+	# jogador tem de pagar exatamente o mesmo custo. Onde as duas divergem, a economia do que vê
+	# tudo é atalho por terreno escondido, e é essa diferença que a fatia 12 tirou da tela.
+	var iguais := 0
+	var caras := 0
+	var economias := 0
+	for casa_bruta in j.tiles_explorados(0):
+		var destino: Vector2i = casa_bruta
+		if destino == origem or not j.mapa.passavel(destino):
+			continue
+		var rota := j.caminho(origem, destino, alcance, u)
+		var rota_vidente := j.caminho(origem, destino, alcance, vidente)
+		if rota_vidente.is_empty() or rota.is_empty():
+			continue
+		var tudo_visto := true
+		for passo_bruto in rota_vidente:
+			if not j.explorado_por(0, passo_bruto):
+				tudo_visto = false
+		var custo_jogador := _custo_da_rota(j, u, rota)
+		var custo_vidente := _custo_da_rota(j, vidente, rota_vidente)
+		if tudo_visto:
+			iguais += 1
+			if custo_jogador > custo_vidente:
+				caras += 1
+		elif custo_jogador > custo_vidente:
+			economias += 1
+	print("rotas na nevoa: %d medidas, %d com tudo visto, %d atalhos do que enxerga tudo" % [
+		rotas, iguais, economias])
+	_ok(caras == 0, "com o caminho todo explorado o jogador paga o mesmo custo, %d mais caras" % caras)
+
+
+# A recusa da ordem, e não só o desenho: pedir marcha para casa que o jogador não viu é exploração,
+# Marcha para o escuro: pedir destino que o jogador não viu continua aceito, mas o plano para na
+# borda do conhecido, e a rota devolvida é toda de casa já vista. A prova mede a prévia, a ordem, a
+# rota agendada e o passo seguinte, que abre a névoa e deixa o resto da marcha para o turno.
+func _conferir_nevoa_no_destino() -> void:
+	var j = _novo()
+	var u := _unidade_do_jogador(j)
+	if u.is_empty():
+		_ok(false, "ha unidade do jogador para a prova da ordem na nevoa")
+		return
+	var escura := Vector2i(-9999, -9999)
+	for linha in range(j.mapa.altura):
+		for coluna in range(j.mapa.largura):
+			var casa := Vector2i(coluna, linha)
+			if j.explorado_por(0, casa) or not j.mapa.passavel(casa):
+				continue
+			escura = casa
+			break
+		if escura != Vector2i(-9999, -9999):
+			break
+	_ok(escura != Vector2i(-9999, -9999), "ha casa desconhecida e passavel para a marcha no escuro")
+	if escura == Vector2i(-9999, -9999):
+		return
+	var previa: Dictionary = j.previsao_de_movimento(int(u.id), escura, 0)
+	_ok(bool(previa.get("ok", false)),
+		"a previa da ordem para a nevoa e aceita: '%s'" % String(previa.get("motivo", "")))
+	_ok(bool(previa.get("parcial", false)) and String(previa.get("motivo", "x")) == "",
+		"a previa da nevoa se anuncia parcial e sem motivo de recusa")
+	var rota_previa: Array = previa.get("rota", [])
+	var fora := 0
+	for passo_bruto in rota_previa:
+		if not j.explorado_por(0, passo_bruto):
+			fora += 1
+	_ok(not rota_previa.is_empty() and fora == 0,
+		"a rota da previa na nevoa nao pisa em casa desconhecida, %d passos, %d fora" % [
+			rota_previa.size(), fora])
+	var parada: Vector2i = Vector2i(rota_previa[rota_previa.size() - 1]) if not rota_previa.is_empty() else escura
+	_ok(parada != escura and _encosta_no_escuro(j, parada),
+		"a rota parcial para na borda do conhecido, na casa %s" % str(parada))
+	var antes: Vector2i = Vector2i(u.tile)
+	var r: Dictionary = j.executar({"tipo": "mover", "unidade": int(u.id), "destino": escura})
+	_ok(bool(r.ok) and bool(r.get("parcial", false)),
+		"a ordem de marchar para a nevoa e aceita e volta parcial: '%s'" % String(r.motivo))
+	var rota_da_ordem: Array = j.rota_da_unidade(int(u.id))
+	var na_rota_fora := 0
+	for passo_bruto in rota_da_ordem:
+		if not j.explorado_por(0, passo_bruto):
+			na_rota_fora += 1
+	_ok(na_rota_fora == 0, "a rota agendada da marcha no escuro e toda conhecida, %d fora" % na_rota_fora)
+	_ok(Vector2i(j.unidade_por_id(int(u.id)).tile) != antes or rota_da_ordem.size() > 1,
+		"a peca saiu do lugar ou ficou com o resto da marcha agendado")
+	# Destino que o jogador já viu continua sendo destino inteiro: a fatia não encurtou a marcha
+	# normal, só tirou dela o pedaço que dependia de mapa que o jogador não tem.
+	var conhecido := Vector2i(-9999, -9999)
+	for casa_bruta in j.tiles_explorados(0):
+		var destino: Vector2i = casa_bruta
+		if destino == Vector2i(j.unidade_por_id(int(u.id)).tile) or not j.mapa.passavel(destino):
+			continue
+		if j.caminho(Vector2i(j.unidade_por_id(int(u.id)).tile), destino, 1 << 20, u).is_empty():
+			continue
+		conhecido = destino
+		break
+	_ok(conhecido != Vector2i(-9999, -9999), "ha destino explorado com rota para a prova do outro lado")
+	if conhecido == Vector2i(-9999, -9999):
+		return
+	var previa_boa: Dictionary = j.previsao_de_movimento(int(u.id), conhecido, 0)
+	_ok(bool(previa_boa.get("ok", false)) and not bool(previa_boa.get("parcial", true)),
+		"destino explorado nao e parcial: '%s'" % String(previa_boa.get("motivo", "")))
+	var rota_boa: Array = previa_boa.get("rota", [])
+	_ok(not rota_boa.is_empty() and Vector2i(rota_boa[rota_boa.size() - 1]) == conhecido,
+		"a rota do destino explorado termina na casa pedida")
+	var soma := 0
+	for passo_bruto in rota_boa:
+		soma += int(j.custo_do_passo(u, passo_bruto))
+	_ok(soma == int(previa_boa.get("custo", -1)),
+		"o custo da previa e a soma do custo de cada passo: %d e %d" % [soma, int(previa_boa.get("custo", -1))])
+
+
+# Casa conhecida que encosta em casa desconhecida: é a borda do que o jogador conhece, e é onde a
+# marcha para o escuro tem de parar.
+func _encosta_no_escuro(j, casa: Vector2i) -> bool:
+	for d in MAPA.DIRS:
+		var vizinha: Vector2i = casa + d
+		if j.mapa.existe(vizinha) and not j.explorado_por(0, vizinha):
+			return true
+	return false
+
+
+# A decisão escrita da névoa continua de pé: o rival enxerga tudo de propósito, então a guarda nova
+# não aperta o caminho dele. É esta prova que impede alguém de "consertar" a névoa do rival depois.
+func _conferir_rival_planeja_com_mapa_inteiro() -> void:
+	var j = _novo()
+	var rival := {}
+	var escura := Vector2i(-9999, -9999)
+	var rota_aberta := []
+	for u in j.unidades:
+		if int(u.dono) == 0:
+			continue
+		for linha in range(j.mapa.altura):
+			for coluna in range(j.mapa.largura):
+				var casa := Vector2i(coluna, linha)
+				if j.explorado_por(0, casa) or not j.mapa.passavel(casa):
+					continue
+				var tentativa: Array = j.caminho(Vector2i(u.tile), casa, 1 << 20, u)
+				if tentativa.is_empty():
+					continue
+				rival = u
+				escura = casa
+				rota_aberta = tentativa
+				break
+			if not rival.is_empty():
+				break
+		if not rival.is_empty():
+			break
+	_ok(not rival.is_empty() and escura != Vector2i(-9999, -9999),
+		"ha peca do rival com rota para casa que o jogador nao explorou")
+	if rival.is_empty() or escura == Vector2i(-9999, -9999):
+		return
+	_ok(j.explorado_por(1, escura) and not j.explorado_por(0, escura),
+		"explorado_por vale para o rival e nao vale para o jogador na casa %s" % str(escura))
+	_ok(not rota_aberta.is_empty(), "o caminho do rival para essa casa existe, %d passos" % rota_aberta.size())
+	var r: Dictionary = j.executar({"tipo": "mover", "unidade": int(rival.id),
+		"destino": escura, "jogador": int(rival.dono), "aguardar": true})
+	_ok(bool(r.ok), "a ordem do rival para a mesma casa e aceita: '%s'" % String(r.motivo))
+	var fora := 0
+	for passo_bruto in j.rota_da_unidade(int(rival.id)):
+		if not j.explorado_por(0, passo_bruto):
+			fora += 1
+	_ok(fora > 0, "a rota do rival usa casa que o jogador nao viu, %d casas" % fora)
+
+
+# Custo da rota do jeito que a regra cobra: passo por passo, com a peça que anda.
+func _custo_da_rota(j, unidade: Dictionary, rota: Array) -> int:
+	var total := 0
+	for passo_bruto in rota:
+		total += int(j.custo_do_passo(unidade, passo_bruto))
+	return total
+
+
 func _conferir_ataque_fora_de_vista() -> void:
 	# Atacar depende de ver, e a recusa nova vem depois das recusas de sempre. A visão de cada
 	# unidade cobre o alcance de ataque dela, então a recusa só aparece para quem atira mais
@@ -1586,6 +1828,7 @@ func _conferir_tamanho_minimo() -> void:
 # turno: o que sobra fica agendado e a unidade anda sozinha nos turnos seguintes, até chegar.
 func _conferir_rota_agendada() -> void:
 	var j = _novo()
+	_revelar_mapa(j)
 	# Só as peças do jogador: a caminhada não pode ser interrompida pela peça do rival, que anda
 	# no fim de cada turno e pode parar em cima do caminho.
 	j.unidades = j.unidades.filter(func(x): return int(x.dono) == 0)
@@ -1657,6 +1900,7 @@ func _conferir_rota_agendada() -> void:
 # Ordem nova vence a ordem velha, parar deixa a unidade parada e atacar também cancela a rota.
 func _conferir_rota_substituida() -> void:
 	var j = _novo()
+	_revelar_mapa(j)
 	j.unidades = j.unidades.filter(func(x): return int(x.dono) == 0)
 	j._recalcular_visao()
 	var u: Dictionary = _unidade_do_jogador(j, "guerreiro")
@@ -1748,6 +1992,7 @@ func _conferir_rota_substituida() -> void:
 # caminhada. A linha tracejada do front sai daqui, então ela não pode gasta movimento nem visão.
 func _conferir_rota_da_unidade() -> void:
 	var j = _novo()
+	_revelar_mapa(j)
 	var u: Dictionary = _unidade_do_jogador(j, "guerreiro")
 	var id := int(u.id)
 	_ok(j.rota_da_unidade(9999).is_empty(), "rota de unidade inexistente e vazia")
@@ -3277,6 +3522,7 @@ func _conferir_previa_concorda_com_comando() -> void:
 # rota agendada fazia a prévia emudecer, e o jogador não via a casa que o clique aceitaria.
 func _conferir_previa_com_rota_agendada() -> void:
 	var j = _novo()
+	_revelar_mapa(j)
 	var guerra := _guerreiro_do_jogador(j)
 	_ok(guerra > 0, "existe guerreiro do jogador para a prévia com rota, veio %d" % guerra)
 	if guerra <= 0:
@@ -3313,6 +3559,7 @@ func _conferir_previa_com_rota_agendada() -> void:
 # antes da fase 18 a rota sumia calada no primeiro passo impossível e a ordem do jogador se perdia.
 func _conferir_rota_revalidada() -> void:
 	var j = _novo()
+	_revelar_mapa(j)
 	var guerra := _guerreiro_do_jogador(j)
 	_ok(guerra > 0, "existe guerreiro do jogador para a rota revalidada, veio %d" % guerra)
 	if guerra <= 0:
@@ -3354,6 +3601,7 @@ func _conferir_rota_revalidada() -> void:
 # motivo em vez de perder a ordem sem aviso. Era o defeito da cidade no caminho: a rota sumia calada.
 func _conferir_cidade_na_rota() -> void:
 	var j = _novo()
+	_revelar_mapa(j)
 	var guerra := _guerreiro_do_jogador(j)
 	_ok(guerra > 0, "existe guerreiro do jogador para a cidade na rota, veio %d" % guerra)
 	if guerra <= 0:
@@ -3610,6 +3858,4 @@ func _conferir_parar_cancela_rota() -> void:
 	_ok(j.motivo_da_parada(colono) == "", "parar por ordem não é parada com motivo, veio \"%s\"" % j.motivo_da_parada(colono))
 	_continuar_as_rotas(j)
 	_ok(j.unidade_por_id(colono).tile == casa, "depois de parar a unidade fica na casa em que estava")
-
-
 

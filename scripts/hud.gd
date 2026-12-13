@@ -2404,11 +2404,12 @@ func _veredito_da_melhoria(jogo, u: Dictionary, tipo: String) -> Dictionary:
 	var tipo_do_tile := String(jogo.mapa.tipo(casa))
 	var concluidas: Array = jogo.tecnologias_concluidas(int(u.get("dono", 0)))
 	var da_casa := String(jogo.melhoria_da_casa(casa))
+	var encosta := bool(jogo.encosta_na_agua(casa)) if jogo.has_method("encosta_na_agua") else false
 	var motivo := ""
 	for melhoria_id_variante in MELHORIAS.da_casa(catalogo, tipo_do_tile):
 		var melhoria_id := String(melhoria_id_variante)
 		var veredito: Dictionary = MELHORIAS.pode_construir(catalogo, melhoria_id, tipo_do_tile,
-			concluidas, da_casa)
+			concluidas, da_casa, encosta)
 		if bool(veredito.get("pode", false)):
 			return {"pode": true, "motivo": "", "sugerida": {
 				"id": melhoria_id,

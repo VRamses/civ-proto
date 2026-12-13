@@ -21,7 +21,7 @@ rem mesma primeira passada, medida depois, ja fechou em 164), entao a segunda pa
 rem barata e cobre o caso.
 "%GODOT%" --headless --path "%~dp0." --import > "%LOG%\importacao.txt" 2>&1
 "%GODOT%" --headless --path "%~dp0." --import >> "%LOG%\importacao.txt" 2>&1
-for %%F in (acessibilidade acoes arvores atualizacoes barbaros cidade cidades_estado combate construcao conteudo diplomacia economia embarque escolha eventos exclusivas fronteira inspecao ia maravilhas promocoes politicas doutrinas dourada grandes_pessoas grupo dourada_e_pessoas governo melhoria minimapa modelos musica painel_cidade pesquisa partida salvar sim som tecnologias recursos territorio textura titulo turno_fatiado tutorial visao vitoria config retrato) do (
+for %%F in (acessibilidade acoes arvores atualizacoes barbaros cidade cidades_estado combate construcao conteudo diplomacia economia embarque escolha eventos exclusivas fronteira inspecao ia maravilhas promocoes politicas doutrinas dourada grandes_pessoas grupo dourada_e_pessoas melhoria melhorias governo minimapa modelos musica painel_cidade pesquisa partida salvar sim som tecnologias recursos territorio textura titulo turno_fatiado tutorial visao vitoria config retrato) do (
   echo --- teste_%%F
   rem --quit-after e nao --quit: --quit mata o motor no primeiro quadro e a suite que espera
   rem mais de um quadro nunca imprime "provas:", o que aparecia como suite que nao rodou. O

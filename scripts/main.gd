@@ -4652,16 +4652,21 @@ func _mover_selecionada(destino: Vector2i) -> void:
 	# (navio só em água) e destino fora do alcance, e devolve o motivo exato da recusa. Falta de
 	# movimento no turno não recusa mais: a rota fica guardada e a unidade anda nos próximos.
 	var origem: Vector2i = u.tile
-	# A rota é calculada antes da ordem pela mesma função pública que a simulação usa por dentro:
-	# é a rota inteira, a que pode custar mais do que o turno paga. A unidade vai junto porque o
-	# caminho depende do domínio dela.
-	var rota_inteira: Array = jogo.caminho(origem, destino, ALCANCE_DA_LINHA, u)
+	# A rota vem da prévia, que é a mesma conta que a simulação faz por dentro: é a rota inteira, a
+	# que pode custar mais do que o turno paga, e ela já respeita a névoa. Destino que o jogador
+	# ainda não viu volta parcial, com o plano parando na borda do conhecido, e é essa rota que a
+	# animação segue; antes a cena pedia o caminho ao mapa inteiro e desenhava passo que o jogador
+	# não tinha como saber (fatia 12).
+	var previa: Dictionary = jogo.previsao_de_movimento(selecionada, destino)
+	var rota_inteira: Array = previa.get("rota", [])
 	var res: Dictionary = jogo.executar({"tipo": "mover", "unidade": selecionada, "destino": destino})
 	if not bool(res.ok):
 		_tocar("ordem_recusada")
 		hud.avisar("Movimento recusado: " + String(res.motivo), COR_RECUSA)
 		return
 	_tocar("mover")
+	if bool(res.get("parcial", false)):
+		hud.avisar("Destino na névoa: a unidade vai até a borda do que você conhece.", COR_ESPERA)
 	busy = true
 	# A simulação guarda a rota que falta e anda só o que o turno paga, então a peça não pode
 	# mais ir até o destino clicado: ela anda os passos que a unidade andou de verdade e para na
@@ -9552,6 +9557,15 @@ func _autotest_nevoa() -> void:
 		# Destino longe de propósito: um passo só não prova nada, porque a casa de destino ainda
 		# está dentro do anel que a névoa já tinha aberto. Com cinco casas de distância o anel
 		# novo cai em cima de casas que estavam cobertas antes da ordem.
+		# A memória de mapa é aberta só na volta da origem, e só na memória: a tinta da névoa não
+		# muda, então o que a prova mede continua sendo o anel novo que o passo revela. Sem isso,
+		# desde a fatia 12 o plano para casa a cinco casas para na borda do conhecido e a peça anda
+		# uma casa só, que é justo o que a prova não pode medir.
+		for linha in range(int(jogo.mapa.altura)):
+			for coluna in range(int(jogo.mapa.largura)):
+				var perto := Vector2i(coluna, linha)
+				if jogo.mapa.existe(perto) and jogo._distancia_hex(origem_do_clique, perto) <= 8:
+					jogo.explorado_do_jogador[perto] = true
 		var alvo := Vector2i(-999, -999)
 		for linha in range(int(jogo.mapa.altura)):
 			for coluna in range(int(jogo.mapa.largura)):
@@ -10702,11 +10716,12 @@ func _autotest_linha_e_arrasto() -> void:
 					_ok_print(_casa_do_ponto(Vector3(pontos_outro[pontos_outro.size() - 1]))
 						== _casa_do_ponto(ponta_antes),
 						"e a ponta continua no destino da rota, nao na casa do ponteiro")
-			# Rota que passa pelo escuro: a linha para na última casa explorada.
+			# Rota que passa pelo escuro: a linha para na última casa explorada. A rota é a que a
+			# simulação guarda hoje, que é a marcha parcial: o plano vai até a borda do conhecido.
 			var escura := _casa_desconhecida_alcancavel(casa_da_unidade)
 			_ok_print(escura.x != -999, "ha casa desconhecida alcancavel para a prova da nevoa")
 			if escura.x != -999:
-				mim["rota"] = jogo.caminho(casa_da_unidade, escura, ALCANCE_DA_LINHA, mim)
+				mim["rota"] = jogo._rota_ate_a_nevoa(mim, escura)
 				hovered = escura
 				_atualizar_linha_rota()
 				var pontos_escuro: Array = _linha_rota.pontos().duplicate()

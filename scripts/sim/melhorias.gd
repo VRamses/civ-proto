@@ -11,7 +11,17 @@ extends RefCounted
 # fazenda   +1 comida    planície, campo   agricultura  4 turnos
 # mina      +1 produção  colina            mineracao    5 turnos
 # serraria  +1 produção  floresta          alvenaria    6 turnos
+# pasto     +1 produção  planície, campo   pastoreio    3 turnos
+# estrada   movimento 1  planície, campo, colina, floresta  alvenaria  3 turnos
+# porto     +1 comida +1 ouro, só na costa  navegacao   5 turnos
 # O delta é sempre positivo: melhoria que não muda a conta da casa não é melhoria, é enfeite.
+#
+# Duas melhorias não são só rendimento:
+# - `movimento` é o custo que a casa passa a ter quando a melhoria está nela. A estrada vale 1, e
+#   quem lê é jogo.custo_do_passo, que fica com o menor entre o terreno e a estrada. Sem o campo,
+#   custo_de_movimento devolve 0 e a casa segue o terreno.
+# - `costa` diz que a melhoria só cabe em casa encostada na água. O porto nasce na costa porque o
+#   trabalhador é peça de terra: obra em casa de água não teria quem a erguesse.
 
 const CAMINHO := "res://data/sim/melhorias.json"
 const TERRITORIO := preload("res://scripts/sim/territorio.gd")
@@ -65,6 +75,8 @@ static func carregar_de(caminho: String) -> Dictionary:
 			"turnos": int(item.get("turnos", 0)),
 			"onde": onde,
 			"rendimento": delta,
+			"movimento": maxi(0, int(item.get("movimento", 0))),
+			"costa": bool(item.get("costa", false)),
 		}
 	return saida
 
@@ -109,6 +121,17 @@ static func rendimento(melhorias: Dictionary, melhoria_id: String) -> Dictionary
 	return saida
 
 
+# Custo de movimento que a casa passa a ter com a melhoria em cima. Zero quer dizer que a
+# melhoria não mexe no movimento e a casa segue o terreno; é o caso de todas menos a estrada.
+static func custo_de_movimento(melhorias: Dictionary, melhoria_id: String) -> int:
+	return maxi(0, int(_da(melhorias, melhoria_id).get("movimento", 0)))
+
+
+# A melhoria só cabe em casa encostada na água? O porto é a única de hoje.
+static func exige_costa(melhorias: Dictionary, melhoria_id: String) -> bool:
+	return bool(_da(melhorias, melhoria_id).get("costa", false))
+
+
 # O que as melhorias que cabem nesse terreno são, na ordem do arquivo. É o que o painel
 # oferece quando o trabalhador está em cima da casa.
 static func da_casa(melhorias: Dictionary, tipo: String) -> Array:
@@ -137,8 +160,11 @@ static func rendimento_do_tile(melhorias: Dictionary, tipo: String, melhoria_id:
 # Quem decide é esta função: a simulação recusa com o motivo dela e o painel escreve o mesmo
 # motivo na ajuda, então não existem duas versões da regra.
 # melhoria_da_casa é o id que já está na casa, ou "" quando a casa está limpa.
+# encosta_na_agua diz se a casa tem água vizinha: é o que o porto exige, e quem sabe a resposta é
+# o mapa, nunca este módulo. Casa encostada é casa com pelo menos uma vizinha de água.
 static func pode_construir(melhorias: Dictionary, melhoria_id: String, tipo: String,
-		concluidas: Array, melhoria_da_casa: String = "") -> Dictionary:
+		concluidas: Array, melhoria_da_casa: String = "",
+		encosta_na_agua: bool = false) -> Dictionary:
 	if not melhorias.has(melhoria_id):
 		return {"pode": false, "motivo": "melhoria inexistente"}
 	if tipo.is_empty() or tipo == "montanha":
@@ -147,6 +173,9 @@ static func pode_construir(melhorias: Dictionary, melhoria_id: String, tipo: Str
 		return {"pode": false, "motivo": "não se constrói na água"}
 	if not onde(melhorias, melhoria_id).has(tipo):
 		return {"pode": false, "motivo": "%s não cabe em %s" % [nome(melhorias, melhoria_id), tipo]}
+	if exige_costa(melhorias, melhoria_id) and not encosta_na_agua:
+		return {"pode": false, "motivo": "%s precisa de casa encostada na água"
+			% nome(melhorias, melhoria_id)}
 	if not melhoria_da_casa.is_empty():
 		if melhoria_da_casa == melhoria_id:
 			return {"pode": false, "motivo": "a casa já tem %s" % nome(melhorias, melhoria_id)}

@@ -1,0 +1,7 @@
+# Pasto: chao batido com cerca em L (cerca na altura da cintura do soldado) e monte de feno. Base em z=0.
+# Custo: 46 triangulos, 0.160 de altura, 0.300 de largura por 0.260 de profundidade.
+chao = box(0.30, 0.26, 0.018, z0=0)
+cerca_f = extrude2d([(-0.13, -0.10), (0.13, -0.10), (0.13, -0.08), (-0.13, -0.08)], 0.0, 0.16)
+cerca_l = extrude2d([(-0.13, -0.10), (-0.11, -0.10), (-0.11, 0.10), (-0.13, 0.10)], 0.0, 0.16)
+monte = cone(0.06, 0.0, 0.11, segs=4, z0=0) | move(0.06, 0.05, 0)
+pasto = chao | add(cerca_f) | add(cerca_l) | add(monte)

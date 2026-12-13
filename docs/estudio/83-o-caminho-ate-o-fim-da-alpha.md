@@ -61,12 +61,14 @@ Cada um desses tem suíte própria, e o portão 1 soma 13.790 provas em 40 suít
     selecionar com laço ou com Shift e mandar o grupo para o mesmo destino. Feito na fatia 10,
     registro em `90-d-grupo-melhorias-e-nevoa.md`.
 11. **As melhorias que faltam.** Pasto, estrada e porto, com a estrada cortando o custo de
-    movimento, o que hoje não existe: só fazenda, mina e serraria.
+    movimento, o que hoje não existe: só fazenda, mina e serraria. Feito na fatia 11, registro em
+    `90-d-grupo-melhorias-e-nevoa.md`.
 12. **A prévia de movimento respeitar a névoa.** Defeito de correção, não de gosto: o caminho
     destacado é calculado com o mapa inteiro conhecido, então ele desenha por onde passa em casa
     desconhecida. As outras quatro sobras da névoa ficam como estão, porque são decisão escrita:
     o rival enxerga tudo de propósito, não há custo de manutenção de névoa, não há memória de mapa
-    para o rival e a borda é corte seco.
+    para o rival e a borda é corte seco. Feito na fatia 12, registro em
+    `90-d-grupo-melhorias-e-nevoa.md`.
 
 ### Família E, a casca
 

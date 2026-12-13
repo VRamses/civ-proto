@@ -17,18 +17,21 @@ const MELHORIA_DO_TIPO := {
 	"planície": "fazenda", "campo": "fazenda", "colina": "mina", "floresta": "serraria",
 }
 
-const IDS_ESPERADOS := ["fazenda", "mina", "serraria"]
+const IDS_ESPERADOS := ["fazenda", "mina", "serraria", "pasto", "estrada", "porto"]
 const ONDE_ESPERADO := {
 	"fazenda": ["planície", "campo"],
 	"mina": ["colina"],
 	"serraria": ["floresta"],
+	"pasto": ["planície", "campo"],
+	"estrada": ["planície", "campo", "colina", "floresta"],
+	"porto": ["planície", "campo", "colina"],
 }
 
 # Total esperado de provas: o N é um contrato, não um acidente da máquina.
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 112
+const TOTAL_ESPERADO := 118
 
 var falhas := 0
 var provas := 0
@@ -165,7 +168,9 @@ func _conferir_rendimento() -> void:
 	var base_depois := TERRITORIO.rendimento_do_tile("planície")
 	_ok(str(base_depois) == str(base_planicie), "a tabela do terreno não muda ao somar melhoria")
 
-	# Delta positivo sempre: melhoria que não muda a conta da casa é enfeite.
+	# Delta positivo sempre: melhoria que não muda a conta da casa é enfeite. A estrada é a
+	# exceção escrita na fatia 11: ela não soma rendimento nenhum, ela corta o custo de movimento,
+	# então a prova aceita as duas maneiras de mudar a casa e recusa quem não muda nada.
 	var zeradas: Array = []
 	var negativas: Array = []
 	for melhoria_id in IDS_ESPERADOS:
@@ -176,10 +181,16 @@ func _conferir_rendimento() -> void:
 			soma += valor
 			if valor < 0:
 				negativas.append("%s %s" % [melhoria_id, chave])
-		if soma <= 0:
+		if soma <= 0 and MELHORIAS.custo_de_movimento(melhorias, melhoria_id) <= 0:
 			zeradas.append(melhoria_id)
 	_ok(negativas.is_empty(), "nenhuma melhoria tira rendimento, sobrou %s" % str(negativas))
-	_ok(zeradas.is_empty(), "toda melhoria soma pelo menos 1, sobrou %s" % str(zeradas))
+	_ok(zeradas.is_empty(),
+		"toda melhoria muda a casa, somando rendimento ou cortando o movimento, sobrou %s" % str(zeradas))
+	_ok(MELHORIAS.custo_de_movimento(melhorias, "estrada") == 1,
+		"a estrada cobra 1 de movimento na casa, veio %d" % MELHORIAS.custo_de_movimento(melhorias, "estrada"))
+	_ok(MELHORIAS.custo_de_movimento(melhorias, "fazenda") == 0
+			and not MELHORIAS.exige_costa(melhorias, "fazenda"),
+		"só a estrada corta movimento e só o porto pede costa")
 
 	var delta_fazenda := MELHORIAS.rendimento(melhorias, "fazenda")
 	var chaves_faltando: Array = []
@@ -249,15 +260,27 @@ func _conferir_pode_construir() -> void:
 		"melhoria desconhecida é recusada como inexistente, veio %s" % str(inexistente))
 
 	# Aceita em toda casa da tabela, com a tecnologia na mão: se uma combinação boa for
-	# recusada, o jogador fica sem o botão sem entender por quê.
+	# recusada, o jogador fica sem o botão sem entender por quê. A obra de costa (porto) é a
+	# exceção: ela leva `encosta_na_agua` verdadeiro na combinação aceita e tem de ser recusada
+	# na casa seca, senão o porto nasceria no meio do continente.
 	var recusadas: Array = []
+	var secas_aceitas: Array = []
 	for melhoria_id in IDS_ESPERADOS:
 		var tecnologia := MELHORIAS.requer(melhorias, melhoria_id)
+		var pede_costa := MELHORIAS.exige_costa(melhorias, melhoria_id)
 		for tipo in MELHORIAS.onde(melhorias, melhoria_id):
-			var resposta := MELHORIAS.pode_construir(melhorias, melhoria_id, String(tipo), [tecnologia])
+			var resposta := MELHORIAS.pode_construir(
+				melhorias, melhoria_id, String(tipo), [tecnologia], "", pede_costa)
 			if not bool(resposta.pode):
 				recusadas.append("%s em %s: %s" % [melhoria_id, String(tipo), String(resposta.motivo)])
+			if pede_costa:
+				var sem_costa := MELHORIAS.pode_construir(melhorias, melhoria_id, String(tipo), [tecnologia])
+				if bool(sem_costa.pode) or not String(sem_costa.motivo).contains("água"):
+					secas_aceitas.append("%s em %s: %s" % [
+						melhoria_id, String(tipo), String(sem_costa.motivo)])
 	_ok(recusadas.is_empty(), "toda combinação da tabela é aceita com a tecnologia, sobrou %s" % str(recusadas))
+	_ok(secas_aceitas.is_empty(),
+		"a obra de costa é recusada em casa seca citando a água, sobrou %s" % str(secas_aceitas))
 
 
 # ------------------------------------------------------------------ simulação

@@ -10,10 +10,11 @@ const CAMINHO_EXCLUSIVAS := "res://data/sim/unidades-exclusivas.json"
 const CAMINHO_MELHORIAS := "res://data/sim/melhorias.json"
 const PASTA := "res://assets/modelos/%s.glb"
 
-# Os arquétipos de unidade e as cinco peças de cenário, na ordem em que o módulo os trata: a
-# árvore, a rocha e as três melhorias de terreno que a casa erguida desenha no mapa.
+# Os arquétipos de unidade e as oito peças de cenário, na ordem em que o módulo os trata: a
+# árvore, a rocha e as seis melhorias de terreno que a casa erguida desenha no mapa (as três da
+# fase 17 e as três da fatia 11: pasto, estrada e porto).
 const DE_UNIDADE := ["guerreiro", "lanceiro", "arqueiro", "civil", "colono", "montado", "cavalo_leve", "cerco", "galera", "aereo", "helice", "drone", "blindado", "elefante", "carro", "mecha", "canhao", "veleiro", "mosquete", "espadachim", "batedor", "fundibulario", "piqueiro", "legiao", "besteiro", "arqueiro_longo", "atlatlista", "fuzileiro"]
-const DE_CENARIO := ["arvore", "rocha", "fazenda", "mina", "serraria"]
+const DE_CENARIO := ["arvore", "rocha", "fazenda", "mina", "serraria", "pasto", "estrada", "porto"]
 
 # As classes de altura que o módulo cobra. As três unidades aéreas ganharam peça própria em
 # 08/12/2026 (jato e drone no aéreo, helicóptero na hélice) e a dívida declarada virou prova de
@@ -44,7 +45,7 @@ const TOLERANCIA_DE_COR_DA_MALHA := 1.0 / 255.0
 # entrega o aborto.
 # 301 = os 275 anteriores mais as sete provas do colono, as dezoito do prato de posse e a do prato
 # ausente.
-const TOTAL_ESPERADO := 301
+const TOTAL_ESPERADO := 316
 
 var falhas := 0
 var provas := 0
@@ -975,13 +976,14 @@ func _conferir_sombra() -> void:
 
 
 # 15. Melhoria de terreno na casa: o id de data/sim/melhorias.json escolhe a peça pela tabela do
-# módulo, e a vista pergunta o arquétipo ao módulo em vez de repetir nome de peça. As três peças
-# entram em DE_CENARIO, então as provas de cenário já cobram base em y=0, teto e envelope; aqui
-# fica a costura que os dados sozinhos não provam.
+# módulo, e a vista pergunta o arquétipo ao módulo em vez de repetir nome de peça. As seis peças
+# (três da fase 17 e as três da fatia 11: pasto, estrada e porto) entram em DE_CENARIO, então as
+# provas de cenário já cobram base em y=0, teto e envelope; aqui fica a costura que os dados sozinhos
+# não provam.
 func _conferir_melhoria() -> void:
 	var m = _modelos()
 	var ids := _ids_do_arquivo(CAMINHO_MELHORIAS)
-	_ok(ids.size() == 3, "o catálogo de melhorias tem as três obras de terreno (contadas %d)" % ids.size())
+	_ok(ids.size() == 6, "o catálogo de melhorias tem as seis obras de terreno (contadas %d)" % ids.size())
 	var sem_peca: Array = []
 	var pecas := {}
 	for id in ids:

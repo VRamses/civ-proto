@@ -28,7 +28,7 @@ const CADA_DAS_PRIMITIVAS := 5
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 194
+const TOTAL_ESPERADO := 196
 
 var falhas := 0
 var provas := 0
@@ -884,12 +884,25 @@ func _conferir_obra_fora_do_territorio() -> void:
 
 
 func _conferir_obra_escolhida() -> void:
-	# Três melhorias na tabela e uma só cabe na colina: a escolha sai da tabela que a visão
-	# carrega, e não de uma lista escrita dentro da IA.
+	# Seis melhorias na tabela (as três da fase 17 e as três da fatia 11) e a escolha sai da
+	# tabela que a visão carrega, e não de uma lista escrita dentro da IA. Na colina com as três
+	# tecnologias cabem mina, estrada e porto: a mina rende e as outras duas não rendem, e obra
+	# que rende vem primeiro, senão o rival asfaltaria a casa em vez de produzir.
 	var mel := _comandos(IA.planejar(_visao_de_obra("colina",
 		["agricultura", "mineracao", "alvenaria"])), "melhorar")
 	_ok(mel.size() == 1 and String(mel[0].get("melhoria", "")) == "mina",
 		"em colina a obra pedida é a mina, veio %s" % str(mel))
+	# A estrada é a escolha quando é a única que cabe: alvenaria sozinha abre estrada e não abre
+	# rendimento, então a casa da colina fica com a estrada em vez de ficar sem ordem nenhuma.
+	var so_estrada := _comandos(IA.planejar(_visao_de_obra("colina", ["alvenaria"])), "melhorar")
+	_ok(so_estrada.size() == 1 and String(so_estrada[0].get("melhoria", "")) == "estrada",
+		"na colina sem mineração a obra é a estrada, a única que cabe, veio %s" % str(so_estrada))
+	# E entre duas obras que rendem, quem decide é o turno: o pasto leva 3 turnos e a fazenda 4,
+	# e as duas rendem, então na planície com as duas tecnologias a obra pedida é o pasto.
+	var na_planicie := _comandos(IA.planejar(_visao_de_obra("planície",
+		["agricultura", "pastoreio", "alvenaria"])), "melhorar")
+	_ok(na_planicie.size() == 1 and String(na_planicie[0].get("melhoria", "")) == "pasto",
+		"na planície com pastoreio a obra é a mais curta que rende, veio %s" % str(na_planicie))
 
 
 func _conferir_obra_do_colono() -> void:

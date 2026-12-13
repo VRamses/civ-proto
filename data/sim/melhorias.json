@@ -22,5 +22,31 @@
     "turnos": 6,
     "onde": ["floresta"],
     "producao": 1
+  },
+  {
+    "id": "pasto",
+    "nome": "Pasto",
+    "requer": "pastoreio",
+    "turnos": 3,
+    "onde": ["planície", "campo"],
+    "producao": 1
+  },
+  {
+    "id": "estrada",
+    "nome": "Estrada",
+    "requer": "alvenaria",
+    "turnos": 3,
+    "onde": ["planície", "campo", "colina", "floresta"],
+    "movimento": 1
+  },
+  {
+    "id": "porto",
+    "nome": "Porto",
+    "requer": "navegacao",
+    "turnos": 5,
+    "onde": ["planície", "campo", "colina"],
+    "costa": true,
+    "comida": 1,
+    "ouro": 1
   }
 ]

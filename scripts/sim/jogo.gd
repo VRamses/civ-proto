@@ -2084,7 +2084,25 @@ func custo_do_passo(unidade: Dictionary, casa: Vector2i) -> int:
 		return CUSTO_NAVIO if String(mapa.tipo(casa)) == "água" else 0
 	if String(mapa.tipo(casa)) == "água":
 		return EMBARQUE.custo_do_passo_na_agua()
-	return int(mapa.custo_movimento(casa))
+	var custo := int(mapa.custo_movimento(casa))
+	# A estrada corta o custo da casa: fica valendo o menor entre o terreno e a melhoria. Casa
+	# com floresta a 2 passa a 1 com estrada, casa de planície que já custa 1 não muda. A leitura
+	# do catálogo é a mesma da conta de rendimento, então obra recém-terminada conta na hora.
+	var da_casa := String(melhorias_das_casas.get(casa, ""))
+	if not da_casa.is_empty():
+		var da_estrada := MELHORIAS.custo_de_movimento(catalogo_melhorias, da_casa)
+		if da_estrada > 0:
+			custo = mini(custo, da_estrada)
+	return custo
+
+
+# A casa tem água vizinha? É a pergunta que o porto faz antes de aceitar a obra, e quem responde
+# é o mapa: a melhoria não conhece geometria e a casa de água não aceita obra de terra.
+func encosta_na_agua(casa: Vector2i) -> bool:
+	for vizinha_variante in mapa.vizinhos(casa):
+		if String(mapa.tipo(vizinha_variante)) == "água":
+			return true
+	return false
 
 
 # A busca de caminho é a mesma para todo mundo; o que muda é de quem é o caminho. Sem unidade
@@ -2104,6 +2122,17 @@ func _custo_no_caminho(unidade, casa: Vector2i) -> int:
 	if typeof(unidade) != TYPE_DICTIONARY or not unidade.has("tipo"):
 		return int(mapa.custo_movimento(casa))
 	return custo_do_passo(unidade, casa)
+
+
+# A rota do jogador pisa só em casa que ele já viu. Sem esta guarda a busca recebia o mapa
+# inteiro e escolhia o desvio pelo terreno que o jogador não conhece: a linha desenhada parava
+# na névoa, mas o pedaço visível dela já tinha sido calculado com a informação escondida. Para
+# o rival nada aperta, porque `explorado_por` responde verdadeiro para quem não é o dono da vez
+# (decisão escrita da névoa: o rival enxerga tudo de propósito).
+func _conhecida_no_caminho(unidade, casa: Vector2i) -> bool:
+	if typeof(unidade) != TYPE_DICTIONARY or not unidade.has("dono"):
+		return true
+	return explorado_por(int(unidade.dono), casa)
 
 
 # Rota que falta percorrer, começando pela casa atual: é o que a interface desenha como linha da
@@ -2151,7 +2180,9 @@ func previsao_de_movimento(unidade_id: int, destino: Vector2i, jogador := DONO_D
 	var custo := 0
 	for passo_bruto in rota:
 		custo += custo_do_passo(u, passo_bruto)
-	return {"ok": true, "motivo": "", "rota": rota, "custo": custo}
+	return {"ok": true, "motivo": "", "rota": rota, "custo": custo,
+		"parcial": bool(ordem.get("parcial", false)),
+		"ate": Vector2i(rota[rota.size() - 1]) if not rota.is_empty() else destino}
 
 
 # ------------------------------------------------------- ordem em grupo (fatia 10)
@@ -2272,10 +2303,19 @@ func _avaliar_mover(u: Dictionary, destino: Vector2i, aguardar: bool) -> Diction
 	# A rota é a inteira, sem teto de movimento: o que o turno não alcança fica agendado. A
 	# mensagem da recusa por falta de rota continua sendo a de hoje ("no alcance"), mas o alcance
 	# de agora é o mapa inteiro: o que sobra de impossível é destino ilhado, sem caminho nenhum.
+	# Névoa antes da busca: a rota do jogador só pisa em casa que ele já viu, e é a busca que
+	# recusa o resto. Sem esta regra o caminho inteiro saía do mapa conhecido, então a parte
+	# visível da linha carregava desvio escolhido em terreno escondido (fatia 12).
 	var rota: Array = _caminho(u.tile, destino, ALCANCE_DA_ROTA, u)
+	# Destino que o dono ainda não viu: o plano vai até a casa conhecida que mais aproxima a peça
+	# do destino, e o turno seguinte, com a névoa que o próprio passo abriu, continua de onde
+	# parou. A ordem não é recusada, porque marchar para o escuro é gesto de sempre do jogador.
+	if rota.is_empty():
+		rota = _rota_ate_a_nevoa(u, destino)
 	if rota.is_empty():
 		return {"motivo": "sem caminho no alcance", "rota": []}
-	return {"motivo": "", "rota": rota}
+	var parcial := Vector2i(rota[rota.size() - 1]) != destino
+	return {"motivo": "", "rota": rota, "parcial": parcial}
 
 
 func _comando_mover(comando: Dictionary) -> Dictionary:
@@ -2300,7 +2340,10 @@ func _comando_mover(comando: Dictionary) -> Dictionary:
 	u.motivo_parada = ""
 	var gasto := _andar_pela_rota(u)
 	_recalcular_visao()
-	return {"ok": true, "motivo": "", "eventos": [], "gasto": gasto}
+	# `parcial` avisa a tela que o destino ainda está na névoa e que a peça vai só até a borda do
+	# que o jogador conhece: a linha desenhada é a rota inteira do plano, sem passo escondido.
+	return {"ok": true, "motivo": "", "eventos": [], "gasto": gasto,
+		"parcial": bool(ordem.get("parcial", false))}
 
 
 func _comando_parar(comando: Dictionary) -> Dictionary:
@@ -2873,7 +2916,8 @@ func _comando_melhorar(comando: Dictionary) -> Dictionary:
 		return _falha("casa fora do territorio")
 	var melhoria_id := String(comando.get("melhoria", ""))
 	var veredito: Dictionary = MELHORIAS.pode_construir(catalogo_melhorias, melhoria_id,
-		String(mapa.tipo(casa)), tecnologias_concluidas(int(u.dono)), melhoria_da_casa(casa))
+		String(mapa.tipo(casa)), tecnologias_concluidas(int(u.dono)), melhoria_da_casa(casa),
+		encosta_na_agua(casa))
 	if not bool(veredito.get("pode", false)):
 		return _falha(String(veredito.get("motivo", "nao se constroi aqui")))
 	# Obra é ordem que ocupa a peça: a rota morre, as posturas caem e o movimento do turno
@@ -3211,6 +3255,82 @@ func _continuar_rotas() -> void:
 		_andar_pela_rota(u)
 
 
+# Marcha para destino que o dono ainda não viu, ou que só tem caminho por casa desconhecida: a
+# busca anda pelo mesmo custo da marcha normal, mas só por casa conhecida, e para na casa conhecida
+# que mais aproxima a peça do destino. O resto da marcha é do turno seguinte, com a névoa que o
+# próprio passo abriu. Antes, a única forma de aceitar o clique no escuro era planejar com o mapa
+# inteiro, e era isso que fazia a linha visível carregar desvio escondido (fatia 12).
+# Desempate: distância em hex primeiro, custo depois, e por fim y e x, para o plano não depender da
+# ordem em que o dicionário do mapa veio.
+func _rota_ate_a_nevoa(unidade: Dictionary, destino: Vector2i) -> Array:
+	if not unidade.has("tile"):
+		return []
+	var origem: Vector2i = unidade.tile
+	if origem == destino:
+		return []
+	var veio := {origem: origem}
+	var custo := {origem: 0}
+	var baldes := {0: [origem]}
+	var nivel := 0
+	var maior := 0
+	var melhor := origem
+	var melhor_distancia: int = VISAO.distancia(origem, destino)
+	var melhor_custo := 0
+	var melhor_casa := origem
+	while nivel <= maior:
+		var do_nivel: Array = baldes.get(nivel, [])
+		baldes.erase(nivel)
+		if not do_nivel.is_empty():
+			do_nivel.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+				return a.y < b.y or (a.y == b.y and a.x < b.x))
+			for entrada in do_nivel:
+				var atual: Vector2i = entrada
+				if int(custo[atual]) != nivel:
+					continue
+				var distancia: int = VISAO.distancia(atual, destino)
+				if _mais_perto_do_destino(distancia, nivel, atual,
+					melhor_distancia, melhor_custo, melhor_casa):
+					melhor = atual
+					melhor_distancia = distancia
+					melhor_custo = nivel
+					melhor_casa = atual
+				for n in mapa.vizinhos(atual):
+					if not _passavel_no_caminho(unidade, n):
+						continue
+					if not _conhecida_no_caminho(unidade, n):
+						continue
+					var novo: int = nivel + _custo_no_caminho(unidade, n)
+					if not custo.has(n) or novo < int(custo[n]):
+						custo[n] = novo
+						veio[n] = atual
+						if not baldes.has(novo):
+							baldes[novo] = []
+						baldes[novo].append(n)
+						if novo > maior:
+							maior = novo
+		nivel += 1
+	if melhor == origem:
+		return []
+	var caminho := []
+	var passo: Vector2i = melhor
+	while passo != origem:
+		caminho.push_front(passo)
+		passo = veio[passo]
+	return caminho
+
+
+# Ordem do desempate da casa que mais aproxima a peça do destino, em `_rota_ate_a_nevoa`.
+func _mais_perto_do_destino(distancia: int, custo: int, casa: Vector2i,
+		melhor_distancia: int, melhor_custo: int, melhor_casa: Vector2i) -> bool:
+	if distancia != melhor_distancia:
+		return distancia < melhor_distancia
+	if custo != melhor_custo:
+		return custo < melhor_custo
+	if casa.y != melhor_casa.y:
+		return casa.y < melhor_casa.y
+	return casa.x < melhor_casa.x
+
+
 func _caminho(origem: Vector2i, destino: Vector2i, alcance: int, unidade := {}) -> Array:
 	# Caminho de custo mínimo de verdade: Dijkstra, não BFS. O BFS marcava a primeira rota que
 	# chegava na casa, e a primeira rota nem sempre é a mais barata: dois passos por campina
@@ -3244,6 +3364,8 @@ func _caminho(origem: Vector2i, destino: Vector2i, alcance: int, unidade := {}) 
 					break
 				for n in mapa.vizinhos(atual):
 					if not _passavel_no_caminho(unidade, n):
+						continue
+					if not _conhecida_no_caminho(unidade, n):
 						continue
 					# A ocupação não entra na busca de caminho: passar pela casa de outra peça é
 					# permitido, e quem decide se a casa aceita a peça é a chegada, em `cabe_na_casa`.

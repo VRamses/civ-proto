@@ -84,6 +84,9 @@ const CLASSE := {
 	"fazenda": "cenario",
 	"mina": "cenario",
 	"serraria": "cenario",
+	"pasto": "cenario",
+	"estrada": "cenario",
+	"porto": "cenario",
 }
 
 # Faixa de altura pintada por classe, em unidade de jogo (antes da escala da cena, 1.28). A
@@ -279,6 +282,12 @@ const TINTA := {
 	"fazenda": Color(0.086, 0.070, 0.046),
 	"mina": Color(0.070, 0.068, 0.062),
 	"serraria": Color(0.078, 0.062, 0.042),
+	# As tres obras da fatia 11 seguem a mesma faixa das outras melhorias: pasto e palha seca, a
+	# estrada e o chao mais claro do mapa (e isso que a separa da grama na leitura), e o porto e
+	# madeira curada com o azulado do cais molhado.
+	"pasto": Color(0.074, 0.078, 0.040),
+	"estrada": Color(0.092, 0.085, 0.070),
+	"porto": Color(0.062, 0.068, 0.072),
 }
 
 # Fator da regra por direcao da face. A luz da cena e forte e a cor de vertice e linear: sem esta
@@ -382,7 +391,7 @@ const ARQUETIPO := {
 
 # Arquetipos que nao recebem faixa de time: cenario nao tem dono. A melhoria erguida tambem nao:
 # ela e terreno, e quem diz de quem e a casa e a praca da cidade, nao uma faixa na peca.
-const CENARIO := ["arvore", "rocha", "fazenda", "mina", "serraria"]
+const CENARIO := ["arvore", "rocha", "fazenda", "mina", "serraria", "pasto", "estrada", "porto"]
 
 # A melhoria de terreno escolhe a peca que aparece na casa. A chave e o id de
 # data/sim/melhorias.json e o valor e o arquetipo desenhado; hoje os dois nomes coincidem, e a
@@ -393,6 +402,9 @@ const PECA_DA_MELHORIA := {
 	"fazenda": "fazenda",
 	"mina": "mina",
 	"serraria": "serraria",
+	"pasto": "pasto",
+	"estrada": "estrada",
+	"porto": "porto",
 }
 
 # Base de posse e de classe. Toda peca de unidade assenta num prato chato, do tamanho de um selo, e

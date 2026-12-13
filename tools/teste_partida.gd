@@ -631,10 +631,22 @@ func _escolha_de_producao(j, cidade: Dictionary) -> Dictionary:
 	return qualquer
 
 
+# Abre a memória do mapa inteiro para o dono da vez. A rota agendada da fatia 12 só pisa em casa
+# explorada; esta prova mede a caminhada inteira na partida, não a fronteira da névoa, e com a
+# memória fechada o destino a cinco casas nem entra no plano. A visão do turno fica como está.
+func _revelar_mapa(j) -> void:
+	var todas := {}
+	for linha in range(j.mapa.altura):
+		for coluna in range(j.mapa.largura):
+			todas[Vector2i(coluna, linha)] = true
+	j.explorado_do_jogador = todas
+
+
 func _conferir_rota_na_partida() -> void:
 	# A ordem de movimento agendada roda dentro da partida inteira: a unidade anda sozinha nos
 	# turnos seguintes, sem ordem nova, e para quando chega.
 	var j = _novo()
+	_revelar_mapa(j)
 	var u := _unidade_do(j, 0, "guerreiro")
 	_ok(not u.is_empty(), "existe guerreiro do jogador para a rota agendada na partida")
 	if u.is_empty():

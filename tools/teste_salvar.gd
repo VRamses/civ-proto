@@ -1238,6 +1238,14 @@ func _conferir_rota_no_arquivo() -> void:
 	_ok(iniciou, "a partida da rota no arquivo inicia com a semente %d" % SEMENTE)
 	if not iniciou:
 		return
+	# A rota do jogador, desde a fatia 12, só pisa em casa explorada: esta prova mede a rota
+	# atravessando o arquivo, não a fronteira da névoa, e o destino a cinco casas ficaria fora do
+	# plano com a memória fechada. A visão do turno não é mexida.
+	var todas := {}
+	for linha in range(jogo.mapa.altura):
+		for coluna in range(jogo.mapa.largura):
+			todas[Vector2i(coluna, linha)] = true
+	jogo.explorado_do_jogador = todas
 	var unidade := {}
 	for u in jogo.unidades:
 		if int(u.dono) == 0 and String(u.tipo) == "guerreiro":
