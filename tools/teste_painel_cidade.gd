@@ -19,7 +19,7 @@ const T := preload("res://scripts/ui/tokens.gd")
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 136
+const TOTAL_ESPERADO := 140
 
 var provas := 0
 var falhas := 0
@@ -480,10 +480,13 @@ func _conferir_lombada_e_sombra() -> void:
 		familias[_cor_do_fundo(faixa).to_html()] = true
 		# Cartão de família é papel solto sobre o mapa: ou tem sombra dura, ou flutua.
 		_conferir_sombra_dura(painel, "o cartão com lombada %s" % _cor_do_fundo(faixa).to_html())
-	_ok(com_lombada == 3, "existem três cartões com lombada na tela, vieram %d" % com_lombada)
+	_ok(com_lombada == 4, "existem quatro cartões com lombada na tela, vieram %d" % com_lombada)
 	_ok(familias.has(T.AMBAR.to_html()), "a pesquisa tem lombada âmbar")
 	_ok(familias.has(T.VERDE.to_html()), "a unidade tem lombada verde")
 	_ok(familias.has(T.VERMELHO.to_html()), "a prévia de combate tem lombada vermelha")
+	# Quatro cartões, três famílias: o cartão das promoções é da família da unidade, porque a
+	# promoção é da peça e não uma quarta superfície. A cor repete de propósito; o que a prova
+	# guarda é que não existe família nova sem cor na paleta.
 	_ok(familias.size() == 3,
 		"não existe quarta família de lombada, vieram %d cores" % familias.size())
 

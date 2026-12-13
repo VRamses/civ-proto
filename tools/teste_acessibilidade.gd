@@ -34,7 +34,7 @@ const CONTRASTE_GRAFICO := 3.0
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 734
+const TOTAL_ESPERADO := 742
 
 var provas := 0
 var falhas := 0
@@ -683,15 +683,17 @@ func _conferir_acoes_do_cartao() -> void:
 		hud._cartao_previa.position.y + hud._cartao_previa.size.y),
 		"o cartão da unidade e o da prévia assentam na mesma base")
 
-	# Guerreiro: quatro ações, duas fileiras. O Fundar sai de vez porque não é colono; o Atacar
-	# entra no primeiro slot apagado com o motivo escrito, e a segunda fileira só ocupa as
-	# colunas que têm ação.
+	# Guerreiro: cinco ações, duas fileiras. O Fundar sai de vez porque não é colono; o Atacar
+	# entra no primeiro slot apagado com o motivo escrito, o Promover entra apagado porque a peça
+	# crua não tem XP de combate, e a segunda fileira só ocupa as colunas que têm ação.
 	hud.atualizar(jogo, outro)
 	_ok(not fundar.visible, "o Fundar do colono sai da grade de quem não é colono")
 	_ok(atacar.visible and atacar.disabled,
 		"guerreiro sem alvo ao alcance mostra o Atacar apagado")
 	_ok(hud._btn_fortificar.visible and hud._btn_dormir.visible and hud._btn_desbandar.visible,
 		"o guerreiro tem Fortificar, Dormir e Remover")
+	_ok(hud._btn_promover.visible and hud._btn_promover.disabled,
+		"o guerreiro sem XP de combate mostra o Promover apagado")
 	_ok(not hud._btn_explorar.visible, "o guerreiro não ganha Explorar, que é de batedor e navio")
 	_ok(String(ajuda.text).contains("Nenhum alvo"),
 		"a ajuda escreve o motivo do Atacar: %s" % String(ajuda.text))
@@ -701,13 +703,13 @@ func _conferir_acoes_do_cartao() -> void:
 	_ok(is_equal_approx(cartao.position.y + cartao.size.y, 900.0 - margem),
 		"o cartão alto continua inteiro dentro da tela, base em %.0f" % (cartao.position.y + cartao.size.y))
 	_ok(is_equal_approx(hud._btn_fortificar.position.x, margem + grade + respiro)
-		and is_equal_approx(hud._btn_dormir.position.x, margem + 2.0 * (grade + respiro)),
-		"a primeira fileira do guerreiro é Atacar, Fortificar, Dormir")
-	_ok(is_equal_approx(hud._btn_desbandar.position.x, margem)
-		and is_equal_approx(hud._btn_desbandar.position.y, 122.0),
-		"a quarta ação abre a segunda fileira na margem, em %s" % str(hud._btn_desbandar.position))
+		and is_equal_approx(hud._btn_promover.position.x, margem + 2.0 * (grade + respiro)),
+		"a primeira fileira do guerreiro é Atacar, Fortificar, Promover")
+	_ok(is_equal_approx(hud._btn_dormir.position.x, margem)
+		and is_equal_approx(hud._btn_dormir.position.y, 122.0),
+		"a quarta ação abre a segunda fileira na margem, em %s" % str(hud._btn_dormir.position))
 	var terceira_da_segunda := 0
-	for nome in ["_btn_fundar", "_btn_atacar", "_btn_explorar", "_btn_fortificar", "_btn_dormir", "_btn_parar", "_btn_desbandar"]:
+	for nome in ["_btn_fundar", "_btn_atacar", "_btn_explorar", "_btn_fortificar", "_btn_promover", "_btn_dormir", "_btn_parar", "_btn_desbandar"]:
 		var botao: Button = hud.get(nome)
 		if botao.visible and is_equal_approx(botao.position.y, 122.0) and is_equal_approx(botao.position.x, margem + 2.0 * (grade + respiro)):
 			terceira_da_segunda += 1
@@ -752,7 +754,7 @@ func _conferir_acoes_do_cartao() -> void:
 	_ok(not atacar.visible and not hud._btn_fortificar.visible,
 		"o navio sem força não ataca e a marinha não fortifica")
 
-	# Batedor: cinco ações, a única unidade que enche duas fileiras e sobra uma coluna vazia.
+	# Batedor: seis ações, a única unidade que enche duas fileiras inteiras, sem coluna vazia.
 	var batedor := civil.duplicate()
 	batedor["tipo"] = "batedor"
 	batedor["classe"] = String(jogo.catalogo_unidades["batedor"]["classe"])
@@ -761,14 +763,15 @@ func _conferir_acoes_do_cartao() -> void:
 	batedor["tem_escuro"] = true
 	hud.mostrar_unidade(batedor)
 	_ok(atacar.visible and hud._btn_explorar.visible and hud._btn_fortificar.visible
-		and hud._btn_dormir.visible and hud._btn_desbandar.visible,
-		"o batedor tem as cinco ações da tabela")
+		and hud._btn_promover.visible and hud._btn_dormir.visible and hud._btn_desbandar.visible,
+		"o batedor tem as seis ações da tabela")
 	_ok(not hud._btn_explorar.disabled,
 		"com escuro alcançável o Explorar acende")
-	_ok(cartao.size.y == 194.0, "cinco ações também pedem as duas fileiras, em %.0f px" % cartao.size.y)
-	_ok(is_equal_approx(hud._btn_dormir.position.x, margem)
-		and is_equal_approx(hud._btn_desbandar.position.x, margem + grade + respiro),
-		"as duas últimas ações do batedor ocupam as duas primeiras colunas da segunda fileira")
+	_ok(cartao.size.y == 194.0, "seis ações também pedem as duas fileiras, em %.0f px" % cartao.size.y)
+	_ok(is_equal_approx(hud._btn_promover.position.x, margem)
+		and is_equal_approx(hud._btn_dormir.position.x, margem + grade + respiro)
+		and is_equal_approx(hud._btn_desbandar.position.x, margem + 2.0 * (grade + respiro)),
+		"as três últimas ações do batedor ocupam as três colunas da segunda fileira")
 
 	# Colono com rota: o Parar entra na quarta posição, que é a ordem da tabela (a rota é lida
 	# antes do Remover).

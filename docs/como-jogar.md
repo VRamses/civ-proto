@@ -58,11 +58,15 @@ setas. As letras W, A, S e D **não** movem a câmera: são teclas de comando.
 | Fundar cidade, com o colono | **B** |
 | Painel da cidade | clique na cidade, ou **C** |
 | Escolher a pesquisa | **T** |
+| Políticas sociais | **O** |
+| Doutrinas | **L** |
+| Grandes pessoas na mão | **K** |
 | Diplomacia | **D** |
 | Casa sob o cursor | **I** |
 | Grade de leitura | **G** |
 | Parar a rota | **P** |
 | Explorar automaticamente | **E** |
+| Promover unidade | **V** |
 | Fortificar | **F** |
 | Dormir até algo acontecer | **Z** |
 | Construir melhoria, com o trabalhador | **M** |
@@ -113,6 +117,23 @@ recomeça e o painel também abre outra partida.
   200 a 450 de produção, rende ao império inteiro e vale Legado, que conta na vitória. A primeira
   civilização que termina a obra leva; as outras perdem a fila e o acumulado. O rival também corre
   por elas.
+- Promoções de combate: cada golpe dá experiência à peça, a primeira promoção sai com 15 e a segunda
+  com 40, e são seis: Choque, Cobertura, Marcha Forçada, Pioneiro, Navegação Costeira e Abordagem. O
+  bárbaro para no teto de 20, então ele nunca chega à segunda.
+- Políticas sociais (**O**): dezoito, em três ramos de seis, Ordem, Fronteira e Armas, pagas com a
+  cultura acumulada. A abertura de cada ramo custa de 20 a 30 e a última de 315 a 350, e cada política
+  some a uma das oito chaves de efeito, de produção a custo de unidade. O rival adota as dele sozinho.
+- Doutrinas (**L**): dezesseis, duas por era, liberadas quando a era chega e sem custo de cultura. Você
+  fica com até sete na partida, e o efeito percentual de cada chave para em 30 por cento.
+- Era dourada: quando a felicidade do império chega a 8, o império entra em dez turnos de ouro com vinte
+  por cento a mais de ouro e de produção e mais um de cultura e de felicidade por cidade. Depois disso
+  são quinze turnos até poder entrar de novo, e o aviso dos últimos três turnos sai em toast. O
+  ponteiro na barra de cultura mostra quantos turnos faltam.
+- Grandes pessoas (**K**): cidade que rende cultura cria artista e cidade que rende ciência cria
+  cientista, um ponto a cada dois de rendimento, e o general sai do combate. Cada nascimento custa mais
+  que o anterior, são no máximo cinco de cada tipo, e a tela mostra quem está na mão. Artista abre uma
+  era dourada na hora, cientista adianta seis turnos da pesquisa, e general para na cidade e dá quinze
+  por cento de defesa às peças num raio de duas casas.
 
 ## O que ainda não está
 

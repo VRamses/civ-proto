@@ -9,6 +9,11 @@ const TERRITORIO := preload("res://scripts/sim/territorio.gd")
 const MELHORIAS := preload("res://scripts/sim/melhorias.gd")
 const RECURSOS := preload("res://scripts/sim/recursos.gd")
 const MARAVILHAS := preload("res://scripts/sim/maravilhas.gd")
+const PROMOCOES := preload("res://scripts/sim/promocoes.gd")
+const POLITICAS := preload("res://scripts/sim/politicas.gd")
+const DOUTRINAS := preload("res://scripts/sim/doutrinas.gd")
+const DOURADA := preload("res://scripts/sim/dourada.gd")
+const GRANDES := preload("res://scripts/sim/grandes_pessoas.gd")
 const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
 const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
@@ -281,6 +286,20 @@ var modelo_de_vitoria := ""
 # Dois lados sem cidade e sem colono não têm como voltar ao jogo; fechar na hora
 # evita arrastar até o limite de 300 turnos, que era o que acontecia.
 var fim_imediato_por_legado := true
+# Bônus somado de política social e doutrina, por dono. São dezoito chaves lidas por cidade, por
+# turno e por combate; somar de novo a cada leitura seria caro e a soma só muda quando alguém
+# adota alguma coisa, então ela fica guardada e é jogada fora a cada escolha.
+var _bonus_das_escolhas := {}
+
+# Era dourada por dono: turnos que faltam, quantas já ocorreram (o limiar sobe 3 a cada uma) e há
+# quantos turnos a última terminou, com -1 em "nunca houve". A conta mora em dourada.gd, que não
+# guarda estado; quem guarda é este dicionário.
+var douradas := {}
+
+# Grandes pessoas por dono: os pontos de cada tipo, quantas do tipo já nasceram, as que estão na
+# mão esperando uso, os generais vivos no mapa e o contador do rodízio. A conta mora em
+# grandes_pessoas.gd, que também não guarda estado.
+var grandes := {}
 
 
 # ------------------------------------------------------------------ ciclo de vida
@@ -365,6 +384,13 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 	mapa.gerar(semente, largura, altura)
 
 	jogadores = []
+	# Escolha de política e de doutrina zera junto com a lista de jogadores: a soma guardada é
+	# derivada dela, e um cache que sobrevive ao recomeço aplicaria a escolha da partida anterior.
+	_bonus_das_escolhas.clear()
+	# Era dourada e grandes pessoas zeram junto: são estado da partida que acabou, e um jogo que
+	# começa de novo não herda era em curso nem pessoa na mão.
+	douradas = {}
+	grandes = {}
 	for i in range(total):
 		# O nome do dono é o nome da nação, escrito por _nomear_os_povos logo abaixo; "Jogador" e
 		# "Rival" são só o rascunho de quem ainda não tem povo (projeto sem catálogo de líderes).
@@ -372,6 +398,10 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 			"id": i, "nome": "Jogador" if i == 0 else "Rival",
 			"cor": "verde" if i == 0 else "vermelho",
 			"ouro": 20, "ciencia": CIENCIA_BASE, "cultura": CULTURA_BASE, "cultura_total": CULTURA_BASE,
+			# Política social e doutrina adotadas, na ordem da escolha. Ficam no jogador, como a
+			# pesquisa, porque o arquivo salvo grava o jogador inteiro e a partida carregada tem
+			# de voltar com as escolhas que o dono fez.
+			"politicas": [], "doutrinas": [],
 		})
 	for j in jogadores:
 		# A pesquisa nasce sem escolha. Quem escolhe é o jogador, pela ordem "pesquisar", e o
@@ -498,6 +528,15 @@ func _primeira_casa_livre(livres: Array, ocupadas: Array) -> Vector2i:
 # peça da mesma família não pode entrar: aí vale o comportamento de antes, procurar casa livre
 # vizinha, e sem vizinha livre a unidade não nasce (-1), que é o mesmo desfecho da fila da cidade
 # quando não há casa para a peça sair.
+# Promoção que a unidade já nasce tendo. Colono e trabalhador não lutam: o traço deles é a
+# promoção civil da classe, escolhida na produção e não comprada com XP. O resto nasce sem nada.
+func _promocoes_de_nascimento(tipo: String) -> Array:
+	var traco := PROMOCOES.traco_da_producao(tipo)
+	if traco == "":
+		return []
+	return [traco]
+
+
 func _criar_unidade(dono: int, tipo: String, p: Vector2i, movimentos: int) -> int:
 	var casa := p
 	if not cabe_na_casa({"tipo": tipo, "dono": dono}, p):
@@ -508,6 +547,16 @@ func _criar_unidade(dono: int, tipo: String, p: Vector2i, movimentos: int) -> in
 	var id := _proximo_id
 	_proximo_id += 1
 	var dados: Dictionary = catalogo_unidades.get(tipo, {})
+	var bonus_do_dono := bonus_das_escolhas(dono)
+	# Doutrina de navegação dá um movimento a mais, e só à peça naval: a classe é lida do catálogo,
+	# como em toda regra de embarque, e o movimento a mais entra no nascimento e no máximo.
+	if String(dados.get("classe", "")) == "naval":
+		movimentos += int(bonus_do_dono.get("movimento_naval", 0))
+	# XP de nascença da doutrina: só a unidade de combate nasce com ele. A civil nasce com o traço
+	# da classe, que é promoção escolhida na produção e não custa XP.
+	var xp_de_nascenca := int(bonus_do_dono.get("xp_inicial", 0))
+	if int(dados.get("forca", 0)) <= 0:
+		xp_de_nascenca = 0
 	unidades.append({
 		"id": id, "dono": dono, "tipo": tipo, "tile": casa,
 		"movimentos": movimentos, "movimentos_max": movimentos,
@@ -523,6 +572,11 @@ func _criar_unidade(dono: int, tipo: String, p: Vector2i, movimentos: int) -> in
 		# Obra de melhoria em curso, do trabalhador. Vazio é unidade sem obra: a casa é
 		# obra_casa, os turnos que faltam são obra_turnos e o id é o de melhorias.json.
 		"obra_id": "", "obra_turnos": 0, "obra_casa": Vector2i(-1, -1),
+		# Experiência de combate e as promoções já compradas. A unidade civil nasce com o traço
+		# dela, que é promoção escolhida na produção e não custa XP: por isso a lista começa
+		# preenchida para o colono e para o trabalhador, e a XP deles nunca sobe.
+		"xp": xp_de_nascenca, "xp_barbaro": 0,
+		"promocoes": _promocoes_de_nascimento(tipo),
 	})
 	# Peça nova é origem de visão nova. A recusa de ataque por falta de vista depende
 	# disso: unidade criada de fora do turno (produção, cenário de prova, unidade inicial)
@@ -676,6 +730,31 @@ func rendimento(dono: int) -> Dictionary:
 		r.ouro += MARAVILHAS.soma(maravilhas_do_dono, catalogo_maravilhas, "ouro")
 		r.ciencia += MARAVILHAS.soma(maravilhas_do_dono, catalogo_maravilhas, "ciencia")
 		r.cultura += MARAVILHAS.soma(maravilhas_do_dono, catalogo_maravilhas, "cultura")
+	# Política social e doutrina entram depois de cidade, edifício e maravilha, e antes da
+	# alavanca de diagnóstico: o percentual incide sobre o total que o império já rende, e a
+	# alavanca continua sendo o último número da conta. As chaves por cidade valem cada uma por
+	# cidade, e a da capital vale uma vez só, na capital do dono.
+	var bonus := bonus_das_escolhas(dono)
+	var quantas := 0
+	for c in cidades:
+		if int(c.dono) == dono:
+			quantas += 1
+	if quantas > 0:
+		r.ouro += int(bonus.get("ouro_por_cidade", 0)) * quantas
+		r.ciencia += int(bonus.get("ciencia_por_cidade", 0)) * quantas
+		r.cultura += int(bonus.get("cultura_por_cidade", 0)) * quantas
+	if capital_do_dono(dono) >= 0:
+		r.cultura += int(bonus.get("cultura_na_capital", 0))
+	r.ouro = roundi(float(r.ouro) * (1.0 + float(bonus.get("ouro_pct", 0)) / 100.0))
+	r.ciencia = roundi(float(r.ciencia) * (1.0 + float(bonus.get("ciencia_pct", 0)) / 100.0))
+	r.cultura = roundi(float(r.cultura) * (1.0 + float(bonus.get("cultura_pct", 0)) / 100.0))
+	# Era dourada entra depois de política e doutrina e antes da alavanca de diagnóstico: vinte por
+	# cento no ouro e um ponto de cultura por cidade, que é o bônus plano da tabela da nota. A
+	# ciência fica de fora de propósito, e a produção é medida por cidade em producao_efetiva.
+	if dourada_em_curso(dono):
+		r.ouro = DOURADA.rendimento_com_dourada(int(r.ouro), "ouro", true)
+		if quantas > 0:
+			r.cultura += DOURADA.bonus_plano("cultura", true) * quantas
 	if multiplicador_de_ciencia > 1.0:
 		# Alavanca de diagnóstico: a ciência do turno vale mais, e o painel de cima lê o
 		# mesmo número, então barra e pesquisa não divergem.
@@ -812,7 +891,13 @@ func comida_da_cidade(cidade_id: int) -> int:
 	if c.is_empty():
 		return 0
 	# Sem piso, cidade cercada de montanha e colina nunca cresce.
-	return maxi(1, int(_rendimento_das_casas(c).comida))
+	var base := maxi(1, int(_rendimento_das_casas(c).comida))
+	# Doutrina de comida incide sobre o que as casas rendem, e o piso entra antes do percentual:
+	# assim cidade de uma casa não vira zero por arredondamento.
+	var pct := int(bonus_das_escolhas(int(c.dono)).get("comida_pct", 0))
+	if pct != 0:
+		return maxi(1, roundi(float(base) * (1.0 + float(pct) / 100.0)))
+	return base
 
 
 func cidade_do_tile(p: Vector2i) -> int:
@@ -1083,6 +1168,9 @@ func producao_turno(cidade_id: int) -> int:
 	var obras_da_cidade: Array = MARAVILHAS.da_cidade(maravilhas, int(c.get("id", -1)))
 	if not obras_da_cidade.is_empty():
 		total += MARAVILHAS.soma(obras_da_cidade, catalogo_maravilhas, "producao")
+	# Produção de doutrina por cidade entra aqui, junto com casa, edifício e maravilha, e antes
+	# da felicidade, que multiplica o total em producao_efetiva.
+	total += int(bonus_das_escolhas(int(c.dono)).get("producao_por_cidade", 0))
 	return total
 
 
@@ -1101,13 +1189,13 @@ func _rendimento_do_edificio(ed_id: String, chave: String) -> int:
 # é a pressão que dá função a Monumento, Templo, Teatro, Aqueduto e Catedral.
 func felicidade_da_cidade(cidade_id: int) -> int:
 	var partes := _partes_da_felicidade(cidade_id)
-	return int(partes.base) + int(partes.edificios) + int(partes.populacao) + int(partes.luxos) + int(partes.maravilhas)
+	return int(partes.base) + int(partes.edificios) + int(partes.populacao) + int(partes.luxos) + int(partes.maravilhas) + int(partes.escolhas) + int(partes.dourada)
 
 
 func _partes_da_felicidade(cidade_id: int) -> Dictionary:
 	var c := cidade_por_id(cidade_id)
 	if c.is_empty():
-		return {"base": 0, "edificios": 0, "populacao": 0, "luxos": 0, "maravilhas": 0}
+		return {"base": 0, "edificios": 0, "populacao": 0, "luxos": 0, "maravilhas": 0, "escolhas": 0, "dourada": 0}
 	var edificios := 0
 	for ed_id in c.get("edificios", []):
 		edificios += _rendimento_do_edificio(String(ed_id), "felicidade")
@@ -1116,12 +1204,25 @@ func _partes_da_felicidade(cidade_id: int) -> Dictionary:
 	# cidade precisa poder explicar de onde vieram os dois pontos dos Jardins Suspensos.
 	var maravilhas_da_cidade := MARAVILHAS.soma(
 		MARAVILHAS.da_cidade(maravilhas, int(c.id)), catalogo_maravilhas, "felicidade")
+	# Felicidade de política e de doutrina é parcela própria, como a da maravilha: o painel da
+	# cidade precisa poder dizer que o ponto veio da escolha, e não de um edifício que ela não tem.
+	# A chave `felicidade` é a mesma coisa que `felicidade_por_cidade`: a tabela de política só
+	# declara a primeira quando o texto é por cidade, então as duas somam no mesmo lugar.
+	var do_dono := int(c.get("dono", -1))
+	var bonus_local := bonus_das_escolhas(do_dono)
+	var escolhas := int(bonus_local.get("felicidade", 0)) + int(bonus_local.get("felicidade_por_cidade", 0))
+	if capital_do_dono(do_dono) == int(c.id):
+		escolhas += int(bonus_local.get("felicidade_na_capital", 0))
 	return {
 		"base": FELICIDADE_BASE,
 		"edificios": edificios,
 		"populacao": populacao,
 		"luxos": _luxos_da_cidade(c),
 		"maravilhas": maravilhas_da_cidade,
+		"escolhas": escolhas,
+		# Era dourada é parcela própria pela mesma razão da maravilha: é o painel da cidade que
+		# precisa poder dizer que o ponto veio da era, e não de um prédio que ela não tem.
+		"dourada": DOURADA.bonus_plano("felicidade", dourada_em_curso(do_dono)),
 	}
 
 
@@ -1172,6 +1273,19 @@ func producao_efetiva(cidade_id: int) -> int:
 	if c.is_empty():
 		return base
 	var valor := roundi(float(base) * multiplicador_da_felicidade(cidade_id))
+	# Produção de política e doutrina entra depois da felicidade, sobre o que a cidade já entrega
+	# contente ou infeliz. O percentual de obra vale só quando a fila está numa maravilha, que é o
+	# que o texto da política promete: "+25% de produção ao construir maravilha".
+	var bonus_local := bonus_das_escolhas(int(c.dono))
+	var pct := int(bonus_local.get("producao_pct", 0))
+	if catalogo_maravilhas.has(String(c.get("fila", ""))):
+		pct += int(bonus_local.get("producao_de_maravilha_pct", 0))
+	if pct != 0:
+		valor = maxi(1, roundi(float(valor) * (1.0 + float(pct) / 100.0)))
+	# Era dourada por último, sobre o que a cidade já entrega: os vinte por cento da tabela valem
+	# para a produção, e o número é o mesmo que o HUD mostra na barra do dono.
+	if dourada_em_curso(int(c.dono)):
+		valor = DOURADA.rendimento_com_dourada(valor, "producao", true)
 	if divida_do_dono(int(c.dono)) > 0:
 		valor = maxi(1, roundi(float(valor) / 2.0))
 	return valor
@@ -1209,7 +1323,9 @@ func opcoes_da_cidade(cidade_id: int) -> Array:
 		var d := _disponibilidade_com(c, String(u.id), construidos, erguidos, prontas)
 		saida.append({
 			"id": String(u.id), "nome": String(u.nome), "tipo": "unidade",
-			"custo": int(u.custo), "bloqueio": String(d.motivo),
+			# O preço da lista é o que a cidade vai pagar, com o desconto de política e doutrina:
+			# painel com um número e fila cobrando outro é o defeito que a função evita.
+			"custo": custo_de_unidade(String(u.id), dono), "bloqueio": String(d.motivo),
 		})
 	for chave in catalogo_edificios.keys():
 		var e: Dictionary = catalogo_edificios[chave]
@@ -1363,7 +1479,7 @@ func _opcoes_producao_com(construidos: Dictionary, dono: int, prontas := {}) -> 
 			continue
 		saida.append({
 			"id": String(u.id), "nome": String(u.nome), "tipo": "unidade",
-			"custo": int(u.custo),
+			"custo": custo_de_unidade(String(u.id), dono),
 			# A lista do dono passa pela mesma regra da cidade: a IA não pode enfileirar o que
 			# a tecnologia dele ainda não liberou. Só a costa fica de fora, porque ela depende
 			# da casa e não do dono.
@@ -1417,7 +1533,7 @@ func cidade_detalhe(cidade_id: int) -> Dictionary:
 	var custo := 0
 	var restantes := 0
 	if fila != "":
-		var item := _item_do_catalogo(fila)
+		var item := _item_do_catalogo(fila, int(c.dono))
 		if not item.is_empty():
 			custo = int(item.custo)
 			restantes = ceili(float(custo - progresso) / float(maxi(producao, 1)))
@@ -1672,6 +1788,14 @@ func executar(comando: Dictionary) -> Dictionary:
 			return _comando_atacar(comando)
 		"fortificar":
 			return _comando_fortificar(comando)
+		"promover":
+			return _comando_promover(comando)
+		"adotar_politica":
+			return _comando_adotar_politica(comando)
+		"escolher_doutrina":
+			return _comando_escolher_doutrina(comando)
+		"usar_grande_pessoa":
+			return _comando_usar_grande_pessoa(comando)
 		"dormir":
 			return _comando_dormir(comando)
 		"despertar":
@@ -1895,6 +2019,464 @@ func _comando_fortificar(comando: Dictionary) -> Dictionary:
 	u.rota = []
 	u.movimentos = 0
 	return {"ok": true, "motivo": "", "eventos": []}
+
+
+# - promover {"tipo": "promover", "unidade": id, "promocao": id}: gasta a experiência da unidade
+#   numa das promoções da classe dela. A recusa sai com o motivo da ficha, e não com um texto
+#   novo: o painel mostra o mesmo motivo antes do clique. Promoção que mexe em movimento sobe o
+#   teto da unidade e o movimento que sobrou no turno, senão ela só valeria amanhã.
+func _comando_promover(comando: Dictionary) -> Dictionary:
+	var u := unidade_por_id(int(comando.get("unidade", -1)))
+	if u.is_empty():
+		return _falha("unidade inexistente")
+	if int(u.dono) != int(comando.get("jogador", DONO_DA_VEZ)):
+		return _falha("unidade de outro jogador")
+	var id := String(comando.get("promocao", ""))
+	var escolhidas: Array = u.get("promocoes", [])
+	var motivo := PROMOCOES.bloqueio(id, _classe_de(String(u.tipo)), int(u.get("xp", 0)), escolhidas)
+	if motivo != "":
+		return _falha(motivo)
+	escolhidas.append(id)
+	u["promocoes"] = escolhidas
+	_ajustar_movimento_da_promocao(u)
+	return {"ok": true, "motivo": "", "eventos": [], "promocoes": escolhidas.duplicate(),
+		"xp": int(u.get("xp", 0)), "nivel": PROMOCOES.nivel(int(u.get("xp", 0)))}
+
+
+# Movimento depois de promoção. O teto vem da tabela de unidades mais o que as promoções somam,
+# e a diferença entra também no movimento do turno: comprar Navegação Costeira no meio do turno
+# tem de deixar o navio andar a casa nova agora, não no turno que vem.
+func _ajustar_movimento_da_promocao(u: Dictionary) -> void:
+	var tipo := String(u.get("tipo", ""))
+	var base := int(catalogo_unidades.get(tipo, {}).get("movimento", MOVIMENTOS_PADRAO))
+	var em_agua := _classe_de(tipo) == "naval"
+	var teto := PROMOCOES.movimento_efetivo(base, u.get("promocoes", []), em_agua, false)
+	var diferenca := teto - int(u.get("movimentos_max", base))
+	if diferenca != 0:
+		u["movimentos_max"] = teto
+		u["movimentos"] = maxi(0, int(u.get("movimentos", 0)) + diferenca)
+
+
+# Tudo o que o cartão da unidade precisa saber sobre promoção, numa resposta só: XP, nível, o
+# marco seguinte, o que já foi escolhido e, para cada opção que ainda não foi comprada, o motivo
+# de ela estar liberada ou travada. O painel não recria a regra, ele desenha esta lista.
+func promocoes_da_unidade(unidade_id: int) -> Dictionary:
+	var u := unidade_por_id(unidade_id)
+	if u.is_empty():
+		return {}
+	var classe := _classe_de(String(u.tipo))
+	var xp := int(u.get("xp", 0))
+	var escolhidas: Array = u.get("promocoes", [])
+	var opcoes: Array = []
+	for bruto in PROMOCOES.da_classe(classe):
+		var id := String(bruto)
+		opcoes.append({
+			"id": id, "nome": PROMOCOES.nome(id), "efeito": String(PROMOCOES.ficha(id).get("efeito", "")),
+			"custo": PROMOCOES.custo(id), "escolhida": escolhidas.has(id),
+			"bloqueio": PROMOCOES.bloqueio(id, classe, xp, escolhidas),
+		})
+	return {
+		"unidade": unidade_id, "classe": classe, "xp": xp, "xp_barbaro": int(u.get("xp_barbaro", 0)),
+		"nivel": PROMOCOES.nivel(xp), "proximo_marco": PROMOCOES.proximo_marco(xp),
+		"escolhidas": escolhidas.duplicate(), "opcoes": opcoes,
+	}
+
+
+# O que o botão Promover precisa para nascer aceso ou apagado: as opções livres agora e, quando
+# não há nenhuma, o motivo em português de jogador. A tradução mora aqui, junto da regra, para o
+# painel não manter uma segunda cópia dos bloqueios do módulo.
+func promocao_do_cartao(unidade_id: int) -> Dictionary:
+	var cartao := promocoes_da_unidade(unidade_id)
+	if cartao.is_empty():
+		return {"pode": false, "motivo": "", "opcoes": []}
+	var livres: Array = []
+	var motivo := ""
+	for bruto in cartao.get("opcoes", []):
+		var opcao: Dictionary = bruto
+		if bool(opcao.get("escolhida", false)):
+			continue
+		var bloqueio := String(opcao.get("bloqueio", ""))
+		if bloqueio == "":
+			livres.append({
+				"id": String(opcao.get("id", "")),
+				"nome": PROMOCOES.nome(String(opcao.get("id", ""))),
+				"efeito": PROMOCOES.efeito_na_tela(String(opcao.get("id", ""))),
+			})
+		elif motivo == "":
+			motivo = _texto_do_bloqueio_da_promocao(bloqueio)
+	return {
+		"pode": not livres.is_empty(), "motivo": motivo if livres.is_empty() else "",
+		"opcoes": livres, "xp": int(cartao.get("xp", 0)), "nivel": int(cartao.get("nivel", 0)),
+		"proximo_marco": int(cartao.get("proximo_marco", -1)),
+		"escolhidas": (cartao.get("escolhidas", []) as Array).duplicate(),
+	}
+
+
+func _texto_do_bloqueio_da_promocao(bloqueio: String) -> String:
+	# O módulo devolve o bloqueio em chave curta e sem acento; a tela escreve a frase do jogador.
+	if bloqueio.begins_with("exige "):
+		return "Exige %s de experiência" % bloqueio.trim_prefix("exige ").get_slice(" ", 0)
+	match bloqueio:
+		"ja escolhida":
+			return "Já escolhida"
+		"escolhida na producao":
+			return "Escolhida na produção"
+		"nao e desta classe":
+			return "Não é desta classe"
+		"promocao desconhecida":
+			return "Promoção desconhecida"
+	return bloqueio.capitalize()
+
+
+# ------------------------------------------------------------------ política e doutrina
+
+
+# As dezoito chaves de efeito, somadas, por dono. Política social e doutrina são dois catálogos,
+# mas o efeito é um número só: quem aplica lê esta soma e não precisa saber de onde veio. O cache
+# é refeito a cada escolha e ao recomeçar a partida, e não a cada turno, porque adotar é a única
+# coisa que muda a soma.
+func bonus_das_escolhas(dono: int) -> Dictionary:
+	var chave := int(dono)
+	if _bonus_das_escolhas.has(chave):
+		return _bonus_das_escolhas[chave]
+	var soma := {}
+	for nome_bruto in DOUTRINAS.CHAVES:
+		soma[String(nome_bruto)] = 0
+	# Chave que não é do catálogo de doutrina mas o agregador precisa: o percentual de produção
+	# que vale só ao erguer maravilha.
+	soma["producao_de_maravilha_pct"] = 0
+	var j := jogador(dono)
+	if not j.is_empty():
+		var da_politica: Dictionary = POLITICAS.soma_dos_efeitos(j.get("politicas", []))
+		# O producao_pct da política é "+25% de produção ao construir maravilha" e o da doutrina é
+		# "+10% de produção" geral: é a mesma chave com dois sentidos. A política sai da soma geral
+		# e entra na chave da obra, senão a doutrina viraria bônus de maravilha e a política,
+		# produção de tudo. O desvio fica dito aqui porque é o único do agregador.
+		soma["producao_de_maravilha_pct"] = int(da_politica.get("producao_pct", 0))
+		da_politica.erase("producao_pct")
+		_somar_no_bonus(soma, da_politica)
+		_somar_no_bonus(soma, DOUTRINAS.soma_dos_efeitos(j.get("doutrinas", [])))
+	_bonus_das_escolhas[chave] = soma
+	return soma
+
+
+func _somar_no_bonus(soma: Dictionary, fonte: Dictionary) -> void:
+	for nome in fonte.keys():
+		var chave := String(nome)
+		soma[chave] = int(soma.get(chave, 0)) + int(fonte[nome])
+
+
+# Era do dono é a da tecnologia mais adiantada que ele concluiu, na mesma ordem de eras que a
+# doutrina usa. Quem não concluiu nada está na era antiga, que é onde a partida começa: sem isso
+# a primeira doutrina ficaria presa para sempre, porque a era não existe em lugar nenhum do estado.
+func era_do_dono(dono: int) -> String:
+	var atual := 0
+	var concluidas: Array = pesquisa.get(int(dono), {}).get("concluidas", [])
+	for tec_bruta in concluidas:
+		var era := String(tecnologias.get(String(tec_bruta), {}).get("era", ""))
+		var posicao := DOUTRINAS.ERAS.find(era)
+		if posicao > atual:
+			atual = posicao
+	return String(DOUTRINAS.ERAS[atual])
+
+
+# Custo de unidade com o desconto de política e doutrina. A conta mora numa função só porque o
+# painel da cidade, a lista do dono e a fila de produção precisam do mesmo número: desconto
+# aplicado num lugar e não no outro faria a tela anunciar um preço e a cidade pagar outro. A
+# chave é negativa na tabela (desconto), então o sinal entra direto no multiplicador.
+func custo_de_unidade(tipo: String, dono: int) -> int:
+	var dados: Dictionary = catalogo_unidades.get(tipo, {})
+	var base := int(dados.get("custo", 0))
+	var pct := int(bonus_das_escolhas(dono).get("custo_de_unidade_pct", 0))
+	if pct == 0 or base <= 0:
+		return base
+	return maxi(1, roundi(float(base) * (1.0 + float(pct) / 100.0)))
+
+
+func _comando_adotar_politica(comando: Dictionary) -> Dictionary:
+	# Adotar política gasta cultura do saldo do dono e não pede cidade: a escolha é do império.
+	var dono := int(comando.get("jogador", DONO_DA_VEZ))
+	var j := jogador(dono)
+	if j.is_empty():
+		return _falha("jogador invalido")
+	var id := String(comando.get("politica", ""))
+	var escolhidas: Array = j.get("politicas", [])
+	var motivo := POLITICAS.bloqueio(id, int(j.cultura), escolhidas)
+	if motivo != "":
+		# A recusa leva a frase de tela junto: quem chama não precisa conhecer a tabela de
+		# motivos do módulo, e o texto acentuado mora do lado de quem desenha.
+		var recusa := _falha(motivo)
+		recusa["motivo_jogador"] = _texto_do_bloqueio_da_politica(motivo)
+		return recusa
+	var custo := POLITICAS.custo(id)
+	j.cultura = maxi(0, int(j.cultura) - custo)
+	var lista: Array = escolhidas.duplicate()
+	lista.append(id)
+	j["politicas"] = lista
+	_bonus_das_escolhas.clear()
+	_avisar("politica", "%s adotou a política %s." % [String(j.nome), POLITICAS.nome(id)], dono)
+	return {"ok": true, "motivo": "", "eventos": ["politica"]}
+
+
+func _comando_escolher_doutrina(comando: Dictionary) -> Dictionary:
+	# Doutrina não custa cultura: ela é conquistada pela era, e a escolha é qual das duas daquela
+	# era vale. O bloqueio do módulo é quem confere era, repetida e o teto de sete.
+	var dono := int(comando.get("jogador", DONO_DA_VEZ))
+	var j := jogador(dono)
+	if j.is_empty():
+		return _falha("jogador invalido")
+	var id := String(comando.get("doutrina", ""))
+	var escolhidas: Array = j.get("doutrinas", [])
+	var motivo := DOUTRINAS.bloqueio(id, era_do_dono(dono), escolhidas)
+	if motivo != "":
+		var recusa := _falha(motivo)
+		recusa["motivo_jogador"] = _texto_do_bloqueio_da_doutrina(motivo)
+		return recusa
+	var lista: Array = escolhidas.duplicate()
+	lista.append(id)
+	j["doutrinas"] = lista
+	_bonus_das_escolhas.clear()
+	_avisar("doutrina", "%s escolheu a doutrina %s." % [String(j.nome), DOUTRINAS.nome(id)], dono)
+	return {"ok": true, "motivo": "", "eventos": ["doutrina"]}
+
+
+# O motivo da recusa em texto de tela. O módulo fala em texto de máquina (sem acento, para as
+# provas), e a tradução mora aqui, do lado de quem desenha: é a mesma divisão da promoção.
+func _texto_do_bloqueio_da_politica(motivo: String) -> String:
+	match motivo:
+		"politica que nao existe":
+			return "Política que não existe"
+		"ramo ja completo":
+			return "Este ramo já está completo"
+		"ja escolhida":
+			return "Já adotada"
+		"a anterior deste ramo ainda nao foi escolhida":
+			return "A anterior deste ramo ainda não foi adotada"
+	if motivo.begins_with("exige "):
+		return "Exige %s" % motivo.substr(6)
+	return motivo
+
+
+func _texto_do_bloqueio_da_doutrina(motivo: String) -> String:
+	match motivo:
+		"doutrina que nao existe":
+			return "Doutrina que não existe"
+		"ja escolhida":
+			return "Já escolhida"
+		"as sete ja foram escolhidas":
+			return "As sete já foram escolhidas"
+	if motivo.begins_with("exige a era "):
+		return "Exige a era %s" % motivo.substr(12)
+	return motivo
+
+
+# O catálogo da tela de políticas, no formato que a placa genérica de escolhas desenha. As três
+# seções são os três ramos, na ordem do módulo, e cada linha diz o preço, o efeito e por que está
+# travada quando está. `custo_texto` existe para a placa não precisar saber que política custa
+# cultura e doutrina não custa nada.
+func catalogo_de_politicas(dono: int) -> Dictionary:
+	var j := jogador(dono)
+	var escolhidas: Array = j.get("politicas", [])
+	var saldo := int(j.get("cultura", 0))
+	var secoes := []
+	for ramo_bruto in POLITICAS.RAMOS:
+		var ramo := String(ramo_bruto)
+		var itens := []
+		for id_bruto in POLITICAS.do_ramo(ramo):
+			var id := String(id_bruto)
+			itens.append(_item_de_politica(id, saldo, escolhidas))
+		secoes.append({"titulo": POLITICAS.nome_do_ramo(ramo), "itens": itens})
+	return {
+		"titulo": "Políticas sociais",
+		"resumo": "%d de %d adotadas" % [escolhidas.size(), POLITICAS.IDS.size()],
+		"saldo": "%d de cultura" % saldo,
+		"rodape": "Clique numa política livre para adotar. Esc fecha.",
+		"fechar_texto": "Fechar",
+		"secoes": secoes,
+	}
+
+
+func _item_de_politica(id: String, saldo: int, escolhidas: Array) -> Dictionary:
+	var motivo := POLITICAS.bloqueio(id, saldo, escolhidas)
+	var estado := "livre"
+	if escolhidas.has(id):
+		estado = "adotada"
+	elif motivo != "":
+		estado = "bloqueada"
+	return {
+		"id": id, "nome": POLITICAS.nome(id),
+		"custo_texto": "%d de cultura" % POLITICAS.custo(id),
+		"efeito": String(POLITICAS.ficha(id).get("efeito", "")),
+		"estado": estado,
+		"motivo": "" if estado != "bloqueada" else _texto_do_bloqueio_da_politica(motivo),
+	}
+
+
+# O catálogo da tela de doutrinas: uma seção por era, as oito sempre na tela. Mostrar a era que
+# ainda não chegou é de propósito, porque a doutrina é a recompensa de chegar nela e o jogador
+# precisa ver o que está esperando.
+func catalogo_de_doutrinas(dono: int) -> Dictionary:
+	var j := jogador(dono)
+	var escolhidas: Array = j.get("doutrinas", [])
+	var era := era_do_dono(dono)
+	var secoes := []
+	for era_bruta in DOUTRINAS.ERAS:
+		var da_era := String(era_bruta)
+		var itens := []
+		for id_bruto in DOUTRINAS.da_era(da_era):
+			var id := String(id_bruto)
+			itens.append(_item_de_doutrina(id, era, escolhidas))
+		var titulo := DOUTRINAS.nome_da_era(da_era)
+		if da_era == era:
+			titulo += "  ·  era atual"
+		secoes.append({"titulo": titulo, "itens": itens})
+	return {
+		"titulo": "Doutrinas",
+		"resumo": "%d de %d escolhidas" % [escolhidas.size(), DOUTRINAS.MAXIMAS],
+		"saldo": "Era %s" % DOUTRINAS.nome_da_era(era),
+		"rodape": "Uma doutrina por era, até sete. Esc fecha.",
+		"fechar_texto": "Fechar",
+		"secoes": secoes,
+	}
+
+
+func _item_de_doutrina(id: String, era: String, escolhidas: Array) -> Dictionary:
+	var motivo := DOUTRINAS.bloqueio(id, era, escolhidas)
+	var estado := "livre"
+	if escolhidas.has(id):
+		estado = "adotada"
+	elif motivo != "":
+		estado = "bloqueada"
+	return {
+		"id": id, "nome": DOUTRINAS.nome(id),
+		"custo_texto": "sem custo",
+		"efeito": String(DOUTRINAS.ficha(id).get("efeito", "")),
+		"estado": estado,
+		"motivo": "" if estado != "bloqueada" else _texto_do_bloqueio_da_doutrina(motivo),
+	}
+
+
+# O catálogo da tela de grandes pessoas: a mão do dono e os generais que já estão no mapa. O ponto
+# de cada tipo mora no saldo porque é ele que diz quanto falta para a próxima nascer, junto da era
+# dourada em curso: são os dois estados que não cabem na barra de treze pixels.
+func catalogo_de_pessoas(dono: int) -> Dictionary:
+	var estado := _estado_das_pessoas(dono)
+	var nascidos: Dictionary = estado.get("nascidos", {})
+	var pontos: Dictionary = estado.get("pontos", {})
+	var progresso := PackedStringArray()
+	var nascidas := 0
+	for tipo_bruto in GRANDES.TIPOS:
+		var tipo := String(tipo_bruto)
+		var quantas := int(nascidos.get(tipo, 0))
+		nascidas += quantas
+		if quantas >= GRANDES.LIMITE_POR_TIPO:
+			progresso.append(tipo + " no teto")
+			continue
+		progresso.append("%s %d/%d" % [tipo, int(pontos.get(tipo, 0)), GRANDES.limiar(quantas)])
+	var barra := barra_da_dourada(dono)
+	var saldo := "  ·  ".join(progresso)
+	if barra != "":
+		saldo += "  ·  " + barra
+	var contagem := {}
+	for bruto in estado.get("disponiveis", []):
+		if typeof(bruto) != TYPE_DICTIONARY:
+			continue
+		var tipo := String(bruto.get("tipo", ""))
+		if tipo.is_empty():
+			continue
+		contagem[tipo] = int(contagem.get(tipo, 0)) + 1
+	var na_mao := []
+	var somados := 0
+	for tipo_bruto in GRANDES.TIPOS:
+		var tipo := String(tipo_bruto)
+		var quantos := int(contagem.get(tipo, 0))
+		if quantos <= 0:
+			continue
+		somados += quantos
+		var nome := "Grande " + tipo
+		if quantos > 1:
+			nome += "  ·  %d esperando" % quantos
+		na_mao.append({
+			"id": tipo, "nome": nome, "custo_texto": "sem custo",
+			"efeito": _texto_do_efeito_da_pessoa(tipo),
+			"estado": "livre", "motivo": "",
+		})
+	if na_mao.is_empty():
+		na_mao.append({
+			"id": "nenhuma", "nome": "Nenhuma grande pessoa esperando",
+			"custo_texto": "sem custo",
+			"efeito": "O ponto de cada tipo sobe com o rendimento das cidades grandes e com as maravilhas. O general soma no combate.",
+			"estado": "bloqueada", "motivo": "junte pontos",
+		})
+	var no_mapa := []
+	for bruto in estado.get("generais", []):
+		if typeof(bruto) != TYPE_DICTIONARY:
+			continue
+		var general: Dictionary = bruto
+		var casa: Vector2i = general.get("tile", Vector2i(-1, -1))
+		var onde := "fora do mapa"
+		if casa.x >= 0:
+			var da_cidade: Dictionary = cidade_no_tile(casa)
+			onde = "em " + String(da_cidade.get("nome", "casa %d,%d" % [casa.x, casa.y]))
+		no_mapa.append({
+			"id": "general_no_mapa", "nome": "Grande general  ·  " + onde,
+			"custo_texto": "no mapa",
+			"efeito": "Dá quinze por cento de força às peças de terra a até duas casas dele e não se gasta.",
+			"estado": "bloqueada", "motivo": "fica no mapa",
+		})
+	var secoes := [{"titulo": "Na mão", "itens": na_mao}]
+	if not no_mapa.is_empty():
+		secoes.append({"titulo": "No mapa", "itens": no_mapa})
+	return {
+		"titulo": "Grandes pessoas",
+		"resumo": "%d na mão  ·  %d nascidas" % [somados, nascidas],
+		"saldo": saldo,
+		"rodape": "Clique numa pessoa para usar. O general não se usa: ele fica no mapa. Esc fecha.",
+		"fechar_texto": "Fechar",
+		"secoes": secoes,
+	}
+
+
+# O efeito de cada tipo na língua do jogador. O texto de máquina do módulo não serve aqui: a tela
+# é o que ele lê antes de gastar a pessoa, e o número de turnos tem de estar escrito.
+func _texto_do_efeito_da_pessoa(tipo: String) -> String:
+	match tipo:
+		"artista":
+			return "Começa agora uma era dourada de dez turnos, mesmo no meio da recarga."
+		"cientista":
+			return "Seis turnos de ciência do império entram na pesquisa atual."
+		"general":
+			return "Fica no mapa e reforça as peças de terra em volta."
+	return GRANDES.texto_do_nascimento(tipo)
+
+
+# A IA escolhe como o jogador escolhe: pelos comandos, e recusa é recusa. Uma política por turno,
+# e só com o que sobra depois de guardar a cultura da próxima casa de fronteira; uma doutrina por
+# turno, a primeira livre da era dela. Ordem fixa de catálogo, então a mesma semente dá a mesma
+# escolha, que é o que a assinatura do estado exige.
+func _adotar_escolhas_da_ia(dono: int) -> void:
+	var j := jogador(dono)
+	if j.is_empty():
+		return
+	var reserva := 0
+	var capital := capital_do_dono(dono)
+	if capital >= 0:
+		reserva = cultura_para_expandir(capital)
+	var escolhidas: Array = j.get("politicas", [])
+	for id_bruto in POLITICAS.IDS:
+		var id := String(id_bruto)
+		if not POLITICAS.pode_escolher(id, int(j.cultura) - reserva, escolhidas):
+			continue
+		executar({"tipo": "adotar_politica", "politica": id, "jogador": dono})
+		break
+	var da_era: Array = j.get("doutrinas", [])
+	var era := era_do_dono(dono)
+	for id_bruto in DOUTRINAS.da_era(era):
+		var id := String(id_bruto)
+		if not DOUTRINAS.pode_escolher(id, era, da_era):
+			continue
+		executar({"tipo": "escolher_doutrina", "doutrina": id, "jogador": dono})
+		break
 
 
 func _comando_dormir(comando: Dictionary) -> Dictionary:
@@ -2529,7 +3111,7 @@ func _comando_produzir(comando: Dictionary) -> Dictionary:
 	if c.is_empty() or int(c.dono) != dono:
 		return _falha("cidade invalida")
 	var item_id := String(comando.get("item", ""))
-	var item := _item_do_catalogo(item_id)
+	var item := _item_do_catalogo(item_id, dono)
 	if item.is_empty():
 		return _falha("item invalido")
 	# Quem decide se o item entra na fila é disponibilidade(), a mesma consulta que o painel usa
@@ -2562,13 +3144,15 @@ func _comando_cancelar(comando: Dictionary) -> Dictionary:
 	return {"ok": true, "motivo": "", "eventos": ["producao"]}
 
 
-func _item_do_catalogo(item_id: String) -> Dictionary:
-	# Unidade e edifício viram a mesma forma para a fila e para o painel.
+func _item_do_catalogo(item_id: String, dono := -1) -> Dictionary:
+	# Unidade e edifício viram a mesma forma para a fila e para o painel. O desconto de política e
+	# de doutrina vale para a unidade, e só quando quem pergunta diz de quem é a fila: sem dono
+	# (consulta de catálogo pura) o número é o da tabela.
 	if catalogo_unidades.has(item_id):
 		var u: Dictionary = catalogo_unidades[item_id]
 		return {
 			"id": String(u.id), "nome": String(u.nome),
-			"tipo": "unidade", "custo": int(u.custo),
+			"tipo": "unidade", "custo": custo_de_unidade(item_id, dono) if dono >= 0 else int(u.custo),
 		}
 	if catalogo_edificios.has(item_id):
 		var e: Dictionary = catalogo_edificios[item_id]
@@ -2584,6 +3168,338 @@ func _item_do_catalogo(item_id: String) -> Dictionary:
 			"tipo": "maravilha", "custo": MARAVILHAS.custo(catalogo_maravilhas, item_id),
 		}
 	return {}
+
+
+# ------------------------------------------------------------------ era dourada e grandes pessoas
+
+# A era dourada é do dono e vive em três números: os turnos que faltam, quantas já ocorreram (o
+# limiar sobe três a cada uma) e há quantos turnos a última terminou, com -1 em "nunca houve".
+# A conta é toda de dourada.gd; o estado é do jogo, como o módulo pede no cabeçalho dele.
+func _estado_da_dourada(dono: int) -> Dictionary:
+	if not douradas.has(dono):
+		douradas[dono] = {"turnos": 0, "quantas": 0, "desde": -1}
+	return douradas[dono]
+
+
+func turnos_da_dourada(dono: int) -> int:
+	return int(_estado_da_dourada(dono).get("turnos", 0))
+
+
+func dourada_em_curso(dono: int) -> bool:
+	return DOURADA.em_curso(turnos_da_dourada(dono))
+
+
+func eras_douradas_do_dono(dono: int) -> int:
+	return int(_estado_da_dourada(dono).get("quantas", 0))
+
+
+# O aviso curto da era dourada para o HUD, e vazio quando não há era dourada valendo.
+func texto_da_dourada(dono: int) -> String:
+	var turnos := turnos_da_dourada(dono)
+	if turnos <= 0:
+		return ""
+	return DOURADA.texto_do_aviso(turnos)
+
+
+# A barra de duração da era dourada, e vazio quando ela não está valendo.
+func barra_da_dourada(dono: int) -> String:
+	var turnos := turnos_da_dourada(dono)
+	if turnos <= 0:
+		return ""
+	return DOURADA.texto_da_barra(turnos)
+
+
+# Soma da felicidade das cidades do dono, que é o gatilho da era dourada. Devolve -1 quando não há
+# cidade nenhuma ou quando alguma está abaixo de zero: a nota exige a soma no limiar e nenhuma
+# cidade infeliz, e quem soma é o jogo, porque o módulo só recebe o número pronto.
+func felicidade_do_imperio(dono: int) -> int:
+	var soma := 0
+	var achou := false
+	for c in cidades:
+		if int(c.dono) != dono:
+			continue
+		var f := felicidade_da_cidade(int(c.id))
+		if f < 0:
+			return -1
+		soma += f
+		achou = true
+	return soma if achou else -1
+
+
+# Um passo da era dourada por dono, no começo do turno dele e antes do rendimento: a era que começa
+# agora já vale neste turno, e a que termina não vale mais. Devolve os avisos para o resto do turno.
+func _avancar_dourada(dono: int, avisos: Array) -> void:
+	var e := _estado_da_dourada(dono)
+	var turnos := int(e.get("turnos", 0))
+	if turnos > 0:
+		turnos = DOURADA.avancar(turnos)
+		e["turnos"] = turnos
+		if turnos == 0:
+			e["desde"] = 0
+			_avisar("dourada", "A era dourada de %s terminou." % String(jogador(dono).get("nome", "")), dono)
+			if not avisos.has("dourada"):
+				avisos.append("dourada")
+		elif DOURADA.acabando(turnos):
+			_avisar("dourada", DOURADA.texto_do_aviso(turnos) + ".", dono)
+			if not avisos.has("dourada"):
+				avisos.append("dourada")
+		return
+	if int(e.get("desde", -1)) >= 0:
+		e["desde"] = int(e["desde"]) + 1
+	var soma := felicidade_do_imperio(dono)
+	if soma < 0:
+		return
+	var limiar := DOURADA.limiar(int(e.get("quantas", 0)))
+	if not DOURADA.deve_comecar_no_limiar(soma, false, 0, int(e.get("desde", -1)), limiar):
+		return
+	_comecar_dourada(dono, avisos)
+
+
+# Começa uma era dourada agora, sem passar pela recarga: é o caminho do gatilho da felicidade, que
+# já conferiu as duas regras, e o do grande artista, que a nota manda começar na hora, mesmo no
+# meio da recarga. Quem chama decide; este trecho só liga a contagem e avisa.
+func _comecar_dourada(dono: int, avisos: Array) -> void:
+	var e := _estado_da_dourada(dono)
+	e["turnos"] = DOURADA.comecar()
+	e["quantas"] = int(e.get("quantas", 0)) + 1
+	e["desde"] = -1
+	_avisar("dourada", "Começou uma era dourada para %s: %d turnos." % [
+		String(jogador(dono).get("nome", "")), int(e["turnos"])], dono)
+	if not avisos.has("dourada"):
+		avisos.append("dourada")
+
+
+# O estado das grandes pessoas de um dono: pontos e nascidos por tipo, a mão de quem espera uso, os
+# generais vivos e o contador do rodízio. Nasce vazio e é criado na primeira leitura.
+func _estado_das_pessoas(dono: int) -> Dictionary:
+	if not grandes.has(dono):
+		grandes[dono] = {
+			"pontos": {"artista": 0, "cientista": 0, "general": 0},
+			"nascidos": {"artista": 0, "cientista": 0, "general": 0},
+			"disponiveis": [],
+			"generais": [],
+			"sequencia": 0,
+		}
+	return grandes[dono]
+
+
+func pontos_de_grande_pessoa(dono: int) -> Dictionary:
+	return _estado_das_pessoas(dono).get("pontos", {})
+
+
+func grandes_pessoas_disponiveis(dono: int) -> Array:
+	return _estado_das_pessoas(dono).get("disponiveis", [])
+
+
+func generais_do_dono(dono: int) -> Array:
+	return _estado_das_pessoas(dono).get("generais", [])
+
+
+# O resumo das grandes pessoas na mão, para o HUD: um item por tipo na ordem do módulo.
+func texto_das_grandes_pessoas(dono: int) -> String:
+	var lista := grandes_pessoas_disponiveis(dono)
+	if lista.is_empty():
+		return ""
+	var partes := PackedStringArray()
+	for bruto in lista:
+		if typeof(bruto) != TYPE_DICTIONARY:
+			continue
+		var tipo := String(bruto.get("tipo", ""))
+		if tipo.is_empty():
+			continue
+		partes.append("grande " + tipo)
+	return ", ".join(partes)
+
+
+# As fichas de edifício e de maravilha que a cidade tem de pé, na forma que grandes_pessoas.gd lê:
+# o módulo quer o rendimento da ficha e não conhece catálogo.
+func _fichas_da_cidade(c: Dictionary) -> Dictionary:
+	var edificios := []
+	for bruto_ed in c.get("edificios", []):
+		var ed := String(bruto_ed)
+		if catalogo_edificios.has(ed):
+			edificios.append(catalogo_edificios[ed])
+	var obras := []
+	# `da_cidade` devolve as entradas da lista do mundo, não ids: cada uma é
+	# `{id, dono, cidade, turno}`, então o id da ficha sai do campo e não da conversão do bruto.
+	for bruto_obra in MARAVILHAS.da_cidade(maravilhas, int(c.get("id", -1))):
+		if typeof(bruto_obra) != TYPE_DICTIONARY:
+			continue
+		var obra_id := String(Dictionary(bruto_obra).get("id", ""))
+		if catalogo_maravilhas.has(obra_id):
+			obras.append(catalogo_maravilhas[obra_id])
+	return {"edificios": edificios, "maravilhas": obras}
+
+
+# O PGP que o império do dono junta no turno, somando cidade por cidade: prédio e maravilha rendem
+# metade do rendimento em pontos, e o general não tem prédio (o XP de combate é a fonte dele).
+func _pontos_de_grandes_do_dono(dono: int) -> Dictionary:
+	var total := {"artista": 0, "cientista": 0, "general": 0}
+	for c in cidades:
+		if int(c.dono) != dono:
+			continue
+		var fichas := _fichas_da_cidade(c)
+		var do_turno: Dictionary = GRANDES.pontos_do_turno_por_tipo(
+			fichas.get("edificios", []), fichas.get("maravilhas", []))
+		for bruto_tipo in GRANDES.TIPOS:
+			var tipo := String(bruto_tipo)
+			total[tipo] = int(total.get(tipo, 0)) + int(do_turno.get(tipo, 0))
+	return total
+
+
+# Soma os pontos do turno e faz nascer quem cruzou o limiar do tipo. O limiar dobra por pessoa que
+# já nasceu e o teto de cinco por tipo fecha a conta, como a tabela da nota manda.
+func _somar_pontos_de_pessoas(dono: int, origem: Dictionary, avisos: Array) -> void:
+	var e := _estado_das_pessoas(dono)
+	for bruto_tipo in GRANDES.TIPOS:
+		var tipo := String(bruto_tipo)
+		var gerados := int(origem.get(tipo, 0))
+		if gerados <= 0:
+			continue
+		var nascidos := int(e["nascidos"].get(tipo, 0))
+		if nascidos >= GRANDES.LIMITE_POR_TIPO:
+			continue
+		var resultado: Dictionary = GRANDES.acumular_com_limiar(
+			int(e["pontos"].get(tipo, 0)), gerados, GRANDES.limiar(nascidos))
+		e["pontos"][tipo] = int(resultado.get("pontos", 0))
+		if bool(resultado.get("nasceu", false)):
+			_nascer_grande_pessoa(dono, tipo, avisos)
+
+
+# Os pontos do general saem do combate e não de prédio: cada ponto de experiência vira um ponto de
+# general do império, com o mesmo limiar que dobra e o mesmo teto de cinco por tipo.
+func _somar_pontos_do_general(dono: int, xp: int) -> void:
+	if dono < 0 or xp <= 0:
+		return
+	var e := _estado_das_pessoas(dono)
+	var nascidos := int(e["nascidos"].get("general", 0))
+	if nascidos >= GRANDES.LIMITE_POR_TIPO:
+		return
+	var resultado: Dictionary = GRANDES.acumular_com_limiar(
+		int(e["pontos"].get("general", 0)), GRANDES.pontos_do_general(xp), GRANDES.limiar(nascidos))
+	e["pontos"]["general"] = int(resultado.get("pontos", 0))
+	if bool(resultado.get("nasceu", false)):
+		_nascer_grande_pessoa(dono, "general", [])
+
+
+# A pessoa que nasce entra na mão do dono, ou, no caso do general, fica no mapa a partir da capital
+# dele. O general não é consumido: a aura vale enquanto ele existir, como a tabela fecha.
+func _nascer_grande_pessoa(dono: int, tipo: String, avisos: Array) -> void:
+	var e := _estado_das_pessoas(dono)
+	e["nascidos"][tipo] = int(e["nascidos"].get(tipo, 0)) + 1
+	e["sequencia"] = int(e.get("sequencia", 0)) + 1
+	if tipo == "general":
+		var casa := Vector2i(-1, -1)
+		var capital := cidade_por_id(capital_do_dono(dono))
+		if not capital.is_empty():
+			casa = capital.tile
+		e["generais"].append({"tipo": tipo, "turno": turno, "tile": casa})
+	else:
+		e["disponiveis"].append({"tipo": tipo, "turno": turno})
+	_avisar("pessoa", _texto_do_nascimento_da_pessoa(tipo), dono)
+	if not avisos.has("pessoa"):
+		avisos.append("pessoa")
+
+
+# O aviso do nascimento diz o que fazer com a pessoa: a fita da tela é a única superfície que o
+# jogador vê sem abrir nada, e "nasceu um grande artista" sozinho não ensina a tecla.
+func _texto_do_nascimento_da_pessoa(tipo: String) -> String:
+	var texto := GRANDES.texto_do_nascimento(tipo) + "."
+	if tipo == "general":
+		return texto + " Ele fica no mapa e reforça as peças de terra em volta."
+	return texto + " K abre a tela das grandes pessoas."
+
+
+# A aura do grande general, em pontos percentuais: quinze para peça de terra a até duas casas de um
+# general do mesmo dono. Peça naval não recebe, porque a aura é de terra firme na tabela.
+func _aura_do_general(dono: int, casa: Vector2i, tipo_da_peca: String) -> int:
+	if dono < 0 or not grandes.has(dono):
+		return 0
+	var classe := String(catalogo_unidades.get(tipo_da_peca, {}).get("classe", ""))
+	if classe == "naval":
+		return 0
+	var bonus_do_general: Dictionary = GRANDES.bonus_do_consumo("general")
+	var raio := int(bonus_do_general.get("raio", 0))
+	for bruto in generais_do_dono(dono):
+		if typeof(bruto) != TYPE_DICTIONARY:
+			continue
+		var do_general: Dictionary = bruto
+		var origem: Vector2i = do_general.get("tile", Vector2i(-1, -1))
+		if origem.x < 0:
+			continue
+		if _distancia_hex(origem, casa) <= raio:
+			return int(bonus_do_general.get("valor", 0))
+	return 0
+
+
+# A ciência do grande cientista entra na pesquisa do dono como se fosse rendimento de turnos: o
+# acumulado sobe e as tecnologias que couberem fecham na hora, com o mesmo aviso do turno. A sobra
+# de uma tecnologia concluída zera, que é a regra do próprio turno; o excedente além do acumulado
+# não é guardado em outro lugar, para o jogo não ter duas contabilidades de ciência.
+func _aplicar_ciencia_na_pesquisa(dono: int, ciencia: int, avisos: Array) -> void:
+	if ciencia <= 0 or not pesquisa.has(dono):
+		return
+	var p: Dictionary = pesquisa[dono]
+	p["acumulado"] = int(p.get("acumulado", 0)) + ciencia
+	var guarda := 0
+	while guarda < 32:
+		guarda += 1
+		var atual := String(p.get("atual", ""))
+		if atual == "" or not tecnologias.has(atual):
+			break
+		var custo := custo_pesquisa(atual, dono)
+		if int(p.acumulado) < custo:
+			break
+		p.acumulado = int(p.acumulado) - custo
+		p.concluidas.append(atual)
+		_avisar("tecnologia", "%s concluiu a pesquisa de %s." % [
+			String(jogador(dono).get("nome", "")), tecnologias[atual].nome], dono)
+		if not avisos.has("tecnologia"):
+			avisos.append("tecnologia")
+		p.atual = ""
+		p.acumulado = 0
+		if p.get("progresso") is Dictionary:
+			var guardado: Dictionary = p["progresso"]
+			guardado.erase(atual)
+
+
+func _comando_usar_grande_pessoa(comando: Dictionary) -> Dictionary:
+	# Usar a pessoa é um comando do império, como adotar política: não pede cidade. O campo "pessoa"
+	# escolhe o tipo, e o vazio usa a mais antiga da mão, que é o caminho do atalho de teclado.
+	var dono := int(comando.get("jogador", DONO_DA_VEZ))
+	if jogador(dono).is_empty():
+		return _falha("jogador invalido")
+	var tipo := String(comando.get("pessoa", ""))
+	var lista: Array = grandes_pessoas_disponiveis(dono)
+	var escolhida := -1
+	for i in lista.size():
+		var registro: Dictionary = lista[i]
+		if tipo.is_empty() or String(registro.get("tipo", "")) == tipo:
+			escolhida = i
+			break
+	if escolhida < 0:
+		return _falha("nenhuma grande pessoa disponivel")
+	var da_vez: Dictionary = lista[escolhida]
+	var tipo_da_vez := String(da_vez.get("tipo", ""))
+	var bonus: Dictionary = GRANDES.bonus_do_consumo(tipo_da_vez)
+	if bonus.is_empty():
+		return _falha("grande pessoa sem acao")
+	var avisos := []
+	match String(bonus.get("tipo", "")):
+		"pesquisa":
+			var ciencia := int(rendimento(dono).get("ciencia", 0)) * int(bonus.get("valor", 0))
+			_aplicar_ciencia_na_pesquisa(dono, ciencia, avisos)
+		"era_dourada":
+			_comecar_dourada(dono, avisos)
+		_:
+			return _falha("grande pessoa sem acao")
+	# Só a que agiu sai da mão. O general nem chega aqui: ele não está na lista de disponíveis.
+	lista.remove_at(escolhida)
+	_avisar("pessoa", "%s usou o grande %s." % [
+		String(jogador(dono).get("nome", "")), tipo_da_vez], dono)
+	if not avisos.has("pessoa"):
+		avisos.append("pessoa")
+	return {"ok": true, "tipo": tipo_da_vez, "avisos": avisos, "eventos": []}
 
 
 # ------------------------------------------------------------------ combate
@@ -2652,8 +3568,39 @@ func previsao_ataque(unidade_id: int, alvo_tile: Vector2i) -> Dictionary:
 func _forca_de_defesa(u: Dictionary) -> int:
 	var base := int(u.get("forca", 0))
 	if bool(u.get("fortificado", false)):
-		return base + int(floor(float(base) * 0.5))
+		base += int(floor(float(base) * 0.5))
+	# Doutrina de defesa incide sobre a força final do defensor, depois do fortificar. A prévia do
+	# ataque lê esta mesma função, então o número escrito na tela é o que o combate aplica.
+	var pct := int(bonus_das_escolhas(int(u.get("dono", -1))).get("forca_defesa_pct", 0))
+	if pct != 0 and base > 0:
+		base = roundi(float(base) * (1.0 + float(pct) / 100.0))
+	# Aura do grande general: quinze por cento para a peça de terra a até duas casas de um general do
+	# mesmo dono. Nesta fatia o general não é peça no mapa, e a aura sai da casa onde ele nasceu;
+	# a prévia do ataque lê esta mesma função, então o número escrito é o que o combate aplica.
+	var aura := _aura_do_general(int(u.get("dono", -1)), u.get("tile", Vector2i(-1, -1)),
+		String(u.get("tipo", "")))
+	if aura != 0 and base > 0:
+		base = roundi(float(base) * (1.0 + float(aura) / 100.0))
 	return base
+
+
+# Campo aberto é o que a promoção Choque quer dizer: terra de passo um, sem serra nem floresta.
+# A água também não é campo aberto. A conta lê o custo do mapa em vez de listar terrenos, então
+# terreno novo entra na regra sozinho.
+func _campo_aberto(casa: Vector2i) -> bool:
+	if not mapa.existe(casa):
+		return false
+	if String(mapa.tipo(casa)) == "água":
+		return false
+	return int(mapa.custo_movimento(casa)) <= 1
+
+
+# Cidade costeira para a promoção Abordagem: alguma casa vizinha é água.
+func _tem_agua_ao_lado(casa: Vector2i) -> bool:
+	for vizinha in mapa.vizinhos(casa):
+		if String(mapa.tipo(Vector2i(vizinha))) == "água":
+			return true
+	return false
 
 
 func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dictionary:
@@ -2670,15 +3617,32 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 	var eh_cidade := String(alvo.tipo) == "cidade"
 	var d: Dictionary = alvo.dados
 	var forca_alvo: int = _defesa_do_alvo(d) if eh_cidade else _forca_de_defesa(d)
+	# A promoção entra na conta por aqui, e não no combate: o combate recebe força, e quem sabe
+	# qual promoção vale neste ataque é a partida, que conhece o terreno e o alvo. O contexto é
+	# montado uma vez e usado pela prévia também, então o número da prévia é o do resultado.
+	var contexto := {
+		"atacando": true,
+		"campo_aberto": _campo_aberto(u.tile) and _campo_aberto(alvo_tile),
+		"alvo_embarcado": false,
+		"cidade_costeira": eh_cidade and _tem_agua_ao_lado(alvo_tile),
+	}
+	var forca_atacante := int(round(PROMOCOES.forca_efetiva(int(u.forca), u.get("promocoes", []), contexto)))
 	var pedido := {
-		"forca_atacante": int(u.forca), "vida_atacante": int(u.vida),
+		"forca_atacante": forca_atacante, "vida_atacante": int(u.vida),
 		"forca_defensor": forca_alvo, "vida_defensor": int(d.vida),
 		"alcance": int(u.alcance), "alvo_e_cidade": eh_cidade,
 	}
 	var r: Dictionary = COMBATE.resolver(pedido)
-	saida.dano_no_alvo = int(r.dano_no_defensor)
+	var dano_aplicado := int(r.dano_no_defensor)
+	# Cobertura do defensor corta o dano de ataque à distância. Cidade não tem promoção, então a
+	# conta só olha unidade, e o número que sai daqui é o que a prévia anuncia.
+	if not eh_cidade:
+		dano_aplicado = PROMOCOES.dano_recebido(dano_aplicado, d.get("promocoes", []), int(u.alcance) >= 2)
+	saida.dano_no_alvo = dano_aplicado
 	saida.dano_no_atacante = int(r.dano_no_atacante)
-	saida.mata = bool(r.defensor_morreu)
+	# A morte do defensor é recalculada sobre o dano depois da Cobertura: sem isto a prévia
+	# anunciaria morte que o corte de 25 por cento não deixa acontecer.
+	saida.mata = dano_aplicado >= int(d.vida)
 	# Cidade não morre: ela é tomada, e só por quem está encostado. Sem isto a prévia
 	# de um arqueiro a dois tiles anunciaria a morte de um alvo que continua de pé.
 	if eh_cidade and not (int(u.alcance) <= 1 and _distancia_hex(u.tile, alvo_tile) == 1):
@@ -2695,17 +3659,20 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 	var avisos: Array = saida.eventos
 
 	if not eh_cidade:
-		if bool(r.defensor_morreu):
+		if bool(saida.mata):
 			unidades.erase(d)
 			_avisar("combate", "%s destruiu um %s." % [quem, String(d.tipo)], int(u.dono), int(d.dono))
 			avisos.append("combate")
 		else:
-			d.vida = maxi(1, int(d.vida) - int(r.dano_no_defensor))
+			d.vida = maxi(1, int(d.vida) - dano_aplicado)
 		if int(u.vida) <= 0:
 			unidades.erase(u)
 			_avisar("combate", "%s perdeu um %s em combate." % [quem, String(u.tipo)], int(u.dono), int(d.dono))
 			if not avisos.has("combate"):
 				avisos.append("baixa")
+		# A experiência só é creditada depois do dano: quem morreu no ataque não promove nada,
+		# e por isso a função confere sozinha quem continua no mapa.
+		_premiar_combate(u, d, false, dano_aplicado)
 		return saida
 
 	# Ataque a cidade: só captura quem é de corpo a corpo e mata a última defesa.
@@ -2726,7 +3693,7 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 		_avisar("conquista", texto_da_conquista, int(u.dono), dono_antigo, era_capital)
 		avisos.append("conquista")
 	else:
-		d.vida = maxi(0, int(d.vida) - int(r.dano_no_defensor))
+		d.vida = maxi(0, int(d.vida) - dano_aplicado)
 		# Cidade sob ataque é coisa do império de quem a tem: sem este aviso o dono via a vida
 		# cair no painel sem nenhuma frase dizer por quê.
 		_avisar("combate", "%s atacou %s: restam %d de vida." % [
@@ -2736,7 +3703,38 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 		if not avisos.has("conquista"):
 			_avisar("combate", "%s perdeu um %s diante de %s." % [quem, String(u.tipo), String(d.nome)], int(u.dono), int(d.dono))
 			avisos.append("baixa")
+	_premiar_combate(u, d, true, dano_aplicado)
 	return saida
+
+
+# Experiência do combate. O atacante aprende atacando (4 de perto, 2 de longe), mais 2 por
+# destruir a unidade e mais 2 por bater em cidade; o defensor que sobrevive aprende apanhando,
+# 2 por ataque sofrido. Contra bárbaro o ganho para no teto de 20: é a regra que impede a
+# unidade de virar veterana limpando acampamento. Quem morreu no combate não leva nada, e é por
+# isso que a função começa conferindo se a unidade ainda está no mapa.
+func _premiar_combate(u: Dictionary, d: Dictionary, eh_cidade: bool, dano_aplicado: int) -> void:
+	if dano_aplicado <= 0 or not unidades.has(u):
+		return
+	var contra_barbaro := not eh_cidade and int(d.get("dono", -1)) < 0
+	var ganho := PROMOCOES.xp_do_ataque(int(u.alcance))
+	if eh_cidade:
+		ganho += PROMOCOES.xp_de_cidade()
+	elif not unidades.has(d):
+		ganho += PROMOCOES.xp_de_destruir()
+	var antes := int(u.get("xp", 0))
+	var soma: Dictionary = PROMOCOES.somar_xp(antes, int(u.get("xp_barbaro", 0)), ganho, contra_barbaro)
+	u["xp"] = int(soma.get("xp", antes))
+	u["xp_barbaro"] = int(soma.get("xp_barbaro", 0))
+	# O general é o único que nasce de combate: cada ponto de experiência vira um ponto de general
+	# do império, e o teto de cinco por tipo fecha a conta como nas outras duas fontes.
+	if int(u.dono) >= 0:
+		_somar_pontos_do_general(int(u.dono), ganho)
+	# Defensor vivo e unidade de terra: quem levou o ataque também acumula, com o mesmo teto.
+	if not eh_cidade and unidades.has(d):
+		var soma_def: Dictionary = PROMOCOES.somar_xp(
+			int(d.get("xp", 0)), int(d.get("xp_barbaro", 0)), PROMOCOES.xp_de_ser_atacado(), int(u.dono) < 0)
+		d["xp"] = int(soma_def.get("xp", 0))
+		d["xp_barbaro"] = int(soma_def.get("xp_barbaro", 0))
 
 
 func _capturar_cidade(c: Dictionary, novo_dono: int) -> void:
@@ -3378,6 +4376,10 @@ func _jogar_ia(dono: int) -> Array:
 		else:
 			recusados += 1
 	var tipos := {}
+	# A escolha de governo da IA entra depois do plano e fora da lista `aplicados`: ela não é uma
+	# ordem do catálogo de ações do turno, e o passo do turno e o aviso continuam contando só o que
+	# a IA planejou. O anúncio da adoção sai pelo _avisar de dentro do próprio comando.
+	_adotar_escolhas_da_ia(dono)
 	for cmd in aplicados:
 		tipos[String(cmd.get("tipo", ""))] = int(tipos.get(String(cmd.get("tipo", "")), 0)) + 1
 	# O passo entra na lista do turno antes de qualquer texto: é daqui que o HUD tira de quem
@@ -3436,6 +4438,9 @@ func abrir_turno() -> Dictionary:
 		# A cidade do dono bate no começo do turno dele, antes de ouro, comida e produção: quem
 		# está encostado na cidade inimiga apanha já na abertura, não no fim do turno.
 		_defender_cidades(dono, avisos, ataques)
+		# A era dourada anda no começo do turno do dono e antes do rendimento: a que começa agora já
+		# vale neste turno, e a que acabou não vale mais.
+		_avancar_dourada(dono, avisos)
 		var r := rendimento(dono)
 		# Manutenção entra antes de o ouro somar: o que não cabe vira dívida, o saldo nunca
 		# fica negativo e o painel mostra o motivo em vez de só pintar o número de vermelho.
@@ -3474,6 +4479,10 @@ func abrir_turno() -> Dictionary:
 			if int(c.dono) != dono:
 				continue
 			_produzir_cidade(c, avisos)
+
+		# Grandes pessoas fecham a parte do dono: os pontos do turno saem dos prédios e das
+		# maravilhas que já estão de pé, e quem nasce neste turno entra na mão na hora.
+		_somar_pontos_de_pessoas(dono, _pontos_de_grandes_do_dono(dono), avisos)
 
 		var p: Dictionary = pesquisa[dono]
 		# Só acumula quem escolheu. Sem escolha o turno passa e a ciência não vira pesquisa:
@@ -3687,7 +4696,7 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 	var item_id := String(c.get("fila", ""))
 	if item_id == "":
 		return
-	var item := _item_do_catalogo(item_id)
+	var item := _item_do_catalogo(item_id, int(c.dono))
 	if item.is_empty():
 		# Fila com item fora do catálogo é descartada sem aviso.
 		c.fila = ""
@@ -4015,6 +5024,19 @@ func _carregar_exclusivas() -> bool:
 			povos[nacao]["exclusiva"] = String(u.id)
 			povos[nacao]["substitui"] = base
 	return not exclusivas_por_povo.is_empty()
+
+
+# Promoções que vieram do arquivo, filtradas pelo catálogo: id que esta versão não conhece é
+# descartado em vez de virar chave solta dentro da unidade.
+func _promocoes_do_arquivo(lista) -> Array:
+	var saida: Array = []
+	if not (lista is Array):
+		return saida
+	for bruto in lista:
+		var id := String(bruto)
+		if PROMOCOES.existe(id) and not saida.has(id):
+			saida.append(id)
+	return saida
 
 
 func _unidade_do_item(item) -> Dictionary:
@@ -4698,6 +5720,56 @@ func assinatura() -> String:
 	partes.append(mapa.assinatura())
 	for j in jogadores:
 		partes.append("j%d:%d:%d:%d" % [int(j.id), int(j.ouro), int(j.ciencia), int(j.cultura)])
+		# Política e doutrina mexem em rendimento, felicidade, preço e combate, então entram na
+		# assinatura: sem elas, duas partidas com escolhas diferentes assinariam igual. Ficam de
+		# fora quando não existe nenhuma, para a partida sem escolha assinar como antes da fatia.
+		var escolhas := []
+		for id_politica in j.get("politicas", []):
+			escolhas.append(String(id_politica))
+		for id_doutrina in j.get("doutrinas", []):
+			escolhas.append(String(id_doutrina))
+		if not escolhas.is_empty():
+			partes.append("e%d:%s" % [int(j.id), ",".join(escolhas)])
+		# Era dourada é estado com efeito no ouro, na cultura, na felicidade e na produção: turnos
+		# que faltam, quantas já houve e a recarga. Só entra quando existe alguma, para a partida
+		# sem era dourada assinar como assinava antes da fatia.
+		if douradas.has(int(j.id)):
+			var dourada_do_dono: Dictionary = douradas[int(j.id)]
+			if int(dourada_do_dono.get("quantas", 0)) > 0 or int(dourada_do_dono.get("turnos", 0)) > 0:
+				partes.append("d%d:%d:%d:%d" % [
+					int(j.id), int(dourada_do_dono.get("turnos", 0)),
+					int(dourada_do_dono.get("quantas", 0)), int(dourada_do_dono.get("desde", -1)),
+				])
+		# Grande pessoa é estado: pontos por tipo, quantas nasceram, quem está na mão e onde estão os
+		# generais. Sem esta linha, duas partidas com pessoas diferentes assinariam igual. O HUD lê a
+		# mão ao desenhar e materializa a entrada vazia do dono: ela não é estado, então a linha só
+		# entra quando existe ponto, nascido, mão ou general, para a cena e a simulação nua assinarem
+		# igual no turno 1.
+		if grandes.has(int(j.id)):
+			var do_dono: Dictionary = grandes[int(j.id)]
+			var maos := []
+			for bruto_pessoa in do_dono.get("disponiveis", []):
+				maos.append(String(Dictionary(bruto_pessoa).get("tipo", "")))
+			var generais := []
+			for bruto_general in do_dono.get("generais", []):
+				var do_general: Dictionary = bruto_general
+				var casa_do_general: Vector2i = do_general.get("tile", Vector2i(-1, -1))
+				generais.append("%d,%d" % [casa_do_general.x, casa_do_general.y])
+			var nascidos: Dictionary = do_dono.get("nascidos", {})
+			var pontos: Dictionary = do_dono.get("pontos", {})
+			var tem_pessoa := (not maos.is_empty()) or (not generais.is_empty())
+			for bruto_chave in ["artista", "cientista", "general"]:
+				if int(nascidos.get(bruto_chave, 0)) > 0 or int(pontos.get(bruto_chave, 0)) > 0:
+					tem_pessoa = true
+					break
+			if tem_pessoa:
+				partes.append("g%d:%d,%d,%d:%d,%d,%d:%s:%s" % [
+					int(j.id),
+					int(nascidos.get("artista", 0)), int(nascidos.get("cientista", 0)),
+					int(nascidos.get("general", 0)),
+					int(pontos.get("artista", 0)), int(pontos.get("cientista", 0)),
+					int(pontos.get("general", 0)), ",".join(maos), ";".join(generais),
+				])
 	var us := unidades.duplicate()
 	us.sort_custom(func(a, b): return int(a.id) < int(b.id))
 	for u in us:
@@ -4718,6 +5790,16 @@ func assinatura() -> String:
 				int(u.id), obra, int(u.get("obra_turnos", 0)),
 				int(u.get("obra_casa", Vector2i(-1, -1)).x), int(u.get("obra_casa", Vector2i(-1, -1)).y),
 			])
+		# Experiência e promoção são estado: duas partidas com a mesma semente e os mesmos
+		# comandos têm de ter a mesma veterana no mesmo turno. A linha só entra quando existe,
+		# para a partida sem combate continuar assinando igual à de antes desta fatia.
+		var promocoes_da_peca: Array = u.get("promocoes", [])
+		if int(u.get("xp", 0)) > 0 or not promocoes_da_peca.is_empty():
+			var nomes := PackedStringArray()
+			for bruto in promocoes_da_peca:
+				nomes.append(String(bruto))
+			partes.append("x%d:%d:%d:%s" % [int(u.id), int(u.get("xp", 0)),
+				int(u.get("xp_barbaro", 0)), ",".join(nomes)])
 	var cs := cidades.duplicate()
 	cs.sort_custom(func(a, b): return int(a.id) < int(b.id))
 	for c in cs:
@@ -4864,7 +5946,24 @@ func retrato() -> Dictionary:
 		# chave do JSON não muda a regra de um save em curso. Arquivo antigo não tem a chave e
 		# cai no modelo do JSON ao carregar, que é o que a partida dele já usava.
 		"modelo_de_vitoria": modelo_de_vitoria,
+		# Era dourada e grandes pessoas: sem elas no arquivo, carregar uma partida esquecia a era em
+		# curso, os pontos acumulados e a pessoa esperando uso. As chaves são por dono e vão em
+		# texto porque chave de dicionário vira texto no JSON de qualquer jeito.
+		"douradas": _mapa_por_dono_em_texto(douradas),
+		"grandes": _mapa_por_dono_em_texto(grandes),
 	}
+
+
+# Um dicionário com chave de dono (inteiro) em versão de texto, para o retrato e para o arquivo.
+# O carregamento converte de volta com int(str(chave)), como o resto do save faz.
+func _mapa_por_dono_em_texto(mapa_do_dono: Dictionary) -> Dictionary:
+	var saida := {}
+	for chave in mapa_do_dono.keys():
+		var valor = mapa_do_dono[chave]
+		if typeof(valor) != TYPE_DICTIONARY:
+			continue
+		saida[str(int(chave))] = Dictionary(valor).duplicate(true)
+	return saida
 
 
 # Melhorias erguidas em texto ordenado, no formato "x,y:id". É o que a assinatura e o arquivo
@@ -5092,6 +6191,9 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	modelo_de_vitoria = modelo_do_arquivo if VITORIA.MODELOS_CONHECIDOS.has(modelo_do_arquivo) else VITORIA.modelo_ativo({})
 
 	jogadores = []
+	# A soma guardada de política e doutrina é derivada da lista de jogadores: carregar uma partida
+	# com a soma velha na memória aplicaria a escolha do jogo anterior.
+	_bonus_das_escolhas.clear()
 	for j in novo.get("jogadores", []):
 		var jd: Dictionary = j
 		jogadores.append({
@@ -5102,6 +6204,10 @@ func carregar_retrato(novo: Dictionary) -> bool:
 			# Save antigo não tem o placar acumulado: nesse caso ele começa no saldo, para
 			# a partida carregada não perder o caminho da vitória cultural já andado.
 			"cultura_total": int(jd.get("cultura_total", int(jd.get("cultura", CULTURA_BASE)))),
+			# Escolhas de governo: save de antes desta família não tem as listas, e elas voltam
+			# vazias, que é o estado honesto de uma partida que nunca adotou nada.
+			"politicas": _lista_de_strings(jd.get("politicas", [])),
+			"doutrinas": _lista_de_strings(jd.get("doutrinas", [])),
 		})
 
 	unidades = []
@@ -5130,6 +6236,12 @@ func carregar_retrato(novo: Dictionary) -> bool:
 			"obra_id": String(ud.get("obra_id", "")),
 			"obra_turnos": int(ud.get("obra_turnos", 0)),
 			"obra_casa": _dict_para_tile(ud.get("obra_casa", Vector2i(-1, -1))),
+			# Experiência e promoções. Arquivo v anterior não guarda nenhuma das duas, e a
+			# ausência é a verdade dele: partida antiga tem unidade sem XP e sem promoção, e a
+			# civil daquela partida nasce sem traço porque o traço é desta fatia em diante.
+			"xp": int(ud.get("xp", 0)),
+			"xp_barbaro": int(ud.get("xp_barbaro", 0)),
+			"promocoes": _promocoes_do_arquivo(ud.get("promocoes", [])),
 		})
 
 	cidades = []
@@ -5244,6 +6356,61 @@ func carregar_retrato(novo: Dictionary) -> bool:
 			"acumulado": int(p.get("acumulado", 0)),
 			"progresso": _progresso_do_salvo(p.get("progresso", {})),
 			"concluidas": _lista_de_strings(p.get("concluidas", [])),
+		}
+
+	# Era dourada e grandes pessoas: arquivo anterior à fatia B não tem nenhuma das duas chaves, e a
+	# ausência quer dizer partida sem era e sem pessoa, que é a verdade daquela partida. Chave de
+	# dono chega em texto do arquivo e inteira do retrato em memória, então str() serve para os dois.
+	douradas = {}
+	var douradas_salvas: Dictionary = novo.get("douradas", {})
+	for chave_dourada in douradas_salvas.keys():
+		if typeof(douradas_salvas[chave_dourada]) != TYPE_DICTIONARY:
+			continue
+		var dourada_salva: Dictionary = douradas_salvas[chave_dourada]
+		douradas[int(str(chave_dourada))] = {
+			"turnos": maxi(0, int(dourada_salva.get("turnos", 0))),
+			"quantas": maxi(0, int(dourada_salva.get("quantas", 0))),
+			"desde": int(dourada_salva.get("desde", -1)),
+		}
+	grandes = {}
+	var grandes_salvas: Dictionary = novo.get("grandes", {})
+	for chave_grande in grandes_salvas.keys():
+		if typeof(grandes_salvas[chave_grande]) != TYPE_DICTIONARY:
+			continue
+		var grande_salva: Dictionary = grandes_salvas[chave_grande]
+		var nascidos_salvos: Dictionary = grande_salva.get("nascidos", {})
+		var pontos_salvos: Dictionary = grande_salva.get("pontos", {})
+		var maos := []
+		for bruto_mao in grande_salva.get("disponiveis", []):
+			if typeof(bruto_mao) != TYPE_DICTIONARY:
+				continue
+			var pessoa: Dictionary = bruto_mao
+			var tipo_da_pessoa := String(pessoa.get("tipo", ""))
+			if tipo_da_pessoa == "":
+				continue
+			maos.append({"tipo": tipo_da_pessoa, "turno": int(pessoa.get("turno", 0))})
+		var generais := []
+		for bruto_general_salvo in grande_salva.get("generais", []):
+			if typeof(bruto_general_salvo) != TYPE_DICTIONARY:
+				continue
+			var general_salvo: Dictionary = bruto_general_salvo
+			var casa_bruta = general_salvo.get("tile", null)
+			var casa := _ponto(casa_bruta)
+			generais.append({"tipo": "general", "turno": int(general_salvo.get("turno", 0)), "tile": casa})
+		grandes[int(str(chave_grande))] = {
+			"pontos": {
+				"artista": maxi(0, int(pontos_salvos.get("artista", 0))),
+				"cientista": maxi(0, int(pontos_salvos.get("cientista", 0))),
+				"general": maxi(0, int(pontos_salvos.get("general", 0))),
+			},
+			"nascidos": {
+				"artista": maxi(0, int(nascidos_salvos.get("artista", 0))),
+				"cientista": maxi(0, int(nascidos_salvos.get("cientista", 0))),
+				"general": maxi(0, int(nascidos_salvos.get("general", 0))),
+			},
+			"disponiveis": maos,
+			"generais": generais,
+			"sequencia": maxi(0, int(grande_salva.get("sequencia", 0))),
 		}
 
 	eventos = []

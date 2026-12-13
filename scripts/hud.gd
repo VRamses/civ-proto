@@ -27,6 +27,12 @@ signal pedido_atacar(alvo: Vector2i)
 # Ordens de postura do cartão da unidade: uma porta só, com o id da tabela de ações, para o
 # main não ganhar um sinal por verbo (fortificar, dormir, explorar, desbandar).
 signal pedido_acao(id: String)
+# Promoção é a única ordem do cartão que precisa de escolha: o botão abre a lista e o clique
+# numa opção leva unidade e id da promoção. O main não guarda a lista, só repassa a ordem.
+signal pedido_promocao(unidade: int, promocao: String)
+# Escolha em lista: políticas sociais e doutrinas usam o mesmo desenho, e o que o jogador
+# escolhe volta pelo id do item. A tela só pede; quem aplica a escolha é o main.
+signal pedido_escolha(id: String)
 signal pedido_diplomacia(acao: String)
 signal pedido_comprar_tile(cidade_id: int, alvo: Vector2i)
 # O item "Nova partida" da coluna foi substituído pela tela de partida nova em 04/12/2026: o
@@ -355,6 +361,17 @@ const DIP_LIDER_ALTURA := 226.0
 # O recorte de 86 por cento que existia aqui cortava o queixo nas dezesseis placas, e o defeito
 # aparecia em 168 px: coroa no topo, queixo fora do quadro. Quem enquadra agora é o PNG.
 
+# Tela de escolhas: uma lista genérica de uma coluna, alimentada por dicionário, usada pelas
+# políticas sociais e pelas doutrinas. 960 de largura é o miolo que cabe em 1600 com 320 de
+# cada lado; a altura sai da tela em _tela_das_escolhas, como o cartão de tecnologia faz.
+const ESC_X := 320.0
+const ESC_Y := 70.0
+const ESC_LARGURA := 960.0
+const ESC_MARGEM := T.MARGEM_CARTAO
+# Teto da altura do cartão: em 1600x900 sobram 900 - 70 - 16 = 814 para o pé, então vale o teto.
+# Em quadro lógico mais baixo a função encolhe o cartão e a lista passa a rolar.
+const ESC_ALTURA := 780.0
+
 var _lbl_turno: Label
 # O teto de turnos da partida, escrito miúdo ao lado do número. Sem ele a placa dizia "1" e
 # nenhum lugar da tela dizia que a partida termina: quem joga não sabia contra o que corre.
@@ -628,6 +645,22 @@ var _estados_dip := {}
 var _motivos_dip_texto: Array[String] = []
 var _dip_aberto := false
 
+# Tela de escolhas em lista: as políticas sociais e as doutrinas abrem o mesmo desenho, e o
+# conteúdo chega no dicionário de abrir_escolhas. `_botoes_esc` guarda só os itens, na ordem em
+# que aparecem, porque é essa lista que diz o que a tela oferece; o botão do pé não entra nela.
+var _painel_esc: Panel
+var _cartao_esc: Panel
+var _lbl_esc_titulo: Label
+var _lbl_esc_resumo: Label
+var _lbl_esc_saldo: Label
+var _lbl_esc_rodape: Label
+var _btn_esc_fechar: Button
+var _rolo_esc: ScrollContainer
+var _lista_esc: VBoxContainer
+var _botoes_esc: Array = []
+var _modo_esc := ""
+var _dados_esc: Dictionary = {}
+
 
 func montar() -> void:
 	var raiz := Control.new()
@@ -640,6 +673,9 @@ func montar() -> void:
 	_area_avisos(raiz)
 	_cartao_da_unidade(raiz)
 	_cartao_da_previa(raiz)
+	# A lista de promoção fica acima da prévia na ordem de desenho: aberta, ela cobre o mapa e
+	# não some atrás de outro cartão.
+	_painel_das_promocoes(raiz)
 	_botao_turno(raiz)
 	_painel_do_minimapa(raiz)
 	_painel_da_cidade(raiz)
@@ -652,6 +688,9 @@ func montar() -> void:
 	# A diplomacia entra depois, e por isso cobre até a tela de tecnologia: quem abre
 	# uma fecha a outra, mas a ordem de desenho tem que bater com essa promessa.
 	_tela_da_diplomacia(raiz)
+	# A escolha em lista entra por último entre as sobreposições, então fica por cima da
+	# tecnologia e da diplomacia. Quem fecha as outras é o main, no mesmo gesto que abre esta.
+	_tela_das_escolhas(raiz)
 	# O menu sai numa camada própria, acima de tudo: aberto, ele apaga o HUD inteiro em vez de
 	# deixar a barra do turno, os avisos e o cartão da unidade aparecendo atrás da cortina.
 	var camada_do_menu := Control.new()
@@ -1269,6 +1308,13 @@ const UNIDADE_ALTURA := UNIDADE_Y_DA_AJUDA + UNIDADE_ALTURA_DA_AJUDA + T.ESPACO_
 # O topo fica na linha de base do cartão da prévia: encolher só a altura mantém os dois
 # cartões alinhados em cima, que é como eles se leem juntos.
 const UNIDADE_Y := ALTURA - T.MARGEM_TELA - UNIDADE_ALTURA
+# A placa da promoção para em cima do cartão da unidade, à esquerda como ele: 250 deixa a lista
+# inteira (até duas opções e o Fechar) acima do topo do cartão, que cresce para cima.
+const PROMOCAO_X := T.MARGEM_TELA
+const PROMOCAO_Y := 250.0
+const PROMOCAO_LARGURA := 380.0
+const PROMOCAO_INTERNA := PROMOCAO_LARGURA - 2.0 * float(T.MARGEM_CARTAO)
+const PROMOCAO_ALTURA_MINIMA := 74.0
 
 # Medida única do botão que fecha tela: 128 x 36, o mesmo tamanho e o mesmo canto nas quatro
 # telas (cidade, casa, tecnologia, diplomacia), com a tecla escrita no rótulo.
@@ -1304,9 +1350,18 @@ var _acoes_da_unidade: Array = []
 var _btn_melhorar: Button
 var _btn_explorar: Button
 var _btn_fortificar: Button
+var _btn_promover: Button
 var _btn_dormir: Button
 var _btn_desbandar: Button
 var _faixa_unidade: Panel
+var _faixa_promocao: Panel
+# Lista de promoção aberta: o cartão pede, esta placa desenha as opções livres que vieram no
+# retrato da unidade. Ela é separada do cartão porque escolher promoção é uma decisão, não um
+# botão de postura, e a lista pode ter duas linhas de texto.
+var _painel_promocao: Panel
+var _lbl_promocao_titulo: Label
+var _botoes_da_promocao: Array = []
+var _promocao_do_cartao: Dictionary = {}
 
 
 func _cartao_da_unidade(raiz: Control) -> void:
@@ -1385,6 +1440,11 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	_btn_fortificar = _acao(ACOES.ROTULOS[ACOES.FORTIFICAR], false)
 	_btn_fortificar.pressed.connect(_pedir_acao.bind(ACOES.FORTIFICAR))
 	_cartao_unidade.add_child(_btn_fortificar)
+
+	# Promover não manda ordem como as outras: abre a lista, porque a promoção precisa de nome.
+	_btn_promover = _acao(ACOES.ROTULOS[ACOES.PROMOVER], false)
+	_btn_promover.pressed.connect(_abrir_promocao)
+	_cartao_unidade.add_child(_btn_promover)
 
 	_btn_dormir = _acao(ACOES.ROTULOS[ACOES.DORMIR], false)
 	_btn_dormir.pressed.connect(_pedir_acao.bind(ACOES.DORMIR))
@@ -1510,10 +1570,107 @@ func _botoes_das_acoes() -> Dictionary:
 		ACOES.MELHORAR: _btn_melhorar,
 		ACOES.EXPLORAR: _btn_explorar,
 		ACOES.FORTIFICAR: _btn_fortificar,
+		ACOES.PROMOVER: _btn_promover,
 		ACOES.DORMIR: _btn_dormir,
 		ACOES.PARAR: _btn_parar,
 		ACOES.DESBANDAR: _btn_desbandar,
 	}
+
+
+func _painel_das_promocoes(raiz: Control) -> void:
+	# Placa própria, encostada acima do cartão da unidade: escolher promoção é decisão, e a
+	# lista tem nome e efeito, o que não cabe na grade de três colunas dos botões de postura.
+	_painel_promocao = _painel(CARTAO, PROMOCAO_X, PROMOCAO_Y, PROMOCAO_LARGURA,
+		PROMOCAO_ALTURA_MINIMA, T.RAIO_CARTAO, BORDA, true)
+	_faixa_promocao = _faixa_do_cartao(_painel_promocao, VERDE, PROMOCAO_ALTURA_MINIMA)
+	_lbl_promocao_titulo = _rotulo("Promoções", T.TEXTO_1, SECUNDARIO)
+	_lbl_promocao_titulo.position = Vector2(float(T.MARGEM_CARTAO), 9.0)
+	_lbl_promocao_titulo.size = Vector2(PROMOCAO_INTERNA, 18.0)
+	_lbl_promocao_titulo.clip_text = true
+	_lbl_promocao_titulo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_painel_promocao.add_child(_lbl_promocao_titulo)
+	_painel_promocao.visible = false
+	raiz.add_child(_painel_promocao)
+
+
+func promocao_aberta() -> bool:
+	return _painel_promocao != null and _painel_promocao.visible
+
+
+func abrir_promocao() -> void:
+	# Porta pública para o atalho V do main: teclado e botão abrem a mesma placa.
+	_abrir_promocao()
+
+
+func opcoes_da_promocao() -> int:
+	# Conta só as opções, sem o Fechar: é o número que a prova de tela confere.
+	return maxi(0, _botoes_da_promocao.size() - 1)
+
+
+func _abrir_promocao() -> void:
+	if _painel_promocao == null:
+		return
+	if not bool(_promocao_do_cartao.get("pode", false)):
+		# Botão apagado já escreve o motivo na ajuda do cartão; abrir uma placa vazia seria
+		# prometer escolha que a regra não dá.
+		return
+	_desenhar_promocao()
+	_painel_promocao.visible = true
+
+
+func fechar_promocao() -> void:
+	for antigo in _botoes_da_promocao:
+		if is_instance_valid(antigo):
+			antigo.queue_free()
+	_botoes_da_promocao = []
+	if _painel_promocao != null:
+		_painel_promocao.visible = false
+
+
+func _escolher_promocao(promocao: String) -> void:
+	var unidade := _unidade_em_exibicao
+	fechar_promocao()
+	if unidade >= 0 and promocao != "":
+		pedido_promocao.emit(unidade, promocao)
+
+
+func _desenhar_promocao() -> void:
+	for antigo in _botoes_da_promocao:
+		if is_instance_valid(antigo):
+			antigo.queue_free()
+	_botoes_da_promocao = []
+	var xp := int(_promocao_do_cartao.get("xp", 0))
+	var nivel := int(_promocao_do_cartao.get("nivel", 0))
+	var marco := int(_promocao_do_cartao.get("proximo_marco", -1))
+	var titulo := "Promoção  ·  nível %d  ·  %d de experiência" % [nivel, xp]
+	if marco > 0:
+		titulo = "%s  ·  próxima em %d" % [titulo, marco]
+	_lbl_promocao_titulo.text = titulo
+	var y := 30.0
+	for bruto in _promocao_do_cartao.get("opcoes", []):
+		var opcao: Dictionary = bruto
+		var botao := _acao("%s  ·  %s" % [String(opcao.get("nome", "")),
+			String(opcao.get("efeito", ""))], true)
+		botao.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		botao.clip_text = true
+		botao.custom_minimum_size = Vector2(PROMOCAO_INTERNA, UNIDADE_ALTURA_DA_ACAO)
+		botao.size = botao.custom_minimum_size
+		botao.position = Vector2(float(T.MARGEM_CARTAO), y)
+		botao.pressed.connect(_escolher_promocao.bind(String(opcao.get("id", ""))))
+		_painel_promocao.add_child(botao)
+		_botoes_da_promocao.append(botao)
+		y += UNIDADE_ALTURA_DA_ACAO + float(T.ESPACO_2)
+	var fechar := _acao("Fechar", false)
+	fechar.custom_minimum_size = Vector2(PROMOCAO_INTERNA, UNIDADE_ALTURA_DA_ACAO)
+	fechar.size = fechar.custom_minimum_size
+	fechar.position = Vector2(float(T.MARGEM_CARTAO), y)
+	fechar.pressed.connect(fechar_promocao)
+	_painel_promocao.add_child(fechar)
+	_botoes_da_promocao.append(fechar)
+	y += UNIDADE_ALTURA_DA_ACAO + 12.0
+	_painel_promocao.size.y = y
+	if _faixa_promocao != null:
+		_faixa_promocao.size.y = maxf(y - 20.0, 8.0)
 
 
 func _cartao_da_previa(raiz: Control) -> void:
@@ -2066,8 +2223,9 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 	var estado_de_vitoria: Dictionary = jogo.estado_para_vitoria()
 	var conta_da_cultura := _linha_da_cultura(estado_de_vitoria, placar_cultura, int(r.cultura))
 	_texto_do_grupo(2, String(conta_da_cultura["valor"]), String(conta_da_cultura["extra"]))
-	_lbl_cultura.tooltip_text = String(conta_da_cultura["dica"])
-	_grupos[2]["extra"].tooltip_text = String(conta_da_cultura["dica"])
+	var dica_da_cultura := _dica_da_cultura(jogo, String(conta_da_cultura["dica"]))
+	_lbl_cultura.tooltip_text = dica_da_cultura
+	_grupos[2]["extra"].tooltip_text = dica_da_cultura
 	_texto_do_grupo(3, str(_contar_do_dono(jogo.cidades, 0)), "")
 	# A manutenção só aparece na barra quando ela morde: o extra do ouro vira a conta inteira
 	# e o número fica vermelho, porque um ouro que não sobe é a informação que importa.
@@ -2181,6 +2339,15 @@ func _dados_da_unidade(jogo, u: Dictionary) -> Dictionary:
 	dados["pode_melhorar"] = bool(melhoria.get("pode", false))
 	dados["motivo_da_melhoria"] = String(melhoria.get("motivo", ""))
 	dados["melhoria_sugerida"] = melhoria.get("sugerida", {})
+	# Promoção: o cartão pergunta à simulação o que está livre agora e recebe a lista pronta,
+	# com o motivo em português quando não há nada para comprar. Unidade civil não tem XP de
+	# combate, então nem pergunta.
+	var promocao := {}
+	if int(dados["forca"]) > 0:
+		promocao = jogo.promocao_do_cartao(id)
+	dados["promocao"] = promocao
+	dados["pode_promover"] = bool(promocao.get("pode", false))
+	dados["motivo_da_promocao"] = String(promocao.get("motivo", ""))
 	# A fileira do cartão vem pronta da tabela de ações: a mesma lista que a prova automática
 	# confere por tipo. Só a exploração é cara de julgar (busca em largura no mapa), então ela
 	# só é perguntada para quem tem a ação.
@@ -2198,6 +2365,8 @@ func _dados_da_unidade(jogo, u: Dictionary) -> Dictionary:
 		"motivo_do_fundar": String(dados["motivo_do_fundar"]),
 		"pode_melhorar": bool(dados["pode_melhorar"]),
 		"motivo_da_melhoria": String(dados["motivo_da_melhoria"]),
+		"pode_promover": bool(dados["pode_promover"]),
+		"motivo_da_promocao": String(dados["motivo_da_promocao"]),
 		"tem_rota": bool(dados["tem_rota"]),
 		"fortificado": bool(u.get("fortificado", false)),
 		"dormindo": bool(u.get("dormindo", false)),
@@ -2680,6 +2849,11 @@ func mostrar_unidade(dados: Dictionary) -> void:
 	_unidade_motivo_da_melhoria = String(dados.get("motivo_da_melhoria", ""))
 	var melhoria = dados.get("melhoria_sugerida", {})
 	_unidade_melhoria = melhoria if melhoria is Dictionary else {}
+	# A lista de promoção aberta é do retrato anterior: qualquer atualização do cartão fecha a
+	# placa em vez de deixá-la oferecendo opção que o último combate ou a compra já mudou.
+	var promocao = dados.get("promocao", {})
+	_promocao_do_cartao = promocao if promocao is Dictionary else {}
+	fechar_promocao()
 	# A lista vem pronta de `_dados_da_unidade`. Quem monta um retrato à mão (as provas de tela)
 	# não precisa repetir a tabela: o cartão a reconstrói com os campos que recebeu.
 	if dados.has("acoes"):
@@ -2696,6 +2870,8 @@ func mostrar_unidade(dados: Dictionary) -> void:
 			"motivo_do_fundar": _unidade_motivo_do_fundar,
 			"pode_melhorar": _unidade_pode_melhorar,
 			"motivo_da_melhoria": _unidade_motivo_da_melhoria,
+			"pode_promover": bool(_promocao_do_cartao.get("pode", false)),
+			"motivo_da_promocao": String(_promocao_do_cartao.get("motivo", "")),
 			"tem_rota": _unidade_tem_rota,
 			"fortificado": bool(dados.get("fortificado", false)),
 			"dormindo": bool(dados.get("dormindo", false)),
@@ -2721,6 +2897,8 @@ func esconder_unidade() -> void:
 	_unidade_motivo_do_fundar = ""
 	_unidade_motivo_da_melhoria = ""
 	_unidade_melhoria = {}
+	_promocao_do_cartao = {}
+	fechar_promocao()
 	_unidade_alvo_do_ataque = Vector2i(-1, -1)
 	_unidade_tipo = ""
 	_acoes_da_unidade = []
@@ -4467,6 +4645,250 @@ func repeticoes_do_ultimo_aviso() -> int:
 	return _aviso_repeticoes
 
 
+# ------------------------------------------------------------------ tela de escolhas
+
+func _tela_das_escolhas(raiz: Control) -> void:
+	# Uma tela só para as duas escolhas em lista do jogo: o desenho é este e o que muda chega
+	# no dicionário de abrir_escolhas. A cortina escura é a mesma das outras sobreposições,
+	# para o clique não chegar ao mapa de trás.
+	var cortina: Color = T.FUNDO
+	cortina.a = T.CORTINA_DA_TELA
+	_painel_esc = _painel(cortina, 0.0, 0.0, largura_da_tela(), altura_da_tela(), 0, T.SEM_BORDA)
+	_painel_esc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_painel_esc.mouse_filter = Control.MOUSE_FILTER_STOP
+	_painel_esc.visible = false
+	raiz.add_child(_painel_esc)
+
+	# Teto de 780 e piso de 1 px, a mesma conta do cartão de tecnologia: em quadro lógico mais
+	# baixo que 866 o cartão encolhe, e a lista rola em vez de o pé dele passar da borda.
+	var altura := maxf(minf(ESC_ALTURA, altura_da_tela() - ESC_Y - T.MARGEM_TELA), 1.0)
+	_cartao_esc = _painel(CARTAO, ESC_X, ESC_Y, ESC_LARGURA, altura, T.RAIO_CARTAO, BORDA)
+	# Centrado na largura da tela: o cartão é o mesmo (960), o que muda é onde ele encosta.
+	_ancorar_ao_centro_horizontal(_cartao_esc)
+	_cartao_esc.mouse_filter = Control.MOUSE_FILTER_STOP
+	_painel_esc.add_child(_cartao_esc)
+
+	_lbl_esc_titulo = _rotulo("", T.TEXTO_5, TEXTO)
+	_lbl_esc_titulo.position = Vector2(ESC_MARGEM, 14.0)
+	_cartao_esc.add_child(_lbl_esc_titulo)
+
+	# Resumo e saldo são duas linhas de 20 px: a primeira diz o estado da lista ("6 de 18
+	# adotadas") e a segunda, o recurso na mão ("40 de cultura"). O saldo fica em âmbar porque
+	# é o número que o jogador confere antes de escolher, não uma legenda de estado.
+	_lbl_esc_resumo = _rotulo("", T.TEXTO_1, SECUNDARIO)
+	_lbl_esc_resumo.position = Vector2(ESC_MARGEM, 48.0)
+	_lbl_esc_resumo.size = Vector2(ESC_LARGURA - 2.0 * ESC_MARGEM, 20.0)
+	_lbl_esc_resumo.clip_text = true
+	_lbl_esc_resumo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_cartao_esc.add_child(_lbl_esc_resumo)
+
+	_lbl_esc_saldo = _rotulo("", T.TEXTO_1, AMBAR)
+	_lbl_esc_saldo.position = Vector2(ESC_MARGEM, 68.0)
+	_lbl_esc_saldo.size = Vector2(ESC_LARGURA - 2.0 * ESC_MARGEM, 20.0)
+	_lbl_esc_saldo.clip_text = true
+	_lbl_esc_saldo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_cartao_esc.add_child(_lbl_esc_saldo)
+
+	# O divisor do cabeçalho é a mesma linha de 1 px da tela de tecnologia: separa o que
+	# identifica a tela do que a lista oferece.
+	_cartao_esc.add_child(_painel(BORDA, ESC_MARGEM, 92.0,
+		ESC_LARGURA - 2.0 * ESC_MARGEM, 1.0, 0, T.SEM_BORDA))
+
+	# O pé do cartão tem o botão de 36 px e 20 px de respiro; a lista termina 12 px acima dele.
+	var rodape_y := altura - 56.0
+	var rolo_y := 102.0
+	_rolo_esc = ScrollContainer.new()
+	_rolo_esc.position = Vector2(ESC_MARGEM, rolo_y)
+	_rolo_esc.size = Vector2(ESC_LARGURA - 2.0 * ESC_MARGEM, rodape_y - 12.0 - rolo_y)
+	# Só a vertical rola: a linha do item tem a largura do cartão e o texto que passa dela
+	# quebra no rótulo de efeito, embaixo.
+	_rolo_esc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_rolo_esc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_rolo_esc.mouse_filter = Control.MOUSE_FILTER_STOP
+	_cartao_esc.add_child(_rolo_esc)
+	# A barra é a mesma peça da tela de tecnologia, pintada com os tokens do tema.
+	var barra := _rolo_esc.get_v_scroll_bar()
+	if barra != null:
+		barra.custom_minimum_size = Vector2(10.0, 0.0)
+		_pintar_a_barra(barra)
+
+	_lista_esc = VBoxContainer.new()
+	# 20 px a menos que a largura interna: é o que a barra de rolagem ocupa quando aparece.
+	_lista_esc.custom_minimum_size = Vector2(ESC_LARGURA - 2.0 * ESC_MARGEM - 20.0, 0.0)
+	_lista_esc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# T.MARGEM_CARTAO entre seções: dentro de cada seção o desenho usa T.ESPACO_2, que é o
+	# respiro entre itens da mesma família.
+	_lista_esc.add_theme_constant_override("separation", int(T.MARGEM_CARTAO))
+	_rolo_esc.add_child(_lista_esc)
+
+	_lbl_esc_rodape = _rotulo("", T.TEXTO_1, FRACO)
+	_lbl_esc_rodape.position = Vector2(ESC_MARGEM, rodape_y + 9.0)
+	_lbl_esc_rodape.size = Vector2(ESC_LARGURA - 2.0 * ESC_MARGEM - LARGURA_DO_FECHAR
+		- 2.0 * float(T.ESPACO_2), 18.0)
+	_lbl_esc_rodape.clip_text = true
+	_lbl_esc_rodape.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_cartao_esc.add_child(_lbl_esc_rodape)
+
+	_btn_esc_fechar = _botao("Fechar", false)
+	_btn_esc_fechar.position = Vector2(ESC_LARGURA - ESC_MARGEM - LARGURA_DO_FECHAR, rodape_y)
+	_btn_esc_fechar.size = Vector2(LARGURA_DO_FECHAR, T.ALTURA_ACAO_PADRAO)
+	_btn_esc_fechar.pressed.connect(fechar_escolhas)
+	_cartao_esc.add_child(_btn_esc_fechar)
+
+
+func _desenhar_escolhas() -> void:
+	# Cada desenho refaz a lista do zero: o dado muda de um turno para o outro (uma política
+	# que era livre vira adotada) e reaproveitar botão deixaria texto velho na tela.
+	if _lista_esc == null:
+		return
+	for filho in _lista_esc.get_children():
+		_lista_esc.remove_child(filho)
+		filho.queue_free()
+	for bruto in _botoes_esc:
+		if not is_instance_valid(bruto):
+			continue
+		var botao_velho: Button = bruto
+		botao_velho.queue_free()
+	_botoes_esc.clear()
+
+	if _lbl_esc_titulo != null:
+		_lbl_esc_titulo.text = str(_dados_esc.get("titulo", ""))
+	if _lbl_esc_resumo != null:
+		_lbl_esc_resumo.text = str(_dados_esc.get("resumo", ""))
+	if _lbl_esc_saldo != null:
+		_lbl_esc_saldo.text = str(_dados_esc.get("saldo", ""))
+	if _lbl_esc_rodape != null:
+		_lbl_esc_rodape.text = str(_dados_esc.get("rodape", ""))
+	if _btn_esc_fechar != null:
+		_btn_esc_fechar.text = str(_dados_esc.get("fechar_texto", "Fechar"))
+
+	# A largura do item fecha a conta do cartão: 960 - 2 x margem - 20, e os 20 são o lugar
+	# da barra de rolagem para ela nunca cobrir a ponta do texto.
+	var largura_do_item := ESC_LARGURA - 2.0 * ESC_MARGEM - 20.0
+	var secoes_brutas = _dados_esc.get("secoes", [])
+	var secoes: Array = secoes_brutas if secoes_brutas is Array else []
+	for secao_bruta in secoes:
+		var secao: Dictionary = secao_bruta if secao_bruta is Dictionary else {}
+		# A seção é uma caixa própria só para o espaçamento: T.ESPACO_2 entre os itens dela, e
+		# T.MARGEM_CARTAO entre ela e a próxima, que é a separation do _lista_esc.
+		var bloco := VBoxContainer.new()
+		bloco.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bloco.add_theme_constant_override("separation", int(T.ESPACO_2))
+		_lista_esc.add_child(bloco)
+
+		bloco.add_child(_rotulo(str(secao.get("titulo", "")), T.TEXTO_3, AMBAR))
+
+		var itens_brutos = secao.get("itens", [])
+		var itens: Array = itens_brutos if itens_brutos is Array else []
+		for item_bruto in itens:
+			var item: Dictionary = item_bruto if item_bruto is Dictionary else {}
+			var id := str(item.get("id", ""))
+			var estado := str(item.get("estado", ""))
+			var motivo := str(item.get("motivo", ""))
+			var texto := "%s  ·  %s" % [str(item.get("nome", "")),
+				str(item.get("custo_texto", ""))]
+			# O estado viaja no próprio texto do botão: item apagado sem motivo escrito ensina
+			# o jogador a achar que a tela quebrou.
+			if estado != "livre":
+				if estado == "adotada":
+					texto += "  ·  adotada"
+				elif not motivo.is_empty():
+					texto += "  ·  " + motivo
+
+			var botao := _botao(texto, false)
+			botao.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			botao.custom_minimum_size = Vector2(largura_do_item, T.ALTURA_ACAO_PADRAO)
+			# Largura fixa e à esquerda: o rótulo do efeito embaixo usa a mesma medida, e os
+			# 20 px livres à direita são o lugar da barra de rolagem.
+			botao.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			if estado != "livre":
+				botao.disabled = true
+			else:
+				botao.pressed.connect(func() -> void: pedido_escolha.emit(id))
+			bloco.add_child(botao)
+			_botoes_esc.append(botao)
+
+			var efeito := _rotulo(str(item.get("efeito", "")), T.TEXTO_1, FRACO)
+			efeito.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			efeito.custom_minimum_size = Vector2(largura_do_item, 0.0)
+			efeito.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			# A largura chega antes de entrar na árvore porque o Label que quebra linha mede
+			# a altura a partir dela: sem isso a primeira montagem conta letra por linha.
+			efeito.size = Vector2(largura_do_item, 0.0)
+			bloco.add_child(efeito)
+
+
+func abrir_escolhas(modo: String, dados: Dictionary) -> void:
+	if _painel_esc == null:
+		return
+	_modo_esc = modo
+	_dados_esc = dados
+	_desenhar_escolhas()
+	_painel_esc.visible = true
+	# Os rótulos e os botões nascem depois do tema da HUD, então cada abertura leva a família
+	# de fonte e de cor de novo (TemaScript.aplicar em tema.gd). Idempotente.
+	TemaScript.aplicar(self)
+	# O foco começa no primeiro item livre: é a única escolha que o Enter pode tomar sem o
+	# jogador andar até ela.
+	for bruto in _botoes_esc:
+		if not is_instance_valid(bruto):
+			continue
+		var livre: Button = bruto
+		if not livre.disabled:
+			livre.grab_focus()
+			break
+
+
+func atualizar_escolhas(dados: Dictionary) -> void:
+	# O turno passa com a tela aberta: trocar o dado e redesenhar mantém texto e saldo em dia
+	# sem fechar e reabrir a lista.
+	_dados_esc = dados
+	if escolhas_abertas():
+		_desenhar_escolhas()
+
+
+func fechar_escolhas() -> void:
+	if _painel_esc != null:
+		_painel_esc.visible = false
+	# O foco não pode ficar num botão fora da vista: as setas voltam a ser do mapa, e um botão
+	# escondido continuaria comendo tecla.
+	for bruto in _botoes_esc:
+		if not is_instance_valid(bruto):
+			continue
+		var botao_focado: Button = bruto
+		if botao_focado.has_focus():
+			botao_focado.release_focus()
+	_botoes_esc.clear()
+	_modo_esc = ""
+	_dados_esc = {}
+
+
+func escolhas_abertas() -> bool:
+	return _painel_esc != null and _painel_esc.visible
+
+
+func modo_das_escolhas() -> String:
+	return _modo_esc
+
+
+func itens_das_escolhas() -> int:
+	# Só os itens da lista entram na conta: o botão do pé não é escolha.
+	return _botoes_esc.size()
+
+
+func botoes_das_escolhas() -> Array:
+	# Cópia da ordem: quem lê não mexe na lista que o desenho usa.
+	return _botoes_esc.duplicate()
+
+
+func texto_do_saldo_das_escolhas() -> String:
+	return _lbl_esc_saldo.text if _lbl_esc_saldo != null else ""
+
+
+func texto_do_resumo_das_escolhas() -> String:
+	return _lbl_esc_resumo.text if _lbl_esc_resumo != null else ""
+
+
 # ------------------------------------------------------------------ menu inicial
 
 func _painel_do_menu(raiz: Control) -> void:
@@ -5149,6 +5571,27 @@ func _linha_da_cultura(estado: Dictionary, placar: int, do_turno: int) -> Dictio
 		"extra": "  +%d" % do_turno,
 		"dica": _dica_da_influencia(estado, dominados, precisa),
 	}
+
+
+# A dica da cultura junta o que muda a partida em turnos inteiros e não cabe na fileira de treze
+# pixels: a influência dos rivais, a era dourada em curso e a grande pessoa na mão. O aviso de cada
+# uma nasce no evento do turno, e a dica é a memória dele para quem chegou depois: sem ela, a era
+# dourada só existiria no instante do aviso.
+func _dica_da_cultura(jogo, base: String) -> String:
+	var notas := PackedStringArray()
+	if base != "":
+		notas.append(base)
+	var barra := ""
+	if jogo != null and jogo.has_method("barra_da_dourada"):
+		barra = String(jogo.barra_da_dourada(0))
+	if barra != "":
+		notas.append("Era dourada: %s, com vinte por cento a mais de ouro e de produção e mais um de cultura e de felicidade por cidade." % barra)
+	var mao := ""
+	if jogo != null and jogo.has_method("texto_das_grandes_pessoas"):
+		mao = String(jogo.texto_das_grandes_pessoas(0))
+	if mao != "":
+		notas.append("%s na mão: K abre a tela das grandes pessoas." % mao.capitalize())
+	return " ".join(notas)
 
 
 # A dica da barra no modelo de influência: a cultura acumulada e a faixa contra cada rival, o

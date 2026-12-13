@@ -21,6 +21,7 @@ const FUNDAR := "fundar"
 const MELHORAR := "melhorar"
 const EXPLORAR := "explorar"
 const FORTIFICAR := "fortificar"
+const PROMOVER := "promover"
 const DORMIR := "dormir"
 const PARAR := "parar"
 const DESBANDAR := "desbandar"
@@ -32,6 +33,7 @@ const ROTULOS := {
 	MELHORAR: "Construir  M",
 	EXPLORAR: "Explorar  E",
 	FORTIFICAR: "Fortificar  F",
+	PROMOVER: "Promover  V",
 	DORMIR: "Dormir  Z",
 	PARAR: "Parar  P",
 	DESBANDAR: "Remover  X",
@@ -43,6 +45,7 @@ const TECLAS := {
 	MELHORAR: "M",
 	EXPLORAR: "E",
 	FORTIFICAR: "F",
+	PROMOVER: "V",
 	DORMIR: "Z",
 	PARAR: "P",
 	DESBANDAR: "X",
@@ -101,6 +104,14 @@ static func da_unidade(contexto: Dictionary) -> Array:
 		if bool(contexto.get("fortificado", false)):
 			motivo_fortificar = "Já fortificado aqui"
 		lista.append(_item(FORTIFICAR, motivo_fortificar == "", motivo_fortificar))
+
+	# Promover é de quem briga: só militar e naval acumulam XP de combate. O botão nasce para a
+	# classe inteira e o momento decide, porque a unidade crua com XP zero não é erro do
+	# jogador: é uma unidade que ainda não lutou, e a ajuda diz quanto falta.
+	if (militar or naval) and tem_forca:
+		var motivo_promover := String(contexto.get("motivo_da_promocao", ""))
+		lista.append(_item(PROMOVER, bool(contexto.get("pode_promover", false)),
+			motivo_promover))
 
 	# Dormir vale para todo mundo: é a única ação que serve para as três classes.
 	var motivo_dormir := ""

@@ -577,18 +577,35 @@ func _pesquisar_o_mais_barato(j) -> void:
 
 
 func _escolha_de_producao(j, cidade: Dictionary) -> Dictionary:
+	# Cidade no teto de unidades compra edifício, e é essa a escolha que a prova quer ver. Quando
+	# não sobra edifício para construir (tudo erguido e o que falta pede tecnologia que o jogador
+	# ainda não tem), a cidade continua tendo o que enfileirar: a maravilha livre e, por último, a
+	# própria unidade, que espera o teto abrir com o progresso parado no custo. Sem esse degrau a
+	# prova acusava "sem opção de produção" numa cidade que o jogo de fato atende.
 	var quer_predio := bool(cidade.get("travada", false)) \
 		and String(cidade.get("motivo_travada", "")) == "teto"
-	var escolha := {}
+	var predio := {}
+	var maravilha := {}
+	var qualquer := {}
 	for bruta in j.opcoes_da_cidade(int(cidade.id)):
 		var op: Dictionary = bruta
 		if String(op.get("bloqueio", "")) != "":
 			continue
-		if quer_predio and String(op.get("tipo", "")) != "edificio":
-			continue
-		if escolha.is_empty() or int(op.get("custo", 0)) < int(escolha.get("custo", 0)):
-			escolha = op
-	return escolha
+		if qualquer.is_empty() or int(op.get("custo", 0)) < int(qualquer.get("custo", 0)):
+			qualquer = op
+		if String(op.get("tipo", "")) == "edificio":
+			if predio.is_empty() or int(op.get("custo", 0)) < int(predio.get("custo", 0)):
+				predio = op
+		elif String(op.get("tipo", "")) == "maravilha":
+			if maravilha.is_empty() or int(op.get("custo", 0)) < int(maravilha.get("custo", 0)):
+				maravilha = op
+	if not quer_predio:
+		return qualquer
+	if not predio.is_empty():
+		return predio
+	if not maravilha.is_empty():
+		return maravilha
+	return qualquer
 
 
 func _conferir_rota_na_partida() -> void:

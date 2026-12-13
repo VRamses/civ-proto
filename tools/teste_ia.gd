@@ -28,7 +28,7 @@ const CADA_DAS_PRIMITIVAS := 5
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 193
+const TOTAL_ESPERADO := 194
 
 var falhas := 0
 var provas := 0
@@ -1306,15 +1306,30 @@ func _conferir_producao_da_corrida() -> void:
 	var viz := _vizinhos_de(grade)
 	var cidades := [_cidade(100, 1, Vector2i(2, 2), 2, -1, "")]
 	var unidades := [_unidade(20, 1, "guerreiro", "militar", Vector2i(1, 1))]
+	# A guarnição: a corrida só abre depois que o dono tem tropa no piso, senão o rival troca o
+	# exército pela obra e passa a partida inteira parado. Três militares para uma cidade é o piso.
+	var guarnicao := [
+		_unidade(20, 1, "guerreiro", "militar", Vector2i(1, 1)),
+		_unidade(21, 1, "guerreiro", "militar", Vector2i(1, 2)),
+		_unidade(22, 1, "guerreiro", "militar", Vector2i(2, 1)),
+	]
 	var producao := {100: [
 		_item("monumento", "edificio", 20),
 		_item("colono", "unidade", 40, "civil"),
 		_item("universidade", "edificio", 180),
 	]}
 
+	# Tropa abaixo do piso: a obra que falta espera e a cidade faz o crescimento de sempre.
+	var sem_tropa := _visao_com_obras(grade, viz, unidades, cidades, producao, ["universidade"])
+	var prod_sem_tropa := _comandos(IA.planejar(sem_tropa), "produzir")
+	_ok(prod_sem_tropa.size() == 1
+		and String(prod_sem_tropa[0].get("item", "")) == "colono",
+		"com a tropa abaixo do piso a obra espera e a cidade cresce, veio %s"
+		% String(prod_sem_tropa[0].get("item", "")))
+
 	# Obra que falta ganha do crescimento: é o que fecha a partida, e o colono continua sendo a
 	# escolha quando a corrida está vazia (a prova antiga continua valendo para esse caso).
-	var v := _visao_com_obras(grade, viz, unidades, cidades, producao, ["universidade"])
+	var v := _visao_com_obras(grade, viz, guarnicao, cidades, producao, ["universidade"])
 	var prod := _comandos(IA.planejar(v), "produzir")
 	_ok(prod.size() == 1, "a visão com corrida devolve um produzir")
 	if prod.size() == 1:
@@ -1348,7 +1363,7 @@ func _conferir_producao_da_corrida() -> void:
 		_item("observatorio", "edificio", 240),
 		_item("colono", "unidade", 40, "civil"),
 	]}
-	var va := _visao_com_obras(grade, viz, unidades, cidades, duas, ["universidade", "observatorio"])
+	var va := _visao_com_obras(grade, viz, guarnicao, cidades, duas, ["universidade", "observatorio"])
 	prod = _comandos(IA.planejar(va), "produzir")
 	if prod.size() == 1:
 		_ok(String(prod[0].get("item", "")) == "universidade",
@@ -1361,7 +1376,7 @@ func _conferir_producao_da_corrida() -> void:
 		_item("guerreiro", "unidade", 15, "militar"),
 		_item("universidade", "edificio", 180),
 	]}
-	var vb := _visao_com_obras(grade, viz, perto, cidades, com_militar, ["universidade"])
+	var vb := _visao_com_obras(grade, viz, perto + guarnicao, cidades, com_militar, ["universidade"])
 	prod = _comandos(IA.planejar(vb), "produzir")
 	if prod.size() == 1:
 		_ok(String(prod[0].get("item", "")) == "guerreiro",

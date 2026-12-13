@@ -6,27 +6,27 @@
 # teste_ia passou verde e o estado do jogo estava errado desde o turno 100.
 #
 # comando: godot --headless --path . --script res://tools/medir_turno.gd --semente 20261211 --tamanho 44x30 --turnos 200 --oponentes 5
-# travado em: 12/12/2026, commit 7d74052
-# motivo: A2: maravilha erguida rende ao imperio e o rival disputa a obra
+# travado em: 12/12/2026, commit cd9b650
+# motivo: B: promocoes, politicas, doutrinas, era dourada e grandes pessoas na partida; guaricao do rival antes da corrida de obras; assinatura omite politica, doutrina, era dourada e grande pessoa vazias
 # so mudar com motivo declarado em nota em docs/estudio: esta tabela e a prova de
 # que o turno nao mexeu no jogo.
-10=9897919e8c462320
-20=030cfed7247dc87a
-30=c6bccd78ba9a27df
-40=54b81949ac211c87
-50=fc97d7101f71f92f
-60=4a2d51b9e9126b8a
-70=2bf0d3903660ef28
-80=979ac9db4a4d1d69
-90=13c34e4bad66b784
-100=dc6d6e07892e9e4f
-110=a7a0302af2f0917a
-120=f67ed3937f22f9cc
-130=52a26898be85573d
-140=0d9957c92e047b0a
-150=0a2c22a33d57286a
-160=9fda0052e4d8de3b
-170=18e82711b3fafc6c
-180=4bfd14e7470d77d9
-190=484483323b294d47
-200=791c07b5d66aef8c
+10=e94fe27c3dfc3253
+20=3610b8db31c05fba
+30=56c47c7f865f91fe
+40=245bed5d1e4ea79b
+50=ad9d648c38b87dc5
+60=20e4c8c54150a20d
+70=87c65d20c37b5d40
+80=e41727ae55283989
+90=255252b9a434524c
+100=40e15bd82fb433cb
+110=34c21fb56deba6a9
+120=07935266a86ac411
+130=cb049f58f25d638b
+140=2a03aad0bd9c43ab
+150=0771e4450731f04c
+160=17b99737675ca122
+170=4e5d974e2fcd1b8d
+180=6e189546c576118e
+190=3a8d69a0f3ab0a10
+200=b9012390475f7f81

@@ -14,6 +14,12 @@ const MAX_CIDADES := 4
 const MAX_TRABALHADORES := 2
 const RAIO_AMEACA := 4
 const RAIO_GUARNICAO := 3
+# Tropa que o rival mantém antes de gastar produção na obra que fecha a corrida. A Utopia e as
+# obras da vitória por construção entram na lista de produção cedo (a Utopia aparece para quem
+# já é Dominante, e a faixa de influência é fácil de alcançar contra rival sem cultura), e sem
+# esta guarnição o rival parava de fazer tropa no turno 20 e ficava com zero unidade até o fim:
+# medido na sonda do mapa pequeno, zero unidade do turno 20 ao 60 e cidade só pagando a obra.
+const GUARNICAO_DA_CORRIDA := 3
 const VIDA_PARA_ATACAR := 60
 const VIDA_DO_ALVO_FRACO := 40
 const DISTANCIA_ENTRE_CIDADES := 2
@@ -105,6 +111,7 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, casas_
 	var minhas := 0
 	var colono_vivo := false
 	var trabalhadores := 0
+	var militares := 0
 	for bruto in unidades:
 		var u: Dictionary = bruto
 		if dono >= 0 and int(u.get("dono", dono)) != dono:
@@ -114,6 +121,8 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, casas_
 			colono_vivo = true
 		if String(u.get("tipo", "")) == "trabalhador":
 			trabalhadores += 1
+		if String(u.get("classe", "")) == "militar":
+			militares += 1
 	# Trabalhador na fila conta como vivo: a cidade leva vários turnos para pagar os 25 de custo, e
 	# sem esta conta cada cidade com fila vazia pedia o seu no mesmo turno e o teto de dois virava
 	# cinco vivos. Medido na sonda de 60 turnos antes desta linha.
@@ -155,8 +164,11 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, casas_
 		# A corrida de obras da vitória por construção entra antes do crescimento: obra que falta
 		# é o que fecha a partida, e a lista chega vazia no modo de tecnologias, então o caminho
 		# de antes continua idêntico. Obra ainda bloqueada não está em `itens`, e aí a escolha
-		# segue a cadeia de sempre.
-		if item == "":
+		# segue a cadeia de sempre. A guarnição vem antes da obra: enquanto a tropa não chega ao
+		# piso, a cidade faz tropa, e só depois entrega a produção inteira à obra que fecha a
+		# corrida. Sem esse piso o rival que alcançava a faixa Dominante trocava o exército por
+		# uma obra de custo alto e passava a partida inteira parado.
+		if item == "" and militares >= maxi(GUARNICAO_DA_CORRIDA, cidades.size() + 1):
 			item = _obra_da_corrida(itens, visao.get("vitoria_obras", []))
 		# Cidade infeliz compra felicidade antes de qualquer outra coisa, e cidade sem espaço
 		# para unidade compra edifício. Era o que faltava: o pedido de unidade no teto era

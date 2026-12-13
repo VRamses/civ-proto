@@ -2074,10 +2074,17 @@ func _setup_hud() -> void:
 	# id da tabela de ações, e a simulação julga cada uma.
 	if hud.has_signal("pedido_acao"):
 		hud.pedido_acao.connect(_acao_da_unidade)
+	# Promoção tem escolha: o botão abre a lista no HUD e a opção clicada chega aqui com nome.
+	if hud.has_signal("pedido_promocao"):
+		hud.pedido_promocao.connect(_promover_unidade)
 	if hud.has_signal("pedido_comprar_tile"):
 		hud.pedido_comprar_tile.connect(_comprar_casa)
 	if hud.has_signal("pedido_diplomacia"):
 		hud.pedido_diplomacia.connect(_pedir_diplomacia)
+	# Governo: a tela de escolhas é uma só, com dois modos. A política adotada e a doutrina
+	# escolhida chegam pelo mesmo sinal, porque as duas são "escolha do império" para o jogador.
+	if hud.has_signal("pedido_escolha"):
+		hud.pedido_escolha.connect(_escolher_do_governo)
 	# Som: os botões das fábricas do HUD pedem o carimbo de clique. Quem toca é o nó de som
 	# daqui; o volume, o mudo e os dois canais vêm das configurações.
 	if hud.has_signal("pedido_som"):
@@ -2657,6 +2664,9 @@ func _update_hud() -> void:
 	_atualizar_painel_casa()
 	_atualizar_tela_tecnologia()
 	_atualizar_tela_diplomacia()
+	# A tela de escolhas mostra saldo de cultura e a era do dono: o turno muda os dois, e com
+	# ela aberta o número tem de acompanhar em vez de ficar no valor do clique que a abriu.
+	_atualizar_tela_escolhas()
 	_atualizar_fronteira()
 	_previa_chave = ""
 
@@ -3327,6 +3337,34 @@ func _ordem_do_cartao(id: String) -> void:
 	_acao_da_unidade(id)
 
 
+func _promover_unidade(unidade_id: int, promocao: String) -> void:
+	# A promoção escolhida na lista do cartão. A simulação volta a julgar o XP e o preço: a
+	# lista já nasceu filtrada, mas quem manda no gasto é a regra, não a tela.
+	if hud == null or jogo == null or promocao == "":
+		return
+	if busy:
+		hud.avisar("O turno está em andamento: aguarde a animação terminar.", COR_ESPERA)
+		return
+	if partida_encerrada:
+		hud.avisar("A partida acabou: a unidade não recebe mais ordens.", COR_RECUSA)
+		return
+	var r: Dictionary = jogo.executar({
+		"tipo": "promover", "unidade": unidade_id, "promocao": promocao, "jogador": DONO_HUMANO,
+	})
+	if not bool(r.get("ok", false)):
+		var motivo := String(r.get("motivo", "")).strip_edges()
+		if motivo == "":
+			motivo = "a simulação não aceitou a ordem"
+		hud.avisar("Promoção recusada: " + _motivo_em_portugues(motivo), COR_RECUSA)
+		_tocar("ordem_recusada")
+		return
+	_tocar("clique")
+	_publicar_avisos()
+	_sincronizar_pecas()
+	_update_hud()
+	_verificar_fim()
+
+
 func _alternar_grade_de_leitura() -> void:
 	# G liga e desliga a malha de linhas do hex_grid. O estado mora no próprio grid, então
 	# recomeçar a partida não deixa a tecla fora de sincronia: a grade nova nasce desligada
@@ -3422,6 +3460,116 @@ func _identidade_do_lider(lider: Dictionary) -> Dictionary:
 		"adorno": String(lider.get("adorno", "")),
 		"silhueta": String(lider.get("silhueta", "")),
 	}
+
+
+# ------------------------------------------------------------------ tela de escolhas do governo
+
+# Política e doutrina usam a mesma placa do HUD, em dois modos. A placa é do HUD porque é ele o
+# dono do texto e do desenho; aqui ficam a tecla, o pedido à simulação e o repintar depois.
+
+func _alternar_politicas() -> void:
+	if hud == null:
+		return
+	if hud.escolhas_abertas() and hud.modo_das_escolhas() == "politicas":
+		_fechar_escolhas()
+		return
+	# A placa cobre a tela inteira, então os painéis de baixo saem antes: deixar o da cidade
+	# aberto atrás dela faria o jogador fechar duas coisas com um Esc.
+	if hud.cidade_em_exibicao() >= 0:
+		hud.esconder_cidade()
+	if hud.casa_em_exibicao().x >= 0:
+		hud.esconder_casa()
+	hud.abrir_escolhas("politicas", jogo.catalogo_de_politicas(DONO_HUMANO))
+
+
+func _alternar_doutrinas() -> void:
+	if hud == null:
+		return
+	if hud.escolhas_abertas() and hud.modo_das_escolhas() == "doutrinas":
+		_fechar_escolhas()
+		return
+	if hud.cidade_em_exibicao() >= 0:
+		hud.esconder_cidade()
+	if hud.casa_em_exibicao().x >= 0:
+		hud.esconder_casa()
+	hud.abrir_escolhas("doutrinas", jogo.catalogo_de_doutrinas(DONO_HUMANO))
+
+
+func _fechar_escolhas() -> void:
+	if hud != null:
+		hud.fechar_escolhas()
+
+
+func _alternar_pessoas() -> void:
+	# A terceira lista da mesma placa: as grandes pessoas na mão. Ela não tem custo e a recusa
+	# vem da simulação, então o caminho é o mesmo das outras duas, do aviso ao repintar.
+	if hud == null:
+		return
+	if hud.escolhas_abertas() and hud.modo_das_escolhas() == "pessoas":
+		_fechar_escolhas()
+		return
+	if hud.cidade_em_exibicao() >= 0:
+		hud.esconder_cidade()
+	if hud.casa_em_exibicao().x >= 0:
+		hud.esconder_casa()
+	hud.abrir_escolhas("pessoas", jogo.catalogo_de_pessoas(DONO_HUMANO))
+
+
+func _atualizar_tela_escolhas() -> void:
+	# Repinta só com a tela aberta, como as outras: fechada, nem consulta a simulação à toa.
+	if hud == null or not hud.escolhas_abertas():
+		return
+	match hud.modo_das_escolhas():
+		"doutrinas":
+			hud.atualizar_escolhas(jogo.catalogo_de_doutrinas(DONO_HUMANO))
+		"pessoas":
+			hud.atualizar_escolhas(jogo.catalogo_de_pessoas(DONO_HUMANO))
+		_:
+			hud.atualizar_escolhas(jogo.catalogo_de_politicas(DONO_HUMANO))
+
+
+func _escolher_do_governo(id: String) -> void:
+	# A placa manda só o id escolhido; o modo aberto diz se ele é política, doutrina ou grande
+	# pessoa. O id vazio é o botão Fechar da própria placa.
+	if hud == null:
+		return
+	if id == "":
+		_fechar_escolhas()
+		return
+	if busy:
+		hud.avisar("O turno está em andamento: aguarde a animação terminar.", COR_ESPERA)
+		return
+	if partida_encerrada:
+		hud.avisar("A partida acabou: o governo não recebe mais escolhas.", COR_RECUSA)
+		return
+	var pedido := {"jogador": DONO_HUMANO}
+	match hud.modo_das_escolhas():
+		"doutrinas":
+			pedido["tipo"] = "escolher_doutrina"
+			pedido["doutrina"] = id
+		"pessoas":
+			pedido["tipo"] = "usar_grande_pessoa"
+			pedido["pessoa"] = id
+		_:
+			pedido["tipo"] = "adotar_politica"
+			pedido["politica"] = id
+	var r: Dictionary = jogo.executar(pedido)
+	if not bool(r.get("ok", false)):
+		# O motivo do módulo é texto de máquina; `motivo_jogador` é a mesma recusa em português
+		# acentuado, escrita do lado da simulação junto da tabela de motivos.
+		var motivo := String(r.get("motivo_jogador", r.get("motivo", ""))).strip_edges()
+		if motivo == "":
+			motivo = "a simulação não aceitou a escolha"
+		hud.avisar("Escolha recusada: " + motivo, COR_RECUSA)
+		_tocar("ordem_recusada")
+		# A lista repinta mesmo na recusa: o motivo aparece e o saldo pode ter mudado por fora.
+		_atualizar_tela_escolhas()
+		return
+	_tocar("clique")
+	_publicar_avisos()
+	_update_hud()
+	_verificar_fim()
+	_atualizar_tela_escolhas()
 
 
 func _pedir_diplomacia(acao: String) -> void:
@@ -3985,6 +4133,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					# Esc continua fechando painel, como na partida em andamento.
 					if hud != null and hud.renomeando():
 						hud.fechar_renomeio()
+					elif hud != null and hud.escolhas_abertas():
+						_fechar_escolhas()
 					elif hud != null and hud.diplomacia_em_exibicao():
 						_fechar_diplomacia()
 					elif hud != null and hud.tecnologia_em_exibicao():
@@ -4042,6 +4192,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				_alternar_tecnologia()
 			KEY_D:
 				_alternar_diplomacia()
+			KEY_O:
+				# O abre as políticas sociais e L abre as doutrinas. As duas letras estavam
+				# livres e ficam longe do WASD, que não é mais pan desde o ataque no A.
+				_alternar_politicas()
+			KEY_L:
+				_alternar_doutrinas()
+			KEY_K:
+				# K abre a tela das grandes pessoas: a mão do império e o ponto de cada tipo. O
+				# general sai só como ficha porque ele não se usa, ele fica no mapa.
+				_alternar_pessoas()
 			KEY_I:
 				_alternar_casa()
 			KEY_G:
@@ -4056,6 +4216,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_ordem_do_cartao("fortificar")
 			KEY_Z:
 				_ordem_do_cartao("dormir")
+			KEY_V:
+				# V abre a lista de promoção da unidade selecionada, a mesma placa do botão.
+				if hud != null:
+					hud.abrir_promocao()
 			KEY_M:
 				# M ergue a melhoria que o cartão do trabalhador está oferecendo: a mesma
 				# ordem do botão Construir, com a obra escolhida pela regra do painel.
@@ -4099,6 +4263,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				# de saída que a dica já anuncia. Sem seleção e sem painel, abre o menu.
 				if hud != null and hud.renomeando():
 					hud.fechar_renomeio()
+				elif hud != null and hud.escolhas_abertas():
+					# A tela de escolhas é a última a abrir e fica por cima de todas: o Esc
+					# dela vem antes de diplomacia e tecnologia para não fechar o que está
+					# atrás sem o jogador ver.
+					_fechar_escolhas()
 				elif hud != null and hud.diplomacia_em_exibicao():
 					_fechar_diplomacia()
 				elif hud != null and hud.tecnologia_em_exibicao():

@@ -23,7 +23,7 @@ const SEMENTE := 20261206
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 207
+const TOTAL_ESPERADO := 214
 
 var falhas := 0
 var provas := 0
@@ -115,11 +115,11 @@ func _conferir_tabela() -> void:
 		["melhorar", "dormir", "desbandar"]),
 		"trabalhador tem Construir, Dormir e Desbandar, nessa ordem")
 	_ok(_mesma_lista(_ids(_contexto("batedor", "militar", 4)),
-		["atacar", "explorar", "fortificar", "dormir", "desbandar"]),
-		"batedor tem Atacar, Explorar, Fortificar, Dormir e Desbandar, nessa ordem")
+		["atacar", "explorar", "fortificar", "promover", "dormir", "desbandar"]),
+		"batedor tem Atacar, Explorar, Fortificar, Promover, Dormir e Desbandar, nessa ordem")
 	_ok(_mesma_lista(_ids(_contexto("guerreiro", "militar", 8)),
-		["atacar", "fortificar", "dormir", "desbandar"]),
-		"guerreiro tem Atacar, Fortificar, Dormir e Desbandar")
+		["atacar", "fortificar", "promover", "dormir", "desbandar"]),
+		"guerreiro tem Atacar, Fortificar, Promover, Dormir e Desbandar")
 	_ok(_mesma_lista(_ids(_contexto("arqueiro", "militar", 6)),
 		_ids(_contexto("guerreiro", "militar", 8))),
 		"arqueiro e guerreiro têm a mesma fileira")
@@ -127,8 +127,8 @@ func _conferir_tabela() -> void:
 		["explorar", "dormir", "desbandar"]),
 		"navio sem força não ataca e explora")
 	_ok(_mesma_lista(_ids(_contexto("galera", "naval", 12)),
-		["atacar", "explorar", "dormir", "desbandar"]),
-		"navio com força ataca, explora, dorme e desbanda")
+		["atacar", "explorar", "promover", "dormir", "desbandar"]),
+		"navio com força ataca, explora, promove, dorme e desbanda")
 	_ok(_ids(_contexto("guerreiro", "militar", 8, {"tem_rota": true})).has("parar"),
 		"unidade com rota ganha Parar")
 	_ok(not _ids(_contexto("guerreiro", "militar", 8)).has("parar"),
@@ -200,6 +200,19 @@ func _conferir_motivos() -> void:
 		"Construir sem melhoria possível fica apagado com o motivo da regra")
 	_ok(_mesma_lista(_ids(sem_obra), ["melhorar", "dormir", "desbandar"]),
 		"o botão apagado continua na fileira: só o motivo muda")
+	# Promover segue a mesma doutrina, com uma diferença: quem ainda não lutou não é erro, é
+	# unidade nova. O botão existe apagado e a ajuda diz quanto falta de experiência.
+	var com_promocao := _contexto("guerreiro", "militar", 8,
+		{"pode_promover": true, "motivo_da_promocao": ""})
+	_ok(bool(_item(com_promocao, "promover").get("disponivel", false)),
+		"guerreiro com promoção livre tem Promover aceso")
+	var sem_promocao := _contexto("guerreiro", "militar", 8,
+		{"pode_promover": false, "motivo_da_promocao": "Exige 15 de experiência"})
+	_ok(not bool(_item(sem_promocao, "promover").get("disponivel", true))
+		and String(_item(sem_promocao, "promover").get("motivo", "")) == "Exige 15 de experiência",
+		"Promover apagado escreve o quanto falta de experiência")
+	_ok(not _ids(_contexto("trirreme", "naval", 0)).has("promover"),
+		"navio sem força não ganha Promover: não luta, não promove")
 
 
 func _fileira_antiga(contexto: Dictionary) -> Array:
