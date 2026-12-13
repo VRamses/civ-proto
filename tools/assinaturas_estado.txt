@@ -6,27 +6,27 @@
 # teste_ia passou verde e o estado do jogo estava errado desde o turno 100.
 #
 # comando: godot --headless --path . --script res://tools/medir_turno.gd --semente 20261211 --tamanho 44x30 --turnos 200 --oponentes 5
-# travado em: 12/12/2026, commit cd9b650
-# motivo: B: promocoes, politicas, doutrinas, era dourada e grandes pessoas na partida; guaricao do rival antes da corrida de obras; assinatura omite politica, doutrina, era dourada e grande pessoa vazias
+# travado em: 13/12/2026, commit abf370a
+# motivo: C: barbaro caca dentro de 8 tiles do acampamento (ALCANCE_DE_CACA) e a busca de caminho dele fica no mesmo raio; antes ele mirava o mapa inteiro. O estado muda porque o barbaro passa a alcancar e atacar unidades que ficavam fora do alcance, e o turno cai de p95 227 ms para 108 ms na configuracao travada (seis donos, 44x30, semente 20261211)
 # so mudar com motivo declarado em nota em docs/estudio: esta tabela e a prova de
 # que o turno nao mexeu no jogo.
-10=e94fe27c3dfc3253
-20=3610b8db31c05fba
-30=56c47c7f865f91fe
-40=245bed5d1e4ea79b
-50=ad9d648c38b87dc5
-60=20e4c8c54150a20d
-70=87c65d20c37b5d40
-80=e41727ae55283989
-90=255252b9a434524c
-100=40e15bd82fb433cb
-110=34c21fb56deba6a9
-120=07935266a86ac411
-130=cb049f58f25d638b
-140=2a03aad0bd9c43ab
-150=0771e4450731f04c
-160=17b99737675ca122
-170=4e5d974e2fcd1b8d
-180=6e189546c576118e
-190=3a8d69a0f3ab0a10
-200=b9012390475f7f81
+10=e31e9f3bdb832d1f
+20=760b35f6747ee681
+30=49ca6bee888544b3
+40=fb217ccb400d7f0b
+50=d3290ef7b9e2208e
+60=6508c5a4d8964cf2
+70=04f2bd8c35c0352b
+80=98112cab27ce3407
+90=cd5a7bea68394f70
+100=fd4e956466e22e5f
+110=11008f3a9a0acccc
+120=3bdc1e090bf33368
+130=d2d67dd383372514
+140=cfba57aaca54d6e3
+150=1b01a97fb0a749f1
+160=d3259ea97d274f41
+170=5d551d83227db70f
+180=7c860d5e2dca3292
+190=377b6201a4a7bf6d
+200=9dbdd8fae9d3e315

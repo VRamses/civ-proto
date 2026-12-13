@@ -531,7 +531,9 @@ func _levar_a_era(j, dono: int, alvo: String) -> void:
 
 
 # Peca naval precisa de agua: a prova varre o mapa e devolve o id da unidade criada, ou -1 quando o
-# mapa nao tem agua nenhuma, o que seria falha do mapa e nao da regra.
+# mapa nao tem agua nenhuma, o que seria falha do mapa e nao da regra. Primeira agua ocupada (por
+# barbaro ou guarnicao de cidade-estado, C7 e C8) nao serve: sem agua livre em nenhuma casa, o
+# retorno seria -1 e a prova morreria por falta de casa, nao por causa da doutrina.
 func _criar_no_mar(j) -> int:
 	for y in range(ALTURA):
 		for x in range(LARGURA):
@@ -540,7 +542,11 @@ func _criar_no_mar(j) -> int:
 				continue
 			if String(j.mapa.tipo(casa)) != "água":
 				continue
-			return j._criar_unidade(DONO, "trirreme", casa, 3)
+			if not j.unidade_no_tile(casa).is_empty():
+				continue
+			var criada: int = j._criar_unidade(DONO, "trirreme", casa, 3)
+			if criada >= 0:
+				return criada
 	return -1
 
 

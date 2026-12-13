@@ -5747,7 +5747,8 @@ func _autotest() -> void:
 	var escreveu: Dictionary = SalvarScript.gravar(caminho_teste,
 		SalvarScript.montar(jogo.retrato_para_arquivo()))
 	_ok_print(bool(escreveu.get("ok", false)), "F5 grava a partida em arquivo")
-	var hash_salvo: int = jogo.assinatura().hash()
+	var assinatura_salva: String = jogo.assinatura()
+	var hash_salvo: int = assinatura_salva.hash()
 	var turno_salvo: int = jogo.turno
 	var cidades_salvas: int = jogo.cidades.size()
 	_next_turn()
@@ -5757,7 +5758,24 @@ func _autotest() -> void:
 	_ok_print(bool(leu.get("ok", false)), "F9 lê o arquivo salvo")
 	var voltou := bool(jogo.carregar_retrato(Dictionary(leu.get("estado", {}))))
 	_ok_print(voltou, "a partida volta para a simulação")
-	_ok_print(jogo.assinatura().hash() == hash_salvo, "a assinatura da simulação é a mesma da salva")
+	# A prova abaixo é a que mais custa descobrir quando reprova, então ela diz qual linha da
+	# assinatura divergiu em vez de só acusar: em 13/12/2026 o general voltava com a casa sentinela
+	# e o log não contava isso.
+	var assinatura_voltou: String = jogo.assinatura()
+	if assinatura_voltou != assinatura_salva:
+		var linhas_antes: PackedStringArray = assinatura_salva.split("\n")
+		var linhas_depois: PackedStringArray = assinatura_voltou.split("\n")
+		var mostradas := 0
+		for indice in range(mini(linhas_antes.size(), linhas_depois.size())):
+			if linhas_antes[indice] == linhas_depois[indice] or mostradas >= 6:
+				continue
+			print("diverge salvo: %s" % linhas_antes[indice])
+			print("diverge lido : %s" % linhas_depois[indice])
+			mostradas += 1
+		if linhas_antes.size() != linhas_depois.size():
+			print("diverge quantidade de linhas: salvo %d, lido %d" % [
+				linhas_antes.size(), linhas_depois.size()])
+	_ok_print(assinatura_voltou == assinatura_salva, "a assinatura da simulação é a mesma da salva")
 	_ok_print(jogo.turno == turno_salvo, "o turno volta ao valor salvo")
 	_ok_print(jogo.cidades.size() == cidades_salvas, "as cidades voltam na mesma quantidade")
 	_ok_print(typeof(jogo.unidades[0].tile) == TYPE_VECTOR2I, "a casa da unidade volta como Vector2i")
@@ -6320,9 +6338,11 @@ func _autotest_modelos() -> void:
 			and modelos.material_do_cenario().albedo_texture == null,
 		"o cenário fica no material chapado, sem o grão das unidades")
 
-	# Cobertura do catálogo: os vinte e seis ids de data/sim/unidades.json em vinte e oito arquétipos, e
-	# cada peça dentro do teto do próprio papel. Eram vinte e três até 10/12/2026, quando o colono ganhou
-	# peça própria no lugar de repetir o trabalhador.
+	# Cobertura do catálogo: os vinte e seis ids de data/sim/unidades.json mais os oito bárbaros da
+	# fatia C8, todos em vinte e oito arquétipos, e cada peça dentro do teto do próprio papel. Eram
+	# vinte e três até 10/12/2026, quando o colono ganhou peça própria no lugar de repetir o
+	# trabalhador. O bárbaro entra nesta prova sem malha nova, vestindo o arquétipo da unidade da
+	# mesma função, e é isso que impede o desenho dele de cair no marcador genérico.
 	var arquetipos := {}
 	var sem_peca := ""
 	for id in modelos.ARQUETIPO.keys():
@@ -9332,7 +9352,28 @@ func _autotest_nevoa() -> void:
 					continue
 				if jogo._distancia_hex(origem_do_clique, p) < 5:
 					continue
-				if jogo.caminho(origem_do_clique, p, ALCANCE_DA_LINHA, antes_do_clique).is_empty():
+				var caminho_do_clique: Array = jogo.caminho(origem_do_clique, p, ALCANCE_DA_LINHA, antes_do_clique)
+				if caminho_do_clique.is_empty():
+					continue
+				# A caminhada da prova tem de caber no turno inteiro, sem peça no caminho: bárbaro
+				# ou guarnição de cidade-estado (fatias C7 e C8) param a unidade no meio do trajeto,
+				# e a prova é da névoa abrindo no mesmo quadro, não do desvio em volta de trânsito.
+				var caminho_limpo := true
+				for casa_do_caminho_bruta in caminho_do_clique:
+					var casa_do_caminho: Vector2i = casa_do_caminho_bruta
+					if not jogo.mapa.passavel(casa_do_caminho):
+						caminho_limpo = false
+						break
+					if not jogo.unidade_no_tile(casa_do_caminho).is_empty():
+						caminho_limpo = false
+						break
+					if not jogo.cidade_no_tile(casa_do_caminho).is_empty():
+						caminho_limpo = false
+						break
+					if not jogo.cidade_estado_no_tile(casa_do_caminho).is_empty():
+						caminho_limpo = false
+						break
+				if not caminho_limpo:
 					continue
 				alvo = p
 		_ok_print(alvo != Vector2i(-999, -999), "há casa livre a cinco casas para o clique da prova")
@@ -9470,7 +9511,11 @@ func _autotest_nevoa() -> void:
 				var p := Vector2i(coluna, linha)
 				if not jogo.mapa.existe(p) or jogo.explorado_por(DONO_HUMANO, p):
 					continue
+				# A casa do alvo e o posto da artilharia não podem ter cidade nem cidade-estado: o
+				# `cabe_na_casa` recusa as duas e a peça criada mudaria de casa calada (fatia C7).
 				if not jogo.unidade_no_tile(p).is_empty() or not jogo.cidade_no_tile(p).is_empty():
+					continue
+				if not jogo.cidade_estado_no_tile(p).is_empty():
 					continue
 				for passeio in range(-3, 4):
 					for passo in range(-3, 4):
@@ -9478,6 +9523,13 @@ func _autotest_nevoa() -> void:
 						if not jogo.mapa.existe(q) or jogo._distancia_hex(p, q) != 3:
 							continue
 						if not jogo.unidade_no_tile(q).is_empty() or not jogo.cidade_no_tile(q).is_empty():
+							continue
+						if not jogo.cidade_estado_no_tile(q).is_empty():
+							continue
+						# Peça de terra em casa de água conta como embarcada, e embarcada de alcance
+						# três não ataca: o caso da prova sumiria com a artilharia no mar. O
+						# `cabe_na_casa` só olha ocupante, não terreno, então o filtro é aqui.
+						if not jogo.mapa.passavel(q) or String(jogo.mapa.tipo(q)) == "água":
 							continue
 						# Artilharia em relevo alto enxergaria as três casas e o caso sumiria: o
 						# posto tem de ser plano o bastante para ela ficar com o raio base.
@@ -9495,6 +9547,16 @@ func _autotest_nevoa() -> void:
 	if alvo_oculto.x >= 0:
 		rival_oculto = jogo._criar_unidade(dono_rival, "guerreiro", alvo_oculto, 2)
 		artilharia = jogo._criar_unidade(DONO_HUMANO, "artilharia", posto_da_artilharia, 1)
+		# As duas peças têm de nascer na casa pedida: `_criar_unidade` procura casa vizinha livre
+		# quando a casa está ocupada, e a prova mediria outra distância sem avisar. A linha existe
+		# porque em 13/12/2026 a prova reprovava com as peças desviadas pela cidade-estado.
+		var rival_na_casa: Dictionary = jogo.unidade_por_id(rival_oculto)
+		var artilharia_na_casa: Dictionary = jogo.unidade_por_id(artilharia)
+		_ok_print(not rival_na_casa.is_empty() and rival_na_casa.tile == alvo_oculto,
+			"a peça do rival nasce na casa desconhecida a três casas")
+		_ok_print(not artilharia_na_casa.is_empty()
+				and artilharia_na_casa.tile == posto_da_artilharia,
+			"a artilharia do jogador nasce no posto a três casas do alvo")
 		# A peça criada abre visão em volta dela: se a artilharia passou a enxergar a casa do
 		# alvo, o caso perdeu a graça e a prova diz isso em vez de fingir que mediu.
 		_ok_print(not jogo.explorado_por(DONO_HUMANO, alvo_oculto),
@@ -9706,15 +9768,39 @@ func _autotest_ponteiro() -> void:
 	_ok_print(jogo.turno == turno_antes + 1, "tecla N encerra o turno pelo caminho do teclado")
 
 
+func _achar_casa_do_combate() -> Dictionary:
+	# Peça do jogador que aceita um inimigo do teste ao lado sem ficar com dois alvos. O cartão
+	# calcula o alvo com o movimento da peça, então a peça sem movimento hoje passaria no filtro e
+	# ganharia um segundo alvo no teste: a candidata é julgada com o movimento que a prova vai
+	# definir, e o valor antigo volta na hora, porque quem paga o turno é a simulação, não o teste.
+	for uni in jogo.unidades:
+		if int(uni.dono) != 0 or int(uni.get("forca", 0)) <= 0:
+			continue
+		var vizinha := _vizinho_livre(uni.tile)
+		if vizinha == Vector2i(-999, -999) or not jogo.visivel_para(0, vizinha):
+			continue
+		var movimentos_antes := int(uni.get("movimentos", 0))
+		uni.movimentos = maxi(movimentos_antes, 2)
+		var ja_tinha: Array = hud._alvos_do_ataque(jogo, uni)
+		uni.movimentos = movimentos_antes
+		if not ja_tinha.is_empty():
+			continue
+		return {"unidade": int(uni.id), "casa": vizinha}
+	return {}
+
+
 func _autotest_combate() -> void:
 	# Combate pela cena: inimigo ferido ao lado, ataque de verdade, morte e casa liberada.
+	# O alvo tem que ser único: com dois inimigos ao lado o cartão nasce apagado de propósito, e a
+	# prova mediria a ambiguidade em vez da tecla. Desde que bárbaro e cidade-estado entraram no
+	# mapa, o turno 14 do autoteste pode ter mais de um vizinho hostil, então o cenário escolhe a
+	# peça do jogador que hoje não tem nenhum e é ela que ganha o inimigo do teste.
 	var guerreiro := -1
-	for uni in jogo.unidades:
-		if int(uni.dono) == 0 and String(uni.tipo) == "guerreiro":
-			guerreiro = int(uni.id)
-			break
-	if guerreiro < 0:
-		# O adversário pode ter matado o guerreiro do jogador nos turnos anteriores: cria um.
+	var casa := Vector2i(-999, -999)
+	var achou := _achar_casa_do_combate()
+	if achou.is_empty():
+		# O adversário e os bárbaros podem ter limpado as peças do jogador nos turnos anteriores:
+		# cria uma num canto livre e o cenário volta a existir.
 		var base := Vector2i(-999, -999)
 		for uni in jogo.unidades:
 			if int(uni.dono) == 0:
@@ -9725,21 +9811,20 @@ func _autotest_combate() -> void:
 				if int(c.dono) == 0:
 					base = c.tile
 					break
-		if base == Vector2i(-999, -999):
-			_ok_print(false, "há posição para o guerreiro do teste")
-			return
-		var livre := _terra_livre_perto(base)
-		guerreiro = jogo._criar_unidade(0, "guerreiro", livre, 2)
-		_sincronizar_pecas()
-	_ok_print(guerreiro >= 0, "o jogador tem guerreiro para o teste de combate")
-	if guerreiro < 0:
+		if base != Vector2i(-999, -999):
+			var livre := _terra_livre_perto(base)
+			guerreiro = jogo._criar_unidade(0, "guerreiro", livre, 2)
+			_sincronizar_pecas()
+			achou = _achar_casa_do_combate()
+	if not achou.is_empty():
+		guerreiro = int(achou.get("unidade", -1))
+		casa = achou.get("casa", Vector2i(-999, -999))
+	_ok_print(guerreiro >= 0 and casa != Vector2i(-999, -999),
+		"o jogador tem guerreiro com um alvo só para o teste de combate")
+	if guerreiro < 0 or casa == Vector2i(-999, -999):
 		return
 	_select(guerreiro)
 	var mim: Dictionary = jogo.unidade_por_id(guerreiro)
-	var casa := _vizinho_livre(mim.tile)
-	if casa == Vector2i(-999, -999):
-		_ok_print(false, "há casa livre ao lado do guerreiro")
-		return
 	var rival: int = jogo._criar_unidade(1, "guerreiro", casa, 0)
 	var alvo: Dictionary = jogo.unidade_por_id(rival)
 	if alvo.is_empty():

@@ -19,7 +19,7 @@ const ROTEIRO := [
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 868
+const TOTAL_ESPERADO := 874
 
 var falhas := 0
 var provas := 0
@@ -36,6 +36,7 @@ func _initialize() -> void:
 	_conferir_rota_da_unidade()
 	_conferir_casa()
 	_conferir_fundacao()
+	_conferir_rota_cortada_pela_cidade()
 	_conferir_pesquisa()
 	_conferir_producao()
 	_conferir_territorio_fundacao()
@@ -1082,8 +1083,13 @@ func _conferir_tamanhos_de_mapa() -> void:
 		_ok(int(j.mapa.largura) == alvo.x and int(j.mapa.altura) == alvo.y,
 			"o mapa %s tem %dx%d, veio %dx%d" % [nome, alvo.x, alvo.y, int(j.mapa.largura), int(j.mapa.altura)])
 		# Quatro peças: colono e guerreiro de cada lado. Peça em casa inválida ou duas peças
-		# na mesma casa quebram o primeiro clique da partida em qualquer tamanho.
-		_ok(j.unidades.size() == 4, "o mapa %s nasce com quatro peças, vieram %d" % [nome, j.unidades.size()])
+		# na mesma casa quebram o primeiro clique da partida em qualquer tamanho. A guarnição de
+		# cidade-estado (dono negativo, C7) não entra na conta: ela é do mapa, não de um povo.
+		var pecas := 0
+		for u in j.unidades:
+			if int(u.dono) >= 0:
+				pecas += 1
+		_ok(pecas == 4, "o mapa %s nasce com quatro peças, vieram %d" % [nome, pecas])
 		var casas_validas := true
 		var casas_distintas := true
 		var ocupadas := {}
@@ -1408,8 +1414,14 @@ func _conferir_donos_do_mapa() -> void:
 		_ok(casas.size() == 6, "os seis inícios são casas distintas, vieram %d" % casas.size())
 		_ok(passaveis, "os seis inícios nascem em casa passável")
 		_ok(menor >= 6, "os seis inícios ficam a %d casas um do outro, mínimo 6" % menor)
-		_ok(j.unidades.size() == 12,
-			"cada um dos seis donos nasce com colono e guerreiro, peças: %d" % j.unidades.size())
+		# A guarnição de cidade-estado (dono negativo) fica de fora: a prova é das peças dos seis
+		# povos, e o C7 acrescenta oito peças que não pertencem a nenhum deles.
+		var pecas_dos_povos := 0
+		for u in j.unidades:
+			if int(u.dono) >= 0:
+				pecas_dos_povos += 1
+		_ok(pecas_dos_povos == 12,
+			"cada um dos seis donos nasce com colono e guerreiro, peças: %d" % pecas_dos_povos)
 
 	# Todos os donos da IA jogam: cada um tem colono e guerreiro no turno 1, e a IA funda com o
 	# colono. A ordem de cada dono sai com o `jogador` dele, e o dono 0 nunca aparece.
@@ -1980,6 +1992,47 @@ func _conferir_fundacao() -> void:
 	for i in range(12):
 		j.executar({"tipo": "turno"})
 	_ok(int(j.cidades[0].populacao) >= 2, "a cidade cresce em 12 turnos, população %d" % int(j.cidades[0].populacao))
+
+
+func _conferir_rota_cortada_pela_cidade() -> void:
+	# Cidade nova fecha a casa para quem não é dono dela. Em 13/12/2026 a rota de um saqueador
+	# bárbaro continuava atravessando a cidade fundada por cima dela, e a partida salva voltava
+	# com a rota cortada: a assinatura guardava uma cauda que nunca podia ser andada.
+	var j = _novo()
+	var colono: Dictionary = {}
+	for u in j.unidades:
+		if u.tipo == "colono" and int(u.dono) == 0:
+			colono = u
+			break
+	if colono.is_empty():
+		_ok(false, "há colono do jogador para a prova da rota cortada")
+		return
+	var casa: Vector2i = colono.tile
+	var rival: Dictionary = {}
+	var meu: Dictionary = {}
+	for u in j.unidades:
+		if int(u.get("dono", -1)) == 1 and rival.is_empty():
+			rival = u
+		if int(u.get("dono", -1)) == 0 and String(u.get("tipo", "")) == "guerreiro":
+			meu = u
+	_ok(not rival.is_empty() and not meu.is_empty(),
+		"há peça do rival e guerreiro do jogador para a prova da rota cortada")
+	if rival.is_empty() or meu.is_empty():
+		return
+	var vizinha_rival: Vector2i = j.mapa.vizinhos(casa)[0]
+	rival.rota = [casa, vizinha_rival]
+	meu.rota = [casa, vizinha_rival]
+	var r: Dictionary = j.executar({"tipo": "fundar", "unidade": int(colono.id)})
+	_ok(bool(r.ok), "o colono funda a cidade da prova da rota cortada")
+	var rota_rival: Array = rival.rota
+	var rota_minha: Array = meu.rota
+	_ok(rota_rival.is_empty(), "a cidade nova corta a rota de quem não é dono dela, sobrou %d" % rota_rival.size())
+	_ok(rota_minha.size() == 2, "a rota do dono passa pela própria cidade sem corte, ficou %d" % rota_minha.size())
+	if j.cidades.is_empty():
+		return
+	j._capturar_cidade(j.cidades[0], 1)
+	var rota_depois: Array = meu.rota
+	_ok(rota_depois.is_empty(), "a cidade tomada corta a rota de quem perdeu, sobrou %d" % rota_depois.size())
 
 
 func _conferir_pesquisa() -> void:
@@ -2857,14 +2910,16 @@ func _unidade_do_jogador(j, tipo := "") -> Dictionary:
 	return {}
 
 
-# Casa de cada peça do jogo, unidade e cidade, na ordem em que estão nas listas.
+# Casa de cada peça do jogo, unidade e cidade, na ordem em que estão nas listas. Sem dono pedido,
+# a lista é a das peças dos povos: guarnição de cidade-estado e bárbaro (dono negativo, C7 e C8)
+# ficam de fora, porque a prova que usa esta lista procura casa longe das peças de quem joga.
 func _casas_das_pecas(j, dono := -1) -> Array:
 	var casas := []
 	for u in j.unidades:
-		if dono < 0 or int(u.dono) == dono:
+		if (dono < 0 and int(u.dono) >= 0) or int(u.dono) == dono:
 			casas.append(u.tile)
 	for c in j.cidades:
-		if dono < 0 or int(c.dono) == dono:
+		if (dono < 0 and int(c.dono) >= 0) or int(c.dono) == dono:
 			casas.append(c.tile)
 	return casas
 

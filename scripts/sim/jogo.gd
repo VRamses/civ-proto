@@ -14,6 +14,9 @@ const POLITICAS := preload("res://scripts/sim/politicas.gd")
 const DOUTRINAS := preload("res://scripts/sim/doutrinas.gd")
 const DOURADA := preload("res://scripts/sim/dourada.gd")
 const GRANDES := preload("res://scripts/sim/grandes_pessoas.gd")
+const BARBAROS := preload("res://scripts/sim/barbaros.gd")
+const EMBARQUE := preload("res://scripts/sim/embarque.gd")
+const CIDADES_ESTADO := preload("res://scripts/sim/cidades_estado.gd")
 const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
 const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
@@ -36,6 +39,15 @@ const ARQUIVO_POVOS := "res://data/sim/povos.json"
 # onde o código antigo falava de um adversário só.
 const DONO_DA_VEZ := 0
 const DONO_RIVAL := 1
+# Dono das peças bárbaras: fora do índice de jogadores, para a dívida e a cura não tentarem
+# cobrar nem fechar a vida delas.
+const DONO_BARBARO := -1
+# Dono das cidades-estado e da guarnição delas: fora do índice de jogadores, como o bárbaro,
+# para a manutenção, a dívida e a cura não cobrarem quem não tem império. Fica em -2 para o
+# ataque saber que a guerra contra a cidade-estado não é guerra contra povo nenhum.
+const DONO_CIDADE_ESTADO := -2
+# Civil desprotegida na mira do bárbaro: sem peça de combate do mesmo dono a até esta distância.
+const RAIO_PROTECAO_CIVIL := 2
 # Teto de donos por partida. Seis cabe no mapa normal e no grande com folga medida em
 # teste_sim (as seis âncoras de início ficam a 6 casas ou mais entre si); o mapa pequeno
 # aceita quatro, e quem decide é `maximo_de_donos`, não este número.
@@ -106,6 +118,12 @@ const MULTIPLICADOR_INFELIZ := 0.75
 const NOMES := [
 	"Roma", "Ur", "Atenas", "Tebas", "Cartago", "Mênfis",
 	"Babilônia", "Nínive", "Esparta", "Corinto", "Tiro", "Susa",
+]
+# Nomes das oito cidades-estado, na ordem em que nascem no mapa. Lista própria, fora dos nomes
+# de cidade dos povos, para o jogador nunca fundar uma cidade com o nome de uma cidade-estado
+# que ainda está por achar e para as duas listas poderem mudar sem se atropelar.
+const NOMES_DE_CIDADES_ESTADO := [
+	"Genebra", "Ragusa", "Valletta", "Sidon", "Monaco", "Bruxelas", "Lassa", "Tiro",
 ]
 
 var mapa
@@ -191,6 +209,28 @@ var eventos := []
 var guerras_dos_outros := {}
 # Povos que perderam a última cidade e a última peça: o aviso de eliminado sai uma vez por povo.
 var eliminados := []
+# Acampamentos bárbaros em pé: {id, tile, era, turno_da_unidade}. A era é a do mundo no
+# nascimento e não troca depois; o turno_da_unidade marca quando saiu a última peça.
+var acampamentos := []
+# Cidades-estado do mundo: {id, tipo, nome, tile, territorio, vida, guarnicao}. O tile é o
+# centro; o territorio são as 7 casas do raio 1; a guarnicao é o id da unidade que defende a
+# cidade. Não entram em `cidades` de propósito: cidade-estado não produz, não cresce e não tem
+# império, então a lista dos povos ficaria cheia de dono -2 sem capital para conferir.
+var cidades_estado := []
+# Influência do jogador sobre cada cidade-estado: ce_influencia[dono][id_da_ce] = decimal. Nasce
+# vazio; primeiro contato cria a entrada com 0. Amizade começa em 10, aliança em 25, e o
+# decaimento de 1 por turno corrói a influência de quem não presenteia. É decimal para a política
+# que reduz o decaimento em 25% não zerar o efeito da redução ao longo dos turnos.
+var ce_influencia := {}
+# Cidades-estado que o dono já avistou: ce_conhecidas[id_da_ce] = true. Só depois de avistada a
+# cidade-estado aparece, como no Civ V, e só conhecida ela pode receber presente e pagar bônus.
+var ce_conhecidas := {}
+# Missões de cada cidade-estado conhecida: ce_missoes[id_da_ce] = {tipo, progresso, concluida}.
+# Nascem na revelação, escolhidas pelo resto do id (determinístico): destruir acampamento, conectar
+# recurso ou matar bárbaros perto da fronteira. Cada missão paga influência quando concluída.
+var ce_missoes := {}
+# Opção de mapa "bárbaros furiosos": dobra a chance de acampamento e reduz o ritmo de peça.
+var barbaros_furiosos := false
 # Turnos sem golpe depois dos quais dois povos da IA fazem as pazes. A paz precisa de uma
 # regra, porque entre eles não existe tela de diplomacia; a prova de tools/teste_eventos.gd
 # cobre o prazo.
@@ -338,6 +378,8 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 		modelo_de_vitoria = modelo_pedido
 	elif not VITORIA.MODELOS_CONHECIDOS.has(modelo_de_vitoria):
 		modelo_de_vitoria = VITORIA.modelo_ativo({})
+	# Bárbaros furiosos: opção de mapa. Sem a chave, partida nova volta ao ritmo normal.
+	barbaros_furiosos = bool(config.get("barbaros_furiosos", false))
 	oponentes_pedidos = []
 	quantos_oponentes = -1
 	var pedido_de_oponentes = config.get("oponentes", [])
@@ -371,6 +413,11 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 	visivel_do_jogador = {}
 	explorado_do_jogador = {}
 	melhorias_das_casas = {}
+	acampamentos = []
+	cidades_estado.clear()
+	ce_influencia = {}
+	ce_conhecidas = {}
+	ce_missoes = {}
 	_memoria_das_casas_acesa = false
 	_casas_do_bloco.clear()
 	_extras_do_bloco.clear()
@@ -440,9 +487,114 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 		var vizinha: Array = _tile_livre_proximo(p)
 		var casa_guerreiro: Vector2i = vizinha[0] if not vizinha.is_empty() else p
 		_criar_unidade(i, "guerreiro", casa_guerreiro, 2)
+	# As cidades-estado nascem depois das peças iniciais: a guarnição entra na lista de unidades
+	# sem disputar casa com colono nem guerreiro, e o mapa já tem os inícios para medir a distância.
+	_gerar_cidades_estado(inicios)
 	# A partida nasce com a névoa fechada fora do alcance das duas peças iniciais.
 	_recalcular_visao()
 	return true
+
+
+# As oito cidades-estado, colocadas na geração do mapa. A ordem das casas é a do próprio mapa
+# (terrenos_passaveis), então mesma semente e mesmo tamanho produzem as mesmas oito: é o que a
+# assinatura do estado precisa para continuar determinística.
+func _gerar_cidades_estado(inicios: Array) -> void:
+	var tipos: Array[String] = [
+		"cultural", "cultural", "cultural",
+		"mercantil", "mercantil", "mercantil",
+		"militarista", "militarista",
+	]
+	# Três costeiras e cinco interiores, uma costeira de cada tipo para o litoral não ficar
+	# monotônico. A lista é paralela à de tipos: casa 0 (cultural), 3 (mercantil) e 6 (militarista)
+	# nascem na costa, as outras no interior.
+	var costeiras: Array[bool] = [true, false, false, true, false, false, true, false]
+	for i in range(CIDADES_ESTADO.QUANTIDADE):
+		var tipo: String = tipos[i]
+		var costeira: bool = costeiras[i]
+		var casa: Vector2i = _casa_para_cidade_estado(inicios, costeira)
+		if casa == Vector2i(-1, -1):
+			continue
+		var territorio: Array = TERRITORIO.tiles_validos(mapa, casa, 1)
+		var ce := {
+			"id": i + 1,
+			"tipo": tipo,
+			"nome": NOMES_DE_CIDADES_ESTADO[i],
+			"tile": casa,
+			"territorio": territorio,
+			"vida": COMBATE.vida_de_cidade(1),
+			"guarnicao": -1,
+			# Contador da unidade grátis do tipo militarista, por dono: ce.contador[dono] = turnos
+			# que faltam. Nasce vazio e só começa a contar quando alguém vira amigo ou aliado.
+			"contador": {},
+		}
+		ce["guarnicao"] = _criar_guarnicao_de_ce(ce)
+		cidades_estado.append(ce)
+
+
+# A casa da próxima cidade-estado: a primeira, na ordem do mapa, que respeita distância das
+# capitais, distância das outras cidades-estado, costa ou interior e que não cai em cima de peça
+# inicial. O luxo no território é preferido, não exigido: mapa sem luxo alcançável ainda assim
+# enche as oito, e o contrato só promete o luxo quando a geografia dá.
+func _casa_para_cidade_estado(inicios: Array, costeira: bool) -> Vector2i:
+	var reserva := Vector2i(-1, -1)
+	for casa_bruta in mapa.terrenos_passaveis():
+		var casa: Vector2i = casa_bruta
+		if not unidades_no_tile(casa).is_empty():
+			continue
+		if costeira != _tem_agua_ao_lado(casa):
+			continue
+		var longe_das_capitais := true
+		for inicio_bruto in inicios:
+			if _distancia_hex(casa, Vector2i(inicio_bruto)) < CIDADES_ESTADO.DISTANCIA_DA_CAPITAL:
+				longe_das_capitais = false
+				break
+		if not longe_das_capitais:
+			continue
+		var longe_das_outras := true
+		for ce in cidades_estado:
+			if _distancia_hex(casa, Vector2i(ce.tile)) < CIDADES_ESTADO.DISTANCIA_ENTRE:
+				longe_das_outras = false
+				break
+		if not longe_das_outras:
+			continue
+		if reserva == Vector2i(-1, -1):
+			reserva = casa
+		if _tem_luxo_na_territorio(casa):
+			return casa
+	return reserva
+
+
+func _tem_luxo_na_territorio(p: Vector2i) -> bool:
+	for casa_bruta in TERRITORIO.tiles_validos(mapa, p, 1):
+		var casa: Vector2i = casa_bruta
+		var recurso_id: String = mapa.recurso(casa)
+		if not recurso_id.is_empty() and RECURSOS.eh_luxo(mapa.catalogo_recursos, recurso_id):
+			return true
+	return false
+
+
+# A guarnição da cidade-estado: uma unidade de combate da era antiga, com a força do bárbaro da
+# era, como manda o contrato. Não passa por _criar_unidade de propósito, porque o saqueador não
+# existe no catálogo de unidades: a força, o alcance e o movimento vêm do módulo de bárbaros.
+func _criar_guarnicao_de_ce(ce: Dictionary) -> int:
+	var ficha: Dictionary = BARBAROS.tipo_da_era("antiga")
+	var tipo_do_barbaro := String(ficha.get("id", ""))
+	var forca: int = int(ficha.get("forca", 0))
+	var alcance: int = int(ficha.get("alcance", 1))
+	var movimento: int = int(ficha.get("movimento", 2))
+	var id := _proximo_id
+	_proximo_id += 1
+	unidades.append({
+		"id": id, "dono": DONO_CIDADE_ESTADO, "tipo": tipo_do_barbaro,
+		"tile": ce.tile,
+		"movimentos": movimento, "movimentos_max": movimento,
+		"vida": COMBATE.VIDA_MAX,
+		"forca": forca, "alcance": alcance,
+		"rota": [], "motivo_parada": "",
+		"obra_id": "", "obra_turnos": 0, "obra_casa": Vector2i(-1, -1),
+		"xp": 0, "xp_barbaro": 0, "promocoes": [],
+	})
+	return id
 
 
 # Teto de donos do tamanho de mapa, para a tela de partida nova perguntar antes de oferecer.
@@ -623,6 +775,9 @@ func dano_de_referencia(id_da_unidade: int) -> int:
 # máximo uma de cada família, e é esta resposta que decide a vaga. Tipo fora do catálogo (retrato
 # montado à mão, save de antes do campo `classe`) cai na força, que é o sinal que sobrou.
 func unidade_e_de_combate(tipo: String) -> bool:
+	# Bárbaro é sempre peça de combate, mesmo sem estar no catálogo de produção.
+	if BARBAROS.eh_barbaro(tipo):
+		return true
 	var dados: Dictionary = catalogo_unidades.get(tipo, {})
 	var classe := String(dados.get("classe", ""))
 	if classe == "civil":
@@ -703,6 +858,13 @@ func cidade_no_tile(p: Vector2i) -> Dictionary:
 	return {}
 
 
+func cidade_estado_no_tile(p: Vector2i) -> Dictionary:
+	for ce in cidades_estado:
+		if ce.tile == p:
+			return ce
+	return {}
+
+
 func rendimento(dono: int) -> Dictionary:
 	var r := {"ouro": OURO_BASE, "ciencia": CIENCIA_BASE, "cultura": CULTURA_BASE, "producao": 0}
 	for c in cidades:
@@ -745,6 +907,10 @@ func rendimento(dono: int) -> Dictionary:
 		r.cultura += int(bonus.get("cultura_por_cidade", 0)) * quantas
 	if capital_do_dono(dono) >= 0:
 		r.cultura += int(bonus.get("cultura_na_capital", 0))
+	# Cidade-estado cultural amiga ou aliada rende cultura de império, na faixa da era da nota 84.
+	# Entra antes da alavanca de diagnóstico para o percentual incidir sobre o total que o povo
+	# rende, como acontece com política, doutrina e maravilha.
+	r.cultura += _bonus_de_cultura_das_ces(dono)
 	r.ouro = roundi(float(r.ouro) * (1.0 + float(bonus.get("ouro_pct", 0)) / 100.0))
 	r.ciencia = roundi(float(r.ciencia) * (1.0 + float(bonus.get("ciencia_pct", 0)) / 100.0))
 	r.cultura = roundi(float(r.cultura) * (1.0 + float(bonus.get("cultura_pct", 0)) / 100.0))
@@ -1810,6 +1976,10 @@ func executar(comando: Dictionary) -> Dictionary:
 			return _comando_comprar_tile(comando)
 		"diplomacia":
 			return _comando_diplomacia(comando)
+		"presentear_ouro":
+			return _comando_presentear_ouro(comando)
+		"presentear_unidade":
+			return _comando_presentear_unidade(comando)
 		"turno":
 			return avancar_turno()
 		_:
@@ -1823,7 +1993,55 @@ func _ponto(v) -> Vector2i:
 		return Vector2i(int(v[0]), int(v[1]))
 	if v is Vector2:
 		return Vector2i(int(v.x), int(v.y))
+	# Casa que veio do arquivo: o retrato grava {"x", "y"} e sem esta linha o general carregava com
+	# a casa sentinela, que é o que a prova de assinatura do autoteste pegou em 13/12/2026.
+	if v is Dictionary and v.has("x") and v.has("y"):
+		return Vector2i(int(v["x"]), int(v["y"]))
 	return Vector2i(-9999, -9999)
+
+
+# O oceano não existe como tipo no mapa: só há "água". A distinção costa/oceano é derivada, como
+# manda a nota 84, seção 8: água sem nenhum vizinho de terra é oceano, e água com terra ao lado é
+# costa. Quem embarca na clássica/medieval fica na costa; oceano vem na renascentista.
+func _eh_oceano(casa: Vector2i) -> bool:
+	if String(mapa.tipo(casa)) != "água":
+		return false
+	for vizinho_bruto in mapa.vizinhos(casa):
+		var vizinho: Vector2i = vizinho_bruto
+		if mapa.passavel(vizinho):
+			return false
+	return true
+
+
+# Peça de terra em cima da água está embarcada. O estado é inferido da casa, não guardado: o navio
+# é da água por classe e nunca embarca. Só militar e civil embarcam, como diz o módulo.
+func _embarcada(unidade: Dictionary) -> bool:
+	if _classe_de(String(unidade.get("tipo", ""))) == "naval":
+		return false
+	return String(mapa.tipo(unidade.get("tile", Vector2i(-9999, -9999)))) == "água"
+
+
+# O dono só embarca com a tecnologia de navegação concluída. Bárbaro (dono negativo) não tem
+# pesquisa e nunca embarca.
+func _dono_pode_embarcar(dono: int) -> bool:
+	if int(dono) < 0:
+		return false
+	var concluidas: Array = tecnologias_concluidas(int(dono))
+	return concluidas.has(EMBARQUE.TECH)
+
+
+# O Farol de Alexandria vale para quem o ergueu: mais um movimento para as peças embarcadas.
+func _tem_farol(dono: int) -> bool:
+	return MARAVILHAS.dono_da_maravilha(maravilhas, EMBARQUE.MARAVILHA_FAROL) == int(dono)
+
+
+# Movimento com que a peça acorda no turno. Embarque troca o número: a era dá 2/3/4 e o Farol soma
+# 1. Fora da água vale o movimento de sempre, que é o campo movimentos_max gravado na criação.
+func _movimento_do_turno(unidade: Dictionary) -> int:
+	if _embarcada(unidade):
+		var dono := int(unidade.get("dono", DONO_DA_VEZ))
+		return EMBARQUE.movimento_da_era(era_do_dono(dono)) + EMBARQUE.movimento_extra_do_farol(_tem_farol(dono))
+	return int(unidade.get("movimentos_max", MOVIMENTOS_PADRAO))
 
 
 # Domínio do movimento: quem anda em terra não entra em água, e quem anda em água não entra em
@@ -1832,26 +2050,40 @@ func _ponto(v) -> Vector2i:
 # da rota, busca de caminho, prévia do ponteiro e casa onde a unidade nasce perguntam para esta
 # função. Cidade de outro dono também não é casa de passagem: entrar nela é ataque, e ataque é
 # outra ordem, com outra prévia.
+# Com embarque (fase C9) a regra ganha duas exceções: terra com navegação entra na água, e o navio
+# costeiro (trirreme, galera, caravela) não entra em oceano; a água aberta só vem na renascentista.
 func passavel_pela_unidade(unidade: Dictionary, casa: Vector2i) -> bool:
 	if not mapa.existe(casa):
 		return false
-	if _classe_de(String(unidade.get("tipo", ""))) == "naval":
-		if String(mapa.tipo(casa)) != "água":
+	var tipo := String(unidade.get("tipo", ""))
+	var dono := int(unidade.get("dono", DONO_DA_VEZ))
+	var agua := String(mapa.tipo(casa)) == "água"
+	if _classe_de(tipo) == "naval":
+		if not agua:
+			return false
+		if EMBARQUE.navio_precisa_costa(tipo) and _eh_oceano(casa):
+			return false
+	elif agua:
+		if not _dono_pode_embarcar(dono):
+			return false
+		if not EMBARQUE.pode_oceano(era_do_dono(dono)) and _eh_oceano(casa):
 			return false
 	elif not mapa.passavel(casa):
 		return false
 	var cidade: Dictionary = cidade_no_tile(casa)
-	if not cidade.is_empty() and int(cidade.get("dono", -1)) != int(unidade.get("dono", DONO_DA_VEZ)):
+	if not cidade.is_empty() and int(cidade.get("dono", -1)) != dono:
 		return false
 	return true
 
 
 # Custo de entrar na casa para esta unidade. Em terra vale a tabela do mapa, sem invenção; na água
-# o navio paga CUSTO_NAVIO por casa, porque a tabela cobra zero da água e rota de custo zero não
-# anda.
+# o navio paga CUSTO_NAVIO por casa e a peça embarcada paga o custo da água, porque a tabela cobra
+# zero da água e rota de custo zero não anda.
 func custo_do_passo(unidade: Dictionary, casa: Vector2i) -> int:
 	if _classe_de(String(unidade.get("tipo", ""))) == "naval":
 		return CUSTO_NAVIO if String(mapa.tipo(casa)) == "água" else 0
+	if String(mapa.tipo(casa)) == "água":
+		return EMBARQUE.custo_do_passo_na_agua()
 	return int(mapa.custo_movimento(casa))
 
 
@@ -2737,7 +2969,10 @@ func _andar_pela_rota(u: Dictionary) -> int:
 			_parar_com_motivo(u, _motivo_do_passo_bloqueado(u, passo))
 			return gasto
 		var custo := custo_do_passo(u, passo)
-		if custo <= 0 or custo > int(u.movimentos_max):
+		# O teto é o movimento do turno NA CASA ATUAL: em terra vale o passo de sempre, e na água
+		# vale o passo embarcado (era 2/3/4 mais o Farol).
+		var teto := _movimento_do_turno(u)
+		if custo <= 0 or custo > teto:
 			_parar_com_motivo(u, "o passo custa mais que o movimento da unidade")
 			return gasto
 		# A peça da outra família divide a casa e não segura a caminhada: só a da mesma família,
@@ -2746,9 +2981,15 @@ func _andar_pela_rota(u: Dictionary) -> int:
 			break
 		if custo > int(u.movimentos):
 			break
+		var saia_da_agua := String(mapa.tipo(u.tile)) == "água"
+		var entre_na_agua := String(mapa.tipo(passo)) == "água"
 		u.tile = passo
 		_largar_postura(u)
 		u.movimentos = int(u.movimentos) - custo
+		# Embarque e desembarque consomem o movimento restante do turno: a peça pisa na água (ou
+		# volta para a terra) e só continua no turno seguinte.
+		if saia_da_agua != entre_na_agua:
+			u.movimentos = 0
 		gasto += custo
 		restante.remove_at(0)
 	u.rota = restante
@@ -2944,6 +3185,28 @@ func _caminho(origem: Vector2i, destino: Vector2i, alcance: int, unidade := {}) 
 	return caminho
 
 
+# Cidade nova fecha a passagem da casa para todo mundo menos o dono dela. Rota agendada que
+# atravessa a cidade passa a carregar um passo que nunca vai poder ser dado, e a caminhada morre
+# ali de qualquer jeito; cortar no nascimento da cidade é o que mantém o estado honesto, e é o
+# que impede a assinatura de guardar cauda morta (13/12/2026: rota de saqueador bárbaro
+# atravessava a cidade que o jogador fundou depois, e a partida salva voltava com a rota cortada).
+# O corte avisa como a parada avisaria: motivo na unidade e a linha no diário de quem perdeu a rota.
+func _cortar_rotas_na_casa(casa: Vector2i, dono_da_cidade: int) -> void:
+	for bruta in unidades:
+		var u: Dictionary = bruta
+		if int(u.get("dono", -1)) == dono_da_cidade:
+			continue
+		var rota: Array = u.get("rota", [])
+		if rota.is_empty():
+			continue
+		for indice in range(rota.size()):
+			if rota[indice] == casa:
+				var era_o_destino := indice == rota.size() - 1
+				_parar_com_motivo(u, "o destino virou cidade de outro jogador" if era_o_destino
+					else "a rota passa por cidade de outro jogador")
+				break
+
+
 func _comando_fundar(comando: Dictionary) -> Dictionary:
 	var u := unidade_por_id(int(comando.get("unidade", -1)))
 	if u.is_empty():
@@ -2979,6 +3242,7 @@ func _comando_fundar(comando: Dictionary) -> Dictionary:
 		"raio": TERRITORIO.RAIO_INICIAL, "cultura_gasta": 0,
 	})
 	unidades.erase(u)
+	_cortar_rotas_na_casa(p, dono)
 	_avisar("cidade", "A cidade de %s foi fundada." % nome, dono)
 	# A peça muda, então a visão muda. Medido: colono e cidade têm o mesmo raio na mesma
 	# casa, então fundar não abre casa nova por si; o que entra em visão é o território
@@ -3223,6 +3487,10 @@ func felicidade_do_imperio(dono: int) -> int:
 			return -1
 		soma += f
 		achou = true
+	# Cidade-estado mercantil amiga ou aliada soma felicidade de império, além do luxo extra que
+	# o tipo aliado paga. A soma entra depois das cidades para não mudar o -1 de império sem cidade.
+	if achou:
+		soma += _felicidade_das_ces_mercantis(dono)
 	return soma if achou else -1
 
 
@@ -3530,6 +3798,12 @@ func _alvo_em(p: Vector2i, dono: int) -> Dictionary:
 	var c := cidade_no_tile(p)
 	if not c.is_empty() and int(c.dono) != dono:
 		return {"tipo": "cidade", "dados": c}
+	# A cidade-estado só vira alvo quando a guarnição morreu: enquanto a peça de combate
+	# defende, ela é o alvo, como manda a ordem acima. Sem guarnição, o centro da cidade-estado
+	# é capturável, do mesmo jeito que a cidade de um povo sem tropa em cima.
+	var ce := cidade_estado_no_tile(p)
+	if not ce.is_empty():
+		return {"tipo": "cidade_estado", "dados": ce}
 	return {}
 
 
@@ -3538,6 +3812,8 @@ func _motivo_do_ataque(u: Dictionary, alvo_tile: Vector2i) -> String:
 		return "sem movimento"
 	if int(u.get("forca", 0)) <= 0:
 		return "unidade civil nao ataca"
+	if _embarcada(u) and int(u.get("alcance", 1)) >= 2:
+		return "unidade a distancia nao ataca embarcada"
 	if not mapa.existe(alvo_tile):
 		return "alvo invalido"
 	if _distancia_hex(u.tile, alvo_tile) > int(u.get("alcance", 1)):
@@ -3566,6 +3842,10 @@ func previsao_ataque(unidade_id: int, alvo_tile: Vector2i) -> Dictionary:
 # guerreiro de 8 se defende com 12. A conta mora aqui e não no combate porque a prévia do ataque
 # e o resultado lêem a mesma função, então o número escrito na tela é o que o dado aplica.
 func _forca_de_defesa(u: Dictionary) -> int:
+	# Embarcada a defesa é fixa em cinco, sem fortificar, doutrina nem aura: o navio pega a peça
+	# indefesa na água. A prévia do ataque lê esta mesma função, então o número é o do resultado.
+	if _embarcada(u):
+		return EMBARQUE.defesa_embarcada()
 	var base := int(u.get("forca", 0))
 	if bool(u.get("fortificado", false)):
 		base += int(floor(float(base) * 0.5))
@@ -3615,28 +3895,51 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 		saida.motivo = "alvo invalido"
 		return saida
 	var eh_cidade := String(alvo.tipo) == "cidade"
+	var eh_cidade_estado := String(alvo.tipo) == "cidade_estado"
+	# Centro de cidade-estado é capturável como cidade: mesma defesa, mesma regra de só tomar de
+	# perto, mesmo silêncio de retaliação. A diferença fica na entrega da conquista, logo abaixo.
+	var eh_alvo_de_cidade := eh_cidade or eh_cidade_estado
 	var d: Dictionary = alvo.dados
-	var forca_alvo: int = _defesa_do_alvo(d) if eh_cidade else _forca_de_defesa(d)
+	var forca_alvo: int = 0
+	if eh_cidade:
+		forca_alvo = _defesa_do_alvo(d)
+	elif eh_cidade_estado:
+		forca_alvo = COMBATE.defesa_de_cidade(1)
+	else:
+		forca_alvo = _forca_de_defesa(d)
+	# Unidade à distância não ataca da água: tem de desembarcar primeiro. A prévia já barrou, mas o
+	# bárbaro chama _resolver_ataque direto, então a trava mora aqui também.
+	if _embarcada(u) and int(u.alcance) >= 2:
+		saida.ok = false
+		saida.motivo = "unidade a distancia nao ataca embarcada"
+		return saida
+	var alvo_embarcado := (not eh_alvo_de_cidade) and _embarcada(d)
 	# A promoção entra na conta por aqui, e não no combate: o combate recebe força, e quem sabe
 	# qual promoção vale neste ataque é a partida, que conhece o terreno e o alvo. O contexto é
 	# montado uma vez e usado pela prévia também, então o número da prévia é o do resultado.
 	var contexto := {
 		"atacando": true,
 		"campo_aberto": _campo_aberto(u.tile) and _campo_aberto(alvo_tile),
-		"alvo_embarcado": false,
-		"cidade_costeira": eh_cidade and _tem_agua_ao_lado(alvo_tile),
+		"alvo_embarcado": alvo_embarcado,
+		"cidade_costeira": eh_alvo_de_cidade and _tem_agua_ao_lado(alvo_tile),
 	}
 	var forca_atacante := int(round(PROMOCOES.forca_efetiva(int(u.forca), u.get("promocoes", []), contexto)))
+	# Ataque a partir da água: metade da força, anulado pela promoção Ampíbio.
+	if _embarcada(u):
+		forca_atacante = int(round(float(forca_atacante) * EMBARQUE.fator_do_ataque_da_agua(EMBARQUE.anula_penalidade(u.get("promocoes", [])))))
+	# Navio contra peça embarcada: dobra o dano.
+	if _classe_de(String(u.get("tipo", ""))) == "naval" and alvo_embarcado:
+		forca_atacante = int(round(float(forca_atacante) * (1.0 + EMBARQUE.bonus_do_navio())))
 	var pedido := {
 		"forca_atacante": forca_atacante, "vida_atacante": int(u.vida),
 		"forca_defensor": forca_alvo, "vida_defensor": int(d.vida),
-		"alcance": int(u.alcance), "alvo_e_cidade": eh_cidade,
+		"alcance": int(u.alcance), "alvo_e_cidade": eh_alvo_de_cidade,
 	}
 	var r: Dictionary = COMBATE.resolver(pedido)
 	var dano_aplicado := int(r.dano_no_defensor)
 	# Cobertura do defensor corta o dano de ataque à distância. Cidade não tem promoção, então a
 	# conta só olha unidade, e o número que sai daqui é o que a prévia anuncia.
-	if not eh_cidade:
+	if not eh_alvo_de_cidade:
 		dano_aplicado = PROMOCOES.dano_recebido(dano_aplicado, d.get("promocoes", []), int(u.alcance) >= 2)
 	saida.dano_no_alvo = dano_aplicado
 	saida.dano_no_atacante = int(r.dano_no_atacante)
@@ -3645,7 +3948,7 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 	saida.mata = dano_aplicado >= int(d.vida)
 	# Cidade não morre: ela é tomada, e só por quem está encostado. Sem isto a prévia
 	# de um arqueiro a dois tiles anunciaria a morte de um alvo que continua de pé.
-	if eh_cidade and not (int(u.alcance) <= 1 and _distancia_hex(u.tile, alvo_tile) == 1):
+	if eh_alvo_de_cidade and not (int(u.alcance) <= 1 and _distancia_hex(u.tile, alvo_tile) == 1):
 		saida.mata = false
 	if not aplicar:
 		return saida
@@ -3655,19 +3958,23 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 
 	u.vida = maxi(0, int(u.vida) - int(r.dano_no_atacante))
 	u.movimentos = maxi(0, int(u.movimentos) - CUSTO_DO_ATAQUE)
-	var quem := String(jogador(int(u.dono)).get("nome", "?"))
+	var quem := "Bárbaro" if int(u.dono) == DONO_BARBARO else String(jogador(int(u.dono)).get("nome", "?"))
 	var avisos: Array = saida.eventos
 
-	if not eh_cidade:
+	if not eh_alvo_de_cidade:
 		if bool(saida.mata):
 			unidades.erase(d)
-			_avisar("combate", "%s destruiu um %s." % [quem, String(d.tipo)], int(u.dono), int(d.dono))
+			_avisar_combate("%s destruiu um %s." % [quem, String(d.tipo)], int(u.dono), int(d.dono), alvo_tile)
 			avisos.append("combate")
+			# Missão de cidade-estado: bárbaro morto pelo jogador perto da fronteira conta para
+			# as cidades-estado a até duas casas do local da baixa.
+			if int(d.dono) == DONO_BARBARO and int(u.dono) == DONO_DA_VEZ:
+				_contar_barbaro_morto_perto(alvo_tile)
 		else:
 			d.vida = maxi(1, int(d.vida) - dano_aplicado)
 		if int(u.vida) <= 0:
 			unidades.erase(u)
-			_avisar("combate", "%s perdeu um %s em combate." % [quem, String(u.tipo)], int(u.dono), int(d.dono))
+			_avisar_combate("%s perdeu um %s em combate." % [quem, String(u.tipo)], int(u.dono), int(d.dono), alvo_tile)
 			if not avisos.has("combate"):
 				avisos.append("baixa")
 		# A experiência só é creditada depois do dano: quem morreu no ataque não promove nada,
@@ -3675,13 +3982,17 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 		_premiar_combate(u, d, false, dano_aplicado)
 		return saida
 
-	# Ataque a cidade: só captura quem é de corpo a corpo e mata a última defesa.
+	# Ataque a cidade ou a cidade-estado: só captura quem é de corpo a corpo e mata a última
+	# defesa. A cidade-estado vira cidade comum do conquistador, sem bônus do tipo.
 	if bool(saida.mata):
-		var dono_antigo := int(d.dono)
+		var dono_antigo := int(d.get("dono", -1))
 		var era_capital := bool(d.get("capital", false))
-		_capturar_cidade(d, int(u.dono))
-		if int(u.dono) == DONO_DA_VEZ and not relacao.is_empty():
-			DIPLOMACIA.registrar_cidade_capturada(relacao, lider(), turno, String(d.nome))
+		if eh_cidade_estado:
+			_conquistar_cidade_estado(d, int(u.dono))
+		else:
+			_capturar_cidade(d, int(u.dono))
+			if int(u.dono) == DONO_DA_VEZ and not relacao.is_empty():
+				DIPLOMACIA.registrar_cidade_capturada(relacao, lider(), turno, String(d.nome))
 		u.tile = alvo_tile
 		_largar_postura(u)
 		u.movimentos = 0
@@ -3695,13 +4006,14 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 	else:
 		d.vida = maxi(0, int(d.vida) - dano_aplicado)
 		# Cidade sob ataque é coisa do império de quem a tem: sem este aviso o dono via a vida
-		# cair no painel sem nenhuma frase dizer por quê.
-		_avisar("combate", "%s atacou %s: restam %d de vida." % [
-			quem, String(d.nome), int(d.vida)], int(u.dono), int(d.dono))
+		# cair no painel sem nenhuma frase dizer por quê. A cidade-estado não tem dono jogável,
+		# então o aviso dela aponta para o próprio estado.
+		_avisar_combate("%s atacou %s: restam %d de vida." % [
+			quem, String(d.nome), int(d.vida)], int(u.dono), int(d.get("dono", DONO_CIDADE_ESTADO)), alvo_tile)
 	if int(u.vida) <= 0:
 		unidades.erase(u)
 		if not avisos.has("conquista"):
-			_avisar("combate", "%s perdeu um %s diante de %s." % [quem, String(u.tipo), String(d.nome)], int(u.dono), int(d.dono))
+			_avisar_combate("%s perdeu um %s diante de %s." % [quem, String(u.tipo), String(d.nome)], int(u.dono), int(d.get("dono", DONO_CIDADE_ESTADO)), alvo_tile)
 			avisos.append("baixa")
 	_premiar_combate(u, d, true, dano_aplicado)
 	return saida
@@ -3743,6 +4055,9 @@ func _capturar_cidade(c: Dictionary, novo_dono: int) -> void:
 	# e o aviso de capital dominada continua querendo dizer alguma coisa depois.
 	c["capital"] = false
 	c.dono = novo_dono
+	# Cidade tomada fecha a casa para quem perdeu, então rota do antigo dono que passava por
+	# cima dela morre aqui, do mesmo jeito que na fundação.
+	_cortar_rotas_na_casa(c.tile, novo_dono)
 	# Cidade tomada troca o dono das casas dela: a grade da visão do rival perde a validade.
 	_visao_versao += 1
 	c.populacao = maxi(1, int(c.populacao) / 2)
@@ -3755,6 +4070,335 @@ func _capturar_cidade(c: Dictionary, novo_dono: int) -> void:
 	_recalcular_visao()
 	_garantir_capitais()
 	_talvez_eliminar(antigo)
+
+
+# Conquista de cidade-estado: o centro vira uma cidade comum do conquistador, sem o bônus do
+# tipo. A guarnição já morreu no combate que abriu a tomada; se sobrou alguma referência, ela é
+# removida junto. O vínculo de influência e o conhecimento morrem com o estado.
+func _conquistar_cidade_estado(ce: Dictionary, novo_dono: int) -> void:
+	cidades_estado.erase(ce)
+	for dono in ce_influencia.keys():
+		ce_influencia[dono].erase(int(ce.get("id", -1)))
+	ce_conhecidas.erase(int(ce.get("id", -1)))
+	ce_missoes.erase(int(ce.get("id", -1)))
+	for u in unidades:
+		if int(u.get("id", -1)) == int(ce.get("guarnicao", -1)):
+			unidades.erase(u)
+			break
+	# A cidade nova herda o nome e o território do estado, mas entra no império como qualquer
+	# cidade fundada: população 1 e vida cortada, igual à cidade tomada de outro povo.
+	var id := _proximo_id
+	_proximo_id += 1
+	_visao_versao += 1
+	cidades.append({
+		"id": id, "dono": novo_dono, "nome": String(ce.get("nome", "")), "tile": ce.get("tile", Vector2i(-1, -1)),
+		"populacao": 1, "comida": 0, "vida": maxi(1, COMBATE.vida_de_cidade(1) / 2),
+		"fila": "", "progresso": 0, "edificios": [], "travada": false, "capital": false,
+		"tiles": ce.get("territorio", []), "raio": TERRITORIO.RAIO_INICIAL, "cultura_gasta": 0,
+	})
+	# O centro do estado vira cidade de verdade: fecha a passagem para os outros donos.
+	_cortar_rotas_na_casa(ce.get("tile", Vector2i(-1, -1)), novo_dono)
+	_recalcular_visao()
+
+
+# ------------------------------------------------------------------ cidades-estado: vínculo e bônus
+
+# Cidade-estado pelo id (1 a 8), ou vazio. Os ids não dividem espaço com os de unidade e cidade.
+func ce_por_id(id: int) -> Dictionary:
+	for ce in cidades_estado:
+		if int(ce.get("id", -1)) == id:
+			return ce
+	return {}
+
+
+func _influencia_da_ce(dono: int, ce_id: int) -> float:
+	var por_ce: Dictionary = ce_influencia.get(dono, {})
+	return float(por_ce.get(ce_id, 0.0))
+
+
+# Soma (ou subtrai, com delta negativo) influência de um dono sobre uma cidade-estado, com o piso
+# de não-hostilidade em 0. A chave nasce aqui, para o primeiro contato poder deixar a entrada em 0.
+func _mudar_influencia_da_ce(dono: int, ce_id: int, delta: float) -> void:
+	if not ce_influencia.has(dono):
+		ce_influencia[dono] = {}
+	var por_ce: Dictionary = ce_influencia[dono]
+	por_ce[ce_id] = maxf(float(CIDADES_ESTADO.INFLUENCIA_MINIMA),
+		float(por_ce.get(ce_id, 0.0)) + delta)
+
+
+# Nível do vínculo: aliado em 25, amigo em 10, neutro abaixo. A nota usa só as duas faixas.
+func _nivel_da_ce(dono: int, ce_id: int) -> String:
+	var influencia := _influencia_da_ce(dono, ce_id)
+	if influencia >= float(CIDADES_ESTADO.ALIANCA):
+		return "aliado"
+	if influencia >= float(CIDADES_ESTADO.AMIZADE):
+		return "amigo"
+	return "neutro"
+
+
+# "Amigo" nos bônus da nota vale para amigo e aliado: as duas colunas somam a faixa de cima.
+func _vinculado_a_ce(dono: int, ce_id: int) -> bool:
+	return _nivel_da_ce(dono, ce_id) != "neutro"
+
+
+func _aliado_da_ce(dono: int, ce_id: int) -> bool:
+	return _nivel_da_ce(dono, ce_id) == "aliado"
+
+
+# A política que reduz o decaimento de influência é do ramo da Fronteira ou das Armas (nota 84).
+func _tem_politica_que_segura_influencia(dono: int) -> bool:
+	var j := jogador(dono)
+	if j.is_empty():
+		return false
+	for id_bruto in j.get("politicas", []):
+		var ramo := POLITICAS.ramo_de(String(id_bruto))
+		if ramo == "fronteira" or ramo == "armas":
+			return true
+	return false
+
+
+# Revelação: quem avista o centro da cidade-estado pela primeira vez ganha o ouro do primeiro
+# contato, e a cidade passa a valer para presente, bônus e missão. Chamado de _recalcular_visao.
+func _revelar_cidades_estado() -> void:
+	for ce in cidades_estado:
+		var ce_id := int(ce.get("id", -1))
+		if bool(ce_conhecidas.get(ce_id, false)):
+			continue
+		if not visivel_do_jogador.has(ce.tile):
+			continue
+		ce_conhecidas[ce_id] = true
+		_mudar_influencia_da_ce(DONO_DA_VEZ, ce_id, 0.0)
+		_criar_missao_da_ce(ce_id)
+		var j := jogador(DONO_DA_VEZ)
+		if not j.is_empty():
+			j["ouro"] = int(j.get("ouro", 0)) + CIDADES_ESTADO.PRIMEIRO_CONTATO_OURO
+		if not _mudo:
+			_avisar("cidade_estado", "Conhecemos a cidade-estado de %s: +%d de ouro." % [
+				String(ce.get("nome", "")), CIDADES_ESTADO.PRIMEIRO_CONTATO_OURO], DONO_DA_VEZ)
+
+
+# A missão nasce na revelação e é determinística pelo resto do id: 1, 4 e 7 conectam recurso;
+# 2, 5 e 8 pedem três bárbaros mortos perto da fronteira; 3 e 6 pedem um acampamento destruído.
+func _criar_missao_da_ce(ce_id: int) -> void:
+	var tipo := "acampamento"
+	match ce_id % 3:
+		1:
+			tipo = "recurso"
+		2:
+			tipo = "barbaros"
+	var missao := {"tipo": tipo, "progresso": 0, "concluida": false}
+	if tipo == "recurso":
+		# A missão de recurso compara o conjunto de agora com o da revelação: o que chegar
+		# depois conclui. O conjunto vira a memória da missão, não o progresso.
+		missao["conectados"] = _recursos_conectados(DONO_DA_VEZ)
+	ce_missoes[ce_id] = missao
+
+
+# Recursos distintos que o dono tem em casa de cidade. É o "conectado" da missão: sem exigir
+# que a casa esteja sendo trabalhada, como o luxo da felicidade.
+func _recursos_conectados(dono: int) -> Dictionary:
+	var vistos := {}
+	for c in cidades:
+		if int(c.dono) != dono:
+			continue
+		for casa_bruta in c.get("tiles", []):
+			var casa: Vector2i = casa_bruta
+			var recurso_id := String(mapa.recurso(casa))
+			if not recurso_id.is_empty():
+				vistos[recurso_id] = true
+	return vistos
+
+
+func _concluir_missao_da_ce(ce_id: int) -> void:
+	var missao: Dictionary = ce_missoes.get(ce_id, {})
+	if missao.is_empty() or bool(missao.get("concluida", false)):
+		return
+	missao["concluida"] = true
+	_mudar_influencia_da_ce(DONO_DA_VEZ, ce_id, float(CIDADES_ESTADO.MISSAO))
+	var ce := ce_por_id(ce_id)
+	if not ce.is_empty() and not _mudo:
+		_avisar("cidade_estado", "Missão de %s cumprida: +%d de influência." % [
+			String(ce.get("nome", "")), CIDADES_ESTADO.MISSAO], DONO_DA_VEZ)
+
+
+# Um acampamento destruído satisfaz toda cidade-estado com missão de acampamento, como no Civ V:
+# cada uma pede a mesma coisa e vê a mesma queda.
+func _concluir_missoes_de_acampamento() -> void:
+	for ce_id_bruto in ce_missoes.keys():
+		var ce_id := int(ce_id_bruto)
+		var missao: Dictionary = ce_missoes[ce_id]
+		if String(missao.get("tipo", "")) == "acampamento" and not bool(missao.get("concluida", false)):
+			_concluir_missao_da_ce(ce_id)
+
+
+# Bárbaro morto até duas casas do centro da cidade-estado conta para a missão de fronteira dela.
+func _contar_barbaro_morto_perto(casa: Vector2i) -> void:
+	for ce in cidades_estado:
+		if _distancia_hex(casa, Vector2i(ce.tile)) > 2:
+			continue
+		var ce_id := int(ce.get("id", -1))
+		var missao: Dictionary = ce_missoes.get(ce_id, {})
+		if missao.is_empty() or String(missao.get("tipo", "")) != "barbaros":
+			continue
+		if bool(missao.get("concluida", false)):
+			continue
+		missao["progresso"] = int(missao.get("progresso", 0)) + 1
+		if int(missao["progresso"]) >= 3:
+			_concluir_missao_da_ce(ce_id)
+
+
+# Missões de recurso: comparam o conjunto conectado de agora com o da revelação. Quem chegar
+# depois conclui. Chamado todo turno, depois do decaimento.
+func _conferir_missoes_de_recurso() -> void:
+	var conectados := _recursos_conectados(DONO_DA_VEZ)
+	for ce_id_bruto in ce_missoes.keys():
+		var ce_id := int(ce_id_bruto)
+		var missao: Dictionary = ce_missoes[ce_id]
+		if String(missao.get("tipo", "")) != "recurso" or bool(missao.get("concluida", false)):
+			continue
+		var antes: Dictionary = missao.get("conectados", {})
+		for recurso_id in conectados.keys():
+			if not antes.has(recurso_id):
+				_concluir_missao_da_ce(ce_id)
+				break
+
+
+# Unidade grátis do tipo militarista: sai ao lado do centro, com o tipo e a força do bárbaro da
+# era do dono, como manda a nota 84. Só o tipo militarista chega aqui.
+func _presentear_unidade_militarista(ce: Dictionary, dono: int) -> void:
+	var era := era_do_dono(dono)
+	var ficha: Dictionary = BARBAROS.tipo_da_era(era)
+	if ficha.is_empty():
+		return
+	var tipo := String(ficha.get("id", ""))
+	var forca := int(ficha.get("forca", 0))
+	var alcance := int(ficha.get("alcance", 1))
+	var movimento := int(ficha.get("movimento", 2))
+	var livres := _tile_livre_proximo(Vector2i(ce.tile), tipo, dono)
+	if livres.is_empty():
+		return
+	var id := _proximo_id
+	_proximo_id += 1
+	unidades.append({
+		"id": id, "dono": dono, "tipo": tipo, "tile": Vector2i(livres[0]),
+		"movimentos": movimento, "movimentos_max": movimento,
+		"vida": COMBATE.VIDA_MAX, "forca": forca, "alcance": alcance,
+		"rota": [], "motivo_parada": "",
+		"obra_id": "", "obra_turnos": 0, "obra_casa": Vector2i(-1, -1),
+		"xp": 0, "xp_barbaro": 0, "promocoes": [],
+	})
+	if not _mudo:
+		_avisar("cidade_estado", "%s deu uma unidade: %s." % [
+			String(ce.get("nome", "")), String(ficha.get("nome", tipo))], dono)
+
+
+# A roda das cidades-estado no fim do turno: influência decai para todos os donos, o militarista
+# conta a unidade grátis e a missão de recurso compara o território. Chamado em fechar_turno.
+func _cidades_estado_do_turno() -> void:
+	var donos_com_vinculo := []
+	for dono_bruto in ce_influencia.keys():
+		var dono := int(dono_bruto)
+		var por_ce: Dictionary = ce_influencia[dono]
+		var reduz := CIDADES_ESTADO.decaimento_por_turno(_tem_politica_que_segura_influencia(dono))
+		var ids_das_ces: Array = por_ce.keys()
+		for ce_id_bruto in ids_das_ces:
+			_mudar_influencia_da_ce(dono, int(ce_id_bruto), -reduz)
+		donos_com_vinculo.append(dono)
+	for ce in cidades_estado:
+		if String(ce.get("tipo", "")) != CIDADES_ESTADO.TIPO_MILITARISTA:
+			continue
+		var ce_id := int(ce.get("id", -1))
+		var contador: Dictionary = ce.get("contador", {})
+		for dono in donos_com_vinculo:
+			if not _vinculado_a_ce(dono, ce_id):
+				contador.erase(dono)
+				continue
+			var ritmo := CIDADES_ESTADO.ritmo_militarista(_aliado_da_ce(dono, ce_id))
+			if not contador.has(dono):
+				contador[dono] = ritmo
+			var faltam := int(contador.get(dono, ritmo)) - 1
+			if faltam <= 0:
+				_presentear_unidade_militarista(ce, dono)
+				faltam = ritmo
+			contador[dono] = faltam
+	_conferir_missoes_de_recurso()
+
+
+# Bônus de cultura do tipo cultural: soma o valor da faixa da era para cada cidade-estado cultural
+# com vínculo. Entra no rendimento do império, antes da alavanca percentual.
+func _bonus_de_cultura_das_ces(dono: int) -> int:
+	var era := era_do_dono(dono)
+	var total := 0
+	for ce in cidades_estado:
+		if String(ce.get("tipo", "")) != CIDADES_ESTADO.TIPO_CULTURAL:
+			continue
+		var ce_id := int(ce.get("id", -1))
+		if not _vinculado_a_ce(dono, ce_id):
+			continue
+		total += CIDADES_ESTADO.bonus_cultural(era, _aliado_da_ce(dono, ce_id))
+	return total
+
+
+# Bônus do tipo mercantil em felicidade: cada luxo extra vale um ponto, como o luxo da cidade.
+func _felicidade_das_ces_mercantis(dono: int) -> int:
+	var total := 0
+	for ce in cidades_estado:
+		if String(ce.get("tipo", "")) != CIDADES_ESTADO.TIPO_MERCANTIL:
+			continue
+		var ce_id := int(ce.get("id", -1))
+		if not _vinculado_a_ce(dono, ce_id):
+			continue
+		var bonus: Dictionary = CIDADES_ESTADO.bonus_mercantil(_aliado_da_ce(dono, ce_id))
+		total += int(bonus.get("felicidade", 0)) + int(bonus.get("luxo", 0))
+	return total
+
+
+func _comando_presentear_ouro(comando: Dictionary) -> Dictionary:
+	var dono := int(comando.get("jogador", DONO_DA_VEZ))
+	var j := jogador(dono)
+	if j.is_empty():
+		return _falha("jogador invalido")
+	var ce_id := int(comando.get("ce", -1))
+	var ce := ce_por_id(ce_id)
+	if ce.is_empty():
+		return _falha("cidade-estado inexistente")
+	if not bool(ce_conhecidas.get(ce_id, false)):
+		return _falha("cidade-estado ainda nao avistada")
+	var ouro := int(comando.get("ouro", 0))
+	var influencia := CIDADES_ESTADO.influencia_por_presente_de_ouro(ouro)
+	if influencia <= 0:
+		return _falha("presente pequeno demais: 15 de ouro por ponto de influencia")
+	if int(j.get("ouro", 0)) < ouro:
+		return _falha("ouro insuficiente")
+	j["ouro"] = int(j.get("ouro", 0)) - ouro
+	_mudar_influencia_da_ce(dono, ce_id, float(influencia))
+	if not _mudo:
+		_avisar("cidade_estado", "Presente de %d de ouro para %s: +%d de influência." % [
+			ouro, String(ce.get("nome", "")), influencia], dono)
+	return {"ok": true, "motivo": "", "eventos": []}
+
+
+func _comando_presentear_unidade(comando: Dictionary) -> Dictionary:
+	var dono := int(comando.get("jogador", DONO_DA_VEZ))
+	var ce_id := int(comando.get("ce", -1))
+	var ce := ce_por_id(ce_id)
+	if ce.is_empty():
+		return _falha("cidade-estado inexistente")
+	if not bool(ce_conhecidas.get(ce_id, false)):
+		return _falha("cidade-estado ainda nao avistada")
+	var u := unidade_por_id(int(comando.get("unidade", -1)))
+	if u.is_empty():
+		return _falha("unidade inexistente")
+	if int(u.dono) != dono:
+		return _falha("unidade de outro jogador")
+	if not unidade_e_de_combate(String(u.tipo)):
+		return _falha("so unidade de combate vira presente")
+	unidades.erase(u)
+	_mudar_influencia_da_ce(dono, ce_id, float(CIDADES_ESTADO.PRESENTE_UNIDADE))
+	if not _mudo:
+		_avisar("cidade_estado", "Unidade entregue a %s: +%d de influência." % [
+			String(ce.get("nome", "")), CIDADES_ESTADO.PRESENTE_UNIDADE], dono)
+	return {"ok": true, "motivo": "", "eventos": []}
 
 
 func _comando_atacar(comando: Dictionary) -> Dictionary:
@@ -3930,6 +4574,10 @@ func _obras_com_nome() -> Array:
 
 
 func _classe_de(tipo: String) -> String:
+	# Pirata e corsário são navais; os outros bárbaros andam por terra. Sem esta regra o bárbaro
+	# naval nascia em cima do campo, porque o catálogo não conhece o id dele.
+	if BARBAROS.eh_barbaro(tipo):
+		return "naval" if BARBAROS.papel_do_tipo(tipo) == "naval" else "militar"
 	var dados: Dictionary = catalogo_unidades.get(tipo, {})
 	return String(dados.get("classe", "militar"))
 
@@ -4020,7 +4668,7 @@ func _perto_da_fronteira_rival(p: Vector2i, raio: int) -> bool:
 # contra o jogador só liga o estado de guerra da relação dele, porque a frase culpada é a do
 # jogador e não a do outro. Ataque entre dois donos da IA não tem relação para registrar.
 func _registrar_guerra_do_ataque(dono_atacante: int, dono_alvo: int) -> void:
-	if dono_atacante == dono_alvo or dono_alvo < 0:
+	if dono_atacante == dono_alvo or dono_alvo < 0 or dono_atacante < 0:
 		return
 	if dono_atacante == DONO_DA_VEZ:
 		var do_alvo := relacao_com(dono_alvo)
@@ -4417,6 +5065,308 @@ func avancar_turno() -> Dictionary:
 	return fechar_turno(abertura["avisos"], abertura["ataques"])
 
 
+# ------------------------------------------------------------------ bárbaros (nota 84, seção 7)
+# Os bárbaros não têm dono: nascem na névoa, saem do acampamento e atacam quem aparecer. A regra
+# de nascimento é determinística por semente, turno e casa, então a mesma partida vê os mesmos
+# acampamentos. O comportamento de mover e atacar fica na fatia de comportamento; aqui entra o
+# mundo deles: acampamento, peça, névoa, teto e ritmo.
+
+func _barbaros_do_turno() -> void:
+	# Acampamento ocupado por tropa que não é bárbara: limpa e paga os 25 de ouro.
+	_limpar_acampamentos()
+	# Acampamento novo na névoa, sem recurso e fora de território, até o teto da névoa.
+	var teto := BARBAROS.teto_de_acampamentos(_tiles_de_nevoa().size())
+	if acampamentos.size() < teto:
+		var chance := BARBAROS.chance_de_acampamento(barbaros_furiosos)
+		for casa in _tiles_elegiveis_de_acampamento():
+			if acampamentos.size() >= teto:
+				break
+			if _sorteio_barbaro(casa) < chance:
+				_criar_acampamento(casa)
+	# Peça nova por acampamento, no ritmo da fúria, se o acampamento não passou do teto de peças.
+	var ritmo := BARBAROS.ritmo_de_unidade(barbaros_furiosos)
+	for acampamento in acampamentos:
+		if int(acampamento.get("turno_da_unidade", 0)) + ritmo > turno:
+			continue
+		if _unidades_do_acampamento(acampamento).size() >= BARBAROS.MAX_UNIDADES_POR_ACAMPAMENTO:
+			continue
+		_criar_barbaro_do_acampamento(acampamento)
+	# Depois de nascer, a peça age no mesmo turno: ferida recua, sã caça e bate.
+	_comportamento_barbaro()
+
+
+func _limpar_acampamentos() -> void:
+	var limpos := []
+	var jogador_limpou := false
+	for acampamento in acampamentos:
+		var casa: Vector2i = acampamento.get("tile", Vector2i(-1, -1))
+		for u in unidades:
+			if u.tile != casa:
+				continue
+			var dono := int(u.get("dono", DONO_DA_VEZ))
+			if dono == DONO_BARBARO:
+				continue
+			jogadores[dono].ouro = int(jogadores[dono].get("ouro", 0)) + BARBAROS.RECOMPENSA_ACAMPAMENTO
+			if dono == DONO_DA_VEZ:
+				jogador_limpou = true
+			limpos.append(acampamento)
+			break
+	for acampamento in limpos:
+		acampamentos.erase(acampamento)
+	# Missão de cidade-estado: um acampamento destruído pelo jogador satisfaz toda missão de
+	# acampamento em aberto, como no Civ V, onde cada estado pede a mesma queda e vê a mesma.
+	if jogador_limpou:
+		_concluir_missoes_de_acampamento()
+
+
+func _criar_acampamento(casa: Vector2i) -> void:
+	var id := _proximo_id
+	_proximo_id += 1
+	var acampamento := {"id": id, "tile": casa, "era": _era_dos_barbaros(), "turno_da_unidade": turno}
+	acampamentos.append(acampamento)
+	# O acampamento nasce já com a primeira peça; as seguintes respeitam o ritmo do turno.
+	_criar_barbaro_do_acampamento(acampamento)
+
+
+func _criar_barbaro_do_acampamento(acampamento: Dictionary) -> void:
+	var era := String(acampamento.get("era", ""))
+	var ficha: Dictionary = BARBAROS.tipo_da_era(era)
+	if ficha.is_empty():
+		return
+	var centro: Vector2i = acampamento.get("tile", Vector2i(-1, -1))
+	var livres := _tile_livre_proximo(centro, String(ficha.get("id", "")), DONO_BARBARO)
+	if livres.is_empty():
+		return
+	var casa: Vector2i = livres[0]
+	var id := _proximo_id
+	_proximo_id += 1
+	var movimentos := int(ficha.get("movimento", 2))
+	unidades.append({
+		"id": id, "dono": DONO_BARBARO, "tipo": String(ficha.get("id", "")),
+		"tile": casa, "movimentos": movimentos, "movimentos_max": movimentos,
+		"vida": COMBATE.VIDA_MAX, "forca": BARBAROS.forca_limitada(era, _forca_militar_mais_forte()),
+		"alcance": int(ficha.get("alcance", 1)),
+		"rota": [], "motivo_parada": "",
+		"obra_id": "", "obra_turnos": 0, "obra_casa": Vector2i(-1, -1),
+		"xp": 0, "xp_barbaro": 0, "promocoes": [],
+	})
+	acampamento["turno_da_unidade"] = turno
+
+
+func _unidades_do_acampamento(acampamento: Dictionary) -> Array:
+	var centro: Vector2i = acampamento.get("tile", Vector2i(-1, -1))
+	var saida := []
+	for u in unidades:
+		if int(u.get("dono", DONO_DA_VEZ)) != DONO_BARBARO:
+			continue
+		if _distancia_hex(u.tile, centro) <= BARBAROS.RAIO_UNIDADES:
+			saida.append(u)
+	return saida
+
+
+# Comportamento da peça bárbara (nota 84, seção 7): ferida recua para o acampamento; sã caça
+# unidade ferida ou civil desprotegida e bate no que estiver ao alcance, seja qual for a ficha.
+func _comportamento_barbaro() -> void:
+	var ativos := []
+	for u in unidades:
+		if int(u.get("dono", DONO_DA_VEZ)) == DONO_BARBARO:
+			ativos.append(u)
+	var houve_combate := false
+	for u in ativos:
+		if not unidades.has(u):
+			continue
+		if int(u.get("vida", 0)) < COMBATE.VIDA_MAX:
+			_recuar_para_o_acampamento(u)
+			continue
+		var alvo: Dictionary = _alvo_do_barbaro(u)
+		if alvo.is_empty():
+			continue
+		var casa: Vector2i = alvo.get("tile", Vector2i(-1, -1))
+		if _distancia_hex(u.tile, casa) <= int(u.get("alcance", 1)) and int(u.get("movimentos", 0)) > 0:
+			_resolver_ataque(u, casa, true)
+			houve_combate = true
+		elif _alvo_fraco_do_barbaro(alvo):
+			_aproximar_barbaro(u, casa)
+	if houve_combate:
+		_recalcular_visao()
+
+
+# Alvo do bárbaro: a peça não bárbara de maior peso. Civil desprotegida vale mais, depois civil
+# protegida e tropa ferida, e por último tropa sã. Empate decide por distância e, por fim, id menor.
+func _alvo_do_barbaro(u: Dictionary) -> Dictionary:
+	var melhor := {}
+	var melhor_peso := -1
+	var melhor_dist := 999999
+	var melhor_id := 999999
+	for outra in unidades:
+		if int(outra.get("dono", DONO_DA_VEZ)) == DONO_BARBARO or int(outra.get("vida", 0)) <= 0:
+			continue
+		var peso := _peso_do_alvo_barbaro(outra)
+		var d := _distancia_hex(u.tile, outra.tile)
+		# Bárbaro não enxerga o mapa inteiro: presa fora do raio de caça não é alvo dele, e é isso
+		# que mantém a busca de caminho no bairro do acampamento (13/12/2026: sem o filtro, cada
+		# bárbaro fazia Dijkstra no mapa inteiro e o fechamento do turno custava 189 ms).
+		if d > BARBAROS.ALCANCE_DE_CACA:
+			continue
+		var id := int(outra.get("id", -1))
+		if peso > melhor_peso or (peso == melhor_peso and (d < melhor_dist or (d == melhor_dist and id < melhor_id))):
+			melhor = outra
+			melhor_peso = peso
+			melhor_dist = d
+			melhor_id = id
+	return melhor
+
+
+func _peso_do_alvo_barbaro(outra: Dictionary) -> int:
+	if not unidade_e_de_combate(String(outra.get("tipo", ""))):
+		return 3 if _civil_desprotegida(outra) else 2
+	return 2 if int(outra.get("vida", 0)) < COMBATE.VIDA_MAX else 0
+
+
+# Civil desprotegida: sem peça de combate do mesmo dono a até duas casas. É a presa preferida.
+func _civil_desprotegida(civil: Dictionary) -> bool:
+	var dono := int(civil.get("dono", DONO_DA_VEZ))
+	for outra in unidades:
+		if int(outra.get("dono", DONO_DA_VEZ)) != dono:
+			continue
+		if not unidade_e_de_combate(String(outra.get("tipo", ""))):
+			continue
+		if _distancia_hex(civil.tile, outra.tile) <= RAIO_PROTECAO_CIVIL:
+			return false
+	return true
+
+
+# O bárbaro persegue a presa fraca (ferida ou civil); tropa sã só se defende, não se caça.
+func _alvo_fraco_do_barbaro(alvo: Dictionary) -> bool:
+	return not unidade_e_de_combate(String(alvo.get("tipo", ""))) or int(alvo.get("vida", 0)) < COMBATE.VIDA_MAX
+
+
+# Recua para o acampamento mais próximo: é a regra do ferido, e a casa do acampamento aceita a
+# peça como qualquer casa passável.
+func _recuar_para_o_acampamento(u: Dictionary) -> void:
+	var acampamento := _acampamento_de(u)
+	if acampamento.is_empty():
+		return
+	_aproximar_barbaro(u, acampamento.get("tile", Vector2i(-1, -1)))
+
+
+func _acampamento_de(u: Dictionary) -> Dictionary:
+	var melhor := {}
+	var melhor_dist := 999999
+	for acampamento in acampamentos:
+		var d := _distancia_hex(u.tile, acampamento.get("tile", Vector2i(-1, -1)))
+		if d < melhor_dist:
+			melhor = acampamento
+			melhor_dist = d
+	return melhor
+
+
+# Anda para a casa usando a mesma rota e o mesmo custo das outras peças, sem atravessar dono nem
+# entrar em casa ocupada: o bárbaro respeita o mapa e para encostado no alvo, não em cima dele.
+func _aproximar_barbaro(u: Dictionary, destino: Vector2i) -> void:
+	var alvo := destino
+	if not passavel_pela_unidade(u, destino):
+		alvo = _agua_mais_perto_de(u, destino)
+		if alvo == Vector2i(-9999, -9999):
+			return
+	# Alcance de busca do bárbaro: quatro vezes o raio de caça, que cobre desvio por terreno caro
+	# dentro do raio com folga e ainda deixa a busca pequena. Rota de jogador continua com
+	# ALCANCE_DA_ROTA, que é sem teto de propósito.
+	var rota: Array = _caminho(u.tile, alvo, BARBAROS.ALCANCE_DE_CACA * 4, u)
+	if rota.is_empty():
+		return
+	u.rota = rota
+	_andar_pela_rota(u)
+
+
+# Casa de água mais perto da casa dada, para o navio bárbaro mirar a costa: ele ataca a terra de
+# perto, mas só alcança o que encosta no mar. Casa sem água vizinha não tem como alcançar.
+func _agua_mais_perto_de(u: Dictionary, destino: Vector2i) -> Vector2i:
+	var melhor := Vector2i(-9999, -9999)
+	var melhor_d := 999999
+	for n in mapa.vizinhos(destino):
+		if passavel_pela_unidade(u, n):
+			var d := _distancia_hex(u.tile, n)
+			if d < melhor_d:
+				melhor = n
+				melhor_d = d
+	return melhor
+
+
+## Casa sem visão do jogador: a névoa onde o acampamento pode nascer. Só o jogador tem névoa
+## no modelo; os outros donos enxergam o retrato inteiro, como sempre.
+func _tiles_de_nevoa() -> Array:
+	var casas := []
+	for y in range(mapa.altura):
+		for x in range(mapa.largura):
+			var casa := Vector2i(x, y)
+			if mapa.existe(casa) and not visivel_do_jogador.has(casa):
+				casas.append(casa)
+	return casas
+
+
+func _tiles_elegiveis_de_acampamento() -> Array:
+	var casas := []
+	for casa in _tiles_de_nevoa():
+		if not mapa.passavel(casa):
+			continue
+		if mapa.tem_recurso(casa):
+			continue
+		if _casa_em_territorio(casa):
+			continue
+		casas.append(casa)
+	return casas
+
+
+func _casa_em_territorio(casa: Vector2i) -> bool:
+	for c in cidades:
+		if (c.get("tiles", []) as Array).has(casa):
+			return true
+	return false
+
+
+## Sorteio 0..99 por semente, turno e casa: o mesmo mapa dá os mesmos acampamentos, sem estado
+## global de aleatoriedade que a carga do save teria de reconstruir.
+func _sorteio_barbaro(casa: Vector2i) -> int:
+	var n := absi(semente * 1103515245 + turno * 12345 + casa.x * 73856093 + casa.y * 19349663)
+	return n % 100
+
+
+## Era do bárbaro: a era mais avançada que qualquer dono já alcançou, com a era antiga no chão.
+## O acampamento guarda a era no nascimento e não troca quando o mundo avança.
+func _era_dos_barbaros() -> String:
+	var melhor := 0
+	for dono in range(0, numero_de_donos()):
+		for bruto_tech in pesquisa.get(dono, {}).get("concluidas", []):
+			var era := String(tecnologias.get(String(bruto_tech), {}).get("era", ""))
+			var indice := BARBAROS.ERAS.find(era)
+			if indice > melhor:
+				melhor = indice
+	return BARBAROS.ERAS[melhor]
+
+
+## Unidade militar mais forte já liberada por qualquer dono, para o teto de força do bárbaro.
+func _forca_militar_mais_forte() -> int:
+	var maior := 0
+	for tipo in catalogo_unidades.keys():
+		var dados: Dictionary = catalogo_unidades[tipo]
+		if String(dados.get("classe", "")) == "civil":
+			continue
+		var forca := int(dados.get("forca", 0))
+		if forca <= 0:
+			continue
+		var tech := String(tecnologia_da_unidade.get(tipo, ""))
+		# Sem tecnologia exigida, a unidade está livre desde o começo.
+		if tech == "":
+			maior = maxi(maior, forca)
+			continue
+		for dono in range(0, numero_de_donos()):
+			if tech in (pesquisa.get(dono, {}).get("concluidas", []) as Array):
+				maior = maxi(maior, forca)
+				break
+	return maior
+
+
 # Primeira parte do turno: tudo o que acontece antes de o rival jogar. Devolve as duas listas
 # que atravessam o turno, os tipos de aviso e os ataques de cidade, porque a cena fatia o turno
 # em quadros e precisa carregar as duas de uma parte para a outra.
@@ -4529,13 +5479,20 @@ func abrir_turno() -> Dictionary:
 	var dividas := {}
 	for u in unidades:
 		var dono_da_peca := int(u.dono)
+		# Bárbaro não cura nem tem dívida: a peça de dono -1 fica fora da conta e só o
+		# movimento volta, como manda a nota 84, seção 7. A guarnição da cidade-estado
+		# (dono -2) segue a mesma regra: não há império para cobrar manutenção nem para
+		# fechar a vida dela, e a guarnição parada não precisa de movimento.
+		if dono_da_peca == DONO_BARBARO or dono_da_peca == DONO_CIDADE_ESTADO:
+			u.movimentos = _movimento_do_turno(u)
+			continue
 		if not dividas.has(dono_da_peca):
 			dividas[dono_da_peca] = divida_do_dono(dono_da_peca)
 		# Em dívida a tropa não cura; o movimento volta de qualquer jeito, senão o turno
 		# fica travado e o jogador não tem como sair da dívida.
 		if int(dividas[dono_da_peca]) == 0:
 			u.vida = mini(int(COMBATE.VIDA_MAX), int(u.vida) + CURA_POR_TURNO)
-		u.movimentos = int(u.movimentos_max)
+		u.movimentos = _movimento_do_turno(u)
 
 	# Obra de melhoria anda antes das posturas: quem terminou a casa no turno já rende na conta
 	# da cidade do turno seguinte, e quem saiu da casa perde o trabalho aqui, com aviso.
@@ -4586,10 +5543,16 @@ func fechar_turno(avisos: Array, ataques: Array) -> Dictionary:
 		avisos.append("fim")
 
 	turno += 1
+	# Cidades-estado: decaimento de influência, unidade grátis do militarista e missão de recurso.
+	# Vem depois de virar o turno para a conta de 20/15 turnos contar do vínculo, não do fim dele.
+	_cidades_estado_do_turno()
 	# Visão de novo no fim do turno: peça que morreu, cidade que caiu e fronteira que cresceu
 	# mudaram o que o jogador enxerga. É aqui também que o povo que apareceu no campo de visão
 	# se apresenta pela primeira vez.
 	_recalcular_visao()
+	# Bárbaros: a névoa de agora decide onde nasce acampamento, e a vez deles é depois de todo
+	# mundo. A ficha do jogador fecha a roda em seguida.
+	_barbaros_do_turno()
 	# O jogador fecha a roda: a ficha dele é a última da sequência, e o que ele fez no turno
 	# fica registrado como o dos outros. Sem ordem nova: guerra não troca a vez de ninguém.
 	passos_do_turno.append({"dono": DONO_DA_VEZ, "acoes": {}, "recusadas": 0, "guerra": false})
@@ -4804,6 +5767,20 @@ func _avisar(tipo: String, texto: String, dono := -1, alvo := -1, capital := fal
 	if capital:
 		e["capital"] = true
 	eventos.append(e)
+
+
+# Combate em que nem o atacante nem o alvo são jogador: é o bárbaro batendo na cidade-estado,
+# que desde a fatia C8 acontece de verdade no mapa. Esse cartão não é de ninguém, então ele
+# vai para o jogador só quando a briga cai no que ele enxerga; fora da visão o fato passa sem
+# aviso, em vez de sair sem dono nem alvo, que era o defeito pego pela suíte de eventos em
+# 13/12/2026. Devolve se o aviso saiu, para quem precisar contar o cartão.
+func _avisar_combate(texto: String, dono: int, alvo: int, casa: Vector2i) -> bool:
+	if dono < 0 and alvo < 0:
+		if not visivel_para(DONO_DA_VEZ, casa):
+			return false
+		dono = DONO_DA_VEZ
+	_avisar("combate", texto, dono, alvo)
+	return true
 
 
 # ------------------------------------------------------------------ avisos do mundo
@@ -5617,6 +6594,9 @@ func _recalcular_visao() -> void:
 	visivel_do_jogador = _so_casas_do_mapa(VISAO.visivel(origens))
 	explorado_do_jogador = _so_casas_do_mapa(VISAO.fundir(explorado_do_jogador,
 		visivel_do_jogador))
+	# Cidade-estado só aparece quando avistada, e a revelação paga o ouro do primeiro contato.
+	# Vem antes dos contatos porque o evento dela é tão "primeira vez" quanto o dos povos.
+	_revelar_cidades_estado()
 	_atualizar_contatos()
 
 
@@ -5886,6 +6866,20 @@ func assinatura() -> String:
 		for dono in range(DONO_RIVAL, numero_de_donos()):
 			nacoes_da_partida.append("%d:%s" % [dono, povo_do_dono(dono)])
 		partes.append("oponentes=" + ",".join(nacoes_da_partida))
+	# Bárbaros: acampamentos em ordem de id e a opção de mapa que muda o ritmo. Sem as linhas,
+	# duas partidas iguais assinariam igual com acampamentos diferentes, que é estado escondido.
+	if barbaros_furiosos:
+		partes.append("barbaros_furiosos")
+	var acampamentos_assinatura := PackedStringArray()
+	var ordem_dos_acampamentos := acampamentos.duplicate()
+	ordem_dos_acampamentos.sort_custom(func(a, b): return int(a.id) < int(b.id))
+	for bruto_acampamento in ordem_dos_acampamentos:
+		var acampamento: Dictionary = bruto_acampamento
+		var casa: Vector2i = acampamento.get("tile", Vector2i(-1, -1))
+		acampamentos_assinatura.append("%d:%d,%d:%s" % [
+			int(acampamento.get("id", 0)), casa.x, casa.y, String(acampamento.get("era", ""))])
+	if not acampamentos_assinatura.is_empty():
+		partes.append("acampamentos=" + ",".join(acampamentos_assinatura))
 	return "\n".join(partes)
 
 
@@ -5951,6 +6945,16 @@ func retrato() -> Dictionary:
 		# texto porque chave de dicionário vira texto no JSON de qualquer jeito.
 		"douradas": _mapa_por_dono_em_texto(douradas),
 		"grandes": _mapa_por_dono_em_texto(grandes),
+		# Bárbaros: acampamentos e a opção de mapa. Sem eles no arquivo, carregar uma partida
+		# esquecia os acampamentos e o ritmo furioso da opção escolhida.
+		"acampamentos": acampamentos.duplicate(true),
+		"barbaros_furiosos": barbaros_furiosos,
+		# Cidades-estado: as oito do mapa, a influência de cada dono, quais já foram avistadas e o
+		# progresso das missões. As chaves por dono e por cidade vão em texto no arquivo.
+		"cidades_estado": cidades_estado.duplicate(true),
+		"ce_influencia": ce_influencia.duplicate(true),
+		"ce_conhecidas": ce_conhecidas.duplicate(true),
+		"ce_missoes": ce_missoes.duplicate(true),
 	}
 
 
@@ -6037,7 +7041,62 @@ func retrato_para_arquivo() -> Dictionary:
 	for dono in contatos_memoria.keys():
 		contatos_do_arquivo[str(int(dono))] = bool(contatos_memoria[dono])
 	r["contatos"] = contatos_do_arquivo
+	# Acampamentos bárbaros: a casa é Vector2i e precisa virar {"x", "y"}, como as peças.
+	for acampamento in r.get("acampamentos", []):
+		acampamento["tile"] = _tile_para_dict(acampamento.get("tile", Vector2i(-1, -1)))
+	# Generais das grandes pessoas: a casa do general é Vector2i e vai como {"x", "y"}. Sem esta
+	# conversão o general voltava com a casa sentinela e o bônus de aura desaparecia do mapa
+	# (o autoteste pegou pela assinatura, que guarda a casa de cada general).
+	var grandes_do_arquivo: Dictionary = r.get("grandes", {})
+	for chave_grande in grandes_do_arquivo.keys():
+		var pessoa_do_dono: Dictionary = grandes_do_arquivo[chave_grande]
+		for general_bruto in pessoa_do_dono.get("generais", []):
+			var general_do_arquivo: Dictionary = general_bruto
+			general_do_arquivo["tile"] = _tile_para_dict(
+				general_do_arquivo.get("tile", Vector2i(-1, -1)))
+	# Cidades-estado (fatia C7): as quatro listas são estado de partida. Sem elas no arquivo,
+	# carregar uma partida esquecia as oito cidades, a amizade conquistada, quais já foram
+	# avistadas e o progresso das missões, e o jogador perdia tudo ao sair do jogo.
+	var cidades_estado_do_arquivo := []
+	for ce_bruta in r.get("cidades_estado", []):
+		var ce_do_arquivo: Dictionary = Dictionary(ce_bruta).duplicate(true)
+		ce_do_arquivo["tile"] = _tile_para_dict(ce_do_arquivo.get("tile", Vector2i(-1, -1)))
+		var territorio_do_arquivo := []
+		for casa_ce in ce_do_arquivo.get("territorio", []):
+			territorio_do_arquivo.append(_tile_para_dict(casa_ce))
+		ce_do_arquivo["territorio"] = territorio_do_arquivo
+		var contador_do_arquivo := {}
+		var contador_memoria: Dictionary = ce_do_arquivo.get("contador", {})
+		for dono in contador_memoria.keys():
+			contador_do_arquivo[str(int(dono))] = int(contador_memoria[dono])
+		ce_do_arquivo["contador"] = contador_do_arquivo
+		cidades_estado_do_arquivo.append(ce_do_arquivo)
+	r["cidades_estado"] = cidades_estado_do_arquivo
+	r["ce_influencia"] = _influencia_em_texto(r.get("ce_influencia", {}))
+	var conhecidas_do_arquivo := {}
+	var conhecidas_memoria: Dictionary = r.get("ce_conhecidas", {})
+	for ce_id in conhecidas_memoria.keys():
+		conhecidas_do_arquivo[str(int(ce_id))] = bool(conhecidas_memoria[ce_id])
+	r["ce_conhecidas"] = conhecidas_do_arquivo
+	var missoes_do_arquivo := {}
+	var missoes_memoria: Dictionary = r.get("ce_missoes", {})
+	for ce_id in missoes_memoria.keys():
+		missoes_do_arquivo[str(int(ce_id))] = Dictionary(missoes_memoria[ce_id]).duplicate(true)
+	r["ce_missoes"] = missoes_do_arquivo
 	return r
+
+
+# Influência sobre as cidades-estado por dono e por cidade, com as duas chaves em texto: o arquivo
+# é JSON e chave de dicionário vira texto de qualquer jeito.
+func _influencia_em_texto(influencia: Dictionary) -> Dictionary:
+	var saida := {}
+	for dono in influencia.keys():
+		var por_ce: Dictionary = influencia[dono]
+		var em_texto := {}
+		for ce_id in por_ce.keys():
+			em_texto[str(int(ce_id))] = float(por_ce[ce_id])
+		saida[str(int(dono))] = em_texto
+	return saida
 
 
 func _tile_para_dict(t) -> Dictionary:
@@ -6411,6 +7470,79 @@ func carregar_retrato(novo: Dictionary) -> bool:
 			"disponiveis": maos,
 			"generais": generais,
 			"sequencia": maxi(0, int(grande_salva.get("sequencia", 0))),
+		}
+
+	# Bárbaros: acampamentos e a opção de mapa. Arquivo anterior à fatia C não tem nenhuma das
+	# duas chaves, e a ausência quer dizer partida sem bárbaro, que é a verdade daquele save.
+	acampamentos = []
+	for bruto_acampamento in novo.get("acampamentos", []):
+		if typeof(bruto_acampamento) != TYPE_DICTIONARY:
+			continue
+		var acampamento: Dictionary = bruto_acampamento
+		var casa := _dict_para_tile(acampamento.get("tile", {}))
+		var era := String(acampamento.get("era", ""))
+		if not mapa.existe(casa) or not BARBAROS.existe_era(era):
+			continue
+		acampamentos.append({
+			"id": int(acampamento.get("id", 0)),
+			"tile": casa,
+			"era": era,
+			"turno_da_unidade": int(acampamento.get("turno_da_unidade", 0)),
+		})
+	barbaros_furiosos = bool(novo.get("barbaros_furiosos", false))
+
+	# Cidades-estado: as oito voltam com a casa, o território, a vida e a guarnição, e a memória do
+	# jogador (influência, avistadas, missões) volta junto. Arquivo anterior à fatia C não tem
+	# nenhuma das quatro chaves, e a ausência quer dizer partida sem cidade-estado, que é a verdade
+	# daquele save; a partida carregada não inventa oito cidades que não estavam lá.
+	cidades_estado = []
+	for bruto_ce in novo.get("cidades_estado", []):
+		if typeof(bruto_ce) != TYPE_DICTIONARY:
+			continue
+		var ce_salva: Dictionary = bruto_ce
+		var casa_da_ce: Vector2i = _dict_para_tile(ce_salva.get("tile", {}))
+		var tipo_da_ce := String(ce_salva.get("tipo", ""))
+		if not mapa.existe(casa_da_ce) or not CIDADES_ESTADO.existe_tipo(tipo_da_ce):
+			continue
+		var territorio := []
+		for casa_territorio in ce_salva.get("territorio", []):
+			var casa_valida := _dict_para_tile(casa_territorio)
+			if mapa.existe(casa_valida):
+				territorio.append(casa_valida)
+		var contador := {}
+		var contador_salvo: Dictionary = ce_salva.get("contador", {})
+		for chave_dono in contador_salvo.keys():
+			contador[int(str(chave_dono))] = int(contador_salvo[chave_dono])
+		cidades_estado.append({
+			"id": int(ce_salva.get("id", 0)),
+			"tipo": tipo_da_ce,
+			"nome": String(ce_salva.get("nome", "")),
+			"tile": casa_da_ce,
+			"territorio": territorio,
+			"vida": maxi(1, int(ce_salva.get("vida", 0))),
+			"guarnicao": int(ce_salva.get("guarnicao", -1)),
+			"contador": contador,
+		})
+	ce_influencia = {}
+	var influencia_salva: Dictionary = novo.get("ce_influencia", {})
+	for chave_dono in influencia_salva.keys():
+		var por_ce_salvo: Dictionary = influencia_salva[chave_dono]
+		var por_ce := {}
+		for chave_ce in por_ce_salvo.keys():
+			por_ce[int(str(chave_ce))] = float(por_ce_salvo[chave_ce])
+		ce_influencia[int(str(chave_dono))] = por_ce
+	ce_conhecidas = {}
+	var conhecidas_salvas: Dictionary = novo.get("ce_conhecidas", {})
+	for chave_ce in conhecidas_salvas.keys():
+		ce_conhecidas[int(str(chave_ce))] = bool(conhecidas_salvas[chave_ce])
+	ce_missoes = {}
+	var missoes_salvas: Dictionary = novo.get("ce_missoes", {})
+	for chave_ce in missoes_salvas.keys():
+		var missao_salva: Dictionary = missoes_salvas[chave_ce]
+		ce_missoes[int(str(chave_ce))] = {
+			"tipo": String(missao_salva.get("tipo", "")),
+			"progresso": int(missao_salva.get("progresso", 0)),
+			"concluida": bool(missao_salva.get("concluida", false)),
 		}
 
 	eventos = []

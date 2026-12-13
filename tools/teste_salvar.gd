@@ -24,7 +24,7 @@ const SEMENTE := 20261202
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 477
+const TOTAL_ESPERADO := 492
 
 var falhas := 0
 var provas := 0
@@ -53,6 +53,7 @@ func _initialize() -> void:
 	_conferir_arquivo_v2_sem_nevoa()
 	_conferir_arquivo_v3_sem_rota()
 	_conferir_rota_no_arquivo()
+	_conferir_general_e_cidades_estado_no_arquivo()
 	_conferir_motivo_da_parada_no_arquivo()
 	_conferir_corrida_de_obras_no_arquivo()
 	_conferir_recusa_de_rota()
@@ -1289,9 +1290,26 @@ func _conferir_rota_no_arquivo() -> void:
 				mesma_rota = false
 	_ok(mesma_rota, "a rota volta na mesma ordem, casa por casa")
 	_ok(novo.assinatura() == assinatura_antes, "a assinatura com rota agendada sobrevive ao ciclo de salvar e carregar")
+	# Esta prova e da rota sobrevivendo ao arquivo, nao do transito do mapa: com o barbaro e a
+	# cidade-estado das fatias C7 e C8 nascendo no mapa, uma peca parava o guerreiro no meio do
+	# trajeto e a prova reprovava sem defeito nenhum no arquivo. Desde que o barbaro da C8 passou
+	# a cacar de verdade (13/12/2026), um turno inteiro trazia peca nova para o caminho, entao a
+	# caminhada e medida pelo andador da rota, casa a casa, sem passar o turno: o contrato desta
+	# prova e o arquivo, nao o transito. O jogo carregado fica so com as pecas do jogador, sem
+	# acampamento e sem cidade-estado.
+	novo.acampamentos = []
+	novo.cidades_estado = []
+	for indice in range(novo.unidades.size() - 1, -1, -1):
+		if int(novo.unidades[indice].dono) != 0:
+			novo.unidades.remove_at(indice)
+	novo._recalcular_visao()
 	var voltas := 0
 	while not novo.rota_da_unidade(id).is_empty() and voltas < 40:
-		novo.executar({"tipo": "turno"})
+		var peca: Dictionary = novo.unidade_por_id(id)
+		if peca.is_empty():
+			break
+		peca.movimentos = novo._movimento_do_turno(peca)
+		novo._andar_pela_rota(peca)
 		voltas += 1
 	var chegada: Dictionary = novo.unidade_por_id(id)
 	_ok(not chegada.is_empty() and chegada.tile == destino,
@@ -1317,6 +1335,97 @@ func _conferir_rota_no_arquivo() -> void:
 				rota_cortada.size(), rota_antes.size()])
 		_ok(not rota_cortada.is_empty() and rota_cortada[0] == outro.unidade_por_id(id).tile,
 			"a rota cortada continua comecando na casa da unidade")
+
+
+# General das grandes pessoas e cidades-estado no arquivo. As duas coisas são estado de partida que
+# ficava de fora do retrato até 13/12/2026: o general carregava com a casa sentinela (a assinatura do
+# autoteste pegou) e as oito cidades-estado voltavam inexistentes, com a amizade, as avistadas e as
+# missões perdidas. A prova monta as duas no jogo de verdade, grava, lê e compara casa por casa.
+func _conferir_general_e_cidades_estado_no_arquivo() -> void:
+	var jogo = JOGO.new()
+	var iniciou: bool = jogo.iniciar(SEMENTE, 34, 24)
+	_ok(iniciou, "a partida do general e da cidade-estado inicia com a semente %d" % SEMENTE)
+	if not iniciou:
+		return
+	# Quarenta turnos para a grande pessoa nascer pelo caminho de verdade; se ela não veio, a prova
+	# planta a ficha do general na mão, no mesmo formato que o jogo grava.
+	for volta in range(40):
+		jogo.executar({"tipo": "turno"})
+	var dono := 0
+	if not jogo.grandes.has(dono):
+		jogo.grandes[dono] = {"pontos": {"artista": 0, "cientista": 0, "general": 0},
+			"nascidos": {"artista": 0, "cientista": 0, "general": 0},
+			"disponiveis": [], "generais": [], "sequencia": 0}
+	var casa_do_general := Vector2i(-1, -1)
+	for unidade_bruta in jogo.unidades:
+		var do_jogador: Dictionary = unidade_bruta
+		if int(do_jogador.dono) == dono:
+			casa_do_general = do_jogador.tile
+			break
+	if (jogo.grandes[dono] as Dictionary).get("generais", []).is_empty():
+		jogo.grandes[dono]["generais"].append(
+			{"tipo": "general", "turno": int(jogo.turno), "tile": casa_do_general})
+	else:
+		var general_existente: Dictionary = jogo.grandes[dono]["generais"][0]
+		casa_do_general = general_existente.tile
+	_ok(not (jogo.grandes[dono] as Dictionary).get("generais", []).is_empty(),
+		"a partida da prova tem general para a casa sobreviver ao arquivo")
+
+	_ok(jogo.cidades_estado.size() == 8, "a partida da prova tem as oito cidades-estado, veio %d" %
+		jogo.cidades_estado.size())
+	if jogo.cidades_estado.is_empty():
+		return
+	var ce_id := int((jogo.cidades_estado[0] as Dictionary).get("id", 1))
+	jogo.ce_conhecidas[ce_id] = true
+	jogo._mudar_influencia_da_ce(dono, ce_id, 12.0)
+	jogo.ce_missoes[ce_id] = {"tipo": "acampamento", "progresso": 3, "concluida": false}
+	var influencia_antes: Dictionary = jogo.ce_influencia.duplicate(true)
+	var conhecidas_antes: Dictionary = jogo.ce_conhecidas.duplicate(true)
+	var missoes_antes: String = var_to_str(jogo.ce_missoes)
+	var ce_antes: Dictionary = (jogo.cidades_estado[0] as Dictionary).duplicate(true)
+	var guarnicao_antes := int(ce_antes.get("guarnicao", -1))
+	var assinatura_antes: String = jogo.assinatura()
+
+	var caminho: String = PASTA + "/partida_general_ce.json"
+	var gravou: Dictionary = SALVAR.gravar(caminho, SALVAR.montar(jogo.retrato_para_arquivo()))
+	_ok(bool(gravou.get("ok", false)), "gravar a partida com general e cidade-estado funciona")
+	var lido: Dictionary = SALVAR.ler(caminho)
+	_ok(bool(lido.get("ok", false)), "ler a partida com general e cidade-estado funciona: "
+		+ String(lido.get("motivo", "")))
+	var novo = JOGO.new()
+	var carregou: bool = novo.carregar_retrato(Dictionary(lido.get("estado", {})))
+	_ok(carregou, "carregar_retrato aceita a partida com general e cidade-estado")
+	if not carregou:
+		return
+
+	var general_novo := {}
+	var generais_novos: Array = (novo.grandes.get(dono, {}) as Dictionary).get("generais", [])
+	if not generais_novos.is_empty():
+		general_novo = generais_novos[0]
+	_ok(not general_novo.is_empty() and general_novo.get("tile", Vector2i(-1, -1)) == casa_do_general,
+		"a casa do general volta a mesma depois de carregar, veio %s de %s" % [
+			str(general_novo.get("tile", "nada")), str(casa_do_general)])
+	_ok(novo.assinatura() == assinatura_antes,
+		"a assinatura com general e cidade-estado sobrevive ao ciclo de salvar e carregar")
+
+	_ok(novo.cidades_estado.size() == jogo.cidades_estado.size(),
+		"as oito cidades-estado voltam depois de carregar, vieram %d" % novo.cidades_estado.size())
+	var ce_depois: Dictionary = novo.ce_por_id(ce_id)
+	_ok(not ce_depois.is_empty() and ce_depois.get("tile", Vector2i(-1, -1))
+			== ce_antes.get("tile", Vector2i(-1, -1)),
+		"a casa da cidade-estado volta a mesma")
+	_ok(not ce_depois.is_empty() and (ce_depois.get("territorio", []) as Array).size()
+			== (ce_antes.get("territorio", []) as Array).size(),
+		"o territorio da cidade-estado volta com as mesmas %d casas" %
+			(ce_antes.get("territorio", []) as Array).size())
+	_ok(novo.ce_influencia == influencia_antes,
+		"a influencia do jogador sobre a cidade-estado volta igual")
+	_ok(novo.ce_conhecidas == conhecidas_antes, "as cidades-estado avistadas voltam iguais")
+	_ok(var_to_str(novo.ce_missoes) == missoes_antes,
+		"a missao em curso volta com o progresso e a conclusao")
+	_ok(not ce_depois.is_empty() and int(ce_depois.get("guarnicao", -1)) == guarnicao_antes
+			and (guarnicao_antes < 0 or not novo.unidade_por_id(guarnicao_antes).is_empty()),
+		"a guarnicao da cidade-estado volta apontando para a peca carregada")
 
 
 # Arquivo no formato v3 simulado, sem a chave "rota" nas unidades: carrega, e toda unidade volta

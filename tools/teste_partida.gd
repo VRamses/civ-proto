@@ -94,6 +94,11 @@ func _conferir_campos() -> void:
 	var j = _novo()
 	var total := 0
 	for u in j.unidades:
+		# Bárbaro (dono -1) e guarnição de cidade-estado (dono -2) não nascem do catálogo
+		# de produção: a força deles vem do módulo de bárbaros. Esta conferência é sobre as
+		# peças de abertura, então os donos negativos ficam de fora da contagem.
+		if int(u.dono) < 0:
+			continue
 		total += 1
 		_ok(int(u.get("vida", -1)) == COMBATE.VIDA_MAX, "unidade nasce com vida cheia: %s" % String(u.tipo))
 		_ok(int(u.get("alcance", 0)) >= 1, "unidade tem alcance minimo 1: %s" % String(u.tipo))
@@ -350,7 +355,16 @@ func _conferir_rival_sem_recusa() -> void:
 		if String(e.get("texto", "")).contains("recusada"):
 			recusas += 1
 	_ok(recusas == 0, "nenhuma ordem do rival e recusada em %d turnos, recusas %d" % [turnos, recusas])
-	_ok(turnos >= 20, "o teste do rival sem recusa rodou turnos suficientes, rodou %d" % turnos)
+	# A partida pode acabar antes dos quarenta turnos: jogador parado perde a ultima peca para o
+	# barbaro, que desde a fatia C8 caca de verdade em vez de vagar pelo mapa inteiro. Fim por
+	# dominação e resposta certa do jogo, não falha do rival; quando ele acontece, a prova cobra
+	# o fim declarado com motivo em vez de exigir sobrevida que o jogo não promete.
+	if turnos >= 40:
+		_ok(true, "o teste do rival sem recusa rodou os quarenta turnos, rodou %d" % turnos)
+	else:
+		_ok(String(j.estado_partida().motivo) != "",
+			"a partida acabou no turno %d com motivo declarado: %s" % [
+				turnos, String(j.estado_partida().motivo)])
 
 
 func _conferir_fim() -> void:
@@ -454,10 +468,12 @@ func _conferir_partida_no_tamanho(nome: String, largura: int, altura: int, turno
 	var rival_pico := 0
 	var rival_cidades_pico := 0
 	var rival_moveu := 0
+	var turnos_com_cidade := 0
 	for i in range(turnos):
 		var fase := String(j.estado_partida().fase)
 		var segue := fase == "jogando" and int(cidade.get("dono", -1)) == 0
 		if segue:
+			turnos_com_cidade += 1
 			var fila_vazia := String(cidade.get("fila", "")) == ""
 			var travada := bool(cidade.get("travada", false))
 			if fila_vazia or travada:
@@ -511,11 +527,18 @@ func _conferir_partida_no_tamanho(nome: String, largura: int, altura: int, turno
 		nome, enfileirou, turnos])
 	_ok(concluiu >= 1, "a cidade do mapa %s entregou ao menos um item, entregou %d" % [nome, concluiu])
 	# Produção parada é cidade travada: se o progresso subiu em quase todo turno, a fila
-	# nunca ficou sem andamento no meio do caminho.
-	_ok(avancos >= turnos / 2, "o progresso da cidade do mapa %s subiu em %d de %d turnos" % [
-		nome, avancos, turnos])
-	_ok(produziu_no_ultimo, "a cidade do mapa %s ainda tem producao no ultimo turno, minima %d" % [
-		nome, producao_minima])
+	# nunca ficou sem andamento no meio do caminho. O divisor é o turno em que a cidade existiu:
+	# jogador parado perde a capital no mapa pequeno, e cobrar produção no turno 60 de uma cidade
+	# tomada seria cobrar do tamanho do mapa o que é decisão de combate.
+	_ok(avancos >= turnos_com_cidade / 2, "o progresso da cidade do mapa %s subiu em %d de %d turnos" % [
+		nome, avancos, turnos_com_cidade])
+	if int(cidade.get("dono", -1)) == 0:
+		_ok(produziu_no_ultimo, "a cidade do mapa %s ainda tem producao no ultimo turno, minima %d" % [
+			nome, producao_minima])
+	else:
+		_ok(turnos_com_cidade >= 20 and String(j.estado_partida().motivo) != "",
+			"a cidade do mapa %s caiu depois de %d turnos e o fim veio declarado: %s" % [
+				nome, turnos_com_cidade, String(j.estado_partida().motivo)])
 	_ok(int(j.turno) == turnos + 1, "os %d turnos do mapa %s avancam o contador, veio %d" % [
 		turnos, nome, int(j.turno)])
 	var fase_fim := String(j.estado_partida().fase)

@@ -363,6 +363,21 @@ const ARQUETIPO := {
 	"elefante_de_guerra": "elefante",
 	"arqueiro_longo": "arqueiro_longo",
 	"guarda_imperial": "cavalo_leve",
+	# Os oito tipos de barbaro da fatia C8 (scripts/sim/barbaros.gd) nao estao em
+	# data/sim/unidades.json, mas nascem no mapa como qualquer peca e precisam de malha: sem esta
+	# linha o desenho cai no marcador generico de 3456 triangulos, que estoura o teto da peca e
+	# nao usa o material unico do mapa. Cada barbaro veste o arquetipo da unidade da mesma funcao
+	# (o saqueador como guerreiro, o pirata como galera, o corsario como veleiro, o miliciano e o
+	# guerrilheiro como fuzileiro, o insurgente como mosquete, o mercenario como espadachim e o
+	# saqueador sintetico como drone), entao nenhuma malha nova entra no projeto.
+	"saqueador": "guerreiro",
+	"pirata": "galera",
+	"mercenario": "espadachim",
+	"corsario": "veleiro",
+	"insurgente": "mosquete",
+	"guerrilheiro": "fuzileiro",
+	"miliciano": "fuzileiro",
+	"saqueador_sintetico": "drone",
 }
 
 # Arquetipos que nao recebem faixa de time: cenario nao tem dono. A melhoria erguida tambem nao:
