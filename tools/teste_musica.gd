@@ -1,14 +1,15 @@
 extends SceneTree
 # Prova da música gerada em código: o contrato da API, o PCM do compasso (tamanho, taxa, pico,
-# média, determinismo), o baixo presente no compasso, o custo por compasso, o barramento próprio e
-# o nó nascendo calado. Roda sem tela:
+# média, determinismo), o baixo presente no compasso, o tema de cada um dos oito povos, os quatro
+# climas de tensão, a passagem misturada entre dois estados, as três cenas, o custo por compasso, o
+# barramento próprio e o nó nascendo calado. Roda sem tela:
 # Godot --headless --path . --script tools/teste_musica.gd --quit-after 900
 
 const MUSICA := preload("res://scripts/musica.gd")
 
 const AMOSTRAS := 11025
 # Total esperado de provas: o N é um contrato, não um acidente da máquina.
-const TOTAL_ESPERADO := 40
+const TOTAL_ESPERADO := 68
 
 var falhas := 0
 var provas := 0
@@ -21,10 +22,14 @@ func _initialize() -> void:
 	_conferir_determinismo()
 	_conferir_tensao()
 	_conferir_baixo()
+	_conferir_povos()
+	_conferir_climas()
+	_conferir_cenas()
 	_conferir_custo()
 	# O nó só entra na árvore no primeiro quadro: durante _initialize o root ainda não está pronto
 	# e _ready não roda, então o barramento nem existiria. Uma espera de quadro resolve.
 	await process_frame
+	_conferir_passagem()
 	_conferir_no()
 	_conferir_sem_arquivo()
 	print("")
@@ -188,6 +193,123 @@ func _conferir_baixo() -> void:
 	_ok(harmonico > longe, "o segundo harmônico em 220 Hz está no compasso")
 	_ok(fundamental > 0.01, "o baixo tem amplitude audível, achou %.4f" % fundamental)
 
+
+func _rms(vetor: PackedFloat32Array) -> float:
+	var quadrados := 0.0
+	for v in vetor:
+		quadrados += v * v
+	return sqrt(quadrados / float(maxi(vetor.size(), 1)))
+
+
+func _compasso_valido(pcm: PackedFloat32Array) -> bool:
+	return pcm.size() == AMOSTRAS and not _tem_nan(pcm) and _pico(pcm) < 0.80 \
+		and _pico(pcm) > 0.01 and _rms(pcm) > 0.01 and absf(_media(pcm)) < 0.05
+
+
+func _conferir_povos() -> void:
+	_ok(MUSICA.MODOS.size() == 8, "cada um dos oito povos tem modo, achou %d" % MUSICA.MODOS.size())
+	_ok(MUSICA.MODOS.has(MUSICA.POVO_PADRAO),
+		"o povo padrão existe no mapa de modos: %s" % MUSICA.POVO_PADRAO)
+	var bases_ok := true
+	for povo in MUSICA.MODOS.keys():
+		if not MUSICA.BASES.has(povo):
+			bases_ok = false
+	_ok(bases_ok, "todo povo com modo tem fundamental em BASES")
+	var validos := 0
+	for povo in MUSICA.MODOS.keys():
+		var pcm: PackedFloat32Array = MUSICA.pcm_do_estado(
+			String(povo), 0, MUSICA.CLIMA_ATENTO, MUSICA.CENA_PARTIDA, 2, 13)
+		if _compasso_valido(pcm):
+			validos += 1
+	_ok(validos == 8, "os oito temas entregam compasso válido, deram %d" % validos)
+	_ok(_iguais(
+		MUSICA.pcm_do_estado("atlantida", 0, 1, MUSICA.CENA_PARTIDA, 4, 9),
+		MUSICA.pcm_do_estado(MUSICA.POVO_PADRAO, 0, 1, MUSICA.CENA_PARTIDA, 4, 9)),
+		"povo desconhecido cai no tema padrão")
+	_ok(_diferentes(
+		MUSICA.pcm_do_estado("egito", 1, 1, MUSICA.CENA_PARTIDA, 2, 13),
+		MUSICA.pcm_do_estado("roma", 1, 1, MUSICA.CENA_PARTIDA, 2, 13)),
+		"dois povos tocam músicas diferentes")
+
+
+func _conferir_climas() -> void:
+	_ok(MUSICA.CLIMAS.size() == 4, "a trilha tem quatro climas de tensão, achou %d" % MUSICA.CLIMAS.size())
+	_ok(MUSICA.clima_da_tensao(0.0) == MUSICA.CLIMA_CALMA, "tensão 0,0 é o clima de calma")
+	_ok(MUSICA.clima_da_tensao(0.5) == MUSICA.CLIMA_ATENTO, "tensão 0,5 é o clima de atenção")
+	_ok(MUSICA.clima_da_tensao(0.8) == MUSICA.CLIMA_GUERRA, "tensão 0,8 é o clima de guerra")
+	_ok(MUSICA.clima_da_tensao(1.0) == MUSICA.CLIMA_CERCO, "tensão 1,0 é o clima de cerco")
+	var barras: Array = []
+	for clima in range(4):
+		barras.append(MUSICA.pcm_do_estado("roma", 1, clima, MUSICA.CENA_PARTIDA, 6, 21))
+	var consecutivos := 0
+	for clima in range(3):
+		if _diferentes(barras[clima], barras[clima + 1]):
+			consecutivos += 1
+	_ok(consecutivos == 3, "cada degrau de clima muda o compasso, mudaram %d de 3" % consecutivos)
+	var teto_ok := true
+	for pcm in barras:
+		if _pico(pcm) >= 0.80:
+			teto_ok = false
+	_ok(teto_ok, "os quatro climas ficam abaixo do teto de 0,80")
+	# O degrau de guerra derruba o baixo uma oitava: 55 Hz passa a pesar mais que 110 Hz.
+	var guerra: PackedFloat32Array = barras[MUSICA.CLIMA_GUERRA]
+	_ok(_energia_em(guerra, 55.0) > _energia_em(guerra, 110.0),
+		"no clima de guerra o baixo desce para 55 Hz")
+	var calma: PackedFloat32Array = barras[MUSICA.CLIMA_CALMA]
+	_ok(_energia_em(calma, 110.0) > _energia_em(calma, 55.0),
+		"no clima de calma o baixo fica na fundamental de 110 Hz")
+
+
+func _conferir_passagem() -> void:
+	var velho: PackedFloat32Array = MUSICA.pcm_do_estado("roma", 0, 1, MUSICA.CENA_PARTIDA, 0, 5)
+	var novo: PackedFloat32Array = MUSICA.pcm_do_estado("roma", 0, 3, MUSICA.CENA_PARTIDA, 0, 5)
+	_ok(_iguais(MUSICA.misturar(velho, novo, 0.0), velho), "peso 0 devolve o compasso antigo")
+	_ok(_iguais(MUSICA.misturar(velho, novo, 1.0), novo), "peso 1 devolve o compasso novo")
+	var meio: PackedFloat32Array = MUSICA.misturar(velho, novo, 0.5)
+	_ok(_diferentes(meio, velho) and _diferentes(meio, novo),
+		"peso 0,5 não é nenhum dos dois lados")
+	var no: Musica = MUSICA.new()
+	root.add_child(no)
+	no.semente_da_partida = 5
+	no.definir_povo("roma")
+	no.definir_epoca(0)
+	no.definir_clima(MUSICA.CLIMA_ATENTO)
+	no.definir_cena(MUSICA.CENA_PARTIDA)
+	no.ligar()
+	no.definir_clima(MUSICA.CLIMA_CERCO)
+	_ok(no.em_transicao(), "trocar o clima abre a passagem")
+	var passo_1: PackedFloat32Array = no.proximo_compasso()
+	var esperado_1: PackedFloat32Array = MUSICA.misturar(
+		MUSICA.pcm_do_estado("roma", 0, 1, MUSICA.CENA_PARTIDA, 0, 5),
+		MUSICA.pcm_do_estado("roma", 0, 3, MUSICA.CENA_PARTIDA, 0, 5), 1.0 / 3.0)
+	_ok(_iguais(passo_1, esperado_1), "o primeiro compasso da passagem é um terço do novo")
+	var passo_2: PackedFloat32Array = no.proximo_compasso()
+	var esperado_2: PackedFloat32Array = MUSICA.misturar(
+		MUSICA.pcm_do_estado("roma", 0, 1, MUSICA.CENA_PARTIDA, 1, 5),
+		MUSICA.pcm_do_estado("roma", 0, 3, MUSICA.CENA_PARTIDA, 1, 5), 2.0 / 3.0)
+	_ok(_iguais(passo_2, esperado_2), "o segundo compasso da passagem é dois terços do novo")
+	var passo_3: PackedFloat32Array = no.proximo_compasso()
+	_ok(_iguais(passo_3, MUSICA.pcm_do_estado("roma", 0, 3, MUSICA.CENA_PARTIDA, 2, 5)),
+		"o terceiro compasso já é o clima novo inteiro")
+	_ok(not no.em_transicao(), "a passagem fecha em dois compassos")
+	no.desligar()
+	no.queue_free()
+
+
+func _conferir_cenas() -> void:
+	_ok(MUSICA.CENAS.size() == 3, "a trilha tem três cenas, achou %d" % MUSICA.CENAS.size())
+	var partida: PackedFloat32Array = MUSICA.pcm_do_estado(
+		"roma", 2, MUSICA.CLIMA_ATENTO, MUSICA.CENA_PARTIDA, 3, 8)
+	var menu: PackedFloat32Array = MUSICA.pcm_do_estado(
+		"roma", 2, MUSICA.CLIMA_ATENTO, MUSICA.CENA_MENU, 3, 8)
+	var carregando: PackedFloat32Array = MUSICA.pcm_do_estado(
+		"roma", 2, MUSICA.CLIMA_ATENTO, MUSICA.CENA_CARREGAMENTO, 3, 8)
+	_ok(_diferentes(menu, partida), "a trilha do menu não é a da partida")
+	_ok(_diferentes(carregando, partida), "a trilha do carregamento não é a da partida")
+	_ok(_diferentes(carregando, menu), "o carregamento não é o menu")
+	_ok(_iguais(
+		MUSICA.pcm_do_estado("roma", 2, 1, "cena_que_nao_existe", 3, 8), partida),
+		"cena desconhecida cai na partida")
 
 func _conferir_custo() -> void:
 	# A regra do projeto é 10 ms por segundo de áudio, e um segundo são dois compassos.

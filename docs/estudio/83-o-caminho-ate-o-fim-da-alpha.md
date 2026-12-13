@@ -79,6 +79,10 @@ Cada um desses tem suíte própria, e o portão 1 soma 13.790 provas em 40 suít
     `91-e-a-casca.md`.
 14. **A música inteira.** Tema por povo, passagem suave entre climas, trilha no menu e no
     carregamento, e tensão com mais de dois estados. O que existe hoje é modal, gerada e sem tema.
+    Feito na fatia 14: oito povos com modo e fundamental próprios, quatro climas numa escada de
+    tensão com passagem de dois compassos, cenas de menu, partida e carregamento, e um defeito de
+    fiação antigo corrigido, a guerra que nunca chegava à trilha. Provas em
+    `tools/teste_musica.gd` e `tools/prova_musica_jogo.gd`, registro em `91-e-a-casca.md`.
 
 ## 4. O que fica para o beta
 

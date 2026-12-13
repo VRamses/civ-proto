@@ -10,6 +10,10 @@ const HudScript := preload("res://scripts/hud.gd")
 const SalvarScript := preload("res://scripts/sim/salvar.gd")
 const SalvamentosScript := preload("res://scripts/ui/salvamentos.gd")
 const TecnologiasScript := preload("res://scripts/sim/tecnologias.gd")
+# A trilha lê dois módulos do sim para decidir o clima: a vida que a cidade deveria ter (Combate) e
+# a distância em casas (Visão). Nenhum dos dois tem class_name, então vêm por preload.
+const CombateScript := preload("res://scripts/sim/combate.gd")
+const VisaoScript := preload("res://scripts/sim/visao.gd")
 const FronteiraScript := preload("res://scripts/fronteira3d.gd")
 const TutorialScript := preload("res://scripts/sim/tutorial.gd")
 const DiplomaciaScript := preload("res://scripts/sim/diplomacia.gd")
@@ -64,6 +68,10 @@ const Vegetacao3D := preload("res://scripts/vegetacao3d.gd")
 # Dono do jogador humano, a mesma convenção que o resto da cena já usa. Só as peças
 # deste dono recebem comando; as do adversário podem ser selecionadas apenas para leitura.
 const DONO_HUMANO := 0
+# A guerra do jogador é a relação com o rival principal, que mora no campo `relacao` do jogo. A
+# pergunta vai para este dono e não para o humano: `em_guerra_com(0)` pergunta pela relação do
+# jogador consigo mesmo, que é vazia e sempre responde não.
+const DONO_RIVAL := 1
 
 # Movimento emprestado às provas que medem desenho e não orçamento de turno: com dois de
 # movimento, um terreno de custo 2 pararia a peça na primeira casa e a prova mediria o mapa.
@@ -713,6 +721,10 @@ func _montar_tela_de_titulo() -> void:
 		tela_de_titulo.mostrar_opcoes()
 	if creditos_na_captura:
 		tela_de_titulo.mostrar_creditos()
+	# A trilha do título é a mesma música dos povos em versão de menu: metade das notas e sem
+	# percussão. O nó é montado aqui também, porque o título existe sem partida e sem ele não
+	# haveria som nenhum antes do Começar.
+	_setup_musica()
 	tela_de_titulo.pedido_nova.connect(_pedido_nova_partida)
 	tela_de_titulo.pedido_continuar.connect(_pedido_continuar_partida)
 	tela_de_titulo.pedido_sair.connect(_menu_sair)
@@ -2268,40 +2280,57 @@ func som_ligado() -> bool:
 func _setup_musica() -> void:
 	# A trilha nasce calada, como o som: quem liga é o fim da montagem da partida, quando já existe
 	# jogo para dizer a era do jogador. A semente vem do mapa, então o mesmo mapa toca a mesma
-	# música e um mapa novo toca outra. Partida nova no mesmo main reaproveita o nó: um tocador
-	# por partida deixaria duas trilhas tocando juntas.
-	if _musica != null and is_instance_valid(_musica):
-		remove_child(_musica)
-		_musica.queue_free()
-	_musica = null
-	_musica = Musica.new()
-	_musica.name = "Musica"
-	add_child(_musica)
+	# música e um mapa novo toca outra. O nó é reaproveitado entre título e partida: recriar o
+	# tocador a cada partida cortaria o som na troca de tela, e um tocador por partida deixaria
+	# duas trilhas tocando juntas.
+	if _musica == null or not is_instance_valid(_musica):
+		_musica = Musica.new()
+		_musica.name = "Musica"
+		add_child(_musica)
 	_musica_tecnologias = -1
 	_era_por_tecnologia.clear()
 	if jogo != null:
 		_musica.semente_da_partida = int(jogo.semente)
+		_musica.definir_povo(jogo.povo_do_dono(DONO_HUMANO))
+	_musica.definir_cena(Musica.CENA_MENU if _no_titulo else Musica.CENA_PARTIDA)
 	_musica.definir_epoca(0)
 	_musica.definir_tensao(0.0)
 	_atualizar_musica()
 	_aplicar_musica()
 
 
+func _sincronizar_trilha_com_o_jogo() -> void:
+	# Mapa novo é música nova: semente e povo saem do jogo que acabou de nascer, a era volta ao
+	# começo e o clima é o do turno 1. Vale para a partida nova (que reinicia depois da config), para
+	# o R do teclado e para a partida carregada, que pode ter outro povo e outro mapa.
+	if _musica == null or jogo == null:
+		return
+	_musica.semente_da_partida = int(jogo.semente)
+	_musica.definir_povo(jogo.povo_do_dono(DONO_HUMANO))
+	_musica_tecnologias = -1
+	_era_por_tecnologia.clear()
+	_musica.definir_epoca(0)
+	_atualizar_musica()
+	_aplicar_musica()
+
+
 func _aplicar_musica() -> void:
 	# O Silêncio do som vale para a trilha também: um ajuste só para os dois canais. A bateria roda
-	# sem trilha, senão o áudio entraria na conta do quadro que ela mede.
+	# sem trilha, senão o áudio entraria na conta do quadro que ela mede. A tela de título também
+	# toca: é o único lugar em que a trilha existe sem partida montada, e é de propósito.
 	if _musica == null:
 		return
-	if _som_ligado and not no_autoteste and jogo != null and not partida_encerrada:
+	_musica.definir_cena(Musica.CENA_MENU if _no_titulo else Musica.CENA_PARTIDA)
+	if _som_ligado and not no_autoteste and (_no_titulo or (jogo != null and not partida_encerrada)):
 		_musica.ligar()
 	else:
 		_musica.desligar()
 
 
 func _atualizar_musica() -> void:
-	# Dois números mandam no clima: a era mais alta que o jogador alcançou (quatro climas, um por
-	# faixa de era) e se ele está em guerra. A era só é recalculada quando fecha uma tecnologia: o
-	# resto é leitura de dicionário e vale a cada turno.
+	# Três números mandam no clima: a era mais alta que o jogador alcançou (quatro densidades, uma por
+	# faixa de era), o povo dele (o modo) e o degrau de tensão, que sobe com a guerra e com o perigo
+	# perto. A era só é recalculada quando fecha uma tecnologia: o resto é leitura e vale a cada turno.
 	if _musica == null or jogo == null:
 		return
 	var estado: Dictionary = jogo.estado_pesquisa(DONO_HUMANO)
@@ -2310,7 +2339,71 @@ func _atualizar_musica() -> void:
 	if concluidas.size() != _musica_tecnologias:
 		_musica_tecnologias = concluidas.size()
 		_musica.definir_epoca(_epoca_da_trilha(concluidas))
-	_musica.definir_tensao(0.8 if jogo.em_guerra_com(DONO_HUMANO) else 0.2)
+	_musica.definir_clima(_clima_da_trilha())
+
+
+func _clima_da_trilha() -> int:
+	# Degrau de tensão: calma em paz e sem ninguém à vista, atento com inimigo perto ou cidade
+	# ferida, guerra quando a guerra está declarada, e cerco quando a guerra chega na porta.
+	if jogo == null:
+		return Musica.CLIMA_CALMA
+	var perigo := _cidade_ferida() or _inimigo_perto()
+	if _em_guerra_agora():
+		return Musica.CLIMA_CERCO if perigo else Musica.CLIMA_GUERRA
+	return Musica.CLIMA_ATENTO if perigo else Musica.CLIMA_CALMA
+
+
+func _em_guerra_agora() -> bool:
+	# A pergunta é feita ao dono certo: `em_guerra_com(0)` pergunta pela relação do próprio jogador
+	# consigo mesmo, que é vazia e sempre respondeu não. A relação com o rival principal mora em
+	# `relacao`, e as declarações dos outros povos moram em `relacoes`, então as duas são lidas.
+	if jogo == null:
+		return false
+	if bool(jogo.relacao_com(DONO_RIVAL).get("guerra", false)):
+		return true
+	for chave in jogo.relacoes.keys():
+		var outra = jogo.relacoes[chave]
+		if outra is Dictionary and bool(outra.get("guerra", false)):
+			return true
+	return false
+
+
+func _cidade_ferida() -> bool:
+	# Cidade do jogador com a vida abaixo do que a população dela deveria dar. A conta é a mesma do
+	# combate, para a trilha não discordar da barra de vida na tela.
+	if jogo == null:
+		return false
+	for bruto in jogo.cidades:
+		var cidade: Dictionary = bruto if bruto is Dictionary else {}
+		if int(cidade.get("dono", DONO_RIVAL)) != DONO_HUMANO:
+			continue
+		var vida_cheia := CombateScript.vida_de_cidade(int(cidade.get("populacao", 1)))
+		if int(cidade.get("vida", vida_cheia)) < vida_cheia:
+			return true
+	return false
+
+
+func _inimigo_perto() -> bool:
+	# Inimigo à vista da fronteira: qualquer unidade de outro dono a até três casas de uma cidade do
+	# jogador. O bárbaro conta, porque é ele que encosta primeiro.
+	const RAIO_DO_ALERTA := 3
+	if jogo == null:
+		return false
+	var cidades: Array = []
+	for bruto in jogo.cidades:
+		if bruto is Dictionary and int(bruto.get("dono", DONO_RIVAL)) == DONO_HUMANO:
+			cidades.append(bruto)
+	if cidades.is_empty():
+		return false
+	for unidade in jogo.unidades:
+		if unidade == null or int(unidade.dono) == DONO_HUMANO:
+			continue
+		var casa: Vector2i = unidade.tile
+		for bruto in cidades:
+			var cidade: Dictionary = bruto
+			if VisaoScript.distancia(casa, cidade.get("tile", Vector2i.ZERO)) <= RAIO_DO_ALERTA:
+				return true
+	return false
 
 
 func _epoca_da_trilha(concluidas: Array) -> int:
@@ -2452,6 +2545,10 @@ func _carregar_o_mundo() -> void:
 	var cortina = _garantir_carregamento()
 	cortina.mostrar(String(_nomes_dos_povos().get(povo_escolhido, povo_escolhido)))
 	cortina.marcar(0.35)
+	# Enquanto a cortina cobre a tela a trilha muda de cena: no carregamento ela fica só no baixo e na
+	# melodia, sem percussão. A troca é misturada pelo próprio Musica, então não há corte no som.
+	if _musica != null:
+		_musica.definir_cena(Musica.CENA_CARREGAMENTO)
 	# Um quadro antes do trabalho pesado: _reiniciar_partida chama jogo.iniciar e
 	# grid.generate de uma vez, e sem esta pausa a cortina existiria sem nunca ser desenhada.
 	await get_tree().process_frame
@@ -2467,6 +2564,11 @@ func _carregar_o_mundo() -> void:
 	while not cortina.pronto_para_sair():
 		await get_tree().process_frame
 	cortina.esconder()
+	# A cortina saiu: a trilha volta para a cena de partida, com percussão e tensão do turno.
+	if _musica != null:
+		_musica.definir_cena(Musica.CENA_PARTIDA)
+		_atualizar_musica()
+		_aplicar_musica()
 func _voltar_da_partida_nova() -> void:
 	# Queixa de 07/12/2026, com o print na mao: no caminho do titulo o Voltar caia no menu da
 	# partida, com Continuar e Salvar de um jogo que o jogador nao escolheu comecar e que ele
@@ -3788,6 +3890,11 @@ func _update_hover() -> void:
 	if combate_na_captura:
 		# Na captura do combate o alvo é escolhido a dedo, o mouse não manda.
 		return
+	# A tela de título tem relevo na tela e nenhuma partida: o realce da casa nasce com a partida,
+	# então no título não há onde acender. Sem esta saída o quadro do título escrevia erro de
+	# atribuição em nulo a cada atualização de ponteiro.
+	if jogo == null or hover_marker == null or rig == null:
+		return
 	var mouse := get_viewport().get_mouse_position()
 	var ray: Array = rig.ray_from_screen(mouse)
 	# A casa vem do próprio relevo, e não do plano do chão: com degraus de até 1,90 a mira no chão
@@ -4954,6 +5061,7 @@ func _reiniciar_partida() -> void:
 	eventos_vistos = maxi(jogo.eventos.size() - 1, 0)
 	_publicar_avisos()
 	_centralizar_no_inicio()
+	_sincronizar_trilha_com_o_jogo()
 	tutorial = TutorialScript.inicial()
 	_atualizar_tutorial()
 	# Partida nova começa no mapa, de propósito: a tela de tecnologia não é a primeira coisa
@@ -5071,6 +5179,7 @@ func _carregar_partida(caminho: String = "") -> bool:
 	_centralizar_no_inicio()
 	if hud != null:
 		hud.avisar("Partida carregada: turno %d." % jogo.turno)
+	_sincronizar_trilha_com_o_jogo()
 	_verificar_fim()
 	return true
 

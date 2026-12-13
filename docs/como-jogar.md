@@ -53,6 +53,8 @@ setas. As letras W, A, S e D **não** movem a câmera: são teclas de comando.
 | Ação | Como |
 |---|---|
 | Selecionar unidade ou cidade | clique esquerdo |
+| Selecionar várias unidades de uma vez | **Shift** e arrastar com o botão esquerdo |
+| Mandar o grupo inteiro a um destino | clique direito, com o grupo selecionado |
 | Dar ordem de movimento | clique direito no destino |
 | Atacar | **A**, ou clique direito na peça inimiga, que mostra a prévia |
 | Fundar cidade, com o colono | **B** |
@@ -83,6 +85,14 @@ No menu (**F10**) os itens são Continuar, Salvar, Carregar jogo salvo, Configur
 Sair: as setas escolhem e o Enter confirma. Nas Configurações, as setas para cima e para baixo andam
 entre os itens e as setas para os lados mudam o valor do item em foco.
 
+As Configurações têm dez ajustes, em três grupos, e todos ficam gravados para a próxima abertura:
+
+- **Som:** volume geral de 0 a 100 em passos de 10, silêncio, som da interface e som do jogo.
+- **Tela:** janela, tela cheia ou sem borda; resolução (só vale em janela, porque em tela cheia o
+  tamanho é o do monitor); sincronia vertical.
+- **Gráficos:** sombras, antisserrilhado desligado, 2x ou 4x, e escala da interface em 100, 125 ou 150
+  por cento.
+
 ## Objetivo e vitória
 
 A partida padrão é você contra uma nação adversária, e há três caminhos:
@@ -103,13 +113,14 @@ recomeça e o painel também abre outra partida.
 ## O que já está no jogo
 
 - Mapa de hexágonos com seis terrenos, relevo 3D e sombreamento em faixas; névoa de guerra em três
-  estados para você.
+  estados para você, e a prévia de caminho só desenha por casa que você conhece.
 - Oito nações, dezesseis líderes, uma unidade exclusiva por nação e diplomacia em tela própria.
 - Fundar cidade, crescimento por comida, fila de produção, 35 edifícios e 26 unidades, com teto de quatro
   unidades por cidade.
 - 48 tecnologias em oito eras, com escolha de pesquisa e desconto por pré-requisito.
 - Ouro com manutenção, dívida que corta a produção, felicidade que muda a produção da cidade.
-- Fazenda, mina e serraria, erguidas pelo trabalhador em alguns turnos.
+- Fazenda, mina, serraria, pasto, estrada e porto, erguidas pelo trabalhador em alguns turnos. Estrada
+  corta o custo de movimento da casa, porto só em casa de costa, e cada uma exige a tecnologia dela.
 - Doze recursos espalhados pelo mapa (três de bônus, sete de luxo, dois estratégicos): cada casa com
   recurso rende a mais e aparece no cartão da casa, e luxo dentro do raio da cidade soma felicidade.
 - Seis maravilhas, uma por mundo: Grande Pirâmide, Jardins Suspensos, Farol de Alexandria, Universidade
@@ -134,6 +145,10 @@ recomeça e o painel também abre outra partida.
   que o anterior, são no máximo cinco de cada tipo, e a tela mostra quem está na mão. Artista abre uma
   era dourada na hora, cientista adianta seis turnos da pesquisa, e general para na cidade e dá quinze
   por cento de defesa às peças num raio de duas casas.
+- Trilha gerada em código, sem arquivo de áudio: cada uma das oito nações tem o seu tema, a era muda a
+  densidade da frase e o clima sobe de calma para atento, guerra e cerco conforme a guerra declarada, a
+  cidade ferida e o inimigo perto. A mesma música toca na abertura (em versão de menu), atrás da cortina
+  de carregamento e no mapa, e a troca de clima entra misturada, sem corte.
 
 ## O que ainda não está
 
