@@ -101,6 +101,22 @@ desses números. Depois progressão (B), que é onde o jogador gasta cultura e g
 Depois o mundo (C), que muda o mapa e o save de forma mais funda. Por último o que o jogador toca
 (D) e a casca (E), que são independentes e podem entrar em qualquer ponto.
 
+## 5.1. Onde a alpha fechou, em 13/12/2026
+
+As quatorze fatias desta lista estão fechadas, na ordem A, B, C, D, E, cada uma com suíte medida e
+nota em `docs/estudio`. O que fecha a etapa e o que fica aberto, para não haver dúvida na hora de
+começar o beta:
+
+- Fechado: as 14 fatias, com 14.939 provas de suíte e 888 provas de autoteste verdes nos oito
+  portões do commit `ef05a04`; as 20 assinaturas de estado idênticas; o executável em
+  `build/CivProto.exe` exportado desse commit, aberto e conferido na tela de título; o
+  `docs/como-jogar.md` atualizado e o roteiro de teste do dono em `docs/roteiro-de-teste-do-dono.md`.
+- Aberto: a meta de p95 do turno abaixo de 100 ms. O melhor número medido foi 115,48 ms e o estado
+  atual mede 121 a 134 ms conforme a carga da máquina, com o comportamento provado igual pelas
+  assinaturas. Fechar essa conta exige mexer no que a IA vê ou em quanto ela planeja, o que muda o
+  resultado da partida e obriga rebaseline dos dois cadeados de assinatura. Fica registrado como
+  primeiro item do beta, com o perfil por fase e o veredito na nota `92-a-memoria-do-turno.md`.
+
 ## 6. A regra do portão 2, que muda com esta decisão
 
 O portão 2 trava vinte assinaturas de estado em 200 turnos, e ele existe para pegar mudança de
