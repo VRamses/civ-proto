@@ -108,7 +108,10 @@ comportamento sem querer, não para congelar o jogo para sempre. **Cada sistema 
 de propósito.** Então cada fatia desta lista move as assinaturas, e o procedimento fica sendo:
 medir, comparar com a tabela antiga, justificar a diferença na nota da fatia e regravar a tabela no
 mesmo commit. A metade de tempo do portão 2 continua valendo sem afrouxar: p95 do turno abaixo de
-100 ms, que é o que a rodada de hoje fechou.
+100 ms, que é o que a rodada de hoje fechou. Ressalva medida na fatia 14: em 13/12/2026 a máquina
+estava com o antivírus ocupando mais de um núcleo e o p95 medido foi de 155 a 210 ms com as 20
+assinaturas idênticas, então a meta de tempo precisa de uma medição de máquina parada antes de ser
+declarada fechada; os números estão na nota `91-e-a-casca.md`.
 
 O que não se afrouxa em fatia nenhuma: as 20 assinaturas antigas continuam iguais até a fatia que
 mexe nelas, e nenhuma prova existente pode ficar vermelha por efeito colateral sem explicação.

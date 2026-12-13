@@ -160,3 +160,16 @@ devolvido para longe, e a guerra ligada e desligada. A cidade da prova é fundad
   clima é percussão e harmonia.
 - A música é gerada em mono e duplicada para os dois lados, sem reverberação nem filtro além dos
   envelopes de ataque e queda.
+
+### O tempo do turno nesta rodada
+
+O portão 2 fechou com 20 de 20 assinaturas idênticas à trava, então nada de comportamento mudou, e
+esta fatia não toca em `scripts/sim`. O tempo medido, porém, subiu, e o número fica registrado porque
+contraria a meta: **p95 de 209,98 ms** na rodada dos oito portões, **203,56 ms** numa medição
+isolada em seguida e **155,33 ms** numa terceira, com a máquina mais livre, todas com as mesmas 20
+assinaturas. A causa é carga da máquina, não código: durante a primeira medição o antivírus
+(`MsMpEng`) consumia mais de um núcleo, medido em 9,22 s de CPU em 6 s de relógio, e a terceira
+medição caiu junto com a carga. A referência anterior era p95 de 135,59 ms, e as duas únicas
+medições abaixo de 100 ms, 71,58 e 81,78 ms, são de rodadas mais antigas. Conclusão honesta: a meta
+de p95 abaixo de 100 ms **não se confirma nesta máquina hoje**, e a medição que vale é a de máquina
+parada, não a de máquina em varredura.
