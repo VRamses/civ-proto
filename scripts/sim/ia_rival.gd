@@ -54,7 +54,12 @@ static func planejar(visao: Dictionary) -> Array:
 	var todas: Array = []
 	todas.append_array(cidades)
 	todas.append_array(cidades_inimigas)
-	var mapa_cidades := _mapa_multi(visao, _tiles_de(todas))
+	# O censo vem pronto da visão quando ele foi montado pelo jogo, que o guarda por versão da
+	# geometria: os cinco donos do turno perguntam a mesma coisa, e a busca é cara. Visão montada
+	# à mão, como a das ferramentas, não traz o campo e cai na conta de sempre.
+	var mapa_cidades: Dictionary = visao.get("mapa_de_cidades", {})
+	if mapa_cidades.is_empty():
+		mapa_cidades = _mapa_multi(visao, _tiles_de(todas))
 	# Duas perguntas que a produção e a marcha fazem com a mesma resposta no plano inteiro: o censo
 	# de casas que aceitam obra é do dono e não muda entre fases, e "perto de inimigo" é a distância
 	# até a peça inimiga mais próxima, que serve tanto ao limite de ameaça da cidade quanto ao de

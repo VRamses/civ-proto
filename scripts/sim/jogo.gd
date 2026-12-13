@@ -286,6 +286,12 @@ var _visao_versao := 0
 var _visao_versao_da_grade := -1
 var _visao_grade := {}
 
+# Censo de distância até a cidade mais próxima, do plano da IA. Depende só de onde estão as
+# cidades no mapa, e é isso que deixa ele valer para os cinco donos do turno em vez de um:
+# a conta é a mesma busca em largura do mapa inteiro, feita uma vez por versão da geometria.
+var _visao_mapa_de_cidades := {}
+var _visao_mapa_de_cidades_versao := -1
+
 # Distância em passos de vizinhança por casa de origem, do plano da IA. Só depende da topologia
 # do mapa, que não muda depois de gerado: vale para o turno inteiro e para os turnos seguintes,
 # e é descartada quando o mapa nasce e quando um retrato é carregado. A busca é a conta cara do
@@ -1484,21 +1490,26 @@ func opcoes_da_cidade(cidade_id: int) -> Array:
 	var prontas := _tecnologias_do_dono(dono)
 	for chave in catalogo_unidades.keys():
 		var u: Dictionary = catalogo_unidades[chave]
-		if not unidade_na_lista(povo, String(u.id)):
+		var id := String(u.id)
+		if not unidade_na_lista(povo, id):
 			continue
-		var d := _disponibilidade_com(c, String(u.id), construidos, erguidos, prontas)
+		# Mesma pergunta de `_disponibilidade_com`, sem o dicionário de resposta: a lista inteira
+		# passa por aqui e só o motivo interessa, então o dicionário por item era sobra.
+		var motivo := _bloqueio_do_catalogo(dono, id, construidos, erguidos, prontas)
+		if motivo == "" and bool(u.get("precisa_costa", false)) and not _cidade_tem_costa(c):
+			motivo = "exige cidade costeira"
 		saida.append({
-			"id": String(u.id), "nome": String(u.nome), "tipo": "unidade",
+			"id": id, "nome": String(u.nome), "tipo": "unidade",
 			# O preço da lista é o que a cidade vai pagar, com o desconto de política e doutrina:
 			# painel com um número e fila cobrando outro é o defeito que a função evita.
-			"custo": custo_de_unidade(String(u.id), dono), "bloqueio": String(d.motivo),
+			"custo": custo_de_unidade(id, dono), "bloqueio": motivo,
 		})
 	for chave in catalogo_edificios.keys():
 		var e: Dictionary = catalogo_edificios[chave]
-		var d := _disponibilidade_com(c, String(e.id), construidos, erguidos, prontas)
+		var id := String(e.id)
 		saida.append({
-			"id": String(e.id), "nome": String(e.nome), "tipo": "edificio",
-			"custo": int(e.custo), "bloqueio": String(d.motivo),
+			"id": id, "nome": String(e.nome), "tipo": "edificio",
+			"custo": int(e.custo), "bloqueio": _bloqueio_do_catalogo(dono, id, construidos, erguidos, prontas),
 			# A IA escolhe o edifício pela felicidade e pela defesa, então as duas vêm na
 			# lista em vez de ela ter de conhecer o catálogo.
 			"felicidade": _rendimento_do_edificio(String(e.id), "felicidade"),
@@ -5074,6 +5085,22 @@ func _grade_da_visao() -> Dictionary:
 	return _visao_grade
 
 
+func _mapa_de_cidades_da_visao(retrato: Dictionary) -> Dictionary:
+	# A busca em largura que o plano de cada rival faz a partir de todas as cidades não depende de
+	# quem pergunta: só de onde elas estão. Guardada por versão da geometria, os cinco donos do
+	# turno pagam uma vez o que antes pagavam cinco, e o resultado é bit a bit o mesmo.
+	if _visao_mapa_de_cidades_versao == _visao_versao and not _visao_mapa_de_cidades.is_empty():
+		return _visao_mapa_de_cidades
+	var origens := []
+	for bruto in retrato.get("cidades", []):
+		origens.append(Vector2i(Dictionary(bruto).get("tile", Vector2i(-1, -1))))
+	if origens.is_empty():
+		return {}
+	_visao_mapa_de_cidades = IA_RIVAL._mapa_multi(retrato, origens)
+	_visao_mapa_de_cidades_versao = _visao_versao
+	return _visao_mapa_de_cidades
+
+
 func visao_rival(dono: int) -> Dictionary:
 	# Retrato somente leitura para a IA: ela não conhece este objeto nem a regra de vizinhança do hexágono.
 	# A grade vem da memória do turno: ela não depende de quem pergunta, e o dono que chega
@@ -5105,7 +5132,10 @@ func visao_rival(dono: int) -> Dictionary:
 			"nome": String(c.nome), "populacao": int(c.populacao),
 			"vida": int(c.vida), "defesa": _defesa_do_alvo(c),
 			"fila": String(c.get("fila", "")),
-			"felicidade": felicidade_da_cidade(int(c.id)),
+			# A felicidade só é lida para as cidades do próprio dono, na hora de escolher o que
+			# produzir: cidade alheia leva zero e economiza a conta das partes de todas elas em
+			# cada um dos cinco retratos do turno.
+			"felicidade": felicidade_da_cidade(int(c.id)) if int(c.dono) == dono else 0,
 		})
 
 	var prod := {}
@@ -5129,7 +5159,7 @@ func visao_rival(dono: int) -> Dictionary:
 
 	var atual := pesquisa_atual(dono)
 
-	return {
+	var retrato := {
 		"dono": dono, "turno": turno,
 		"largura": mapa.largura, "altura": mapa.altura,
 		"grade": grade, "vizinhos": vizinhos,
@@ -5159,6 +5189,12 @@ func visao_rival(dono: int) -> Dictionary:
 		# casos a produção da IA segue exatamente o caminho de antes.
 		"vitoria_obras": _obras_que_faltam(dono),
 	}
+
+	# O censo de distância até a cidade mais próxima entra pronto no retrato: o plano da IA usa o
+	# que vier e só calcula quando o campo falta, que é o caso das ferramentas que montam a visão
+	# à mão.
+	retrato["mapa_de_cidades"] = _mapa_de_cidades_da_visao(retrato)
+	return retrato
 
 
 # Obras que fecham a corrida e que o dono ainda não ergueu, na ordem da corrida. A cidade que
