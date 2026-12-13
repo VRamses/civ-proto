@@ -25,14 +25,15 @@ manifesto e manda os dois arquivos. Duas coisas precisaram de conserto no caminh
    antes de ele ler o código de saída. Agora o exportador e o envio rodam com `Continue` e o
    veredito é o código de saída, o mesmo critério do portão. O aviso continua no log e é inofensivo:
    a pasta `build/base3` é cópia de projeto antigo e o Godot a ignora.
-2. **A pasta do servidor é do root.** `/srv/civproto` pertence a `root`, `sudo` pede senha e o
-   `scp` do usuário `ramses` não escreve nela. Os arquivos subiram para `/tmp` e entraram na pasta
+2. **A pasta do servidor era do root.** `/srv/civproto` pertencia a `root`, `sudo` pede senha e o
+   `scp` do usuário `ramses` não escrevia nela. Os arquivos subiram para `/tmp` e entraram na pasta
    por um `docker run` com o volume montado, que é a rota de administração que o usuário já tem
    pelo grupo `docker`. O serviço `civproto-release.service` (um `python3 -m http.server` na
    127.0.0.1:8081, atrás do Funnel do Tailscale) não precisou de reinício: ele serve a pasta, e a
    primeira requisição depois da cópia já veio com a versão nova.
 
-Para a próxima release o passo 2 volta, a menos que a pasta passe a ser do `ramses`.
+No mesmo dia a pasta passou para o `ramses` (uid 1000), pelo mesmo `docker run` com `chown`. Depois
+disso o `scp` do Windows escreve direto nela, então a próxima release é um comando só.
 
 ## Prova
 
