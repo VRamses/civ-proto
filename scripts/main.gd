@@ -65,6 +65,10 @@ const Vegetacao3D := preload("res://scripts/vegetacao3d.gd")
 # deste dono recebem comando; as do adversário podem ser selecionadas apenas para leitura.
 const DONO_HUMANO := 0
 
+# Movimento emprestado às provas que medem desenho e não orçamento de turno: com dois de
+# movimento, um terreno de custo 2 pararia a peça na primeira casa e a prova mediria o mapa.
+const MOVIMENTO_DA_PROVA_DA_NEVOA := 8
+
 # Barra de vida: geometria própria em código, sem sprite e sem textura, sempre virada
 # para a câmera fixa. O teto da vida da unidade vem do contrato de combate.
 const VIDA_MAX_UNIDADE := 100
@@ -210,6 +214,16 @@ var vegetacao = null
 var _tiles_do_cenario := {}
 var vila_na_captura := false
 var selecionada := -1
+# Seleção múltipla (fatia 10): `selecionadas` é o grupo, em ordem de id, e `selecionada` continua
+# sendo a peça do cartão, que é sempre a primeira do grupo. Grupo de uma peça é o caso de sempre,
+# então quem clica sem Shift não vê diferença nenhuma.
+var selecionadas: Array[int] = []
+var _laco_armado := false
+var _laco_ativo := false
+var _laco_origem := Vector2.ZERO
+var _laco_fim := Vector2.ZERO
+var laco_caixa: Panel
+var aneis_do_grupo: Array[MeshInstance3D] = []
 # Unidade que já pediu desbandar uma vez: o segundo clique na mesma unidade executa e qualquer
 # outra ordem desarma. Vive aqui e não no HUD porque é estado da partida, não do desenho.
 var _desbandar_armado := -1
@@ -1046,6 +1060,7 @@ func _setup_markers() -> void:
 	select_marker = _make_marker(Color(1.0, 0.86, 0.30, 0.62), _build_ring_mesh(0.94, 0.80))
 	# Disco vermelho no alvo: aparece só quando a prévia da simulação diz que o ataque vale.
 	alvo_marker = _make_marker(COR_ALVO)
+	_setup_laco()
 
 
 func _make_marker(color: Color, malha: ArrayMesh = null) -> MeshInstance3D:
@@ -3886,14 +3901,28 @@ func _apertar_botao_esquerdo(pos: Vector2) -> void:
 	_arrastando = false
 	_arrasto_origem = pos
 	_arrasto_ultimo = pos
+	# Com Shift o esquerdo vira laço em vez de pan: sem Shift o gesto continua andando com o mapa,
+	# que é o que o jogador já sabe fazer, e Shift é o mesmo modificador do clique que soma peça.
+	_laco_armado = Input.is_key_pressed(KEY_SHIFT)
+	_laco_ativo = false
+	_laco_origem = pos
+	_laco_fim = pos
 
 
 func _soltar_botao_esquerdo(pos: Vector2) -> void:
 	var arrastou := _arrastando
 	var armado := _arrasto_armado
+	var era_laco := _laco_armado
 	_arrasto_armado = false
 	_arrastando = false
 	_arrasto_ultimo = pos
+	if era_laco:
+		# O laço responde primeiro: com caixa, ele seleciona e o clique morre; sem caixa, o gesto
+		# foi um clique com Shift e segue o caminho normal, que alterna a peça no grupo.
+		if _fechar_laco():
+			return
+		armado = true
+		arrastou = false
 	if arrastou:
 		# Arrasto acima do limiar não é clique: nada de selecionar, fundar, abrir cidade nem
 		# dar ordem. O gesto só devolve o cursor ao normal.
@@ -3915,6 +3944,13 @@ func _arrastar(evento: InputEventMouseMotion) -> void:
 		_cancelar_arrasto()
 		return
 	var pos := evento.position
+	if _laco_armado:
+		if pos.distance_to(_arrasto_origem) < LIMIAR_DE_ARRASTO:
+			# Abaixo do limiar ainda é clique com Shift: o laço nem abre.
+			return
+		_arrastar_laco(pos)
+		Input.set_default_cursor_shape(Input.CURSOR_CROSS)
+		return
 	if not _arrastando:
 		if pos.distance_to(_arrasto_origem) < LIMIAR_DE_ARRASTO:
 			# Abaixo do limiar ainda é clique: a câmera não se mexe e o soltar escolhe.
@@ -3932,6 +3968,10 @@ func _arrastar(evento: InputEventMouseMotion) -> void:
 
 
 func _cancelar_arrasto() -> void:
+	if laco_caixa != null:
+		laco_caixa.visible = false
+	_laco_armado = false
+	_laco_ativo = false
 	if not _arrasto_armado and not _arrastando:
 		return
 	_arrasto_armado = false
@@ -4359,6 +4399,11 @@ func _click_select() -> void:
 			var nome_rival := String(jogo.jogador(1).get("nome", "Rival"))
 			hud.avisar("Unidade de %s. Selecione a sua para atacar." % nome_rival, COR_ESPERA)
 			return
+		# Shift soma ou tira a peça do grupo; sem Shift o clique continua trocando a seleção.
+		if Input.is_key_pressed(KEY_SHIFT) and selecionadas.size() >= 1:
+			_alternar_no_grupo(minha)
+			_tocar("clique", -4.0)
+			return
 		# A casa pode ter duas peças do jogador: a de combate e a civil. O clique reveza entre
 		# elas, senão a de baixo (o colono sob o guerreiro) nunca ficaria selecionável.
 		_select(minha)
@@ -4384,21 +4429,152 @@ func _alternar_cidade_do_tile(id: int) -> void:
 
 func _select(id: int) -> void:
 	selecionada = id
+	selecionadas.clear()
+	if id >= 0:
+		selecionadas.append(id)
 	_atualizar_marcador()
 	_update_hud()
+
+
+# ----------------------------------------- seleção múltipla (fatia 10)
+
+# O grupo inteiro de uma vez: usado pelo laço e pelas provas do autoteste. A peça do cartão passa a
+# ser a de menor id, que é a mesma que o plano do grupo trata primeiro.
+func _selecionar_varias(ids: Array) -> void:
+	var ordem: Array[int] = []
+	for bruto in ids:
+		var id := int(bruto)
+		if id >= 0 and not ordem.has(id):
+			ordem.append(id)
+	ordem.sort()
+	selecionadas = ordem
+	selecionada = -1 if ordem.is_empty() else int(ordem[0])
+	_atualizar_marcador()
+	_update_hud()
+
+
+# Shift no clique soma ou tira a peça do grupo, sem perder o que já estava selecionado.
+func _alternar_no_grupo(id: int) -> void:
+	if id < 0:
+		return
+	if selecionadas.has(id):
+		selecionadas.erase(id)
+	else:
+		selecionadas.append(id)
+	selecionadas.sort()
+	selecionada = -1 if selecionadas.is_empty() else int(selecionadas[0])
+	_atualizar_marcador()
+	_update_hud()
+	if selecionadas.size() > 1:
+		hud.avisar("%d unidades selecionadas. Botão direito leva todas ao mesmo destino."
+			% selecionadas.size(), COR_ESPERA)
 
 
 func _atualizar_marcador() -> void:
 	var u: Dictionary = {} if selecionada < 0 else jogo.unidade_por_id(selecionada)
 	if u.is_empty():
 		select_marker.visible = false
+	else:
+		var world: Vector3 = grid.tile_to_world(u.tile.x, u.tile.y)
+		select_marker.position = world + Vector3(0.0, grid.tile_top(u.tile) + 0.06, 0.0)
+		# Hoje a peça do jogador sempre está em casa visível, então este filtro nunca apaga nada em
+		# partida normal. Ele fica porque o desenho não pode depender disso para sempre: a regra é a
+		# mesma do realce do ponteiro e do disco de alvo, e vale para qualquer peça selecionável.
+		select_marker.visible = _casa_mostravel(u.tile)
+	_desenhar_aneis_do_grupo()
+
+
+# Anel em cada peça do grupo além da do cartão: sem isso não há como ver o que o laço pegou, e o
+# jogador não sabe se o próximo clique direito vai mover uma peça ou cinco.
+func _desenhar_aneis_do_grupo() -> void:
+	var usados := 0
+	for bruto in selecionadas:
+		var id := int(bruto)
+		if id == selecionada:
+			continue
+		var u: Dictionary = jogo.unidade_por_id(id)
+		if u.is_empty() or not _casa_mostravel(u.tile):
+			continue
+		var anel := _anel_do_grupo(usados)
+		usados += 1
+		var world: Vector3 = grid.tile_to_world(u.tile.x, u.tile.y)
+		anel.position = world + Vector3(0.0, grid.tile_top(u.tile) + 0.06, 0.0)
+		anel.visible = true
+	for i in range(usados, aneis_do_grupo.size()):
+		aneis_do_grupo[i].visible = false
+
+
+func _anel_do_grupo(indice: int) -> MeshInstance3D:
+	while aneis_do_grupo.size() <= indice:
+		aneis_do_grupo.append(_make_marker(Color(1.0, 0.86, 0.30, 0.34), _build_ring_mesh(0.90, 0.76)))
+	return aneis_do_grupo[indice]
+
+
+# A caixa do laço: um painel com borda e fundo translúcido, criado uma vez e só reposicionado.
+func _setup_laco() -> void:
+	var camada := CanvasLayer.new()
+	camada.layer = 4
+	add_child(camada)
+	laco_caixa = Panel.new()
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = Color(1.0, 0.95, 0.84, 0.10)
+	estilo.border_color = Color(1.0, 0.90, 0.50, 0.85)
+	estilo.set_border_width_all(2)
+	laco_caixa.add_theme_stylebox_override("panel", estilo)
+	laco_caixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	laco_caixa.visible = false
+	camada.add_child(laco_caixa)
+
+
+func _arrastar_laco(pos: Vector2) -> void:
+	_laco_fim = pos
+	_laco_ativo = true
+	if laco_caixa == null:
 		return
-	var world: Vector3 = grid.tile_to_world(u.tile.x, u.tile.y)
-	select_marker.position = world + Vector3(0.0, grid.tile_top(u.tile) + 0.06, 0.0)
-	# Hoje a peça do jogador sempre está em casa visível, então este filtro nunca apaga nada em
-	# partida normal. Ele fica porque o desenho não pode depender disso para sempre: a regra é a
-	# mesma do realce do ponteiro e do disco de alvo, e vale para qualquer peça selecionável.
-	select_marker.visible = _casa_mostravel(u.tile)
+	var caixa := Rect2(_laco_origem, pos - _laco_origem).abs()
+	laco_caixa.position = caixa.position
+	laco_caixa.size = caixa.size
+	laco_caixa.visible = true
+
+
+# Fecha o laço e, se ele passou do limiar, seleciona o que ficou dentro. Laço curto demais não é
+# laço: cai no clique com Shift, que alterna a peça da casa, e a caixa some do mesmo jeito.
+func _fechar_laco() -> bool:
+	var pegou := _laco_ativo
+	var origem := _laco_origem
+	var fim := _laco_fim
+	_laco_ativo = false
+	_laco_armado = false
+	if laco_caixa != null:
+		laco_caixa.visible = false
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	if not pegou:
+		return false
+	var caixa := Rect2(origem, fim - origem).abs()
+	if caixa.size.x < 4.0 or caixa.size.y < 4.0:
+		return false
+	var ids := _unidades_no_retangulo(caixa)
+	if ids.is_empty():
+		hud.avisar("O laço não pegou nenhuma unidade.", COR_ESPERA)
+		return true
+	_selecionar_varias(ids)
+	hud.avisar("%d unidades no laço. Botão direito leva todas ao mesmo destino." % ids.size(), COR_ESPERA)
+	return true
+
+
+func _unidades_no_retangulo(caixa: Rect2) -> Array:
+	var ids := []
+	for bruta in jogo.unidades:
+		if int(bruta.dono) != DONO_HUMANO:
+			continue
+		if not _casa_mostravel(bruta.tile):
+			continue
+		var mundo: Vector3 = grid.tile_to_world(bruta.tile.x, bruta.tile.y)
+		mundo.y += grid.tile_top(bruta.tile)
+		if caixa.has_point(rig.cam.unproject_position(mundo)):
+			ids.append(int(bruta.id))
+	ids.sort()
+	return ids
 
 
 func _click_move() -> void:
@@ -4429,7 +4605,40 @@ func _click_move() -> void:
 			motivo = "a simulação não explicou"
 		hud.avisar("Ataque indisponível: " + motivo, COR_RECUSA)
 		return
+	# Grupo de duas ou mais peças: o mesmo destino para todas, e quem separa as casas é a
+	# simulação, porque ela é quem conhece casa ocupada e família de peça.
+	if selecionadas.size() > 1:
+		_ordenar_grupo(hovered)
+		return
 	_mover_selecionada(hovered)
+
+
+# Ordem do grupo: a simulação planeja e executa, a cena só desenha o resultado. Nada aqui escolhe
+# casa nem decide quem anda: se a cena decidisse, a mesma seleção poderia dar ordens diferentes.
+func _ordenar_grupo(destino: Vector2i) -> void:
+	var ids: Array = []
+	for bruto in selecionadas:
+		ids.append(int(bruto))
+	var conta: Dictionary = jogo.mover_em_grupo(ids, destino)
+	var feitos: Array = conta.feitos
+	if feitos.is_empty():
+		var motivo := ""
+		var recusados: Array = conta.recusados
+		if not recusados.is_empty():
+			motivo = String(recusados[0].get("motivo", ""))
+		if motivo == "":
+			motivo = "nenhuma peça do grupo aceitou a ordem"
+		_tocar("ordem_recusada")
+		hud.avisar("Ordem de grupo recusada: " + motivo, COR_RECUSA)
+		return
+	_tocar("mover")
+	_sincronizar_pecas()
+	_atualizar_marcador()
+	_update_hud()
+	var aviso := "%d de %d unidades receberam a ordem." % [feitos.size(), ids.size()]
+	if not conta.recusados.is_empty():
+		aviso += " Recusadas: %d." % conta.recusados.size()
+	hud.avisar(aviso, COR_ESPERA)
 
 
 func _mover_selecionada(destino: Vector2i) -> void:
@@ -5811,6 +6020,7 @@ func _autotest() -> void:
 		" | pesquisa=", jogo.estado_pesquisa(0).atual,
 		" | concluídas=", jogo.estado_pesquisa(0).concluidas.size())
 	await _autotest_combate()
+	await _autotest_grupo()
 	print("assinatura final: ", jogo.assinatura().hash())
 	await get_tree().create_timer(0.4).timeout
 	if shot_path != "":
@@ -9375,12 +9585,27 @@ func _autotest_nevoa() -> void:
 						break
 				if not caminho_limpo:
 					continue
+				# A prova é da névoa abrindo no mesmo quadro, não do orçamento de movimento: se o
+				# terreno comesse o turno, a peça pararia na primeira casa e a conta de distância
+				# mediria terreno em vez da ordem do clique. Por isso a casa de destino só vale
+				# quando os dois primeiros passos cabem no movimento que a prova vai emprestar.
+				var custo_dois := 0
+				for k in range(mini(2, caminho_do_clique.size())):
+					var casa_do_passo: Vector2i = caminho_do_clique[k]
+					custo_dois += jogo.custo_do_passo(antes_do_clique, casa_do_passo)
+				if custo_dois > MOVIMENTO_DA_PROVA_DA_NEVOA:
+					continue
 				alvo = p
 		_ok_print(alvo != Vector2i(-999, -999), "há casa livre a cinco casas para o clique da prova")
 		if alvo != Vector2i(-999, -999):
 			# O guerreiro já gastou o turno no passo anterior: devolve o movimento para o clique
 			# valer, que é o estado do jogador quando ele escolhe a unidade no começo do turno.
-			antes_do_clique["movimentos"] = int(antes_do_clique.movimentos_max)
+			# O valor emprestado é maior de propósito: a prova mede a névoa no mesmo quadro, e com
+			# dois de movimento um terreno de custo 2 pararia a peça na primeira casa.
+			var movimento_antes := int(antes_do_clique.get("movimentos", 0))
+			var maximo_antes := int(antes_do_clique.movimentos_max)
+			antes_do_clique.movimentos_max = MOVIMENTO_DA_PROVA_DA_NEVOA
+			antes_do_clique["movimentos"] = MOVIMENTO_DA_PROVA_DA_NEVOA
 			_select(andarilho)
 			hovered = alvo
 			_click_move()
@@ -9401,6 +9626,10 @@ func _autotest_nevoa() -> void:
 				"a névoa em volta da unidade abre no mesmo quadro do clique")
 			while busy:
 				await get_tree().process_frame
+			# O empréstimo de movimento vale só dentro da prova: o resto do autoteste conta com o
+			# turno que a peça já tinha gasto.
+			antes_do_clique.movimentos_max = maximo_antes
+			antes_do_clique["movimentos"] = movimento_antes
 
 	# Casa ainda coberta não responde: nem painel da casa, nem painel de cidade do adversário.
 	var coberta := Vector2i(-1, -1)
@@ -9766,6 +9995,71 @@ func _autotest_ponteiro() -> void:
 	Input.parse_input_event(tecla_n)
 	await get_tree().process_frame
 	_ok_print(jogo.turno == turno_antes + 1, "tecla N encerra o turno pelo caminho do teclado")
+
+
+# Prova da seleção múltipla e da ordem em grupo na cena: o laço, o Shift e o botão direito com
+# cinco peças. A regra de quem fica com qual casa é da simulação e já tem suíte própria; aqui se
+# prova que a cena usa essa regra em vez de inventar uma.
+func _autotest_grupo() -> void:
+	print("-- seleção múltipla --")
+	var minhas := []
+	for bruta in jogo.unidades:
+		if int(bruta.dono) == 0:
+			minhas.append(bruta)
+	_ok_print(minhas.size() >= 2, "há duas peças do jogador para a prova do grupo")
+	if minhas.size() < 2:
+		return
+	var a: Dictionary = minhas[0]
+	var b: Dictionary = minhas[1]
+	_selecionar_varias([int(b.id), int(a.id)])
+	_ok_print(selecionadas.size() == 2, "o grupo recebe as duas peças")
+	_ok_print(selecionada == mini(int(a.id), int(b.id)), "a peça do cartão é a de menor id do grupo")
+	_ok_print(aneis_do_grupo.size() >= 1 and aneis_do_grupo[0].visible,
+		"a segunda peça do grupo ganha anel próprio na tela")
+	_alternar_no_grupo(int(selecionadas[1]))
+	_ok_print(selecionadas.size() == 1, "Shift no clique tira a peça do grupo")
+	_alternar_no_grupo(int(selecionadas[0]) if selecionadas[0] != int(a.id) else int(b.id))
+	_ok_print(selecionadas.size() == 2, "Shift no clique soma a peça de volta")
+	var cantos: Array[Vector2] = []
+	for u in [a, b]:
+		var mundo: Vector3 = grid.tile_to_world(u.tile.x, u.tile.y)
+		mundo.y += grid.tile_top(u.tile)
+		cantos.append(rig.cam.unproject_position(mundo))
+	var caixa := Rect2(cantos[0], Vector2.ZERO).expand(cantos[1]).grow(12.0)
+	var pegas := _unidades_no_retangulo(caixa)
+	_ok_print(pegas.has(int(a.id)) and pegas.has(int(b.id)), "o laço pega as duas peças da caixa")
+	_ok_print(pegas.size() >= 2, "o laço não devolve menos do que as duas peças da prova")
+	var fora := Rect2(cantos[0] + Vector2(0.0, 400.0), Vector2(8.0, 8.0))
+	_ok_print(_unidades_no_retangulo(fora).is_empty(), "o laço longe das peças não pega ninguém")
+	_selecionar_varias(pegas)
+	_ok_print(selecionadas.size() == pegas.size(), "o laço vira a seleção do grupo")
+	var destino := _vizinho_livre(a.tile)
+	_ok_print(destino != Vector2i(-999, -999), "há casa vizinha livre para o destino do grupo")
+	if destino == Vector2i(-999, -999):
+		return
+	var antes := {}
+	for u in [a, b]:
+		antes[int(u.id)] = u.tile
+	_ordenar_grupo(destino)
+	var mudou := false
+	for u in [a, b]:
+		if u.tile != antes[int(u.id)] or not jogo.rota_da_unidade(int(u.id)).is_empty():
+			mudou = true
+	_ok_print(mudou, "a ordem de grupo moveu ou agendou pelo menos uma peça")
+	var casas := {}
+	var repetiu := false
+	for bruta in jogo.unidades:
+		if int(bruta.dono) != 0:
+			continue
+		var chave := "%d,%d" % [bruta.tile.x, bruta.tile.y]
+		if casas.has(chave):
+			repetiu = true
+		casas[chave] = true
+	_ok_print(not repetiu, "o grupo não empilhou duas peças na mesma casa")
+	_select(int(a.id))
+	_ok_print(selecionadas.size() == 1, "clicar numa peça desfaz o grupo")
+	_ok_print(aneis_do_grupo.is_empty() or not aneis_do_grupo[0].visible,
+		"o anel do grupo some quando o grupo volta a ser um só")
 
 
 func _achar_casa_do_combate() -> Dictionary:

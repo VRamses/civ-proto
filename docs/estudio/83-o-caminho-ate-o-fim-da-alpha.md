@@ -58,7 +58,8 @@ Cada um desses tem suíte própria, e o portão 1 soma 13.790 provas em 40 suít
 ### Família D, o que o jogador toca
 
 10. **Seleção múltipla e ordem em grupo.** Hoje o jogo trabalha uma unidade por vez; o pedido é
-    selecionar com laço ou com Shift e mandar o grupo para o mesmo destino.
+    selecionar com laço ou com Shift e mandar o grupo para o mesmo destino. Feito na fatia 10,
+    registro em `90-d-grupo-melhorias-e-nevoa.md`.
 11. **As melhorias que faltam.** Pasto, estrada e porto, com a estrada cortando o custo de
     movimento, o que hoje não existe: só fazenda, mina e serraria.
 12. **A prévia de movimento respeitar a névoa.** Defeito de correção, não de gosto: o caminho

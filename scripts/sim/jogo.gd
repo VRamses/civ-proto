@@ -2154,6 +2154,92 @@ func previsao_de_movimento(unidade_id: int, destino: Vector2i, jogador := DONO_D
 	return {"ok": true, "motivo": "", "rota": rota, "custo": custo}
 
 
+# ------------------------------------------------------- ordem em grupo (fatia 10)
+# Seleção múltipla não empilha, porque o jogo não empilha: o grupo recebe o mesmo destino, uma peça
+# por vez, e cada peça depois da primeira fica na casa livre mais perto do destino. Quem escolhe a
+# vaga é esta função, não a cena, para a ordem ser a mesma em qualquer máquina e para a suíte poder
+# provar o plano sem abrir tela.
+const RAIO_DO_GRUPO := 2
+const VAGA_NENHUMA := Vector2i(-999, -999)
+
+
+# O plano do grupo, em função pura sobre ids e casas: a mesma seleção dá sempre o mesmo plano.
+# A peça de menor id fica com a casa clicada, quando ela é legal para essa peça; as seguintes
+# recebem a vaga mais perto do destino dentro de RAIO_DO_GRUPO, por anel crescente e, dentro do
+# anel, por linha e depois por coluna. Casa já prometida a outra peça não é oferecida de novo.
+# Devolve o plano, as peças que já estavam no destino e as recusas com o motivo exato.
+func plano_do_grupo(ids: Array, destino: Vector2i, jogador := DONO_DA_VEZ) -> Dictionary:
+	var pedidos: Array[int] = []
+	for bruto in ids:
+		var id := int(bruto)
+		if not pedidos.has(id):
+			pedidos.append(id)
+	pedidos.sort()
+	var plano: Array = []
+	var parados: Array = []
+	var recusados: Array = []
+	var tomadas: Dictionary = {}
+	for id in pedidos:
+		var u := unidade_por_id(id)
+		if u.is_empty():
+			recusados.append({"unidade": id, "motivo": "unidade inexistente"})
+			continue
+		if int(u.dono) != int(jogador):
+			recusados.append({"unidade": id, "motivo": "unidade de outro jogador"})
+			continue
+		if u.tile == destino:
+			parados.append({"unidade": id, "motivo": "já está na casa do destino"})
+			continue
+		var alvo := destino
+		if tomadas.has(alvo) or String(_avaliar_mover(u, alvo, false).motivo) != "":
+			alvo = _vaga_do_grupo(u, destino, tomadas)
+		if alvo == VAGA_NENHUMA:
+			recusados.append({"unidade": id, "motivo": "sem casa livre perto do destino"})
+			continue
+		tomadas[alvo] = id
+		plano.append({"unidade": id, "destino": alvo})
+	return {"destino": destino, "plano": plano, "parados": parados, "recusados": recusados}
+
+
+# A vaga de uma peça do grupo: anel a anel a partir do destino, sem repetir casa já prometida,
+# sem casa ocupada, sem casa que a peça não atravessa e sem casa que a ordem recusaria.
+func _vaga_do_grupo(u: Dictionary, destino: Vector2i, tomadas: Dictionary) -> Vector2i:
+	for raio in range(1, RAIO_DO_GRUPO + 1):
+		for y in range(destino.y - raio, destino.y + raio + 1):
+			for x in range(destino.x - raio, destino.x + raio + 1):
+				var casa := Vector2i(x, y)
+				if _distancia_hex(destino, casa) != raio:
+					continue
+				if tomadas.has(casa) or not mapa.existe(casa):
+					continue
+				if not unidade_no_tile(casa).is_empty():
+					continue
+				if not passavel_pela_unidade(u, casa):
+					continue
+				if String(_avaliar_mover(u, casa, false).motivo) != "":
+					continue
+				return casa
+	return VAGA_NENHUMA
+
+
+# A ordem do grupo de verdade: planeja e executa na ordem do plano, que é a ordem dos ids. Cada
+# peça passa pelo mesmo comando de mover de sempre, então vale a mesma validação, a mesma rota
+# guardada e o mesmo gasto de movimento de uma peça sozinha. Peça recusada não trava as outras.
+func mover_em_grupo(ids: Array, destino: Vector2i, jogador := DONO_DA_VEZ) -> Dictionary:
+	var conta := plano_do_grupo(ids, destino, jogador)
+	var feitos: Array = []
+	var recusados: Array = conta.recusados.duplicate()
+	for item in conta.plano:
+		var id := int(item["unidade"])
+		var res := executar({"tipo": "mover", "unidade": id, "destino": item["destino"]})
+		if bool(res.get("ok", false)):
+			feitos.append(id)
+		else:
+			recusados.append({"unidade": id, "motivo": String(res.get("motivo", ""))})
+	return {"ok": not feitos.is_empty(), "feitos": feitos, "recusados": recusados,
+		"parados": conta.parados, "plano": conta.plano}
+
+
 # A validação da ordem de mover, em um lugar só: o comando e a prévia do ponteiro perguntam para
 # cá, e é isso que faz a casa destacada ser exatamente a casa que o clique aceita. Devolve o
 # motivo da recusa (vazio quando a ordem vale) e a rota inteira que a ordem usaria.
