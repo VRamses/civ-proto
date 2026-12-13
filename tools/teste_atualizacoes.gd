@@ -242,7 +242,8 @@ func _conferir_endereco() -> void:
 
 
 func _conferir_versao_instalada() -> void:
-	_ok(ATUALIZACOES.versao_instalada() == "1.0.0",
+	var instalada := ATUALIZACOES.versao_instalada()
+	_ok(instalada.split(".").size() == 3 and instalada != ATUALIZACOES.VERSAO_DE_RESERVA,
 			"a versao instalada e a do project.godot, veio %s" % ATUALIZACOES.versao_instalada())
 	_ok(ATUALIZACOES.versao_instalada()
 			== String(ProjectSettings.get_setting("application/config/version")),
@@ -349,7 +350,7 @@ func _conferir_linha_na_abertura() -> void:
 	_ok(_contraste(rotulo.get_theme_color("font_color"), T.FUNDO) >= 3.0,
 			"o rotulo tem contraste de %.1f para 1 sobre o fundo"
 			% _contraste(rotulo.get_theme_color("font_color"), T.FUNDO))
-	_ok(rotulo.text.contains("1.0.0"), "em repouso o rotulo mostra a versao instalada")
+	_ok(rotulo.text.contains(ATUALIZACOES.versao_instalada()), "em repouso o rotulo mostra a versao instalada")
 
 	# A abertura não consulta sozinha: quem decide é o jogador, e nenhum pedido nasce na montagem.
 	_ok(_linha._pedido == null, "montar a linha nao cria pedido de rede nenhum")
@@ -389,7 +390,7 @@ func _conferir_linha_na_abertura() -> void:
 func _conferir_estados() -> void:
 	var botao: Button = _linha.botao()
 	# Repouso: versão instalada escrita, botão ativo, texto de buscar.
-	_ok(_linha.texto_do_resultado().contains("1.0.0"),
+	_ok(_linha.texto_do_resultado().contains(ATUALIZACOES.versao_instalada()),
 			"em repouso o resultado mostra a versao instalada, veio %s" % _linha.texto_do_resultado())
 	_ok(not botao.disabled, "em repouso o botao esta ativo")
 
@@ -439,12 +440,12 @@ func _conferir_estados() -> void:
 
 	# Atualizado: o jogo já é a versão publicada, ou é mais novo que ela.
 	_linha.aplicar_resposta(HTTPRequest.RESULT_SUCCESS, 200,
-			'{"versao": "1.0.0", "download": "https://exemplo.invalid/a.zip"}')
+			'{"versao": "%s", "download": "https://exemplo.invalid/a.zip"}' % ATUALIZACOES.versao_instalada())
 	_ok(_linha.estado() == ATUALIZACOES.ESTADO_ATUALIZADO,
 			"versao igual a instalada deixa a linha atualizada")
 	_ok(_linha.texto_do_resultado().contains("atualizado"),
 			"o rotulo de atualizado diz atualizado, veio %s" % _linha.texto_do_resultado())
-	_ok(_linha.texto_do_resultado().contains("1.0.0"),
+	_ok(_linha.texto_do_resultado().contains(ATUALIZACOES.versao_instalada()),
 			"o rotulo de atualizado repete a versao instalada")
 	_ok(_linha.endereco_de_download() == "", "atualizado nao guarda endereco de download")
 	_ok(botao.text == ATUALIZACOES.TEXTO_BOTAO_BUSCAR,
@@ -454,14 +455,14 @@ func _conferir_estados() -> void:
 	_ok(_linha.estado() == ATUALIZACOES.ESTADO_ATUALIZADO,
 			"versao publicada mais velha que a instalada nao pede download")
 	_linha.aplicar_resposta(HTTPRequest.RESULT_SUCCESS, 200,
-			'{"versao": "1.0.0-beta", "download": "https://exemplo.invalid/a.zip"}')
+			'{"versao": "%s-beta", "download": "https://exemplo.invalid/a.zip"}' % ATUALIZACOES.versao_instalada())
 	_ok(_linha.estado() == ATUALIZACOES.ESTADO_ATUALIZADO,
 			"pre-release da versao instalada continua mais velha que a release")
 
 	# Disponível: versão nova com endereço, e o clique vira pedido de download.
 	_linha.aplicar_resposta(HTTPRequest.RESULT_SUCCESS, 200, MANIFESTO_DE_EXEMPLO)
 	_ok(_linha.estado() == ATUALIZACOES.ESTADO_DISPONIVEL,
-			"versao 1.2.0 publicada contra 1.0.0 instalada vira versao disponivel")
+			"versao 1.2.0 publicada contra a instalada vira versao disponivel")
 	_ok(_linha.versao_publicada() == "1.2.0", "a linha guarda a versao publicada")
 	_ok(_linha.endereco_de_download() == "https://exemplo.invalid/CivProto-1.2.0.zip",
 			"a linha guarda o endereco de download do manifesto")

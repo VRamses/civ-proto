@@ -69,8 +69,15 @@ if ($novo -ne $texto) {
 
 Passo "exportando o executavel"
 if (Test-Path $exe) { Remove-Item $exe -Force }
-& cmd /c ('"' + (Join-Path $raiz "exportar.cmd") + '"') | Out-Host
-if ($LASTEXITCODE -ne 0) { Falhar ("exportacao devolveu codigo " + $LASTEXITCODE) }
+# O Godot escreve banner e aviso de varredura no stderr, e com $ErrorActionPreference = "Stop" isso
+# derrubaria o script antes de ele ler o codigo de saida. As duas saidas vao para o log e quem decide
+# o resultado e o codigo do exportador, que e o mesmo criterio do portao.
+$anterior = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& cmd /c ('"' + (Join-Path $raiz "exportar.cmd") + '"') 2>&1 | Out-Host
+$codigoDoExport = $LASTEXITCODE
+$ErrorActionPreference = $anterior
+if ($codigoDoExport -ne 0) { Falhar ("exportacao devolveu codigo " + $codigoDoExport) }
 if (-not (Test-Path $exe)) { Falhar "o export nao gerou o executavel" }
 $tamanhoExe = (Get-Item $exe).Length
 if ($tamanhoExe -lt 50MB) { Falhar ("executavel pequeno demais: " + $tamanhoExe + " bytes") }
@@ -109,10 +116,21 @@ if ($Servidor -eq "") {
 }
 
 Passo ("enviando para " + $Servidor + ":" + $Destino)
+# Mesmo motivo do exportador: ssh e scp escrevem progresso e aviso no stderr, e o criterio de falha
+# aqui e o codigo de saida, nao a existencia de texto na saida de erro.
+$anterior = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 & ssh $Servidor ("mkdir -p " + $Destino)
-if ($LASTEXITCODE -ne 0) { Falhar "ssh falhou ao preparar a pasta do servidor" }
-& scp $zip $manifesto ($Servidor + ":" + $Destino + "/")
-if ($LASTEXITCODE -ne 0) { Falhar "scp falhou no envio" }
+$codigoDoSsh = $LASTEXITCODE
+if ($codigoDoSsh -eq 0) {
+    & scp $zip $manifesto ($Servidor + ":" + $Destino + "/")
+    $codigoDoScp = $LASTEXITCODE
+} else {
+    $codigoDoScp = 0
+}
+$ErrorActionPreference = $anterior
+if ($codigoDoSsh -ne 0) { Falhar "ssh falhou ao preparar a pasta do servidor" }
+if ($codigoDoScp -ne 0) { Falhar "scp falhou no envio" }
 
 Passo "limpando zips antigos"
 $lista = & ssh $Servidor ("ls -1t " + $Destino + "/CivProto-*.zip 2>/dev/null || true")

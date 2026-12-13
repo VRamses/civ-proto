@@ -378,7 +378,8 @@ func _conferir_foco_do_menu() -> void:
 			_ok(proximo3 != null and String(proximo3.get("text")) == "Carregar jogo salvo",
 				"e de Salvar para Carregar jogo salvo, foi para %s" % ("" if proximo3 == null else String(proximo3.get("text"))))
 	var versao: String = hud.texto_da_versao()
-	_ok(versao.begins_with("v1.0.0"), "a versão do build começa em v1.0.0: %s" % versao)
+	_ok(versao.begins_with("v" + String(ProjectSettings.get_setting("application/config/version"))),
+		"a versão do build começa na versão do project.godot: %s" % versao)
 	_ok(versao.contains("build"), "a versão do build traz o build: %s" % versao)
 	# A abertura não escreve a versão nem o nome do jogo: ela escreve os seis itens, e mais
 	# nada. Esta prova é o cadeado da decisão de 04/12/2026, que tirou da tela o nome, a frase
