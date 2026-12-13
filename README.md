@@ -262,7 +262,7 @@ O plano de produção fica em `docs/estudio/`. É o contrato de trabalho das fai
 
 ## Licença
 
-Proprietária, todos os direitos reservados. O repositório é privado e o código não é aberto.
+Proprietária, todos os direitos reservados. O repositório é público para leitura: o código fica visível e continua sem licença de uso, então ler não é direito de copiar, modificar, distribuir nem usar comercialmente.
 O texto está em `LICENSE`, os componentes de terceiros e suas licenças em `CREDITOS.md`, e a decisão registrada em [decisões/001](docs/estudio/decisoes/001-licenca-e-plataforma.md).
 
 ## Próximos passos

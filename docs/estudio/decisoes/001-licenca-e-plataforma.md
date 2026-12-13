@@ -44,3 +44,14 @@ Existem projetos de Civ em código aberto com licença que contamina: o Unciv é
 ## Alternativa descartada
 
 MIT desde o início. Descartada porque o pedido é deter o que produz e proteger a ideia, e licença permissiva é irreversível para quem já baixou: o que saiu sob MIT fica MIT para sempre. O caminho inverso, de proprietário para aberto, é sempre possível.
+
+## Revisão de 13/12/2026: repositório público, licença igual
+
+O dono pediu para mover o repositório para público. A decisão de licença não mudou: continua proprietária, todos os direitos reservados, e visibilidade não concede direito de uso. O que mudou foi o texto do `LICENSE`, que dizia "este repositório é privado" e passaria a mentir, e o README, que dizia o mesmo.
+
+Os dois passos que a consequência 5 exige foram cumpridos nesta ordem, antes de virar a visibilidade:
+
+1. Texto da licença reescrito para o estado novo (público para leitura, sem licença de uso).
+2. Licença de cada item de terceiro conferida em `CREDITOS.md`, e três itens que estavam no repositório sem linha na tabela entraram nela: o Human Base Meshes Bundle 1.4.1 (CC0, Blender Studio), e as duas fotos de referência de retrato, `getulio-vargas.jpg` (cedida pelo dono) e `dom-pedro-ii.jpg` (domínio público pela data, com a origem ainda não registrada).
+
+A consequência 4 ficou desatualizada por outro motivo e não foi tocada aqui: o `export_presets.cfg` está versionado desde então.

@@ -27,6 +27,16 @@ A regra para os próximos assets:
 
 Banco de onde saiu a primeira pesquisa, toda ela descartada: Kenney, KayKit, Quaternius e Poly Pizza, todos com pack CC0. O KayKit Medieval Builder Pack foi baixado e medido, e ficou de fora porque o edifício dele tem de 4.032 a 11.760 triângulos, até vinte vezes o teto de 600 do estúdio. O Quaternius não distribui o pacote de construção medieval em glTF, só em FBX, OBJ e Blend, e o Poly Pizza é acervo de modelo avulso, não kit de construção. O Kenney chegou a ser importado e foi recusado pelo dono em 04/12/2026, com o motivo escrito acima: kit comprado não serve, a construção tem que ser autoral.
 
+## Referência de estudo (não entra no jogo)
+
+Arquivo de terceiro que fica no repositório só como referência de trabalho também entra nesta lista, porque agora o repositório é público e ler o repositório é baixar o arquivo: quem olha precisa saber de quem é e sob qual licença.
+
+| Referência | Versão | Autor | Origem | Licença | Uso |
+|---|---|---|---|---|---|
+| Human Base Meshes Bundle, `ferramentas/retratos/base/human-base-meshes-bundle-v1.4.1/` e o zip `human-base-meshes.zip` ao lado | 1.4.1 | Blender Studio e contribuições da comunidade | https://www.blender.org/download/demo-files/, seção Asset Bundles | CC0 1.0 | Malha base para a cabeça dos retratos do estúdio, usada por `ferramentas/retratos/preparar_cabeca.py`. O jogo não carrega o `.blend` nem distribui malha de terceiro: o que chega em `assets/retratos/` é PNG gerado aqui. O pacote não traz arquivo de licença dentro; o CC0 está na ficha de origem, e é esta |
+| `ferramentas/retratos/base/fotos/getulio-vargas.jpg` | 960x1445 | foto enviada pelo dono do projeto | acervo do próprio dono | cedida pelo dono para uso do projeto | Referência de rosto para o retrato do líder `pai_dos_pobres` em `ferramentas/retratos/retrato_da_foto.py`. Não entra no jogo |
+| `ferramentas/retratos/base/fotos/dom-pedro-ii.jpg` | foto histórica do século XIX | autor não registrado no repositório | não registrada no repositório | domínio público pela data | Referência de rosto para o retrato do líder `patrono_das_artes`. Não entra no jogo. A regra do estúdio, escrita em `docs/estudio/57-retrato-a-partir-de-foto.md`, é que só entra foto de domínio público ou enviada pelo dono; a origem desta não ficou anotada, e fica anotada aqui como pendência de registro, não como licença duvidosa |
+
 ## Ferramentas de desenvolvimento
 
 Ferramenta de build não entra no executável do jogo, mas entra nesta lista: a licença dela obriga o aviso de copyright, e o repositório guarda o texto da licença ao lado dos fontes.
@@ -63,3 +73,6 @@ A regra para a próxima fonte é a mesma dos assets: só com licença que permit
 | 02/12/2026 | Kenney Castle Kit 2.0, 64 peças de construção, as texturas de paleta e o arquivo de licença original. Saiu do repositório em 04/12/2026, por recusa do dono | CC0 1.0 | Kenney |
 | 04/12/2026 | Blender 5.3.0, modelagem das construções em `ferramentas/blender/construcoes.py` | GPL-3.0-or-later | Blender Foundation |
 | 02/12/2026 | forma 0.4.1, npm `forma-3d` | MIT | wrong-nebula |
+| 13/12/2026 | Human Base Meshes Bundle 1.4.1, referência de estudo dos retratos | CC0 1.0 | Blender Studio e contribuições da comunidade |
+| 13/12/2026 | Fotos de referência `dom-pedro-ii.jpg` e `getulio-vargas.jpg`, referência de estudo dos retratos | domínio público pela data e foto cedida pelo dono, respectivamente | autor da foto histórica não registrado; a segunda é do dono do projeto |
+| 13/12/2026 | Repositório passou a público para leitura, sem licença de uso: o texto do `LICENSE` foi corrigido na mesma data, porque dizia que o repositório era privado | proprietário, todos os direitos reservados | Victor Ramsés |

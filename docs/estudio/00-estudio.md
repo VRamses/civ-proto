@@ -9,7 +9,7 @@ Este arquivo responde a três perguntas: que jogo é este, o que ele não é, e 
 |---|---|
 | Nome | Em aberto. O repositório segue como `civ-proto` |
 | Licença | Proprietária, todos os direitos reservados. Ver [decisão 001](decisoes/001-licenca-e-plataforma.md) |
-| Visibilidade | Privado |
+| Visibilidade | Público para leitura desde 13/12/2026, sem licença de uso concedida. Ver [decisão 001](decisoes/001-licenca-e-plataforma.md) |
 | Plataforma | Windows, no desenvolvimento e na exportação da versão 1 |
 | Motor | Godot 4.7, usado como biblioteca (MIT) |
 | Arte | Banco de asset CC0 mais shader próprio, sem artista contratado |

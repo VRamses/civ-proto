@@ -227,7 +227,7 @@ Medida nova: um dia de agente é uma rodada como as de 29/11 e 01/12, que entreg
 Registradas em [decisões/001](decisoes/001-licenca-e-plataforma.md):
 
 1. **Licença proprietária**, todos os direitos reservados, com `LICENSE` explícito e `CREDITOS.md` obrigatório. Abertura futura é possível e o caminho é trocar um arquivo.
-2. **Repositório privado**, sem publicação.
+2. **Repositório privado**, sem publicação. Revisto em 13/12/2026: o repositório passou a público para leitura, e a licença continua proprietária, sem direito de uso.
 3. **Windows** como plataforma de desenvolvimento e de exportação da versão 1.
 4. **Sem artista contratado.** Arte vem de fonte versionada e `.glb` gerado, shader próprio e prop procedural.
 
