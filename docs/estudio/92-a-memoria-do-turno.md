@@ -93,3 +93,10 @@ perfil acima como ponto de partida.
 
 A alpha fecha com as 14 fatias provadas, os oito portões verdes, o executável exportado e a meta de
 tempo medida e aberta em vez de escondida.
+
+## A decisão do dono, em 13/12/2026
+
+Fechar a alpha com a meta de tempo em aberto, e a conta do p95 como primeiro item do beta. Fica
+assim: nada de rebaseline dos cadeados de assinatura só para caber a meta, e o corte de 25 ms vira
+decisão de escopo do beta, quando mudar o comportamento da IA já não custa desmontar a prova das 14
+fatias.

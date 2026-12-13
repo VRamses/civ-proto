@@ -114,8 +114,9 @@ começar o beta:
 - Aberto: a meta de p95 do turno abaixo de 100 ms. O melhor número medido foi 115,48 ms e o estado
   atual mede 121 a 134 ms conforme a carga da máquina, com o comportamento provado igual pelas
   assinaturas. Fechar essa conta exige mexer no que a IA vê ou em quanto ela planeja, o que muda o
-  resultado da partida e obriga rebaseline dos dois cadeados de assinatura. Fica registrado como
-  primeiro item do beta, com o perfil por fase e o veredito na nota `92-a-memoria-do-turno.md`.
+  resultado da partida e obriga rebaseline dos dois cadeados de assinatura. **Decisão do dono em
+  13/12/2026: a alpha fecha com essa meta em aberto e ela é o primeiro item do beta**, com o perfil
+  por fase e o veredito na nota `92-a-memoria-do-turno.md`.
 
 ## 6. A regra do portão 2, que muda com esta decisão
 
