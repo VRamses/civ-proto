@@ -11,15 +11,18 @@ comparacao e por numero de versao, nao por data. Sempre suba os dois arquivos na
 nunca existir manifesto apontando para zip que ainda nao chegou.
 
 Exemplos:
-  .\ferramentas\distribuir.ps1 -Versao 1.0.1 -Notas "inspecao da casa e arvores na floresta"
+  .\ferramentas\distribuir.ps1 -Versao 1.0.1 -Notas "inspecao da casa e arvores na floresta" -Servidor usuario@host
   .\ferramentas\distribuir.ps1 -Versao 1.0.1 -SemEnviar
+
+O destino ssh vem sempre por -Servidor: o endereco do servidor proprio nao fica neste arquivo,
+porque o repositorio e publico desde 13/12/2026.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Versao,
     [string]$Notas = "",
     [switch]$SemEnviar,
-    [string]$Servidor = "root@100.127.138.0",
+    [string]$Servidor = "",
     [string]$Destino = "/srv/civproto",
     [string]$Endereco = "https://servidor.tail056d02.ts.net",
     [int]$ZipsMantidos = 2
@@ -99,6 +102,10 @@ if ($SemEnviar) {
     Write-Host "Modo -SemEnviar: nada foi para o servidor." -ForegroundColor Yellow
     Write-Host ("Para publicar: .\ferramentas\distribuir.ps1 -Versao " + $Versao + " -Notas `"...`"")
     exit 0
+}
+
+if ($Servidor -eq "") {
+    Falhar "informe o destino ssh do servidor em -Servidor, no formato usuario@host. O endereco nao fica escrito neste arquivo desde 13/12/2026, porque o repositorio passou a ser publico e alvo de ssh de servidor proprio nao se publica"
 }
 
 Passo ("enviando para " + $Servidor + ":" + $Destino)
