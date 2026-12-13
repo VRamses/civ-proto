@@ -73,7 +73,10 @@ Cada um desses tem suíte própria, e o portão 1 soma 13.790 provas em 40 suít
 ### Família E, a casca
 
 13. **Opções de tela.** Resolução, escala da interface e volume, hoje só existe alternância entre
-    janela e tela cheia.
+    janela e tela cheia. Feito na fatia 13, e a premissa estava velha: a tela completa é de
+    05/12/2026, commit `557c9dd`, então esta fatia foi prova e registro, não código novo. Prova em
+    `tools/prova_config_na_cena.gd`, imagem em `capturas/opcoes-de-tela.png`, registro em
+    `91-e-a-casca.md`.
 14. **A música inteira.** Tema por povo, passagem suave entre climas, trilha no menu e no
     carregamento, e tensão com mais de dois estados. O que existe hoje é modal, gerada e sem tema.
 
