@@ -33,3 +33,15 @@ Não são capturas do jogo. São maquetes de layout: mostram onde cada elemento 
 
 Seis destes arquivos são o contrário disso: capturas do jogo rodando em `2560x1440`, tiradas de partidas jogadas até o fim, com a IA comandando os dois lados. `fim-jogado-vitoria.png` e `fim-jogado-derrota.png` são a tela inteira de duas partidas de `24x18`, `fim-jogado-vitoria-grande.png` é a tela inteira de uma partida de `34x24` com os seis donos, e `-painel.png` é o recorte do painel de fim de cada uma. As inteiras guardam o mapa e a barra superior; os recortes existem para ler o texto do painel. O roteiro e os números estão em `docs/estudio/98-a-partida-inteira-ate-o-painel-de-fim.md`.
 
+## As imagens de antes e depois da HUD
+
+Três arquivos comparam a mesma janela, o mesmo turno e a mesma partida, com o antes em cima e o
+depois embaixo. O roteiro, as medidas e as provas estão em
+`docs/estudio/96-a-hud-depois-do-rework.md`.
+
+| Arquivo | Tamanho | O que compara |
+|---|---|---|
+| `T6-faixa-antes-depois.png` | 1000 x 200 | a faixa do topo, com os cinco rótulos em caixa alta antes e os quatro números com era por extenso depois |
+| `T7-previa-antes-depois.png` | 1296 x 776 | a prévia do ataque sozinha e o cartão da unidade escondido antes, e os dois lado a lado, com os cinco botões à vista, depois |
+| `T7-cidade-antes-depois.png` | 1280 x 1448 | o painel da cidade aberto com o cartão da unidade atrás antes, e o painel sozinho depois |
+

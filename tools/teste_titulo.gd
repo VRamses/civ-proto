@@ -66,7 +66,7 @@ const ASSINATURAS_DOS_EMBLEMAS := {
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 304
+const TOTAL_ESPERADO := 310
 
 var provas := 0
 var falhas := 0
@@ -758,6 +758,31 @@ func _conferir_cena() -> void:
 	cena._unhandled_input(_tecla(KEY_ESCAPE))
 	_ok(cena.selecionada < 0, "Esc com unidade selecionada solta a peca, como antes")
 	_ok(not cena.hud.menu_em_exibicao(), "Esc com unidade selecionada nao abre o menu")
+
+	# Fatia 2 da nota 96 pelo teclado, na cena de verdade: com a unidade selecionada e a cidade
+	# aberta, o cartão da unidade dá a vez ao painel; o Esc do jogo fecha o painel e o cartão
+	# volta sozinho, com a mesma peça, sem passar por clique nenhum. O Esc seguinte solta a peça,
+	# que é o comportamento antigo e continua valendo. O conteúdo do painel é um detalhe de
+	# cidade da prova, porque a partida desta suíte ainda está no turno 1 e não fundou cidade:
+	# quem está sendo provado aqui é a ligação tecla -> painel -> cartão, não o conteúdo.
+	cena._select(int(cena.jogo.unidades[0].id))
+	var id_selecionado := int(cena.selecionada)
+	cena.hud.mostrar_cidade({"id": 7, "nome": "Roma", "pop": 3, "producao": 4,
+		"producao_base": 4, "felicidade": 1, "faixa_felicidade": "contente",
+		"multiplicador_producao": 1.0, "opcoes": []})
+	_ok(cena.hud.cidade_em_exibicao() >= 0 and not cena.hud._cartao_unidade.visible,
+		"com a cidade aberta pela prova o cartao da unidade sai de cena")
+	_ok(cena.hud.cartao_em_exibicao() == "cidade",
+		"e o cartao do momento passa a ser o painel da cidade: %s" % cena.hud.cartao_em_exibicao())
+	cena._unhandled_input(_tecla(KEY_ESCAPE))
+	_ok(cena.hud.cidade_em_exibicao() == -1, "o Esc do jogo fecha o painel da cidade")
+	_ok(cena.hud._cartao_unidade.visible and cena.hud.cartao_em_exibicao() == "unidade",
+		"e o cartao da unidade volta sozinho, sem clique no mapa")
+	_ok(int(cena.selecionada) == id_selecionado,
+		"com a mesma unidade selecionada de antes: id %d" % int(cena.selecionada))
+	cena._unhandled_input(_tecla(KEY_ESCAPE))
+	_ok(cena.selecionada < 0 and not cena.hud._cartao_unidade.visible,
+		"o Esc seguinte solta a peca e o cartao some, como antes da fatia")
 
 	# Esc sem nada aberto abre o menu da HUD, que é a única pausa do jogo: continuar, salvar,
 	# carregar, opções, menu principal e sair. A tela de pausa separada não existe mais.

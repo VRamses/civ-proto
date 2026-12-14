@@ -34,7 +34,7 @@ const CONTRASTE_GRAFICO := 3.0
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 841
+const TOTAL_ESPERADO := 861
 
 var provas := 0
 var falhas := 0
@@ -86,6 +86,7 @@ func _rodar() -> void:
 	_conferir_perigo()
 	_conferir_acoes_da_diplomacia()
 	_conferir_fichas_do_turno()
+	_conferir_um_cartao_por_vez()
 	await _conferir_avisos_na_borda()
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: ACESSIBILIDADE: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -1170,6 +1171,10 @@ func _conferir_custo_da_previa() -> void:
 	_ok(cartao != null, "o cartão da prévia existe para a prova do custo")
 	if cartao == null:
 		return
+	# A prévia acompanha o cartão da unidade: sem unidade no cartão ela não aparece, então a
+	# prova monta o cartão antes, como o main faz a cada atualização do HUD.
+	hud.mostrar_unidade({"id": 12, "nome": "Legião", "vida": 70, "forca": 6,
+		"movimentos": 1, "movimentos_max": 3, "tem_rota": false})
 	hud.mostrar_previsao({
 		"ok": true, "motivo": "", "dano_no_alvo": 34, "dano_no_atacante": 12,
 		"mata": false, "movimentos": 2, "custo": 1,
@@ -1373,6 +1378,105 @@ func _conferir_aviso_que_leva_ao_lugar() -> void:
 	_ok(recebidos.size() == antes and cartao != null and cartao.get_parent() == null,
 		"clique direito continua tirando o cartão, sem mexer na câmera")
 	_limpar_avisos(pilha)
+
+
+# ------------------------------------------------------------------ um cartão por vez
+
+# Fatia 2 da nota 96. O defeito medido: o cartão da unidade e a prévia do combate apareciam juntos,
+# um em 16 e o outro em 412, e o painel da cidade abria por cima dos dois. A regra é um cartão por
+# vez, com o painel de leitura na frente: abrir cidade ou casa fecha o cartão do momento, fechar
+# devolve o cartão da unidade que estava selecionada, e a prévia vira uma faixa com o mesmo pé do
+# cartão, ao lado dele, em vez de nascer solta no mapa ou de esconder os botões. A prova mede o
+# pixel do canto e a contagem de cartões a vista.
+func _conferir_um_cartao_por_vez() -> void:
+	var unidade := {"id": 12, "nome": "Legião", "vida": 70, "forca": 6,
+		"movimentos": 1, "movimentos_max": 3, "tem_rota": false}
+	var cidade := {"id": 7, "nome": "Roma", "pop": 3, "producao": 4, "producao_base": 4,
+		"felicidade": 1, "faixa_felicidade": "contente", "multiplicador_producao": 1.0,
+		"opcoes": []}
+	var previa := {"ok": true, "motivo": "", "dano_no_alvo": 34, "dano_no_atacante": 12,
+		"mata": false, "movimentos": 2, "custo": 1}
+	var casa := {"existe": true, "alvo": Vector2i(4, 4), "terreno": "planicie",
+		"rendimento": {"comida": 2}, "cidade_nome": "Roma", "cidade": 7, "dono": 0,
+		"dono_nome": "Brasil"}
+	var pe: float = HUD.UNIDADE_Y + HUD.UNIDADE_ALTURA
+
+	hud.mostrar_unidade(unidade)
+	_ok(hud.cartao_em_exibicao() == "unidade" and hud._cartao_unidade.visible,
+		"com uma unidade selecionada o cartao dela e o cartao do momento: %s"
+			% hud.cartao_em_exibicao())
+
+	# 1) A prévia do combate não é um segundo cartão solto: é uma faixa colada no lado do cartão
+	# da unidade. O cartão continua na tela com os botões dele, porque a prévia fica aberta
+	# enquanto o jogador pensa no ataque e os botões são o que ele usa depois de ler o número.
+	var cartao: Rect2 = hud._cartao_unidade.get_global_rect()
+	hud.mostrar_previsao(previa)
+	var faixa: Rect2 = hud._cartao_previa.get_global_rect()
+	_ok(hud.cartao_em_exibicao() == "previa", "com a previa na tela o cartao do momento e a previa")
+	_ok(hud._cartao_previa.visible and hud._cartao_unidade.visible,
+		"a previa aparece junto do cartao da unidade, e nao no lugar dele")
+	_ok(is_equal_approx(faixa.position.x, HUD.UNIDADE_X + HUD.UNIDADE_LARGURA + 16.0),
+		"a faixa da previa fica a 16 px da borda direita do cartao: %.0f" % faixa.position.x)
+	_ok(is_equal_approx(faixa.size.x, HUD.UNIDADE_LARGURA),
+		"e tem a mesma largura do cartao, %.0f" % faixa.size.x)
+	_ok(is_equal_approx(faixa.position.y + faixa.size.y, cartao.position.y + cartao.size.y),
+		"e assenta no mesmo pe do cartao, sem cobrir botao: faixa termina em %.0f, cartao em %.0f"
+			% [faixa.position.y + faixa.size.y, cartao.position.y + cartao.size.y])
+	_ok(faixa.position.x >= cartao.position.x + cartao.size.x,
+		"e nao cobre nenhum pixel do cartao: cartao termina em %.0f, faixa comeca em %.0f"
+			% [cartao.position.x + cartao.size.x, faixa.position.x])
+
+	# 2) Fechar a prévia tira a faixa e deixa o cartão onde estava, e não um vão vazio.
+	hud.esconder_previsao()
+	_ok(hud.cartao_em_exibicao() == "unidade" and hud._cartao_unidade.visible,
+		"ao sair da previa o cartao da unidade continua no lugar")
+	_ok(not hud._cartao_previa.visible, "e a faixa da previa sai de cena")
+
+	# 3) O painel da cidade é leitura, então ele ganha a vez: o cartão da unidade sai.
+	hud.mostrar_cidade(cidade)
+	_ok(hud.cartao_em_exibicao() == "cidade" and hud._painel_cidade.visible,
+		"com a cidade aberta o cartao do momento e o painel da cidade")
+	_ok(not hud._cartao_unidade.visible and not hud._cartao_previa.visible,
+		"o painel da cidade abre sem cartao de unidade e sem previa a vista")
+	hud.mostrar_previsao(previa)
+	_ok(hud.cartao_em_exibicao() == "cidade" and not hud._cartao_previa.visible,
+		"com a cidade aberta a previa nao rouba a vez do painel: o cartao do momento continua cidade")
+
+	# 4) Fechar a cidade devolve o cartão da unidade, com a mesma unidade guardada: quem manda no
+	# cartão é a simulação, e zerar o id aqui deixaria o main com uma peça selecionada e sem cartão.
+	hud.esconder_cidade()
+	_ok(hud.cartao_em_exibicao() == "unidade" and hud._cartao_unidade.visible,
+		"ao fechar a cidade o cartao da unidade volta")
+	_ok(hud._unidade_em_exibicao == 12,
+		"e a unidade guardada continua a mesma, id %d" % hud._unidade_em_exibicao)
+
+	# 5) A mesma regra para a casa: ela fecha a prévia e devolve o cartão quando sai.
+	hud.mostrar_previsao(previa)
+	hud.mostrar_casa(casa)
+	_ok(hud.cartao_em_exibicao() == "casa" and hud._painel_casa.visible,
+		"com a casa aberta o cartao do momento e a casa")
+	_ok(not hud._cartao_previa.visible and not hud._cartao_unidade.visible,
+		"e a previa que estava na tela sai junto, sem cartao nenhum atras do painel")
+	hud.esconder_casa()
+	_ok(hud.cartao_em_exibicao() == "previa" and hud._cartao_unidade.visible
+			and hud._cartao_previa.visible,
+		"ao fechar a casa voltam o cartao da unidade e a faixa da previa que estava na tela")
+	_ok(is_equal_approx(hud._cartao_unidade.position.x, HUD.UNIDADE_X)
+			and is_equal_approx(hud._cartao_unidade.position.y + hud._cartao_unidade.size.y, pe),
+		"e volta no mesmo canto: esquerda em %.0f e pe em %.0f" % [hud._cartao_unidade.position.x,
+			hud._cartao_unidade.position.y + hud._cartao_unidade.size.y])
+
+	# 6) O main chama mostrar_unidade a cada atualização do HUD, com a casa aberta inclusive. Esse
+	# chamado não pode furar a regra e desenhar um segundo cartão por cima do painel de leitura.
+	hud.mostrar_casa(casa)
+	hud.mostrar_unidade(unidade)
+	_ok(hud.cartao_em_exibicao() == "casa" and not hud._cartao_unidade.visible,
+		"mostrar_unidade com a casa aberta nao poe um segundo cartao na tela")
+	hud.esconder_casa()
+	hud.esconder_unidade()
+	_ok(hud.cartao_em_exibicao() == "" and not hud._cartao_unidade.visible
+			and not hud._cartao_previa.visible,
+		"sem unidade e sem painel nenhum nao sobra cartao a vista")
 
 
 # ------------------------------------------------------------------ avisos na borda

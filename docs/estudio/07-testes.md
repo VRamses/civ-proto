@@ -1099,3 +1099,39 @@ que muda o formato do arquivo, então ficou anotado para o dono decidir.
 **Números da árvore.** 51 suítes e **15.377 provas com 0 falhas**, `--autotest` com 901 provas ok
 e 0 falhas, e os oito portões com `RESULTADO: ok`. Eram 15.362 provas na rodada 80; as 15 a mais são
 do bloco de save no meio.
+
+## Rodada 82, um cartão por vez (14/12/2026)
+
+A fatia 2 do doc 96: cidade, casa, cartão da unidade e prévia do combate disputavam o mesmo canto e
+podiam aparecer juntos. Entrou `_conferir_um_cartao_por_vez`, que monta o HUD numa cena headless e
+mede a regra nos cinco estados: só unidade, unidade e prévia, unidade e cidade, unidade e casa, e
+prévia com a cidade aberta. A suíte de acessibilidade foi de 841 para 861 provas e a de título de
+304 para 310, com a cadeia de teclado provando o Esc que fecha o painel e devolve o cartão.
+
+**O erro que o portão 3 pegou, e não era do teste.** A primeira versão fez o que o §4 pede ao pé da
+letra: a prévia ocupava o lugar do cartão da unidade, com o número do combate no lugar das ações. O
+autoteste reprovou com 898 provas de 901, e as três que faltaram eram as da rota cancelada. A sonda
+impressa no instante do clique mostrou `cartao=previa vis=false`: a prévia já estava na tela e o
+cartão estava escondido, então o botão Parar não existia mais embaixo do ponteiro e a ordem nunca
+saía. O `main` segura a prévia na tela depois que o ponteiro sai do inimigo, de propósito, para o
+jogador levar o número até o botão; com a prévia no lugar das ações, esse mesmo comportamento tirava
+as ações do mapa. A correção separou as duas coisas: a prévia é uma faixa de 380 x 150 com o mesmo
+pé do cartão em 884 e 16 px à direita dele, e o cartão fica com os cinco botões. Acima do cartão não
+cabia: o painel do progresso ocupa 16..376 por 468..579, medido na captura do turno 2, e uma faixa
+acima do cartão (532..682) bateria nele em 47 px.
+
+**A prova de tela.** `docs/estudio/telas/T7-previa-antes-depois.png` mostra a prévia sozinha e o
+cartão escondido em cima, e os dois lado a lado com os cinco botões embaixo. A dupla da cidade,
+`T7-cidade-antes-depois.png`, foi refeita com o painel aberto e o cartão atrás, e o painel sozinho
+depois. As duas saem da mesma partida, do mesmo turno 2 e da mesma semente 7, pelo script
+descartável `build/captura_cartao_unico.gd`.
+
+**Os saves do dono.** As capturas e as suítes escrevem em `user://`, e desta vez o `autosave.json`
+do dono voltou com 14.459 bytes no lugar dos 202.646. Os seis arquivos foram restaurados de
+`build/save_backup` e conferidos por sha256: `autosave.json`, `autosave.json.bak`,
+`partida.json`, `partida.json.bak`, `partida.json.dono` e `partida.json.bak.dono`, os seis
+byte por byte iguais ao backup.
+
+**Números da árvore.** 51 suítes e **15.403 provas com 0 falhas**, `--autotest` com 901 provas ok e 0
+falhas, e os oito portões com `RESULTADO: ok`. Eram 15.377 provas na rodada 81; as 26 a mais são das
+duas suítes do cartão único, 20 na de acessibilidade e 6 na de título.

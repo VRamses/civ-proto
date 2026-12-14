@@ -450,6 +450,14 @@ var _barra_topo: Panel
 var _lbl_dica: Label
 
 var _cartao_previa: Panel
+# Qual cartão do momento está na tela: "unidade", "previa", "cidade", "casa" ou vazio. A
+# fatia 2 da nota 96 promete um cartão por vez, e esta é a resposta que a prova e o main leem
+# em vez de adivinhar por visibilidade de nó.
+var _cartao_ativo: String = ""
+# A prévia do ataque não é um segundo cartão: é uma faixa colada no lado do cartão da unidade.
+# Este sinalizador lembra se a faixa estava na tela, para ela voltar junto com o cartão quando
+# um painel de leitura (cidade, casa) fechar.
+var _previa_aberta: bool = false
 var _lbl_prev_alvo: Label
 var _lbl_prev_volta: Label
 var _lbl_prev_mata: Label
@@ -1724,11 +1732,13 @@ func _desenhar_promocao() -> void:
 
 
 func _cartao_da_previa(raiz: Control) -> void:
-	# Fica ao lado do cartão da unidade, na mesma linha de base: prévia e unidade se leem
-	# juntas, sem empilhar dois cartões no mesmo canto nem cobrir o mapa.
-	_cartao_previa = _painel(CARTAO, 412.0, 734.0, 380.0, 150.0, T.RAIO_CARTAO, BORDA, true)
-	# Mesmo rodapé do cartão da unidade: 734 é 900 - 16 - 150 na base, e a âncora mantém a
-	# linha de base dos dois cartões juntos em qualquer altura.
+	# A prévia do combate não é um segundo cartão: é uma faixa de 380 x 150 com o mesmo pé do
+	# cartão da unidade, e quem diz o x e o y é _por_a_previa_ao_lado_do_cartao(), a cada vez que
+	# ela aparece. Nasce aqui no lugar do cartão só para ter tamanho e estilo iguais aos dele.
+	_cartao_previa = _painel(CARTAO, UNIDADE_X, UNIDADE_Y, UNIDADE_LARGURA, UNIDADE_ALTURA,
+		T.RAIO_CARTAO, BORDA, true)
+	# Mesmo rodapé do cartão da unidade: em 900 a base fica em 734, e a âncora mantém a linha
+	# de base igual em qualquer altura de tela.
 	_ancorar_a_esquerda_e_embaixo(_cartao_previa, T.MARGEM_TELA)
 	_cartao_previa.visible = false
 	raiz.add_child(_cartao_previa)
@@ -3228,7 +3238,12 @@ func mostrar_unidade(dados: Dictionary) -> void:
 		})
 	_linha_de_acoes()
 
-	_cartao_unidade.visible = true
+	# Um cartão por vez: com a cidade ou a casa abertas, o cartão fica pronto por baixo e
+	# aparece quando elas fecharem. A prévia do ataque não é um segundo cartão, é uma faixa
+	# colada no topo deste, então ela não tira o cartão da tela nem os botões dele.
+	if _cartao_ativo == "":
+		_cartao_ativo = "unidade"
+	_aplicar_cartoes()
 
 
 func esconder_unidade() -> void:
@@ -3254,6 +3269,9 @@ func esconder_unidade() -> void:
 	_linha_de_acoes()
 	# Sem unidade selecionada não existe ataque para pré-visualizar.
 	esconder_previsao()
+	if _cartao_ativo == "unidade" or _cartao_ativo == "previa":
+		_cartao_ativo = ""
+	_aplicar_cartoes()
 
 
 func _pedir_atacar() -> void:
@@ -3317,9 +3335,18 @@ func mostrar_previsao(dados: Dictionary) -> void:
 	# O número vem da mesma função que aplica o ataque; aqui ele só é desenhado.
 	if _cartao_previa == null:
 		return
+	# Com a cidade ou a casa abertas não há cartão do momento na tela, e a prévia não é
+	# exceção: passar o mouse no mapa com a cidade aberta não abre um segundo cartão.
+	if _cartao_ativo == "cidade" or _cartao_ativo == "casa":
+		return
 	var ok: bool = bool(dados.get("ok", false))
 	var mata: bool = bool(dados.get("mata", false))
-	_cartao_previa.visible = true
+	# A prévia é uma faixa ao lado do cartão da unidade, e não um painel que o substitui: o
+	# cartão continua na tela com os botões dele, porque a prévia fica aberta enquanto o jogador
+	# pensa, e os botões são justamente o que ele vai usar depois de ler o número.
+	_previa_aberta = true
+	_cartao_ativo = "previa"
+	_aplicar_cartoes()
 	_lbl_prev_alvo.visible = ok
 	_lbl_prev_volta.visible = ok
 	_lbl_prev_mata.visible = ok and mata
@@ -3365,7 +3392,66 @@ func mostrar_previsao(dados: Dictionary) -> void:
 func esconder_previsao() -> void:
 	if _cartao_previa == null:
 		return
+	_previa_aberta = false
 	_cartao_previa.visible = false
+	# A faixa sai e o cartão da unidade continua onde estava: a unidade segue selecionada, e
+	# quem abriu um painel de leitura não pode ser surpreendido por ele reaberto aqui.
+	if _cartao_ativo == "previa":
+		_cartao_ativo = "unidade" if _unidade_em_exibicao >= 0 else ""
+
+
+# ------------------------------------------------------------------ um cartão por vez
+
+# A fatia 2 da nota 96: cidade, casa, unidade e prévia do combate disputam o mesmo espaço e
+# nunca aparecem juntas. Quem abre um painel de leitura fecha o cartão do momento; quem fecha o
+# painel devolve o cartão da unidade selecionada. O main atualiza o cartão e o painel no mesmo
+# quadro, então quem manda é o painel de leitura: com a cidade aberta, o cartão fica pronto por
+# baixo e só aparece quando ela fechar.
+
+func cartao_em_exibicao() -> String:
+	# "unidade", "previa", "cidade", "casa" ou vazio. É a resposta que a prova lê, em vez de
+	# adivinhar por visibilidade de nó.
+	return _cartao_ativo
+
+
+func _fechar_o_cartao_do_momento() -> void:
+	if _cartao_unidade != null:
+		_cartao_unidade.visible = false
+	if _cartao_previa != null:
+		_cartao_previa.visible = false
+
+
+func _devolver_o_cartao_do_momento() -> bool:
+	# Sem unidade selecionada não há o que devolver: o cartão do momento fica vazio.
+	if _unidade_em_exibicao < 0 or _cartao_unidade == null:
+		_cartao_ativo = ""
+		return false
+	_cartao_ativo = "previa" if _previa_aberta else "unidade"
+	_aplicar_cartoes()
+	return true
+
+
+func _aplicar_cartoes() -> void:
+	# Porta única da visibilidade do cartão do momento e da faixa da prévia. Com um painel de
+	# leitura aberto nada disso aparece; fora dele, o cartão segue a unidade em exibição e a
+	# faixa segue a prévia, sempre colada no lado do cartão.
+	var leitura := _cartao_ativo == "cidade" or _cartao_ativo == "casa"
+	var tem_unidade := _unidade_em_exibicao >= 0
+	if _cartao_unidade != null:
+		_cartao_unidade.visible = tem_unidade and not leitura
+	if _cartao_previa != null:
+		_cartao_previa.visible = tem_unidade and _previa_aberta and not leitura
+		if _cartao_previa.visible:
+			_por_a_previa_ao_lado_do_cartao()
+
+
+func _por_a_previa_ao_lado_do_cartao() -> void:
+	# A faixa mora ao lado do cartão, encostada no mesmo pé da tela e com os 16 px de respiro que
+	# separam um cartão do outro. Acima do cartão não cabe: a coluna da esquerda, de 468 a 579, é do
+	# painel do progresso, e uma faixa de 150 px bateria nele. Ao lado, ela fica na mesma linha de
+	# leitura do cartão: o número do combate e os botões que o aplicam, na mesma altura de olho.
+	_ancorar_a_esquerda_e_embaixo(_cartao_previa, T.MARGEM_TELA)
+	_cartao_previa.position.x = UNIDADE_X + UNIDADE_LARGURA + T.ESPACO_4
 
 
 # ------------------------------------------------------------------ painel da cidade
@@ -3375,7 +3461,7 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 	if _painel_cidade == null:
 		return
 	# Duas sobreposições nunca ficam abertas juntas: abrir a cidade fecha a diplomacia,
-	# a tecnologia e o painel da casa.
+	# a tecnologia, o painel da casa e o cartão do momento (unidade ou prévia).
 	esconder_diplomacia()
 	esconder_tecnologia()
 	esconder_casa()
@@ -3383,6 +3469,9 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 	if id < 0:
 		esconder_cidade()
 		return
+	_fechar_o_cartao_do_momento()
+	_cartao_ativo = "cidade"
+	_aplicar_cartoes()
 	_cidade_id = id
 	# Painel redesenhado é painel sem renomeio pendente: o campo não pode reaparecer
 	# aberto com o texto de uma cidade que nem é mais a exibida.
@@ -3451,6 +3540,11 @@ func esconder_cidade() -> void:
 	if _pilha_avisos != null:
 		_posicionar_avisos(false)
 		_pilha_avisos.visible = true
+	# Fechar o painel devolve o cartão do momento: a unidade selecionada continua selecionada,
+	# e o jogador volta a ter os botões dela sem ter clicado de novo.
+	if _cartao_ativo == "cidade":
+		_cartao_ativo = ""
+		_devolver_o_cartao_do_momento()
 
 
 func cidade_em_exibicao() -> int:
@@ -3544,7 +3638,8 @@ func _painel_da_casa(raiz: Control) -> void:
 func mostrar_casa(dados: Dictionary) -> void:
 	if _painel_casa == null:
 		return
-	# Uma sobreposição por vez: abrir a casa fecha a cidade, a diplomacia e a tecnologia.
+	# Uma sobreposição por vez: abrir a casa fecha a cidade, a diplomacia, a tecnologia e o
+	# cartão do momento (unidade ou prévia).
 	esconder_cidade()
 	esconder_diplomacia()
 	esconder_tecnologia()
@@ -3555,6 +3650,9 @@ func mostrar_casa(dados: Dictionary) -> void:
 	if not bool(dados.get("existe", false)) or alvo.x < 0:
 		esconder_casa()
 		return
+	_fechar_o_cartao_do_momento()
+	_cartao_ativo = "casa"
+	_aplicar_cartoes()
 	_casa_em_exibicao = alvo
 	_painel_casa.visible = true
 
@@ -3600,6 +3698,10 @@ func esconder_casa() -> void:
 	_casa_cidade = -1
 	if _painel_casa != null:
 		_painel_casa.visible = false
+	# Fechar a casa devolve o cartão do momento, igual ao painel da cidade.
+	if _cartao_ativo == "casa":
+		_cartao_ativo = ""
+		_devolver_o_cartao_do_momento()
 
 
 func casa_em_exibicao() -> Vector2i:

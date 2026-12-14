@@ -77,7 +77,10 @@ canto superior direito, empilhados, e cada um some sozinho depois de alguns segu
   flutuante: «Fazenda: falta Agricultura».
 - Nada de dica flutuante por cima do cartão. O que precisava de dica virou linha do cartão.
 - O cartão da prévia (o que acontece se eu atacar) é o mesmo cartão, no mesmo lugar, com o número
-  do combate no lugar das ações.
+  do combate no lugar das ações. **Na prática virou uma faixa ao lado do cartão**, e não no lugar
+  dele: o `main` segura a prévia na tela depois que o ponteiro sai do inimigo, justamente para o
+  jogador levar o número até o botão, e trocar as ações pelo número deixava o jogador sem ação no
+  instante em que ele decidia. A medida está em §12.
 
 ## 5. A tela (nível 3)
 
@@ -122,6 +125,11 @@ Estas coisas já estão no jogo e provadas, e são a primeira fatia do rework:
   sem os cinco rótulos em caixa alta, com a era escrita por extenso e a felicidade somada do
   império. O detalhe, o antes e o depois e as provas estão em §11. `tools/teste_acessibilidade.gd`
   passou de 831 para 841 provas, todas verdes.
+- **A regra do cartão único (fatia 2 do §8) entrou na mesma madrugada**: um cartão por vez, com o
+  painel de leitura na frente, e a prévia do combate com lugar fixo ao lado do cartão, sem esconder
+  os botões dele, em vez de nascer solta no mapa. O detalhe, o antes e o depois e as provas estão em
+  §12. `tools/teste_acessibilidade.gd` passou de 841 para 861 provas e `tools/teste_titulo.gd` de
+  304 para 310, todas verdes.
 
 ## 8. O que falta, em fatias
 
@@ -132,7 +140,10 @@ Cada fatia é uma entrega provada na tela, nesta ordem:
    faixa. **Feita na madrugada de 14/12/2026**: ver §7 e §11. Ficou em quatro números, não em
    cinco, e a razão está em §11.
 2. **Cartão único**. Os doze painéis viram um cartão só, com o conteúdo trocando por seleção.
-   Prova: selecionar unidade e depois cidade nunca deixa dois cartões na tela.
+   Prova: selecionar unidade e depois cidade nunca deixa dois cartões na tela. **Feita em parte na
+   madrugada de 14/12/2026**: a regra de um cartão por vez está no jogo e provada, e a prévia do
+   combate já tem lugar fixo ao lado do cartão, sem esconder os botões dele; o que falta é o reflow
+   do §4, com o cartão único no canto inferior direito em 360 px. Ver §12.
 3. **Avisos em fila**. Os avisos do turno viram fila no canto superior direito, com três na tela e
    contador. Prova: 7 avisos no mesmo turno mostram 3 e «+4».
 4. **Texto que não vaza**. Reticências com dica depois de duas linhas e teto de altura em todo
@@ -253,3 +264,91 @@ felicidade neutra.
 - Se a felicidade deve abrir em lista de cidades ao clique, como o ouro abre em tesouro.
 - Se "sem cidade" no turno 1 deve virar outro texto (por exemplo, a instrução de fundar a primeira
   cidade), já que é a primeira coisa que o jogador lê na faixa na primeira partida.
+## 12. O cartão único, fatia 2: um cartão por vez
+
+Entregue na madrugada de 14/12/2026, mesma máquina (Ryzen 5 5500, RX 7600, 3440 x 1440), mesma
+partida e mesmo turno 2 de 300 nas quatro fotos. Em cada imagem o antes está em cima e o depois
+embaixo:
+
+- `docs/estudio/telas/T7-previa-antes-depois.png`, a prévia do ataque.
+- `docs/estudio/telas/T7-cidade-antes-depois.png`, o painel da cidade.
+
+### O defeito, medido antes de mexer
+
+O cartão da unidade nascia em 16, 734 e a prévia do combate em 412, 734, os dois com 380 x 150 e os
+dois a vista ao mesmo tempo. Com a cidade aberta eram três painéis: a cidade em 1204, 72, o cartão
+da unidade em 16, 734 e a prévia em 412, 734. A prévia ainda cortava o mapa no meio e não tinha
+relação nenhuma com o cartão que ela complementava.
+
+A medida saiu de uma sonda descartável que monta o HUD e conta o que está visível, nos cinco
+estados que interessam: só unidade, unidade e prévia, unidade e cidade, unidade e casa, e prévia com
+a cidade aberta. Antes: 2 cartões em três desses estados. Depois: 1 em todos.
+
+### A regra que entrou
+
+O HUD guarda qual é o cartão do momento numa variável só, `_cartao_ativo`, com cinco valores: vazio,
+`unidade`, `previa`, `cidade` e `casa`. Quem abre pede a vez, e a leitura ganha da seleção:
+
+1. **Abrir cidade ou casa fecha o cartão do momento**, unidade ou prévia, e o painel fica sozinho.
+2. **Fechar cidade ou casa devolve o cartão da unidade**, com a unidade que estava selecionada. O id
+   guardado não é zerado quando outro painel esconde o cartão: quem manda no cartão é a simulação, e
+   zerar o id aqui deixaria o `main` com uma peça selecionada e sem cartão na tela.
+3. **O `mostrar_unidade` que o `main` chama a cada atualização não fura a regra.** Com a casa aberta
+   ele não desenha um segundo cartão por cima do painel de leitura.
+4. **A prévia não esconde o cartão.** Ela é uma faixa de 380 x 150 com o mesmo pé do cartão em 884 e
+   a 16 px da borda direita dele (x = 16 + 380 + 16 = 412): o número do combate e os botões que o
+   aplicam ficam na mesma linha de olho. Prévia sem alvo nenhum não aparece, como antes.
+
+O lugar da prévia deixou de ser o literal 412, 734 e passou a sair das constantes do cartão da
+unidade (`UNIDADE_X`, `UNIDADE_LARGURA`, `UNIDADE_ALTURA`) mais o token de 16 px, que é o que impede
+os dois de divergirem de novo.
+
+### A primeira tentativa, e o que o autoteste pegou
+
+A leitura literal do §4 era pôr a prévia no lugar das ações, dentro do mesmo cartão. Entrou assim, e o
+portão 3 reprovou com `AUTOTEST FALHOU` e 898 provas de 901. As três que faltavam eram as da rota, e
+a mensagem dizia o essencial: o clique no Parar do cartão zerava a rota na simulação, o controle sumia
+porque não havia mais rota para parar, e o aviso de rota cancelada não aparecia.
+
+A causa foi medida com uma sonda que imprime o estado no instante do clique: `cartao=previa vis=false`,
+ou seja, a prévia já estava na tela e o cartão da unidade estava escondido, então o botão Parar não
+existia mais embaixo do ponteiro. Não era artefato de teste: o `main` segura a prévia do alvo único na
+tela de propósito, para o jogador sair do inimigo e chegar ao botão com o número ainda à vista
+(`_atualizar_previa`). Com a prévia no lugar das ações, esse mesmo comportamento tirava as ações do
+mapa.
+
+A correção separou as duas coisas: a prévia fica ao lado, o cartão fica com as ações. Acima do cartão
+não cabia: naquela altura do canto esquerdo mora o painel do progresso, medido em 16..376 por
+468..579 na captura do turno 2, e uma faixa de 150 px acima do cartão (532..682) bateria nele em
+47 px. Ao lado, ela cabe no vão de 16 px que já separa um cartão do outro.
+
+### O que a fatia não fez, e por quê
+
+O §4 pede o cartão único no canto inferior direito, com 360 px de largura. Esse reflow muda o painel
+da cidade e a coluna de avisos junto: as provas de encaixe medem a cidade em 828 quando os avisos
+estão abertos, o vão de 16 px entre a coluna e o painel e o retorno da coluna ao pixel fechado. Fazer
+o reflow nesta fatia seria quebrar prova medida para caber desenho, que é o atalho condenado no §9.
+A fatia entrega a regra que o dono vê (nunca dois cartões) e deixa o reflow como decisão dele.
+
+### As provas
+
+- `tools/teste_acessibilidade.gd`, 861 provas, todas verdes: vinte são novas e medem a regra nos
+  cinco estados, o canto da prévia (x 412, pé em 884, 16 px de vão e nenhum pixel sobre o cartão), a
+  volta do cartão da unidade ao fechar cidade e casa, o id da unidade preservado, a prévia que não
+  rouba a vez da cidade e o `mostrar_unidade` que não desenha segundo cartão.
+- `tools/teste_titulo.gd`, 310 provas, todas verdes: seis são novas e provam a fatia pelo teclado, na
+  cena de verdade. Com a unidade selecionada e a cidade aberta, o cartão da unidade sai; o Esc do
+  jogo fecha o painel e o cartão volta sozinho, com a mesma unidade selecionada; o Esc seguinte
+  solta a peça, como antes da fatia.
+- Prova de tela: as duas imagens desta seção, com o antes e o depois na mesma imagem.
+- Os oito portões de `tools/portoes.ps1` verdes depois da mudança.
+
+### O que fica para o dono decidir
+
+- Se o cartão único deve mesmo descer para o canto inferior direito em 360 px, com o reflow do painel
+  da cidade e da coluna de avisos que ele arrasta junto.
+- Se a prévia deve continuar sendo um cartão de leitura com três linhas, ou voltar a ser um resumo de
+  uma linha colado no botão de atacar.
+- Se a prévia deve ficar ao lado do cartão, como ficou, ou voltar para dentro dele no lugar das ações,
+  aceitando que o clique morre e só a tecla funciona. A entrega atual escolheu os botões, e o custo é
+  um segundo retângulo de 380 px no rodapé.
