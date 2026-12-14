@@ -45,7 +45,7 @@ fecha em vitória no turno 89 e a 7 em derrota no turno 88, as duas por ciência
 em vitória no mapa pequeno e em derrota no grande, o que é bom: prova que o tamanho do mapa muda a
 partida e que a suíte não está repetindo o mesmo caminho duas vezes.
 
-## 3. As 65 provas
+## 3. As 80 provas
 
 - vitória no mapa pequeno (19): a partida inicia no mapa 24x18, termina em `vitoria` no turno 130,
   `estado_partida()` devolve a mesma fase que o turno fechou, quem venceu é o dono 0, o tipo é
@@ -68,6 +68,7 @@ partida e que a suíte não está repetindo o mesmo caminho duas vezes.
 - determinismo (4): a mesma semente jogada duas vezes termina na mesma fase, no mesmo turno, com o
   mesmo motivo e a mesma `assinatura()` de estado.
 - painel reaberto (2): esconder e reabrir o painel devolve o mesmo título e o mesmo texto.
+- save no meio da partida (15): descrito na seção 7.
 - HUD na árvore (1).
 
 O passo por dono é a prova mais direta de que os seis jogaram: depois do `avancar_turno()` a lista
@@ -136,16 +137,51 @@ arquivo do jogador de verdade. Antes das duas capturas, os seis arquivos `*.json
 `%APPDATA%\Godot\app_userdata\Civ Proto` foram copiados para `build/save_backup` e devolvidos depois,
 byte por byte. Quem repetir o roteiro precisa fazer a mesma coisa, ou perde o jogo em andamento.
 
-## 7. O que a suíte não cobre
+## 7. O save no meio, provado
+
+A lacuna que faltava era o F5 e o F9 no meio da partida: a suíte jogava do turno 1 ao fim numa sessão
+só, sem passar pelo arquivo. O bloco novo salva a partida no turno 41 pelo mesmo `SalvarScript` que o
+`main` usa, lê de volta, monta um `Jogo` novo pelo `carregar_retrato` e continua as duas partidas, a
+que nunca parou e a que foi salva, até o fim.
+
+O que ele confere, em ordem: a partida chega ao turno 41; o retrato grava (`gravar` devolve `ok`); o
+arquivo lê de volta (`ler` devolve `ok`); passa na `conferir` do próprio save; o `carregar_retrato`
+devolve verdadeiro num `Jogo` novo; o turno, a semente e o tamanho do mapa voltam iguais; e a
+`assinatura()` no instante do save sai idêntica à da partida que nunca parou, 5.340 caracteres. A
+assinatura cobre mapa, ouro, ciência e cultura de cada dono, políticas, doutrinas, era dourada, grandes
+pessoas, tecnologias, melhorias, cidades, unidades e acampamentos: é o estado inteiro num texto só.
+
+Depois as duas partidas seguem para o fim. As duas terminam em vitória no mesmo turno relativo (90
+turnos depois do save, 130 no total), com o mesmo motivo e o mesmo vencedor. O arquivo da prova é
+`user://teste_save_no_meio.json`, um nome que ninguém mais usa, e é apagado no fim: o `partida.json` do
+dono não é tocado (os seis arquivos dele saíram byte por byte iguais à cópia de `build/save_backup`
+depois da rodada).
+
+**O que não volta igual, e é achado de verdade:** a lista de eventos ganha 3 ou 4 entradas repetidas
+depois de carregar. Na partida de 106 turnos da sonda, a carregada terminou com 690 eventos contra 687
+da que nunca parou; as quatro a mais foram três avisos de teto de unidades ("Teto de unidades em Rio de
+Janeiro: 12 de 12") e uma linha de missão de cidade-estado ("Missão de Genebra cumprida: +8 de
+influência"), todos no turno seguinte ao save, e uma entrada da partida sem parar não apareceu na
+carregada. A causa é a memória do aviso já dado: a simulação avisa quando a condição vira, e essa
+memória não vai no retrato, então carregar faz o jogo avisar de novo. O placar, o mapa, as peças e o
+fim saem iguais (provado pela assinatura sem o contador `eventos=`), e o aviso repetido não é notícia
+velha na tela, porque o `main` marca tudo que veio no arquivo como já visto ao carregar
+(`eventos_vistos = jogo.eventos.size()`): o jogador vê o aviso repetido do turno novo, não os 197
+antigos.
+
+Fechar isso é guardar a marca de "já avisei" no retrato (teto de unidades por cidade e missão de
+cidade-estado por casa), o que muda o formato do save. Fica anotado como ressalva para o dono decidir,
+não foi mexido nesta rodada.
+
+## 8. O que a suíte não cobre
 
 - o jogador é a IA: a prova não passa por clique, tecla ou menu;
-- nenhum save no meio: a partida inteira roda numa sessão só, sem F5 e sem continuar;
-- tempo de parede: a suíte prova regra, não p95 (o custo do turno tem prova própria, nota 97);
-- **o save no meio da partida** é a próxima lacuna desta lista, ainda sem prova.
+- o save pelo menu: o bloco novo chama `SalvarScript` direto, não o F5 e o F9 da cena;
+- tempo de parede: a suíte prova regra, não p95 (o custo do turno tem prova própria, nota 97).
 
-## 8. Números da árvore
+## 9. Números da árvore
 
-- 51 suítes e **15.362 provas com 0 falhas** (eram 50 e 15.297 na rodada 78);
+- 51 suítes e **15.377 provas com 0 falhas** (eram 50 e 15.297 na rodada 78);
 - `--autotest` com 901 provas ok e 0 falhas;
 - portão 5 (`validar.cmd`) com 0 avisos;
-- suíte nova: 65 provas em 24 s.
+- suíte nova: 80 provas em 30 s.

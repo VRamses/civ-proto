@@ -117,13 +117,14 @@ Fica como a primeira da fila para quando ele estiver acordado, com o critério d
    seguinte é `75` ms e o caminho é o plano da IA, que continua sendo o maior item isolado.
 5. **O que a partida inteira ainda não cobre.** O save no meio da partida: F5 e F9 não passam pela
    suíte, e a partida inteira roda numa sessão só. A outra metade desta lacuna, os seis donos do
-   mapa grande, foi fechada depois deste relatório e está na seção 10.
+   mapa grande, foi fechada depois deste relatório e está na seção 10. O save em si foi provado
+   depois, na seção 10.1; o que continua sem prova é o caminho do menu (F5 e F9) dentro da cena.
 
 ## 8. Números da árvore no fim da madrugada
 
 - `main` em `db1578f`, igual ao `origin/main`, árvore limpa;
 - `51` suítes e **`15.362` provas com `0` falhas** (`15.338` quando este relatório foi escrito, antes
-  da seção 10);
+  da seção 10; `15.377` depois da seção 10.1);
 - `--autotest` com `901` provas ok e `0` falhas;
 - os oito portões de `tools/portoes.ps1` com `RESULTADO: ok`, espelho em `build/portoes.txt`;
 - os seis arquivos de save do dono, em `%APPDATA%\Godot\app_userdata\Civ Proto`, byte por byte
@@ -163,3 +164,31 @@ Fica para a próxima rodada a outra metade da lacuna: o save no meio da partida.
 leem `user://`, e a prova que falta é salvar no meio de uma partida jogada, continuar, e ver a
 partida terminar igual. Enquanto isso não for provado, a frase honesta é "o save não foi conferido
 ponta a ponta", e não "o save funciona".
+
+### 10.1 O save no meio, agora provado
+
+A outra metade fechou. `tools/teste_partida_completa.gd` ganhou `_conferir_save_no_meio`: salva no
+turno 41 pelo `SalvarScript` do `main`, lê de volta, monta um `Jogo` novo pelo `carregar_retrato` e
+continua as duas partidas, a que nunca parou e a que foi salva, até o fim.
+
+- o retrato grava, lê e passa na `conferir` do próprio save;
+- o `carregar_retrato` devolve verdadeiro, e turno, semente e tamanho do mapa voltam iguais;
+- a `assinatura()` no instante do save sai idêntica à da partida sem parar, 5.340 caracteres de
+  estado inteiro;
+- as duas terminam em vitória no mesmo turno (90 turnos depois do save, 130 no total), mesmo motivo,
+  mesmo vencedor;
+- tirado o contador `eventos=`, a assinatura final também é a mesma.
+
+A suíte foi de 65 para **80 provas em 30 s**, e a árvore ficou em 15.377 provas.
+
+**Um achado que fica para o dono:** carregar a partida repete alguns avisos, porque a memória de
+"já avisei" não vai no retrato. Na sonda de 106 turnos a partida carregada terminou com 690 eventos
+contra 687 da que nunca parou: três avisos de teto de unidades e uma linha de missão de cidade-estado
+repetidos no turno seguinte ao save, e uma entrada da partida sem parar que não apareceu na carregada.
+O placar, o mapa, as peças e o fim saem iguais. Consertar exige guardar essa marca no arquivo, o que
+muda o formato do save, então não foi mexido com o dono dormindo; virou a ressalva número um da
+próxima conversa.
+
+Também verifiquei que o save do dono continua intacto: os seis arquivos de
+`%APPDATA%\Godot\app_userdata\Civ Proto` saíram byte por byte iguais à cópia de `build/save_backup`
+depois da rodada, e o arquivo da prova (`user://teste_save_no_meio.json`) é apagado no fim.

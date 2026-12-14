@@ -1070,3 +1070,32 @@ ao lado. O detalhe da nota 98 sobre o cartão de pesquisa vazio vale para essa i
 **Números da árvore.** 51 suítes e **15.362 provas com 0 falhas**, `--autotest` com 901 provas ok
 e 0 falhas, e os oito portões com `RESULTADO: ok`. Eram 15.338 provas na rodada 79; as 24 a mais
 são do bloco de mapa grande.
+
+## Rodada 81, o save no meio (14/12/2026)
+
+A última lacuna da partida inteira era o F5 e o F9: a suíte jogava do turno 1 ao fim numa sessão só,
+sem passar pelo arquivo. Entrou `_conferir_save_no_meio`, que salva a partida no turno 41 pelo mesmo
+`SalvarScript` do `main`, lê de volta, monta um `Jogo` novo pelo `carregar_retrato` e continua as duas
+partidas, a que nunca parou e a que foi salva, até o fim. A suíte foi de 65 para 80 provas e de 24 s
+para 30 s.
+
+A prova que mais pesa é a assinatura: no instante do save, a partida carregada assina exatamente o que
+a partida sem parar assinava, 5.340 caracteres cobrindo mapa, ouro, ciência e cultura de cada dono,
+políticas, doutrinas, era dourada, grandes pessoas, tecnologias, melhorias, cidades, unidades e
+acampamentos. Depois, as duas terminam em vitória no mesmo turno (90 turnos depois do save, 130 no
+total), com o mesmo motivo e o mesmo vencedor.
+
+O arquivo da prova é `user://teste_save_no_meio.json`, apagado no fim. Os seis arquivos do dono em
+`%APPDATA%\Godot\app_userdata\Civ Proto` saíram byte por byte iguais à cópia de `build/save_backup`
+depois da rodada, que é o cuidado da seção 6 da nota 98.
+
+**Achado, e não foi consertado nesta rodada.** A lista de eventos da partida carregada ganha 3 ou 4
+entradas repetidas, e perde uma: numa sonda de 106 turnos ela terminou com 690 eventos contra 687 da
+que nunca parou, com três avisos de teto de unidades e uma linha de missão de cidade-estado repetidos
+no turno seguinte ao save. A causa é a memória do aviso já dado, que não vai no retrato; o estado do
+jogo, tirado o contador `eventos=`, sai idêntico. Consertar significa guardar essa marca no save, o
+que muda o formato do arquivo, então ficou anotado para o dono decidir.
+
+**Números da árvore.** 51 suítes e **15.377 provas com 0 falhas**, `--autotest` com 901 provas ok
+e 0 falhas, e os oito portões com `RESULTADO: ok`. Eram 15.362 provas na rodada 80; as 15 a mais são
+do bloco de save no meio.

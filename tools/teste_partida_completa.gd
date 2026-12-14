@@ -7,12 +7,15 @@ extends SceneTree
 # montado a mao.
 #
 # Quatro partidas: vitoria e derrota num mapa de dois donos, e vitoria e derrota no mapa grande de
-# seis donos, com o que a simulacao decide e o que o painel de fim mostra em cada uma. Roda sem tela:
+# seis donos, com o que a simulacao decide e o que o painel de fim mostra em cada uma. A quinta
+# parte salva uma partida no meio pelo SalvarScript, le de volta num Jogo novo e continua ate o fim,
+# conferindo que o estado volta inteiro e que o fim e o mesmo. Roda sem tela:
 #   Godot --headless --path . --script tools/teste_partida_completa.gd --quit
 
 const JOGO := preload("res://scripts/sim/jogo.gd")
 const HUD := preload("res://scripts/hud.gd")
 const CONFIG := preload("res://scripts/ui/config.gd")
+const SALVAR := preload("res://scripts/sim/salvar.gd")
 
 # As quatro sementes foram medidas antes de virar prova, a IA comandando os dois lados na ordem do
 # jogo: no 24x18 com dois donos a 7 fecha em vitoria do jogador no turno 130 e a 20261215 em derrota
@@ -35,12 +38,15 @@ const TURNO_DA_VITORIA_GRANDE := 89
 const TURNO_DA_DERROTA_GRANDE := 88
 # Partida que termina no turno 1 nao prova nada: o fim por condicao precisa de turnos jogados.
 const TURNOS_MINIMOS := 20
+# Turno em que a partida do save no meio e salva: nem no comeco, quando quase nada aconteceu, nem
+# no fim, quando o painel ja esta perto. No meio, com cidade, unidade, pesquisa e melhoria no mapa.
+const TURNO_DO_SAVE := 40
 
 # Total esperado de provas: o N e um contrato, nao um acidente da maquina.
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliacao do argumento
 # do _ok, por exemplo) nao soma em provas nem em falhas, entao so o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 65
+const TOTAL_ESPERADO := 80
 
 var provas := 0
 var falhas := 0
@@ -75,6 +81,7 @@ func _rodar() -> void:
 	_conferir_derrota()
 	_conferir_mapa_grande()
 	_conferir_determinismo()
+	_conferir_save_no_meio()
 	_conferir_reabrir_o_painel()
 	print("")
 	if provas != TOTAL_ESPERADO:
@@ -266,7 +273,78 @@ func _conferir_determinismo() -> void:
 	_ok(String(j2.assinatura()) == assinatura, "as duas terminam com a mesma assinatura de estado (%s)" % assinatura)
 
 
-# ------------------------------------------------------------------ 5: o painel reabre
+# ------------------------------------------------------------------ 5: save no meio
+
+func _conferir_save_no_meio() -> void:
+	# Salvar no meio da partida e continuar: o que o F5 e o F9 fazem na cena. A prova grava o
+	# retrato pelo mesmo SalvarScript que o main usa, le de volta, monta um Jogo novo pelo
+	# carregar_retrato e segue a partida pelos dois lados ate o fim, conferindo que o estado volta
+	# inteiro no instante do save e que o fim e o mesmo.
+	#
+	# Onde grava: user://teste_save_no_meio.json, um nome que ninguem mais usa. O
+	# user://partida.json do dono nao e tocado, e o arquivo da prova e apagado no fim.
+	var caminho := "user://teste_save_no_meio.json"
+	var vivo = JOGO.new()
+	_ok(vivo.iniciar(SEMENTE_DA_VITORIA, LARGURA, ALTURA), "a partida do save no meio inicia no mapa %dx%d" % [LARGURA, ALTURA])
+	for turno in range(TURNO_DO_SAVE):
+		vivo.jogar_rival_de(0)
+		vivo.avancar_turno()
+	var turno_do_save: int = int(vivo.turno)
+	var assinatura_do_save: String = String(vivo.assinatura())
+	_ok(turno_do_save == TURNO_DO_SAVE + 1,
+		"a partida chegou ao turno %d antes de salvar" % turno_do_save)
+
+	var gravado: Dictionary = SALVAR.gravar(caminho, SALVAR.montar(vivo.retrato_para_arquivo()))
+	_ok(bool(gravado.get("ok", false)), "o retrato da partida grava no disco: %s" % String(gravado.get("motivo", "")))
+	var lido: Dictionary = SALVAR.ler(caminho)
+	_ok(bool(lido.get("ok", false)), "o arquivo gravado le de volta: %s" % String(lido.get("motivo", "")))
+	var estado_salvo: Dictionary = lido.get("estado", {})
+	var versao_do_arquivo: int = int(lido.get("versao_origem", SALVAR.versao()))
+	var conferido: Dictionary = SALVAR.conferir(estado_salvo, versao_do_arquivo)
+	_ok(bool(conferido.get("ok", false)), "o arquivo passa na conferencia do proprio save: %s" % String(conferido.get("motivo", "")))
+
+	var carga = JOGO.new()
+	_ok(carga.carregar_retrato(estado_salvo), "a partida volta num Jogo novo pelo carregar_retrato")
+	_ok(int(carga.turno) == turno_do_save, "a partida carregada volta no turno %d, veio no %d" % [turno_do_save, int(carga.turno)])
+	_ok(int(carga.semente) == SEMENTE_DA_VITORIA and int(carga.mapa.largura) == LARGURA and int(carga.mapa.altura) == ALTURA,
+		"a partida carregada guarda a semente e o tamanho do mapa (%dx%d)" % [int(carga.mapa.largura), int(carga.mapa.altura)])
+	# A assinatura cobre o mapa, os seis numeros de cada dono, politica, doutrina, era dourada,
+	# grandes pessoas, melhorias, cidades, unidades e acampamentos: e o estado inteiro num texto so.
+	_ok(String(carga.assinatura()) == assinatura_do_save,
+		"o estado inteiro volta igual ao do instante do save (assinatura de %d caracteres)" % assinatura_do_save.length())
+
+	# Agora as duas partidas seguem para o fim: a que nunca parou e a que foi salva e carregada.
+	var fim_do_vivo := _jogar_ate_o_fim(vivo)
+	var fim_da_carga := _jogar_ate_o_fim(carga)
+	var estado_do_vivo: Dictionary = fim_do_vivo["estado"]
+	var estado_da_carga: Dictionary = fim_da_carga["estado"]
+	print("partida salva no turno %d: sem parar fase %s no turno %d | carregada fase %s no turno %d" % [
+		turno_do_save, String(fim_do_vivo["fase"]), int(fim_do_vivo["turnos"]),
+		String(fim_da_carga["fase"]), int(fim_da_carga["turnos"])])
+	_ok(String(fim_da_carga["fase"]) == String(fim_do_vivo["fase"]),
+		"a partida carregada termina na mesma fase da que nunca parou (%s)" % String(fim_da_carga["fase"]))
+	_ok(int(fim_da_carga["turnos"]) == int(fim_do_vivo["turnos"]),
+		"a partida carregada termina no mesmo turno (%d), como a que nunca parou (%d)" % [
+			int(fim_da_carga["turnos"]), int(fim_do_vivo["turnos"])])
+	_ok(String(estado_da_carga.get("motivo", "")) == String(estado_do_vivo.get("motivo", "")),
+		"a partida carregada termina com o mesmo motivo")
+	_ok(int(estado_da_carga.get("vencedor", -1)) == int(estado_do_vivo.get("vencedor", -1)),
+		"a partida carregada termina com o mesmo vencedor (dono %d)" % int(estado_da_carga.get("vencedor", -1)))
+	# A unica diferenca que aparece no fim e a contagem de eventos: carregar repete alguns avisos
+	# que a partida sem parar ja tinha dado (teto de unidades da cidade, missao de cidade-estado).
+	# O resto do estado, tirado o contador de eventos, sai identico, e a nota 98 registra o achado.
+	var re := RegEx.new()
+	re.compile("eventos=\\d+")
+	var sem_eventos_do_vivo: String = String(re.sub(String(vivo.assinatura()), "eventos=N", true))
+	var sem_eventos_da_carga: String = String(re.sub(String(carga.assinatura()), "eventos=N", true))
+	_ok(sem_eventos_da_carga == sem_eventos_do_vivo,
+		"tirada a contagem de eventos, a partida carregada termina com o mesmo estado da que nunca parou")
+	var apagado: Dictionary = SALVAR.apagar(caminho)
+	_ok(bool(apagado.get("ok", true)) and not FileAccess.file_exists(caminho),
+		"o arquivo da prova sai do disco no fim e nao fica no user:// do dono")
+
+
+# ------------------------------------------------------------------ 6: o painel reabre
 
 func _conferir_reabrir_o_painel() -> void:
 	# Voltar para a partida encerrada reabre o painel com o mesmo texto: e o caminho
