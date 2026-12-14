@@ -16,7 +16,7 @@ const TAMANHOS_DA_PARTIDA := [
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 184
+const TOTAL_ESPERADO := 206
 
 var falhas := 0
 var provas := 0
@@ -31,6 +31,7 @@ func _initialize() -> void:
 	_conferir_cidade()
 	_conferir_tiro_a_distancia()
 	_conferir_captura()
+	_conferir_passagem_pelo_aliado()
 	_conferir_fim()
 	_conferir_rival_sem_recusa()
 	_conferir_rival_joga()
@@ -86,6 +87,25 @@ func _unidade_do(j, dono: int, tipo: String) -> Dictionary:
 		if int(u.dono) == dono and String(u.tipo) == tipo:
 			return u
 	return {}
+
+
+func _tres_casas_em_linha(j) -> Array:
+	# Tres casas vazias e passaveis com a do meio vizinha das outras duas: e o corredor minimo
+	# para provar a passagem pelo aliado, com a unidade saindo da primeira e terminando na ultima.
+	for bruta in j.mapa.terrenos_passaveis():
+		var meio: Vector2i = bruta
+		if not j.unidade_no_tile(meio).is_empty() or not j.cidade_no_tile(meio).is_empty():
+			continue
+		var vizinhas: Array = []
+		for n in j.mapa.vizinhos(meio):
+			if not j.mapa.passavel(n):
+				continue
+			if not j.unidade_no_tile(n).is_empty() or not j.cidade_no_tile(n).is_empty():
+				continue
+			vizinhas.append(n)
+		if vizinhas.size() >= 2:
+			return [vizinhas[0], meio, vizinhas[1]]
+	return []
 
 
 # ------------------------------------------------------------------ provas
@@ -249,18 +269,104 @@ func _conferir_cidade() -> void:
 
 	var previa: Dictionary = j.previsao_ataque(atacante, tiles[0])
 	_ok(bool(previa.get("ok", false)), "a previa contra cidade e valida")
-	_ok(int(previa.dano_no_atacante) == 0, "cidade nao retalia no mesmo instante")
+	# Civ V: a cidade tem forca de combate propria, entao quem a ataca de perto leva o troco na
+	# mesma batida, e a previa ja anuncia esse dano antes do clique (ressalva 12 do dono).
 	var vida_antes := int(cidade.vida)
+	var vida_do_atacante := int(j.unidade_por_id(atacante).vida)
+	_ok(int(previa.dano_no_atacante) > 0,
+		"a previa avisa que a cidade revida de perto, veio %d" % int(previa.dano_no_atacante))
 	var r: Dictionary = j.executar({"tipo": "atacar", "unidade": atacante, "alvo": tiles[0]})
 	_ok(bool(r.get("ok", false)), "o ataque a cidade e aceito")
 	_ok(int(cidade.vida) == vida_antes - int(r.dano_no_alvo), "a cidade perdeu exatamente o dano previsto")
 	_ok(not bool(r.capturou), "com a cidade de pe nao ha captura")
+	_ok(int(j.unidade_por_id(atacante).vida) == vida_do_atacante - int(previa.dano_no_atacante),
+		"o revide tira da unidade exatamente o que a previa anunciou, %d para %d" % [
+			vida_do_atacante, int(j.unidade_por_id(atacante).vida)])
 
-	# A cidade vizinha bate de volta em quem esta encostado nela, no fim do turno.
-	var antes_unidade := int(j.unidade_por_id(atacante).vida)
-	j.avancar_turno()
-	var depois_unidade := int(j.unidade_por_id(atacante).get("vida", 0)) if not j.unidade_por_id(atacante).is_empty() else 0
-	_ok(depois_unidade <= antes_unidade, "a cidade machuca quem esta encostado nela, %d para %d" % [antes_unidade, depois_unidade])
+	# Um revide por turno por cidade: a mesma cidade batida de novo no mesmo turno responde nada,
+	# e a previa diz isso antes do segundo golpe.
+	var segunda_previa: Dictionary = j.previsao_ataque(atacante, tiles[0])
+	_ok(int(segunda_previa.get("dano_no_atacante", -1)) == 0,
+		"cidade ja revidada nao revida duas vezes no mesmo turno, veio %d" % int(segunda_previa.get("dano_no_atacante", -1)))
+
+	# O ataque de fim de turno da cidade e outro golpe: pede Muralha ou guarnicao e atinge quem
+	# esta encostado nela. A prova chama a fase que faz o ataque e olha a lista do turno, sem
+	# depender da cura da unidade.
+	var guarnicao := j._criar_unidade(1, "guerreiro", tiles[0], 2)
+	_ok(guarnicao != 0, "o rival poe guarnicao na cidade")
+	var cidade_id := int(j.cidade_no_tile(tiles[0]).id)
+	_ok(j.cidade_se_defende(cidade_id), "com guarnicao a cidade se defende")
+	var avisos: Array = []
+	var ataques: Array = []
+	j._defender_cidades(1, avisos, ataques)
+	_ok(ataques.size() == 1, "a cidade com guarnicao entra na lista de ataques do turno, veio %d" % ataques.size())
+	if ataques.size() == 1:
+		_ok(int(ataques[0].dano) == j.defesa_da_cidade(cidade_id),
+			"o ataque de fim de turno usa a defesa da cidade, %d contra %d" % [
+				int(ataques[0].dano), j.defesa_da_cidade(cidade_id)])
+		_ok(int(ataques[0].alvo) == int(atacante), "o alvo do ataque e quem esta encostado nela")
+		_ok(int(j.unidade_por_id(atacante).get("vida", 0)) < vida_do_atacante,
+			"e a unidade encostada perde vida com o ataque do fim de turno")
+
+
+func _conferir_passagem_pelo_aliado() -> void:
+	# Ressalva 9 do dono: a unidade pode passar pela casa do aliado para chegar ao destino, e a
+	# regra de ocupacao continua valendo, ou seja, ninguem termina o turno dividindo casa com
+	# peca da mesma familia. A caminhada e a rota montada a mao para o corredor ser o unico
+	# caminho: e o mesmo trecho que a busca de destino usa quando o aliado esta no meio.
+	var j = _novo()
+	var casas := _tres_casas_em_linha(j)
+	if casas.size() != 3:
+		_ok(false, "sem corredor de tres casas para o teste da passagem")
+		return
+	var da_frente := j._criar_unidade(0, "guerreiro", casas[0], 2)
+	var aliado := j._criar_unidade(0, "guerreiro", casas[1], 2)
+	var a: Dictionary = j.unidade_por_id(da_frente)
+	a.rota = [casas[1], casas[2]]
+	var gasto: int = j._andar_pela_rota(a)
+	_ok(a.tile == casas[2], "a unidade passa pela casa do aliado e chega na casa seguinte")
+	_ok(int(j.unidade_por_id(aliado).tile.x) == casas[1].x and int(j.unidade_por_id(aliado).tile.y) == casas[1].y,
+		"e o aliado fica onde estava")
+	_ok(a.tile != j.unidade_por_id(aliado).tile, "ninguem termina o turno dividindo casa com peca da mesma familia")
+	_ok(gasto == 2 and int(a.movimentos) == 0, "a passagem cobra os dois passos, gasto %d" % gasto)
+	_ok(a.get("rota", []).is_empty(), "e a rota termina consumida")
+
+	# Sem casa livre depois do aliado a passagem nao acontece: a unidade espera e guarda a rota
+	# para o proximo turno, em vez de sumir com a ordem em silencio.
+	var j2 = _novo()
+	var casas_2 := _tres_casas_em_linha(j2)
+	if casas_2.size() != 3:
+		_ok(false, "sem corredor para o teste da espera")
+		return
+	var esperando := j2._criar_unidade(0, "guerreiro", casas_2[0], 2)
+	var barrando := j2._criar_unidade(0, "guerreiro", casas_2[1], 2)
+	var e: Dictionary = j2.unidade_por_id(esperando)
+	e.rota = [casas_2[1]]
+	j2._andar_pela_rota(e)
+	_ok(e.tile == casas_2[0], "sem casa livre depois do aliado a unidade nao sai do lugar")
+	_ok(e.get("rota", []).size() == 1, "e a rota continua guardada para o proximo turno")
+	_ok(int(j2.unidade_por_id(barrando).tile.x) == casas_2[1].x, "e o aliado tambem nao sai do lugar")
+
+	# Pagar na casa do aliado tambem nao pode: a ordem de mover para cima dele e recusada com o
+	# mesmo motivo de sempre.
+	var ordem: Dictionary = j2.executar({"tipo": "mover", "unidade": esperando, "destino": casas_2[1]})
+	_ok(not bool(ordem.get("ok", true)), "mover para cima do aliado e recusado")
+	_ok(String(ordem.get("motivo", "")) == "casa ocupada",
+		"para cima do aliado o motivo e casa ocupada, veio \"%s\"" % String(ordem.get("motivo", "")))
+
+	# Peca de outro dono nunca e atravessada: ali se ataca, nao se passa.
+	var j3 = _novo()
+	var casas_3 := _tres_casas_em_linha(j3)
+	if casas_3.size() != 3:
+		_ok(false, "sem corredor para o teste do inimigo")
+		return
+	var propria := j3._criar_unidade(0, "guerreiro", casas_3[0], 2)
+	var inimigo := j3._criar_unidade(1, "guerreiro", casas_3[1], 0)
+	var p: Dictionary = j3.unidade_por_id(propria)
+	p.rota = [casas_3[1], casas_3[2]]
+	j3._andar_pela_rota(p)
+	_ok(p.tile == casas_3[0], "a peca de outro dono nunca e atravessada (ficou em %s, saiu de %s, inimigo %s em %s, rota %s)"
+		% [str(p.tile), str(casas_3[0]), str(inimigo), str(j3.unidade_por_id(inimigo).get("tile", "nada")), str(p.get("rota", []))])
 
 
 func _conferir_tiro_a_distancia() -> void:
@@ -306,6 +412,11 @@ func _conferir_tiro_a_distancia() -> void:
 	_ok(int(arq.get("alcance", 1)) >= 2, "o arqueiro tem alcance 2, veio %d" % int(arq.get("alcance", 1)))
 	if int(arq.get("alcance", 1)) < 2:
 		return
+	# No Civ V quem bombardeia de duas casas nao e atingido pela cidade: o cerco e seguro para o
+	# arqueiro, e so o corpo a corpo paga o troco. A previa com a cidade cheia tem de dizer zero.
+	var longe_previa: Dictionary = j.previsao_ataque(arqueiro, tiles[0])
+	_ok(int(longe_previa.get("dano_no_atacante", -1)) == 0,
+		"quem atira de duas casas nao leva revide da cidade, veio %d" % int(longe_previa.get("dano_no_atacante", -1)))
 	cidade.vida = 1
 	var previa: Dictionary = j.previsao_ataque(arqueiro, tiles[0])
 	_ok(bool(previa.get("ok", false)), "a previa do tiro a distancia e valida: " + String(previa.get("motivo", "")))

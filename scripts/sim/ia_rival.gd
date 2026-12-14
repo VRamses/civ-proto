@@ -9,6 +9,10 @@ extends RefCounted
 # A visão é a única fonte de verdade: a IA não conhece a regra de vizinhança do
 # hexágono nem tabela de custo. Distância de alcance é contada em passos de
 # "vizinhos"; orçamento de movimento é contado no "custo" de entrada da grade.
+#
+# O segundo argumento de planejar escolhe a dificuldade (branda, normal, dura). Cada nível é
+# um conjunto de números nesta cabeceira, não um texto espalhado pelo plano: sem o argumento
+# vale o normal, que é o comportamento que a partida já tinha antes do seletor.
 
 const MAX_CIDADES := 4
 const MAX_TRABALHADORES := 2
@@ -36,7 +40,130 @@ const MASCARA_DA_COLUNA := 65535
 const CHAVE_DA_COLUNA := 65536
 
 
-static func planejar(visao: Dictionary) -> Array:
+# --------------------------------------------------------------- dificuldade
+
+# Três níveis, e cada um é um conjunto de quatro números que a partida sente: quanto o rival
+# investe em tropa (o raio em que ele enxerga ameaça e o piso de tropa da corrida), com que
+# rapidez ele parte para a guerra (a janela de tranquilidade em turnos) e quanto ele aceita de
+# paz (a opinião mínima para largar a guerra). O normal é o comportamento que a partida já
+# jogava: planejar(visao) sem segundo argumento continua bit a bit o plano antigo, e é isso que
+# a prova de equivalência contra a tabela de assinaturas cobra. A ressalva 2 do dono, "todos
+# começam em paz", é o tamanho da janela da branda: enquanto ela corre, o rival não emite
+# ataque, e como a guerra nasce do primeiro golpe no motor, é a janela que segura a guerra.
+const DIFICULDADE_BRANDA := "branda"
+const DIFICULDADE_NORMAL := "normal"
+const DIFICULDADE_DURA := "dura"
+const DIFICULDADES := [DIFICULDADE_BRANDA, DIFICULDADE_NORMAL, DIFICULDADE_DURA]
+const DIFICULDADE_PADRAO := DIFICULDADE_NORMAL
+
+# Turno a partir do qual o rival pode atacar de novo. A branda começa a guerra no turno 40; zero
+# é o comportamento de sempre, em que o rival ataca no primeiro contato, e é o que o normal e a
+# dura usam. O turno vem da própria visão, então a janela não precisa de campo novo para existir.
+const JANELA_DE_TRANQUILIDADE := {
+	DIFICULDADE_BRANDA: 40,
+	DIFICULDADE_NORMAL: 0,
+	DIFICULDADE_DURA: 0,
+}
+
+# Vida mínima para atacar qualquer alvo. Abaixo do limiar a peça só ataca alvo já ferido, com
+# vida menor que VIDA_DO_ALVO_FRACO, então limiar menor é rival mais agressivo. O 60 é o de antes.
+const LIMIAR_DE_ATAQUE := {
+	DIFICULDADE_BRANDA: 100,
+	DIFICULDADE_NORMAL: VIDA_PARA_ATACAR,
+	DIFICULDADE_DURA: 40,
+}
+
+# Raio em passos em que a cidade passa a ver ameaça e troca a produção por tropa. Quem enxerga
+# inimigo mais longe se arma mais cedo e com mais frequência; o 4 é o de antes. O raio do campo
+# de inimigo é o maior entre este e o da guarnição, então a casa que cada fase lê continua a
+# mesma do normal e a que fica de fora responde LONGE, como antes.
+const RAIO_DE_AMEACA_POR_DIFICULDADE := {
+	DIFICULDADE_BRANDA: 2,
+	DIFICULDADE_NORMAL: RAIO_AMEACA,
+	DIFICULDADE_DURA: 6,
+}
+
+# Tropas por cidade que a dura quer antes de entregar a produção à obra que fecha a corrida.
+# Zero é o comportamento de antes: a corrida entra assim que a guarnição mínima existe. Na dura
+# o exército cresce primeiro, então o ataque chega com mais peça do que no normal.
+const PISO_DE_TROPAS_NA_CORRIDA := {
+	DIFICULDADE_BRANDA: 0,
+	DIFICULDADE_NORMAL: 0,
+	DIFICULDADE_DURA: 2,
+}
+
+# Opinião mínima para aceitar a paz. Quem aceita com opinião baixa larga a guerra antes, então o
+# limiar alto é o rival duro. A proposta e a recusa da paz são da diplomacia; este número é a
+# régua do rival, exposta para ela e para a partida consultarem sem repetir a tabela.
+const LIMIAR_DE_PAZ := {
+	DIFICULDADE_BRANDA: 40,
+	DIFICULDADE_NORMAL: 55,
+	DIFICULDADE_DURA: 70,
+}
+
+
+# Traduz a string da configuração da partida para o id interno, tolerante a valor vazio e a
+# valor desconhecido: a chave ausente, "" ou um texto que não é nível nenhum jogam o normal, que
+# é o comportamento de antes. Aceita espaço nas pontas e qualquer caixa porque o valor pode vir
+# da tela, do save ou de uma ferramenta, e a partida não pode trocar de nível por causa disso.
+static func dificuldade_de_configuracao(valor) -> String:
+	var pedido := str(valor).strip_edges().to_lower()
+	for nivel in DIFICULDADES:
+		if pedido == String(nivel):
+			return String(nivel)
+	return DIFICULDADE_PADRAO
+
+
+static func janela_de_tranquilidade(dificuldade := DIFICULDADE_NORMAL) -> int:
+	return int(JANELA_DE_TRANQUILIDADE.get(dificuldade_de_configuracao(dificuldade), 0))
+
+
+static func limiar_de_ataque(dificuldade := DIFICULDADE_NORMAL) -> int:
+	return int(LIMIAR_DE_ATAQUE.get(dificuldade_de_configuracao(dificuldade), VIDA_PARA_ATACAR))
+
+
+static func raio_de_ameaca(dificuldade := DIFICULDADE_NORMAL) -> int:
+	return int(RAIO_DE_AMEACA_POR_DIFICULDADE.get(dificuldade_de_configuracao(dificuldade), RAIO_AMEACA))
+
+
+static func piso_de_tropas(dificuldade := DIFICULDADE_NORMAL) -> int:
+	return int(PISO_DE_TROPAS_NA_CORRIDA.get(dificuldade_de_configuracao(dificuldade), 0))
+
+
+static func limiar_de_paz(dificuldade := DIFICULDADE_NORMAL) -> int:
+	return int(LIMIAR_DE_PAZ.get(dificuldade_de_configuracao(dificuldade), LIMIAR_DE_PAZ[DIFICULDADE_NORMAL]))
+
+
+# A janela segura o primeiro golpe, e não a defesa: rival que já está em guerra, que a visão
+# opcional "guerra" informa, responde no mesmo turno. Sem essa porta a branda ficaria de saco de
+# pancada até o turno 40, que é pior para o dono do que a agressividade que ele reclamou.
+static func pode_declarar_guerra(turno: int, dificuldade := DIFICULDADE_NORMAL, em_guerra := false) -> bool:
+	if em_guerra:
+		return true
+	return turno >= janela_de_tranquilidade(dificuldade)
+
+
+static func aceita_paz(opiniao: int, dificuldade := DIFICULDADE_NORMAL) -> bool:
+	return opiniao >= limiar_de_paz(dificuldade)
+
+
+# Retrato numérico do nível, para a tela de opções e para a prova lerem os quatro números de uma
+# vez sem conhecer as tabelas por dentro. Devolve o id já normalizado, então quem chama com
+# texto vazio ou desconhecido recebe o retrato do normal.
+static func ajustes(dificuldade := DIFICULDADE_NORMAL) -> Dictionary:
+	var nivel := dificuldade_de_configuracao(dificuldade)
+	return {
+		"dificuldade": nivel,
+		"janela_de_tranquilidade": janela_de_tranquilidade(nivel),
+		"limiar_de_ataque": limiar_de_ataque(nivel),
+		"raio_de_ameaca": raio_de_ameaca(nivel),
+		"piso_de_tropas": piso_de_tropas(nivel),
+		"limiar_de_paz": limiar_de_paz(nivel),
+	}
+
+
+static func planejar(visao: Dictionary, dificuldade := DIFICULDADE_NORMAL) -> Array:
+	var nivel := dificuldade_de_configuracao(dificuldade)
 	var dono := int(visao.get("dono", 1))
 	var cidades: Array = _do_dono(visao.get("cidades", []), dono)
 	var unidades: Array = _do_dono(visao.get("unidades", []), dono)
@@ -68,12 +195,17 @@ static func planejar(visao: Dictionary) -> Array:
 	# dois limites, então a casa que cada fase lê continua a mesma e a que fica de fora responde
 	# LONGE, como antes.
 	var casas_de_obra := _casas_de_obra(visao)
-	var perto_de_inimigo := _mapa_multi(visao, _tiles_de(inimigos), maxi(RAIO_AMEACA, RAIO_GUARNICAO))
-	saida.append_array(_producao(visao, cidades, unidades, casas_de_obra, perto_de_inimigo))
+	# O raio de ameaça é do nível: o normal devolve o 4 de antes, a branda enxerga mais perto (e
+	# por isso se arma menos) e a dura enxerga mais longe (e por isso se arma mais). O campo é
+	# montado com o maior raio entre o da ameaça e o da guarnição, que é o mesmo 4 do normal.
+	var raio := raio_de_ameaca(nivel)
+	var perto_de_inimigo := _mapa_multi(visao, _tiles_de(inimigos), maxi(raio, RAIO_GUARNICAO))
+	saida.append_array(_producao(visao, cidades, unidades, casas_de_obra, perto_de_inimigo, nivel))
 	# Tratado em vigor fecha o ataque para os dois lados no motor: planejar ataque agora só
-	# produziria ordem recusada, que aparece na tela como IA desalinhada.
-	if not bool(visao.get("tratado", false)):
-		saida.append_array(_ataques(visao, unidades, cidades_inimigas, inimigos, usados))
+	# produziria ordem recusada, que aparece na tela como IA desalinhada. A janela de
+	# tranquilidade é o segundo cadeado, e só a branda tem janela maior que zero.
+	if not bool(visao.get("tratado", false)) and pode_declarar_guerra(int(visao.get("turno", 1)), nivel, bool(visao.get("guerra", false))):
+		saida.append_array(_ataques(visao, unidades, cidades_inimigas, inimigos, usados, limiar_de_ataque(nivel)))
 	saida.append_array(_fundacoes(visao, unidades, cidades, cidades_inimigas, usados, mapa_cidades))
 	saida.append_array(_caminhadas(visao, unidades, cidades, cidades_inimigas, usados, mapa_cidades))
 	# Obra de terreno vem antes da marcha: é a marcha que levava o trabalhador embora da casa e
@@ -109,8 +241,10 @@ static func _uma_casa_por_movimento(comandos: Array) -> Array:
 
 # ------------------------------------------------------------------ produção
 
-static func _producao(visao: Dictionary, cidades: Array, unidades: Array, casas_de_obra: Dictionary, perto_de_inimigo: Dictionary) -> Array:
+static func _producao(visao: Dictionary, cidades: Array, unidades: Array, casas_de_obra: Dictionary, perto_de_inimigo: Dictionary, dificuldade := DIFICULDADE_NORMAL) -> Array:
 	var opcoes: Dictionary = visao.get("producao_disponivel", {})
+	var raio := raio_de_ameaca(dificuldade)
+	var piso := piso_de_tropas(dificuldade)
 	var dono := int(visao.get("dono", -1))
 	var teto := int(visao.get("teto_unidades", 0))
 	var minhas := 0
@@ -162,9 +296,16 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, casas_
 		if itens.is_empty():
 			continue
 		var tile: Vector2i = cidade.get("tile", Vector2i(-1, -1))
-		var ameaca := int(perto_de_inimigo.get(tile, LONGE)) <= RAIO_AMEACA
+		var ameaca := int(perto_de_inimigo.get(tile, LONGE)) <= raio
 		var item := ""
 		if ameaca:
+			item = _mais_barato(itens, "militar")
+		# Piso de tropa em tempo de paz da dura: o exército cresce antes de qualquer outra coisa,
+		# então o ataque chega com mais peça. Zero no normal e na branda deixa a cadeia de antes
+		# intacta, e a corrida de obras do normal continua entrando na frente como sempre entrou.
+		# O `livre > 0` é o teto de unidades: sem ele a cidade no teto pedia tropa que a regra ia
+		# recusar, e a produção se perdia.
+		if item == "" and livre > 0 and militares < piso * cidades.size():
 			item = _mais_barato(itens, "militar")
 		# A corrida de obras da vitória por construção entra antes do crescimento: obra que falta
 		# é o que fecha a partida, e a lista chega vazia no modo de tecnologias, então o caminho
@@ -362,7 +503,7 @@ static func _antes_texto(a: String, b: String) -> bool:
 
 # ------------------------------------------------------------------- combate
 
-static func _ataques(visao: Dictionary, unidades: Array, cidades_inimigas: Array, inimigos: Array, usados: Dictionary) -> Array:
+static func _ataques(visao: Dictionary, unidades: Array, cidades_inimigas: Array, inimigos: Array, usados: Dictionary, limiar_de_vida := VIDA_PARA_ATACAR) -> Array:
 	var saida: Array = []
 	# O jogo aplica as ordens em sequencia: o alvo de um ataque pode morrer antes do proximo,
 	# e o tile vazio faz a segunda ordem ser recusada e virar aviso na tela do jogador. A IA
@@ -385,7 +526,7 @@ static func _ataques(visao: Dictionary, unidades: Array, cidades_inimigas: Array
 		# fora do alcance continua fora do dicionário, e quem pergunta já lia a ausência como
 		# LONGE, que é maior que o alcance.
 		var da_peca := _passos_ate(visao, origem, int(u.get("alcance", 1)))
-		var alvo := _escolher_alvo(u, da_peca, cidades_inimigas, inimigos, alvos_consumidos)
+		var alvo := _escolher_alvo(u, da_peca, cidades_inimigas, inimigos, alvos_consumidos, limiar_de_vida)
 		if alvo.x < 0:
 			continue
 		saida.append({"tipo": "atacar", "unidade": id, "alvo": alvo})
@@ -394,7 +535,7 @@ static func _ataques(visao: Dictionary, unidades: Array, cidades_inimigas: Array
 	return saida
 
 
-static func _escolher_alvo(u: Dictionary, passos: Dictionary, cidades_inimigas: Array, inimigos: Array, alvos_consumidos: Dictionary) -> Vector2i:
+static func _escolher_alvo(u: Dictionary, passos: Dictionary, cidades_inimigas: Array, inimigos: Array, alvos_consumidos: Dictionary, limiar_de_vida := VIDA_PARA_ATACAR) -> Vector2i:
 	var vida := int(u.get("vida", 0))
 	var alcance := int(u.get("alcance", 1))
 	var escolhido := {}
@@ -407,7 +548,7 @@ static func _escolher_alvo(u: Dictionary, passos: Dictionary, cidades_inimigas: 
 		if dist > alcance:
 			continue
 		var candidato := {"tile": tile, "vida": int(inimigo.get("vida", 100)), "cidade": false, "dist": dist}
-		if not _pode_atacar(vida, candidato):
+		if not _pode_atacar(vida, candidato, limiar_de_vida):
 			continue
 		if escolhido.is_empty() or _alvo_melhor(candidato, escolhido):
 			escolhido = candidato
@@ -420,7 +561,7 @@ static func _escolher_alvo(u: Dictionary, passos: Dictionary, cidades_inimigas: 
 		if dist > alcance:
 			continue
 		var candidato := {"tile": tile, "vida": int(cidade.get("vida", 100)), "cidade": true, "dist": dist}
-		if not _pode_atacar(vida, candidato):
+		if not _pode_atacar(vida, candidato, limiar_de_vida):
 			continue
 		if escolhido.is_empty() or _alvo_melhor(candidato, escolhido):
 			escolhido = candidato
@@ -429,9 +570,9 @@ static func _escolher_alvo(u: Dictionary, passos: Dictionary, cidades_inimigas: 
 	return escolhido.get("tile", Vector2i(-1, -1))
 
 
-static func _pode_atacar(vida: int, alvo: Dictionary) -> bool:
+static func _pode_atacar(vida: int, alvo: Dictionary, limiar_de_vida := VIDA_PARA_ATACAR) -> bool:
 	var vida_do_alvo := int(alvo.get("vida", 100))
-	if vida >= VIDA_PARA_ATACAR:
+	if vida >= limiar_de_vida:
 		return true
 	if vida_do_alvo >= VIDA_DO_ALVO_FRACO:
 		return false

@@ -1,4 +1,4 @@
-﻿# tools/portoes.ps1
+# tools/portoes.ps1
 # Portoes do CivProto, versionados e com veredito por codigo de saida.
 #
 # O que este arquivo substitui: build/portoes.ps1 (23 linhas, nao versionado), que
@@ -15,7 +15,7 @@
 #   2  estado      conferir_estado.py           "ESTADO: turnos 200, 20 ponto(s) de controle,
 #                                                  20 igual(is), 0 divergente(s)" e nada de
 #                                                  "DIVERGE turno"
-#   3  autoteste   Godot --autotest              "AUTOTEST OK" e provas_ok >= 748
+#   3  autoteste   Godot --autotest              "AUTOTEST OK" e provas_ok >= 901
 #   4b refs        checar_refs.py --falhar       "RESULTADO: ok"
 #   4c fontes      checar_fontes.py --falhar     "RESULTADO: ok"
 #   4d travessoes  checar_travessoes.py --falhar "RESULTADO: ok"
@@ -71,7 +71,7 @@
 param(
     [string]$Simular = "",
     [string]$SimularModo = "codigo",
-    [int]$SimularProvas = 747,
+    [int]$SimularProvas = 900,
     [string]$SimularFixture = "",
     [switch]$SimularTudoVerde,
     [string]$Godot = "",
@@ -120,6 +120,15 @@ if (-not (Test-Path -LiteralPath (Join-Path $raiz "project.godot"))) {
     Write-Output ("FALHOU: raiz: nao achei project.godot subindo de " + $PSScriptRoot)
     exit 1
 }
+
+# Os portoes rodam com a pasta do repositorio como pasta corrente, e nao com a
+# pasta de onde alguem chamou o script. O motivo e medido: chamado de fora, o 4e
+# procurou `assets/modelos` a partir da pasta de fora e respondeu "FALTA" para os
+# catorze modelos e "nenhuma peca encontrada", o que parece peca faltando no
+# repositorio e e so pasta errada. O `CurrentDirectory` do processo e o que o
+# cmd.exe filho herda.
+Set-Location -LiteralPath $raiz
+[Environment]::CurrentDirectory = $raiz
 
 function Resolver-Caminho {
     param([string]$Caminho, [string]$Padrao)
@@ -251,9 +260,9 @@ $defs = @(
         Comando = $cmdAutoteste; ComandoErro = $erroGodot
         Marcadores = @("AUTOTEST OK")
         Proibidos = @("AUTOTEST FALHOU", "SCRIPT ERROR", "Parse Error")
-        ProvaRegex = 'provas_ok=\s*(\d+)'; ProvaSoma = $false; ProvaMinimo = 748
+        ProvaRegex = 'provas_ok=\s*(\d+)'; ProvaSoma = $false; ProvaMinimo = 901
         ProvaNome = "provas do autoteste (provas_ok=)"
-        Fixture = @("log provas_ok=748 falhas=0", "AUTOTEST OK")
+        Fixture = @("log provas_ok=901 falhas=0", "AUTOTEST OK")
         CabecaFalha = "AUTOTEST FALHOU: 2 prova(s)"
     },
     @{

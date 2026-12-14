@@ -86,8 +86,18 @@ static func da_unidade(contexto: Dictionary) -> Array:
 	# ele e o momento (terreno, tecnologia, obra em andamento) decide se vem aceso. A regra de
 	# onde cabe é de melhorias.pode_construir, e o veredito chega pronto no contexto.
 	if tipo == "trabalhador":
-		lista.append(_item(MELHORAR, bool(contexto.get("pode_melhorar", false)),
-			String(contexto.get("motivo_da_melhoria", ""))))
+		var item := _item(MELHORAR, bool(contexto.get("pode_melhorar", false)),
+			String(contexto.get("motivo_da_melhoria", "")))
+		# Ressalva 8 do dono: o botão diz o que vai ser erguido, como o "Construct a Farm" do
+		# Civ V, em vez de só "Construir". Sem sugestão (nada cabe na casa agora) ele volta ao
+		# rótulo genérico e a frase de motivo explica a recusa. O nome da obra não cabe na
+		# coluna de uma ação, então o item pede duas colunas da grade.
+		var sugestao: Dictionary = contexto.get("melhoria_sugerida", {})
+		var nome := String(sugestao.get("nome", ""))
+		if not nome.is_empty():
+			item["rotulo"] = "Construir %s  %s" % [nome, String(TECLAS[MELHORAR])]
+			item["colunas"] = 2
+		lista.append(item)
 
 	# Explorar é do batedor e dos navios: é o que eles fazem além de brigar. O batedor é o
 	# único militar que enxerga longe e é o que o jogador manda para o escuro.

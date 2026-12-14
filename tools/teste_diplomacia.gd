@@ -1,12 +1,13 @@
 extends SceneTree
 # Prova da fase 7: as oito nações e os dezesseis perfis de lider (dois por nação), memoria com
-# decaimento, opiniao em cinco faixas, promessa verificavel com prazo, tratado com trava, as seis
-# acoes e a integracao com a partida (comando de diplomacia, ataque barrado por tratado, save com
-# relacao).
+# decaimento, opiniao em cinco faixas, promessa verificavel com prazo, tratado com trava, as sete
+# acoes (incluindo o pedido de paz), quem declarou cada guerra e a integracao com a partida
+# (comando de diplomacia, ataque barrado por tratado, save com relacao).
 # Roda sem tela:
 # Godot --headless --path . --script tools/teste_diplomacia.gd --quit
 
 const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
+const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 const JOGO := preload("res://scripts/sim/jogo.gd")
 const ARQUIVO_LIDERES := "res://data/sim/lideres.json"
 const ARQUIVO_POVOS := "res://data/sim/povos.json"
@@ -28,7 +29,7 @@ const CINCO_FAIXAS := ["hostil", "cauteloso", "neutro", "cordial", "aliado"]
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 1183
+const TOTAL_ESPERADO := 1288
 
 var provas := 0
 var falhas := 0
@@ -54,6 +55,9 @@ func _initialize() -> void:
 	_conferir_generos()
 	_conferir_partida()
 	_conferir_salvar()
+	_conferir_declaracao()
+	_conferir_paz()
+	_conferir_paz_inicial()
 	print("")
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: TESTE DA DIPLOMACIA: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -90,6 +94,26 @@ func _erro(texto: String, veio: Variant) -> void:
 
 func _tem_em_dash(texto: String) -> bool:
 	return texto.find(String.chr(0x2014)) != -1
+
+
+# Tipos de registro que a memoria guarda hoje, para as provas falarem de tipo em vez de indice.
+func _tipos_de_registro(relacao: Dictionary) -> Dictionary:
+	var tipos := {}
+	for bruto in relacao.get("memoria", []):
+		if typeof(bruto) == TYPE_DICTIONARY:
+			tipos[String((bruto as Dictionary).get("tipo", ""))] = true
+	return tipos
+
+
+# Peso cru do registro do tipo pedido; -999 quando o tipo nao esta na memoria, para a prova que
+# espera um peso falhar com numero visivel em vez de passar por ausencia.
+func _peso_do_registro(relacao: Dictionary, tipo: String) -> int:
+	for bruto in relacao.get("memoria", []):
+		if typeof(bruto) != TYPE_DICTIONARY:
+			continue
+		if String((bruto as Dictionary).get("tipo", "")) == tipo:
+			return int((bruto as Dictionary).get("peso", 0))
+	return -999
 
 
 # ------------------------------------------------------------------ montagem
@@ -353,9 +377,9 @@ func _conferir_constantes() -> void:
 	for eixo in DIPLOMACIA.EIXOS:
 		_ok(not vistos.has(eixo), "eixo repetido: " + eixo)
 		vistos[eixo] = true
-	_igual(6, DIPLOMACIA.ACOES.size(), "seis acoes diplomaticas")
+	_igual(7, DIPLOMACIA.ACOES.size(), "sete acoes diplomaticas")
 	for acao in [DIPLOMACIA.TRATADO, DIPLOMACIA.TRIBUTO, DIPLOMACIA.PROMETER,
-			DIPLOMACIA.RECUSAR, DIPLOMACIA.DENUNCIA, DIPLOMACIA.GUERRA]:
+			DIPLOMACIA.RECUSAR, DIPLOMACIA.PAZ, DIPLOMACIA.DENUNCIA, DIPLOMACIA.GUERRA]:
 		_ok(DIPLOMACIA.ACOES.has(acao), "acao listada: " + acao)
 	_igual(0, DIPLOMACIA.OPINIAO_MIN, "opiniao minima")
 	_igual(100, DIPLOMACIA.OPINIAO_MAX, "opiniao maxima")
@@ -370,6 +394,12 @@ func _conferir_constantes() -> void:
 	_ok(DIPLOMACIA.PESO_PROMESSA_QUEBRADA < DIPLOMACIA.PESO_DENUNCIA, "promessa quebrada pesa mais que denuncia")
 	_ok(DIPLOMACIA.PESO_PROMESSA_CUMPRIDA > 0, "promessa cumprida soma")
 	_igual(4, DIPLOMACIA.QUEBRA_DA_PROMESSA.size(), "quatro tipos de promessa")
+	_igual(30, DIPLOMACIA.OPINIAO_MINIMA_DA_PAZ, "abaixo de 30 de opiniao o lider nao assina paz")
+	_ok(DIPLOMACIA.CUSTO_DA_PAZ_CARA > DIPLOMACIA.CUSTO_DA_PAZ, "a paz cara custa mais que a barata")
+	_ok(DIPLOMACIA.OPINIAO_DA_PAZ_BARATA > DIPLOMACIA.OPINIAO_MINIMA_DA_PAZ,
+		"a paz barata pede mais opiniao que o minimo")
+	_ok(DIPLOMACIA.OPINIAO_DA_PAZ_DE_GRACA > DIPLOMACIA.OPINIAO_DA_PAZ_BARATA,
+		"a paz de graca pede mais opiniao que a barata")
 
 
 # ------------------------------------------------------------------ 3: relacao nova
@@ -389,6 +419,16 @@ func _conferir_relacao_nova() -> void:
 	_igual(0, int(r.get("ultimo_tributo", -1)), "nenhum tributo pago")
 	_igual(5, int(r.get("criada_em", -1)), "relacao sabe quando nasceu")
 	_ok(r.has("versao"), "relacao tem versao de formato")
+	_igual(DIPLOMACIA.SEM_DECLARACAO, DIPLOMACIA.quem_declarou(r),
+		"relacao nova nao tem guerra de ninguem")
+
+	# As dezesseis relacoes novas nascem em paz, e nenhuma delas tem declarante conhecido.
+	var fora_da_paz := 0
+	for lider in lideres_do_arquivo:
+		var nova: Dictionary = DIPLOMACIA.nova_relacao(String(lider.get("id", "")), 3)
+		if bool(nova.get("guerra", true)) or DIPLOMACIA.quem_declarou(nova) != DIPLOMACIA.SEM_DECLARACAO:
+			fora_da_paz += 1
+	_igual(0, fora_da_paz, "as dezesseis relacoes novas nascem em paz")
 
 	# Duas relacoes novas sao independentes: mexer numa nao mexe na outra.
 	var a := DIPLOMACIA.nova_relacao("lider_a", 1)
@@ -1064,7 +1104,7 @@ func _conferir_resumo() -> void:
 	var resumo: Dictionary = DIPLOMACIA.resumo(retrato, r, lider, 10)
 	for chave in ["lider", "nome", "titulo", "eixos", "dominante", "opiniao", "faixa",
 			"motivos", "promessa", "promessa_proposta", "segredo", "segredo_revelado",
-			"tratado_ativo", "tratado_desde", "trava_ate", "guerra", "acoes"]:
+			"tratado_ativo", "tratado_desde", "trava_ate", "guerra", "declarante", "acoes"]:
 		_ok(resumo.has(chave), "resumo tem a chave " + chave)
 	_igual("Lider de Teste", String(resumo["nome"]), "resumo traz o nome do lider")
 	_igual("Senhor do Teste", String(resumo["titulo"]), "resumo traz o titulo do lider")
@@ -1074,7 +1114,8 @@ func _conferir_resumo() -> void:
 	_igual(false, bool(resumo["segredo_revelado"]), "resumo diz que o segredo esta oculto")
 	_igual(false, bool(resumo["tratado_ativo"]), "resumo sem tratado")
 	_igual(false, bool(resumo["guerra"]), "resumo em paz")
-	_igual(6, (resumo["acoes"] as Dictionary).size(), "resumo traz as seis acoes")
+	_igual(DIPLOMACIA.SEM_DECLARACAO, String(resumo["declarante"]), "resumo em paz nao tem declarante")
+	_igual(7, (resumo["acoes"] as Dictionary).size(), "resumo traz as sete acoes")
 	for acao in DIPLOMACIA.ACOES:
 		var permissao: Dictionary = (resumo["acoes"] as Dictionary)[acao]
 		_ok(permissao.has("ok"), "a acao %s diz se e aceita" % acao)
@@ -1148,6 +1189,65 @@ func _conferir_partida() -> void:
 	_ok(String(curto.get("motivo", "")).find("Ouro insuficiente") != -1,
 		"a partida avisa o custo quando falta ouro")
 	_igual(5, int(jogo_curto.jogadores[0].ouro), "o tributo barrado nao cobra nada")
+
+	# Paz pedida pela partida: com a opiniao no teto ela sai de graca e desliga a guerra; em paz,
+	# o segundo pedido e barrado pelo estado, e nao pelo ouro.
+	var jogo_paz := _nova_partida(20261201)
+	jogo_paz.relacao["guerra"] = true
+	for i in range(DIPLOMACIA.MEMORIA_MAX):
+		DIPLOMACIA.registrar(jogo_paz.relacao, "ajuda_%d" % i, 20, jogo_paz.turno, "Ajuda.")
+	var ouro_da_paz := int(jogo_paz.jogadores[0].ouro)
+	var paz: Dictionary = jogo_paz.executar_diplomacia(DIPLOMACIA.PAZ)
+	_ok(bool(paz.get("ok", false)), "a partida aceita o pedido de paz")
+	_igual(0, int(paz.get("custo", -1)), "a paz com a opiniao no teto e de graca")
+	_igual(ouro_da_paz, int(jogo_paz.jogadores[0].ouro), "a paz de graca nao cobra ouro")
+	_igual(false, bool(jogo_paz.relacao.get("guerra", true)), "a paz desliga a guerra da partida")
+	_ok(_tipos_de_registro(jogo_paz.relacao).has(DIPLOMACIA.PAZ_ASSINADA),
+		"a paz entra na memoria da partida")
+	var paz_de_novo: Dictionary = jogo_paz.executar_diplomacia(DIPLOMACIA.PAZ)
+	_igual(false, bool(paz_de_novo.get("ok", true)), "ja em paz, a partida recusa o segundo pedido")
+	_ok(String(paz_de_novo.get("motivo", "")).length() > 0, "a recusa do segundo pedido tem motivo")
+
+	# Opiniao no chao: a partida recusa a paz e nao cobra nada.
+	var jogo_duro := _nova_partida(20261201)
+	jogo_duro.relacao["guerra"] = true
+	for i in range(DIPLOMACIA.MEMORIA_MAX):
+		DIPLOMACIA.registrar(jogo_duro.relacao, "ataque_%d" % i, DIPLOMACIA.PESO_GUERRA,
+			jogo_duro.turno, "Ataque.")
+	var ouro_do_duro := int(jogo_duro.jogadores[0].ouro)
+	var duro: Dictionary = jogo_duro.executar_diplomacia(DIPLOMACIA.PAZ)
+	_igual(false, bool(duro.get("ok", true)), "com a opiniao no chao a partida recusa a paz")
+	_ok(String(duro.get("motivo", "")).length() > 0, "a recusa da paz na partida tem motivo")
+	_igual(true, bool(jogo_duro.relacao.get("guerra", false)), "a guerra continua depois da recusa")
+	_igual(ouro_do_duro, int(jogo_duro.jogadores[0].ouro), "a recusa da paz nao cobra ouro")
+
+	# A barra da paz que a tela mostra e a do nivel jogado, e nao so o preco da mesa: com 42 de
+	# opiniao a branda ja assina e o normal ainda recusa. Antes desta prova a tela dizia "precisa
+	# de 30" e o clique recusava por 55, que e o mesmo defeito que o dono relatou como "nao achei
+	# como pedir paz" (ressalva 10).
+	var jogo_da_barra := _nova_partida(20261201)
+	jogo_da_barra.relacao["guerra"] = true
+	# A opiniao da partida nova nao e 50: o retrato ja pesa eixos e historia. A prova le o numero
+	# e sobe por memoria ate 42, que fica acima do preco da mesa (30) e da branda (40) e abaixo
+	# do normal (55): e essa faixa estreita que separa os dois niveis.
+	var base_da_barra := int(jogo_da_barra.visao_diplomacia()["opiniao"])
+	DIPLOMACIA.registrar(jogo_da_barra.relacao, "ajuste_da_prova", 42 - base_da_barra,
+		jogo_da_barra.turno, "Ajuste da prova.")
+	jogo_da_barra.jogadores[0].ouro = 500
+	var barra_normal: Dictionary = jogo_da_barra.visao_diplomacia()
+	var opiniao_da_barra := int(barra_normal["opiniao"])
+	_igual(42, opiniao_da_barra, "a opiniao da prova da barra da paz e 42")
+	var paz_normal: Dictionary = barra_normal["acoes"][DIPLOMACIA.PAZ]
+	_igual(false, bool(paz_normal.get("ok", true)), "no normal a tela nao promete paz abaixo de 55")
+	_ok(String(paz_normal.get("motivo", "")).find("55") != -1,
+		"a recusa da tela cita a barra do normal e nao so o preco de 30")
+	jogo_da_barra.dificuldade_do_rival = IA_RIVAL.DIFICULDADE_BRANDA
+	var barra_branda: Dictionary = jogo_da_barra.visao_diplomacia()
+	var paz_branda: Dictionary = barra_branda["acoes"][DIPLOMACIA.PAZ]
+	_igual(true, bool(paz_branda.get("ok", false)), "na branda a tela libera a paz com a opiniao em 42")
+	var clique_da_paz: Dictionary = jogo_da_barra.executar_diplomacia(DIPLOMACIA.PAZ)
+	_ok(bool(clique_da_paz.get("ok", false)), "o clique que a tela liberou tambem e aceito pela partida")
+	_igual(false, bool(jogo_da_barra.relacao.get("guerra", true)), "a paz liberada na branda desliga a guerra")
 
 	# Acao desconhecida nao derruba nada.
 	var inventada: Dictionary = jogo.executar_diplomacia("inventada")
@@ -1231,7 +1331,9 @@ func _conferir_salvar() -> void:
 	var jogo := _nova_partida(20261201)
 	jogo.executar_diplomacia(DIPLOMACIA.TRIBUTO)
 	jogo.executar_diplomacia(DIPLOMACIA.PROMETER)
-	jogo.relacao["guerra"] = true
+	# A guerra entra pela declaracao do lider, e nao por um campo escrito a mao: e a memoria da
+	# declaracao que precisa sobreviver ao save para o declarante continuar sabido na volta.
+	DIPLOMACIA.registrar_declaracao_do_lider(jogo.relacao, jogo.lider(), jogo.turno)
 	jogo.relacao["segredo_revelado"] = true
 	jogo.relacao["tratado"] = {"ativo": false, "desde": 3, "trava_ate": 40}
 
@@ -1251,6 +1353,8 @@ func _conferir_salvar() -> void:
 	_igual(String(jogo.relacao.get("lider", "")), String(carregado.relacao.get("lider", "")),
 		"a relacao carregada aponta para o mesmo lider")
 	_igual(true, bool(carregado.relacao.get("guerra", false)), "a guerra sobrevive ao save")
+	_igual(DIPLOMACIA.DECLAROU_O_LIDER, DIPLOMACIA.quem_declarou(carregado.relacao),
+		"quem declarou a guerra sobrevive ao save pela memoria")
 	_igual(true, bool(carregado.relacao.get("segredo_revelado", false)), "o segredo revelado sobrevive ao save")
 	_igual(40, int((carregado.relacao.get("tratado", {}) as Dictionary).get("trava_ate", 0)),
 		"a trava de tratado sobrevive ao save")
@@ -1298,3 +1402,227 @@ func _conferir_salvar() -> void:
 	_ok(torto.carregar_retrato(truncado), "relacao truncada nao derruba o carregamento")
 	_entre(int(torto.relacao.get("opiniao", -1)), 0, 100, "opiniao fora da escala volta presa")
 	_igual(0, (torto.relacao.get("memoria", []) as Array).size(), "memoria invalida vira lista vazia")
+
+
+# ------------------------------------------------------------------ 17: quem declarou a guerra
+
+# A queixa do dono: atacar uma unidade de quem declarou guerra contra ele nao pode custar
+# opiniao. O modulo nao ganha campo novo para isso, porque o save monta a relacao campo por
+# campo e uma chave nova sumiria na volta: o declarante e deduzido da memoria, e o ultimo ato
+# que decide o estado da guerra manda.
+func _conferir_declaracao() -> void:
+	var retrato := _retrato_base()
+	var neutro := _lider(_eixos_uniformes(0))
+
+	# Guerra declarada pelo jogador: atacar depois disso continua sendo ataque que cobra.
+	var do_jogador := DIPLOMACIA.nova_relacao("lider", 10)
+	DIPLOMACIA.aplicar(retrato, do_jogador, neutro, DIPLOMACIA.GUERRA, 10)
+	_igual(DIPLOMACIA.DECLAROU_O_JOGADOR, DIPLOMACIA.quem_declarou(do_jogador),
+		"guerra declarada pelo jogador e do jogador")
+	DIPLOMACIA.registrar_ataque(do_jogador, neutro, 11)
+	_ok(_tipos_de_registro(do_jogador).has("ataque"), "na guerra do jogador o ataque entra como ataque")
+	_ok(not _tipos_de_registro(do_jogador).has(DIPLOMACIA.ATAQUE_NA_GUERRA_DELE),
+		"na guerra do jogador o ataque nao entra como revide")
+	_igual(DIPLOMACIA.PESO_ATAQUE, _peso_do_registro(do_jogador, "ataque"),
+		"atacar na guerra do jogador custa os 12 de sempre")
+
+	# Guerra declarada pelo lider: o revide do jogador nao custa nada.
+	var do_lider := DIPLOMACIA.nova_relacao("lider", 10)
+	_ok(DIPLOMACIA.registrar_declaracao_do_lider(do_lider, neutro, 10),
+		"a declaracao do lider entra na relacao")
+	_igual(true, bool(do_lider.get("guerra", false)), "a declaracao do lider liga a guerra")
+	_igual(DIPLOMACIA.DECLAROU_O_LIDER, DIPLOMACIA.quem_declarou(do_lider), "quem declarou foi o lider")
+	_ok(not DIPLOMACIA.registrar_declaracao_do_lider(do_lider, neutro, 11),
+		"o lider nao declara guerra duas vezes")
+	_igual(0, _peso_do_registro(do_lider, DIPLOMACIA.GUERRA_CONTRA_VOCE),
+		"a declaracao do lider nao cobra peso: a politica ja cobra os 30 da guerra")
+	_igual(10, int(do_lider.get("ultima_acao", 0)), "a declaracao do lider entra como ultimo ato")
+	DIPLOMACIA.registrar_ataque(do_lider, neutro, 12)
+	_ok(_tipos_de_registro(do_lider).has(DIPLOMACIA.ATAQUE_NA_GUERRA_DELE),
+		"o revide entra na memoria com tipo proprio")
+	_ok(not _tipos_de_registro(do_lider).has("ataque"), "o revide nao entra como ataque que cobra")
+	_igual(0, _peso_do_registro(do_lider, DIPLOMACIA.ATAQUE_NA_GUERRA_DELE),
+		"revidar guerra declarada pelo lider nao custa opiniao")
+	_igual(DIPLOMACIA.DECLAROU_O_LIDER, DIPLOMACIA.quem_declarou(do_lider),
+		"e a guerra continua sendo do lider")
+
+	# Guerra ligada direto, sem memoria: foi o golpe da IA, que nao registrava nada.
+	var da_ia := DIPLOMACIA.nova_relacao("lider", 10)
+	da_ia["guerra"] = true
+	_igual(DIPLOMACIA.DECLAROU_O_LIDER, DIPLOMACIA.quem_declarou(da_ia),
+		"guerra ligada sem ato do jogador e do lider")
+	DIPLOMACIA.registrar_ataque(da_ia, neutro, 12)
+	_igual(0, _peso_do_registro(da_ia, DIPLOMACIA.ATAQUE_NA_GUERRA_DELE),
+		"revide em guerra sem declaracao registrada tambem nao custa")
+
+	# Depois da paz, atacar de novo volta a ser ataque do jogador.
+	var depois := DIPLOMACIA.aceite_de_paz(do_lider, neutro, 13)
+	_ok(bool(depois["ok"]), "a paz assinada no meio da guerra funciona")
+	DIPLOMACIA.registrar_ataque(do_lider, neutro, 14)
+	_igual(DIPLOMACIA.PESO_ATAQUE, _peso_do_registro(do_lider, "ataque"),
+		"depois da paz, atacar volta a custar os 12")
+	_igual(DIPLOMACIA.DECLAROU_O_JOGADOR, DIPLOMACIA.quem_declarou(do_lider),
+		"e a guerra nova passa a ser do jogador")
+
+	# Tratado em pe: quem rompe e o lider, e o jogador nao paga denuncia nem trava.
+	var com_tratado := DIPLOMACIA.nova_relacao("lider", 10)
+	DIPLOMACIA.aplicar(retrato, com_tratado, neutro, DIPLOMACIA.TRATADO, 10)
+	_ok(DIPLOMACIA.registrar_declaracao_do_lider(com_tratado, neutro, 11),
+		"o lider declara guerra com tratado em pe")
+	_igual(false, bool((com_tratado.get("tratado", {}) as Dictionary).get("ativo", true)),
+		"a declaracao do lider derruba o tratado")
+	_igual(0, int((com_tratado.get("tratado", {}) as Dictionary).get("trava_ate", -1)),
+		"e nao deixa trava, porque quem rompeu o tratado foi ele")
+	_ok(not _tipos_de_registro(com_tratado).has("denuncia"),
+		"a declaracao do lider nao vira denuncia do jogador")
+
+	# Cidade capturada conta como ato do jogador: sitiar e escalar, nao revidar.
+	var conquistada := DIPLOMACIA.nova_relacao("lider", 10)
+	DIPLOMACIA.registrar_cidade_capturada(conquistada, neutro, 10, "Tomada")
+	_igual(DIPLOMACIA.DECLAROU_O_JOGADOR, DIPLOMACIA.quem_declarou(conquistada),
+		"tomar cidade e ato do jogador")
+
+
+# ------------------------------------------------------------------ 18: pedido de paz
+
+# A outra queixa do dono: nao havia como pedir paz. A paz e um acordo de dois lados, com preco
+# que sobe quando a opiniao cai, recusa com motivo e um aceite que desliga a guerra sem virar
+# tratado nem render opiniao.
+func _conferir_paz() -> void:
+	var retrato := _retrato_base()
+	var neutro := _lider(_eixos_uniformes(0))
+
+	# Escada do preco: de graca, barata e cara.
+	_igual(0, DIPLOMACIA.preco_da_paz(60), "opiniao 60 assina a paz de graca")
+	_igual(0, DIPLOMACIA.preco_da_paz(100), "opiniao 100 assina a paz de graca")
+	_igual(DIPLOMACIA.CUSTO_DA_PAZ, DIPLOMACIA.preco_da_paz(45), "opiniao 45 paga a paz barata")
+	_igual(DIPLOMACIA.CUSTO_DA_PAZ, DIPLOMACIA.preco_da_paz(59), "opiniao 59 paga a paz barata")
+	_igual(DIPLOMACIA.CUSTO_DA_PAZ_CARA, DIPLOMACIA.preco_da_paz(30), "opiniao 30 paga a paz cara")
+	_igual(DIPLOMACIA.CUSTO_DA_PAZ_CARA, DIPLOMACIA.preco_da_paz(44), "opiniao 44 paga a paz cara")
+
+	# A condicao escrita mostra a mesma conta, sem pronome nenhum.
+	_ok(DIPLOMACIA.condicao_da_paz(20).find("%d" % DIPLOMACIA.OPINIAO_MINIMA_DA_PAZ) != -1,
+		"com opiniao baixa a condicao fala do minimo")
+	_ok(DIPLOMACIA.condicao_da_paz(50).find("%d" % DIPLOMACIA.CUSTO_DA_PAZ) != -1,
+		"com opiniao media a condicao fala do preco barato")
+	_ok(DIPLOMACIA.condicao_da_paz(70).find("graça") != -1,
+		"com opiniao alta a condicao diz que sai de graça")
+
+	# Em paz, pedir paz e recusado antes de qualquer conta.
+	var em_paz := DIPLOMACIA.nova_relacao("lider", 10)
+	var permissao_em_paz: Dictionary = DIPLOMACIA.aceitaria(retrato, em_paz, neutro, DIPLOMACIA.PAZ, 10)
+	_igual(false, bool(permissao_em_paz["ok"]), "aceitaria recusa paz de quem ja esta em paz")
+	_igual("Vocês já estão em paz.", String(permissao_em_paz["motivo"]), "e diz que ja estao em paz")
+	var pedido_em_paz: Dictionary = DIPLOMACIA.pedido_de_paz(retrato, em_paz, neutro, 10)
+	_igual(false, bool(pedido_em_paz["pode"]), "em paz o jogador nao pode pedir paz")
+	_igual(false, bool(pedido_em_paz["aceita"]), "e o pedido nao aparece como aceito")
+	_igual(DIPLOMACIA.SEM_DECLARACAO, String(pedido_em_paz["declarante"]),
+		"pedido em paz nao tem declarante")
+
+	# Guerra com perfil zero e sem memoria: opiniao 20, recusa com motivo e sem cobrar.
+	var sem_opiniao := DIPLOMACIA.nova_relacao("lider", 10)
+	sem_opiniao["guerra"] = true
+	var congelada: Dictionary = sem_opiniao.duplicate(true)
+	var pedido_recusado: Dictionary = DIPLOMACIA.pedido_de_paz(retrato, sem_opiniao, neutro, 10)
+	_igual(20, int(pedido_recusado["opiniao"]), "guerra sem memoria derruba a opiniao para 20")
+	_igual(true, bool(pedido_recusado["pode"]), "em guerra o jogador pode pedir paz")
+	_igual(false, bool(pedido_recusado["aceita"]), "com opiniao 20 o lider recusa a paz")
+	_igual(0, int(pedido_recusado["preco"]), "a recusa nao cobra preco")
+	_ok(String(pedido_recusado["motivo"]).length() > 0, "a recusa da paz tem motivo")
+	_ok(String(pedido_recusado["condicao"]).find("%d" % DIPLOMACIA.OPINIAO_MINIMA_DA_PAZ) != -1,
+		"a condicao da recusa diz quanto falta de opiniao")
+	_igual(DIPLOMACIA.DECLAROU_O_LIDER, String(pedido_recusado["declarante"]),
+		"a guerra ligada direto e do lider")
+	_igual(congelada, sem_opiniao, "pedir paz nao mexe na relacao")
+
+	# Uma ajuda de 10 leva a opiniao ao minimo, e a paz sai pelo preco caro.
+	var cara := DIPLOMACIA.nova_relacao("lider", 10)
+	cara["guerra"] = true
+	DIPLOMACIA.registrar(cara, "ajuda", 10, 10, "Ajuda.")
+	var pedido_caro: Dictionary = DIPLOMACIA.pedido_de_paz(retrato, cara, neutro, 10)
+	_igual(30, int(pedido_caro["opiniao"]), "guerra com uma ajuda deixa a opiniao no minimo")
+	_igual(true, bool(pedido_caro["aceita"]), "no minimo de opiniao o lider ja aceita")
+	_igual(DIPLOMACIA.CUSTO_DA_PAZ_CARA, int(pedido_caro["preco"]), "e cobra os 20 da paz cara")
+
+	# Duas ajudas somam 35 e levam a opiniao a 55: aceita pelo preco barato.
+	var barata := DIPLOMACIA.nova_relacao("lider", 10)
+	barata["guerra"] = true
+	for ajuda in [["ajuda_grande", 20], ["ajuda_pequena", 15]]:
+		DIPLOMACIA.registrar(barata, String(ajuda[0]), int(ajuda[1]), 10, "Ajuda.")
+	var pedido_barato: Dictionary = DIPLOMACIA.pedido_de_paz(retrato, barata, neutro, 10)
+	_igual(55, int(pedido_barato["opiniao"]), "guerra com 35 de memoria deixa a opiniao em 55")
+	_igual(true, bool(pedido_barato["aceita"]), "com opiniao 55 o lider aceita a paz")
+	_igual(DIPLOMACIA.CUSTO_DA_PAZ, int(pedido_barato["preco"]), "e cobra os 10 da paz barata")
+
+	# Opiniao no teto: a paz sai de graca.
+	var de_graca := DIPLOMACIA.nova_relacao("lider", 10)
+	de_graca["guerra"] = true
+	for i in range(DIPLOMACIA.MEMORIA_MAX):
+		DIPLOMACIA.registrar(de_graca, "ajuda_%d" % i, 20, 10, "Ajuda.")
+	var pedido_graca: Dictionary = DIPLOMACIA.pedido_de_paz(retrato, de_graca, neutro, 10)
+	_igual(100, int(pedido_graca["opiniao"]), "doze ajudas levam a opiniao ao teto")
+	_igual(true, bool(pedido_graca["aceita"]), "a opiniao no teto assina a paz")
+	_igual(0, int(pedido_graca["preco"]), "e a paz sai de graca")
+	_ok(String(pedido_graca["motivo"]).find("graça") != -1, "o motivo diz que a paz e de graça")
+
+	# Aceite: desliga a guerra, guarda o ultimo ato e registra a paz sem peso.
+	var antes_da_paz := DIPLOMACIA.opiniao_atual(retrato, barata, neutro, 11)
+	var aplicada: Dictionary = DIPLOMACIA.aplicar(retrato, barata, neutro, DIPLOMACIA.PAZ, 11)
+	_ok(bool(aplicada["ok"]), "aplicar paz funciona")
+	_igual(DIPLOMACIA.CUSTO_DA_PAZ, int(aplicada["custo"]), "aplicar paz devolve o custo")
+	_igual(1, (aplicada["eventos"] as Array).size(), "a paz gera um evento")
+	_igual(false, bool(barata.get("guerra", true)), "a paz desliga a guerra")
+	_igual(11, int(barata.get("ultima_acao", 0)), "a relacao sabe do ultimo ato depois da paz")
+	_ok(_tipos_de_registro(barata).has(DIPLOMACIA.PAZ_ASSINADA), "a paz entra na memoria")
+	_igual(0, _peso_do_registro(barata, DIPLOMACIA.PAZ_ASSINADA), "a paz nao rende opiniao")
+	var depois_da_paz := DIPLOMACIA.opiniao_atual(retrato, barata, neutro, 11)
+	_igual(30, depois_da_paz - antes_da_paz, "a paz devolve os 30 da politica de guerra")
+
+	# Recusa no aplicar: a guerra continua e nada muda.
+	var congelada_recusa: Dictionary = sem_opiniao.duplicate(true)
+	var recusada_aplicada: Dictionary = DIPLOMACIA.aplicar(retrato, sem_opiniao, neutro, DIPLOMACIA.PAZ, 11)
+	_igual(false, bool(recusada_aplicada["ok"]), "aplicar paz respeita a recusa")
+	_igual(true, bool(sem_opiniao.get("guerra", false)), "e a guerra continua")
+	_igual(congelada_recusa, sem_opiniao, "aplicar recusado nao mexe na relacao")
+
+	# Sem guerra nao ha paz a assinar.
+	var sem_guerra := DIPLOMACIA.nova_relacao("lider", 10)
+	var nada: Dictionary = DIPLOMACIA.aceite_de_paz(sem_guerra, neutro, 10)
+	_igual(false, bool(nada["ok"]), "aceite de paz sem guerra nao faz nada")
+	_igual(0, (nada["eventos"] as Array).size(), "e nao gera evento")
+
+
+func _conferir_paz_inicial() -> void:
+	# Ressalva 2 do dono: "todos os jogadores, com exceção dos bárbaros, começam em paz". A prova
+	# é na partida e não só na relação nova: cada dono da IA nasce com relação em paz, sem
+	# declarante, e o bárbaro não é parte da diplomacia, então a hostilidade dele é combate e
+	# nunca guerra declarada. Sem isto o painel podia dizer "Em guerra" no turno 1 sem ninguém
+	# ter declarado nada.
+	var jogo := _nova_partida(20261213)
+	var em_guerra: Array = []
+	var com_declarante: Array = []
+	for dono in jogo.relacoes.keys():
+		var r: Dictionary = jogo.relacoes[dono]
+		if bool(r.get("guerra", true)):
+			em_guerra.append(int(dono))
+		if DIPLOMACIA.quem_declarou(r) != DIPLOMACIA.SEM_DECLARACAO:
+			com_declarante.append(int(dono))
+	_ok(jogo.relacoes.size() >= 1, "a partida abre relacao para cada dono da IA: %d" % jogo.relacoes.size())
+	_igual(0, em_guerra.size(), "nenhum dono da IA começa em guerra")
+	_igual(0, com_declarante.size(), "e nenhuma relação nasce com guerra declarada")
+	_igual(false, jogo.relacoes.has(-1), "o bárbaro não é parte da diplomacia")
+	_igual(false, jogo.relacoes.has(0), "o jogador também não: a relação é sempre do dono da IA")
+	# O turno 1 numa partida de verdade: ninguém nasce em guerra, e guerra que aparecer depois
+	# tem autor gravado, porque guerra sem declarante é exatamente o defeito que a ressalva
+	# aponta. O painel tem de contar a mesma história que a relação do rival.
+	var jogo_2 := _nova_partida(20261213)
+	jogo_2.avancar_turno()
+	var sem_autor := 0
+	for dono in jogo_2.relacoes.keys():
+		var r: Dictionary = jogo_2.relacoes[dono]
+		if bool(r.get("guerra", false)) and DIPLOMACIA.quem_declarou(r) == DIPLOMACIA.SEM_DECLARACAO:
+			sem_autor += 1
+	_igual(0, sem_autor, "depois do primeiro turno nenhuma guerra aparece sem declarante")
+	var visao: Dictionary = jogo_2.visao_diplomacia()
+	_igual(bool(jogo_2.relacao.get("guerra", false)), bool(visao.get("guerra", false)),
+		"e o painel da diplomacia diz a mesma coisa que a relação do rival")

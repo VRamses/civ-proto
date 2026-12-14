@@ -80,6 +80,16 @@ provas: 40 | falhas: 0
 TESTE DA MUSICA OK
 ```
 
+Os números acima são os da primeira versão da trilha. Em 13/12/2026 o dono pediu música mais calma e
+a trilha foi refeita em 60 BPM, com notas longas, e a mesma suíte passou a imprimir:
+
+```
+musica: impressao da epoca 0 compasso 9 semente 42: 10961328
+musica: um compasso custa 7.81 ms (limite 10 ms por segundo de audio, dois compassos)
+provas: 82 | falhas: 0
+TESTE DA MUSICA OK
+```
+
 O que as 40 provas cobrem: o contrato do script (taxa, tamanho do compasso, barramento, volume), o
 PCM de cada clima (tamanho, pico abaixo do teto, nenhum valor inválido, nenhuma corrente contínua,
 energia na fundamental), o contrato das bordas (época 9 é época 3, época -2 é época 0, tensão 2,0 é

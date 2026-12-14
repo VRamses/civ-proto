@@ -1,4 +1,4 @@
-extends SceneTree
+﻿extends SceneTree
 # Prova das ações por unidade e das ordens de postura (P8 de 05/12/2026).
 # Roda sem tela: Godot --headless --path . --script tools/teste_acoes.gd --quit
 #
@@ -23,7 +23,7 @@ const SEMENTE := 20261206
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 214
+const TOTAL_ESPERADO := 219
 
 var falhas := 0
 var provas := 0
@@ -520,8 +520,18 @@ func _conferir_cartao_do_trabalhador() -> void:
 	_ok(hud._btn_melhorar != null, "o cartão do trabalhador tem o botão Construir")
 	_ok(hud._btn_melhorar.visible, "o botão Construir entra na fileira do trabalhador")
 	_ok(not hud._btn_melhorar.disabled, "com melhoria possível o Construir nasce aceso")
-	_ok(String(hud._btn_melhorar.text) == String(ACOES.ROTULOS[ACOES.MELHORAR]),
-		"o rótulo do Construir é o da tabela de ações")
+	_ok(String(hud._btn_melhorar.text) == "Construir Fazenda  M",
+		"o rótulo do Construir diz o que vai ser erguido, como no Civ V: %s"
+			% String(hud._btn_melhorar.text))
+	_ok(String(hud._btn_melhorar.text).ends_with("M"),
+		"e continua terminando na tecla M, como todos os rótulos da fileira")
+	var retangulo: Rect2 = hud._btn_melhorar.get_rect()
+	_ok(retangulo.size.x > hud.UNIDADE_LARGURA_DA_GRADE + 1.0,
+		"o botão pede duas colunas da grade para caber o nome da obra: %.0f px" % retangulo.size.x)
+	_ok(retangulo.end.x <= hud._cartao_unidade.size.x - float(8.0)
+			and retangulo.size.x <= hud._cartao_unidade.size.x - 2.0 * float(8.0),
+		"e as duas colunas cabem dentro do cartão: termina em %.0f de %.0f" % [
+			retangulo.end.x, hud._cartao_unidade.size.x])
 	_ok(hud.melhoria_do_cartao() == "fazenda",
 		"o cartão entrega o id da melhoria para a cena montar a obra")
 	_ok(String(hud._lbl_unid_ajuda.text) == "Fazenda: 4 turnos de obra",
@@ -536,6 +546,10 @@ func _conferir_cartao_do_trabalhador() -> void:
 		"sem melhoria possível o Construir fica apagado, e não some")
 	_ok(String(hud._lbl_unid_ajuda.text) == "Exige a tecnologia agricultura",
 		"a linha de ajuda escreve o motivo do Construir apagado")
+	_ok(String(hud._btn_melhorar.text) == String(ACOES.ROTULOS[ACOES.MELHORAR]),
+		"sem obra possível o rótulo volta ao genérico da tabela: Construir")
+	_ok(is_equal_approx(hud._btn_melhorar.size.x, hud.UNIDADE_LARGURA_DA_GRADE),
+		"e o botão volta à largura de uma coluna: %.0f px" % hud._btn_melhorar.size.x)
 	_ok(hud.melhoria_do_cartao() == "",
 		"apagado, o cartão não entrega melhoria nenhuma para a cena")
 	# O caminho da cena: um trabalhador de verdade numa partida de verdade, para o veredito do

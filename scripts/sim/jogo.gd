@@ -329,6 +329,11 @@ var obras_da_vitoria: Array = []
 # porque virar a chave do JSON no meio de uma partida em curso mudaria a regra debaixo do
 # jogador, e o save guarda o modelo com que a partida começou. Vazio vale o modelo do JSON.
 var modelo_de_vitoria := ""
+# Dificuldade do rival: "branda", "normal" ou "dura". Guardada na partida pelo mesmo motivo do
+# modelo de vitória, e sem ela a IA joga no normal, que é o comportamento medido até aqui. A
+# conta de cada nível mora em ia_rival.gd; aqui só se guarda a escolha e se repassa ao plano.
+# Ressalva 6 do dono: a IA estava agressiva demais e ele pediu um seletor.
+var dificuldade_do_rival := IA_RIVAL.DIFICULDADE_PADRAO
 # Dois lados sem cidade e sem colono não têm como voltar ao jogo; fechar na hora
 # evita arrastar até o limite de 300 turnos, que era o que acontecia.
 var fim_imediato_por_legado := true
@@ -386,6 +391,10 @@ func iniciar(semente_nova: int, largura := 34, altura := 24, config := {}) -> bo
 		modelo_de_vitoria = VITORIA.modelo_ativo({})
 	# Bárbaros furiosos: opção de mapa. Sem a chave, partida nova volta ao ritmo normal.
 	barbaros_furiosos = bool(config.get("barbaros_furiosos", false))
+	# Dificuldade do rival: pedido válido manda, e o que não for nível conhecido cai no normal,
+	# porque partida criada por ferramenta e teste antigo não traz a chave.
+	if config.has("dificuldade"):
+		dificuldade_do_rival = IA_RIVAL.dificuldade_de_configuracao(config.get("dificuldade"))
 	oponentes_pedidos = []
 	quantos_oponentes = -1
 	var pedido_de_oponentes = config.get("oponentes", [])
@@ -1186,7 +1195,8 @@ func expandir_fronteiras(dono: int) -> Array:
 		_anexar_casa(c, alvo)
 		j.cultura = int(j.cultura) - custo
 		c.cultura_gasta = int(c.get("cultura_gasta", 0)) + custo
-		_avisar("fronteira", "A fronteira de %s cresceu." % String(c.nome), dono)
+		_avisar_em("fronteira", "A fronteira de %s cresceu." % String(c.nome),
+			_casa_da_cidade(c), dono)
 		avisos.append("fronteira")
 	return avisos
 
@@ -1212,7 +1222,8 @@ func _comando_comprar_tile(comando: Dictionary) -> Dictionary:
 		return _falha("ouro insuficiente")
 	j.ouro = int(j.ouro) - preco
 	_anexar_casa(c, p)
-	_avisar("fronteira", "%s comprou uma casa por %d de ouro." % [String(c.nome), preco], dono)
+	_avisar_em("fronteira", "%s comprou uma casa por %d de ouro." % [String(c.nome), preco],
+		p, dono)
 	# Casa comprada é casa do jogador: entra em visão na hora, sem esperar o turno virar.
 	_recalcular_visao()
 	return {"ok": true, "motivo": "", "eventos": ["fronteira"]}
@@ -2963,7 +2974,7 @@ func _obra_do_turno(avisos: Array) -> void:
 		var casa: Vector2i = u.get("obra_casa", Vector2i(-1, -1))
 		if casa != u.tile:
 			_cancelar_obra(u)
-			_avisar("obra", "A obra de %s parou: o trabalhador saiu da casa." % MELHORIAS.nome(catalogo_melhorias, melhoria_id), int(u.dono))
+			_avisar_em("obra", "A obra de %s parou: o trabalhador saiu da casa." % MELHORIAS.nome(catalogo_melhorias, melhoria_id), casa, int(u.dono))
 			if not avisos.has("obra"):
 				avisos.append("obra")
 			continue
@@ -2976,7 +2987,7 @@ func _obra_do_turno(avisos: Array) -> void:
 		# E muda o extra que a conta das casas soma: a cópia do bloco morre junto.
 		_extras_do_bloco.clear()
 		_cancelar_obra(u)
-		_avisar("obra", "%s ergueu %s em %d,%d." % [String(jogador(int(u.dono)).get("nome", "")), MELHORIAS.nome(catalogo_melhorias, melhoria_id), casa.x, casa.y], int(u.dono))
+		_avisar_em("obra", "%s ergueu %s em %d,%d." % [String(jogador(int(u.dono)).get("nome", "")), MELHORIAS.nome(catalogo_melhorias, melhoria_id), casa.x, casa.y], casa, int(u.dono))
 		if not avisos.has("obra"):
 			avisos.append("obra")
 
@@ -3117,9 +3128,42 @@ func _andar_pela_rota(u: Dictionary) -> int:
 			_parar_com_motivo(u, "o passo custa mais que o movimento da unidade")
 			return gasto
 		# A peça da outra família divide a casa e não segura a caminhada: só a da mesma família,
-		# que disputa a vaga, faz a unidade esperar o turno seguinte.
+		# que disputa a vaga, segura. Casa com peça de outro dono nunca é atravessada: ali se
+		# ataca, não se passa.
 		if not cabe_na_casa(u, passo):
-			break
+			var bloqueio := _ocupante_da_mesma_familia(u, passo)
+			# Passagem pela casa do próprio dono (ressalva 9 do dono): com para onde seguir no
+			# mesmo turno, a unidade atravessa a casa do aliado e termina na seguinte, pagando os
+			# dois passos. O aliado fica onde está, e a regra da casa continua valendo: ninguém
+			# termina o turno dividindo casa com peça da mesma família. Sem essa passagem a peça
+			# esperava para sempre atrás do aliado parado, que é o que o dono viu.
+			# Atravessar só vale para a casa do próprio dono: peça de outro dono é alvo de ataque,
+			# nunca caminho, então o bloqueio de dono alheio para a caminhada como sempre parou.
+			if bloqueio.is_empty() or int(bloqueio.get("dono", -1)) != int(u.dono) or restante.size() < 2:
+				break
+			var seguinte: Vector2i = restante[1]
+			if not mapa.existe(seguinte) or not passavel_pela_unidade(u, seguinte):
+				break
+			if not cabe_na_casa(u, seguinte) or int(u.get("movimentos", 0)) <= custo:
+				break
+			var origem: Vector2i = u.tile
+			u.tile = passo
+			var custo_do_seguinte := custo_do_passo(u, seguinte)
+			u.tile = origem
+			if custo_do_seguinte <= 0 or custo_do_seguinte > teto:
+				break
+			if custo + custo_do_seguinte > int(u.movimentos):
+				break
+			var saiu_da_agua := String(mapa.tipo(u.tile)) == "água"
+			u.tile = seguinte
+			_largar_postura(u)
+			u.movimentos = int(u.movimentos) - custo - custo_do_seguinte
+			if saiu_da_agua != (String(mapa.tipo(seguinte)) == "água"):
+				u.movimentos = 0
+			gasto += custo + custo_do_seguinte
+			restante.remove_at(0)
+			restante.remove_at(0)
+			continue
 		if custo > int(u.movimentos):
 			break
 		var saia_da_agua := String(mapa.tipo(u.tile)) == "água"
@@ -3146,7 +3190,8 @@ func _parar_com_motivo(u: Dictionary, motivo: String) -> void:
 	u.rota = []
 	u.motivo_parada = motivo
 	if int(u.dono) == DONO_DA_VEZ:
-		_avisar("rota", "A caminhada da unidade %d parou: %s." % [int(u.id), motivo], int(u.dono))
+		_avisar_em("rota", "A caminhada da unidade %d parou: %s." % [int(u.id), motivo],
+		u.tile, int(u.dono))
 
 
 func _motivo_do_passo_bloqueado(u: Dictionary, passo: Vector2i) -> String:
@@ -3462,7 +3507,7 @@ func _comando_fundar(comando: Dictionary) -> Dictionary:
 	})
 	unidades.erase(u)
 	_cortar_rotas_na_casa(p, dono)
-	_avisar("cidade", "A cidade de %s foi fundada." % nome, dono)
+	_avisar_em("cidade", "A cidade de %s foi fundada." % nome, p, dono)
 	# A peça muda, então a visão muda. Medido: colono e cidade têm o mesmo raio na mesma
 	# casa, então fundar não abre casa nova por si; o que entra em visão é o território
 	# de sete casas que nasce com a cidade, e é isso que a prova da fase 15 confere.
@@ -4169,6 +4214,28 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 	# de um arqueiro a dois tiles anunciaria a morte de um alvo que continua de pé.
 	if eh_alvo_de_cidade and not (int(u.alcance) <= 1 and _distancia_hex(u.tile, alvo_tile) == 1):
 		saida.mata = false
+	# Revide da cidade (ressalva 12 do dono): a cidade de pé acerta quem a atacou de perto, uma vez
+	# por turno, sem exigir muralha nem guarnição. A conta é do módulo de combate; aqui só se monta
+	# o pedido com a defesa que a cidade já tem e se deixa o resultado na prévia. A marca do turno
+	# só é gravada no ato, porque prever o revide não é revidar, e a prévia tem de dizer a
+	# verdade ao jogador antes de ele gastar o movimento.
+	# Só o corpo a corpo leva o troco: no Civ V quem bombardeia de duas casas não é atingido pela
+	# cidade, senão o arqueiro não teria por que existir no cerco. A cidade continua com o ataque
+	# de fim de turno dela (_defender_cidades), que é outro golpe e pede Muralha ou guarnição.
+	var revide: Dictionary = {}
+	if eh_cidade and not bool(saida.mata) and int(u.alcance) <= 1:
+		var pedido_de_revide := {
+			"populacao": int(d.get("populacao", 1)),
+			"defesa": forca_alvo,
+			"vida_da_cidade": maxi(0, int(d.vida) - dano_aplicado),
+			"turno": turno,
+			"distancia": _distancia_hex(u.tile, alvo_tile),
+			"alcance": 1,
+			"atacante": {"id": int(u.id), "vida": int(u.vida)},
+		}
+		pedido_de_revide[COMBATE.CAMPO_DO_TURNO_DO_REVIDE] = int(d.get(COMBATE.CAMPO_DO_TURNO_DO_REVIDE, 0))
+		revide = COMBATE.revide_da_cidade(pedido_de_revide)
+		saida.dano_no_atacante = int(revide.get("dano", 0))
 	if not aplicar:
 		return saida
 
@@ -4220,7 +4287,8 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 		if era_capital:
 			texto_da_conquista = "%s tomou a capital de %s: %s." % [
 				quem, rotulo_do_dono(dono_antigo), String(d.nome)]
-		_avisar("conquista", texto_da_conquista, int(u.dono), dono_antigo, era_capital)
+		_avisar_em("conquista", texto_da_conquista, alvo_tile, int(u.dono), dono_antigo,
+			era_capital)
 		avisos.append("conquista")
 	else:
 		d.vida = maxi(0, int(d.vida) - dano_aplicado)
@@ -4229,6 +4297,15 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 		# então o aviso dela aponta para o próprio estado.
 		_avisar_combate("%s atacou %s: restam %d de vida." % [
 			quem, String(d.nome), int(d.vida)], int(u.dono), int(d.get("dono", DONO_CIDADE_ESTADO)), alvo_tile)
+		# O revide chega agora, na mesma batida em que a cidade levou o golpe. A vida da unidade
+		# muda aqui e o "perdeu um" logo abaixo já enxerga a baixa do revide, sem um segundo
+		# lugar para matar unidade.
+		if bool(revide.get("revida", false)):
+			u.vida = int(revide.get("vida_do_alvo", u.vida))
+			d[COMBATE.CAMPO_DO_TURNO_DO_REVIDE] = int(revide.get(COMBATE.CAMPO_DO_TURNO_DO_REVIDE, turno))
+			_avisar_combate("%s revidou: %s perdeu %d de vida." % [
+				String(d.nome), String(u.tipo), int(revide.get("dano", 0))],
+				int(u.dono), int(d.get("dono", DONO_CIDADE_ESTADO)), alvo_tile)
 	if int(u.vida) <= 0:
 		unidades.erase(u)
 		if not avisos.has("conquista"):
@@ -4827,7 +4904,8 @@ func resumo_de_vitoria() -> Dictionary:
 func visao_diplomacia() -> Dictionary:
 	if relacao.is_empty() or lider_atual == "":
 		return {"ok": false, "motivo": "Nenhum líder nesta partida."}
-	var resumo: Dictionary = DIPLOMACIA.resumo(estado_para_vitoria(), relacao, lider(), turno)
+	var resumo: Dictionary = DIPLOMACIA.resumo(estado_para_vitoria(), relacao, lider(), turno,
+		DONO_RIVAL, IA_RIVAL.limiar_de_paz(dificuldade_do_rival))
 	resumo["ok"] = true
 	resumo["motivo"] = ""
 	resumo["turno"] = turno
@@ -4852,6 +4930,15 @@ func _comando_diplomacia(comando: Dictionary) -> Dictionary:
 	var permissao: Dictionary = DIPLOMACIA.aceitaria(retrato, relacao, lider(), acao, turno)
 	if not bool(permissao.get("ok", false)):
 		return _falha(String(permissao.get("motivo", "")))
+	# Segunda porta da paz, agora pela dificuldade: o rival brando larga a guerra com uma opinião
+	# que o duro ainda recusa. A conta do preço continua sendo da diplomacia; aqui só se pergunta
+	# se o nível escolhido aceita assinar, para a ressalva 6 alcançar a mesa de negociação.
+	if acao == DIPLOMACIA.PAZ:
+		var parecer: Dictionary = DIPLOMACIA.pedido_de_paz(retrato, relacao, lider(), turno)
+		if not IA_RIVAL.aceita_paz(int(parecer.get("opiniao", 0)), dificuldade_do_rival):
+			return _falha("%s não assina paz no nível %s: com a opinião em %d ele precisa de %d." % [
+				rotulo_do_dono(DONO_RIVAL), dificuldade_do_rival, int(parecer.get("opiniao", 0)),
+				IA_RIVAL.limiar_de_paz(dificuldade_do_rival)])
 	var custo := int(permissao.get("custo", 0))
 	if custo > int(jogadores[DONO_DA_VEZ].get("ouro", 0)):
 		return _falha("Ouro insuficiente: %s custa %d de ouro." % [acao, custo])
@@ -4899,7 +4986,10 @@ func _registrar_guerra_do_ataque(dono_atacante: int, dono_alvo: int) -> void:
 		if do_atacante.is_empty():
 			return
 		if not bool(do_atacante.get("guerra", false)):
-			do_atacante["guerra"] = true
+			# A declaração entra pela diplomacia, que grava na memória de quem foi a guerra
+			# (ressalva 11 do dono: quem só revida não pode perder opinião por isso).
+			DIPLOMACIA.registrar_declaracao_do_lider(do_atacante,
+				lideres.get(lider_do_dono(dono_atacante), {}), turno)
 			# Guerra declarada contra o jogador é coisa do império dele: ele precisa ouvir a
 			# frase na hora em que o primeiro golpe cai, e não descobrir pela vida da cidade.
 			_avisar("guerra", "%s declarou guerra a você." % rotulo_do_dono(dono_atacante),
@@ -5160,9 +5250,15 @@ func visao_rival(dono: int) -> Dictionary:
 	var atual := pesquisa_atual(dono)
 
 	var retrato := {
-		"dono": dono, "turno": turno,
+		"dono": dono,
 		"largura": mapa.largura, "altura": mapa.altura,
 		"grade": grade, "vizinhos": vizinhos,
+		# Turno da partida e guerra em curso com este dono: as duas respostas são da dificuldade
+		# da IA. Sem o turno, o plano lê 1 e a janela de tranquilidade da branda nunca vence,
+		# então o rival brando fica em paz a partida inteira; sem a guerra, o brando que já está
+		# em guerra não revida até a janela vencer, e fica de saco de pancada.
+		"turno": turno,
+		"guerra": em_guerra_com(dono),
 		# Memória de distância em passos do plano da IA: a partida é dona dela, porque só a
 		# topologia do mapa manda na resposta, e o plano devolve o que somou para a próxima
 		# peça e para o próximo turno não pagarem a mesma busca.
@@ -5246,7 +5342,9 @@ func _jogar_ia(dono: int) -> Array:
 	var recusados := 0
 	var movimentos_pendentes: Array = []
 	var visao := visao_rival(dono)
-	for cmd in IA_RIVAL.planejar(visao):
+	# O plano lê a dificuldade presa na partida: sem ela o módulo joga no normal, que é o mesmo
+	# plano de antes da ressalva 6.
+	for cmd in IA_RIVAL.planejar(visao, dificuldade_do_rival):
 		if typeof(cmd) != TYPE_DICTIONARY:
 			continue
 		# O dono joga como ele mesmo: sem isso, produzir e mover caem na validação do jogador 0.
@@ -5665,7 +5763,8 @@ func abrir_turno() -> Dictionary:
 			if int(c.comida) >= alvo:
 				c.comida = int(c.comida) - alvo
 				c.populacao = pop + 1
-				_avisar("crescimento", "%s cresceu para %d." % [c.nome, pop + 1], dono)
+				_avisar_em("crescimento", "%s cresceu para %d." % [c.nome, pop + 1],
+					_casa_da_cidade(c), dono)
 				avisos.append("crescimento")
 
 		# A produção entra depois do crescimento: o turno já conta a população nova.
@@ -5847,12 +5946,14 @@ func _defender_cidades(dono: int, avisos: Array, ataques: Array) -> void:
 			"derrubou": derrubou,
 		})
 		if derrubou:
-			_avisar("combate", "%s derrubou um %s com %d de dano." % [
-				String(c.nome), String(alvo.tipo), dano], int(c.dono), int(alvo.dono))
+			_avisar_em("combate", "%s derrubou um %s com %d de dano." % [
+				String(c.nome), String(alvo.tipo), dano], _casa_da_cidade(c),
+				int(c.dono), int(alvo.dono))
 			unidades.erase(alvo)
 		else:
-			_avisar("combate", "%s acertou um %s: %d de dano, restam %d de vida." % [
-				String(c.nome), String(alvo.tipo), dano, int(alvo.vida)], int(c.dono), int(alvo.dono))
+			_avisar_em("combate", "%s acertou um %s: %d de dano, restam %d de vida." % [
+				String(c.nome), String(alvo.tipo), dano, int(alvo.vida)], _casa_da_cidade(c),
+				int(c.dono), int(alvo.dono))
 		if not avisos.has("combate"):
 			avisos.append("combate")
 
@@ -5925,8 +6026,9 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 			if not bool(c.get("travada", false)) or String(c.get("motivo_travada", "")) != "teto":
 				c.travada = true
 				c.motivo_travada = "teto"
-				_avisar("cidade", "Teto de unidades em %s: %d de %d. Cresça a cidade ou gaste a tropa." % [
-					nome, unidades_do_dono(int(c.dono)), teto_de_unidades(int(c.dono))], int(c.dono))
+				_avisar_em("cidade", "Teto de unidades em %s: %d de %d. Cresça a cidade ou gaste a tropa." % [
+					nome, unidades_do_dono(int(c.dono)), teto_de_unidades(int(c.dono))],
+					_casa_da_cidade(c), int(c.dono))
 				avisos.append("teto")
 			return
 		var livres := _tile_livre_proximo(c.tile, item_id, int(c.dono))
@@ -5936,7 +6038,8 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 			if not bool(c.get("travada", false)):
 				c.travada = true
 				c.motivo_travada = "espaco"
-				_avisar("cidade", "Sem espaço para a unidade de %s." % nome, int(c.dono))
+				_avisar_em("cidade", "Sem espaço para a unidade de %s." % nome,
+					_casa_da_cidade(c), int(c.dono))
 				avisos.append("sem espaco")
 			return
 		var destino: Vector2i = livres[0]
@@ -5950,10 +6053,11 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 			if not bool(c.get("travada", false)):
 				c.travada = true
 				c.motivo_travada = "espaco"
-				_avisar("cidade", "Sem espaço para a unidade de %s." % nome, int(c.dono))
+				_avisar_em("cidade", "Sem espaço para a unidade de %s." % nome,
+					_casa_da_cidade(c), int(c.dono))
 				avisos.append("sem espaco")
 			return
-		_avisar("cidade", "Unidade pronta em %s." % nome, int(c.dono))
+		_avisar_em("cidade", "Unidade pronta em %s." % nome, _casa_da_cidade(c), int(c.dono))
 	elif String(item.tipo) == "maravilha":
 		# A corrida da maravilha é resolvida aqui, no turno em que a conta fecha: quem chega
 		# primeiro ergue, e quem já tinha o item na fila perde a obra e o progresso. Sem este
@@ -5963,18 +6067,20 @@ func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
 			c.fila = ""
 			c.progresso = 0
 			c.travada = false
-			_avisar("maravilha", "Outro povo ergueu %s antes: %s perdeu a obra e a produção." % [
-				String(item.nome), nome], int(c.dono), int(c.id), true)
+			_avisar_em("maravilha", "Outro povo ergueu %s antes: %s perdeu a obra e a produção." % [
+				String(item.nome), nome], _casa_da_cidade(c), int(c.dono), int(c.id), true)
 			return
 		maravilhas.append(MARAVILHAS.entrada_nova(item_id, int(c.dono), int(c.id), turno))
-		_avisar("maravilha", "Maravilha concluída em %s: %s (%s). Legado +%d." % [
+		_avisar_em("maravilha", "Maravilha concluída em %s: %s (%s). Legado +%d." % [
 			nome, String(item.nome), MARAVILHAS.texto_da_renda(catalogo_maravilhas, item_id),
-			MARAVILHAS.pontos_de_legado(catalogo_maravilhas, item_id)], int(c.dono), int(c.id), true)
+			MARAVILHAS.pontos_de_legado(catalogo_maravilhas, item_id)], _casa_da_cidade(c),
+			int(c.dono), int(c.id), true)
 	else:
 		var lista: Array = c.get("edificios", [])
 		lista.append(item_id)
 		c.edificios = lista
-		_avisar("edificio", "Edifício concluído em %s." % nome, int(c.dono))
+		_avisar_em("edificio", "Edifício concluído em %s." % nome, _casa_da_cidade(c),
+			int(c.dono))
 
 	c.fila = ""
 	c.progresso = 0
@@ -6006,11 +6112,31 @@ func _tile_livre_proximo(origem: Vector2i, tipo := "", dono := DONO_DA_VEZ) -> A
 # povo. Os três entram no evento porque o filtro de notificação (scripts/sim/eventos.gd)
 # precisa saber de quem é o fato: sem isso o boletim do rival voltava a passar, que é
 # exatamente o que o dono mandou calar em 05/12/2026.
-func _avisar(tipo: String, texto: String, dono := -1, alvo := -1, capital := false) -> void:
+func _avisar(tipo: String, texto: String, dono := -1, alvo := -1, capital := false,
+		casa := Vector2i(-1, -1)) -> void:
 	var e := {"turno": turno, "tipo": tipo, "texto": texto, "dono": int(dono), "alvo": int(alvo)}
 	if capital:
 		e["capital"] = true
+	if casa.x >= 0 and casa.y >= 0:
+		# Duas chaves inteiras, e não um Vector2i: o evento é gravado junto do estado e volta pelo
+		# mesmo caminho, e inteiro atravessa o formato sem depender de conversão de tipo. A casa é
+		# o que deixa o aviso clicável no HUD (ressalva 7 do dono), que leva a câmera até o lugar.
+		e["casa_x"] = int(casa.x)
+		e["casa_y"] = int(casa.y)
 	eventos.append(e)
+
+
+# Aviso que já sabe onde aconteceu: mesma função de cima, com a casa na frente, para as chamadas
+# que têm o lugar na mão não escreverem três valores padrão no meio da frase.
+func _avisar_em(tipo: String, texto: String, casa: Vector2i, dono := -1, alvo := -1,
+		capital := false) -> void:
+	_avisar(tipo, texto, dono, alvo, capital, casa)
+
+
+# A casa da cidade como Vector2i: o dicionário já guarda o tile assim, e esta função só nomeia a
+# leitura para a chamada do aviso não parecer um cast perdido.
+func _casa_da_cidade(c: Dictionary) -> Vector2i:
+	return c.get("tile", Vector2i(-1, -1))
 
 
 # Combate em que nem o atacante nem o alvo são jogador: é o bárbaro batendo na cidade-estado,
@@ -6023,7 +6149,7 @@ func _avisar_combate(texto: String, dono: int, alvo: int, casa: Vector2i) -> boo
 		if not visivel_para(DONO_DA_VEZ, casa):
 			return false
 		dono = DONO_DA_VEZ
-	_avisar("combate", texto, dono, alvo)
+	_avisar("combate", texto, dono, alvo, false, casa)
 	return true
 
 
@@ -7114,6 +7240,11 @@ func assinatura() -> String:
 	# duas partidas iguais assinariam igual com acampamentos diferentes, que é estado escondido.
 	if barbaros_furiosos:
 		partes.append("barbaros_furiosos")
+	# Dificuldade entra na assinatura só quando não é o normal: no normal a partida assina
+	# exatamente como assinava antes da ressalva 6, e o rebaseline feito para as outras frentes
+	# não precisa de uma linha a mais por causa desta.
+	if dificuldade_do_rival != IA_RIVAL.DIFICULDADE_PADRAO:
+		partes.append("dificuldade=" + dificuldade_do_rival)
 	var acampamentos_assinatura := PackedStringArray()
 	var ordem_dos_acampamentos := acampamentos.duplicate()
 	ordem_dos_acampamentos.sort_custom(func(a, b): return int(a.id) < int(b.id))
@@ -7184,6 +7315,9 @@ func retrato() -> Dictionary:
 		# chave do JSON não muda a regra de um save em curso. Arquivo antigo não tem a chave e
 		# cai no modelo do JSON ao carregar, que é o que a partida dele já usava.
 		"modelo_de_vitoria": modelo_de_vitoria,
+		# A dificuldade do rival vai junto pelo mesmo motivo: carregar uma partida branda não
+		# pode devolver a IA dura. Arquivo antigo não tem a chave e cai no normal.
+		"dificuldade": dificuldade_do_rival,
 		# Era dourada e grandes pessoas: sem elas no arquivo, carregar uma partida esquecia a era em
 		# curso, os pontos acumulados e a pessoa esperando uso. As chaves são por dono e vão em
 		# texto porque chave de dicionário vira texto no JSON de qualquer jeito.
@@ -7734,6 +7868,10 @@ func carregar_retrato(novo: Dictionary) -> bool:
 			"turno_da_unidade": int(acampamento.get("turno_da_unidade", 0)),
 		})
 	barbaros_furiosos = bool(novo.get("barbaros_furiosos", false))
+	# Dificuldade: o arquivo manda, e o que faltar ou não for nível conhecido volta ao normal.
+	# A leitura passa pela mesma função da partida nova, então um save com texto estragado não
+	# vira nível inventado.
+	dificuldade_do_rival = IA_RIVAL.dificuldade_de_configuracao(novo.get("dificuldade", ""))
 
 	# Cidades-estado: as oito voltam com a casa, o território, a vida e a guarnição, e a memória do
 	# jogador (influência, avistadas, missões) volta junto. Arquivo anterior à fatia C não tem

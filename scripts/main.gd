@@ -302,6 +302,10 @@ var _partida_nova_do_titulo := false
 
 var shot_path := ""
 var cidade_na_captura := false
+# Só serve para a captura: acende a placa do centro de baixo com o primeiro dono da IA, para a
+# imagem provar o indicador de quem está jogando (ressalva 4 do dono). Fora da captura a placa
+# só acende durante a virada de turno, um quadro por dono, e nenhuma imagem alcança isso.
+var vez_na_captura := false
 # Só serve para a captura: a nação do jogador, em vez da que a semente sorteia.
 var povo_na_captura := ""
 # Só serve para a captura: abre a tela de tecnologia antes do quadro.
@@ -326,6 +330,10 @@ var guerra_na_captura := false
 # Só serve para a captura: abre a diplomacia com a opinião em faixa cordial, para o quadro mostrar
 # o rosto de amigo na mesma placa em que a de guerra mostra raiva.
 var cordial_na_captura := false
+# Só serve para a captura: a guerra declarada pelo RIVAL, e não pelo jogador. É o estado em que a
+# "Pedir paz" fica habilitada na tela, porque quem se defende não perde opinião (ressalva 11 do
+# dono) e a mesa de negociação abre com a opinião que a partida começou.
+var guerra_dela_na_captura := false
 var combate_na_captura := false
 # Só serve para a captura: a prévia do combate com o ponteiro fora do inimigo, para o quadro
 # mostrar o cartão que agora fica aberto pelo alvo único do cartão da unidade.
@@ -425,6 +433,9 @@ func _ready() -> void:
 		elif arg == "--cidade":
 			# Só serve para a captura: abre o painel da cidade antes do quadro.
 			cidade_na_captura = true
+		elif arg == "--vez":
+			# Só serve para a captura: acende a placa de quem está jogando, no centro de baixo.
+			vez_na_captura = true
 		elif arg == "--vila":
 			# Só serve para a captura: funda uma cidade grande, sem painel, e fecha o zoom nela.
 			vila_na_captura = true
@@ -495,6 +506,12 @@ func _ready() -> void:
 			# que a placa troca de rosto nos dois sentidos, e não só escurece.
 			diplomacia_na_captura = true
 			cordial_na_captura = true
+		elif arg == "--diplomacia-guerra-dela":
+			# Só serve para a captura: a guerra declarada pelo rival, pelo mesmo caminho que o
+			# primeiro golpe dele usa. É o estado em que "Pedir paz" aparece habilitada, e é a
+			# imagem que prova a ressalva 10 do dono ("não achei como pedir paz").
+			diplomacia_na_captura = true
+			guerra_dela_na_captura = true
 		elif arg == "--autotest":
 			autotest = true
 			no_autoteste = true
@@ -1895,6 +1912,10 @@ func _setup_placas() -> void:
 	placas.name = "PlacasDeCidade"
 	add_child(placas)
 	placas.montar()
+	# O nome da cidade é clicável (ressalva 13): a placa só avisa qual cidade foi tocada, e quem
+	# decide o que abrir é o funil do painel, que é o mesmo do clique no hexágono.
+	if placas.has_signal("pedido_cidade"):
+		placas.pedido_cidade.connect(_ao_clicar_placa_de_cidade)
 
 
 func _atualizar_dados_das_placas() -> void:
@@ -1987,6 +2008,22 @@ func _autotest_placas() -> void:
 			"a placa fica inteira dentro da tela")
 		_ok_print(retangulo.position.y >= PlacaScript.TOPO_RESERVADO - 0.5,
 			"a placa não passa por baixo da barra do topo")
+		_ok_print(bool(ficha.get("clicavel", false)),
+			"a placa recebe clique, senão o nome da cidade é só desenho")
+		# Ressalva 13: o clique no nome abre a cidade, mesmo com unidade em cima do hexágono. A
+		# prova emite o mesmo evento que o motor entrega ao nó e mede o painel aberto, porque o
+		# que importa é a cidade aparecer, não a intenção do código.
+		var no_da_cidade: Control = _no_da_placa(id)
+		_ok_print(no_da_cidade != null, "a placa da capital é um nó que recebe evento")
+		hud.esconder_cidade()
+		if no_da_cidade != null:
+			var clique := InputEventMouseButton.new()
+			clique.button_index = MOUSE_BUTTON_LEFT
+			clique.pressed = true
+			no_da_cidade.gui_input.emit(clique)
+			_ok_print(hud.cidade_em_exibicao() == id,
+				"clicar no nome da cidade abre o painel dela")
+			hud.esconder_cidade()
 		var ancora := Vector2(-1.0, -1.0)
 		for d in _dados_das_placas:
 			if int(d.get("id", -1)) == id:
@@ -1996,6 +2033,14 @@ func _autotest_placas() -> void:
 	rig.target = alvo_antes
 	rig.global_position = camera_antes
 	await get_tree().process_frame
+
+
+func _no_da_placa(id: int) -> Control:
+	# O nó do nome de uma cidade, para a prova do clique chegar ao mesmo retângulo que o motor
+	# entrega ao jogador. Fica no main porque a camada das placas só expõe o desenho e os números.
+	if placas == null:
+		return null
+	return placas.no_da_placa(id)
 
 
 func _autotest_revezo() -> void:
@@ -2108,6 +2153,10 @@ func _setup_hud() -> void:
 		hud.pedido_comprar_tile.connect(_comprar_casa)
 	if hud.has_signal("pedido_diplomacia"):
 		hud.pedido_diplomacia.connect(_pedir_diplomacia)
+	# O clique no aviso pede a câmera sobre a casa que originou a notificação: o mesmo caminho do
+	# clique no minimapa, porque centralizar o mapa é uma conta só e ela já mora aqui.
+	if hud.has_signal("pedido_centro"):
+		hud.pedido_centro.connect(_ao_pedir_centro)
 	# Governo: a tela de escolhas é uma só, com dois modos. A política adotada e a doutrina
 	# escolhida chegam pelo mesmo sinal, porque as duas são "escolha do império" para o jogador.
 	if hud.has_signal("pedido_escolha"):
@@ -2121,7 +2170,7 @@ func _setup_hud() -> void:
 	# pilha sem filtro nenhum, e um deles era o boletim do adversário.
 	for e in jogo.eventos:
 		if EventosScript.interessa(e, DONO_HUMANO):
-			hud.avisar(String(e.texto))
+			_avisar_do_evento(e)
 	eventos_vistos = jogo.eventos.size()
 	# Tipografia: uma chamada cobre tudo o que montou() e montar() criaram na HUD e na lista de
 	# salvamentos. É idempotente, então pode repetir a cada partida e antes de cada captura
@@ -2858,8 +2907,28 @@ func _publicar_avisos() -> void:
 		# aqui só se pergunta se o fato é do império dele ou do mundo. A regra antiga, que só
 		# barrava o tipo "rival", deixava passar tudo o mais.
 		if EventosScript.interessa(e, DONO_HUMANO):
-			hud.avisar(String(e.texto))
+			_avisar_do_evento(e)
 		eventos_vistos += 1
+
+
+func _avisar_do_evento(e: Dictionary) -> void:
+	# O aviso herda a casa do evento quando a simulação a mandou junto: é ela que faz o cartão
+	# levar a câmera ao lugar quando o jogador clica nele (ressalva 7 do dono). Evento sem casa
+	# continua sendo aviso de leitura, como era antes, e o clique esquerdo segue sem fazer nada.
+	var casa := _casa_do_evento(e)
+	if casa.x >= 0 and casa.y >= 0:
+		hud.avisar_em(String(e.texto), casa)
+		return
+	hud.avisar(String(e.texto))
+
+
+func _casa_do_evento(e: Dictionary) -> Vector2i:
+	# A casa viaja em duas chaves inteiras porque o evento é gravado junto do estado. Combate,
+	# cidade fundada, obra, colheita e fronteira sabem onde aconteceram; pesquisa e política não
+	# têm lugar no mapa.
+	if not e.has("casa_x") or not e.has("casa_y"):
+		return Vector2i(-1, -1)
+	return Vector2i(int(e.casa_x), int(e.casa_y))
 
 
 # ------------------------------------------------------------------ painel da cidade
@@ -4393,15 +4462,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				# F10 reabre o menu inicial a qualquer momento.
 				_abrir_menu()
 			KEY_F1:
-				# F1 é o "mostrar dica" da barra: liga e desliga a legenda de teclas, que
-				# nasce escondida, e faz o mesmo com o cartão do tutorial (e, depois dele,
-				# o da vitória). Os dois juntos porque a legenda diz "F1 dica" e o cartão é
-				# a outra dica da tela.
+				# F1 é o "mostrar dica" da barra: liga e desliga o cartão dos atalhos, que
+				# desde a ressalva 1 é um cartão de leitura no meio da tela em vez das duas
+				# linhas espremidas na fita. Faz o mesmo com o cartão do tutorial (e, depois
+				# dele, o da vitória). Os dois juntos porque o cartão diz "F1 dica" e o tutorial
+				# é a outra dica da tela.
 				if hud != null:
 					var legenda: bool = hud.alternar_legenda()
 					hud.alternar_progresso()
-					hud.avisar("Legenda de teclas visivel" if legenda
-							else "Legenda de teclas escondida", COR_ESPERA)
+					hud.avisar("Atalhos visiveis" if legenda
+							else "Atalhos escondidos", COR_ESPERA)
 			KEY_ESCAPE:
 				# Esc fecha a tela de diplomacia primeiro, depois a de tecnologia, depois
 				# o painel da cidade e o da casa. Com o renomeio aberto, Esc cancela só o
@@ -4410,6 +4480,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				# de saída que a dica já anuncia. Sem seleção e sem painel, abre o menu.
 				if hud != null and hud.renomeando():
 					hud.fechar_renomeio()
+				elif hud != null and hud.atalhos_em_exibicao():
+					# Os atalhos do F1 ficam por cima de tudo, então o Esc deles vem primeiro:
+					# fechar o que está atrás sem o jogador ver seria adivinhação.
+					hud.alternar_legenda()
 				elif hud != null and hud.escolhas_abertas():
 					# A tela de escolhas é a última a abrir e fica por cima de todas: o Esc
 					# dela vem antes de diplomacia e tecnologia para não fechar o que está
@@ -4522,16 +4596,50 @@ func _click_select() -> void:
 
 
 func _alternar_cidade_do_tile(id: int) -> void:
-	# Mesma regra para o painel aberto pela cidade e pelo C: o segundo toque fecha.
+	# Mesma regra para o painel aberto pela cidade e pelo C: o segundo toque fecha. O painel da
+	# cidade é do jogador: ele mostra população, felicidade, fila e a lista inteira do que dá para
+	# produzir, com custo e turnos. Nada disso é informação pública, então cidade de outro dono
+	# não abre esse painel (ressalva 3 do dono). O clique na cidade alheia leva à conversa com
+	# quem a governa, que é onde esse assunto existe.
 	if hud == null or id < 0:
-		return
-	if hud.cidade_em_exibicao() == id:
-		hud.esconder_cidade()
 		return
 	var detalhe: Dictionary = jogo.cidade_detalhe(id)
 	if detalhe.is_empty():
 		return
+	if int(detalhe.dono) != jogo.DONO_DA_VEZ:
+		_abrir_diplomacia_da_cidade(detalhe)
+		return
+	if hud.cidade_em_exibicao() == id:
+		hud.esconder_cidade()
+		return
 	hud.mostrar_cidade(detalhe)
+
+
+func _abrir_diplomacia_da_cidade(detalhe: Dictionary) -> void:
+	# O que o jogador já vê no mapa de uma cidade alheia é nome, povo e defesa. Clicar nela pede o
+	# dono, e o único dono com tela de relação é o rival. Cidade-estado e bárbaro não têm
+	# diplomacia no jogo, e aí o aviso diz a verdade em vez de abrir uma tela vazia.
+	var dono := int(detalhe.get("dono", -1))
+	var nome := String(detalhe.get("dono_nome", "outro povo"))
+	if dono < jogo.DONO_RIVAL:
+		hud.avisar("De %s você só vê o que está no mapa: não há relação com esse povo." % nome,
+			COR_ESPERA)
+		return
+	if not jogo.conhece(jogo.DONO_RIVAL):
+		hud.avisar("Essa cidade é de um povo que você ainda não encontrou: explore o mapa.",
+			COR_ESPERA)
+		return
+	if hud.diplomacia_em_exibicao():
+		return
+	hud.mostrar_diplomacia(_dados_da_diplomacia())
+
+
+func _ao_clicar_placa_de_cidade(id: int) -> void:
+	# Clique no nome da cidade sobre o mapa (ressalva 13 do dono). A placa fica acima do telhado,
+	# então ela resolve a disputa entre o hexágono e o nome quando há unidade em cima da cidade:
+	# o retângulo do nome abre a cidade, o resto da casa continua escolhendo a peça.
+	_tocar("clique", -4.0)
+	_alternar_cidade_do_tile(id)
 
 
 func _select(id: int) -> void:
@@ -4888,16 +4996,35 @@ func _virar_turno_do_jogador() -> void:
 func _virar_turno_fatiado() -> void:
 	busy = true
 	var abertura: Dictionary = jogo.abrir_turno()
-	for dono in range(JogoScript.DONO_RIVAL, jogo.numero_de_donos()):
+	var donos := int(jogo.numero_de_donos())
+	for dono in range(JogoScript.DONO_RIVAL, donos):
+		# A placa da vez acende antes do `await` para o quadro que vem desenhar já com o nome
+		# do dono que vai agir: é o que responde "de quem é a vez" durante a espera (ressalva 4
+		# do dono). Ela some no fim do turno, quando a vez volta para o jogador.
+		_mostrar_vez(dono, dono - JogoScript.DONO_RIVAL + 1, maxi(donos - JogoScript.DONO_RIVAL, 1))
 		await get_tree().process_frame
 		# A partida pode ser desmontada (menu, fim de jogo) no meio da fatia: quem desmonta já
 		# limpou o `busy` e o `jogo`, e continuar aqui escreveria em nulo.
 		if jogo == null:
+			if hud != null:
+				hud.esconder_vez()
 			return
 		jogo.jogar_rival_de(dono)
 	jogo.fechar_turno(abertura["avisos"], abertura["ataques"])
+	hud.esconder_vez()
 	_depois_do_turno()
 	busy = false
+
+
+# Escreve na placa do centro de baixo o povo que está jogando agora, com a posição dele na fila
+# dos donos da IA ("2 de 5"). O main é quem sabe a cor e o nome: a HUD só desenha o que recebe.
+func _mostrar_vez(dono: int, indice: int, total: int) -> void:
+	if jogo == null or hud == null:
+		return
+	var texto := "Vez de %s" % jogo.rotulo_do_dono(int(dono))
+	if total > 1:
+		texto += "  ·  %d de %d" % [indice, total]
+	hud.mostrar_vez(texto, _cor_do_dono(int(dono)))
 
 
 # O que a cena faz depois que a simulação fechou o turno, igual nos dois caminhos: um passo só ou
@@ -5170,6 +5297,11 @@ func _carregar_partida(caminho: String = "") -> bool:
 	var modelo_salvo := String(jogo.modelo_de_vitoria)
 	if modelo_salvo != "":
 		opcoes_da_partida["modelo_vitoria"] = modelo_salvo
+	# O nível do rival volta pelo mesmo motivo: o R de uma partida na dura não pode recomeçar no
+	# normal, senão o recomeço muda a regra que o jogador escolheu na tela de partida nova.
+	var dificuldade_salva := String(jogo.dificuldade_do_rival)
+	if dificuldade_salva != "":
+		opcoes_da_partida["dificuldade"] = dificuldade_salva
 	grid.generate(semente_salva, largura_salva, altura_salva)
 	var bounds: Array = grid.map_bounds()
 	rig.bounds_min = bounds[0]
@@ -5783,6 +5915,18 @@ func _frame_for_shot() -> void:
 			print("cordial na captura: ok=%s opiniao=%d faixa=%s" % [
 				str(tributo.get("ok", false)), int(visao_da_guerra.get("opiniao", 0)),
 				str(visao_da_guerra.get("faixa", ""))])
+		if guerra_dela_na_captura:
+			# A declaração vem do rival, pela mesma função que o primeiro golpe dele usa: é o
+			# caminho que não cobra opinião do jogador (ressalva 11) e por isso deixa a "Pedir
+			# paz" habilitada. Nada aqui inventa relação: a mesa lê o que a partida guardou.
+			jogo._registrar_guerra_do_ataque(jogo.DONO_RIVAL, jogo.DONO_DA_VEZ)
+			visao_da_guerra = _dados_da_diplomacia()
+			var acoes: Dictionary = visao_da_guerra.get("acoes", {})
+			var da_paz: Dictionary = acoes.get(DiplomaciaScript.PAZ, {})
+			print("guerra dela na captura: opiniao=%d faixa=%s guerra=%s paz=%s motivo=%s" % [
+				int(visao_da_guerra.get("opiniao", 0)), str(visao_da_guerra.get("faixa", "")),
+				str(visao_da_guerra.get("guerra", false)), str(da_paz.get("ok", false)),
+				str(da_paz.get("motivo", ""))])
 		_tecla_do_teste(KEY_D)
 		if guerra_na_captura or cordial_na_captura:
 			await get_tree().process_frame
@@ -5916,6 +6060,19 @@ func _frame_for_shot() -> void:
 			hud._trilho_cidade.global_position.x + hud._trilho_cidade.size.x,
 			hud._painel_cidade.global_position.x, hud._painel_cidade.global_position.y,
 			hud._painel_cidade.size.x, hud._painel_cidade.size.y])
+	if vez_na_captura:
+		# Acende a placa do centro de baixo pela mesma função da virada de turno, com o primeiro
+		# dono da IA e a posição dele na fila. A imagem passa a provar o indicador de quem está
+		# jogando, que fora da captura só existe por um quadro no meio da espera.
+		# O contato entra marcado porque a placa escreve o nome do povo: sem contato ela
+		# escreveria "Povo desconhecido", que é o certo na partida cega e inútil na imagem.
+		jogo.marcar_contato(jogo.DONO_RIVAL)
+		_mostrar_vez(DONO_RIVAL, 1, maxi(int(jogo.numero_de_donos()) - JogoScript.DONO_RIVAL, 1))
+		await get_tree().process_frame
+		var caixa: Control = hud._caixa_da_vez
+		print("vez na captura: texto=%s caixa=%.0fx%.0f em %.0f,%.0f" % [
+			hud.vez_em_exibicao(), caixa.size.x, caixa.size.y, caixa.global_position.x,
+			caixa.global_position.y])
 	await RenderingServer.frame_post_draw
 	if _linha_rota != null:
 		# O que a imagem realmente tem: lido depois de assentar o quadro, e não no clique, quando
@@ -6267,10 +6424,18 @@ func _autotest() -> void:
 			var casa_original: Vector2i = unidade_rival.tile
 			unidade_rival.tile = cidade_rival
 			hovered = cidade_rival
+			# Ressalva 3 do dono: cidade de outro dono não abre o painel do jogador, que é a
+			# lista de produção do império dele. O clique pede o dono: cidade do rival abre a
+			# conversa com quem a governa, e cidade-estado ou bárbaro respondem com aviso,
+			# porque não têm tela de relação no jogo.
+			var dona := int(jogo.cidade_no_tile(cidade_rival).get("dono", -1))
+			var podia_abrir := bool(dona == jogo.DONO_RIVAL and jogo.conhece(jogo.DONO_RIVAL))
+			hud.esconder_diplomacia()
 			_click_select()
-			_ok_print(selecionada < 0
-				and hud.cidade_em_exibicao() == int(jogo.cidade_no_tile(cidade_rival).get("id", -1)),
-				"clique na guarnição do rival abre a cidade sem selecionar a unidade dele")
+			_ok_print(selecionada < 0 and hud.cidade_em_exibicao() < 0
+				and hud.diplomacia_em_exibicao() == podia_abrir,
+				"clique na guarnição do rival não seleciona a unidade dele nem abre painel alheio")
+			hud.esconder_diplomacia()
 			unidade_rival.tile = casa_original
 			hud.esconder_cidade()
 	else:
@@ -8723,6 +8888,65 @@ func _autotest_dica_da_barra() -> void:
 		_ok_print(texto.contains(atalho), "a dica da barra anuncia %s" % atalho)
 	_ok_print(not texto.contains("P para a rota"),
 		"a dica nao repete a tecla P, que ja mora no botao Parar")
+
+	# Ressalva 1 do dono ("muito verboso e muita informacao condensada"): a fita nao escreve
+	# mais atalho nenhum. O F1 abre um cartao de leitura com a lista inteira. As provas medem
+	# o cartao, as linhas e o vai e volta da tecla, porque a lista e o que o jogador le agora.
+	_ok_print(not bool(hud._lbl_dica.visible),
+		"a fita nao escreve atalho nenhum: a dica existe so como fonte medida")
+	var cartao: Rect2 = hud.retangulo_do_cartao_de_atalhos()
+	_ok_print(cartao.size.x > 0.0 and cartao.size.y > 0.0
+		and cartao.position.x >= 0.0 and cartao.position.y >= 0.0
+		and cartao.end.x <= hud.largura_da_tela() and cartao.end.y <= hud.altura_da_tela(),
+		"o cartao dos atalhos cabe na tela (%.0f x %.0f em %.0f,%.0f)" % [
+			cartao.size.x, cartao.size.y, cartao.position.x, cartao.position.y])
+	var lista: Array = hud.atalhos_do_painel()
+	_ok_print(lista.size() == 25,
+		"o cartao dos atalhos lista os 25 atalhos (lista=%d)" % lista.size())
+	var vazios := 0
+	var chaves := {}
+	var repetidas: Array = []
+	for item in lista:
+		var tecla := String(item["tecla"])
+		var acao := String(item["acao"])
+		if tecla.is_empty() or acao.is_empty():
+			vazios += 1
+		if chaves.has(tecla):
+			repetidas.append(tecla)
+		chaves[tecla] = true
+	_ok_print(vazios == 0, "todo atalho do cartao tem tecla e frase (vazios=%d)" % vazios)
+	_ok_print(repetidas.is_empty(),
+		"nenhuma tecla aparece duas vezes no cartao (repetidas=%s)" % str(repetidas))
+	var caixas: Array = hud.caixa_de_cada_atalho()
+	_ok_print(caixas.size() == lista.size(),
+		"cada atalho da lista tem a caixa da tecla desenhada (caixas=%d)" % caixas.size())
+	var fora := 0
+	var cruzam := 0
+	for i in caixas.size():
+		var caixa: Rect2 = caixas[i]
+		if not cartao.encloses(caixa):
+			fora += 1
+		for j in range(i + 1, caixas.size()):
+			var outra: Rect2 = caixas[j]
+			if caixa.intersects(outra):
+				cruzam += 1
+	_ok_print(fora == 0, "toda tecla do cartao cai dentro do cartao (fora=%d)" % fora)
+	_ok_print(cruzam == 0, "as teclas do cartao nao se cruzam (cruzamentos=%d)" % cruzam)
+	# As frases também não podem invadir a coluna do lado: cada rótulo tem de terminar antes do
+	# começo da coluna seguinte, que é o defeito de "informação condensada" do dono.
+	var frase_longa := 0
+	for linha in hud._linhas_atalhos:
+		var rotulo: Label = linha["rotulo"]
+		var largura := float(rotulo.size.x)
+		if rotulo.position.x + largura > hud.ATALHOS_LARGURA - 24.0:
+			frase_longa += 1
+	_ok_print(frase_longa == 0, "as frases do cartao cabem na coluna (longas=%d)" % frase_longa)
+	var aberto_antes: bool = hud.legenda_em_exibicao()
+	hud.alternar_legenda()
+	var aberto: bool = hud.legenda_em_exibicao()
+	hud.alternar_legenda()
+	_ok_print(not aberto_antes and aberto and not hud.legenda_em_exibicao(),
+		"F1 abre e fecha o cartao dos atalhos")
 
 
 func _autotest_grade_de_leitura() -> void:

@@ -13,6 +13,7 @@ extends SceneTree
 const SALVAR := preload("res://scripts/sim/salvar.gd")
 const JOGO := preload("res://scripts/sim/jogo.gd")
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
+const IA := preload("res://scripts/sim/ia_rival.gd")
 # user:// para a suíte não deixar arquivo temporário dentro do projeto.
 const PASTA := "user://teste_salvar"
 const ARQ := PASTA + "/partida.json"
@@ -24,7 +25,7 @@ const SEMENTE := 20261202
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 492
+const TOTAL_ESPERADO := 501
 
 var falhas := 0
 var provas := 0
@@ -47,6 +48,7 @@ func _initialize() -> void:
 	_conferir_conferir()
 	_conferir_caminho_impossivel()
 	_conferir_gravacao_atomica()
+	_conferir_dificuldade_no_arquivo()
 	_conferir_partida_real()
 	_conferir_partida_de_seis()
 	_conferir_arquivo_v1_territorio()
@@ -2042,6 +2044,39 @@ func _conferir_arquivo_automatico() -> void:
 	_ok(int(volta.turno) == 20, "a simulacao carregada esta no turno 20")
 	_ok(volta.assinatura() == jogo.assinatura(),
 		"o autosave do turno 20 devolve exatamente a partida que foi gravada")
+
+
+func _conferir_dificuldade_no_arquivo() -> void:
+	# A dificuldade nasce no normal, e a assinatura só ganha a linha dela quando não é o normal.
+	# Sem esta prova a partida nova saía com a dificuldade vazia, escrevia "dificuldade=" na
+	# assinatura e o retrato carregado assinava diferente do que foi gravado, quebrando todas as
+	# provas de ida e volta desta suíte de uma vez.
+	var normal = JOGO.new()
+	normal.iniciar(SEMENTE, 34, 24)
+	_ok(String(normal.dificuldade_do_rival) == IA.DIFICULDADE_NORMAL,
+		"a partida nova nasce no normal, veio \"%s\"" % String(normal.dificuldade_do_rival))
+	_ok(not normal.assinatura().contains("dificuldade="),
+		"partida no normal nao escreve linha de dificuldade na assinatura")
+	var normal_volta = JOGO.new()
+	_ok(normal_volta.carregar_retrato(normal.retrato_para_arquivo()),
+		"a partida no normal carrega de volta")
+	_ok(normal_volta.assinatura() == normal.assinatura(),
+		"e a partida no normal assina igual depois de carregar")
+
+	# Na dificuldade dura a linha existe e tem de sobreviver ao arquivo: carregar uma partida
+	# dura como normal mudaria o plano do rival no meio do jogo.
+	var dura = JOGO.new()
+	dura.iniciar(SEMENTE, 34, 24, {"dificuldade": IA.DIFICULDADE_DURA})
+	_ok(String(dura.dificuldade_do_rival) == IA.DIFICULDADE_DURA,
+		"a partida pedida como dura guarda a dificuldade, veio \"%s\"" % String(dura.dificuldade_do_rival))
+	_ok(dura.assinatura().contains("dificuldade=" + IA.DIFICULDADE_DURA),
+		"partida dura escreve a linha da dificuldade na assinatura")
+	var dura_volta = JOGO.new()
+	_ok(dura_volta.carregar_retrato(dura.retrato_para_arquivo()),
+		"a partida dura carrega de volta")
+	_ok(String(dura_volta.dificuldade_do_rival) == IA.DIFICULDADE_DURA,
+		"a dificuldade dura volta do arquivo, veio \"%s\"" % String(dura_volta.dificuldade_do_rival))
+	_ok(dura_volta.assinatura() == dura.assinatura(), "a partida dura assina igual depois de carregar")
 
 
 # Grava um envelope de versão escolhida para a prova da lista e diz se deu certo.

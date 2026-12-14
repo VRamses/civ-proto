@@ -84,9 +84,14 @@ egito em 103,83 Hz no modo de sete graus, roma em 110, maias em 116,54, estados 
 portugal em 123,47, índia em 130,81, inglaterra em 138,59, brasil em 146,83, cada um com um recorte
 de graus diferente. Roma fica em 110 Hz de propósito: as provas de baixo que já existiam medem
 energia em 55 e 110 Hz, e mudar a fundamental de roma obrigaria a reescrever prova que estava
-certa. A era passou a mexer só na **densidade** da frase, em `NOTAS_DA_EPOCA` de `[4, 8, 12, 16]`
-notas por compasso: a mesma melodia fica mais movida, o tema não troca. É essa separação que faz
+certas. A era passou a mexer só na **densidade** da frase, em `MELODIA_DA_EPOCA` de uma, duas, três
+e quatro notas por compasso: a mesma melodia fica mais movida, o tema não troca. É essa separação que faz
 "tema por povo" ser verdade sem quebrar a prova antiga de que as quatro eras diferem.
+
+> Desde 13/12/2026 (ressalva 5 de `docs/estudio/94-ressalvas-do-dono.md`) a trilha foi refeita mais
+> calma: 60 BPM, compasso de 4 s, ataque e cauda longos e sem percussão de ruído. A tabela de
+> densidade virou `MELODIA_DA_EPOCA`, com as notas longas no lugar dos arpejos, e o corpo do chão
+> cresce um quarto por era por `CRESCIMENTO_DO_CORPO`.
 
 **Quatro climas em escada.** `CLIMAS` tem calma, atento, guerra e cerco, e cada degrau mexe em seis
 coisas ao mesmo tempo: `golpes` (1, 2, 3, 4 tempos com percussão), `amp_percussao` (0,05 a 0,20),
@@ -135,9 +140,10 @@ povos com modo e fundamental e compasso válido, povo desconhecido caindo no pad
 soando diferente; os quatro degraus de `clima_da_tensao` e a garantia de que cada degrau muda o
 compasso; o baixo em 55 Hz na guerra e em 110 Hz na calma, medido por energia em cada frequência;
 os picos dos quatro climas abaixo do teto de 0,80; a passagem com peso 0, um terço, dois terços e um
-inteiro, compasso por compasso, e o fecho da transição; as três cenas diferentes entre si. Custo:
-**7,67 ms por compasso** de meio segundo, contra o teto de 10 ms por segundo de áudio. Impressão de
-determinismo: `319621068` para época 0, compasso 9, semente 42.
+inteiro, compasso por compasso, e o fecho da transição; as três cenas diferentes entre si. Custo
+medido em 13/12/2026, com a trilha mais lenta: **7,81 ms por compasso** de meio segundo, contra o
+teto de 10 ms por segundo de áudio. Impressão de determinismo: `10961328` para época 0, compasso 9,
+semente 42.
 
 `tools/prova_musica_jogo.gd` é a prova de janela, **36 provas, 0 falhas**, no motor de verdade
 (`--windowed --titulo`), porque o driver de áudio do `--headless` é de mentira. Ela abre a cena no

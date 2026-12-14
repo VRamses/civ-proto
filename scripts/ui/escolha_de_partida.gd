@@ -20,6 +20,9 @@ const RETRATO := preload("res://scripts/ui/retrato.gd")
 # A tela lê do módulo de vitória o tamanho da corrida e a meta de tecnologias: escrever 4 e
 # 14 aqui deixaria a nota das regras mentindo na primeira vez que a corrida mudasse.
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
+# O seletor de dificuldade lê os níveis e os números do próprio módulo da IA: a tela não repete
+# tabela, e o texto que explica o nível sai do que o rival vai fazer de verdade (ressalva 6).
+const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 
 # O cartão é fechado em 880 x 620 para caber na base 1600 x 900 sem encostar nas bordas.
 # As três colunas somam 812 e deixam 34 de margem interna de cada lado: 268 + 16 + 268 +
@@ -87,6 +90,11 @@ var _botoes_mapa: Array[Button] = []
 var _botoes_nacao: Array[Button] = []
 var _botoes_lider: Array[Button] = []
 var _botoes_adversaria: Array[Button] = []
+# O nível do rival desta partida. Vale só para esta partida: vai em `opcoes()` e não em
+# configuração global, porque a mesma instalação joga nas três dificuldades.
+var _dificuldade := IA_RIVAL.DIFICULDADE_PADRAO
+var _botoes_dificuldade: Array[Button] = []
+var _lbl_dificuldade_nota: Label
 # O cartão que mostra o líder sorteado enquanto nenhuma nação foi escolhida. Não é botão:
 # fica fora de `_botoes_lider` porque não é uma escolha, e sim o retrato do que a semente
 # vai entregar quando a partida começar.
@@ -272,6 +280,43 @@ func _montar() -> void:
 	_lbl_regras_nota.size = Vector2(COLUNA_LIDER, 62.0)
 	_lbl_regras_nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cartao.add_child(_lbl_regras_nota)
+
+	# O seletor de dificuldade do rival (ressalva 6 do dono) mora na coluna da nação, no vão
+	# livre entre a última linha de nação (que termina em 377) e o divisor do rodapé (510). Três
+	# botões de 84 num passo de 92 ocupam 268, que é a coluna inteira. A nota embaixo tem duas
+	# linhas e termina em 504, sem encostar no divisor.
+	# "Rival" é palavra da simulação, não da tela: o rótulo diz oponente, como o resto da
+	# interface diz jogador.
+	var rotulo_dificuldade := _rotulo("DIFICULDADE DO OPONENTE", T.TEXTO_1, T.FRACO)
+	rotulo_dificuldade.position = Vector2(X_NAO, 394.0)
+	rotulo_dificuldade.size = Vector2(COLUNA_NAO, 18.0)
+	_cartao.add_child(rotulo_dificuldade)
+
+	for i in IA_RIVAL.DIFICULDADES.size():
+		var nivel := String(IA_RIVAL.DIFICULDADES[i])
+		var b := _botao_base()
+		b.name = "Dificuldade" + nivel.capitalize()
+		b.position = Vector2(X_NAO + float(i) * 92.0, 416.0)
+		b.size = Vector2(84.0, 32.0)
+		b.set_meta("id", nivel)
+		b.add_theme_stylebox_override("focus", _anel(T.RAIO_CARTAO))
+		var nome := _rotulo(nivel.capitalize(), T.TEXTO_1, T.TEXTO)
+		nome.name = "Rotulo"
+		nome.position = Vector2(0.0, 6.0)
+		nome.size = Vector2(84.0, 20.0)
+		nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		b.add_child(nome)
+		b.pressed.connect(_escolher_dificuldade.bind(nivel))
+		_cartao.add_child(b)
+		_botoes_dificuldade.append(b)
+
+	_lbl_dificuldade_nota = _rotulo("", T.TEXTO_1, T.FRACO)
+	_lbl_dificuldade_nota.position = Vector2(X_NAO, 454.0)
+	_lbl_dificuldade_nota.size = Vector2(COLUNA_NAO, 50.0)
+	_lbl_dificuldade_nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cartao.add_child(_lbl_dificuldade_nota)
+	_atualizar_dificuldade()
 
 	_cartao.add_child(_divisor(MARGEM, Y_DIVISOR, LARGURA_CARTAO - 2.0 * MARGEM))
 
@@ -961,6 +1006,8 @@ func _ligar_focos() -> void:
 	var ordem: Array[Control] = []
 	ordem.append(_campo)
 	ordem.append(_btn_sorteio)
+	for b in _botoes_dificuldade:
+		ordem.append(b)
 	for b in _botoes_mapa:
 		ordem.append(b)
 	for b in _botoes_nacao:
@@ -1137,7 +1184,57 @@ func opcoes() -> Dictionary:
 	return {
 		"vitoria_construcao": _vitoria_construcao,
 		"modelo_vitoria": VITORIA.modelo_ativo({}),
+		"dificuldade": _dificuldade,
 	}
+
+
+# O clique de um dos três níveis. A tela não guarda string solta: o id passa pelo mesmo
+# normalizador que a partida usa, então um nível desconhecido cai no normal dos dois lados.
+func _escolher_dificuldade(nivel: String) -> void:
+	_dificuldade = IA_RIVAL.dificuldade_de_configuracao(nivel)
+	_atualizar_dificuldade()
+
+
+# Pinta o botão do nível escolhido com o mesmo realce dos cartões de mapa e escreve a nota do
+# nível. Os números da nota vêm do módulo da IA, para o texto não mentir se a tabela mudar.
+func _atualizar_dificuldade() -> void:
+	for b in _botoes_dificuldade:
+		var marcado := String(b.get_meta("id", "")) == _dificuldade
+		_pintar_mapa(b, marcado)
+		var rotulo := b.get_node_or_null("Rotulo")
+		if rotulo is Label:
+			rotulo.add_theme_color_override("font_color",
+				T.TEXTO if marcado else T.TEXTO_SECUNDARIO)
+	if _lbl_dificuldade_nota == null:
+		return
+	var a := IA_RIVAL.ajustes(_dificuldade)
+	var vida := int(a.get("limiar_de_ataque", 0))
+	var paz := int(a.get("limiar_de_paz", 0))
+	var texto := ""
+	if _dificuldade == IA_RIVAL.DIFICULDADE_BRANDA:
+		texto = "Começa em paz até o turno %d. Assina paz com opinião %d." % [
+			int(a.get("janela_de_tranquilidade", 0)), paz]
+	elif _dificuldade == IA_RIVAL.DIFICULDADE_DURA:
+		texto = "Ataca com vida %d, vê ameaça a %d passos. Paz só com opinião %d." % [
+			vida, int(a.get("raio_de_ameaca", 0)), paz]
+	else:
+		texto = "Ataca no primeiro contato, com vida %d. Assina paz com opinião %d." % [vida, paz]
+	_lbl_dificuldade_nota.text = texto
+
+
+func dificuldade() -> String:
+	return _dificuldade
+
+
+func botao_da_dificuldade(id: String) -> Button:
+	for b in _botoes_dificuldade:
+		if String(b.get_meta("id", "")) == id:
+			return b
+	return null
+
+
+func nota_da_dificuldade() -> String:
+	return _lbl_dificuldade_nota.text if _lbl_dificuldade_nota != null else ""
 
 
 func vitoria_por_construcao() -> bool:

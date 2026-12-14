@@ -38,6 +38,12 @@ const FUNDO := Color(0.1098, 0.0902, 0.0667, 0.86)
 const TINTA := Color(0.9529, 0.9333, 0.902, 1.0)
 const TINTA_FRACA := Color(0.7922, 0.7451, 0.651, 1.0)
 
+# O clique na placa é do jogador, não do mapa (ressalva 13 do dono): com uma unidade estacionada
+# na cidade, o hexágono e o nome disputavam o mesmo clique e escolher um dos dois era sorte. A
+# placa fica acima do telhado, então ela rouba o clique só do próprio retângulo e devolve o id da
+# cidade; quem decide o que abrir é o main, que é quem conhece o dono dela.
+signal pedido_cidade(id: int)
+
 var raiz: Control = null
 var _placas := {}
 var _fonte_do_nome: Font = null
@@ -85,6 +91,9 @@ func atualizar(lista: Array, cam: Camera3D, tela: Vector2) -> void:
 		var placa: Dictionary = _placas.get(id, {})
 		if placa.is_empty():
 			placa = _criar()
+			# O id mora no nó porque o clique chega sem argumento: o gui_input só diz qual
+			# retângulo foi tocado.
+			placa.no.set_meta("cidade", id)
 			_placas[id] = placa
 		var assinatura := _assinatura(item)
 		if String(placa.assinatura) != assinatura:
@@ -117,6 +126,8 @@ func atualizar(lista: Array, cam: Camera3D, tela: Vector2) -> void:
 func ficha() -> Array:
 	# O que a suíte lê para provar a placa: nome, número e retângulo na tela de cada cidade.
 	# Mora aqui porque medir por dentro do nó é o único jeito de saber o que o jogador vê.
+	# "clicavel" existe para a prova do clique no nome (ressalva 13): se a placa não receber
+	# evento, o pedido nunca sai, e isso não aparece no desenho.
 	var saida := []
 	for id in _placas.keys():
 		var placa: Dictionary = _placas[id]
@@ -125,9 +136,31 @@ func ficha() -> Array:
 			continue
 		saida.append({"id": int(id), "nome": String(placa.nome_texto), "pop": int(placa.pop_valor),
 			"defesa": int(placa.defesa_valor), "se_defende": bool(placa.se_defende),
-			"visivel": no.visible,
+			"visivel": no.visible, "clicavel": no.mouse_filter == Control.MOUSE_FILTER_STOP,
 			"retangulo": Rect2(no.position, Vector2(float(placa.largura), ALTURA))})
 	return saida
+
+
+func no_da_placa(id: int) -> Control:
+	# O retângulo que o jogador toca. Existe para a prova do clique chegar ao mesmo nó que o motor
+	# entrega ao mouse, e não a uma cópia montada pela suíte.
+	var placa: Dictionary = _placas.get(id, {})
+	if placa.is_empty():
+		return null
+	return placa.no
+
+
+func _ao_clicar_na_placa(evento: InputEvent, no: Control) -> void:
+	# Só o botão esquerdo pede a cidade: o direito é o do mapa e o resto do mouse não tem assunto
+	# aqui. O evento é aceito para o clique não atravessar e virar seleção de unidade embaixo.
+	var clique := evento as InputEventMouseButton
+	if clique == null or clique.button_index != MOUSE_BUTTON_LEFT or not clique.pressed:
+		return
+	var id := int(no.get_meta("cidade", -1))
+	if id < 0:
+		return
+	no.accept_event()
+	pedido_cidade.emit(id)
 
 
 func _assinatura(item: Dictionary) -> String:
@@ -139,7 +172,11 @@ func _assinatura(item: Dictionary) -> String:
 
 func _criar() -> Dictionary:
 	var no := Control.new()
-	no.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# A raiz da camada continua atravessável e cada placa recebe o clique: é o retângulo do nome
+	# que responde, e o resto do mapa segue clicável por baixo dela.
+	no.mouse_filter = Control.MOUSE_FILTER_STOP
+	no.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	no.gui_input.connect(_ao_clicar_na_placa.bind(no))
 	raiz.add_child(no)
 
 	var borda := Panel.new()

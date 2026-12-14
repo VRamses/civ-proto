@@ -2,14 +2,16 @@ extends SceneTree
 # Prova da música gerada em código: o contrato da API, o PCM do compasso (tamanho, taxa, pico,
 # média, determinismo), o baixo presente no compasso, o tema de cada um dos oito povos, os quatro
 # climas de tensão, a passagem misturada entre dois estados, as três cenas, o custo por compasso, o
-# barramento próprio e o nó nascendo calado. Roda sem tela:
+# barramento próprio e o nó nascendo calado. Depois da queixa do dono, prova também a calma: tempo
+# baixo, nota longa, ataque macio, sem pico, sem estalo na emenda entre blocos e sem agudo. Roda sem
+# tela:
 # Godot --headless --path . --script tools/teste_musica.gd --quit-after 900
 
 const MUSICA := preload("res://scripts/musica.gd")
 
 const AMOSTRAS := 11025
 # Total esperado de provas: o N é um contrato, não um acidente da máquina.
-const TOTAL_ESPERADO := 68
+const TOTAL_ESPERADO := 82
 
 var falhas := 0
 var provas := 0
@@ -25,6 +27,7 @@ func _initialize() -> void:
 	_conferir_povos()
 	_conferir_climas()
 	_conferir_cenas()
+	_conferir_calma()
 	_conferir_custo()
 	# O nó só entra na árvore no primeiro quadro: durante _initialize o root ainda não está pronto
 	# e _ready não roda, então o barramento nem existiria. Uma espera de quadro resolve.
@@ -63,6 +66,15 @@ func _pico(vetor: PackedFloat32Array) -> float:
 	var maior := 0.0
 	for v in vetor:
 		maior = maxf(maior, absf(v))
+	return maior
+
+
+func _pico_ate(vetor: PackedFloat32Array, quantas: int) -> float:
+	# O pico de uma janela no começo do vetor: serve para medir o ataque, que é o que a trilha
+	# antiga tinha curto e o que agora tem de ser lento.
+	var maior := 0.0
+	for i in range(mini(quantas, vetor.size())):
+		maior = maxf(maior, absf(vetor[i]))
 	return maior
 
 
@@ -106,10 +118,28 @@ func _energia_em(vetor: PackedFloat32Array, frequencia: float) -> float:
 func _conferir_contrato() -> void:
 	_ok(MUSICA != null, "o script da musica carrega")
 	_ok(MUSICA.TAXA == 22050, "a musica toca a 22050 Hz, achou %d" % MUSICA.TAXA)
+	# O trem de render continua com meio segundo, porque é o que o tocador consome de uma vez. O
+	# compasso musical, esse, agora tem quatro segundos, e é ele que manda no tamanho da nota.
 	_ok(MUSICA.AMOSTRAS_POR_COMPASSO == AMOSTRAS,
-		"o compasso tem meio segundo, %d amostras, achou %d" % [AMOSTRAS, MUSICA.AMOSTRAS_POR_COMPASSO])
+		"o bloco de render tem meio segundo, %d amostras, achou %d" % [AMOSTRAS, MUSICA.AMOSTRAS_POR_COMPASSO])
 	_ok(MUSICA.BARRA == "musica", "o barramento da musica se chama musica, achou %s" % MUSICA.BARRA)
 	_ok(MUSICA.VOLUME_DB == -12.0, "a musica entra a -12 dB, achou %.1f" % MUSICA.VOLUME_DB)
+	# Tempo baixo é o primeiro item da queixa: a trilha antiga andava perto de 120 BPM. Sessenta e
+	# poucos BPM é andamento de trilha épica calma, e a faixa apertada impede que alguém suba isso
+	# sem perceber que está voltando ao problema.
+	_ok(MUSICA.BPM >= 58 and MUSICA.BPM <= 72,
+		"a trilha anda entre 58 e 72 BPM, achou %d" % MUSICA.BPM)
+	_ok(MUSICA.AMOSTRAS_POR_TEMPO == MUSICA.TAXA,
+		"um tempo da musica dura um segundo, %d amostras" % MUSICA.AMOSTRAS_POR_TEMPO)
+	var compasso_musical_ok := (
+		MUSICA.AMOSTRAS_POR_COMPASSO_MUSICAL == MUSICA.AMOSTRAS_POR_TEMPO * MUSICA.TEMPOS_POR_COMPASSO
+		and MUSICA.AMOSTRAS_POR_COMPASSO_MUSICAL == MUSICA.BLOCOS_POR_COMPASSO_MUSICAL * MUSICA.AMOSTRAS_POR_COMPASSO
+	)
+	_ok(compasso_musical_ok,
+		"o compasso musical tem %d tempos, %d amostras e %d blocos de render" % [
+			MUSICA.TEMPOS_POR_COMPASSO, MUSICA.AMOSTRAS_POR_COMPASSO_MUSICAL,
+			MUSICA.BLOCOS_POR_COMPASSO_MUSICAL,
+		])
 
 
 func _conferir_pcm() -> void:
@@ -167,7 +197,7 @@ func _conferir_determinismo() -> void:
 	var impressao := 0
 	for v in a:
 		impressao = (impressao * 31 + int(round(v * 100000.0))) % 1000000007
-	print("musica: impressao da época 0 compasso 9 semente 42: %d" % impressao)
+	print("musica: impressao da epoca 0 compasso 9 semente 42: %d" % impressao)
 
 
 func _conferir_tensao() -> void:
@@ -310,6 +340,99 @@ func _conferir_cenas() -> void:
 	_ok(_iguais(
 		MUSICA.pcm_do_estado("roma", 2, 1, "cena_que_nao_existe", 3, 8), partida),
 		"cena desconhecida cai na partida")
+
+func _conferir_calma() -> void:
+	# A queixa foi música irritante e acelerada. Estas provas cobram o contrário, e são de dois
+	# tipos: as de partitura, que leem a tabela da melodia (densidade, tamanho da nota, se a frase
+	# fecha o compasso), e as de áudio, que medem o bloco gerado (ataque, estalo de emenda, pico,
+	# agudo). Nenhuma delas depende de ouvir.
+	var menor_nota := 99.0
+	var maior_nota := 0.0
+	var frase_fecha := true
+	var nota_por_segundo := 0.0
+	for epoca in range(MUSICA.MELODIA_DA_EPOCA.size()):
+		var tabela: Dictionary = MUSICA.MELODIA_DA_EPOCA[epoca]
+		var ataques: Array = tabela["ataques"]
+		var duracoes: Array = tabela["duracoes"]
+		nota_por_segundo = maxf(nota_por_segundo, float(ataques.size()) / float(MUSICA.TEMPOS_POR_COMPASSO))
+		var fim := 0.0
+		for i in range(ataques.size()):
+			var duracao := float(duracoes[i])
+			menor_nota = minf(menor_nota, duracao)
+			maior_nota = maxf(maior_nota, duracao)
+			fim = maxf(fim, float(ataques[i]) + duracao)
+		# A frase não pode morrer no meio do compasso: a última nota tem de chegar perto do fim.
+		if fim < float(MUSICA.TEMPOS_POR_COMPASSO) - 0.25:
+			frase_fecha = false
+	# Uma nota por segundo é o teto da era mais movida. A trilha antiga chegava a trinta e duas.
+	_ok(nota_por_segundo <= 1.0,
+		"a era mais movida fica em %.2f nota por segundo, no maximo uma" % nota_por_segundo)
+	_ok(menor_nota >= 0.8, "a nota mais curta da trilha dura %.2f s, no minimo 0,8" % menor_nota)
+	_ok(maior_nota >= 3.0, "a nota mais longa da trilha dura %.2f s, no minimo 3" % maior_nota)
+	_ok(frase_fecha, "a frase de cada era chega ao fim do compasso musical")
+
+	# Ataque macio: nos primeiros 50 ms o bloco tem de estar bem abaixo do próprio pico. A trilha
+	# antiga atacava em 4 ms, então este número chegava perto de um.
+	var pior_ataque := 0.0
+	for epoca in range(4):
+		var trecho: PackedFloat32Array = MUSICA.pcm_do_compasso(epoca, 0, 7)
+		var comeco := _pico_ate(trecho, int(0.05 * float(MUSICA.TAXA)))
+		pior_ataque = maxf(pior_ataque, comeco / maxf(_pico(trecho), 0.0001))
+	_ok(pior_ataque < 0.35,
+		"o ataque e macio: os primeiros 50 ms ficam em %.3f do pico do bloco" % pior_ataque)
+
+	# Estalo de emenda: o último quadro de um bloco e o primeiro do seguinte têm de ser vizinhos na
+	# onda. Se a fase da nota reiniciasse a cada bloco, aqui apareceria um degrau grande.
+	var pior_emenda := 0.0
+	for epoca in range(4):
+		for bloco in range(MUSICA.BLOCOS_POR_COMPASSO_MUSICAL - 1):
+			var antes: PackedFloat32Array = MUSICA.pcm_do_compasso(epoca, bloco, 7)
+			var depois: PackedFloat32Array = MUSICA.pcm_do_compasso(epoca, bloco + 1, 7)
+			pior_emenda = maxf(pior_emenda, absf(antes[antes.size() - 1] - depois[0]))
+	_ok(pior_emenda < 0.05,
+		"a emenda entre dois blocos nao estala, pior salto %.4f" % pior_emenda)
+
+	# No fim do compasso musical o baixo ainda está soando: é a nota de 3,9 s atravessando os oito
+	# blocos, o que a trilha antiga não fazia (a nota morria em meio segundo).
+	var fim_do_compasso: PackedFloat32Array = MUSICA.pcm_do_estado(
+		"roma", 0, MUSICA.CLIMA_CALMA, MUSICA.CENA_PARTIDA, 6, 7)
+	var baixo_no_fim := _energia_em(fim_do_compasso, 110.0)
+	_ok(baixo_no_fim > 0.01,
+		"o baixo continua no fim do compasso, energia em 110 Hz de %.4f" % baixo_no_fim)
+
+	# Sem agudo estridente: a energia em 4 kHz é milésimo da energia do baixo. Ruído de percussão,
+	# que era o que dava o brilho áspero, subiria este número.
+	var pior_agudo := 0.0
+	for clima in range(MUSICA.CLIMAS.size()):
+		var janela: PackedFloat32Array = MUSICA.pcm_do_estado(
+			"roma", 2, clima, MUSICA.CENA_PARTIDA, 3, 21)
+		pior_agudo = maxf(pior_agudo, _energia_em(janela, 4000.0))
+	_ok(pior_agudo < 0.0005,
+		"a trilha nao tem agudo: a energia em 4 kHz fica em %.6f" % pior_agudo)
+
+	# Varredura larga: oito povos, as duas eras extremas, os quatro climas e quatro blocos, com um
+	# pico, um RMS e um salto entre amostras vizinhas. O salto é o que denuncia percussão: ruído
+	# branco pula de um extremo ao outro em uma amostra, seno não.
+	var pior_pico := 0.0
+	var pior_rms := 0.0
+	var maior_salto := 0.0
+	for povo in MUSICA.MODOS.keys():
+		for epoca in [0, 3]:
+			for clima in range(MUSICA.CLIMAS.size()):
+				for indice_bloco in [0, 2, 4, 6]:
+					var pcm: PackedFloat32Array = MUSICA.pcm_do_estado(
+						povo, epoca, clima, MUSICA.CENA_PARTIDA, indice_bloco, 23)
+					pior_pico = maxf(pior_pico, _pico(pcm))
+					pior_rms = maxf(pior_rms, _rms(pcm))
+					for i in range(1, pcm.size()):
+						maior_salto = maxf(maior_salto, absf(pcm[i] - pcm[i - 1]))
+	_ok(maior_salto < 0.06,
+		"nenhuma amostra salta mais que 0,06 de uma para a outra, o pior foi %.4f" % maior_salto)
+	# Sem pico: a trilha não tem pancada. O teto de 0,45 é folgado sobre o medido e ainda assim
+	# metade do que a versão anterior entregava.
+	_ok(pior_pico < 0.45, "o pico da trilha inteira fica em %.3f, abaixo de 0,45" % pior_pico)
+	_ok(pior_rms < 0.16, "o RMS da trilha inteira fica em %.3f, abaixo de 0,16" % pior_rms)
+
 
 func _conferir_custo() -> void:
 	# A regra do projeto é 10 ms por segundo de áudio, e um segundo são dois compassos.

@@ -34,7 +34,7 @@ const CONTRASTE_GRAFICO := 3.0
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 742
+const TOTAL_ESPERADO := 831
 
 var provas := 0
 var falhas := 0
@@ -74,6 +74,7 @@ func _rodar() -> void:
 	_conferir_dica_da_barra()
 	_conferir_barra_de_cultura()
 	_conferir_avisos_repetidos()
+	_conferir_aviso_que_leva_ao_lugar()
 	_conferir_cartao_de_pesquisa()
 	_conferir_arvore_sob_o_ponteiro()
 	_conferir_custo_da_previa()
@@ -827,6 +828,48 @@ func _conferir_dica_da_barra() -> void:
 		itens += String(linha).split(" · ").size()
 	_ok(itens == 13, "a dica anuncia 13 itens entre teclas e gestos, anunciou %d" % itens)
 
+	# Ressalva 1 do dono ("muito verboso e muita informação condensada"): a fita deixou de
+	# escrever atalho. As duas linhas acima continuam existindo como fonte medida, mas quem
+	# mostra a lista é o cartão do F1, e é ele que as provas daqui para baixo medem.
+	_ok(not bool(hud._lbl_dica.visible),
+		"a fita não desenha a legenda de teclas: a dica ficou só como fonte medida")
+	var cartao: Rect2 = hud.retangulo_do_cartao_de_atalhos()
+	_ok(cartao.size.x > 0.0 and cartao.position.x >= 0.0 and cartao.position.y >= 0.0
+			and cartao.end.x <= hud.largura_da_tela() and cartao.end.y <= hud.altura_da_tela(),
+		"o cartão dos atalhos cabe na tela: %.0f x %.0f em %.0f,%.0f" % [
+			cartao.size.x, cartao.size.y, cartao.position.x, cartao.position.y])
+	var lista: Array = hud.atalhos_do_painel()
+	_ok(lista.size() == 25, "o cartão lista os 25 atalhos, listou %d" % lista.size())
+	var caixas: Array = hud.caixa_de_cada_atalho()
+	var fora_do_cartao := 0
+	for caixa in caixas:
+		if not cartao.encloses(caixa):
+			fora_do_cartao += 1
+	_ok(caixas.size() == lista.size() and fora_do_cartao == 0,
+		"cada uma das %d teclas do cartão cai dentro dele (fora=%d)" % [
+			caixas.size(), fora_do_cartao])
+	var teclas := {}
+	var vazios := 0
+	for item in lista:
+		var tecla := String(item["tecla"])
+		if tecla.is_empty() or String(item["acao"]).is_empty():
+			vazios += 1
+		teclas[tecla] = true
+	_ok(vazios == 0 and teclas.size() == lista.size(),
+		"todo atalho tem tecla e frase, sem tecla repetida (%d teclas distintas)" % teclas.size())
+	# As 13 promessas da fita antiga continuam na lista: nenhuma tecla sumiu na troca.
+	for promessa in ["Meio", "Direito", "I", "G", "T", "Esc", "F1", "D", "F2", "F5", "F9",
+			"F10", "R"]:
+		_ok(teclas.has(promessa), "o cartão dos atalhos ainda anuncia a tecla %s" % promessa)
+	var antes_do_f1: bool = hud.legenda_em_exibicao()
+	hud.alternar_legenda()
+	var com_f1: bool = hud.legenda_em_exibicao()
+	hud.alternar_legenda()
+	_ok(not antes_do_f1 and com_f1 and not hud.legenda_em_exibicao(),
+		"o F1 abre e fecha o cartão dos atalhos")
+	_ok(hud.atalhos_em_exibicao() == hud.legenda_em_exibicao(),
+		"o main e o HUD leem o mesmo estado do F1")
+
 
 # ------------------------------------------------------------------ barra de cultura
 
@@ -1180,6 +1223,53 @@ func _conferir_avisos_repetidos() -> void:
 	_ok(pilha.get_child_count() == 1 and hud.repeticoes_do_ultimo_aviso() == 1
 		and not _texto_do_cartao(pilha).contains("(2x)"),
 		"depois de remover o topo a mesma frase recomeca em 1x: %s" % _texto_do_cartao(pilha))
+	_limpar_avisos(pilha)
+
+
+func _conferir_aviso_que_leva_ao_lugar() -> void:
+	# Ressalva 7 do dono: o aviso dizia o que aconteceu e não onde, e o jogador tinha de caçar o
+	# lugar no mapa. O cartão passa a guardar a casa do evento, e o clique esquerdo pede a câmera
+	# lá. A prova mede o sinal que sai, o cartão que fica, o aviso sem casa que não pede nada e o
+	# clique direito, que continua sendo o de fechar.
+	var pilha: VBoxContainer = hud._pilha_avisos
+	_ok(pilha != null, "o HUD tem a pilha de avisos para a prova do aviso com lugar")
+	if pilha == null:
+		return
+	_limpar_avisos(pilha)
+	var recebidos := []
+	hud.pedido_centro.connect(func(posicao: Vector2) -> void: recebidos.append(posicao))
+	var casa := Vector2i(4, 7)
+	hud.avisar_em("Combate perto da capital", casa)
+	var cartao := pilha.get_child(0) as PanelContainer
+	_ok(cartao != null and cartao.has_meta("casa") and Vector2i(cartao.get_meta("casa")) == casa,
+		"o aviso nascido com casa guarda o lugar no cartão")
+	_ok(cartao != null and cartao.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND,
+		"o cartão com lugar muda o cursor, senão ninguém descobre que dá para clicar")
+	var clique := InputEventMouseButton.new()
+	clique.button_index = MOUSE_BUTTON_LEFT
+	clique.pressed = true
+	if cartao != null:
+		cartao.gui_input.emit(clique)
+	_ok(recebidos.size() == 1 and recebidos[0] == Vector2(casa),
+		"o clique esquerdo pede a câmera na casa do aviso, veio %s" % str(recebidos))
+	_ok(pilha.get_child_count() == 1 and cartao != null and cartao.get_parent() == pilha,
+		"o clique que leva ao lugar não fecha o cartão")
+	hud.avisar("Pesquisa concluída")
+	var sem_lugar := pilha.get_child(pilha.get_child_count() - 1) as PanelContainer
+	_ok(sem_lugar != null and not sem_lugar.has_meta("casa"),
+		"aviso sem lugar no mapa continua sendo só texto")
+	var antes := recebidos.size()
+	if sem_lugar != null:
+		sem_lugar.gui_input.emit(clique)
+	_ok(recebidos.size() == antes,
+		"clique esquerdo em aviso sem lugar não pede câmera nenhuma")
+	var clique_direito := InputEventMouseButton.new()
+	clique_direito.button_index = MOUSE_BUTTON_RIGHT
+	clique_direito.pressed = true
+	if cartao != null:
+		cartao.gui_input.emit(clique_direito)
+	_ok(recebidos.size() == antes and cartao != null and cartao.get_parent() == null,
+		"clique direito continua tirando o cartão, sem mexer na câmera")
 	_limpar_avisos(pilha)
 
 

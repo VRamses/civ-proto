@@ -20,6 +20,8 @@ DANO_BASE := 50.0
 DANO_MIN := 5
 DANO_MAX := 100
 CUSTO_POR_NIVEL := 20.0
+ALCANCE_DO_REVIDE := 2
+CAMPO_DO_TURNO_DO_REVIDE := "turno_do_revide"
 ```
 
 Funções estáticas:
@@ -68,6 +70,50 @@ static func dano_de_cidade(populacao: int) -> int
 adjacente. Não sofre retaliação.
 
 ```
+static func dano_de_revide(populacao: int, defesa: int) -> int
+```
+
+`maxi(defesa_de_cidade(populacao), defesa)`. A cidade não usa a fórmula de unidade para revidar: a
+vida dela (250 a 400) passa de `VIDA_MAX` e jogaria o fator de vida no teto, fazendo cidade pequena
+tirar 85 de uma unidade de 100. O piso garante que cidade populosa nunca atire menos que a própria
+base, mesmo que quem chame passe defesa zerada.
+
+```
+static func revide_da_cidade(ataque: Dictionary) -> Dictionary
+```
+
+Revide da cidade quando ela é atacada, no modelo do Civ V: a cidade acerta à distância quem a atacou.
+Puro: recebe o pedido, devolve o resultado e não toca no dicionário recebido. `ataque` traz
+`{populacao, defesa, vida_da_cidade, turno, turno_do_revide, distancia, atacante: {id, vida}, alcance}`
+e devolve:
+
+```
+{
+  "revida": bool,
+  "motivo": String,          # vazio quando revida
+  "dano": int,
+  "alvo": int,               # id da unidade atacante, -1 quando não revida
+  "vida_do_alvo": int,       # -1 quando não revida
+  "matou": bool,
+  "turno_do_revide": int,    # marca que quem chama grava na cidade
+}
+```
+
+Motivos de não revidar, nesta ordem: `cidade destruida` (vida da cidade em zero ou menos),
+`ja revidou neste turno` (marca maior ou igual ao turno, o que também segura arquivo salvo com marca
+à frente do relógio), `sem atacante`, `atacante ja esta morto` (duas cidades podem revidar no mesmo
+turno e a segunda não mata de novo) e `atacante fora de alcance` (distância acima de 2; distância
+negativa também cai aqui). Não exige muralha nem guarnição: no Civ V a cidade sempre atira em quem a
+ataca, e o bônus de edifício entra pelo `defesa` que quem chama passa.
+
+O revide é da função, e quem decide **quando** chamar é `jogo.gd`: hoje só o ataque de corpo a corpo a
+cidade (`alcance <= 1`) monta o pedido, em `jogo.gd:4226`, e grava a marca só no ato, porque a prévia
+não pode consumir o revide do turno. Alcance 2 é o teto da função e não uma promessa de que arqueiro
+leva troco: no Civ V quem bombardeia de duas casas não é atingido pela cidade, senão o arqueiro não
+teria por que existir no cerco. A cidade continua com o golpe de início de turno dela
+(`_defender_cidades`, que pede Muralha ou guarnição) e esse é outro golpe.
+
+```
 static func resolver(ataque: Dictionary) -> Dictionary
 ```
 
@@ -84,15 +130,60 @@ Devolve:
 ```
 
 Regras de `resolver`: o dano no defensor sai sempre; o dano no atacante só sai se o defensor não morreu,
-se `alcance == 1` e se `alvo_e_cidade` for falso (cidade não é unidade e não troca golpe corpo a corpo,
-ela usa `dano_de_cidade` no turno).
+se `alcance == 1` e se `alvo_e_cidade` for falso. Cidade não troca golpe dentro de `resolver`: ela usa
+`revide_da_cidade`, fora daqui, chamada pelo `jogo.gd` só no ataque de corpo a corpo, mais o
+`dano_de_cidade` do início do turno para quem está adjacente. Quem ataca cidade com arqueiro ou
+catapulta não leva revide no ato: o cerco é isso, e o preço que a cidade cobra dele é o golpe do
+começo do turno, quando ela tem Muralha ou guarnição.
 
 ## 2. IA rival (`scripts/sim/ia_rival.gd`)
 
 `extends RefCounted`, sem `class_name`, carregado por `preload`.
 
+### 2.1 Dificuldade (ressalva 6)
+
 ```
-static func planejar(visao: Dictionary) -> Array
+const DIFICULDADE_BRANDA := "branda"
+const DIFICULDADE_NORMAL := "normal"
+const DIFICULDADE_DURA := "dura"
+const DIFICULDADES := [DIFICULDADE_BRANDA, DIFICULDADE_NORMAL, DIFICULDADE_DURA]
+const DIFICULDADE_PADRAO := DIFICULDADE_NORMAL
+```
+
+```
+static func dificuldade_de_configuracao(valor) -> String
+```
+
+Traduz o valor da configuração da partida para o nível interno, tolerante a vazio e a desconhecido:
+chave ausente, `""` ou texto que não é nível nenhum devolvem `normal`, que é o comportamento de
+antes. Aceita espaço nas pontas e qualquer caixa, porque o valor pode vir da tela, do save ou de uma
+ferramenta, e a partida não pode trocar de nível por causa disso. **A dificuldade é estado:** o
+jogo guarda sempre uma string normalizada e nunca `""`.
+
+Cada degrau é um conjunto de cinco números que a partida sente:
+
+| pergunta | branda | normal | dura |
+|---|---|---|---|
+| `janela_de_tranquilidade` (turno do primeiro ataque) | 40 | 0 | 0 |
+| `limiar_de_ataque` (vida mínima para atacar) | 100 | `VIDA_PARA_ATACAR` | 40 |
+| `raio_de_ameaca` (passos em que a cidade vê ameaça) | 2 | `RAIO_AMEACA` | 6 |
+| `piso_de_tropas` (tropa por cidade antes da corrida) | 0 | 0 | 2 |
+| `limiar_de_paz` (opinião mínima para aceitar paz) | 40 | 55 | 70 |
+
+```
+static func pode_declarar_guerra(turno: int, dificuldade := DIFICULDADE_NORMAL, em_guerra := false) -> bool
+static func aceita_paz(opiniao: int, dificuldade := DIFICULDADE_NORMAL) -> bool
+static func ajustes(dificuldade := DIFICULDADE_NORMAL) -> Dictionary
+```
+
+O normal tem de continuar bit a bit o plano antigo: é o que a prova de equivalência contra a tabela
+de assinaturas cobra. A janela da branda segura o primeiro golpe e não a defesa: rival que já está em
+guerra responde no mesmo turno.
+
+### 2.2 Plano
+
+```
+static func planejar(visao: Dictionary, dificuldade := DIFICULDADE_NORMAL) -> Array
 ```
 
 Devolve uma lista de comandos no formato que `jogo.gd.executar()` já aceita. `jogo.gd` aplica um por um

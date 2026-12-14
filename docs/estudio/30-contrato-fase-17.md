@@ -85,6 +85,23 @@ nada e não consome nada. A regra é a mesma para a cidade do jogador e para a d
 
 > Histórico: até 09/12/2026 toda cidade atacava sem condição nenhuma, e o contrato dizia isso. Esta
 > nota corrige o texto do contrato para a regra que está no código hoje.
+>
+> Desde 13/12/2026 (ressalva 12 de `docs/estudio/94-ressalvas-do-dono.md`) a cidade também **revida
+> na hora em que é atacada**, no modelo do Civ V, e essa parte não pede muralha nem guarnição. São
+> duas defesas diferentes convivendo: o tiro de início de turno continua condicionado como acima, e o
+> revide vale sempre. O revide mora em `combate.gd` (`revide_da_cidade`) e o contrato dele está em
+> `docs/estudio/08-contrato-combate-ia.md` §1:
+>
+> - o pedido traz a distância e a função aceita até 2 casas, mas quem chama só monta o pedido no
+>   ataque de corpo a corpo (`jogo.gd:4226`), porque no Civ V quem bombardeia de duas casas não leva
+>   troco da cidade e é isso que dá função ao arqueiro no cerco;
+> - dano pela defesa da cidade, `maxi(defesa_de_cidade(populacao), defesa)`, sem usar a fórmula de
+>   unidade (a vida da cidade passa de `VIDA_MAX` e jogaria o fator de vida no teto);
+> - **um revide por turno por cidade**, marcado em `turno_do_revide` no dicionário da cidade; a marca
+>   é o turno do último revide, é gravada só no ato (a prévia não consome o revide) e é de propósito
+>   que ela não vá para o save, porque o save já carrega o turno;
+> - cidade destruída não revida, atacante já derrubado não leva segundo golpe e distância negativa
+>   conta como fora de alcance.
 
 ### 4.4 Nome da cidade
 

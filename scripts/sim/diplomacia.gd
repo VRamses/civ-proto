@@ -1,5 +1,5 @@
 # Diplomacia: perfil de lider, memoria com decaimento, promessa verificavel, tratado,
-# tributo, denuncia e guerra, em matematica pura.
+# tributo, denuncia, guerra e paz, em matematica pura.
 #
 # Como o modulo de vitoria, este nao conhece a partida: recebe o retrato em Dictionary
 # (o mesmo de `jogo.gd.estado_para_vitoria()`), a relacao diplomatica em Dictionary e o
@@ -48,6 +48,16 @@ const PESO_PROMESSA_RECUSADA := -4
 const CUSTO_DO_TRATADO := 20
 const CUSTO_DO_TRIBUTO := 15
 
+# Paz: encerra a guerra sem abrir rota e sem virar tratado. O preco sobe quando a opiniao do
+# lider sobre o jogador e baixa, e o lider que gosta dele assina de graca: pedir paz e uma
+# decisao de custo, nao um botao que sempre funciona. Abaixo do minimo o lider recusa e a
+# guerra continua, para a paz nao ser uma saida que ignora o que o jogador fez.
+const CUSTO_DA_PAZ := 10
+const CUSTO_DA_PAZ_CARA := 20
+const OPINIAO_MINIMA_DA_PAZ := 30
+const OPINIAO_DA_PAZ_BARATA := 45
+const OPINIAO_DA_PAZ_DE_GRACA := 60
+
 const HOSTIL := "hostil"
 const CAUTELOSO := "cauteloso"
 const NEUTRO := "neutro"
@@ -60,7 +70,25 @@ const DENUNCIA := "denuncia"
 const GUERRA := "guerra"
 const PROMETER := "prometer"
 const RECUSAR := "recusar"
-const ACOES: Array[String] = [TRATADO, TRIBUTO, PROMETER, RECUSAR, DENUNCIA, GUERRA]
+const PAZ := "paz"
+const ACOES: Array[String] = [TRATADO, TRIBUTO, PROMETER, RECUSAR, PAZ, DENUNCIA, GUERRA]
+
+# Quem abriu a guerra de hoje. Nao e campo da relacao: o save monta a relacao campo por campo
+# (`jogo.gd._relacao_do_arquivo`) e uma chave nova seria descartada na volta do arquivo, entao
+# a resposta e lida da memoria, que o save ja guarda.
+const SEM_DECLARACAO := ""
+const DECLAROU_O_JOGADOR := "jogador"
+const DECLAROU_O_LIDER := "lider"
+
+# Registros de memoria que respondem de quem foi a guerra. Os tres primeiros sao atos do
+# jogador e por isso a guerra e dele; `guerra_contra_voce` e a declaracao que o proprio lider
+# faz, registrada por `registrar_declaracao_do_lider`. `paz_assinada` e `tratado_aberto`
+# fecham a conta: o que veio antes deles e historia de uma guerra que ja acabou.
+const GUERRA_CONTRA_VOCE := "guerra_contra_voce"
+const ATAQUE_NA_GUERRA_DELE := "ataque_na_guerra_dele"
+const PAZ_ASSINADA := "paz_assinada"
+const ATOS_DO_JOGADOR_NA_GUERRA: Array[String] = ["guerra_declarada", "ataque", "cidade_capturada"]
+const ATOS_QUE_ACABAM_COM_A_GUERRA: Array[String] = [PAZ_ASSINADA, "tratado_aberto"]
 
 # ---------------------------------------------------------------- genero
 
@@ -521,6 +549,18 @@ static func aceitaria(retrato: Dictionary, relacao: Dictionary, lider: Dictionar
 			if pendente.is_empty() or String(pendente.get("estado", "")) != "correndo":
 				return {"ok": false, "motivo": "Não há promessa pendente para recusar."}
 			return {"ok": true, "motivo": "Você recusa a promessa.", "custo": 0}
+		PAZ:
+			# Pedir paz so faz sentido em guerra; em paz a resposta fecha a porta em vez de
+			# cobrar por um acordo que ja existe.
+			if not guerra:
+				return {"ok": false, "motivo": "Vocês já estão em paz."}
+			if opiniao < OPINIAO_MINIMA_DA_PAZ:
+				return {"ok": false, "motivo": "%s não assina paz com a opinião em %d (%s): precisa de %d." % [
+					ele(genero), opiniao, faixa(opiniao), OPINIAO_MINIMA_DA_PAZ]}
+			var preco := preco_da_paz(opiniao)
+			if preco == 0:
+				return {"ok": true, "motivo": "%s aceita a paz de graça." % ele(genero), "custo": 0}
+			return {"ok": true, "motivo": "%s aceita a paz por %d de ouro." % [ele(genero), preco], "custo": preco}
 		DENUNCIA:
 			if not com_tratado:
 				return {"ok": false, "motivo": "Não há tratado para denunciar."}
@@ -575,6 +615,9 @@ static func aplicar(retrato: Dictionary, relacao: Dictionary, lider: Dictionary,
 			relacao["guerra"] = true
 			registrar(relacao, "guerra_declarada", PESO_GUERRA, turno_atual, "Você declarou guerra a %s." % nome)
 			eventos.append("Guerra declarada a %s no turno %d." % [nome, turno_atual])
+		PAZ:
+			var paz: Dictionary = aceite_de_paz(relacao, lider, turno_atual)
+			eventos.append_array(paz.get("eventos", []))
 	relacao["ultima_acao"] = turno_atual
 	return {
 		"ok": true, "motivo": String(permissao.get("motivo", "")),
@@ -582,10 +625,44 @@ static func aplicar(retrato: Dictionary, relacao: Dictionary, lider: Dictionary,
 	}
 
 
-# Ataque sem declaracao: a partida registra aqui e a relacao passa a guerra.
+# De quem partiu a guerra de hoje: varre a memoria de tras para frente e para no primeiro ato
+# que muda o estado da guerra, porque o que veio antes dele e historia de uma guerra antiga.
+# A resposta nao virou campo da relacao de proposito: o save monta a relacao campo por campo e
+# uma chave nova sumiria na volta do arquivo, enquanto a memoria ja e gravada inteira.
+static func quem_declarou(relacao: Dictionary) -> String:
+	var memoria: Array = relacao.get("memoria", [])
+	for i in range(memoria.size() - 1, -1, -1):
+		var bruto = memoria[i]
+		if typeof(bruto) != TYPE_DICTIONARY:
+			continue
+		var tipo := String((bruto as Dictionary).get("tipo", ""))
+		if ATOS_QUE_ACABAM_COM_A_GUERRA.has(tipo):
+			return SEM_DECLARACAO
+		if tipo == GUERRA_CONTRA_VOCE:
+			return DECLAROU_O_LIDER
+		if ATOS_DO_JOGADOR_NA_GUERRA.has(tipo):
+			return DECLAROU_O_JOGADOR
+	# Guerra ligada sem nenhum ato do jogador na memoria e guerra que o lider comecou: todo ato
+	# do jogador que liga a guerra grava memoria (`aplicar(GUERRA)`, `registrar_ataque` e
+	# `registrar_cidade_capturada`), e o caminho que liga `guerra` direto e o ataque da IA, que
+	# nao gravava nada. Memoria cheia pode ter empurrado o ato do jogador para fora: o erro cai
+	# do lado do lider, que e o lado que perdoa o jogador, nunca o que o pune sem motivo.
+	if bool(relacao.get("guerra", false)):
+		return DECLAROU_O_LIDER
+	return SEM_DECLARACAO
+
+
+# Ataque sem declaracao: a partida registra aqui e a relacao passa a guerra. Atacar quem ja
+# declarou guerra contra o jogador e revide, e nao rende peso negativo: a queixa do dono era
+# justamente perder opiniao por se defender de uma guerra que comecou do outro lado. O fato
+# ainda entra na memoria, com peso zero, para o historico saber contar o que houve.
 static func registrar_ataque(relacao: Dictionary, lider: Dictionary, turno_atual: int) -> void:
 	var nome := String(lider.get("nome", "ele"))
+	var declarante := quem_declarou(relacao)
 	relacao["guerra"] = true
+	if declarante == DECLAROU_O_LIDER:
+		registrar(relacao, ATAQUE_NA_GUERRA_DELE, 0, turno_atual, "Você revidou o ataque de %s." % nome)
+		return
 	var tratado: Dictionary = relacao.get("tratado", {})
 	if bool(tratado.get("ativo", false)):
 		tratado["ativo"] = false
@@ -594,6 +671,80 @@ static func registrar_ataque(relacao: Dictionary, lider: Dictionary, turno_atual
 		registrar(relacao, "denuncia", PESO_DENUNCIA, turno_atual,
 			"Você rompeu o tratado ao atacar %s." % nome)
 	registrar(relacao, "ataque", PESO_ATAQUE, turno_atual, "Você atacou %s." % nome)
+
+
+# Declaracao de guerra do lider contra o jogador. A partida ligava `guerra` na relacao direto,
+# sem memoria, e o revide do jogador caia como se ele tivesse comecado a guerra: agora a
+# declaracao entra na memoria com peso zero (a politica ja cobra os -30 da guerra no estado) e
+# `quem_declarou` responde certo dali em diante. O tratado cai sem denuncia e sem trava, porque
+# quem rompeu foi ele: a trava pune o jogador e aqui o jogador nao quebrou nada.
+static func registrar_declaracao_do_lider(relacao: Dictionary, lider: Dictionary, turno_atual: int) -> bool:
+	if bool(relacao.get("guerra", false)):
+		return false
+	relacao["guerra"] = true
+	relacao["ultima_acao"] = turno_atual
+	var tratado: Dictionary = relacao.get("tratado", {})
+	if bool(tratado.get("ativo", false)):
+		tratado["ativo"] = false
+		relacao["tratado"] = tratado
+	var nome := String(lider.get("nome", "ele"))
+	return registrar(relacao, GUERRA_CONTRA_VOCE, 0, turno_atual,
+		"%s declarou guerra a você." % nome)
+
+
+# Preco da paz em ouro: o lider cobra caro de quem mal tolera e nao cobra nada de quem gosta
+# dele. A escada e a mesma da faixa de opiniao, para o jogador ver na tela por que o preco mudou.
+static func preco_da_paz(opiniao: int) -> int:
+	if opiniao >= OPINIAO_DA_PAZ_DE_GRACA:
+		return 0
+	if opiniao >= OPINIAO_DA_PAZ_BARATA:
+		return CUSTO_DA_PAZ
+	return CUSTO_DA_PAZ_CARA
+
+
+# A condicao que o lider poe para assinar a paz, em uma frase e sem pronome: a tela mostra a
+# mesma conta que a recusa usa, entao o jogador sabe quanto falta e quanto custa antes de pedir.
+static func condicao_da_paz(opiniao: int) -> String:
+	if opiniao < OPINIAO_MINIMA_DA_PAZ:
+		return "A paz exige opinião %d ou mais; a sua é %d (%s)." % [
+			OPINIAO_MINIMA_DA_PAZ, opiniao, faixa(opiniao)]
+	var preco := preco_da_paz(opiniao)
+	if preco == 0:
+		return "A paz sai de graça com a sua opinião em %d (%s)." % [opiniao, faixa(opiniao)]
+	return "A paz custa %d de ouro com a sua opinião em %d (%s)." % [preco, opiniao, faixa(opiniao)]
+
+
+# O pedido de paz do ponto de vista da tela: se o jogador pode pedir, quanto custa, qual e a
+# condicao, o que o lider responde e por que. Nao mexe em nada: quem aplica e `aplicar(PAZ)`.
+static func pedido_de_paz(retrato: Dictionary, relacao: Dictionary, lider: Dictionary, turno_atual: int, dono_do_lider := 1) -> Dictionary:
+	var permissao: Dictionary = aceitaria(retrato, relacao, lider, PAZ, turno_atual, dono_do_lider)
+	var avaliacao: Dictionary = avaliar(retrato, relacao, lider, turno_atual, dono_do_lider)
+	var opiniao := int(avaliacao["opiniao"])
+	return {
+		"pode": bool(relacao.get("guerra", false)),
+		"opiniao": opiniao,
+		"preco": int(permissao.get("custo", 0)),
+		"condicao": condicao_da_paz(opiniao),
+		"aceita": bool(permissao.get("ok", false)) and bool(relacao.get("guerra", false)),
+		"motivo": String(permissao.get("motivo", "")),
+		"declarante": quem_declarou(relacao),
+	}
+
+
+# O que a paz assinada muda na relacao: a guerra sai e o registro fecha a conta de quem a
+# comecou. A paz nao vira tratado (o tratado e outro acordo, com rota e peso proprio) e nao
+# rende opiniao: o ganho e a guerra sair da conta politica, e um peso positivo aqui pagaria o
+# jogador por declarar guerra e pedir paz no turno seguinte.
+static func aceite_de_paz(relacao: Dictionary, lider: Dictionary, turno_atual: int) -> Dictionary:
+	var eventos := []
+	if not bool(relacao.get("guerra", false)):
+		return {"ok": false, "eventos": eventos}
+	relacao["guerra"] = false
+	relacao["ultima_acao"] = turno_atual
+	var nome := String(lider.get("nome", "ele"))
+	registrar(relacao, PAZ_ASSINADA, 0, turno_atual, "Você assinou a paz com %s." % nome)
+	eventos.append("Paz assinada com %s no turno %d." % [nome, turno_atual])
+	return {"ok": true, "eventos": eventos}
 
 
 static func registrar_cidade_fundada(relacao: Dictionary, lider: Dictionary, turno_atual: int, perto: bool, nome_da_cidade: String) -> bool:
@@ -617,11 +768,20 @@ static func registrar_cidade_capturada(relacao: Dictionary, lider: Dictionary, t
 # O que a tela de diplomacia desenha. Sem estado escondido: o texto de cada motivo ja vem
 # pronto e a tela nao recalcula opiniao. `dono_do_lider` diz de quem e a relacao, e o padrao 1
 # e o rival de sempre.
-static func resumo(retrato: Dictionary, relacao: Dictionary, lider: Dictionary, turno_atual: int, dono_do_lider := 1) -> Dictionary:
+static func resumo(retrato: Dictionary, relacao: Dictionary, lider: Dictionary, turno_atual: int, dono_do_lider := 1, barra_da_paz := 0) -> Dictionary:
 	var avaliacao: Dictionary = avaliar(retrato, relacao, lider, turno_atual, dono_do_lider)
 	var acoes := {}
 	for acao in ACOES:
 		acoes[acao] = aceitaria(retrato, relacao, lider, acao, turno_atual, dono_do_lider)
+	# A paz tem duas portas: o preço da mesa (OPINIAO_MINIMA_DA_PAZ) e o nível de dificuldade, que
+	# aceita ou recusa no clique (`IA_RIVAL.aceita_paz`). Quem chama informa a barra do nível para
+	# a tela não prometer uma paz que o rival recusa na hora de assinar: a frase passa a citar a
+	# barra que vale de verdade (ressalva 10 do dono).
+	if barra_da_paz > OPINIAO_MINIMA_DA_PAZ and bool(relacao.get("guerra", false)):
+		var opiniao := int(avaliacao["opiniao"])
+		if opiniao < barra_da_paz:
+			acoes[PAZ] = {"ok": false, "custo": 0, "motivo": "%s não assina paz no nível jogado: a opinião %s sobre você é %d (%s) e o nível exige %d." % [
+				ele(genero_de(lider)), dele(genero_de(lider)), opiniao, faixa(opiniao), barra_da_paz]}
 	var tratado: Dictionary = relacao.get("tratado", {})
 	var segredo := String(lider.get("segredo", ""))
 	return {
@@ -641,5 +801,6 @@ static func resumo(retrato: Dictionary, relacao: Dictionary, lider: Dictionary, 
 		"tratado_desde": int(tratado.get("desde", 0)),
 		"trava_ate": int(tratado.get("trava_ate", 0)),
 		"guerra": bool(relacao.get("guerra", false)),
+		"declarante": quem_declarou(relacao),
 		"acoes": acoes,
 	}

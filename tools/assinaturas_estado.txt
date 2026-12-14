@@ -4,29 +4,37 @@
 # jogo muda de comportamento sem querer, a assinatura muda e o portao 2 fica
 # vermelho. Foi o que pegou o oitavo corte do turno: a tabela de 540 turnos do
 # teste_ia passou verde e o estado do jogo estava errado desde o turno 100.
-# travado em: 14/12/2026, depois das fatias 11 e 12 (pasto, estrada, porto e a prévia na névoa)
-# motivo: fatia 11 põe a estrada no custo do passo (a casa com estrada custa o menor entre o terreno e 1), leva o catálogo de melhorias de três para seis e muda a ordem de escolha da IA, que passou a preferir rendimento, depois menos turnos, depois o id; o estado muda onde a IA ergue estrada e onde a peça anda mais barato. Fatia 12 só aperta o plano do jogador: a rota do jogador só pisa em casa explorada e vira marcha parcial até a borda do conhecido, enquanto rival, bárbaro e cidade-estado seguem planejando com o mapa inteiro, porque explorado_por devolve true para todo dono que não é o da vez. Justificativa completa em docs/estudio/90-d-grupo-melhorias-e-nevoa.md
-# motivo anterior: 13/12/2026, depois do raio de caça do bárbaro (fatia C): o bárbaro deixou de mirar o mapa inteiro e passou a caçar dentro de 8 tiles do acampamento, com a busca de caminho limitada ao mesmo raio. O turno caiu de p95 227 ms para p95 108 ms medidos no portão 2
-# motivo anterior: 13/12/2026, fatia C e corte de rota na fundação da cidade (2 linhas de 540 divergentes, semente 771 mapa 44x30 turno 18 e semente 424242 mapa 44x30 turno 25)
+# travado em: 13/12/2026, depois das treze ressalvas do dono (frentes A a F)
+# motivo: quatro frentes mexem no estado do turno e entraram na mesma rodada. Ressalva 2: nenhum
+# povo comeca em guerra, e o rival so declara pelo limiar da dificuldade. Ressalva 12: a cidade
+# revida o atacante corpo a corpo uma vez por turno, o que muda a vida das pecas no mapa. Ressalva
+# 11: atacar em guerra declarada pelo adversario deixa de custar opiniao, e isso muda quando a IA
+# aceita paz. Ressalva 9: a peca atravessa a casa do aliado gastando os dois passos, e nunca a casa
+# de outro dono. O seletor de dificuldade (ressalva 6) muda o turno em si e entra na assinatura so
+# quando nao e o normal, entao as 20 assinaturas foram regeradas. Justificativa completa em
+# docs/estudio/94-ressalvas-do-dono.md
+# motivo anterior: 14/12/2026, fatias 11 e 12 (pasto, estrada, porto e a previa na nevoa): a
+# estrada passou a decidir o custo do passo e a ordem de escolha da IA passou a preferir rendimento,
+# depois menos turnos, depois o id
 # so mudar com motivo declarado em nota em docs/estudio: esta tabela e a prova de
 # que o turno nao mexeu no jogo.
 10=e31e9f3bdb832d1f
 20=760b35f6747ee681
-30=f4528d8473bdf6f3
-40=fbe38d686b784692
-50=efc7d73c73cbbe1e
-60=ec5e0bb26bb7f361
-70=b142338d16707fd1
-80=4c6c4e2b913bfe55
-90=7032fbae4111a48c
-100=060e714be9579465
-110=08abbeacc2615040
-120=9a6e749007de5935
-130=7d3ede4220c270be
-140=01c6e71d6121dbfe
-150=2566eac189ef4f6d
-160=37e7eff2e468d269
-170=ebeea7fec6c7370d
-180=4de0c0e1bda7db7a
-190=666c67d97c45ec43
-200=90ee40ff785e73f7
+30=5590fd16a9cbf41f
+40=b46ffb378582cb7d
+50=c31fcad4e0a32f2e
+60=1e6a7505b659d75e
+70=6c8accbd973390cb
+80=79f5925ffb1e4cac
+90=b3b33320c6bff4ea
+100=577f6dc7b5838925
+110=9d81bca48a3a363b
+120=d19f0387875310d5
+130=02164c377d00f712
+140=e96c3ce727116ba4
+150=8e46b9a1ee613257
+160=c53284b12ba442f1
+170=55947389c57b22d1
+180=0678658020b9fdcc
+190=f0a0bff3c3f19554
+200=e0edb7b4d1a02ecd

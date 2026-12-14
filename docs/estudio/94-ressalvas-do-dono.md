@@ -1,8 +1,9 @@
 # 94. As ressalvas do dono depois de jogar a 1.1.0
 
 O dono jogou a build publicada em 13/12/2026 e trouxe treze ressalvas no mesmo dia. A lista abaixo
-guarda as palavras dele, o que o código faz hoje e o tamanho de cada uma. Nada foi executado ainda:
-o dono pediu para registrar e esperar.
+guarda as palavras dele, o que o código fazia naquele momento e o tamanho de cada uma. Ele pediu
+para registrar e esperar; depois liberou a execução das treze, e o que entrou está na seção
+"O que foi atendido em 13/12/2026", no fim desta nota.
 
 ## As treze ressalvas
 
@@ -113,3 +114,72 @@ partida), depois B, depois F, e D e E em paralelo por serem desenho e escolha, n
 2. O rework da HUD é desenho, não tarefa fechada: precisa de referência aprovada antes de mexer.
 3. As ressalvas 2, 6, 9, 11, 12 e o indicador de turno mexem em comportamento, então cada frente
    pede rebaseline das duas travas de assinatura, com justificativa por fatia.
+
+## O que foi atendido em 13/12/2026
+
+O dono liberou a execução das treze com uma mudança na 5: em vez de trocar a fonte do som por música
+de fora, manter a síntese em código e fazê-la mais calma. Todas as treze entraram na mesma rodada.
+
+| # | o que entrou | onde | prova |
+|---|---|---|---|
+| 1 | a legenda de atalhos saiu do rodapé e virou só o painel do F1: 25 atalhos, 14 de mapa e 11 de tela, nenhum fora do cartão | `scripts/hud.gd`, `_painel_de_atalhos` | `tools/teste_acessibilidade.gd` (831 provas) |
+| 2 | nenhum povo começa em guerra e nenhuma guerra aparece sem declarante; a paz inicial é provada em partida de verdade | `scripts/sim/diplomacia.gd`, `tools/teste_diplomacia.gd:1567` | `tools/teste_diplomacia.gd` (1.288 provas) |
+| 3 | clicar em cidade de outro dono abre a diplomacia com ele; cidade-estado e bárbaro respondem com aviso, porque não têm relação no jogo | `scripts/main.gd:4581` e `:4601` | prova de tela: `docs/estudio/telas/T07-diplomacia.png` e `build\tela_diplomacia.png` |
+| 4 | placa da vez no centro inferior, com o nome de quem joga e o botão de passar o turno | `scripts/hud.gd`, `_placa_da_vez` | `tools/teste_acessibilidade.gd` (831 provas) e `build/tela_vez.png` |
+| 5 | a trilha continua nascendo do código, agora lenta e calma: 60 BPM, compasso de 4 s, notas longas | `scripts/musica.gd` | `tools/teste_musica.gd` (82 provas) |
+| 6 | seletor de dificuldade do oponente em três degraus (branda, normal, dura), gravado na partida e na assinatura | `scripts/ui/escolha_de_partida.gd`, `scripts/sim/ia_rival.gd` | `tools/teste_escolha.gd` (320), `tools/teste_salvar.gd` (501), `tools/teste_ia.gd` (258) |
+| 7 | clicar no aviso leva a câmera à casa que o originou | `scripts/main.gd:3911`, `scripts/hud.gd` (`pedido_centro`) | `tools/teste_acessibilidade.gd:1230` |
+| 8 | o botão do trabalhador diz o resultado ("Construir Fazenda  M") e a HUD ganhou o desenho do rework em seis fatias | `scripts/sim/acoes.gd`, `docs/estudio/96-a-hud-depois-do-rework.md` | `tools/teste_acoes.gd` (219 provas) |
+| 9 | a peça atravessa a casa do aliado gastando os dois passos, e a ocupação continua valendo no fim do turno | `scripts/sim/jogo.gd`, `_andar_pela_rota` | `tools/teste_partida.gd` (206 provas) |
+| 10 | pedir paz existe na diplomacia, com preço em ouro e opinião mínima, e a linha da tela passou a citar a barra do nível jogado, não só o preço da mesa: antes ela dizia "precisa de 30" e o clique recusava por 55 | `scripts/sim/diplomacia.gd`, `pedido_de_paz`, `aceite_de_paz` e `resumo`; `scripts/sim/jogo.gd`, `visao_diplomacia` | `tools/teste_diplomacia.gd` (1.288 provas) e `build/tela_paz.png` |
+| 11 | atacar em guerra que o outro declarou não custa mais opinião; a memória passou a olhar quem declarou | `scripts/sim/diplomacia.gd`, `quem_declarou` | `tools/teste_diplomacia.gd` (1.288 provas) |
+| 12 | a cidade revida quem a ataca de perto, uma vez por turno, e continua sem revidar tiro à distância | `scripts/sim/combate.gd`, `revide_da_cidade` | `tools/teste_partida.gd` (206 provas) |
+| 13 | o nome da cidade sobre o mapa virou alvo de clique próprio, que abre o painel dela | `scripts/placa_cidade.gd`, `scripts/main.gd:4620` | `build/tela_cidade.png` |
+
+Duas coisas apareceram no caminho e mudaram o resultado:
+
+- **Um bug de verdade, achado pela prova da ressalva 9.** `_ocupante_da_mesma_familia` ignorava o
+  dono, então a peça atravessava também a peça do inimigo, que devia ser alvo de ataque e nunca
+  caminho. A prova quebrou duas vezes e o conserto foi uma linha em `_andar_pela_rota`. Antes do
+  conserto: `provas: 206 | falhas: 2`. Depois: `provas: 206 | falhas: 0`.
+- **A conta da assinatura.** Ressalvas 2, 6, 9, 11 e 12 mexem no turno, então as duas travas foram
+  regeradas na mesma rodada, com o motivo escrito no cabeçalho de cada tabela:
+  `build/assinaturas_base.txt` (540 turnos) e `tools/assinaturas_estado.txt` (20 pontos em 200
+  turnos). A equivalência fechou em 540 de 540 turnos, 0 divergentes.
+
+## Provas de tela em 13/12/2026
+
+As capturas saem da build de trabalho com `--shot=`, em janela de verdade, e cada uma imprime no log
+o número que a imagem mostra. Todas são 2560x1440 do monitor do dono e ficam fora do git, em
+`build/`.
+
+| arquivo | o que a imagem mostra | número medido no log |
+|---|---|---|
+| `build/tela_vez.png` | a placa da vez no centro inferior, com a faixa na cor do dono: "Vez de Egito" | `vez na captura: texto=Vez de Egito caixa=320x48 em 640,812` |
+| `build/tela_diplomacia.png` | guerra declarada pelo jogador: opinião 0, hostil, a linha "Pedir paz" com preço e motivo, e "Declarar guerra" já riscado pela guerra em curso | `guerra na captura: ok=true opiniao=0 faixa=hostil guerra=true` |
+| `build/tela_paz.png` | guerra declarada pelo rival: opinião 18, sem a memória de "você declarou guerra" (ressalva 11), e a linha da paz dizendo a barra do nível | `guerra dela na captura: opiniao=18 faixa=hostil guerra=true paz=false` |
+| `build/tela_cidade.png` | painel da cidade com o nome clicado no mapa: Washington, população 1, felicidade 4 (contente, +25%), Monumento 18/20 em 1 turno, +9 por turno (base 7), a lista de produção e "62 ocultos" no rodapé | `captura: build/tela_cidade.png erro=0` |
+| `build/tela_turno.png` | a tela cheia no turno 1: barra do topo, cartão de pesquisa, tutorial, cartão da casa e o botão âmbar "2 sem ordem · Próximo turno" | `captura: build/tela_turno.png erro=0` |
+
+Duas coisas de HUD apareceram só na imagem, e não em prova de unidade:
+
+- **A placa da vez saía com o dobro do tamanho.** `set_anchors_preset(PRESET_FULL_RECT)` trocou as
+  âncoras mas manteve os deslocamentos do cartão (direita 320, baixo 48), então o fundo de 320x48
+  ocupava 640x96 e o texto ficava pequeno no canto. O conserto foi `set_anchors_and_offsets_preset`,
+  e a medida passou a bater: `fundo=320x48`.
+- **A placa encostava no cartão de ocupação.** Em 1600x900 o cartão termina perto de 807 e a placa
+  começava em 796, com 11 px de cruzamento no canto. A placa desceu para os 40 px de baixo do centro
+  (deslocamentos -88 e -40) e a imagem nova mostra as duas caixas separadas.
+
+## O que continua em aberto
+
+**A paz é caríssima no normal, e é bom o dono saber antes de testar.** A linha "Pedir paz" agora
+existe e diz o preço, mas chegar lá custa ouro: a memória "Vocês estão em guerra" tira 30 de opinião
+enquanto a guerra dura e perde metade do peso a cada 20 turnos; o tributo dá +10 de opinião por 15 de
+ouro, um por turno; e a barra é 40 na branda, 55 no normal e 70 na dura. Medido na captura: guerra
+declarada pelo rival deixa a opinião em 18. Um tributo leva a 28, dois a 38, que já fecha a paz na
+branda e ainda não no normal, onde são precisos uns quatro tributos (60 de ouro) ou esperar a memória
+da guerra decair. Se o dono quiser a paz mais fácil, o caminho é o desgaste de guerra (a barra cair
+com o tempo de guerra, como no Civ V) ou baixar as três barras; nenhum dos dois entrou sem a palavra
+dele.
+

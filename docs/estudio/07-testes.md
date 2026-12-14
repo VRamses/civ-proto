@@ -986,3 +986,34 @@ espera de 8 quadros entre o evento de arrasto e a leitura da forma do cursor, cu
 máquina ocupada. A espera passou a 40 quadros com um reenvio do movimento antes de reprovar, e a
 asserção final ficou igual ou mais forte. Repetir a bateria inteira para investigar isso custou 18
 minutos, e é a única repetição legítima desta nota: houve mudança de código no meio.
+
+## Rodada 78, as treze ressalvas do dono (13/12/2026)
+
+A rodada que atendeu às treze ressalvas de [94-ressalvas-do-dono](94-ressalvas-do-dono.md) mexeu em
+regra de turno, então a nota guarda os números com que a árvore fechou, medidos no mesmo dia.
+
+**Números da árvore final.** 50 suítes e **15.286 provas com 0 falhas** (`suites com falha: 0`,
+código de saída 0), `--autotest` com **901 provas ok e 0 falhas**, e os portões de
+`tools/portoes.ps1` com código 0 e `RESULTADO: ok`: 1 suítes, 2 estado, 3 autoteste, 4b refs,
+4c fontes, 4d travessões, 4e silhuetas e 5 validar, com espelho em `build/portoes.txt`.
+
+**As duas travas de assinatura.** As ressalvas 2, 6, 9, 11 e 12 mexem no turno, e as duas tabelas
+foram regeradas na mesma rodada, cada uma com o motivo no cabeçalho: `build/assinaturas_base.txt`
+(540 turnos) e `tools/assinaturas_estado.txt` (20 pontos em 200 turnos). A equivalência fechou em
+540 de 540 turnos, 0 divergentes, e o portão 2 confere isso a cada rodada.
+
+**A prova que nasceu de uma reclamação de tela.** A ressalva 10 ("não achei uma forma de pedir paz")
+exigiu seis provas novas em `tools/teste_diplomacia.gd`, de 1.282 para 1.288. Elas fixam o que a
+tela promete: com a opinião em 42 a branda já assina e o normal ainda recusa, e a linha de recusa
+precisa citar a barra do nível (55) e não só o preço da mesa (30). A conta que sobrou em aberto está
+na nota 94: no normal chegar à paz custa uns quatro tributos de 15 de ouro.
+
+**Dois defeitos de HUD que só a captura mostrou.** A placa da vez saía com o dobro do tamanho porque
+`set_anchors_preset` troca as âncoras e mantém os deslocamentos, e depois ela encostava no cartão de
+ocupação. Os dois apareceram na imagem de `--shot=`, não em prova de unidade: o teste media a
+posição da caixa, não o tamanho do fundo dentro dela.
+
+**O custo do turno continua fora do orçamento.** A medição de 44x30 com semente 20261211 deu p50
+101,70 ms, p95 136,76 ms e máximo 166,96 ms, contra o alvo de p95 abaixo de 100 ms. É a mesma lacuna
+conhecida das rodadas anteriores. Esta rodada não refez a comparação antes e depois com a mesma
+semente em duas árvores, então não afirma que o custo ficou igual: afirma só o número de hoje.

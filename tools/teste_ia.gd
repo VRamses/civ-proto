@@ -28,7 +28,7 @@ const CADA_DAS_PRIMITIVAS := 5
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 196
+const TOTAL_ESPERADO := 258
 
 var falhas := 0
 var provas := 0
@@ -97,6 +97,13 @@ func _initialize() -> void:
 	_conferir_guarnicao_por_unidade()
 	_conferir_pesquisa()
 	_conferir_prioridade()
+	_conferir_dificuldade_da_configuracao()
+	_conferir_dificuldade_em_numeros()
+	_conferir_janela_de_tranquilidade()
+	_conferir_ataque_por_dificuldade()
+	_conferir_producao_por_dificuldade()
+	_conferir_paz_por_dificuldade()
+	_conferir_dificuldade_padrao()
 	_conferir_comandos_validos()
 	print("")
 	if provas != TOTAL_ESPERADO:
@@ -1193,6 +1200,158 @@ func _conferir_prioridade() -> void:
 	_ok(tipos.has("produzir") and tipos.has("atacar") and tipos.has("fundar") and tipos.has("mover") and tipos.has("pesquisar"), "o plano da visão rica cobre produzir, atacar, fundar, mover e pesquisar")
 	_ok(tipos[0] == "produzir", "a produção da cidade vem antes das ordens das unidades")
 	_ok(tipos[tipos.size() - 1] == "pesquisar", "a pesquisa vem por último")
+
+
+func _conferir_dificuldade_da_configuracao() -> void:
+	# A dificuldade chega como string da tela, do save ou de uma ferramenta, então o tradutor tem
+	# de aguentar valor vazio, valor nulo e valor inventado sem trocar o comportamento da partida.
+	_ok(IA.dificuldade_de_configuracao("") == IA.DIFICULDADE_NORMAL, "configuração vazia cai no normal")
+	_ok(IA.dificuldade_de_configuracao(null) == IA.DIFICULDADE_NORMAL, "configuração nula cai no normal")
+	_ok(IA.dificuldade_de_configuracao("nivel_inventado") == IA.DIFICULDADE_NORMAL, "valor desconhecido cai no normal")
+	_ok(IA.dificuldade_de_configuracao("  DURA  ") == IA.DIFICULDADE_DURA, "espaço nas pontas e caixa alta não trocam o nível pedido")
+	_ok(String(IA.ajustes("").get("dificuldade", "")) == IA.DIFICULDADE_NORMAL, "o retrato do nível já vem com o id normalizado")
+	for nivel in IA.DIFICULDADES:
+		_ok(IA.dificuldade_de_configuracao(nivel) == nivel, "o nível %s volta como está" % nivel)
+
+
+func _conferir_dificuldade_em_numeros() -> void:
+	# Os quatro números de cada nível, ditos aqui e não lidos das tabelas: a prova vale como
+	# contrato do seletor. Ordem provada abaixo: raio branda < normal < dura, vida para atacar
+	# branda > normal > dura, janela só na branda, paz branda < normal < dura, piso só na dura.
+	var esperado := {
+		IA.DIFICULDADE_BRANDA: {
+			"janela_de_tranquilidade": 40, "limiar_de_ataque": 100,
+			"raio_de_ameaca": 2, "piso_de_tropas": 0, "limiar_de_paz": 40,
+		},
+		IA.DIFICULDADE_NORMAL: {
+			"janela_de_tranquilidade": 0, "limiar_de_ataque": 60,
+			"raio_de_ameaca": 4, "piso_de_tropas": 0, "limiar_de_paz": 55,
+		},
+		IA.DIFICULDADE_DURA: {
+			"janela_de_tranquilidade": 0, "limiar_de_ataque": 40,
+			"raio_de_ameaca": 6, "piso_de_tropas": 2, "limiar_de_paz": 70,
+		},
+	}
+	for nivel in IA.DIFICULDADES:
+		var real: Dictionary = IA.ajustes(nivel)
+		var quero: Dictionary = esperado.get(nivel, {})
+		for chave in quero.keys():
+			_ok(int(real.get(chave, -1)) == int(quero[chave]),
+				"o nível %s tem %s = %d" % [nivel, chave, int(quero[chave])])
+	_ok(IA.raio_de_ameaca(IA.DIFICULDADE_BRANDA) < IA.raio_de_ameaca(IA.DIFICULDADE_NORMAL), "a branda enxerga a ameaça mais perto que o normal")
+	_ok(IA.raio_de_ameaca(IA.DIFICULDADE_NORMAL) < IA.raio_de_ameaca(IA.DIFICULDADE_DURA), "a dura enxerga a ameaça mais longe que o normal")
+	_ok(IA.limiar_de_ataque(IA.DIFICULDADE_BRANDA) > IA.limiar_de_ataque(IA.DIFICULDADE_NORMAL), "a branda exige mais vida para atacar que o normal")
+	_ok(IA.limiar_de_ataque(IA.DIFICULDADE_NORMAL) > IA.limiar_de_ataque(IA.DIFICULDADE_DURA), "a dura ataca com menos vida que o normal")
+	_ok(IA.janela_de_tranquilidade(IA.DIFICULDADE_BRANDA) > 0, "a branda tem janela de tranquilidade")
+	_ok(IA.janela_de_tranquilidade(IA.DIFICULDADE_NORMAL) == 0 and IA.janela_de_tranquilidade(IA.DIFICULDADE_DURA) == 0, "o normal e a dura não têm janela")
+	_ok(IA.limiar_de_paz(IA.DIFICULDADE_BRANDA) < IA.limiar_de_paz(IA.DIFICULDADE_NORMAL) and IA.limiar_de_paz(IA.DIFICULDADE_NORMAL) < IA.limiar_de_paz(IA.DIFICULDADE_DURA), "a paz fica mais cara do nível brando para o duro")
+	_ok(IA.piso_de_tropas(IA.DIFICULDADE_DURA) > IA.piso_de_tropas(IA.DIFICULDADE_NORMAL), "a dura forma tropa antes de entregar a produção à corrida")
+
+
+func _conferir_janela_de_tranquilidade() -> void:
+	_ok(not IA.pode_declarar_guerra(39, IA.DIFICULDADE_BRANDA), "a branda não declara guerra no turno 39")
+	_ok(IA.pode_declarar_guerra(40, IA.DIFICULDADE_BRANDA), "a branda declara guerra a partir do turno 40")
+	_ok(IA.pode_declarar_guerra(1, IA.DIFICULDADE_NORMAL), "o normal declara guerra no turno 1")
+	_ok(IA.pode_declarar_guerra(1, IA.DIFICULDADE_DURA), "a dura declara guerra no turno 1")
+	_ok(IA.pode_declarar_guerra(1, IA.DIFICULDADE_BRANDA, true), "a branda já em guerra responde no turno 1")
+	# Ataque é a declaração no motor (jogo.gd liga a guerra no primeiro golpe), então o plano é
+	# onde a janela vale de verdade: a mesma visão muda de plano com o nível, sem campo novo.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var unidades := [
+		_unidade(5, 1, "guerreiro", "militar", Vector2i(3, 3), 2, 100, 8),
+		_unidade(6, 0, "guerreiro", "militar", Vector2i(4, 3), 2, 100, 8),
+	]
+	var cedo := _visao(grade, viz, unidades, [], {}, [], 5)
+	_ok(_comandos(IA.planejar(cedo, IA.DIFICULDADE_BRANDA), "atacar").is_empty(), "no turno 5 a branda não emite ataque")
+	_ok(_comandos(IA.planejar(cedo, IA.DIFICULDADE_NORMAL), "atacar").size() == 1, "no turno 5 o normal ataca")
+	_ok(_comandos(IA.planejar(cedo, IA.DIFICULDADE_DURA), "atacar").size() == 1, "no turno 5 a dura ataca")
+	var tarde := _visao(grade, viz, unidades, [], {}, [], 40)
+	_ok(_comandos(IA.planejar(tarde, IA.DIFICULDADE_BRANDA), "atacar").size() == 1, "no turno 40 a branda ataca")
+	var em_guerra := _visao(grade, viz, unidades, [], {}, [], 5)
+	em_guerra["guerra"] = true
+	_ok(_comandos(IA.planejar(em_guerra, IA.DIFICULDADE_BRANDA), "atacar").size() == 1, "com a guerra já ligada a branda responde no turno 5")
+
+
+func _conferir_ataque_por_dificuldade() -> void:
+	# Turno 40 em todos: a janela da branda já passou e o que decide é só a vida mínima para
+	# atacar. Vida 70 contra alvo de vida 90 separa o normal (60) da branda (100); vida 50
+	# separa a dura (40) do normal. Alvo com vida 90 não entra na cláusula do alvo fraco.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var setenta := [
+		_unidade(5, 1, "guerreiro", "militar", Vector2i(3, 3), 2, 70, 8),
+		_unidade(6, 0, "guerreiro", "militar", Vector2i(4, 3), 2, 90, 8),
+	]
+	var visao_setenta := _visao(grade, viz, setenta, [], {}, [], 40)
+	_ok(_comandos(IA.planejar(visao_setenta, IA.DIFICULDADE_BRANDA), "atacar").is_empty(), "a branda poupa o militar de vida 70")
+	_ok(_comandos(IA.planejar(visao_setenta, IA.DIFICULDADE_NORMAL), "atacar").size() == 1, "o normal manda atacar com vida 70")
+	_ok(_comandos(IA.planejar(visao_setenta, IA.DIFICULDADE_DURA), "atacar").size() == 1, "a dura manda atacar com vida 70")
+	var cinquenta := [
+		_unidade(5, 1, "guerreiro", "militar", Vector2i(3, 3), 2, 50, 8),
+		_unidade(6, 0, "guerreiro", "militar", Vector2i(4, 3), 2, 90, 8),
+	]
+	var visao_cinquenta := _visao(grade, viz, cinquenta, [], {}, [], 40)
+	_ok(_comandos(IA.planejar(visao_cinquenta, IA.DIFICULDADE_BRANDA), "atacar").is_empty(), "a branda poupa o militar de vida 50")
+	_ok(_comandos(IA.planejar(visao_cinquenta, IA.DIFICULDADE_NORMAL), "atacar").is_empty(), "o normal poupa o militar de vida 50")
+	_ok(_comandos(IA.planejar(visao_cinquenta, IA.DIFICULDADE_DURA), "atacar").size() == 1, "a dura manda atacar com vida 50")
+
+
+func _conferir_producao_por_dificuldade() -> void:
+	# Duas tropas já vivas deixam o piso da dura satisfeito (2 por cidade), e aí o que decide a
+	# produção é só o raio de ameaça. Inimigo a 3 passos da cidade: a branda (raio 2) não vê e
+	# pede colono, o normal (raio 4) e a dura (raio 6) pedem o militar mais barato. Inimigo a 5
+	# passos: branda e normal pedem colono, a dura ainda vê e pede tropa.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [_cidade(100, 1, Vector2i(2, 2), 2, -1, "")]
+	var meus := [
+		_unidade(11, 1, "guerreiro", "militar", Vector2i(0, 0)),
+		_unidade(12, 1, "guerreiro", "militar", Vector2i(1, 0)),
+	]
+	var producao := {100: [
+		_item("colono", "unidade", 40, "civil"),
+		_item("guerreiro", "unidade", 15, "militar"),
+	]}
+	var perto := meus.duplicate()
+	perto.append(_unidade(20, 0, "guerreiro", "militar", Vector2i(5, 2)))
+	var visao_perto := _visao(grade, viz, perto, cidades, producao)
+	var prod_branda := _comandos(IA.planejar(visao_perto, IA.DIFICULDADE_BRANDA), "produzir")
+	_ok(prod_branda.size() == 1 and String(prod_branda[0].get("item", "")) == "colono", "com inimigo a 3 passos a branda não troca a produção por tropa")
+	var prod_normal := _comandos(IA.planejar(visao_perto, IA.DIFICULDADE_NORMAL), "produzir")
+	_ok(prod_normal.size() == 1 and String(prod_normal[0].get("item", "")) == "guerreiro", "com inimigo a 3 passos o normal já produz tropa")
+	var prod_dura := _comandos(IA.planejar(visao_perto, IA.DIFICULDADE_DURA), "produzir")
+	_ok(prod_dura.size() == 1 and String(prod_dura[0].get("item", "")) == "guerreiro", "com inimigo a 3 passos a dura produz tropa")
+	var longe := meus.duplicate()
+	longe.append(_unidade(20, 0, "guerreiro", "militar", Vector2i(7, 2)))
+	var visao_longe := _visao(grade, viz, longe, cidades, producao)
+	var prod_longe_branda := _comandos(IA.planejar(visao_longe, IA.DIFICULDADE_BRANDA), "produzir")
+	_ok(prod_longe_branda.size() == 1 and String(prod_longe_branda[0].get("item", "")) == "colono", "com inimigo a 5 passos a branda pede colono")
+	var prod_longe_normal := _comandos(IA.planejar(visao_longe, IA.DIFICULDADE_NORMAL), "produzir")
+	_ok(prod_longe_normal.size() == 1 and String(prod_longe_normal[0].get("item", "")) == "colono", "com inimigo a 5 passos o normal pede colono")
+	var prod_longe_dura := _comandos(IA.planejar(visao_longe, IA.DIFICULDADE_DURA), "produzir")
+	_ok(prod_longe_dura.size() == 1 and String(prod_longe_dura[0].get("item", "")) == "guerreiro", "com inimigo a 5 passos a dura já produz tropa")
+
+
+func _conferir_paz_por_dificuldade() -> void:
+	# A opinião nasce em 50 (OPINIAO_INICIAL de diplomacia.gd). Com 40 a branda larga a guerra e
+	# o normal e a dura não; com 60 a branda e o normal largam e a dura continua.
+	_ok(IA.aceita_paz(40, IA.DIFICULDADE_BRANDA), "com opinião 40 a branda aceita a paz")
+	_ok(not IA.aceita_paz(40, IA.DIFICULDADE_NORMAL), "com opinião 40 o normal recusa a paz")
+	_ok(not IA.aceita_paz(40, IA.DIFICULDADE_DURA), "com opinião 40 a dura recusa a paz")
+	_ok(IA.aceita_paz(60, IA.DIFICULDADE_NORMAL), "com opinião 60 o normal aceita a paz")
+	_ok(not IA.aceita_paz(60, IA.DIFICULDADE_DURA), "com opinião 60 a dura recusa a paz")
+
+
+func _conferir_dificuldade_padrao() -> void:
+	# O contrato do seletor: sem segundo argumento, e com qualquer valor que não seja nível, o
+	# plano é o de antes. A prova de equivalência confere o mesmo turno a turno contra a tabela.
+	var visao := _visao_rica()
+	var padrao := var_to_str(IA.planejar(visao))
+	_ok(var_to_str(IA.planejar(visao, IA.DIFICULDADE_NORMAL)) == padrao, "o normal explícito repete o plano sem dificuldade")
+	_ok(var_to_str(IA.planejar(visao, "normal")) == padrao, "a string normal repete o plano sem dificuldade")
+	_ok(var_to_str(IA.planejar(visao, "")) == padrao, "configuração vazia repete o plano sem dificuldade")
+	_ok(var_to_str(IA.planejar(visao, "nivel_inventado")) == padrao, "nível desconhecido repete o plano sem dificuldade")
 
 
 func _conferir_comandos_validos() -> void:
