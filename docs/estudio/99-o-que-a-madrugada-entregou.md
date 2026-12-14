@@ -115,16 +115,17 @@ Fica como a primeira da fila para quando ele estiver acordado, com o critério d
 4. **Margem do turno.** A meta de p95 abaixo de `100` ms foi batida com `11` ms de folga na mediana,
    mas a máquina ocupada passa de `100` em uma de dez corridas. Se ele quiser margem maior, o alvo
    seguinte é `75` ms e o caminho é o plano da IA, que continua sendo o maior item isolado.
-5. **O que a partida inteira ainda não cobre.** Dois donos e mapa `24x18`, não os seis donos do mapa
-   grande; nenhum save no meio da partida. As duas coisas são a próxima lacuna de cobertura.
+5. **O que a partida inteira ainda não cobre.** O save no meio da partida: F5 e F9 não passam pela
+   suíte, e a partida inteira roda numa sessão só. A outra metade desta lacuna, os seis donos do
+   mapa grande, foi fechada depois deste relatório e está na seção 10.
 
 ## 8. Números da árvore no fim da madrugada
 
-- `main` em `6058df1`, igual ao `origin/main`, árvore limpa;
-- `51` suítes e **`15.338` provas com `0` falhas**;
+- `main` em `db1578f`, igual ao `origin/main`, árvore limpa;
+- `51` suítes e **`15.362` provas com `0` falhas** (`15.338` quando este relatório foi escrito, antes
+  da seção 10);
 - `--autotest` com `901` provas ok e `0` falhas;
-- os oito portões de `tools/portoes.ps1` com `RESULTADO: ok` em `230` s, espelho em
-  `build/portoes.txt`;
+- os oito portões de `tools/portoes.ps1` com `RESULTADO: ok`, espelho em `build/portoes.txt`;
 - os seis arquivos de save do dono, em `%APPDATA%\Godot\app_userdata\Civ Proto`, byte por byte
   iguais ao backup de `build/save_backup` depois das capturas.
 
@@ -134,3 +135,31 @@ Fica como a primeira da fila para quando ele estiver acordado, com o critério d
 - Nenhuma publicação: a `1.1.0` segue no ar como estava, `46.195.612` bytes de zip e o mesmo sha256.
 - Nada no servidor, nenhuma tag, nenhum changelog de versão.
 - O jogo em andamento do dono: os saves foram copiados antes das capturas e devolvidos depois.
+
+## 10. O que veio depois deste relatório, com o dono dormindo
+
+A fila da seção 7 tinha a lacuna de cobertura como a única coisa sem risco visual na frente. A
+primeira metade dela fechou no commit `db1578f`: a suíte da partida inteira agora joga também no mapa
+da cena, `34x24`, com os seis donos. Duas partidas novas, semente `14` em vitória no turno 89 e
+semente `7` em derrota no turno 88, as duas por ciência e antes do limite de 300 turnos.
+
+O que a prova diz, além de "terminou":
+
+- o motor devolve seis donos e os seis são seis povos diferentes (Brasil, Roma, Egito, Estados
+  Unidos, Índia, Inglaterra na semente 14);
+- no último turno `passos_do_turno` guarda um passo por dono, os cinco rivais e o jogador, nesta
+  ordem, o que prova que os seis jogaram e que a ordem do turno é a do jogo;
+- a semente `7` vence no mapa pequeno e perde no grande: o tamanho do mapa muda a partida, e a suíte
+  não está repetindo o mesmo caminho duas vezes;
+- a captura da partida de seis donos saiu da cena inteira, `TURNO 90/300`, `Você venceu por ciência`,
+  `Legado você 1822 · outro povo 591`, `Ciência 14 de 14 · Cultura 5 de 5`, em
+  `docs/estudio/telas/fim-jogado-vitoria-grande.png`.
+
+Isso é cobertura, não tela nova: nenhum pixel do jogo mudou. A imagem só existe porque a regra da
+casa pede prova na tela, e ela mostra a partida de seis donos chegando ao painel pela cena de
+verdade.
+
+Fica para a próxima rodada a outra metade da lacuna: o save no meio da partida. F5 e F9 gravam e
+leem `user://`, e a prova que falta é salvar no meio de uma partida jogada, continuar, e ver a
+partida terminar igual. Enquanto isso não for provado, a frase honesta é "o save não foi conferido
+ponta a ponta", e não "o save funciona".
