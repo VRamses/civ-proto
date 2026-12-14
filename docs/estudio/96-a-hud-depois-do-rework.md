@@ -54,7 +54,10 @@ canto superior direito, empilhados, e cada um some sozinho depois de alguns segu
 
 ## 3. A faixa (nível 1)
 
-- Topo, 32 px de altura, fundo escuro opaco, texto claro.
+- Topo, 32 px de altura, fundo escuro opaco, texto claro. **A 14/12/2026 a faixa entrou com 56 px,
+  não com 32**, e a diferença está medida em §11: a dica de duas linhas que as provas medem nasce
+  dentro da faixa, e baixar para 32 px quebraria quatro provas de encaixe antes de a faixa estar
+  pronta. A altura é a última coisa a mudar, não a primeira.
 - Da esquerda para a direita: era e turno, ouro com o saldo do turno entre parênteses, ciência,
   cultura, felicidade. Cada número com a cor do seu papel, e só isso.
 - Canto superior direito: os avisos, empilhados, com no máximo três na tela e um contador «+2».
@@ -105,7 +108,7 @@ Estas coisas já estão no jogo e provadas, e são a primeira fatia do rework:
 
 - A lista de atalhos saiu do rodapé e virou o painel do F1: 25 atalhos, 14 de mapa e 11 de tela,
   em cartão de 420 px, e a caixa fixa do rodapé deixou de existir. Provas em
-  `tools/teste_acessibilidade.gd` (831 provas): o cartão existe, tem os 25 atalhos, cada um com
+  `tools/teste_acessibilidade.gd` (831 provas na entrega, 841 depois da faixa): o cartão existe, tem os 25 atalhos, cada um com
   retângulo medido e nenhum fora do cartão.
 - O botão do trabalhador passou a dizer o resultado: «Construir Fazenda M» em vez de
   «Construir M». Provas em `tools/teste_acoes.gd` (219 provas), incluindo a largura de duas
@@ -115,6 +118,10 @@ Estas coisas já estão no jogo e provadas, e são a primeira fatia do rework:
 - A placa da vez entrou no centro inferior, com o nome de quem está jogando e o botão de passar o
   turno (ressalva 4 do dono).
 - A dica flutuante deixou de aparecer nos quatro lugares em que ela competia com o cartão.
+- **A faixa (fatia 1 do §8) foi refeita na madrugada de 14/12/2026**: quatro números numa linha só,
+  sem os cinco rótulos em caixa alta, com a era escrita por extenso e a felicidade somada do
+  império. O detalhe, o antes e o depois e as provas estão em §11. `tools/teste_acessibilidade.gd`
+  passou de 831 para 841 provas, todas verdes.
 
 ## 8. O que falta, em fatias
 
@@ -122,7 +129,8 @@ Cada fatia é uma entrega provada na tela, nesta ordem:
 
 1. **Faixa**. Barra superior refeita com os cinco números e a era, sem os rótulos longos de hoje.
    Prova: `teste_acessibilidade` com a altura da faixa, a ordem dos números e nenhum texto fora da
-   faixa.
+   faixa. **Feita na madrugada de 14/12/2026**: ver §7 e §11. Ficou em quatro números, não em
+   cinco, e a razão está em §11.
 2. **Cartão único**. Os doze painéis viram um cartão só, com o conteúdo trocando por seleção.
    Prova: selecionar unidade e depois cidade nunca deixa dois cartões na tela.
 3. **Avisos em fila**. Os avisos do turno viram fila no canto superior direito, com três na tela e
@@ -155,3 +163,93 @@ Toda fatia fecha com três provas, e as três ficam no repositório:
 3. Prova de teclado: a fatia só fecha se a ação nova tiver tecla e a tecla estiver no botão.
 
 Sem as três, a fatia está feita pela metade e não entra no changelog.
+
+## 11. A faixa, fatia 1: o que decidiu a tela
+
+Entregue na madrugada de 14/12/2026. A imagem é a mesma janela, 2560 x 1440, o mesmo turno 1 de
+300 e o mesmo adversário; em cima a faixa de antes, embaixo a de agora:
+`docs/estudio/telas/T6-faixa-antes-depois.png`.
+
+### O que a faixa mostra agora
+
+Da esquerda para a direita, numa linha só:
+
+1. A placa do turno, que já existia (TURNO, 1/300).
+2. A era do dono por extenso, em caixa alta: ANTIGA, CLÁSSICA, MEDIEVAL e assim por diante. O nome
+   vem de `Tecnologias.nome_da_era`, o mesmo que a tela de tecnologia usa, então a faixa não
+   inventa vocabulário.
+3. Ouro com o saldo do turno ao lado (20 +2).
+4. Ciência com o ganho por turno (3 /turno).
+5. Cultura no formato placar/meta com o ganho (0/1 +1).
+6. Felicidade somada do império, em verde, com o número de cidades infelizes ao lado quando há
+   alguma (2 infelizes), e em vermelho quando há.
+
+Cada grupo é glifo mais número, com o valor em 19 px e a conta em 13 px. Nenhum grupo tem rótulo:
+o glifo diz o assunto e a dica do ponteiro carrega a palavra e a frase inteira.
+
+### O que saiu, e por quê
+
+- **OURO, CIÊNCIA, CULTURA, CIDADES, PESQUISA**: os cinco rótulos em caixa alta saíram. Eles
+  ocupavam a linha de cima de cada grupo e eram o que fazia a faixa ter duas alturas de leitura. O
+  glifo já identifica o assunto, e a palavra continua na dica.
+- **CIDADES**: o número de cidades do dono saiu da faixa. Ele não muda de turno para turno e o
+  cartão do império já o mostra; na faixa era um número caro em espaço e barato em informação.
+- **PESQUISA**: saiu pelo mesmo motivo, e porque o cartão de pesquisa mostra nome, fração e trilho
+  de progresso com o dobro do espaço que a faixa daria.
+- O que entrou no lugar: a era e a felicidade. A era muda de poucas em poucas dezenas de turnos e
+  diz onde o jogador está; a felicidade é o único número da faixa que muda de sinal e que pede ação
+  no mesmo turno.
+
+### A altura: 56 px, não 32
+
+O plano do §3 pedia 32 px. A faixa entrou com os 56 px que já tinha, e a razão é medida: a dica de
+duas linhas que a barra esconde para as provas geométricas nasce dentro da faixa, e o autoteste
+`_autotest_dica_da_barra` mede a dica contra o retângulo da barra e contra o resumo do adversário.
+Baixar a fita para 32 px antes de mover a dica quebraria quatro provas de encaixe de uma vez, e
+quebrar prova para caber desenho é o atalho que o §9 condena. A ordem certa é a inversa: primeiro a
+faixa fica com o conteúdo novo, depois a dica sai de dentro dela, e só então a altura baixa. Isso é
+a fatia 2 ou 3, não esta.
+
+Com 56 px a faixa ocupa 6,2% dos 900 px lógicos de altura, abaixo do teto de 18% do §6.
+
+### O glifo e a cor da felicidade
+
+- Glifo `felicidade` em `scripts/ui/icones.gd`: anel, dois olhos cheios e o arco da boca. É o único
+  glifo do conjunto com cara, e é o que o distingue da moeda, que também é um anel. O comentário do
+  glifo de aviso dizia que o ponto cheio da exclamação era o único preenchimento do conjunto; passou
+  a dividir o posto com os olhos do rosto, e o comentário foi corrigido.
+- Tinta `T.FELICIDADE_DO_TOPO` em `scripts/ui/tokens.gd`: verde claro, 11,72:1 contra o fundo
+  escuro da fita. Os vizinhos medem 11,31 (ouro), 11,03 (ciência) e 10,68 (cultura), então a
+  felicidade entrou na mesma faixa de contraste em vez de virar um verde apagado.
+
+### Por que a soma do império, e não a função pronta
+
+`felicidade_do_imperio(dono)` devolve -1 tanto para "sem cidade" quanto para "há cidade infeliz".
+Serviria para pintar o número, não para escrevê-lo. A faixa usa
+`felicidade_da_cidade(id)` cidade por cidade, soma, e conta quantas estão na faixa infeliz por
+`faixa_da_felicidade(id)`; com isso ela pode mostrar 2, 7, -4 e dizer quantas cidades estão
+infelizes. Sem cidade nenhuma ela escreve 0 sem cidade em vez de um zero solto que pareceria
+felicidade neutra.
+
+### As provas
+
+- `tools/teste_acessibilidade.gd`, 841 provas, todas verdes. Quinze são novas e medem a faixa:
+  altura de 56 px, era igual ao nome que o modelo dá em caixa alta, quatro números na ordem ouro,
+  ciência, cultura, felicidade, cada glifo e cada número dentro do retângulo da fita, nenhum número
+  invadindo o grupo seguinte, a soma da felicidade igual à soma das cidades do dono, o vermelho e o
+  extra "infeliz" quando uma cidade fica infeliz, e a faixa sem as legendas de cidades e pesquisa.
+- A prova da felicidade funda a cidade do colono antes de medir. Sem isso ela somaria zero sobre
+  zero cidades e passaria mesmo com a conta quebrada: zero é o resultado de não ter cidade e o de
+  ter cidade contente.
+- `FELICIDADE_DO_TOPO sobre FUNDO` entrou na tabela de contraste WCAG do mesmo arquivo.
+- Prova de tela: `docs/estudio/telas/T6-faixa-antes-depois.png`, com o antes e o depois na mesma
+  imagem.
+- Os oito portões de `tools/portoes.ps1` verdes depois da mudança.
+
+### O que fica para o dono decidir
+
+- Se a altura deve mesmo cair para 32 px, agora que o conteúdo está no lugar: é uma fatia de
+  movimento da dica, não um ajuste de número.
+- Se a felicidade deve abrir em lista de cidades ao clique, como o ouro abre em tesouro.
+- Se "sem cidade" no turno 1 deve virar outro texto (por exemplo, a instrução de fundar a primeira
+  cidade), já que é a primeira coisa que o jogador lê na faixa na primeira partida.

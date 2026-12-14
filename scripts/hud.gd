@@ -181,14 +181,16 @@ const VIDA_CHEIA := 100
 
 # Medidas da barra do topo. A placa do turno tem largura própria e a fita tem altura própria
 # porque as duas coisas deixam de ser texto solto e passam a ser peça: a placa é o pulso da
-# partida e os quatro grupos são o mostrador do jogador. BARRA_LEGENDA_Y e BARRA_VALOR_Y são
-# o topo das duas linhas de cada grupo (13 px em cima, 19 px embaixo), e o valor desce mais
-# 5 px no extra para o "+6" assentar na linha de base do número grande.
+# partida e os grupos são o mostrador do jogador. Na fatia 1 do rework (14/12/2026) a faixa
+# virou uma linha só: glifo, número grande e a conta miúda ao lado do número, os dois
+# assentados no mesmo pé. As legendas em caixa alta saíram da tela, porque o glifo e a cor já
+# dizem de que número se trata, e o nome por extenso virou dica de ponteiro. BARRA_VALOR_Y é o
+# topo do número de 19 px e BARRA_EXTRA_Y é o topo do extra de 13 px, 6 px abaixo dele.
 const BARRA_ALTURA := 56.0
 const BARRA_PLACA := 100.0
 const BARRA_ICONE := 15.0
-const BARRA_LEGENDA_Y := 6.0
-const BARRA_VALOR_Y := 20.0
+const BARRA_VALOR_Y := 16.0
+const BARRA_EXTRA_Y := 22.0
 
 # Fichas do turno, no canto direito da fita: uma por povo, na ordem em que jogam, dizendo o
 # que aquele povo fez no último avanço de turno. A fita dizia de quem era o número do turno
@@ -388,7 +390,7 @@ var _lbl_turno_limite: Label
 var _lbl_ouro: Label
 var _lbl_ciencia: Label
 var _lbl_cultura: Label
-var _lbl_cidades: Label
+var _lbl_era: Label
 # Os cinco números do topo na ordem em que aparecem, para a barra os posicionar em fluxo.
 var _recursos: Array[Label] = []
 # Cada número do topo é um grupo, não uma frase: glifo, legenda e valor. A legenda é o que
@@ -781,35 +783,46 @@ func _barra_superior(raiz: Control) -> void:
 	_lbl_turno_limite.position = Vector2(T.MARGEM_CARTAO, 33.0)
 	placa.add_child(_lbl_turno_limite)
 
-	# Os quatro números do topo ficam em fluxo, não em x fixo. Cada um é um grupo de três
-	# peças (glifo, legenda, valor) e a largura do grupo é a da peça mais larga, medida na
-	# fonte do tema: o valor do ouro cresce quando ele vira dívida e, com x fixo, passava por
-	# baixo da ciência. O que muda de tamanho agora é o grupo, não o texto solto.
+	# A era fica entre a placa do turno e o primeiro número, em caixa alta pequena: ela é o
+	# nome do período em que a partida está, e muda uma vez a cada tantos turnos. Antes o
+	# jogador só descobria a era na tela de tecnologia; na faixa ela responde "em que época eu
+	# estou" sem clique, e não gasta um grupo de número porque não tem conta a fazer.
+	_lbl_era = _rotulo("", T.TEXTO_1, T.TINTA_FRACA_DO_TOPO)
+	_lbl_era.position = Vector2(BARRA_PLACA + float(T.ESPACO_3), 21.0)
+	barra.add_child(_lbl_era)
+
+	# Os números da faixa ficam em fluxo, não em x fixo: cada um é um grupo de três peças
+	# (glifo, valor, extra) e a largura do grupo é a do par valor + extra, medida na fonte do
+	# tema. O valor do ouro cresce quando ele vira dívida e, com x fixo, passava por baixo da
+	# ciência. O que muda de tamanho agora é o grupo, não o texto solto.
 	#
-	# O quinto grupo é a pesquisa em curso: percentual grande e nome pequeno. Ela é o número
-	# que o jogador confere a cada turno em qualquer 4X, e é o que impede a fita de virar uma
-	# frase curta seguida de mil pixels de nada. A tinta é a de leitura, não uma quinta cor:
-	# pesquisa já é ciência, e duas cores iguais na mesma régua viram engano.
+	# Quatro números, e só os que o jogador confere a cada turno: ouro, ciência, cultura e
+	# felicidade. Cidades e pesquisa saíram da faixa na fatia 1 do rework: cidade é consulta
+	# (o cartão da cidade diz tudo) e pesquisa tem cartão próprio, com nome, fração e trilho.
+	# Repetir aqui era o mesmo número em dois níveis, que é o que a regra da HUD proíbe.
 	var especificacoes := [
-		{"glifo": "moeda", "legenda": "OURO", "tinta": T.OURO_DO_TOPO},
-		{"glifo": "ciencia", "legenda": "CIÊNCIA", "tinta": T.CIENCIA_DO_TOPO},
-		{"glifo": "cultura", "legenda": "CULTURA", "tinta": T.CULTURA_DO_TOPO},
-		{"glifo": "cidade", "legenda": "CIDADES", "tinta": T.TINTA_SECUNDARIA_DO_TOPO},
-		{"glifo": "ciencia", "legenda": "PESQUISA", "tinta": T.TINTA_DO_TOPO},
+		{"glifo": "moeda", "dica": "Ouro no tesouro, e o saldo que sobra por turno",
+			"tinta": T.OURO_DO_TOPO},
+		{"glifo": "ciencia", "dica": "Ciência que entra por turno",
+			"tinta": T.CIENCIA_DO_TOPO},
+		{"glifo": "cultura", "dica": "Cultura e o andamento da corrida cultural",
+			"tinta": T.CULTURA_DO_TOPO},
+		{"glifo": "felicidade",
+			"dica": "Felicidade do império: abaixo de zero a cidade para de crescer",
+			"tinta": T.FELICIDADE_DO_TOPO},
 	]
 	_grupos.clear()
 	_recursos = []
 	for espec in especificacoes:
 		var icone := ICONES.novo(String(espec["glifo"]), BARRA_ICONE, espec["tinta"])
 		barra.add_child(icone)
-		var legenda := _rotulo(String(espec["legenda"]), T.TEXTO_1, T.TINTA_FRACA_DO_TOPO)
-		legenda.position.y = BARRA_LEGENDA_Y
-		barra.add_child(legenda)
 		var valor := _rotulo("0", T.TEXTO_4, espec["tinta"])
 		valor.position.y = BARRA_VALOR_Y
+		valor.tooltip_text = String(espec["dica"])
 		barra.add_child(valor)
 		var extra := _rotulo("", T.TEXTO_1, T.TINTA_FRACA_DO_TOPO)
-		extra.position.y = BARRA_VALOR_Y + 5.0
+		extra.position.y = BARRA_EXTRA_Y
+		extra.tooltip_text = String(espec["dica"])
 		barra.add_child(extra)
 		# Régua entre grupos: 1 x 26 na tinta fraca. É o que faz quatro grupos parecerem
 		# quatro colunas de um mesmo mostrador em vez de uma frase comprida.
@@ -817,15 +830,14 @@ func _barra_superior(raiz: Control) -> void:
 			0.0, 15.0, 1.0, 26.0, 0, T.SEM_BORDA)
 		risco.visible = false
 		barra.add_child(risco)
-		_grupos.append({"icone": icone, "legenda": legenda, "valor": valor,
-			"extra": extra, "risco": risco, "tinta": espec["tinta"]})
+		_grupos.append({"icone": icone, "valor": valor, "extra": extra,
+			"risco": risco, "tinta": espec["tinta"]})
 		_recursos.append(valor)
-	# Os quatro atalhos de sempre continuam existindo: são eles que o resto da HUD lê para
+	# Os três atalhos de sempre continuam existindo: são eles que o resto da HUD lê para
 	# pintar e para responder "quanto de cultura a barra mostra" (texto_da_cultura).
 	_lbl_ouro = _grupos[0]["valor"]
 	_lbl_ciencia = _grupos[1]["valor"]
 	_lbl_cultura = _grupos[2]["valor"]
-	_lbl_cidades = _grupos[3]["valor"]
 
 	# Canto direito da barra: só as fichas do turno. O resumo "1 cidade · 1 unidade" morava
 	# aqui e, depois que cada povo ganhou ficha, ele virava uma legenda solta à esquerda da
@@ -1030,11 +1042,15 @@ func _texto_do_grupo(indice: int, valor: String, extra: String) -> void:
 func _reflow_da_barra() -> void:
 	if _barra_topo == null or _grupos.is_empty():
 		return
-	var x := BARRA_PLACA
+	# A régua de partida é o fim da era, não a borda da placa: a era ocupa o canto esquerdo da
+	# fita logo depois do turno e o primeiro número entra depois dela, com a mesma folga que
+	# separa dois grupos.
+	var x: float = BARRA_PLACA
+	if _lbl_era != null:
+		x = _lbl_era.position.x + _largura_do_texto(_lbl_era)
 	var primeiro := true
 	for grupo in _grupos:
 		var icone: Control = grupo["icone"]
-		var legenda: Label = grupo["legenda"]
 		var valor: Label = grupo["valor"]
 		var extra: Label = grupo["extra"]
 		var risco: Panel = grupo["risco"]
@@ -1047,14 +1063,12 @@ func _reflow_da_barra() -> void:
 		primeiro = false
 		var texto_x := x + BARRA_ICONE + float(T.ESPACO_2)
 		icone.position = Vector2(x, roundf((BARRA_ALTURA - BARRA_ICONE) * 0.5))
-		legenda.position.x = texto_x
 		valor.position.x = texto_x
 		var largura_do_valor := _largura_do_texto(valor)
 		var largura_do_extra := _largura_do_texto(extra)
 		extra.position.x = texto_x + largura_do_valor + float(T.ESPACO_1)
-		var largura_do_conteudo: float = maxf(_largura_do_texto(legenda),
-			largura_do_valor + float(T.ESPACO_1) + largura_do_extra)
-		x += BARRA_ICONE + float(T.ESPACO_2) + largura_do_conteudo
+		x += BARRA_ICONE + float(T.ESPACO_2) + largura_do_valor + float(T.ESPACO_1) \
+			+ largura_do_extra
 	# Fichas do turno: entram da esquerda para a direita e a última encosta na borda direita da
 	# fita, do mesmo jeito que a placa do turno encosta na esquerda. A ordem é a dos donos (você
 	# primeiro, depois os outros povos), então a fita lê como uma lista e não como um empilhado
@@ -2472,7 +2486,23 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 	var dica_da_cultura := _dica_da_cultura(jogo, String(conta_da_cultura["dica"]))
 	_lbl_cultura.tooltip_text = dica_da_cultura
 	_grupos[2]["extra"].tooltip_text = dica_da_cultura
-	_texto_do_grupo(3, str(_contar_do_dono(jogo.cidades, 0)), "")
+	# A era entra na faixa em caixa alta, sem glifo e sem número: ela é o nome do período em que
+	# a partida está. Antes disso o jogador só via a era na tela de tecnologia, e a faixa
+	# responde "em que época eu estou" sem clique.
+	var era := String(jogo.era_do_dono(0))
+	var nome_da_era := Tecnologias.nome_da_era(era)
+	_lbl_era.text = nome_da_era.to_upper()
+	_lbl_era.tooltip_text = "Era %s. Ela avança quando você fecha a última tecnologia dela." % nome_da_era
+	# Felicidade: o modelo conta por cidade, então a faixa soma o império e diz, no extra, quantas
+	# cidades estão infelizes, que é a parte que dói. O número de cada cidade mora no painel dela.
+	var felicidade := _linha_da_felicidade(jogo)
+	_texto_do_grupo(3, String(felicidade["valor"]), String(felicidade["extra"]))
+	_pintar_texto(_grupos[3]["valor"],
+		VERMELHO if int(felicidade["infelizes"]) > 0 else T.FELICIDADE_DO_TOPO)
+	_grupos[3]["valor"].tooltip_text = String(felicidade["dica"])
+	_grupos[3]["extra"].tooltip_text = String(felicidade["dica"])
+	_pintar_texto(_grupos[3]["extra"],
+		VERMELHO if int(felicidade["infelizes"]) > 0 else T.TINTA_FRACA_DO_TOPO)
 	# A manutenção só aparece na barra quando ela morde: o extra do ouro vira a conta inteira
 	# e o número fica vermelho, porque um ouro que não sobe é a informação que importa.
 	var ouro_em_divida := liquido < 0
@@ -2509,7 +2539,8 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 		_barra_pesquisa.size.x = 0.0
 		_trilho_pesquisa.visible = false
 		_barra_pesquisa.visible = false
-		_texto_do_grupo(4, "", "escolher")
+		# A faixa não repete a pesquisa: o cartão dela mostra nome, fração e trilho, e o
+		# percentual na faixa era o mesmo número em dois níveis da HUD.
 		if _btn_pesquisa != null:
 			_btn_pesquisa.text = "Escolher pesquisa  T"
 			_ajustar_largura_do_botao(_btn_pesquisa)
@@ -2530,7 +2561,6 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 			_ajustar_largura_do_botao(_btn_pesquisa)
 		var pct := 0.0 if custo <= 0 else clampf(float(acumulado) / float(custo), 0.0, 1.0)
 		_barra_pesquisa.size.x = roundf(328.0 * pct)
-		_texto_do_grupo(4, "%d%%" % int(roundf(pct * 100.0)), String(tec.get("nome", atual)))
 	# A barra se reposiciona depois de todos os textos do turno estarem escritos, inclusive o
 	# percentual da pesquisa: com o reflow antes, o grupo novo entrava com a largura do turno
 	# anterior e a régua do vizinho mudava de lugar um turno depois.
@@ -2789,6 +2819,37 @@ func retangulo_da_dica() -> Rect2:
 	if _barra_topo == null or _lbl_dica == null:
 		return Rect2()
 	return Rect2(_barra_topo.position + _lbl_dica.position, _lbl_dica.size)
+
+
+# A era escrita na faixa, do jeito que está na tela. A prova compara com o nome que o modelo
+# dá para a era do dono, então a faixa não pode inventar um nome próprio.
+func texto_da_era() -> String:
+	return "" if _lbl_era == null else _lbl_era.text
+
+
+# As caixas dos números da faixa, na ordem em que aparecem: glifo, valor e extra de cada grupo.
+# A prova usa isto para dizer que a faixa ficou numa linha só, na ordem ouro > ciência > cultura >
+# felicidade, e que nenhum número saiu da fita nem passou por baixo das fichas do turno.
+func caixas_da_faixa() -> Array:
+	var caixas: Array = []
+	if _barra_topo == null:
+		return caixas
+	for i in _grupos.size():
+		var icone: Control = _grupos[i]["icone"]
+		var valor: Label = _grupos[i]["valor"]
+		var extra: Label = _grupos[i]["extra"]
+		caixas.append({
+			"indice": i,
+			"texto": valor.text,
+			"extra": extra.text,
+			"cor": valor.get_theme_color("font_color"),
+			"icone": Rect2(_barra_topo.position + icone.position, icone.size),
+			"valor": Rect2(_barra_topo.position + valor.position,
+				Vector2(_largura_do_texto(valor), valor.size.y)),
+			"extra_caixa": Rect2(_barra_topo.position + extra.position,
+				Vector2(_largura_do_texto(extra), extra.size.y)),
+		})
+	return caixas
 
 
 # Liga e desliga os atalhos do F1. Quem chama é o F1 do main.gd; o retorno é o estado novo, que
@@ -5846,6 +5907,46 @@ func texto_do_progresso() -> String:
 
 func titulo_do_progresso() -> String:
 	return "" if _lbl_prog_titulo == null else _lbl_prog_titulo.text
+
+
+# A linha da felicidade na faixa. O modelo conta por cidade, e a faixa é do império: o número
+# grande é a soma da felicidade das suas cidades e o extra só aparece quando há cidade infeliz,
+# porque é aí que o número muda a partida (cidade infeliz produz 25% menos e para de crescer).
+# Sem cidade fundada não há soma: a faixa diz "sem cidade" em vez de mostrar um zero que parece
+# felicidade medida.
+func _linha_da_felicidade(jogo) -> Dictionary:
+	var soma := 0
+	var contentes := 0
+	var neutras := 0
+	var infelizes := 0
+	var cidades := 0
+	for c in jogo.cidades:
+		if int(c.get("dono", -1)) != 0:
+			continue
+		var id := int(c.get("id", -1))
+		soma += int(jogo.felicidade_da_cidade(id))
+		cidades += 1
+		var faixa := String(jogo.faixa_da_felicidade(id))
+		if faixa == "contente":
+			contentes += 1
+		elif faixa == "neutra":
+			neutras += 1
+		else:
+			infelizes += 1
+	if cidades == 0:
+		return {"valor": "0", "extra": "sem cidade", "infelizes": 0,
+			"dica": "Você ainda não fundou cidade, então não há felicidade a somar."}
+	var extra := ""
+	if infelizes > 0:
+		extra = "%d %s" % [infelizes, "infeliz" if infelizes == 1 else "infelizes"]
+	var dica := "Soma da felicidade das suas %d %s: %d. Content%s: %d, %s: %d, infeliz%s: %d." % [
+		cidades, "cidade" if cidades == 1 else "cidades", soma,
+		"e" if contentes == 1 else "es", contentes,
+		"neutra" if neutras == 1 else "neutras", neutras,
+		"e" if infelizes == 1 else "es", infelizes]
+	if infelizes > 0:
+		dica += " Cidade infeliz produz 25% menos e para de crescer."
+	return {"valor": str(soma), "extra": extra, "infelizes": infelizes, "dica": dica}
 
 
 # A linha da cultura na barra, em cada modelo: o número grande, a nota pequena que fica à

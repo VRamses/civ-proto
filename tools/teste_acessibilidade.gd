@@ -34,7 +34,7 @@ const CONTRASTE_GRAFICO := 3.0
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 831
+const TOTAL_ESPERADO := 841
 
 var provas := 0
 var falhas := 0
@@ -73,6 +73,7 @@ func _rodar() -> void:
 	_conferir_acoes_do_cartao()
 	_conferir_dica_da_barra()
 	_conferir_barra_de_cultura()
+	_conferir_faixa()
 	_conferir_avisos_repetidos()
 	_conferir_aviso_que_leva_ao_lugar()
 	_conferir_cartao_de_pesquisa()
@@ -162,6 +163,7 @@ func _conferir_paleta() -> void:
 		[hud.SECUNDARIO, hud.CARTAO, CONTRASTE_TEXTO, "SECUNDARIO sobre CARTAO"],
 		[T.TINTA_SECUNDARIA_DO_TOPO, hud.FUNDO, CONTRASTE_TEXTO, "TINTA_SECUNDARIA_DO_TOPO sobre FUNDO"],
 		[T.TINTA_FRACA_DO_TOPO, hud.FUNDO, CONTRASTE_TEXTO, "TINTA_FRACA_DO_TOPO sobre FUNDO"],
+	[T.FELICIDADE_DO_TOPO, hud.FUNDO, CONTRASTE_TEXTO, "FELICIDADE_DO_TOPO sobre FUNDO"],
 		[hud.FRACO, hud.CARTAO, CONTRASTE_TEXTO, "FRACO sobre CARTAO"],
 		[hud.AMBAR, hud.CARTAO, CONTRASTE_TEXTO, "AMBAR sobre CARTAO"],
 		[hud.VERDE, hud.CARTAO, CONTRASTE_TEXTO, "VERDE sobre CARTAO"],
@@ -924,6 +926,106 @@ func _conferir_barra_de_cultura() -> void:
 		"a dica da barra diz o percentual de influência sobre o rival, mostrou %s" % dica)
 	_ok(dica.contains("Utopia"),
 		"a dica da barra diz em que pé está a Utopia, mostrou %s" % dica)
+
+
+# ------------------------------------------------------------------ faixa do topo
+
+# A faixa do topo depois da fatia 1 do rework: uma linha só, era escrita por extenso, felicidade
+# somada do império e nenhum rótulo comprido. As provas medem a tela, não a intenção: o texto que
+# está na faixa, a ordem dos quatro números, o encaixe dentro dos 56 px da fita e a cor que o
+# número infeliz assume.
+func _conferir_faixa() -> void:
+	_preparar()
+	var jogo = JOGO.new()
+	_ok(jogo.iniciar(20261201, 34, 24), "o jogo da partida de prova começou para a faixa do topo")
+	# A partida nasce sem cidade: a prova funda a do colono para a faixa ter felicidade a somar
+	# de verdade, e não um zero que passaria mesmo que a conta estivesse errada.
+	var colono := -1
+	for u in jogo.unidades:
+		if String(u.tipo) == "colono" and int(u.dono) == 0:
+			colono = int(u.id)
+			break
+	_ok(colono >= 0, "a partida de prova tem colono do dono para fundar cidade")
+	if colono >= 0:
+		var fundou: Dictionary = jogo.executar({"tipo": "fundar", "unidade": colono, "jogador": 0})
+		_ok(bool(fundou.get("ok", false)), "a cidade do dono foi fundada para a prova da faixa")
+	hud.atualizar(jogo, {})
+	var barra: Rect2 = hud.retangulo_da_barra()
+	_ok(is_equal_approx(barra.size.y, 56.0), "a faixa continua com 56 px de altura, mediu %.1f" % barra.size.y)
+
+	# A era: o nome que o modelo dá, em caixa alta na faixa. Se a faixa inventasse um nome
+	# próprio, o jogador leria "Idade Média" na fita e "Medieval" na tela de tecnologia.
+	var era_do_modelo: String = Tecnologias.nome_da_era(jogo.era_do_dono(0))
+	_ok(era_do_modelo != "", "o modelo responde o nome da era do dono, veio vazio")
+	_ok(hud.texto_da_era() == era_do_modelo.to_upper(),
+		"a faixa escreve a era do modelo em caixa alta, mostrou '%s'" % hud.texto_da_era())
+
+	# Os quatro números, na ordem que o jogador lê: ouro, ciência, cultura, felicidade.
+	var caixas: Array = hud.caixas_da_faixa()
+	_ok(caixas.size() == 4, "a faixa tem quatro números, tem %d" % caixas.size())
+	if caixas.size() == 4:
+		var ordem_ok := true
+		var dentro_ok := true
+		var sem_sobreposicao := true
+		for i in caixas.size():
+			var caixa: Dictionary = caixas[i]
+			if i > 0:
+				var antes: Dictionary = caixas[i - 1]
+				if float(caixa["icone"].position.x) <= float(antes["valor"].position.x):
+					ordem_ok = false
+				if float(antes["extra_caixa"].end.x) > float(caixa["icone"].position.x):
+					sem_sobreposicao = false
+			for chave in ["icone", "valor", "extra_caixa"]:
+				# Extra vazio não tem largura para medir: ele existe na faixa, mas o texto ""
+				# não é um dado que o jogador lê, então não entra na conta de encaixe.
+				if chave == "extra_caixa" and String(caixa["extra"]) == "":
+					continue
+				var r: Rect2 = caixa[chave]
+				if r.size.x <= 0.0:
+					dentro_ok = false
+					continue
+				if r.position.x < barra.position.x - 1.0 or r.end.x > barra.end.x + 1.0:
+					dentro_ok = false
+				if r.position.y < barra.position.y - 1.0 or r.end.y > barra.end.y + 1.0:
+					dentro_ok = false
+		_ok(ordem_ok, "os números estão na ordem ouro, ciência, cultura, felicidade")
+		_ok(dentro_ok, "todo glifo, número e conta da faixa cabe dentro dos 56 px da fita")
+		_ok(sem_sobreposicao, "nenhum número invade o grupo seguinte da faixa")
+
+		# A ordem só vale se for a ordem dos assuntos: o ouro abre a faixa e a felicidade fecha.
+		_ok(float(caixas[0]["icone"].position.x) < float(caixas[3]["icone"].position.x),
+			"o ouro abre a faixa e a felicidade fecha")
+
+		# Felicidade: a faixa soma o que o modelo soma para as cidades do dono.
+		var soma := 0
+		for c in jogo.cidades:
+			if int(c.get("dono", -1)) == 0:
+				soma += int(jogo.felicidade_da_cidade(int(c.id)))
+		_ok(String(caixas[3]["texto"]) == str(soma),
+			"a faixa mostra a soma da felicidade das cidades (%d), mostrou %s" % [soma, caixas[3]["texto"]])
+
+		# Cidade infeliz muda a cor e o extra: é o único número da faixa que fica vermelho por
+		# conteúdo, e não por dívida.
+		if jogo.cidades.size() > 0:
+			for c in jogo.cidades:
+				if int(c.get("dono", -1)) == 0:
+					c["populacao"] = 60
+					break
+			hud.atualizar(jogo, {})
+			var depois: Array = hud.caixas_da_faixa()
+			var feliz: Dictionary = depois[3]
+			var cor_infeliz: Color = feliz["cor"]
+			_ok(cor_infeliz == hud.VERMELHO,
+				"com cidade infeliz o número da felicidade fica vermelho, cor %s" % [str(cor_infeliz)])
+			_ok(String(feliz["extra"]).contains("infeliz"),
+				"com cidade infeliz o extra da faixa conta quantas são, mostrou '%s'" % [String(feliz["extra"])])
+
+	# A faixa não repete o que tem cartão próprio: cidades e pesquisa saíram na fatia 1.
+	var textos := []
+	for caixa in caixas:
+		textos.append(String(caixa["texto"]))
+	_ok(not textos.has("CIDADES") and not textos.has("PESQUISA"),
+		"a faixa não repete a legenda de cidades nem a de pesquisa, mostrou %s" % ", ".join(textos))
 
 
 # ------------------------------------------------------------------ avisos repetidos

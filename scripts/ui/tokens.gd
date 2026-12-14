@@ -175,6 +175,10 @@ const TINTA_FRACA_DO_TOPO := Color(0.7922, 0.7451, 0.651, 1.0)
 const OURO_DO_TOPO := Color(0.9412, 0.7882, 0.4824, 1.0)
 const CIENCIA_DO_TOPO := Color(0.6863, 0.8157, 0.9098, 1.0)
 const CULTURA_DO_TOPO := Color(0.8392, 0.7569, 0.8941, 1.0)
+# A felicidade entrou na faixa na fatia 1 do rework da HUD (14/12/2026). O verde e o papel de
+# "ganho" no vocabulario do jogo, e a tinta do topo precisa ser clara para sobreviver ao FUNDO
+# escuro da fita: 11,72:1 medido contra ele, na mesma faixa do ouro (11,31) e da ciencia (11,03).
+const FELICIDADE_DO_TOPO := Color(0.7412, 0.8588, 0.6431, 1.0)
 
 const VERDE_DO_EMBLEMA := Color(0.1922, 0.3961, 0.149, 1.0)
 const VERMELHO_DO_EMBLEMA := Color(0.6431, 0.1294, 0.0706, 1.0)

@@ -92,7 +92,16 @@ class Glifo extends Control:
 				draw_polyline(PackedVector2Array([Vector2(6.4, 3.8) * s, Vector2(11.4, 8.0) * s,
 					Vector2(6.4, 12.2) * s]), tinta, maxf(1.0, 1.8 * s), true)
 			"aviso":
-				# Exclamacao: haste grossa e ponto cheio. O ponto e o unico preenchimento do
-				# conjunto, e por isso o aviso chama atencao sem precisar de cor.
+				# Exclamacao: haste grossa e ponto cheio. O ponto cheio e o que faz o aviso
+				# chamar atencao sem precisar de cor.
 				traco.call([Vector2(8.0, 3.2), Vector2(8.0, 10.2)], false)
 				draw_circle(Vector2(8.0, 12.6) * s, 1.05 * s, tinta)
+			"felicidade":
+				# Rosto: anel, dois olhos cheios e o arco da boca. E o unico glifo com cara, e
+				# e por isso que ele nao se confunde com a moeda, que tambem e um anel: a moeda
+				# tem um segundo anel dentro, o rosto tem olhos e boca. O arco vai de 0,35 a
+				# PI - 0,35 radiano, que no Godot (y para baixo) e a metade de baixo do circulo.
+				draw_arc(centro, 5.6 * s, 0.0, TAU, 32, tinta, w, true)
+				draw_circle(Vector2(6.2, 6.2) * s, 0.85 * s, tinta)
+				draw_circle(Vector2(9.8, 6.2) * s, 0.85 * s, tinta)
+				draw_arc(Vector2(8.0, 8.6) * s, 2.5 * s, 0.35, PI - 0.35, 16, tinta, w, true)
