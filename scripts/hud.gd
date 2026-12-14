@@ -530,6 +530,15 @@ var legenda_aberta := false
 var _capa_atalhos: Control
 var _cartao_atalhos: Panel
 var _linhas_atalhos: Array = []
+# Fatia 5: o campo de busca do F1, o contador, o aviso de busca vazia, os cabeçalhos de grupo
+# (que somem no modo busca), a lista inteira sem filtro e o rótulo do canto ("F1 ou Esc fecha").
+var _busca_atalhos: LineEdit
+var _lbl_atalhos_conta: Label
+var _lbl_atalhos_vazio: Label
+var _lbl_atalhos_fecha: Label
+var _cabecalhos_atalhos: Array = []
+var _atalhos_lista: Array = []
+var _atalhos_com_busca := false
 
 # Tela de partida nova (T17). A capa é um CanvasLayer com número de camada maior que o do
 # HUD: é isso que impede o jogo de aparecer (e de receber clique) atrás das escolhas.
@@ -1949,9 +1958,13 @@ func vez_em_exibicao() -> String:
 # não escreve mais atalho nenhum no estado normal. O texto corrido continua montado em
 # `_lbl_dica`, escondido, porque é dele que saem as medidas geométricas da barra.
 #
-# São vinte e quatro atalhos e não os treze da legenda antiga: os que moram em botão (B, C, N,
+# São vinte e cinco atalhos e não os treze da legenda antiga: os que moram em botão (B, C, N,
 # A) também entram, porque aqui há espaço para dizer o que cada um faz. A ordem é a do uso, não
 # a do alfabeto: primeiro o que se faz no mapa e na unidade, depois o que abre tela.
+#
+# Fatia 5 do doc 96: do trigésimo primeiro atalho em diante o mesmo cartão ganha campo de busca,
+# contador e uma terceira coluna. Com os 25 de hoje ele não muda de tamanho nem de desenho; o
+# estado de busca existe para quando a lista crescer e a prova o mede com uma lista de 36.
 const ATALHOS_DE_MAPA := [
 	{"tecla": "Meio", "acao": "Arrasta o mapa"},
 	{"tecla": "Direito", "acao": "Move a unidade para a casa"},
@@ -1990,6 +2003,27 @@ const ATALHOS_TECLA := 62.0
 const ATALHOS_LINHA := 22.0
 const ATALHOS_TOPO := 86.0
 
+# A busca: o cartão ganha campo e contador quando a lista passa de trinta atalhos. Com a busca o
+# cartão alarga para três colunas e perde os dois cabeçalhos de grupo, porque o filtro mistura
+# mapa e tela numa lista só. O limite de 30 é o combinado da fatia 5, não um número medido: hoje
+# são 25, e é por isso que a prova monta uma lista de 36 para medir o estado dormente.
+const ATALHOS_SEM_BUSCA := 30
+const ATALHOS_COLUNAS_COM_BUSCA := 3
+const ATALHOS_LARGURA_COM_BUSCA := 980.0
+const ATALHOS_BUSCA_Y := 52.0
+const ATALHOS_BUSCA_ALTURA := 30.0
+const ATALHOS_TOPO_COM_BUSCA := 118.0
+const ATALHOS_BUSCA_VAO := 128.0
+
+# Para a busca não depender de acento nem de caixa: "promocao" acha "Promoção da unidade".
+const LETRAS_SEM_ACENTO := {
+	"á": "a", "à": "a", "â": "a", "ã": "a", "ä": "a",
+	"é": "e", "è": "e", "ê": "e", "ë": "e",
+	"í": "i", "ì": "i", "î": "i", "ï": "i",
+	"ó": "o", "ò": "o", "ô": "o", "õ": "o", "ö": "o",
+	"ú": "u", "ù": "u", "û": "u", "ü": "u", "ç": "c",
+}
+
 
 func _painel_de_atalhos(raiz: Control) -> void:
 	# A cortina escurece o mapa atrás e para o clique: o painel é de leitura, e com ele aberto
@@ -2015,27 +2049,193 @@ func _painel_de_atalhos(raiz: Control) -> void:
 	var titulo := _rotulo("ATALHOS DE TECLADO", T.TEXTO_3, TEXTO)
 	titulo.position = Vector2(T.MARGEM_CARTAO, 18.0)
 	_cartao_atalhos.add_child(titulo)
-	var fechar := _rotulo("F1 ou Esc fecha", T.TEXTO_1, T.FRACO)
-	fechar.position = Vector2(ATALHOS_LARGURA - float(T.MARGEM_CARTAO) - 120.0, 22.0)
-	fechar.size = Vector2(120.0, 20.0)
-	fechar.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_cartao_atalhos.add_child(fechar)
+	_lbl_atalhos_fecha = _rotulo("F1 ou Esc fecha", T.TEXTO_1, T.FRACO)
+	_lbl_atalhos_fecha.name = "FechaOsAtalhos"
+	_lbl_atalhos_fecha.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_cartao_atalhos.add_child(_lbl_atalhos_fecha)
 
-	_linhas_atalhos.clear()
+	# Campo, contador e aviso de vazio nascem escondidos: quem os mostra é o modo busca.
+	_busca_atalhos = _campo_de_texto("Buscar por tecla ou ação", 40)
+	_busca_atalhos.name = "BuscaDosAtalhos"
+	_busca_atalhos.visible = false
+	_busca_atalhos.text_changed.connect(_ao_mudar_busca)
+	_busca_atalhos.gui_input.connect(_tecla_da_busca)
+	_cartao_atalhos.add_child(_busca_atalhos)
+	_lbl_atalhos_conta = _rotulo("", T.TEXTO_1, T.FRACO)
+	_lbl_atalhos_conta.name = "ContaDosAtalhos"
+	_lbl_atalhos_conta.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lbl_atalhos_conta.visible = false
+	_cartao_atalhos.add_child(_lbl_atalhos_conta)
+	_lbl_atalhos_vazio = _rotulo("Nenhum atalho com esse texto", T.TEXTO_1, T.FRACO)
+	_lbl_atalhos_vazio.name = "VazioDosAtalhos"
+	_lbl_atalhos_vazio.visible = false
+	_cartao_atalhos.add_child(_lbl_atalhos_vazio)
+
+	montar_atalhos(atalhos_do_catalogo())
+
+
+# A lista do catálogo, na ordem do cartão: primeiro mapa e unidade, depois tela e partida.
+func atalhos_do_catalogo() -> Array:
+	var lista: Array = []
+	for grupo in [ATALHOS_DE_MAPA, ATALHOS_DE_TELA]:
+		for item in grupo:
+			lista.append({"tecla": String(item["tecla"]), "acao": String(item["acao"])})
+	return lista
+
+
+# Recria as linhas do cartão para a lista recebida. O cartão de hoje chama com os 25 atalhos do
+# catálogo; a prova chama com 36 para medir o modo busca, que o catálogo ainda não alcança.
+func montar_atalhos(itens: Array) -> void:
+	if _cartao_atalhos == null:
+		return
+	_atalhos_lista.clear()
+	for item in itens:
+		_atalhos_lista.append({"tecla": String(item["tecla"]), "acao": String(item["acao"])})
+	_atalhos_com_busca = _atalhos_lista.size() > ATALHOS_SEM_BUSCA
+	_limpar_atalhos_desenhados()
+	_busca_atalhos.visible = _atalhos_com_busca
+	_lbl_atalhos_conta.visible = _atalhos_com_busca
+	if _atalhos_com_busca:
+		var x := float(T.MARGEM_CARTAO)
+		_busca_atalhos.position = Vector2(x, ATALHOS_BUSCA_Y)
+		_busca_atalhos.size = Vector2(
+			ATALHOS_LARGURA_COM_BUSCA - 2.0 * x - ATALHOS_BUSCA_VAO, ATALHOS_BUSCA_ALTURA)
+		_lbl_atalhos_conta.position = Vector2(
+			ATALHOS_LARGURA_COM_BUSCA - x - 120.0, ATALHOS_BUSCA_Y + 6.0)
+		_lbl_atalhos_conta.size = Vector2(120.0, 20.0)
+		_lbl_atalhos_vazio.position = Vector2(x, ATALHOS_TOPO_COM_BUSCA)
+		_lbl_atalhos_vazio.size = Vector2(ATALHOS_LARGURA_COM_BUSCA - 2.0 * x, 20.0)
+		for i in _atalhos_lista.size():
+			_linha_de_atalho(0.0, 0.0, String(_atalhos_lista[i]["tecla"]),
+				String(_atalhos_lista[i]["acao"]))
+		_busca_atalhos.text = ""
+		_aplicar_busca("")
+		return
+	# Sem busca: duas colunas com cabeçalho de grupo, exatamente o desenho que o dono aprovou.
+	# A divisão é a do catálogo de 25 (14 de mapa e 11 de tela); a lista curta é aparada no
+	# tamanho dela para a coluna da direita não pedir índice que não existe.
+	var divisao := mini(ATALHOS_DE_MAPA.size(), _atalhos_lista.size())
 	var colunas := [
-		{"x": float(T.MARGEM_CARTAO), "titulo": "MAPA E UNIDADE", "itens": ATALHOS_DE_MAPA},
-		{"x": float(T.MARGEM_CARTAO) + ATALHOS_COLUNA + 24.0,
-			"titulo": "TELAS E PARTIDA", "itens": ATALHOS_DE_TELA},
+		{"x": float(T.MARGEM_CARTAO), "titulo": "MAPA E UNIDADE", "de": 0,
+			"ate": divisao},
+		{"x": float(T.MARGEM_CARTAO) + ATALHOS_COLUNA + 24.0, "titulo": "TELAS E PARTIDA",
+			"de": divisao, "ate": _atalhos_lista.size()},
 	]
+	var linhas_da_coluna := 0
 	for coluna in colunas:
 		var x: float = float(coluna["x"])
 		var cabecalho := _rotulo(String(coluna["titulo"]), T.TEXTO_1, T.FRACO)
 		cabecalho.position = Vector2(x, 62.0)
 		_cartao_atalhos.add_child(cabecalho)
+		_cabecalhos_atalhos.append(cabecalho)
 		var y := ATALHOS_TOPO
-		for item in coluna["itens"]:
-			_linha_de_atalho(x, y, String(item["tecla"]), String(item["acao"]))
+		for i in range(int(coluna["de"]), int(coluna["ate"])):
+			_linha_de_atalho(x, y, String(_atalhos_lista[i]["tecla"]),
+				String(_atalhos_lista[i]["acao"]))
 			y += ATALHOS_LINHA
+		linhas_da_coluna = maxi(linhas_da_coluna, int(coluna["ate"]) - int(coluna["de"]))
+	_lbl_atalhos_vazio.visible = false
+	# O cartão de 25 cabe em 420; a partir da 16ª linha de uma coluna (30 itens, 14 numa e 16
+	# na outra) ele cresce o necessário para a última linha não cair fora. Acima de 30 quem
+	# assume é o modo busca, então este crescimento tem teto: 454 px de altura no máximo.
+	_dimensionar_cartao_de_atalhos(maxf(ATALHOS_ALTURA,
+		ATALHOS_TOPO + float(linhas_da_coluna) * ATALHOS_LINHA + 16.0))
+
+
+# Apaga as linhas e os cabeçalhos desenhados, para o cartão poder ser remontado do zero.
+func _limpar_atalhos_desenhados() -> void:
+	for linha in _linhas_atalhos:
+		for chave in ["caixa", "rotulo"]:
+			var no: Control = linha[chave]
+			if no != null:
+				_cartao_atalhos.remove_child(no)
+				no.free()
+	_linhas_atalhos.clear()
+	for cabecalho in _cabecalhos_atalhos:
+		var rotulo: Control = cabecalho
+		if rotulo != null:
+			_cartao_atalhos.remove_child(rotulo)
+			rotulo.free()
+	_cabecalhos_atalhos.clear()
+
+
+# Centraliza o cartão no tamanho pedido. A largura vem do modo (672 sem busca, 980 com busca) e
+# o rótulo do canto anda com ela; a altura cresce com as fileiras quando a lista é longa.
+func _dimensionar_cartao_de_atalhos(altura: float) -> void:
+	var largura := ATALHOS_LARGURA_COM_BUSCA if _atalhos_com_busca else ATALHOS_LARGURA
+	_cartao_atalhos.set_anchors_preset(Control.PRESET_CENTER)
+	_cartao_atalhos.offset_left = -largura * 0.5
+	_cartao_atalhos.offset_top = -altura * 0.5
+	_cartao_atalhos.offset_right = largura * 0.5
+	_cartao_atalhos.offset_bottom = altura * 0.5
+	if _lbl_atalhos_fecha != null:
+		_lbl_atalhos_fecha.position = Vector2(largura - float(T.MARGEM_CARTAO) - 120.0, 22.0)
+		_lbl_atalhos_fecha.size = Vector2(120.0, 20.0)
+
+
+# Esc com o cursor na busca fecha o cartão aqui mesmo, como já faz o campo do renomeio: o
+# LineEdit consome o cancelamento antes de o evento chegar ao main, então o Esc que fecha o
+# cartão pelo caminho de sempre não rodava com o campo focado (medido no autoteste em
+# 14/12/2026). Fechar por aqui também devolve o foco ao jogo, que é o que `alternar_legenda`
+# faz ao fechar.
+func _tecla_da_busca(evento: InputEvent) -> void:
+	if evento is InputEventKey and evento.pressed and not evento.echo \
+			and evento.keycode == KEY_ESCAPE:
+		alternar_legenda()
+		_busca_atalhos.accept_event()
+
+
+func _ao_mudar_busca(texto: String) -> void:
+	_aplicar_busca(texto)
+
+
+# Aplica o filtro ao cartão em modo busca: quem não casa some, quem casa se ajeita em três
+# colunas, o contador diz quantos sobraram e a lista vazia tem frase própria. A conta do
+# encontro é por trecho, sem acento e sem caixa, na tecla e na frase.
+func _aplicar_busca(texto: String) -> void:
+	if not _atalhos_com_busca or _busca_atalhos == null:
+		return
+	var alvo := _sem_acento(texto).strip_edges()
+	var visiveis: Array = []
+	for linha in _linhas_atalhos:
+		var tecla := _sem_acento(String(linha["tecla"]))
+		var acao := _sem_acento(String(linha["acao"]))
+		if alvo.is_empty() or tecla.contains(alvo) or acao.contains(alvo):
+			visiveis.append(linha)
+	for linha in _linhas_atalhos:
+		var mostrar: bool = visiveis.has(linha)
+		var caixa: Control = linha["caixa"]
+		var rotulo: Label = linha["rotulo"]
+		if caixa != null:
+			caixa.visible = mostrar
+		if rotulo != null:
+			rotulo.visible = mostrar
+	for i in visiveis.size():
+		var linha: Dictionary = visiveis[i]
+		var coluna := i % ATALHOS_COLUNAS_COM_BUSCA
+		var fileira := floori(float(i) / float(ATALHOS_COLUNAS_COM_BUSCA))
+		var x := float(T.MARGEM_CARTAO) + float(coluna) * (ATALHOS_COLUNA + 24.0)
+		var y := ATALHOS_TOPO_COM_BUSCA + float(fileira) * ATALHOS_LINHA
+		var caixa: Control = linha["caixa"]
+		var rotulo: Label = linha["rotulo"]
+		if caixa != null:
+			caixa.position = Vector2(x, y)
+		if rotulo != null:
+			rotulo.position = Vector2(x + ATALHOS_TECLA + 10.0, y)
+	_lbl_atalhos_vazio.visible = visiveis.is_empty()
+	_lbl_atalhos_conta.text = "%d de %d" % [visiveis.size(), _atalhos_lista.size()]
+	var fileiras := ceili(float(visiveis.size()) / float(ATALHOS_COLUNAS_COM_BUSCA))
+	var altura: float = maxf(ATALHOS_ALTURA,
+		ATALHOS_TOPO_COM_BUSCA + float(fileiras) * ATALHOS_LINHA + 16.0)
+	_dimensionar_cartao_de_atalhos(altura)
+
+
+# Caixa baixa e sem acento, para "promocao" achar "Promoção da unidade".
+func _sem_acento(texto: String) -> String:
+	var saida := texto.to_lower()
+	for letra in LETRAS_SEM_ACENTO:
+		saida = saida.replace(letra, String(LETRAS_SEM_ACENTO[letra]))
+	return saida
 
 
 # Uma linha do painel: a tecla num quadrado e a frase ao lado. A tecla é papel escuro sobre o
@@ -2066,13 +2266,60 @@ func atalhos_do_painel() -> Array:
 	return saida
 
 
-func caixa_de_cada_atalho() -> Array:
+func caixa_de_cada_atalho(so_visiveis := false) -> Array:
 	var saida: Array = []
 	for linha in _linhas_atalhos:
 		var caixa: Control = linha["caixa"]
-		if caixa != null:
+		if caixa != null and (not so_visiveis or caixa.visible):
 			saida.append(caixa.get_global_rect())
 	return saida
+
+
+# O que o cartão está mostrando agora, na ordem em que desenha: só as linhas visíveis.
+func atalhos_visiveis() -> Array:
+	var saida: Array = []
+	for linha in _linhas_atalhos:
+		var caixa: Control = linha["caixa"]
+		if caixa != null and caixa.visible:
+			saida.append({"tecla": String(linha["tecla"]), "acao": String(linha["acao"])})
+	return saida
+
+
+# Leitores do modo busca, para as provas: se o campo está na tela, o que ele tem escrito, o
+# contador, a frase de lista vazia e a caixa do campo.
+func busca_em_exibicao() -> bool:
+	return _busca_atalhos != null and _busca_atalhos.visible
+
+
+func texto_da_busca() -> String:
+	if _busca_atalhos == null:
+		return ""
+	return String(_busca_atalhos.text)
+
+
+func contador_da_busca() -> String:
+	if _lbl_atalhos_conta == null or not _lbl_atalhos_conta.visible:
+		return ""
+	return String(_lbl_atalhos_conta.text)
+
+
+func mensagem_dos_atalhos() -> String:
+	if _lbl_atalhos_vazio == null or not _lbl_atalhos_vazio.visible:
+		return ""
+	return String(_lbl_atalhos_vazio.text)
+
+
+func caixa_da_busca() -> Rect2:
+	if _busca_atalhos == null or not _busca_atalhos.visible:
+		return Rect2()
+	return _busca_atalhos.get_global_rect()
+
+
+func buscar_atalhos(texto: String) -> void:
+	if _busca_atalhos == null:
+		return
+	_busca_atalhos.text = texto
+	_aplicar_busca(texto)
 
 
 func retangulo_do_cartao_de_atalhos() -> Rect2:
@@ -2938,6 +3185,15 @@ func alternar_legenda() -> bool:
 			placa.visible = false
 	if not legenda_aberta and _ultimo_jogo != null:
 		_atualizar_fichas(_ultimo_jogo)
+	# F1 com busca: abrir já deixa o campo com o cursor e vazio, para digitar sem clicar; fechar
+	# devolve o foco ao jogo, senão as letras continuariam indo para um campo que ninguém vê.
+	if _busca_atalhos != null and _busca_atalhos.visible:
+		if legenda_aberta:
+			_busca_atalhos.text = ""
+			_aplicar_busca("")
+			_busca_atalhos.grab_focus()
+		else:
+			_busca_atalhos.release_focus()
 	_reflow_da_barra()
 	return legenda_aberta
 

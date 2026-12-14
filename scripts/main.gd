@@ -4376,6 +4376,15 @@ func _unhandled_input(event: InputEvent) -> void:
 						hud.avisar("A partida acabou: R recomeça ou o painel abre outra partida.",
 							COR_ESPERA)
 		return
+	# Fatia 5 do doc 96: com o cartão dos atalhos aberto, tecla de jogo não dispara atrás dele.
+	# Antes o T abria a tecnologia escondida sob a cortina e o F1 fechava revelando uma tela que
+	# o jogador não pediu. F1 e Esc continuam fechando, o F10 segue abrindo o menu, e as letras
+	# são do campo de busca, que as recebe antes de chegarem aqui.
+	if hud != null and hud.atalhos_em_exibicao() and event is InputEventKey \
+			and event.pressed and not event.echo:
+		if event.keycode != KEY_F1 and event.keycode != KEY_ESCAPE \
+				and event.keycode != KEY_F10:
+			return
 	if event is InputEventMouseButton:
 		if event.pressed:
 			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -6453,6 +6462,9 @@ func _autotest() -> void:
 	# Encaixe da dica da barra do topo e a tecla G da grade de leitura: as duas são medidas
 	# na geometria do HUD e na malha do grid, não no olho.
 	await _autotest_dica_da_barra()
+	# Fatia 5: o cartão do F1 com busca quando a lista passa de 30 atalhos, com a tecla de
+	# verdade no teclado (F1, letras, Esc) e a modalidade que impede tela de abrir atrás dele.
+	await _autotest_atalhos_com_busca()
 	await _autotest_grade_de_leitura()
 	# Escolha da pesquisa: a tela lista só o que a simulação oferece, o cartão mostra a
 	# escolha e a tela volta sozinha quando a pesquisa termina sem próxima escolha.
@@ -8805,6 +8817,156 @@ func _autotest_parar_rota() -> void:
 	u.rota = rota_antes
 	_select(-1)
 	_update_hud()
+
+
+func _autotest_atalhos_com_busca() -> void:
+	# Fatia 5 do doc 96. O cartão de 25 atalhos não mostra campo de busca; do 31º em diante ele
+	# mostra campo, contador e três colunas, filtra por tecla e por frase sem acento, e as
+	# letras digitadas viram texto da busca em vez de abrir tela atrás do cartão. O catálogo
+	# tem 25, então a prova monta 36 atalhos sintéticos para medir o estado dormente, e devolve
+	# o catálogo de verdade no fim.
+	if hud == null:
+		_ok_print(false, "ha HUD para as provas da busca dos atalhos")
+		return
+	partida_encerrada = false
+	_update_hud()
+	await get_tree().process_frame
+	var lista_de_verdade: Array = hud.atalhos_do_catalogo()
+	_ok_print(lista_de_verdade.size() == 25 and not hud.busca_em_exibicao(),
+		"com os 25 atalhos de hoje o cartao nao mostra busca (lista=%d)" % lista_de_verdade.size())
+	var cartao_antes: Rect2 = hud.retangulo_do_cartao_de_atalhos()
+	_ok_print(int(cartao_antes.size.x) == 672 and int(cartao_antes.size.y) == 420,
+		"o cartao sem busca mede 672 x 420, mediu %.0f x %.0f" % [
+			cartao_antes.size.x, cartao_antes.size.y])
+
+	# Lista sintética de 36 atalhos, além do limite de 30.
+	var muitos: Array = []
+	for item in lista_de_verdade:
+		muitos.append(item.duplicate())
+	for i in 11:
+		muitos.append({"tecla": "F%d" % (i + 3), "acao": "Atalho de prova numero %d" % (i + 1)})
+	hud.montar_atalhos(muitos)
+	await get_tree().process_frame
+	var cartao: Rect2 = hud.retangulo_do_cartao_de_atalhos()
+	_ok_print(hud.busca_em_exibicao() and hud.atalhos_do_painel().size() == 36,
+		"com 36 atalhos o cartao abre a busca e lista os 36 (busca=%s, linhas=%d)" % [
+			str(hud.busca_em_exibicao()), hud.atalhos_do_painel().size()])
+	_ok_print(int(cartao.size.x) == 980 and cartao.position.x >= 0.0
+		and cartao.end.x <= hud.largura_da_tela() and cartao.end.y <= hud.altura_da_tela(),
+		"com busca o cartao alarga para 980 e cabe na tela (%.0f x %.0f em %.0f,%.0f)" % [
+			cartao.size.x, cartao.size.y, cartao.position.x, cartao.position.y])
+	var campo: Rect2 = hud.caixa_da_busca()
+	_ok_print(campo.size.x > 0.0 and cartao.encloses(campo),
+		"o campo de busca cabe no cartao (%.0f x %.0f em %.0f,%.0f)" % [
+			campo.size.x, campo.size.y, campo.position.x, campo.position.y])
+	var visiveis: Array = hud.atalhos_visiveis()
+	var fora := 0
+	for caixa in hud.caixa_de_cada_atalho(true):
+		if not cartao.encloses(caixa):
+			fora += 1
+	_ok_print(visiveis.size() == 36 and fora == 0,
+		"os 36 atalhos aparecem e cada tecla cai dentro do cartao (fora=%d)" % fora)
+	_ok_print(hud.contador_da_busca() == "36 de 36",
+		"o contador diz 36 de 36 sem filtro, disse %s" % hud.contador_da_busca())
+
+	# Filtro por frase, por tecla e sem acento.
+	hud.buscar_atalhos("salva")
+	await get_tree().process_frame
+	var por_frase: Array = hud.atalhos_visiveis()
+	_ok_print(por_frase.size() == 1 and String(por_frase[0]["tecla"]) == "F5"
+		and hud.contador_da_busca() == "1 de 36",
+		"a busca salva acha o F5 e conta 1 de 36 (achou=%d, contador=%s)" % [
+			por_frase.size(), hud.contador_da_busca()])
+	hud.buscar_atalhos("promocao")
+	await get_tree().process_frame
+	var sem_acento: Array = hud.atalhos_visiveis()
+	_ok_print(sem_acento.size() == 1 and String(sem_acento[0]["tecla"]) == "V",
+		"a busca sem acento acha Promocao da unidade pelo V (achou=%d)" % sem_acento.size())
+	hud.buscar_atalhos("zzz")
+	await get_tree().process_frame
+	_ok_print(hud.atalhos_visiveis().is_empty() and hud.mensagem_dos_atalhos() != ""
+		and hud.contador_da_busca() == "0 de 36",
+		"busca sem resultado mostra a frase e conta 0 de 36 (frase=%s, contador=%s)" % [
+			hud.mensagem_dos_atalhos(), hud.contador_da_busca()])
+	hud.buscar_atalhos("")
+	await get_tree().process_frame
+
+	# Prova de teclado de verdade: F1 abre com o campo focado, as letras entram no campo e o T
+	# não abre a tecnologia escondida atrás do cartão; Esc fecha o cartão e solta o foco.
+	if hud.legenda_em_exibicao():
+		hud.alternar_legenda()
+	await get_tree().process_frame
+	await _tecla_de_prova(KEY_F1, 0)
+	await get_tree().process_frame
+	var aberto: bool = hud.atalhos_em_exibicao()
+	var foco: bool = hud._busca_atalhos.has_focus()
+	_ok_print(aberto and foco, "F1 abre o cartao com a busca focada (aberto=%s, foco=%s)" % [
+		str(aberto), str(foco)])
+	await _tecla_de_prova(KEY_T, "t".unicode_at(0))
+	await _tecla_de_prova(KEY_E, "e".unicode_at(0))
+	await _tecla_de_prova(KEY_C, "c".unicode_at(0))
+	await get_tree().process_frame
+	_ok_print(hud.texto_da_busca() == "tec" and not hud.tecnologia_em_exibicao(),
+		"digitar tec com o cartao aberto escreve na busca e nao abre a tecnologia (texto=%s, tecnologia=%s)" % [
+			hud.texto_da_busca(), str(hud.tecnologia_em_exibicao())])
+	# "tec" só existe em "Tecnologia": o filtro sem acento deixa um único atalho, o T. "te"
+	# sozinho pegaria também "Dorme até acordar", que é o que a prova quer separar.
+	var filtrados: Array = hud.atalhos_visiveis()
+	_ok_print(filtrados.size() == 1 and String(filtrados[0]["tecla"]) == "T",
+		"o filtro digitado no campo vale na lista (sobrou %d de 36, tecla=%s)" % [
+			filtrados.size(), String(filtrados[0]["tecla"]) if filtrados.size() == 1 else "-"])
+	_ok_print(hud.contador_da_busca() == "1 de 36",
+		"o contador acompanha o filtro digitado (disse %s)" % hud.contador_da_busca())
+	await _tecla_de_prova(KEY_ESCAPE, 0)
+	await get_tree().process_frame
+	var fechado: bool = not hud.atalhos_em_exibicao()
+	var soltou: bool = not hud._busca_atalhos.has_focus()
+	_ok_print(fechado and soltou, "Esc fecha o cartao e solta o foco da busca (fechado=%s, foco=%s)" % [
+		str(fechado), str(hud._busca_atalhos.has_focus())])
+
+	# De volta ao catálogo de verdade: o cartão volta a ser o de 25, sem busca.
+	hud.montar_atalhos(lista_de_verdade)
+	await get_tree().process_frame
+	var cartao_fim: Rect2 = hud.retangulo_do_cartao_de_atalhos()
+	var voltou: Array = hud.atalhos_visiveis()
+	_ok_print(voltou.size() == 25 and not hud.busca_em_exibicao()
+		and int(cartao_fim.size.x) == 672 and int(cartao_fim.size.y) == 420
+		and hud.contador_da_busca() == "",
+		"o catalogo de volta tem 25 atalhos, sem busca e no cartao 672 x 420 (linhas=%d, %.0f x %.0f)" % [
+			voltou.size(), cartao_fim.size.x, cartao_fim.size.y])
+
+	# Com os 25 de hoje não há campo para receber letras: quem impede o T de abrir a tecnologia
+	# atrás do cartão é a modalidade do F1. F1 abre, T não abre nada, Esc fecha.
+	await _tecla_de_prova(KEY_F1, 0)
+	await get_tree().process_frame
+	var sem_busca_aberto: bool = hud.atalhos_em_exibicao()
+	await _tecla_de_prova(KEY_T, 0)
+	await get_tree().process_frame
+	_ok_print(sem_busca_aberto and not hud.tecnologia_em_exibicao()
+		and hud.atalhos_em_exibicao(),
+		"com o cartao aberto e sem busca o T nao abre a tecnologia (cartao=%s, tecnologia=%s)" % [
+			str(hud.atalhos_em_exibicao()), str(hud.tecnologia_em_exibicao())])
+	await _tecla_de_prova(KEY_ESCAPE, 0)
+	await get_tree().process_frame
+	_ok_print(not hud.atalhos_em_exibicao(), "Esc fecha o cartao sem busca")
+
+
+func _tecla_de_prova(codigo: int, unicode: int) -> void:
+	# Aperta e solta uma tecla de verdade pelo mesmo caminho que o teclado do jogador usa.
+	var aperta := InputEventKey.new()
+	aperta.keycode = codigo
+	aperta.physical_keycode = codigo
+	aperta.unicode = unicode
+	aperta.pressed = true
+	Input.parse_input_event(aperta)
+	await get_tree().process_frame
+	var solta := InputEventKey.new()
+	solta.keycode = codigo
+	solta.physical_keycode = codigo
+	solta.unicode = unicode
+	solta.pressed = false
+	Input.parse_input_event(solta)
+	await get_tree().process_frame
 
 
 func _autotest_dica_da_barra() -> void:

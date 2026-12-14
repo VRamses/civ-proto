@@ -34,7 +34,7 @@ const CONTRASTE_GRAFICO := 3.0
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 949
+const TOTAL_ESPERADO := 973
 
 var provas := 0
 var falhas := 0
@@ -72,6 +72,7 @@ func _rodar() -> void:
 	_conferir_teclas_das_acoes_novas()
 	_conferir_acoes_do_cartao()
 	_conferir_dica_da_barra()
+	await _conferir_busca_dos_atalhos()
 	_conferir_barra_de_cultura()
 	_conferir_faixa()
 	_conferir_avisos_repetidos()
@@ -875,6 +876,165 @@ func _conferir_dica_da_barra() -> void:
 		"o F1 abre e fecha o cartão dos atalhos")
 	_ok(hud.atalhos_em_exibicao() == hud.legenda_em_exibicao(),
 		"o main e o HUD leem o mesmo estado do F1")
+
+
+# --------------------------------------------------------------- busca dos atalhos (fatia 5)
+#
+# A busca do F1 nasce dormente: com os 25 atalhos de hoje o cartão é o de duas colunas que o dono
+# aprovou, 672 x 420, sem campo. Do 31º atalho em diante o mesmo cartão ganha campo, contador e
+# três colunas, e é esse estado que a prova mede, com uma lista sintética de 36. No fim o catálogo
+# volta, para as provas seguintes medirem o cartão de verdade.
+func _conferir_busca_dos_atalhos() -> void:
+	var catalogo: Array = hud.atalhos_do_catalogo()
+	_ok(catalogo.size() == 25, "o catalogo dos atalhos tem 25 itens, tem %d" % catalogo.size())
+	_ok(not hud.busca_em_exibicao(),
+		"com os 25 atalhos o cartao nao mostra campo de busca")
+	var sem_busca: Rect2 = hud.retangulo_do_cartao_de_atalhos()
+	_ok(int(sem_busca.size.x) == 672 and int(sem_busca.size.y) == 420,
+		"sem busca o cartao mede 672 x 420, mediu %.0f x %.0f" % [
+			sem_busca.size.x, sem_busca.size.y])
+
+	# A fronteira da régua: 30 linhas ainda é o cartão sem campo, e é aí que a coluna da
+	# direita chega à 15ª fileira; sem o cartão crescer, a linha 16 cairia 14 px abaixo do
+	# fundo em 420. O catálogo tem 25, então esta prova monta a lista no limite na mão.
+	var trinta: Array = []
+	for i in 30:
+		trinta.append({"tecla": "F%d" % (i + 1), "acao": "Atalho de prova numero %d" % (i + 1)})
+	hud.montar_atalhos(trinta)
+	await process_frame
+	var cartao_trinta: Rect2 = hud.retangulo_do_cartao_de_atalhos()
+	var caixas_trinta: Array = hud.caixa_de_cada_atalho()
+	var dentro_trinta := 0
+	for caixa in caixas_trinta:
+		if cartao_trinta.encloses(caixa):
+			dentro_trinta += 1
+	_ok(hud.atalhos_do_painel().size() == 30 and not hud.busca_em_exibicao(),
+		"com 30 atalhos o cartao ainda nao mostra busca (linhas=%d)" % hud.atalhos_do_painel().size())
+	_ok(int(cartao_trinta.size.x) == 672 and cartao_trinta.size.y > 420.0
+			and cartao_trinta.end.y <= hud.altura_da_tela(),
+		"com 30 linhas o cartao cresce para caber em vez de derramar (%.0f x %.0f)" % [
+			cartao_trinta.size.x, cartao_trinta.size.y])
+	_ok(caixas_trinta.size() == 30 and dentro_trinta == 30,
+		"as 30 linhas caem dentro do cartao crescido (caixas=%d, dentro=%d)" % [
+			caixas_trinta.size(), dentro_trinta])
+	var trinta_e_um: Array = trinta.duplicate()
+	trinta_e_um.append({"tecla": "F12", "acao": "Atalho de prova numero 31"})
+	hud.montar_atalhos(trinta_e_um)
+	await process_frame
+	var cartao_trinta_e_um: Rect2 = hud.retangulo_do_cartao_de_atalhos()
+	_ok(hud.busca_em_exibicao() and hud.atalhos_do_painel().size() == 31
+			and int(cartao_trinta_e_um.size.x) == 980,
+		"na 31a linha o modo busca entra e o cartao alarga para %.0f (linhas=%d)" % [
+			cartao_trinta_e_um.size.x, hud.atalhos_do_painel().size()])
+
+	var muitos: Array = []
+	for item in catalogo:
+		muitos.append(item.duplicate())
+	for i in 11:
+		muitos.append({"tecla": "F%d" % (i + 3), "acao": "Atalho de prova numero %d" % (i + 1)})
+	hud.montar_atalhos(muitos)
+	await process_frame
+	var cartao: Rect2 = hud.retangulo_do_cartao_de_atalhos()
+	_ok(hud.busca_em_exibicao() and hud.atalhos_do_painel().size() == 36,
+		"com 36 atalhos o cartao abre a busca e lista os 36 (busca=%s, linhas=%d)" % [
+			str(hud.busca_em_exibicao()), hud.atalhos_do_painel().size()])
+	_ok(cartao.size.x > sem_busca.size.x and cartao.position.x >= 0.0
+			and cartao.position.y >= 0.0 and cartao.end.x <= hud.largura_da_tela()
+			and cartao.end.y <= hud.altura_da_tela(),
+		"com busca o cartao alarga (%.0f x %.0f) e continua dentro da tela" % [
+			cartao.size.x, cartao.size.y])
+	var campo: Rect2 = hud.caixa_da_busca()
+	_ok(campo.size.x >= 400.0 and cartao.encloses(campo),
+		"o campo de busca tem largura de digitar e cabe no cartao (%.0f px)" % campo.size.x)
+
+	var caixas: Array = hud.caixa_de_cada_atalho(true)
+	var fora := 0
+	var cruzam := 0
+	for i in caixas.size():
+		var caixa: Rect2 = caixas[i]
+		if not cartao.encloses(caixa):
+			fora += 1
+		for j in range(i + 1, caixas.size()):
+			if caixa.intersects(caixas[j]):
+				cruzam += 1
+	var visiveis: Array = hud.atalhos_visiveis()
+	_ok(visiveis.size() == 36 and caixas.size() == 36 and fora == 0,
+		"as 36 teclas aparecem e caem dentro do cartao (caixas=%d, fora=%d)" % [
+			caixas.size(), fora])
+	_ok(cruzam == 0, "as teclas nao se cruzam nas tres colunas (cruzamentos=%d)" % cruzam)
+	# Em três colunas a frase não pode invadir a coluna do lado: o rótulo de cada linha termina
+	# antes do fim da coluna em que a tecla dele começa.
+	var longas := 0
+	for linha in hud._linhas_atalhos:
+		var rotulo: Label = linha["rotulo"]
+		var caixa: Control = linha["caixa"]
+		if rotulo == null or caixa == null or not bool(rotulo.visible):
+			continue
+		if rotulo.position.x + rotulo.size.x > caixa.position.x + hud.ATALHOS_COLUNA + 0.5:
+			longas += 1
+	_ok(longas == 0, "as frases do modo busca cabem na propria coluna (longas=%d)" % longas)
+	_ok(hud.contador_da_busca() == "36 de 36",
+		"o contador diz 36 de 36 sem filtro, disse %s" % hud.contador_da_busca())
+
+	hud.buscar_atalhos("salva")
+	await process_frame
+	var por_frase: Array = hud.atalhos_visiveis()
+	_ok(por_frase.size() == 1 and String(por_frase[0]["tecla"]) == "F5"
+			and hud.contador_da_busca() == "1 de 36",
+		"a busca por frase acha o F5 e conta 1 de 36 (achou=%d, contador=%s)" % [
+			por_frase.size(), hud.contador_da_busca()])
+	hud.buscar_atalhos("esc")
+	await process_frame
+	var por_tecla: Array = hud.atalhos_visiveis()
+	_ok(por_tecla.size() == 1 and String(por_tecla[0]["acao"]).contains("Fecha"),
+		"a busca pela tecla Esc acha a linha dela (achou=%d)" % por_tecla.size())
+	hud.buscar_atalhos("cidade")
+	await process_frame
+	_ok(hud.atalhos_visiveis().size() == 3,
+		"a busca por cidade acha as tres linhas de cidade (achou=%d)" % hud.atalhos_visiveis().size())
+	hud.buscar_atalhos("promocao")
+	await process_frame
+	var sem_acento: Array = hud.atalhos_visiveis()
+	_ok(sem_acento.size() == 1 and String(sem_acento[0]["tecla"]) == "V",
+		"a busca sem acento acha Promocao da unidade pelo V (achou=%d)" % sem_acento.size())
+	hud.buscar_atalhos("zzz")
+	await process_frame
+	_ok(hud.atalhos_visiveis().is_empty() and hud.mensagem_dos_atalhos() != ""
+			and hud.contador_da_busca() == "0 de 36",
+		"busca sem resultado mostra a frase propria e conta 0 de 36 (frase=%s, contador=%s)" % [
+			hud.mensagem_dos_atalhos(), hud.contador_da_busca()])
+	hud.buscar_atalhos("")
+	await process_frame
+	_ok(hud.atalhos_visiveis().size() == 36 and hud.mensagem_dos_atalhos() == "",
+		"limpar a busca devolve os 36 atalhos e esconde a frase de vazio (visiveis=%d)" % [
+			hud.atalhos_visiveis().size()])
+
+	hud.montar_atalhos(catalogo)
+	await process_frame
+	var voltou: Rect2 = hud.retangulo_do_cartao_de_atalhos()
+	_ok(hud.atalhos_visiveis().size() == 25 and not hud.busca_em_exibicao()
+			and int(voltou.size.x) == 672 and int(voltou.size.y) == 420
+			and hud.contador_da_busca() == "" and hud.mensagem_dos_atalhos() == "",
+		"o catalogo de volta e o cartao de 25, sem busca e do mesmo tamanho (linhas=%d, %.0f x %.0f)" % [
+			hud.atalhos_visiveis().size(), voltou.size.x, voltou.size.y])
+	_ok(hud.caixa_de_cada_atalho().size() == 25 and hud.caixa_de_cada_atalho(true).size() == 25,
+		"remontar o cartao apagou as 36 linhas antigas: sobraram %d caixas" % hud.caixa_de_cada_atalho().size())
+
+	# Lista curta: a coluna da esquerda não pode pedir os 14 do catálogo se só há 5. O cartão
+	# continua o de 672 x 420, com as cinco linhas e sem campo.
+	var curta: Array = []
+	for i in 5:
+		curta.append({"tecla": "F%d" % (i + 1), "acao": "Atalho curto numero %d" % (i + 1)})
+	hud.montar_atalhos(curta)
+	await process_frame
+	var cartao_curto: Rect2 = hud.retangulo_do_cartao_de_atalhos()
+	_ok(hud.atalhos_do_painel().size() == 5 and hud.caixa_de_cada_atalho().size() == 5
+			and not hud.busca_em_exibicao() and int(cartao_curto.size.x) == 672
+			and int(cartao_curto.size.y) == 420,
+		"lista curta de 5 desenha as 5 e nao estoura o indice das colunas (linhas=%d, %.0f x %.0f)" % [
+			hud.atalhos_do_painel().size(), cartao_curto.size.x, cartao_curto.size.y])
+	hud.montar_atalhos(catalogo)
+	await process_frame
 
 
 # ------------------------------------------------------------------ barra de cultura

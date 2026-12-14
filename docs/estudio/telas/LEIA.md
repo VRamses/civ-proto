@@ -35,10 +35,12 @@ Seis destes arquivos são o contrário disso: capturas do jogo rodando em `2560x
 
 ## As imagens de antes e depois da HUD
 
-Seis arquivos comparam a HUD de antes e a de agora, com o antes em cima e o depois embaixo. Nas
-duplas 6, 7 e 8 é a mesma janela, o mesmo turno e a mesma partida; a dupla 9 é a HUD sozinha, com os
-mesmos textos, porque o que ela mede é o corte do texto e o cartão, não o mapa. O roteiro, as
-medidas e as provas estão em `docs/estudio/96-a-hud-depois-do-rework.md`.
+Sete arquivos comparam a HUD de antes e a de agora. Nas duplas 6, 7 e 8 o antes fica em cima e o
+depois embaixo, e é a mesma janela, o mesmo turno e a mesma partida; a dupla 9 é a HUD sozinha, com
+os mesmos textos, porque o que ela mede é o corte do texto e o cartão, não o mapa. O T10 tem quatro
+faixas em vez de duas, também com a HUD sozinha, porque o estado com busca só existe com lista acima
+de 30 atalhos e o HUD antigo não aceitava outra lista. O roteiro, as medidas e as provas estão em
+`docs/estudio/96-a-hud-depois-do-rework.md`.
 
 | Arquivo | Tamanho | O que compara |
 |---|---|---|
@@ -48,8 +50,9 @@ medidas e as provas estão em `docs/estudio/96-a-hud-depois-do-rework.md`.
 | `T8-avisos-antes-depois.png` | 424 x 488 | sete avisos no mesmo turno: antes o quarto empurrava o mais antigo para fora e quatro sumiam calados, depois a coluna guarda três na tela e diz «+4» na fila |
 | `T9-nome-cidade-antes-depois.png` | 820 x 768 | o painel da cidade com o nome de 68 letras: antes o nome cortava sem dica, depois o corte continua e a dica do ponteiro devolve a frase inteira |
 | `T9-fim-antes-depois.png` | 820 x 1128 | o motivo do fim de 1.079 letras: antes corria 171 px para fora do cartão de 520 x 340, depois para em sete linhas dentro dele |
+| `T10-atalhos-antes-depois.png` | 1020 x 1904 | o cartão do F1 em quatro faixas: os 25 atalhos de antes e os de agora, iguais ao pixel, e o estado de 36 linhas com o campo de busca e o contador «36 de 36», depois filtrado por «tec» com «1 de 36» |
 
-As duplas dos avisos e do texto são as únicas que não têm partida atrás: as duas metades são a HUD
-sozinha sobre o fundo do tema, porque o que elas comparam é a coluna do canto superior direito e os
-cartões, e não o mapa.
+As duplas dos avisos e do texto e as quatro faixas dos atalhos são as únicas que não têm partida
+atrás: é a HUD sozinha sobre o fundo do tema, porque o que elas comparam é a coluna do canto
+superior direito, os cartões e o cartão do F1, e não o mapa.
 

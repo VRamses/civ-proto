@@ -153,6 +153,7 @@ Cada fatia é uma entrega provada na tela, nesta ordem:
    cartão. Prova: o painel de cidade estrangeira com o nome mais longo do catálogo não vaza.
    **Feita em 14/12/2026**: ver §14.
 5. **Atalhos com busca**. F1 com busca por tecla quando passar de 30 linhas.
+   **Feita em 14/12/2026**: ver §15.
 6. **Divisão do arquivo**. `hud.gd` partido em `hud/faixa.gd`, `hud/cartao.gd`, `hud/telas.gd` e
    `hud/atalhos.gd`, com a HUD como fachada. É a fatia que não muda nada na tela e existe para as
    outras cinco serem baratas.
@@ -556,3 +557,109 @@ também seguem reservados.
   a fatia do reflow.
 - Se um motivo de fim de 1.079 letras precisa de dica que caiba na tela: a nativa não quebra linha,
   e a solução (caixa própria, rolamento, tela cheia) é desenho novo.
+
+## 15. A busca nos atalhos, fatia 5: o campo que só aparece acima de 30
+
+Entregue em 14/12/2026, na mesma máquina. A prova de tela é
+`docs/estudio/telas/T10-atalhos-antes-depois.png`, 1020 x 1904, em quatro faixas da HUD sozinha sobre
+o fundo do tema, na mesma janela de 1600 x 900 e no mesmo processo, montadas por
+`build/montar_t10.py` a partir de `build/captura_fatia5_atalhos.gd`. As duas primeiras faixas são o
+cartão de 25 atalhos de antes da fatia e o de agora; a terceira e a quarta são o estado que só existe
+com lista acima de 30: 36 atalhos com o campo de busca e a mesma lista filtrada por «tec».
+
+### O defeito, medido antes de mexer
+
+O F1 abria um cartão de 25 atalhos em duas colunas, 672 x 420, com 14 linhas em «MAPA E UNIDADE» e
+11 em «TELAS E PARTIDA». O cartão não aceitava outra lista: o conteúdo vinha fixo de
+`ATALHOS_DE_MAPA` e `ATALHOS_DE_TELA`, e não havia função para remontá-lo, nem campo, nem contador,
+nem frase de vazio. A régua da entrega pede busca quando a lista passar de 30 linhas, e o cartão de
+420 não aguentava a régua: a 16ª linha de uma coluna começa em y 416 e termina em 434, 14 px abaixo
+do fundo. Do lado da tecla, o `_unhandled_input` do main não tinha trava para o cartão aberto: o ramo
+do `KEY_T` continuava alcançável atrás dele e chamava `_alternar_tecnologia()`.
+
+### A regra que entrou
+
+1. **O limiar é 30.** Com até 30 linhas o cartão é o de sempre, sem campo; da 31ª em diante ele abre
+   o modo busca. A lista que decide é a que o painel vai desenhar, não o catálogo fixo.
+2. **No modo busca o cartão alarga para 980** e ganha o campo «Buscar por tecla ou ação», de 820 x 32
+   em (16, 52) dentro do cartão, o contador «N de M» à direita e as linhas em três colunas. Sem
+   resultado, uma frase no lugar da lista: «Nenhum atalho com esse texto». Com a busca o cartão perde
+   os dois cabeçalhos de grupo, porque o filtro mistura mapa e tela numa lista só.
+3. **O filtro é por trecho, sem caixa e sem acento**, na tecla e na ação: «salva» acha o F5,
+   «promocao» acha «Promoção da unidade» pelo V, «cidade» acha três linhas e «tec» deixa só o T de
+   Tecnologia.
+4. **O modo sem busca não derrama.** A altura passa a ser a da coluna mais longa, 86 + 22 por linha +
+   16, com piso de 420. Até 28 linhas o cartão fica em 672 x 420; 29 sobe a 432 e 30 a 454. Os 25 de
+   hoje continuam em 672 x 420, com os mesmos pixels.
+5. **Lista curta não estoura o índice.** Com menos de 14 itens a coluna da esquerda para no tamanho
+   da lista; 5 linhas desenham 5, em 672 x 420.
+6. **Teclado.** O F1 abre o cartão com o campo focado e vazio, as letras vão para a busca em vez de
+   abrir tela atrás, o Esc fecha e solta o foco. Com o cartão aberto, o main só deixa passar F1, Esc e
+   F10. O Esc com o cursor no campo é atendido no `gui_input` do próprio campo, com `accept_event()`:
+   o `LineEdit` (o campo de texto do Godot) consome o cancelamento antes de o evento chegar à cena.
+
+### A régua literal de 30, e o cartão que não cabia
+
+A primeira versão da regra estava certa no limiar e errada no desenho: o modo sem busca continuava
+com os 420 fixos. A prova da fronteira, com 30 linhas, reprovou duas asserções: `com 30 linhas o
+cartao cresce para caber em vez de derramar (672 x 420)` e `as 30 linhas caem dentro do cartao
+crescido (caixas=30, dentro=29)`. A 16ª fileira da direita ia de 416 a 434, contra o fundo em 420. A
+correção foi deixar o cartão sem busca crescer com a coluna mais longa, e não abrir a busca mais
+cedo: a régua do §8 é literal, e com 30 linhas ainda não há busca. A sonda de geometria
+`build/sonda_limite.gd` mediu depois 5, 13, 14, 25, 26, 27 e 28 linhas em 672 x 420, 29 em 672 x 432,
+30 em 672 x 454, com todas as teclas dentro, e 31 já no modo busca.
+
+### As tentativas que o autoteste pegou
+
+O `--autotest` reprovou duas vezes antes de fechar, as duas na prova de teclado. A primeira foi o
+filtro: digitar «te» achava duas linhas, T Tecnologia e Z Dorme até acordar, porque «até» sem acento
+casa com «te»; a prova passou a digitar «tec» e a exigir o T sozinho, com «1 de 36». A segunda foi o
+Esc: com o campo focado, o `LineEdit` engolia o `ui_cancel` e o cartão ficava aberto com o foco
+preso, `fechado=false, foco=true`. A correção foi a que o campo de renomear já usa: atender o Esc no
+`gui_input` do campo e chamar `accept_event()`. As sondas headless não reproduziam o defeito; quem
+pegou foi o autoteste, com a janela de verdade.
+
+### As provas
+
+- **Acessibilidade, 973 provas, 24 novas.** `_conferir_busca_dos_atalhos` tem 23 provas: 3 do
+  catálogo de 25 (25 itens, sem busca, 672 x 420), 15 do modo busca (as 36 linhas em 980 x 420, o
+  campo dentro, as teclas sem cruzamento e as frases dentro da coluna, o contador «36 de 36», «salva»
+  acha o F5, «esc» acha uma, «cidade» acha três, «promocao» acha o V, «zzz» deixa a lista vazia com a
+  frase e «0 de 36», limpar devolve os 36, e o catálogo de volta), 4 da fronteira (30 linhas: sem
+  busca, o cartão cresce e as 30 teclas caem dentro; 31 linhas: busca e cartão em 980) e 1 da lista
+  curta de 5. A 24ª é o rótulo «Nenhum atalho com esse texto», que a varredura de corte passou a
+  medir: 196 de texto em 196 de largura. A prova da fronteira reprovou antes do conserto com 29 das
+  30 teclas dentro do cartão.
+- **Autoteste, 919 provas, 0 falhas.** Eram 901; as 18 novas são `_autotest_atalhos_com_busca`, que
+  tem 19 chamadas de prova (uma é o ramo de falha de não haver HUD) e 8 `_tecla_de_prova`. Com 25
+  atalhos o cartão não mostra campo e mede 672 x 420; com 36 ele vai a 980, o campo cabe, as 36
+  teclas caem dentro, o contador diz «36 de 36», «salva» acha o F5, «promocao» acha o V, «zzz» mostra
+  a frase e «0 de 36». O F1 abre com o campo focado; t, e, c escrevem «tec» sem abrir a tecnologia; o
+  filtro deixa só o T com «1 de 36»; o Esc fecha e solta o foco. De volta ao catálogo: 25 atalhos,
+  sem busca, 672 x 420. Com o cartão de 25 aberto, o T não abre a tecnologia e o Esc fecha.
+- **Título, 330 provas, todas verdes:** não mudou nesta fatia.
+- **Tela.** A imagem desta seção e a leitura dela em `docs/estudio/telas/LEIA.md`. Os recortes de
+  1020 x 444 do cartão de 25 de antes e do de agora são o mesmo arquivo, 54.644 bytes, sha256
+  `8e4fdc7d6e199311`: o estado que o dono vê ficou idêntico ao pixel.
+- **Portões.** 15.535 provas com 0 falhas nas 51 suítes, `--autotest` 919, e os oito portões de
+  `tools/portoes.ps1` com `RESULTADO: ok`. Os saves do dono conferem por sha256 contra
+  `build/save_backup`: os seis byte por byte iguais.
+
+### O que a fatia não fez, e por quê
+
+O estado de busca está dormindo hoje: o catálogo tem 25 atalhos e só passa de 30 quando alguém
+acrescentar atalhos. Por isso a prova monta listas sintéticas de 30, 31 e 36, e a imagem mostra o
+antes e o depois de 25 e depois o estado de 36; não existe antes de 36 porque o HUD antigo não
+aceitava outra lista. O reflow do §4 continua fora: o cartão único no canto inferior direito em 360
+px é decisão do dono, e ele arrasta o painel da cidade junto. A prévia do combate dentro do cartão,
+o formato do save, o desgaste de guerra e os preços da paz também seguem reservados.
+
+### O que fica para o dono decidir
+
+- Se 30 é a régua certa ou se a busca deve entrar antes; o número é uma constante em `hud.gd`.
+- Se o cartão deve crescer para 29 e 30 linhas, como passou a fazer (432 e 454), ou se é melhor abrir
+  a busca já em 29 e manter 420 sempre.
+- Se o filtro por trecho sem acento basta, ou se precisa de busca por início de palavra e por apelido.
+- Se o contador «N de M» e a frase de vazio são o texto certo, e se o campo deve vir focado (como
+  está) ou só com um clique.
+- Se vale acrescentar atalhos ao catálogo para a busca sair do estado dormindo.

@@ -1225,3 +1225,71 @@ byte por byte iguais: `autosave.json` 202.646, `autosave.json.bak` 201.121, `par
 **Números da árvore.** 51 suítes e **15.511 provas com 0 falhas**, `--autotest` com 901 provas ok e
 0 falhas, e os oito portões com `RESULTADO: ok`. Eram 15.433 provas na rodada 83; as 78 a mais são
 da fatia: 65 na suíte de acessibilidade e 13 na de título.
+
+## Rodada 85, a busca nos atalhos (14/12/2026)
+
+A fatia 5 do doc 96: o F1 abria um cartão fixo de 25 atalhos, sem campo, sem contador e sem aceitar
+outra lista, e a régua pedia busca quando a lista passar de 30 linhas. Agora `montar_atalhos` recebe
+a lista que o painel vai desenhar: até 30 linhas o cartão é o de sempre, 672 x 420 em duas colunas;
+da 31ª em diante ele alarga para 980, abre o campo «Buscar por tecla ou ação», o contador «N de M»,
+a frase de vazio e três colunas de linhas. Entraram 23 provas em `_conferir_busca_dos_atalhos` e 18
+no autoteste, em `_autotest_atalhos_com_busca`. A suíte de acessibilidade foi de 949 para 973 provas
+e a de título continua em 330.
+
+**O que a prova mede.** O catálogo tem 25 atalhos e não muda; com eles o cartão segue 672 x 420, sem
+campo, e a prova de tela confere que o recorte de antes e o de depois são o mesmo arquivo, byte por
+byte. A lista de 36 é sintética (25 do catálogo mais 11 inventados): o cartão vai a 980 x 420 em
+(310, 240), o campo mede 820 x 32 em (16, 52) dentro do cartão, as 36 teclas caem em três colunas de
+12, a última fileira de 360 a 378 dentro dos 420, sem nenhuma tecla cruzando a outra e com as frases
+dentro da própria coluna; o contador diz «36 de 36». A busca por frase acha o F5 com «salva»; a busca
+sem acento acha o V com «promocao»; «esc» acha uma linha, «cidade» acha três; «zzz» não acha nada,
+mostra a frase própria e conta «0 de 36»; limpar devolve os 36. A fronteira: com 30 linhas o cartão
+ainda não tem campo e cresce para 672 x 454 (29 já sobe a 432; até 28 fica em 420), com as 30 teclas
+dentro; na 31ª o modo busca entra e o cartão vai a 980. Com 5 linhas o cartão é 672 x 420 com as 5,
+sem estourar o índice das colunas. As outras 3 provas da função são o catálogo de 25.
+
+**A régua literal de 30 e o cartão que não cabia.** Antes do conserto, o cartão fixo de 420 recebia
+30 linhas e a 16ª fileira da coluna da direita, que começa em 416 e termina em 434, ficava 14 px
+abaixo do fundo. A prova nova, rodada antes do conserto, reprovou duas asserções: `com 30 linhas o
+cartao cresce para caber em vez de derramar (672 x 420)` e `as 30 linhas caem dentro do cartao
+crescido (caixas=30, dentro=29)`. A altura do modo sem busca passou a ser a da coluna mais longa,
+86 + 22 por linha + 16, com piso de 420; os 25 de hoje não sentem, porque 14 linhas dão 410 e o piso
+manda.
+
+**A tecla que o campo engole.** O autoteste reprovou duas vezes antes de fechar. A primeira foi o
+filtro: digitar «te» achava duas linhas, T Tecnologia e Z Dorme até acordar, porque «até» sem acento
+casa com «te»; a prova passou a digitar «tec» e a exigir o T sozinho, com «1 de 36». A segunda foi o
+Esc: com o campo focado, o `LineEdit` consome o `ui_cancel` antes de o evento chegar ao
+`_unhandled_input` do main, e o cartão ficava aberto com o foco preso. A correção é a que o campo de
+renomear já usa: atender a tecla no `gui_input` do campo e chamar `accept_event()`. As sondas
+headless não reproduziam o defeito; quem pegou foi o autoteste, com a janela de verdade.
+
+**A prova de teclado.** `--autotest`, 919 provas, 0 falhas: eram 901; as 18 novas são
+`_autotest_atalhos_com_busca` (19 chamadas, uma é o ramo de falha de não haver HUD, e 8
+`_tecla_de_prova`). Com 25 atalhos o cartão não mostra campo, mede 672 x 420 e o contador fica
+vazio; com 36 o cartão alarga para 980, o campo cabe, as 36 teclas caem dentro, o contador diz «36
+de 36», «salva» acha o F5, «promocao» acha o V, «zzz» mostra a frase e «0 de 36», e limpar devolve os
+36. O F1 abre com o campo focado; digitar t, e, c escreve «tec» sem abrir a tecnologia, o filtro
+deixa só o T com «1 de 36», e o Esc fecha o cartão e solta o foco. De volta ao catálogo, o cartão é o
+de 25 em 672 x 420, sem busca. Com o cartão de 25 aberto e sem campo, o T não abre a tecnologia:
+quem segura é a modalidade do F1; o Esc fecha.
+
+**A prova de tela.** `T10-atalhos-antes-depois.png`, 1020 x 1904, em `docs/estudio/telas/`, montada
+por `build/montar_t10.py` a partir de `build/captura_fatia5_atalhos.gd`: quatro faixas da HUD sozinha
+sobre o fundo do tema, na mesma janela de 1600 x 900. São 25 atalhos no HUD de antes, 25 no de agora
+(recortes idênticos, 54.644 bytes, sha256 `8e4fdc7d6e199311`), 36 linhas com campo e «36 de 36», e as
+mesmas 36 com «tec» digitado, sobrando o T e o contador «1 de 36». Não existe faixa de antes para 36:
+o HUD antigo não aceitava outra lista.
+
+**O que ficou de fora.** O modo busca está dormindo: o catálogo tem 25 atalhos, e a prova o acorda
+com listas sintéticas de 30, 31 e 36. O reflow do cartão único em 360 px, a prévia do combate dentro
+dele, o save, o desgaste de guerra e os preços da paz seguem reservados ao dono.
+
+**Os saves do dono.** Conferidos por sha256 contra `build/save_backup` depois dos portões, os seis
+byte por byte iguais: `autosave.json` 202.646, `autosave.json.bak` 201.121, `partida.json` 202.646,
+`partida.json.bak` 11.088, `partida.json.bak.dono` 13.985 e `partida.json.dono` 14.029.
+
+**Números da árvore.** 51 suítes e **15.535 provas com 0 falhas**, `--autotest` com 919 provas ok e 0
+falhas, e os oito portões com `RESULTADO: ok`. Eram 15.511 provas na rodada 84; as 24 a mais são
+todas da suíte de acessibilidade: 23 em `_conferir_busca_dos_atalhos` e 1 que é o rótulo «Nenhum
+atalho com esse texto», que a varredura de corte passou a medir (196 de texto em 196 de largura).
