@@ -1,0 +1,250 @@
+extends SceneTree
+# Prova da partida inteira de ponta a ponta: do turno 1 ao painel de fim, sem ninguem no teclado.
+#
+# A IA joga pelos dois lados: `jogar_rival_de(0)` aplica no dono do jogador a mesma lista de
+# comandos que os rivais recebem, com `pedido["jogador"] = 0`, entao a partida tem quem produza,
+# pesquise, mova e ataque dos dois lados e chega ao fim pela regra de verdade, nao por um estado
+# montado a mao.
+#
+# Duas partidas, uma que termina em vitoria e outra que termina em derrota, com o que a simulacao
+# decide e o que o painel de fim mostra em cada uma. Roda sem tela:
+#   Godot --headless --path . --script tools/teste_partida_completa.gd --quit
+
+const JOGO := preload("res://scripts/sim/jogo.gd")
+const HUD := preload("res://scripts/hud.gd")
+const CONFIG := preload("res://scripts/ui/config.gd")
+
+# As duas sementes foram medidas antes de virar prova (24x18, dois donos, a IA comandando os dois
+# lados na ordem do jogo): a 7 fecha em vitoria do jogador no turno 130 e a 20261215 em derrota no
+# turno 175, as duas por condicao de vitoria e antes do limite de 300 turnos. Trocar a semente muda
+# o fim, e e por isso que ela e constante aqui: a prova nao pode depender do sorteio da maquina.
+const SEMENTE_DA_VITORIA := 7
+const SEMENTE_DA_DERROTA := 20261215
+const LARGURA := 24
+const ALTURA := 18
+# Partida que termina no turno 1 nao prova nada: o fim por condicao precisa de turnos jogados.
+const TURNOS_MINIMOS := 20
+
+# Total esperado de provas: o N e um contrato, nao um acidente da maquina.
+# Uma prova que aborta antes de contar (SCRIPT ERROR na avaliacao do argumento
+# do _ok, por exemplo) nao soma em provas nem em falhas, entao so o total
+# entrega o aborto.
+const TOTAL_ESPERADO := 41
+
+var provas := 0
+var falhas := 0
+var hud: CanvasLayer
+# Nome do povo do jogador e do vencedor da partida de derrota: as frases da simulacao comecam
+# com eles, e a tela troca um por "Voce" e mantem o outro.
+var nome_do_jogador := ""
+var nome_do_vencedor_da_derrota := ""
+# Estado e motivo do fim da partida de derrota: a prova de reabrir o painel usa o mesmo estado que
+# fechou a partida, como o _mostrar_painel_fim do main guarda.
+var estado_do_fim: Dictionary = {}
+var motivo_do_fim := ""
+
+
+func _initialize() -> void:
+	print("== partida inteira, do turno 1 ao painel de fim ==")
+	# O HUD so entra na arvore de verdade depois do primeiro quadro: sem isso o viewport e nulo.
+	_rodar.call_deferred()
+
+
+func _rodar() -> void:
+	await process_frame
+	hud = HUD.new()
+	# O objeto de configuracoes e do main, e a tela le dele: aqui ele nasce vazio, sem tocar em
+	# user://config.cfg, para a prova nao depender do arquivo do jogador.
+	hud.config = CONFIG.new()
+	get_root().add_child(hud)
+	hud.montar()
+	hud.mostrar_menu(false)
+	_ok(hud.is_inside_tree(), "o HUD entrou na arvore de cena")
+	_conferir_vitoria()
+	_conferir_derrota()
+	_conferir_determinismo()
+	_conferir_reabrir_o_painel()
+	print("")
+	if provas != TOTAL_ESPERADO:
+		print("FALHOU: TESTE DA PARTIDA INTEIRA: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
+		falhas += 1
+	print("provas: %d | falhas: %d" % [provas, falhas])
+	if falhas > 0:
+		print("TESTE DA PARTIDA INTEIRA FALHOU")
+		quit(1)
+	else:
+		print("TESTE DA PARTIDA INTEIRA OK")
+		quit(0)
+
+
+# ------------------------------------------------------------------ 1: vitoria
+
+func _conferir_vitoria() -> void:
+	var j = JOGO.new()
+	_ok(j.iniciar(SEMENTE_DA_VITORIA, LARGURA, ALTURA), "a partida de vitoria inicia no mapa %dx%d" % [LARGURA, ALTURA])
+	nome_do_jogador = String(j.jogadores[0].nome)
+	var fim := _jogar_ate_o_fim(j)
+	var estado: Dictionary = fim["estado"]
+	print("partida de vitoria: fase %s no turno %d, tipo %s, motivo %s" % [
+		String(fim["fase"]), int(fim["turnos"]), String(estado.get("tipo", "")), String(estado.get("motivo", ""))])
+	_ok(String(fim["fase"]) == "vitoria",
+		"a partida jogada ate o fim termina em vitoria, terminou em %s no turno %d" % [String(fim["fase"]), int(fim["turnos"])])
+	# A fase que o turno devolve e a fase que a cena le sao a mesma conta por dois caminhos: o
+	# fechamento do turno chama estado_partida(), e a prova chama de novo depois.
+	_ok(String(estado.get("fase", "")) == String(fim["fase"]),
+		"o estado da partida devolve a mesma fase que o turno fechou (%s)" % String(estado.get("fase", "")))
+	_ok(int(estado.get("vencedor", -1)) == 0, "quem venceu foi o dono do jogador, veio %d" % int(estado.get("vencedor", -1)))
+	_ok(String(estado.get("tipo", "")) == "ciencia", "a vitoria foi por ciencia, veio %s" % String(estado.get("tipo", "")))
+	var motivo := String(estado.get("motivo", ""))
+	_ok(motivo.contains("ciência"), "o motivo da simulacao fala da ciencia: %s" % motivo)
+	_ok(motivo.contains("tecnologias"), "o motivo da simulacao fala das tecnologias da meta: %s" % motivo)
+	_ok(motivo.begins_with(nome_do_jogador + " "),
+		"o motivo comeca com o nome do povo do jogador (%s): %s" % [nome_do_jogador, motivo])
+	_ok(int(fim["turnos"]) < JOGO.TURNO_LIMITE,
+		"a partida fechou por condicao antes do limite de %d turnos, no turno %d" % [JOGO.TURNO_LIMITE, int(fim["turnos"])])
+	_ok(int(fim["turnos"]) > TURNOS_MINIMOS, "a partida durou %d turnos, mais que os %d minimos" % [int(fim["turnos"]), TURNOS_MINIMOS])
+	# O jogador jogou de verdade: sem ordem aplicada nele, a partida seria um espectador perdendo.
+	var ordens := int(fim["ordens_do_jogador"])
+	_ok(ordens * 2 >= int(fim["turnos"]),
+		"o dono do jogador deu ordem em %d dos %d turnos, pelo menos metade" % [ordens, int(fim["turnos"])])
+
+	hud.mostrar_fim(String(estado.get("fase", "")), motivo, estado)
+	_ok(hud.painel_fim_em_exibicao(), "o painel de fim abre na vitoria")
+	_ok(hud.titulo_do_fim() == "Vitória", "o titulo do painel e Vitoria, veio %s" % hud.titulo_do_fim())
+	var cor_do_titulo: Color = hud._lbl_fim_titulo.get_theme_color("font_color")
+	_ok(cor_do_titulo == hud.VERDE, "o titulo da vitoria sai na cor de vitoria")
+	var texto: String = hud.texto_do_fim()
+	_ok(texto.begins_with("Você venceu"), "o painel diz que voce venceu: %s" % texto.split("\n")[0])
+	_ok(not texto.contains(nome_do_jogador),
+		"o painel nao deixa o nome do povo do jogador na frase da vitoria: %s" % texto.split("\n")[0])
+	_ok(texto.contains("Legado"), "o painel lista o Legado dos dois lados")
+	_ok(texto.contains("Ciência"), "o painel lista as tecnologias da partida")
+	_ok(texto.contains("Cultura"), "o painel lista a cultura da partida")
+
+
+# ------------------------------------------------------------------ 2: derrota
+
+func _conferir_derrota() -> void:
+	var j = JOGO.new()
+	_ok(j.iniciar(SEMENTE_DA_DERROTA, LARGURA, ALTURA), "a partida de derrota inicia no mapa %dx%d" % [LARGURA, ALTURA])
+	var fim := _jogar_ate_o_fim(j)
+	var estado: Dictionary = fim["estado"]
+	print("partida de derrota: fase %s no turno %d, tipo %s, motivo %s" % [
+		String(fim["fase"]), int(fim["turnos"]), String(estado.get("tipo", "")), String(estado.get("motivo", ""))])
+	_ok(String(fim["fase"]) == "derrota",
+		"a partida jogada ate o fim termina em derrota, terminou em %s no turno %d" % [String(fim["fase"]), int(fim["turnos"])])
+	_ok(String(estado.get("fase", "")) == String(fim["fase"]),
+		"o estado da partida devolve a mesma fase que o turno fechou (%s)" % String(estado.get("fase", "")))
+	var vencedor := int(estado.get("vencedor", -1))
+	_ok(vencedor != 0 and vencedor > 0, "quem venceu foi outro povo, veio o dono %d" % vencedor)
+	_ok(String(estado.get("tipo", "")) == "ciencia", "a derrota foi por ciencia, veio %s" % String(estado.get("tipo", "")))
+	var motivo := String(estado.get("motivo", ""))
+	_ok(motivo.contains("ciência"), "o motivo da simulacao fala da ciencia: %s" % motivo)
+	nome_do_vencedor_da_derrota = String(j.jogadores[vencedor].nome) if vencedor > 0 else ""
+	_ok(nome_do_vencedor_da_derrota != "" and motivo.begins_with(nome_do_vencedor_da_derrota + " "),
+		"o motivo comeca com o nome de quem venceu (%s): %s" % [nome_do_vencedor_da_derrota, motivo])
+	_ok(int(fim["turnos"]) < JOGO.TURNO_LIMITE,
+		"a derrota fechou por condicao antes do limite de %d turnos, no turno %d" % [JOGO.TURNO_LIMITE, int(fim["turnos"])])
+	# Perder jogando e diferente de perder parado: o dono do jogador deu ordem nos turnos dele.
+	_ok(int(fim["ordens_do_jogador"]) > 0,
+		"o dono do jogador deu ordem em %d turnos antes de perder" % int(fim["ordens_do_jogador"]))
+
+	estado_do_fim = estado
+	motivo_do_fim = motivo
+	hud.mostrar_fim(String(estado.get("fase", "")), motivo, estado)
+	_ok(hud.painel_fim_em_exibicao(), "o painel de fim abre na derrota")
+	_ok(hud.titulo_do_fim() == "Derrota", "o titulo do painel e Derrota, veio %s" % hud.titulo_do_fim())
+	var cor_do_titulo: Color = hud._lbl_fim_titulo.get_theme_color("font_color")
+	_ok(cor_do_titulo == hud.VERMELHO, "o titulo da derrota sai na cor de derrota")
+	var texto: String = hud.texto_do_fim()
+	_ok(not texto.begins_with("Você venceu"), "o painel nao diz que voce venceu: %s" % texto.split("\n")[0])
+	_ok(texto.contains(nome_do_vencedor_da_derrota + " venceu"),
+		"o painel mantem o nome de quem venceu: %s" % texto.split("\n")[0])
+	_ok(texto.contains("Legado"), "o painel da derrota lista o Legado dos dois lados")
+
+
+# ------------------------------------------------------------------ 3: determinismo
+
+func _conferir_determinismo() -> void:
+	# A mesma semente com o mesmo roteiro tem de dar a mesma partida, inclusive o estado inteiro:
+	# e o que permite uma prova de partida inteira valer como prova de regra.
+	var j = JOGO.new()
+	j.iniciar(SEMENTE_DA_VITORIA, LARGURA, ALTURA)
+	var fim := _jogar_ate_o_fim(j)
+	var assinatura := String(j.assinatura())
+	var j2 = JOGO.new()
+	j2.iniciar(SEMENTE_DA_VITORIA, LARGURA, ALTURA)
+	var fim2 := _jogar_ate_o_fim(j2)
+	_ok(String(fim2["fase"]) == String(fim["fase"]), "as duas partidas da mesma semente terminam na mesma fase (%s)" % String(fim["fase"]))
+	_ok(int(fim2["turnos"]) == int(fim["turnos"]), "as duas terminam no mesmo turno (%d)" % int(fim["turnos"]))
+	_ok(String(fim2["estado"].get("motivo", "")) == String(fim["estado"].get("motivo", "")),
+		"as duas terminam com o mesmo motivo")
+	_ok(String(j2.assinatura()) == assinatura, "as duas terminam com a mesma assinatura de estado (%s)" % assinatura)
+
+
+# ------------------------------------------------------------------ 4: o painel reabre
+
+func _conferir_reabrir_o_painel() -> void:
+	# Voltar para a partida encerrada reabre o painel com o mesmo texto: e o caminho
+	# _mostrar_painel_fim do main, que guarda o estado do fim e chama mostrar_fim de novo.
+	var texto: String = hud.texto_do_fim()
+	var titulo: String = hud.titulo_do_fim()
+	hud.esconder_fim()
+	_ok(not hud.painel_fim_em_exibicao(), "esconder o painel fecha a sobreposicao")
+	hud.mostrar_fim(String(estado_do_fim.get("fase", "")), motivo_do_fim, estado_do_fim)
+	_ok(hud.painel_fim_em_exibicao() and hud.texto_do_fim() == texto and hud.titulo_do_fim() == titulo,
+		"o painel reabre com o mesmo titulo e o mesmo texto")
+
+
+# ------------------------------------------------------------------ motor da partida
+
+# Joga a partida ate a fase sair de "jogando", com a IA comandando todos os donos. Devolve a fase
+# que o ultimo turno fechou, o estado da partida no fim, quantos turnos rodaram e em quantos deles
+# o dono do jogador teve ordem aplicada.
+func _jogar_ate_o_fim(jogo) -> Dictionary:
+	var turnos := 0
+	var fase := "jogando"
+	var ordens_do_jogador := 0
+	while turnos < JOGO.TURNO_LIMITE + 5:
+		# A ordem do jogador vem antes de virar o turno, como no jogo: o dono 0 decide o que fazer
+		# no turno aberto e so entao aperta N. Depois o turno roda inteiro pelo avancar_turno, que
+		# e a mesma chamada por tras do `{"tipo": "turno"}` da cena. A primeira versao desta suite
+		# dava a ordem do jogador depois dos rivais, dentro do mesmo turno; nao e a ordem do jogo,
+		# e a semente 7 fechava por cultura no turno 105 em vez de fechar por ciencia no 131.
+		var antes: int = _ordem_do_jogador(jogo)
+		jogo.jogar_rival_de(0)
+		if _ordem_do_jogador(jogo) > antes:
+			ordens_do_jogador += 1
+		var fechado: Dictionary = jogo.avancar_turno()
+		turnos += 1
+		fase = String(fechado.get("fase", "jogando"))
+		if fase != "jogando":
+			break
+	return {
+		"turnos": turnos,
+		"fase": fase,
+		"estado": jogo.estado_partida(),
+		"ordens_do_jogador": ordens_do_jogador,
+	}
+
+
+# Quantos comandos o dono do jogador teve aplicados neste turno, lidos do passo que o proprio
+# _jogar_ia registrou em passos_do_turno.
+func _ordem_do_jogador(jogo) -> int:
+	var total := 0
+	for passo in jogo.passos_do_turno:
+		if typeof(passo) != TYPE_DICTIONARY:
+			continue
+		if int(passo.get("dono", -1)) != 0:
+			continue
+		var acoes: Dictionary = passo.get("acoes", {})
+		for chave in acoes.keys():
+			total += int(acoes[chave])
+	return total
+
+
+func _ok(condicao: bool, texto: String) -> void:
+	provas += 1
+	if not condicao:
+		falhas += 1
+		print("FALHA: " + texto)

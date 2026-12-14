@@ -1021,3 +1021,26 @@ posição da caixa, não o tamanho do fundo dentro dela.
 101,70 ms, p95 136,76 ms e máximo 166,96 ms, contra o alvo de p95 abaixo de 100 ms. É a mesma lacuna
 conhecida das rodadas anteriores. Esta rodada não refez a comparação antes e depois com a mesma
 semente em duas árvores, então não afirma que o custo ficou igual: afirma só o número de hoje.
+
+## Rodada 79, a partida inteira de ponta a ponta (14/12/2026)
+
+A lacuna que faltava na lista conhecida era a partida inteira, do turno 1 ao painel de fim, até a
+vitória e até a derrota. Entrou `tools/teste_partida_completa.gd`, 41 provas em 13 s sem tela, que
+joga duas partidas de 24x18 com a IA comandando os dois lados e confere o fim pela regra de verdade
+e o painel que a HUD desenha. O detalhe está em
+[98-a-partida-inteira-ate-o-painel-de-fim](98-a-partida-inteira-ate-o-painel-de-fim.md).
+
+**Números da árvore.** 51 suítes e **15.338 provas com 0 falhas**, `--autotest` com 901 provas ok e
+0 falhas, e os oito portões com `RESULTADO: ok`. Eram 15.297 provas na rodada 78; as 41 a mais são
+da suíte nova.
+
+**A primeira versão da suíte provava a ordem errada do turno.** Ela dava a ordem do jogador depois
+dos rivais, dentro do mesmo turno. Na ordem do jogo (jogador decide, aperta N, o rival joga no turno
+seguinte) a semente 7 fecha por ciência no turno 130; na ordem errada ela fechava por cultura no
+turno 105. A prova passava dos dois jeitos, e é isso que faz a diferença: uma fixação em cima da
+ordem errada documentaria uma partida que o jogo não joga.
+
+**A última linha da rodada 78 envelheceu na mesma madrugada.** O p95 do turno, 136,76 ms naquela
+medição, caiu para 86,02 ms no par de execuções e 89,04 ms na mediana de dez corridas com o corte de
+[97](97-a-lista-de-producao-sai-pronta-por-dono.md), abaixo do alvo de 100 ms, com 11 ms de folga.
+

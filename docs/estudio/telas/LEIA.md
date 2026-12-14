@@ -28,3 +28,8 @@ O script usa `tools/gerar-telas.ps1` como biblioteca de desenho (cartão, botão
 ## O que estas imagens não são
 
 Não são capturas do jogo. São maquetes de layout: mostram onde cada elemento fica e como o texto se comporta, não como o terreno 3D ou o cel-shading vão ficar. A captura do protótipo em 3D é outra, feita com o próprio Godot.
+
+## As capturas de verdade
+
+Quatro destes arquivos são o contrário disso: capturas do jogo rodando em `2560x1440`, tiradas de partidas jogadas até o fim, com a IA comandando os dois lados. `fim-jogado-vitoria.png` e `fim-jogado-derrota.png` são a tela inteira, e `-painel.png` é o recorte do painel de fim de cada uma. O roteiro e os números estão em `docs/estudio/98-a-partida-inteira-ate-o-painel-de-fim.md`.
+
