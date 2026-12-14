@@ -34,7 +34,7 @@ const CONTRASTE_GRAFICO := 3.0
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 861
+const TOTAL_ESPERADO := 884
 
 var provas := 0
 var falhas := 0
@@ -75,6 +75,7 @@ func _rodar() -> void:
 	_conferir_barra_de_cultura()
 	_conferir_faixa()
 	_conferir_avisos_repetidos()
+	await _conferir_fila_de_avisos()
 	_conferir_aviso_que_leva_ao_lugar()
 	_conferir_cartao_de_pesquisa()
 	_conferir_arvore_sob_o_ponteiro()
@@ -1497,9 +1498,12 @@ func _conferir_avisos_na_borda() -> void:
 	var margem: float = T.MARGEM_TELA
 	# 1) A âncora é a direita: redimensionar a janela leva a coluna junto com a borda, sem
 	# depender de ninguém reescrever o x.
-	_ok(is_equal_approx(pilha.anchor_left, 1.0) and is_equal_approx(pilha.anchor_right, 1.0),
+	var coluna: VBoxContainer = hud._coluna_avisos
+	_ok(coluna != null and is_equal_approx(coluna.anchor_left, 1.0)
+		and is_equal_approx(coluna.anchor_right, 1.0),
 		"a coluna de avisos esta ancorada na direita: ancoras %.1f e %.1f"
-			% [pilha.anchor_left, pilha.anchor_right])
+			% [coluna.anchor_left if coluna != null else -1.0,
+				coluna.anchor_right if coluna != null else -1.0])
 	# 2) O x do nascimento é a largura menos a coluna e a margem: 1600 - 360 - 16 = 1224.
 	var montado: float = hud.x_dos_avisos(largura, false)
 	var nascimento: Rect2 = pilha.get_global_rect()
@@ -1854,7 +1858,117 @@ func _contar_texto(no: Node, procurado: String, achados: Array) -> void:
 		_contar_texto(filho, procurado, achados)
 
 
+func _conferir_fila_de_avisos() -> void:
+	# Fatia 3 do documento 96: os avisos do turno viram fila. Até 14/12/2026 a quarta nota
+	# empurrava a primeira para fora e não contava nada, então sete avisos no mesmo turno
+	# viravam três e quatro sumiam sem o jogador saber que existiram. A regra que entrou: o
+	# aviso que acabou de chegar entra na tela na hora, porque ele é a resposta da última ação
+	# do jogador, e quem espera é o cartão mais antigo. A prova mede a coluna, o contador «+N»,
+	# a ordem em que a fila anda e que nada se perde no caminho.
+	var pilha: VBoxContainer = hud._pilha_avisos
+	_ok(pilha != null, "o HUD tem a coluna de avisos para a prova da fila")
+	if pilha == null:
+		return
+	hud.limpar_avisos()
+	var textos := ["Aviso de fila 0", "Aviso de fila 1", "Aviso de fila 2", "Aviso de fila 3",
+		"Aviso de fila 4", "Aviso de fila 5", "Aviso de fila 6"]
+	for frase in textos:
+		hud.avisar(frase, hud.TEXTO)
+	await process_frame
+	await process_frame
+	_ok(hud.avisos_na_tela() == 3,
+		"sete avisos no mesmo turno mostram tres na tela, veio %d" % hud.avisos_na_tela())
+	_ok(hud.avisos_na_fila() == 4,
+		"e os outros quatro esperam na fila, veio %d" % hud.avisos_na_fila())
+	_ok(hud.texto_do_contador_de_avisos() == "+4",
+		"o contador logo abaixo da coluna diz «+4», veio '%s'" % hud.texto_do_contador_de_avisos())
+	var na_tela := []
+	for indice in range(pilha.get_child_count()):
+		var rotulo_do_cartao := pilha.get_child(indice).get_child(0) as Label
+		na_tela.append(rotulo_do_cartao.text if rotulo_do_cartao != null else "")
+	_ok(na_tela.size() == 3 and na_tela[0] == textos[4] and na_tela[2] == textos[6],
+		"a coluna mostra as tres ultimas na ordem em que chegaram: %s" % str(na_tela))
+	var ultima_da_coluna := pilha.get_child(pilha.get_child_count() - 1).get_child(0) as Label
+	_ok(ultima_da_coluna != null and ultima_da_coluna.text == textos[6],
+		"e o setimo aviso, o que acabou de chegar, e o ultimo da coluna: %s"
+			% (ultima_da_coluna.text if ultima_da_coluna != null else ""))
+	var rotulo_mais: Label = hud._lbl_mais_avisos
+	_ok(rotulo_mais != null and rotulo_mais.visible,
+		"o contador está na tela enquanto há fila")
+	var coluna_do_contador: VBoxContainer = hud._coluna_avisos
+	_ok(coluna_do_contador != null
+		and int(coluna_do_contador.get_theme_constant("separation")) == int(T.ESPACO_2),
+		"o contador mora na mesma caixa dos cartões, com o respiro de 8 px entre um e outro")
+	var retangulo_da_pilha := pilha.get_global_rect()
+	var abaixo_do_ultimo := retangulo_da_pilha.position.y + retangulo_da_pilha.size.y + T.ESPACO_2
+	_ok(rotulo_mais != null and is_equal_approx(rotulo_mais.get_global_rect().position.y, abaixo_do_ultimo),
+		"o contador fica 8 px abaixo do último cartão: %.1f contra %.1f" % [
+			rotulo_mais.get_global_rect().position.y if rotulo_mais != null else -1.0,
+			abaixo_do_ultimo])
+	var fila_textos := []
+	for item in hud._fila_avisos:
+		fila_textos.append(String(item.get("texto", "")))
+	_ok(fila_textos.size() == 4 and fila_textos[0] == textos[0] and fila_textos[3] == textos[3],
+		"a fila guarda os quatro mais antigos na ordem, sem perder o primeiro: %s" % str(fila_textos))
+	# O aviso é do momento e sai sozinho: cada cartão leva um relógio de leitura, e quem espera
+	# na fila não tem relógio nenhum, então nada se perde antes de aparecer.
+	var relogio: Timer = null
+	for filho in pilha.get_child(0).get_children():
+		if filho is Timer:
+			relogio = filho
+	_ok(relogio != null and is_equal_approx(relogio.wait_time, hud.segundos_do_aviso),
+		"cada cartão leva o relógio do tempo de leitura do HUD")
+	_ok(relogio != null and relogio.one_shot, "e o relógio é de uma vez só, não um laço")
+	# A fila anda: venceu o relógio do mais antigo, entra o quarto e o contador desce um.
+	hud.expirar_aviso_do_topo()
+	await process_frame
+	await process_frame
+	_ok(hud.avisos_na_tela() == 3,
+		"saiu um cartão e a coluna continua cheia, veio %d" % hud.avisos_na_tela())
+	_ok(hud.avisos_na_fila() == 3 and hud.texto_do_contador_de_avisos() == "+3",
+		"o contador desce para «+3», veio '%s'" % hud.texto_do_contador_de_avisos())
+	var pe_da_coluna := pilha.get_child(pilha.get_child_count() - 1).get_child(0) as Label
+	_ok(pe_da_coluna != null and pe_da_coluna.text == textos[0],
+		"e o mais antigo da fila entra no pé da coluna: %s" % (pe_da_coluna.text if pe_da_coluna != null else ""))
+	for passo in range(6):
+		hud.expirar_aviso_do_topo()
+		await process_frame
+	_ok(hud.avisos_na_fila() == 0, "drenada a fila, ninguém fica esperando, veio %d" % hud.avisos_na_fila())
+	_ok(hud.texto_do_contador_de_avisos() == "" and not rotulo_mais.visible,
+		"sem fila o contador some em vez de ficar em «+0»")
+	_ok(hud.avisos_na_tela() == 0, "e a coluna esvazia, veio %d" % hud.avisos_na_tela())
+	# O clique direito também puxa o próximo: a janela de três continua cheia enquanto houver
+	# quem esperar, e o jogador não perde a nota seguinte por ter fechado a anterior.
+	hud.limpar_avisos()
+	for indice in range(4):
+		hud.avisar("Aviso curto %d" % indice, hud.TEXTO)
+	await process_frame
+	await process_frame
+	_ok(hud.avisos_na_tela() == 3 and hud.avisos_na_fila() == 1,
+		"quatro avisos deixam tres na tela e um na fila")
+	var alvo := pilha.get_child(0) as PanelContainer
+	var clique := InputEventMouseButton.new()
+	clique.button_index = MOUSE_BUTTON_RIGHT
+	clique.pressed = true
+	alvo.gui_input.emit(clique)
+	await process_frame
+	await process_frame
+	_ok(hud.avisos_na_tela() == 3 and hud.avisos_na_fila() == 0,
+		"o clique direito no cartão puxa o da fila no lugar dele: %d na tela, %d na fila" % [
+			hud.avisos_na_tela(), hud.avisos_na_fila()])
+	_ok(hud.texto_do_contador_de_avisos() == "", "e o contador some junto com a última espera")
+	var ultimo_da_coluna := pilha.get_child(pilha.get_child_count() - 1).get_child(0) as Label
+	_ok(ultimo_da_coluna != null and ultimo_da_coluna.text == "Aviso curto 0",
+		"o aviso que esperava é o que entrou: %s" % (ultimo_da_coluna.text if ultimo_da_coluna != null else ""))
+	hud.limpar_avisos()
+	_ok(pilha.get_child_count() == 0 and hud.avisos_na_fila() == 0,
+		"limpar_avisos zera a coluna e a fila de uma vez")
+
+
 func _limpar_avisos(pilha: VBoxContainer) -> void:
+	# Desde a fatia 3 do documento 96 os avisos que nao cabem esperam numa fila: limpar so os
+	# cartoes visiveis deixaria a fila antiga entrando na prova seguinte.
+	hud.limpar_avisos()
 	while pilha.get_child_count() > 0:
 		var velho := pilha.get_child(0)
 		pilha.remove_child(velho)

@@ -145,7 +145,7 @@ Cada fatia é uma entrega provada na tela, nesta ordem:
    combate já tem lugar fixo ao lado do cartão, sem esconder os botões dele; o que falta é o reflow
    do §4, com o cartão único no canto inferior direito em 360 px. Ver §12.
 3. **Avisos em fila**. Os avisos do turno viram fila no canto superior direito, com três na tela e
-   contador. Prova: 7 avisos no mesmo turno mostram 3 e «+4».
+   contador. Prova: 7 avisos no mesmo turno mostram 3 e «+4». **Feita em 14/12/2026**: ver §13.
 4. **Texto que não vaza**. Reticências com dica depois de duas linhas e teto de altura em todo
    cartão. Prova: o painel de cidade estrangeira com o nome mais longo do catálogo não vaza.
 5. **Atalhos com busca**. F1 com busca por tecla quando passar de 30 linhas.
@@ -352,3 +352,107 @@ A fatia entrega a regra que o dono vê (nunca dois cartões) e deixa o reflow co
 - Se a prévia deve ficar ao lado do cartão, como ficou, ou voltar para dentro dele no lugar das ações,
   aceitando que o clique morre e só a tecla funciona. A entrega atual escolheu os botões, e o custo é
   um segundo retângulo de 380 px no rodapé.
+
+## 13. Os avisos em fila, fatia 3: a quarta nota não some mais
+
+Entregue em 14/12/2026, na mesma máquina (Ryzen 5 5500, RX 7600, 3440 x 1440). A prova de tela é
+`docs/estudio/telas/T8-avisos-antes-depois.png`, 424 x 488, um recorte do canto superior direito com
+o antes em cima e o depois embaixo: mesma janela de 1600 x 900, os mesmos sete textos de aviso e
+nenhuma partida rodando, só a HUD sobre o fundo do tema, porque o que a imagem compara é a coluna.
+
+### O defeito, medido antes de mexer
+
+O teto de três avisos existe desde o documento 36, e o quarto empurrava o mais antigo para fora num
+laço que removia o primeiro filho da pilha. Sete avisos no mesmo turno deixavam na tela o quinto, o
+sexto e o sétimo, e os quatro primeiros sumiam sem contador, sem risco, sem nada dizendo que tinham
+existido. Quem some são justamente as primeiras: o Monumento aos Deuses, o bárbaro na fronteira, a
+Cerâmica pronta e a produção recusada. As três notas que ficam na imagem são as mesmas nas duas
+metades, porque o teto de três sempre mostrou as últimas que chegaram. O que muda entre elas é
+embaixo: a metade de baixo tem o «+4» em âmbar, e é ele que diz que as quatro primeiras existiram e
+esperam a vez.
+
+### A regra que entrou
+
+1. **Três cartões na tela, o resto numa fila.** O aviso que chega sempre vira cartão e entra na
+   pilha. Se a pilha já tem três, quem sai da tela é o cartão mais antigo, e ele vai para o fim de
+   `_fila_avisos` guardando texto, cor da lombada e casa, para voltar desenhado igual.
+2. **O contador é a promessa do resto.** Um rótulo em âmbar, alinhado à direita, escreve «+N» com o
+   tamanho da fila, e o tooltip diz quantos avisos esperam. Ele é o último filho da mesma coluna da
+   pilha, então fica sempre 8 px abaixo do último cartão, sem conta de posição escrita à mão. Com a
+   fila vazia ele some, em vez de mostrar «+0».
+3. **Cada cartão tem o próprio relógio.** Dez segundos (`segundos_do_aviso`, variável e não
+   constante, para a prova encurtar o relógio sem dormir dez segundos de verdade). Quando um cartão
+   expira, o mais antigo da fila entra no pé da coluna e o contador cai de um.
+4. **O clique direito continua removendo na hora**, e agora puxa o mais antigo da fila para o pé da
+   coluna em vez de deixar o buraco.
+5. **A contagem de repetição não mente.** O «(Nx)» só conta quando o cartão repetido é o último da
+   pilha, que é sempre a nota que acabou de chegar, e o texto contado vai junto se esse cartão sair
+   para a fila.
+6. **A coluna anda com o painel da cidade.** 360 x 300 em (1224, 72) com o mapa limpo; com a cidade
+   aberta ela desliza para (828, 72) e mantém 16 px de vão até o painel, que fica em 1204.
+
+### A primeira tentativa, e o que a suíte pegou
+
+A primeira versão deixou a pilha onde estava e pôs o contador como irmão dela, com a posição em Y
+calculada à mão a partir do retângulo do último cartão, num `call_deferred` para esperar o desenho. A
+suíte reprovou com `o contador fica um respiro de 8 px abaixo do último cartão: 891.0 contra 132.0`.
+
+A sonda impressa mostrou que a conta não era o problema, era a fonte dela: em headless os filhos da
+VBox ainda não tinham sido arrumados quando o adiado rodou, e o diagnóstico leu
+`PanelContainer pos (0.0, 0.0) size (25.0, 289.0)`, um cartão de 25 px de largura em cima do zero.
+
+A correção tirou a conta do código: entrou uma VBox `_coluna_avisos` que guarda a pilha e o
+contador como filhos, e é o container que põe o rótulo no lugar. A função que recalculava a posição
+do contador foi apagada, junto com o adiado.
+
+### A fila pelo lado errado, e o que o autoteste pegou
+
+A primeira fila que entrou era primeiro a entrar, primeiro a sair: do quarto aviso em diante era o
+novo que ia para o fim da fila, e a tela continuava com os três mais antigos. A suíte de
+acessibilidade passou inteira, porque as contagens fechavam e ninguém tinha perguntado qual dos três
+estava na tela. O portão do autoteste reprovou com `achou proibido [AUTOTEST FALHOU]; provas 875 <
+901`, e as 26 asserções que caíram diziam todas a mesma coisa, cada uma com a sua ação:
+`tecla B com unidade morta avisa que ela nao existe mais`, `clique com o turno em andamento avisa e
+nao muda a pesquisa`, `C sem cidade em foco mostra um aviso na tela`. O aviso é a resposta da ação
+que o jogador acabou de fazer; se ele nasce na fila, a ação fica sem resposta na tela e o jogador
+jura que o jogo não escutou. A regra certa é a que está acima: o mais novo entra na tela, o mais
+antigo é que espera. Com ela o autoteste voltou a 901 provas verdes.
+
+### As provas
+
+- `tools/teste_acessibilidade.gd`, 884 provas, todas verdes: 23 são novas e provam a fila pelo
+  caminho do código. Sete avisos no mesmo turno dão três cartões na tela, fila de quatro e «+4»; a
+  coluna mostra as três últimas e o sétimo aviso, o que acabou de chegar, é o último deles; a fila
+  guarda os quatro primeiros em ordem, do mais antigo para o mais novo; o contador fica 8 px abaixo
+  do último cartão, na mesma separação da coluna; cada cartão tem o relógio de dez segundos e dispara
+  uma vez só; depois de uma expiração o mais antigo da fila entra no pé da coluna e o contador cai
+  para «+3»; depois de seis expirações a coluna esvazia e o contador some; um conjunto de quatro
+  avisos deixa três na tela e um na fila; o clique direito no primeiro cartão puxa o que esperava; e
+  a limpeza zera os dois lados.
+- `tools/teste_titulo.gd`, 317 provas, todas verdes: 7 são novas e são a prova de teclado, na cena de
+  verdade. Com sete avisos na tela, o contador e os cartões não entram na ordem de foco do teclado, e
+  a tecla F10 continua chegando na cena e abrindo o menu; o Esc fecha o menu e a coluna continua
+  inteira; a limpeza tira os cartões e o contador, sem sobrar «+0».
+- Prova de tela: a imagem desta seção, com o antes e o depois no mesmo arquivo, e a leitura dela
+  acima: mesmas três notas nas duas metades, e o «+4» só na de baixo.
+- Os oito portões de `tools/portoes.ps1` verdes depois da mudança.
+
+### O que a fatia não fez, e por quê
+
+O §10 pede que a fatia só feche se a ação nova tiver tecla e a tecla estiver no botão. Esta fatia
+não cria ação nenhuma para o jogador: a fila anda sozinha no relógio e o cartão sai no clique
+direito, que já existia. Então a prova de teclado honesta é a inversa, e é a que está na suíte de
+título: a coluna não tomou nenhuma tecla e não entrou na ordem de foco. Inventar uma tecla só para
+cumprir a regra seria ação nova sem função.
+
+O reflow do §4 continua fora: o cartão único no canto inferior direito em 360 px é decisão do dono, e
+ele arrasta o painel da cidade e esta coluna junto.
+
+### O que fica para o dono decidir
+
+- Se três cartões na tela é o número certo, ou se dois já bastam com a fila segurando o resto.
+- Se dez segundos por aviso é tempo demais para quem está olhando o mapa, ou de menos para quem está
+  lendo.
+- Se o «+N» deve abrir a fila no clique, para ler o que espera, ou continuar só como número e tooltip.
+- Se a nota que volta da fila precisa de marca dizendo que é antiga: ela entra no pé da coluna com o
+  mesmo desenho de uma nota nova.

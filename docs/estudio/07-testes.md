@@ -1135,3 +1135,37 @@ byte por byte iguais ao backup.
 **Números da árvore.** 51 suítes e **15.403 provas com 0 falhas**, `--autotest` com 901 provas ok e 0
 falhas, e os oito portões com `RESULTADO: ok`. Eram 15.377 provas na rodada 81; as 26 a mais são das
 duas suítes do cartão único, 20 na de acessibilidade e 6 na de título.
+
+## Rodada 83, os avisos em fila (14/12/2026)
+
+A fatia 3 do doc 96: o teto de três avisos empurrava o quarto para fora e o jogador perdia a nota sem
+saber que ela existiu. Agora a coluna guarda três na tela e o resto numa fila, com o contador «+N» em
+âmbar embaixo dela. Entrou _conferir_fila_de_avisos, que monta o HUD headless, dispara sete avisos
+no mesmo turno e mede: três cartões na tela, fila de quatro, «+4», os textos e a ordem dos dois lados,
+o contador 8 px abaixo do último cartão, o relógio de cada cartão, a fila andando depois de uma
+expiração, o clique direito puxando quem espera e a limpeza zerando tudo. A suíte de acessibilidade
+foi de 861 para 884 provas e a de título de 310 para 317.
+
+**A fila pelo lado errado, e o que o portão 3 pegou.** A primeira regra foi primeiro a entrar,
+primeiro a sair: do quarto aviso em diante o novo ia para a fila e a tela ficava com os três mais
+antigos. A suíte de acessibilidade passou inteira, porque as contagens fechavam e ninguém tinha
+perguntado qual dos três estava na tela. O autoteste reprovou com chou proibido [AUTOTEST FALHOU];
+provas 875 < 901, e as 26 asserções eram todas a mesma queixa numa ação diferente: o aviso é a
+resposta da ação que o jogador acabou de fazer, e aviso que nasce na fila deixa a ação sem resposta.
+A regra que ficou: o mais novo entra na tela, o mais antigo é que espera. A fila devolve quem espera
+no pé da coluna quando um dos três expira.
+
+**A prova de tela.** docs/estudio/telas/T8-avisos-antes-depois.png, 424 x 488, o mesmo recorte do
+canto superior direito com o antes em cima e o depois embaixo, os mesmos sete textos e nenhuma partida
+rodando: só a HUD sobre o fundo do tema. As duas metades mostram as mesmas três notas, porque o teto
+de três sempre mostrou as últimas que chegaram; o que a metade de baixo acrescenta é o «+4». Saiu de
+uild/captura_fatia3_avisos.gd, que desenha o HUD de 362bcd ao lado do de agora no mesmo processo
+e na mesma janela de 1600 x 900.
+
+**Os saves do dono.** Conferidos por sha256 contra uild/save_backup depois dos portões, os seis
+byte por byte iguais: utosave.json 202.646, utosave.json.bak 201.121, partida.json 202.646,
+partida.json.bak 11.088, partida.json.bak.dono 13.985 e partida.json.dono 14.029.
+
+**Números da árvore.** 51 suítes e **15.433 provas com 0 falhas**, --autotest com 901 provas ok e 0
+falhas, e os oito portões com RESULTADO: ok. Eram 15.403 provas na rodada 82; as 30 a mais são das
+duas suítes dos avisos, 23 na de acessibilidade e 7 na de título.

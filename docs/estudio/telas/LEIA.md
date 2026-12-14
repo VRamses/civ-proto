@@ -35,7 +35,7 @@ Seis destes arquivos são o contrário disso: capturas do jogo rodando em `2560x
 
 ## As imagens de antes e depois da HUD
 
-Três arquivos comparam a mesma janela, o mesmo turno e a mesma partida, com o antes em cima e o
+Quatro arquivos comparam a mesma janela, o mesmo turno e a mesma partida, com o antes em cima e o
 depois embaixo. O roteiro, as medidas e as provas estão em
 `docs/estudio/96-a-hud-depois-do-rework.md`.
 
@@ -44,4 +44,8 @@ depois embaixo. O roteiro, as medidas e as provas estão em
 | `T6-faixa-antes-depois.png` | 1000 x 200 | a faixa do topo, com os cinco rótulos em caixa alta antes e os quatro números com era por extenso depois |
 | `T7-previa-antes-depois.png` | 1296 x 776 | a prévia do ataque sozinha e o cartão da unidade escondido antes, e os dois lado a lado, com os cinco botões à vista, depois |
 | `T7-cidade-antes-depois.png` | 1280 x 1448 | o painel da cidade aberto com o cartão da unidade atrás antes, e o painel sozinho depois |
+| `T8-avisos-antes-depois.png` | 424 x 488 | sete avisos no mesmo turno: antes o quarto empurrava o mais antigo para fora e quatro sumiam calados, depois a coluna guarda três na tela e diz «+4» na fila |
+
+A dupla dos avisos é a única que não tem partida atrás: as duas metades são a HUD sozinha sobre o
+fundo do tema, porque o que ela compara é a coluna do canto superior direito, e não o mapa.
 

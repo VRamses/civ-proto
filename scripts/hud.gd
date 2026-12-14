@@ -110,8 +110,9 @@ const AMBAR := T.AMBAR
 const VERDE := T.VERDE
 const VERMELHO := T.VERMELHO
 
-# Teto da pilha de avisos: o contrato do documento 36 guarda três cartões e o quarto empurra
-# o mais antigo para fora. Mais que isso e a pilha come meia tela do mapa.
+# Teto da coluna de avisos: tres cartoes na tela, e o quarto em diante espera na fila. Ate
+# 14/12/2026 a pilha jogava o mais antigo fora, calada: sete avisos no mesmo turno viravam tres e
+# quatro sumiam sem o jogador saber que existiram (§3 do documento 96).
 const TETO_DE_AVISOS := 3
 
 # Base do projeto. Não é a tela do jogador: com stretch em canvas_items e aspecto expand a
@@ -438,6 +439,10 @@ var _turno_armado := false
 # depois de um "Virar mesmo?" cancelado.
 var _pendentes := 0
 var _pilha_avisos: VBoxContainer
+# A coluna que segura os cartões e o contador «+N» embaixo deles. É ela que anda pela tela e
+# que some com o menu; os cartões ficam numa caixa dentro dela para a contagem de cartões na
+# tela continuar sendo `_pilha_avisos.get_child_count()`.
+var _coluna_avisos: VBoxContainer
 # Memória do aviso do topo: o mesmo texto repetido não vira cartão novo, ele reescreve o
 # cartão que já está lá com a contagem. Sem isso, apertar B quatro vezes sem cidade livre
 # enfileirava quatro cartões iguais e comia um terço da tela.
@@ -445,6 +450,15 @@ var _aviso_repetido: String = ""
 var _aviso_repeticoes: int = 0
 var _aviso_cartao: PanelContainer = null
 var _aviso_rotulo: Label = null
+# A fila dos avisos que nao couberam na tela. Cada item e um dicionario com texto, cor e casa,
+# e sai daqui para a coluna na ordem em que chegou. Fila, e nao pilha: aviso do turno e noticia,
+# e noticia nao se descarta por idade sem avisar.
+var _fila_avisos: Array[Dictionary] = []
+# O «+N» embaixo da coluna. Fica fora da pilha para a pilha continuar contando so cartoes.
+var _lbl_mais_avisos: Label = null
+# Segundos que uma nota fica na tela antes de sair sozinha. Variavel, e nao const, para a prova
+# poder encurtar o relogio em vez de esperar o tempo de leitura de verdade.
+var segundos_do_aviso: float = 10.0
 # Fundo da barra superior: guardado para as provas de encaixe medirem a dica contra ele.
 var _barra_topo: Panel
 var _lbl_dica: Label
@@ -1309,27 +1323,48 @@ func x_dos_avisos(largura: float, cidade_aberta: bool) -> float:
 # redimensionar a janela com a coluna no canto já a mantém no canto; o position só é escrito aqui
 # para o caso de a coluna estar deslocada para a esquerda do painel da cidade.
 func _posicionar_avisos(cidade_aberta: bool) -> void:
-	if _pilha_avisos == null:
+	if _coluna_avisos == null:
 		return
 	var largura := largura_da_tela()
 	var x := x_dos_avisos(largura, cidade_aberta)
-	_pilha_avisos.position = Vector2(x, AVISOS_Y)
+	_coluna_avisos.position = Vector2(x, AVISOS_Y)
 
 
 func _area_avisos(raiz: Control) -> void:
-	_pilha_avisos = VBoxContainer.new()
-	# 360 de largura, não 544: o aviso é uma nota, não uma faixa de sistema. Nessa largura
-	# ele cabe numa linha ou duas sem virar um bloco que cobre meio mapa, e a coluna encosta
-	# na mesma margem do canto de baixo (o botão do turno e o cartão de pesquisa também têm
-	# 360). A posição sai de x_dos_avisos(): 1224 em 1600, que é 1600 - 360 - 16.
-	_pilha_avisos.position = Vector2(x_dos_avisos(largura_da_tela(), false), AVISOS_Y)
-	_pilha_avisos.size = Vector2(AVISOS_LARGURA, AVISOS_ALTURA)
+	# 360 de largura, não 544: o aviso é uma nota, não uma faixa de sistema. Nessa largura ele
+	# cabe numa linha ou duas sem virar um bloco que cobre meio mapa, e a coluna encosta na
+	# mesma margem do canto de baixo (o botão do turno e o cartão de pesquisa também têm 360).
+	# A posição sai de x_dos_avisos(): 1224 em 1600, que é 1600 - 360 - 16.
+	#
+	# A coluna é um VBox com dois lugares: a pilha de cartões e o contador «+N» embaixo dela. O
+	# contador é filho da caixa, e não um nó solto que alguém reposiciona na mão: quem arruma a
+	# posição é o próprio VBox, no mesmo quadro em que o cartão entra ou sai. Medir o pé do
+	# último cartão à mão só funciona depois de a caixa ter arrumado os filhos, e o cartão que
+	# chega no fim do quadro lia a posição velha.
+	_coluna_avisos = VBoxContainer.new()
+	_coluna_avisos.position = Vector2(x_dos_avisos(largura_da_tela(), false), AVISOS_Y)
+	_coluna_avisos.size = Vector2(AVISOS_LARGURA, AVISOS_ALTURA)
 	# Aviso nasce no canto superior direito da tela, não da base.
-	_ancorar_a_direita(_pilha_avisos, T.MARGEM_TELA)
+	_ancorar_a_direita(_coluna_avisos, T.MARGEM_TELA)
+	_coluna_avisos.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_coluna_avisos.add_theme_constant_override("separation", 8)
+	_coluna_avisos.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz.add_child(_coluna_avisos)
+
+	_pilha_avisos = VBoxContainer.new()
 	_pilha_avisos.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_pilha_avisos.add_theme_constant_override("separation", 8)
 	_pilha_avisos.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	raiz.add_child(_pilha_avisos)
+	_coluna_avisos.add_child(_pilha_avisos)
+
+	# Contador dos avisos que esperam. Nasce escondido: sem fila ele não diz nada, e um «+0»
+	# permanente na tela seria decoração. A tinta é a de ação porque o número é o que promete
+	# que o resto do turno ainda vem.
+	_lbl_mais_avisos = _rotulo("", T.TEXTO_NOTA, AMBAR)
+	_lbl_mais_avisos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lbl_mais_avisos.visible = false
+	_lbl_mais_avisos.mouse_filter = Control.MOUSE_FILTER_PASS
+	_coluna_avisos.add_child(_lbl_mais_avisos)
 
 
 # Medidas do cartão da unidade, tiradas dos tokens: a linha de ações reflui quando um
@@ -3005,9 +3040,9 @@ func _plural(quantidade: int, singular: String, plural: String) -> String:
 func avisar(texto: String, cor := TEXTO, casa := Vector2i(-1, -1)) -> void:
 	if _pilha_avisos == null:
 		return
-	# Aviso igual ao que já está no topo da pilha atualiza o cartão de lá com a contagem,
-	# em vez de empilhar uma cópia. A repetição só existe enquanto o cartão é o último:
-	# aviso novo no meio encerra a série, porque aí o jogador já leu outra coisa.
+	# Aviso igual ao que já está no topo da coluna atualiza o cartão de lá com a contagem, em
+	# vez de empilhar uma cópia. Vale mesmo com fila: o topo da coluna é sempre a última nota
+	# que chegou, porque é ela que entra na tela e a mais antiga é que vai esperar.
 	var topo: Control = null
 	if _pilha_avisos.get_child_count() > 0:
 		topo = _pilha_avisos.get_child(_pilha_avisos.get_child_count() - 1) as Control
@@ -3021,48 +3056,20 @@ func avisar(texto: String, cor := TEXTO, casa := Vector2i(-1, -1)) -> void:
 		_pintar_texto(_aviso_rotulo, TEXTO)
 		_marcar_alvo(_aviso_cartao, casa)
 	else:
-		var cartao := PanelContainer.new()
-		var estilo := StyleBoxFlat.new()
-		estilo.bg_color = CARTAO
-		# A barra de 3 px na borda esquerda é o que diz o tom do aviso, e é o mesmo gesto
-		# gráfico da lombada do cartão de pesquisa. O texto fica em tinta de leitura: antes
-		# ele vinha na cor do aviso, então uma frase inteira em vermelho gritava com o mesmo
-		# peso em toda linha e não havia hierarquia nenhuma dentro da nota.
-		estilo.border_color = cor
-		estilo.border_width_left = 3
-		estilo.set_corner_radius_all(T.RAIO_CONTROLE)
-		# Sombra dura, como nos cartões: a nota pousa sobre o mapa em vez de flutuar nele.
-		estilo.shadow_color = _tinta_com_alfa(Color(0.0, 0.0, 0.0), 0.30)
-		estilo.shadow_size = 1
-		estilo.shadow_offset = Vector2(0.0, 2.0)
-		estilo.content_margin_left = T.ESPACO_3
-		estilo.content_margin_right = T.ESPACO_3
-		estilo.content_margin_top = T.ESPACO_2
-		estilo.content_margin_bottom = T.ESPACO_2
-		cartao.add_theme_stylebox_override("panel", estilo)
-		# A pilha inteira continua atravessável: só o retângulo de cada cartão recebe o
-		# clique direito que o remove, e o resto do mapa segue clicável por baixo dela.
-		cartao.mouse_filter = Control.MOUSE_FILTER_STOP
-		cartao.gui_input.connect(_ao_clicar_aviso.bind(cartao))
-
-		var l: Label = _rotulo(texto, T.TEXTO_NOTA, TEXTO)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		cartao.add_child(l)
-		_marcar_alvo(cartao, casa)
-
+		# A coluna cheia não engole a nota que acabou de chegar: o cartão mais antigo é que sai
+		# da tela e espera na fila. O aviso é a resposta da última ação do jogador, e resposta
+		# que fica na fila não é resposta; o «+N» embaixo da coluna promete o resto.
+		if _pilha_avisos.get_child_count() >= TETO_DE_AVISOS:
+			_guardar_aviso_mais_antigo()
+		var cartao := _novo_cartao_de_aviso(texto, cor, casa)
 		_pilha_avisos.add_child(cartao)
-		# Teto de três avisos: o quarto empurra o mais antigo para fora, para a pilha não
-		# tomar meia tela e o jogador continuar enxergando o mapa.
-		while _pilha_avisos.get_child_count() > TETO_DE_AVISOS:
-			var velho := _pilha_avisos.get_child(0)
-			_pilha_avisos.remove_child(velho)
-			velho.queue_free()
 		_aviso_repetido = texto
 		_aviso_repeticoes = 1
 		_aviso_cartao = cartao
-		_aviso_rotulo = l
+		_aviso_rotulo = _rotulo_do_aviso(cartao)
+		_atualizar_contador_de_avisos()
 	if _tec_aberto and _lbl_tec_aviso != null:
-		# A tela de tecnologia cobre a pilha: a mesma frase aparece dentro dela.
+		# A tela de tecnologia cobre a coluna: a mesma frase aparece dentro dela.
 		_lbl_tec_aviso.text = texto
 		_pintar_texto(_lbl_tec_aviso, cor)
 	if _dip_aberto and _lbl_dip_aviso != null:
@@ -3118,15 +3125,172 @@ func _remover_aviso(cartao: PanelContainer) -> void:
 		return
 	if cartao.get_parent() != _pilha_avisos:
 		return
-	if cartao == _aviso_cartao:
-		# O cartão do topo era a memória da repetição: sem ele, a próxima frase igual
-		# precisa nascer como cartão novo, e não reescrever um nó que saiu da árvore.
-		_aviso_repetido = ""
-		_aviso_repeticoes = 0
-		_aviso_cartao = null
-		_aviso_rotulo = null
+	_esquecer_repeticao_do_cartao(cartao)
 	_pilha_avisos.remove_child(cartao)
 	cartao.queue_free()
+	# Saiu um cartão, entra o próximo da fila: a coluna fica com três enquanto houver quem
+	# esperar, e o contador desce um. É assim que o aviso que sobrou da enxurrada aparece
+	# sem o jogador ter de clicar em nada.
+	_preencher_avisos()
+
+
+func _esquecer_repeticao_do_cartao(cartao: Control) -> void:
+	# O cartão que sai era a memória da repetição: sem ele, a próxima frase igual precisa
+	# nascer como cartão novo, em vez de reescrever um nó que saiu da árvore.
+	if cartao == null or cartao != _aviso_cartao:
+		return
+	_aviso_repetido = ""
+	_aviso_repeticoes = 0
+	_aviso_cartao = null
+	_aviso_rotulo = null
+
+
+func _guardar_aviso_mais_antigo() -> void:
+	# A coluna está cheia e chegou nota nova: sai o cartão mais antigo, com o texto como o
+	# jogador o viu (a contagem de repetição vai junto), a cor da lombada e a casa. Ele entra no
+	# fim da fila e volta para o pé da coluna quando um dos três expirar, então nada se perde.
+	if _pilha_avisos == null or _pilha_avisos.get_child_count() == 0:
+		return
+	var antigo := _pilha_avisos.get_child(0) as PanelContainer
+	if antigo == null:
+		return
+	var rotulo_do_antigo := _rotulo_do_aviso(antigo)
+	var casa_do_antigo := Vector2i(-1, -1)
+	if antigo.has_meta("casa"):
+		casa_do_antigo = antigo.get_meta("casa")
+	_fila_avisos.append({
+		"texto": rotulo_do_antigo.text if rotulo_do_antigo != null else "",
+		"cor": antigo.get_meta("aviso_cor", TEXTO),
+		"casa": casa_do_antigo,
+	})
+	_esquecer_repeticao_do_cartao(antigo)
+	_pilha_avisos.remove_child(antigo)
+	antigo.queue_free()
+
+
+func _novo_cartao_de_aviso(texto: String, cor: Color, casa: Vector2i) -> PanelContainer:
+	# O cartão de aviso nasce aqui e só aqui: o mesmo desenho para a nota da hora, para a que
+	# volta da fila e para a que a prova monta. O rótulo é o primeiro filho (índice 0) e o
+	# relógio do tempo de leitura é o segundo.
+	var cartao := PanelContainer.new()
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = CARTAO
+	# A barra de 3 px na borda esquerda é o que diz o tom do aviso, e é o mesmo gesto
+	# gráfico da lombada do cartão de pesquisa. O texto fica em tinta de leitura: antes
+	# ele vinha na cor do aviso, então uma frase inteira em vermelho gritava com o mesmo
+	# peso em toda linha e não havia hierarquia nenhuma dentro da nota.
+	estilo.border_color = cor
+	estilo.border_width_left = 3
+	estilo.set_corner_radius_all(T.RAIO_CONTROLE)
+	# Sombra dura, como nos cartões: a nota pousa sobre o mapa em vez de flutuar nele.
+	estilo.shadow_color = _tinta_com_alfa(Color(0.0, 0.0, 0.0), 0.30)
+	estilo.shadow_size = 1
+	estilo.shadow_offset = Vector2(0.0, 2.0)
+	estilo.content_margin_left = T.ESPACO_3
+	estilo.content_margin_right = T.ESPACO_3
+	estilo.content_margin_top = T.ESPACO_2
+	estilo.content_margin_bottom = T.ESPACO_2
+	cartao.add_theme_stylebox_override("panel", estilo)
+	# A coluna inteira continua atravessável: só o retângulo de cada cartão recebe o
+	# clique direito que o remove, e o resto do mapa segue clicável por baixo dela.
+	cartao.mouse_filter = Control.MOUSE_FILTER_STOP
+	cartao.gui_input.connect(_ao_clicar_aviso.bind(cartao))
+
+	var l: Label = _rotulo(texto, T.TEXTO_NOTA, TEXTO)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cartao.add_child(l)
+	_marcar_alvo(cartao, casa)
+	cartao.set_meta("aviso_cor", cor)
+
+	# A nota do turno é do momento: some sozinha depois de alguns segundos (§2 do documento
+	# 96). Quem espera na fila não tem relógio, então nada se perde antes de chegar à tela.
+	var relogio := Timer.new()
+	relogio.wait_time = segundos_do_aviso
+	relogio.one_shot = true
+	relogio.autostart = true
+	relogio.timeout.connect(_expirar_aviso.bind(cartao))
+	cartao.add_child(relogio)
+	return cartao
+
+
+func _rotulo_do_aviso(cartao: Control) -> Label:
+	if cartao == null or not is_instance_valid(cartao) or cartao.get_child_count() == 0:
+		return null
+	return cartao.get_child(0) as Label
+
+
+func _expirar_aviso(cartao: PanelContainer) -> void:
+	# Estourou o tempo de leitura: o cartão sai pelo mesmo caminho do clique direito, e o que
+	# estava na fila toma o lugar dele.
+	_remover_aviso(cartao)
+
+
+func _preencher_avisos() -> void:
+	if _pilha_avisos == null:
+		return
+	while _pilha_avisos.get_child_count() < TETO_DE_AVISOS and not _fila_avisos.is_empty():
+		var item: Dictionary = _fila_avisos.pop_front()
+		var texto_do_item: String = String(item.get("texto", ""))
+		var cor_do_item: Color = item.get("cor", TEXTO)
+		var casa_do_item: Vector2i = item.get("casa", Vector2i(-1, -1))
+		_pilha_avisos.add_child(_novo_cartao_de_aviso(texto_do_item, cor_do_item, casa_do_item))
+	_atualizar_contador_de_avisos()
+
+
+func _atualizar_contador_de_avisos() -> void:
+	# O «+N» não é decoração: sem ele a quarta nota do turno sumia calada e o jogador jurava
+	# que o jogo não avisou. Com a fila, o número é a promessa de que o resto vem.
+	if _lbl_mais_avisos == null or not is_instance_valid(_lbl_mais_avisos):
+		return
+	var esperando := _fila_avisos.size()
+	if esperando <= 0:
+		_lbl_mais_avisos.visible = false
+		_lbl_mais_avisos.text = ""
+		_lbl_mais_avisos.tooltip_text = ""
+		return
+	_lbl_mais_avisos.text = "+%d" % esperando
+	_lbl_mais_avisos.tooltip_text = "%d aviso%s esperando" % [esperando, "" if esperando == 1 else "s"]
+	_lbl_mais_avisos.visible = true
+
+
+func limpar_avisos() -> void:
+	# Zera a coluna e a fila de uma vez. Existe para a prova e para o começo de partida: limpar
+	# só os cartões visíveis deixaria a fila antiga ressuscitando no lugar deles.
+	if _pilha_avisos == null:
+		return
+	while _pilha_avisos.get_child_count() > 0:
+		var filho := _pilha_avisos.get_child(0)
+		_pilha_avisos.remove_child(filho)
+		filho.queue_free()
+	_fila_avisos.clear()
+	_aviso_repetido = ""
+	_aviso_repeticoes = 0
+	_aviso_cartao = null
+	_aviso_rotulo = null
+	_atualizar_contador_de_avisos()
+
+
+func avisos_na_tela() -> int:
+	return _pilha_avisos.get_child_count() if _pilha_avisos != null else 0
+
+
+func avisos_na_fila() -> int:
+	return _fila_avisos.size()
+
+
+func texto_do_contador_de_avisos() -> String:
+	if _lbl_mais_avisos == null or not is_instance_valid(_lbl_mais_avisos):
+		return ""
+	return _lbl_mais_avisos.text if _lbl_mais_avisos.visible else ""
+
+
+func expirar_aviso_do_topo() -> void:
+	# Vence o relógio do aviso mais antigo sem esperar os segundos passarem: é o que a prova
+	# usa para medir a fila andando, e o que o main pode chamar se um dia ganhar a tecla de
+	# pular aviso.
+	if _pilha_avisos == null or _pilha_avisos.get_child_count() == 0:
+		return
+	_remover_aviso(_pilha_avisos.get_child(0) as PanelContainer)
 
 
 # ------------------------------------------------------------------ unidade e prévia
@@ -3484,9 +3648,9 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 	# O painel ocupa a faixa onde os avisos nascem. Antes a pilha inteira desaparecia com
 	# o painel aberto, e era justo onde nascem "Produção recusada" e "Produção cancelada".
 	# Agora ela se muda para a esquerda do painel e continua visível.
-	if _pilha_avisos != null:
+	if _coluna_avisos != null:
 		_posicionar_avisos(true)
-		_pilha_avisos.visible = true
+		_coluna_avisos.visible = true
 
 	var rival := int(detalhe.get("dono", 0)) != 0
 	var producao := int(detalhe.get("producao", 0))
@@ -3537,9 +3701,9 @@ func esconder_cidade() -> void:
 		_painel_cidade.visible = false
 	# A coluna volta para a margem direita com a conta da largura do momento: é o mesmo lugar de
 	# quando o HUD montou, e não o de quando a coluna tinha 544 px.
-	if _pilha_avisos != null:
+	if _coluna_avisos != null:
 		_posicionar_avisos(false)
-		_pilha_avisos.visible = true
+		_coluna_avisos.visible = true
 	# Fechar o painel devolve o cartão do momento: a unidade selecionada continua selecionada,
 	# e o jogador volta a ter os botões dela sem ter clicado de novo.
 	if _cartao_ativo == "cidade":

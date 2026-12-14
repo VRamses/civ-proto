@@ -66,7 +66,7 @@ const ASSINATURAS_DOS_EMBLEMAS := {
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 310
+const TOTAL_ESPERADO := 317
 
 var provas := 0
 var falhas := 0
@@ -833,6 +833,35 @@ func _conferir_cena() -> void:
 			"algum fato dos outros povos foi barrado no caminho, então a contagem não é vazia: %d" % barrados)
 		_ok(pilha.get_child_count() == 0,
 			"até o quarto turno a pilha continua vazia, veio %d cartões" % pilha.get_child_count())
+
+	# Fatia 3 do doc 96: a fila não pode custar o teclado. Sete avisos no mesmo turno deixam três
+	# cartões na tela e um «+4» no pé da coluna, e a tecla F10 continua chegando na cena. É o
+	# risco real de uma coluna de cartões por cima do mapa: a HUD não tem tecla nova nesta fatia,
+	# então o que se prova é que ela não tomou nenhuma.
+	for i in 7:
+		cena.hud.avisar("Fila de teclado %d" % (i + 1), cena.hud.TEXTO)
+	_ok(pilha.get_child_count() == 3,
+		"sete avisos no mesmo turno deixam três cartões na tela, ficaram %d" % pilha.get_child_count())
+	_ok(cena.hud.texto_do_contador_de_avisos() == "+4",
+		"e o contador da coluna diz «+4», diz «%s»" % cena.hud.texto_do_contador_de_avisos())
+	var contador: Label = cena.hud._lbl_mais_avisos
+	_ok(contador != null and contador.focus_mode == Control.FOCUS_NONE,
+		"o contador «+N» não entra na ordem de foco do teclado")
+	var com_foco := 0
+	for filho in pilha.get_children():
+		if (filho as Control).focus_mode != Control.FOCUS_NONE:
+			com_foco += 1
+	_ok(com_foco == 0,
+		"nenhum dos três cartões toma o foco do teclado: %d em %d" % [com_foco, pilha.get_child_count()])
+	cena._unhandled_input(_tecla(KEY_F10))
+	_ok(cena.hud.menu_em_exibicao(),
+		"com a coluna cheia, F10 continua chegando na cena e abrindo o menu")
+	cena._unhandled_input(_tecla(KEY_ESCAPE))
+	_ok(not cena.hud.menu_em_exibicao() and pilha.get_child_count() == 3,
+		"Esc fecha o menu e a coluna continua com os três cartões e a fila")
+	cena.hud.limpar_avisos()
+	_ok(pilha.get_child_count() == 0 and cena.hud.texto_do_contador_de_avisos() == "",
+		"a limpeza esvazia a coluna e apaga o contador, sem sobrar «+0» na tela")
 
 	# A outra origem da tela: o painel de fim de uma partida ja montada. Ali o Voltar continua
 	# devolvendo o menu da partida, porque o jogo e do jogador e a tela so passou por cima.
