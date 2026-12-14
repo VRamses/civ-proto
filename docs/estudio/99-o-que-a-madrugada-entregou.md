@@ -1,10 +1,11 @@
 # 99 - O que a madrugada entregou
 
-> `main` em `723212c`, Godot `4.7.2.stable.official.ed1daf0bf`, 14/12/2026, 02h25. O dono foi
+> Godot `4.7.2.stable.official.ed1daf0bf`, 14/12/2026, 02h25. O dono foi
 > dormir com «Estou indo dormir. Defina a meta da madrugada» e nenhuma instrução além dessa: a meta
 > foi escolhida por mim, executada sozinha, e cada frente fechou com prova na tela antes de abrir a
-> seguinte. Quatro commits, `2a2194f`, `65bdee5`, `6058df1` e `723212c`, os quatro no `origin/main`.
-> O que ficou de fora de propósito está na seção 6, e as decisões que esperam o dono na seção 7.
+> seguinte. Quatro commits de entrega, `2a2194f`, `65bdee5`, `6058df1` e `723212c`, os quatro no
+> `origin/main`, e este relatório por cima deles. O que ficou de fora de propósito está na seção 6,
+> e as decisões que esperam o dono na seção 7.
 
 ## 1. A meta, e por que nesta ordem
 
@@ -122,7 +123,8 @@ critério de prova já escrito.
 
 ## 8. Números da árvore no fim da madrugada
 
-- `main` em `723212c`, igual ao `origin/main`, árvore limpa;
+- o último commit de entrega é `723212c`, e este relatório vem depois dele, no mesmo `origin/main`,
+  com a árvore limpa;
 - `51` suítes e **`15.403` provas com `0` falhas** (`15.338` quando este relatório foi escrito, antes
   da seção 10; `15.377` depois da seção 10.1; `15.403` depois da seção 10.2);
 - `--autotest` com `901` provas ok e `0` falhas;
