@@ -605,7 +605,7 @@ os sete portões de `tools/portoes.ps1` saíram com código 0 e `RESULTADO: ok`.
 ### Fechado na noite de 11/12/2026
 
 Duas podas a mais no avanco de turno, sem mudar o que o jogo faz. A primeira deu memoria ao
-rendimento das casas dentro do bloco dos donos do vancar_turno: a chave guarda o id da cidade, a
+rendimento das casas dentro do bloco dos donos do `avancar_turno`: a chave guarda o id da cidade, a
 populacao e o raio, e a memoria so acende dentro do bloco, onde o mapa nao muda e melhoria nao e
 escrita. A segunda tirou a conta repetida de TERRITORIO.melhor_conjunto, que recalculava o
 rendimento de todas as casas ainda disponiveis a cada rodada da selecao. Resultado em 200 turnos no

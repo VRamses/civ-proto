@@ -291,7 +291,7 @@ mudar junto com o código que consome o dado.
 
 A fatia A1 da nota 83 ligou o recurso no mundo. O que passou a valer:
 
-- **ecursos.json é lido de verdade.** O caminho é novo e não passa por
+- **`recursos.json` é lido de verdade.** O caminho é novo e não passa por
   `_carregar_catalogos`: `scripts/sim/recursos.gd` é módulo puro com cache próprio e o
   mapa pergunta a ele na primeira leitura. Ficou assim para o catálogo não virar campo de
   save nem estado de `jogo.gd`.
@@ -311,7 +311,7 @@ O que continua em aberto, e é o que a nota 83 chama de A2 e de casca:
    regra de uma por mundo.
 2. **O cartão da casa não escreve o nome do recurso** e o painel da cidade não tem linha
    própria para a parcela de luxo, embora o dado já chegue nos dois lugares.
-3. **aridade e 	erreno do recurso passaram a ter consumidor** (a colocação usa os
+3. **`raridade` e `terreno` do recurso passaram a ter consumidor** (a colocação usa os
    dois), mas nenhum sistema de jogo pergunta por eles: bônus, luxo e estratégico rendem
    igual, só o luxo tem efeito extra hoje.
 
