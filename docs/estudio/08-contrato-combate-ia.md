@@ -180,6 +180,16 @@ O normal tem de continuar bit a bit o plano antigo: é o que a prova de equival�
 de assinaturas cobra. A janela da branda segura o primeiro golpe e não a defesa: rival que já está em
 guerra responde no mesmo turno.
 
+**As duas portas da paz, e o que a tela mostra.** Paz tem dois preços, e o que vale é o maior: o preço
+da mesa, em `diplomacia.gd` (`OPINIAO_MINIMA_DA_PAZ` 30, com ouro a 20 quando a opinião está abaixo de
+45 e de graça a partir de 60), e a barra do nível, em `ia_rival.gd` (`limiar_de_paz` 40, 55 e 70). Até
+13/12/2026 a tela de diplomacia mostrava só o preço da mesa e o clique podia recusar por causa da
+barra, o que o dono leu como "não achei uma forma de pedir paz". Agora `diplomacia.gd.resumo` recebe
+`barra_da_paz` e reescreve o motivo da linha `PAZ` com o número do nível, e `jogo.visao_diplomacia`
+passa `ia_rival.limiar_de_paz(dificuldade_do_rival)`. A conta que fica registrada: guerra recém
+declarada deixa a opinião perto de 18, o tributo dá +10 por 15 de ouro e um por turno, então no normal
+a paz pede uns quatro tributos ou esperar a memória da guerra decair pela metade a cada 20 turnos.
+
 ### 2.2 Plano
 
 ```
