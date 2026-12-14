@@ -31,5 +31,5 @@ Não são capturas do jogo. São maquetes de layout: mostram onde cada elemento 
 
 ## As capturas de verdade
 
-Quatro destes arquivos são o contrário disso: capturas do jogo rodando em `2560x1440`, tiradas de partidas jogadas até o fim, com a IA comandando os dois lados. `fim-jogado-vitoria.png` e `fim-jogado-derrota.png` são a tela inteira, e `-painel.png` é o recorte do painel de fim de cada uma. O roteiro e os números estão em `docs/estudio/98-a-partida-inteira-ate-o-painel-de-fim.md`.
+Seis destes arquivos são o contrário disso: capturas do jogo rodando em `2560x1440`, tiradas de partidas jogadas até o fim, com a IA comandando os dois lados. `fim-jogado-vitoria.png` e `fim-jogado-derrota.png` são a tela inteira de duas partidas de `24x18`, `fim-jogado-vitoria-grande.png` é a tela inteira de uma partida de `34x24` com os seis donos, e `-painel.png` é o recorte do painel de fim de cada uma. As inteiras guardam o mapa e a barra superior; os recortes existem para ler o texto do painel. O roteiro e os números estão em `docs/estudio/98-a-partida-inteira-ate-o-painel-de-fim.md`.
 

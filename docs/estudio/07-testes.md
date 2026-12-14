@@ -1044,3 +1044,29 @@ ordem errada documentaria uma partida que o jogo não joga.
 medição, caiu para 86,02 ms no par de execuções e 89,04 ms na mediana de dez corridas com o corte de
 [97](97-a-lista-de-producao-sai-pronta-por-dono.md), abaixo do alvo de 100 ms, com 11 ms de folga.
 
+## Rodada 80, a partida inteira no mapa grande (14/12/2026)
+
+A rodada 79 deixou uma lacuna escrita na própria nota: a partida inteira só provava dois donos num
+mapa de `24x18`. Entraram mais duas partidas em `tools/teste_partida_completa.gd`, agora no mapa
+da cena (`34x24`) com os seis donos que o mapa comporta, uma até a vitória e outra até a derrota.
+A suíte foi de 41 para 65 provas e de 13 s para 24 s.
+
+As sementes foram medidas antes de virar prova: a `14` fecha em vitória do jogador no turno 89 e a
+`7` em derrota no turno 88, as duas por ciência e antes do limite de 300 turnos. A semente `7`
+fecha em vitória no mapa pequeno e em derrota no grande, o que é bom sinal: o tamanho do mapa muda a
+partida, e a suíte não está repetindo o mesmo caminho.
+
+A prova mais direta de que os seis jogaram é o passo por dono. Depois do `avancar_turno()` a lista
+`passos_do_turno` fica com o turno recém-fechado, um passo por dono, na ordem em que o turno rodou,
+e o passo do jogador entra por último. Nos quatro primeiros turnos da semente 14 a lista veio
+`[1, 2, 3, 4, 5, 0]` em todos eles, o que também fecha a ordem do turno que a rodada 79 tinha
+provado por outro caminho.
+
+A captura da tela também foi refeita nessa partida, pela cena do jogo: `TURNO 90/300`, painel com
+`Você venceu por ciência`, `Legado você 1822 · outro povo 591`, `Ciência 14 de 14 · Cultura 5 de
+5`. A imagem ficou em `docs/estudio/telas/fim-jogado-vitoria-grande.png`, com o recorte do painel
+ao lado. O detalhe da nota 98 sobre o cartão de pesquisa vazio vale para essa imagem também.
+
+**Números da árvore.** 51 suítes e **15.362 provas com 0 falhas**, `--autotest` com 901 provas ok
+e 0 falhas, e os oito portões com `RESULTADO: ok`. Eram 15.338 provas na rodada 79; as 24 a mais
+são do bloco de mapa grande.

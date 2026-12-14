@@ -6,22 +6,33 @@ extends SceneTree
 # pesquise, mova e ataque dos dois lados e chega ao fim pela regra de verdade, nao por um estado
 # montado a mao.
 #
-# Duas partidas, uma que termina em vitoria e outra que termina em derrota, com o que a simulacao
-# decide e o que o painel de fim mostra em cada uma. Roda sem tela:
+# Quatro partidas: vitoria e derrota num mapa de dois donos, e vitoria e derrota no mapa grande de
+# seis donos, com o que a simulacao decide e o que o painel de fim mostra em cada uma. Roda sem tela:
 #   Godot --headless --path . --script tools/teste_partida_completa.gd --quit
 
 const JOGO := preload("res://scripts/sim/jogo.gd")
 const HUD := preload("res://scripts/hud.gd")
 const CONFIG := preload("res://scripts/ui/config.gd")
 
-# As duas sementes foram medidas antes de virar prova (24x18, dois donos, a IA comandando os dois
-# lados na ordem do jogo): a 7 fecha em vitoria do jogador no turno 130 e a 20261215 em derrota no
-# turno 175, as duas por condicao de vitoria e antes do limite de 300 turnos. Trocar a semente muda
-# o fim, e e por isso que ela e constante aqui: a prova nao pode depender do sorteio da maquina.
+# As quatro sementes foram medidas antes de virar prova, a IA comandando os dois lados na ordem do
+# jogo: no 24x18 com dois donos a 7 fecha em vitoria do jogador no turno 130 e a 20261215 em derrota
+# no turno 175; no 34x24 com seis donos a 14 fecha em vitoria no turno 89 e a 7 em derrota no turno
+# 88. Todas por condicao de vitoria e antes do limite de 300 turnos. Trocar a semente muda o fim, e
+# e por isso que ela e constante aqui: a prova nao pode depender do sorteio da maquina.
 const SEMENTE_DA_VITORIA := 7
 const SEMENTE_DA_DERROTA := 20261215
 const LARGURA := 24
 const ALTURA := 18
+# O mapa grande e o da cena (34x24 em scripts/main.gd), com os seis donos que o mapa comporta. Nao
+# e o mesmo caminho do mapa pequeno: sao seis inicios sorteados, seis IAs por turno e a mesma regra
+# de fim.
+const LARGURA_GRANDE := 34
+const ALTURA_GRANDE := 24
+const OPONENTES_GRANDES := 5
+const SEMENTE_DA_VITORIA_GRANDE := 14
+const SEMENTE_DA_DERROTA_GRANDE := 7
+const TURNO_DA_VITORIA_GRANDE := 89
+const TURNO_DA_DERROTA_GRANDE := 88
 # Partida que termina no turno 1 nao prova nada: o fim por condicao precisa de turnos jogados.
 const TURNOS_MINIMOS := 20
 
@@ -29,7 +40,7 @@ const TURNOS_MINIMOS := 20
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliacao do argumento
 # do _ok, por exemplo) nao soma em provas nem em falhas, entao so o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 41
+const TOTAL_ESPERADO := 65
 
 var provas := 0
 var falhas := 0
@@ -62,6 +73,7 @@ func _rodar() -> void:
 	_ok(hud.is_inside_tree(), "o HUD entrou na arvore de cena")
 	_conferir_vitoria()
 	_conferir_derrota()
+	_conferir_mapa_grande()
 	_conferir_determinismo()
 	_conferir_reabrir_o_painel()
 	print("")
@@ -163,7 +175,79 @@ func _conferir_derrota() -> void:
 	_ok(texto.contains("Legado"), "o painel da derrota lista o Legado dos dois lados")
 
 
-# ------------------------------------------------------------------ 3: determinismo
+# ------------------------------------------------------------------ 3: mapa grande, seis donos
+
+func _conferir_mapa_grande() -> void:
+	# O mapa da cena: 34x24 e seis donos. Nao e o mapa pequeno com mais gente: sao seis inicios
+	# sorteados pelo distanciamento e seis IAs jogando por turno, e a partida tem de fechar pela
+	# mesma regra, no mesmo limite de turnos, com o mesmo painel.
+	var j = JOGO.new()
+	_ok(j.iniciar(SEMENTE_DA_VITORIA_GRANDE, LARGURA_GRANDE, ALTURA_GRANDE, {"oponentes": OPONENTES_GRANDES}),
+		"a partida de vitoria do mapa grande inicia no %dx%d com %d oponentes" % [LARGURA_GRANDE, ALTURA_GRANDE, OPONENTES_GRANDES])
+	var donos := int(j.numero_de_donos())
+	_ok(donos == 6, "o mapa grande tem seis donos, veio %d" % donos)
+	var povos: Dictionary = {}
+	for dono in j.jogadores:
+		povos[String(dono.nome)] = true
+	_ok(povos.size() == 6, "os seis donos sao seis povos diferentes, vieram %d" % povos.size())
+	var nome_do_jogador_grande := String(j.jogadores[0].nome)
+	var fim := _jogar_ate_o_fim(j)
+	var estado: Dictionary = fim["estado"]
+	print("partida de vitoria no mapa grande: fase %s no turno %d, tipo %s, motivo %s" % [
+		String(fim["fase"]), int(fim["turnos"]), String(estado.get("tipo", "")), String(estado.get("motivo", ""))])
+	_ok(String(fim["fase"]) == "vitoria",
+		"a partida de seis donos jogada ate o fim termina em vitoria, terminou em %s no turno %d" % [String(fim["fase"]), int(fim["turnos"])])
+	_ok(int(fim["turnos"]) == TURNO_DA_VITORIA_GRANDE,
+		"a vitoria de seis donos fecha no turno %d, fechou no %d" % [TURNO_DA_VITORIA_GRANDE, int(fim["turnos"])])
+	_ok(int(fim["turnos"]) < JOGO.TURNO_LIMITE,
+		"a partida de seis donos fechou por condicao antes do limite de %d turnos" % JOGO.TURNO_LIMITE)
+	_ok(int(fim["turnos"]) > TURNOS_MINIMOS, "a partida de seis donos durou %d turnos, mais que os %d minimos" % [int(fim["turnos"]), TURNOS_MINIMOS])
+	_ok(String(estado.get("fase", "")) == String(fim["fase"]),
+		"o estado da partida de seis donos devolve a mesma fase que o turno fechou (%s)" % String(estado.get("fase", "")))
+	_ok(int(estado.get("vencedor", -1)) == 0, "quem venceu a partida de seis donos foi o dono do jogador, veio %d" % int(estado.get("vencedor", -1)))
+	_ok(String(estado.get("tipo", "")) == "ciencia", "a vitoria de seis donos foi por ciencia, veio %s" % String(estado.get("tipo", "")))
+	var motivo := String(estado.get("motivo", ""))
+	_ok(motivo.contains("ciência"), "o motivo da vitoria de seis donos fala da ciencia: %s" % motivo)
+	_ok(motivo.begins_with(nome_do_jogador_grande + " "),
+		"o motivo da vitoria de seis donos comeca com o nome do povo do jogador (%s): %s" % [nome_do_jogador_grande, motivo])
+	var ordens := int(fim["ordens_do_jogador"])
+	_ok(ordens * 2 >= int(fim["turnos"]),
+		"o dono do jogador deu ordem em %d dos %d turnos da partida de seis donos, pelo menos metade" % [ordens, int(fim["turnos"])])
+	# O ultimo turno guarda um passo por dono: e a prova de que os seis jogaram, e de que o passo do
+	# jogador entra por ultimo, depois dos rivais, que e a ordem do jogo.
+	var passos := _donos_do_ultimo_turno(j)
+	_ok(passos.size() == 6, "o ultimo turno da partida de seis donos tem um passo por dono, teve %d" % passos.size())
+	var vistos: Dictionary = {}
+	for dono in passos:
+		vistos[int(dono)] = true
+	_ok(vistos.size() == 6, "os seis donos aparecem no ultimo turno, apareceram %d" % vistos.size())
+	_ok(passos.size() > 0 and int(passos[passos.size() - 1]) == 0,
+		"o passo do jogador e o ultimo do turno, veio o dono %s" % str(passos))
+
+	# A derrota no mapa grande e outra semente e outro caminho de fim: o jogador perde para um dos
+	# cinco rivais, com os seis donos de pe desde o turno 1.
+	var j2 = JOGO.new()
+	_ok(j2.iniciar(SEMENTE_DA_DERROTA_GRANDE, LARGURA_GRANDE, ALTURA_GRANDE, {"oponentes": OPONENTES_GRANDES}),
+		"a partida de derrota do mapa grande inicia com seis donos")
+	_ok(int(j2.numero_de_donos()) == 6, "a partida de derrota do mapa grande tambem tem seis donos, veio %d" % int(j2.numero_de_donos()))
+	var fim2 := _jogar_ate_o_fim(j2)
+	var estado2: Dictionary = fim2["estado"]
+	print("partida de derrota no mapa grande: fase %s no turno %d, tipo %s, motivo %s" % [
+		String(fim2["fase"]), int(fim2["turnos"]), String(estado2.get("tipo", "")), String(estado2.get("motivo", ""))])
+	_ok(String(fim2["fase"]) == "derrota",
+		"a partida de derrota de seis donos termina em derrota, terminou em %s no turno %d" % [String(fim2["fase"]), int(fim2["turnos"])])
+	_ok(int(fim2["turnos"]) == TURNO_DA_DERROTA_GRANDE,
+		"a derrota de seis donos fecha no turno %d, fechou no %d" % [TURNO_DA_DERROTA_GRANDE, int(fim2["turnos"])])
+	_ok(int(fim2["turnos"]) < JOGO.TURNO_LIMITE,
+		"a derrota de seis donos fechou antes do limite de %d turnos" % JOGO.TURNO_LIMITE)
+	var vencedor := int(estado2.get("vencedor", -1))
+	_ok(vencedor > 0 and vencedor < 6, "quem venceu a derrota de seis donos foi um dos cinco rivais, veio o dono %d" % vencedor)
+	_ok(String(estado2.get("tipo", "")) == "ciencia", "a derrota de seis donos foi por ciencia, veio %s" % String(estado2.get("tipo", "")))
+	_ok(int(fim2["ordens_do_jogador"]) > 0,
+		"o dono do jogador deu ordem em %d turnos antes de perder no mapa grande" % int(fim2["ordens_do_jogador"]))
+
+
+# ------------------------------------------------------------------ 4: determinismo
 
 func _conferir_determinismo() -> void:
 	# A mesma semente com o mesmo roteiro tem de dar a mesma partida, inclusive o estado inteiro:
@@ -182,7 +266,7 @@ func _conferir_determinismo() -> void:
 	_ok(String(j2.assinatura()) == assinatura, "as duas terminam com a mesma assinatura de estado (%s)" % assinatura)
 
 
-# ------------------------------------------------------------------ 4: o painel reabre
+# ------------------------------------------------------------------ 5: o painel reabre
 
 func _conferir_reabrir_o_painel() -> void:
 	# Voltar para a partida encerrada reabre o painel com o mesmo texto: e o caminho
@@ -226,6 +310,16 @@ func _jogar_ate_o_fim(jogo) -> Dictionary:
 		"estado": jogo.estado_partida(),
 		"ordens_do_jogador": ordens_do_jogador,
 	}
+
+
+# Donos na ordem dos passos que sobraram em passos_do_turno, que depois do avancar_turno e a lista
+# do turno recem fechado: um passo por dono, os rivais primeiro e o jogador por ultimo.
+func _donos_do_ultimo_turno(jogo) -> Array:
+	var donos: Array = []
+	for passo in jogo.passos_do_turno:
+		if typeof(passo) == TYPE_DICTIONARY:
+			donos.append(int(passo.get("dono", -1)))
+	return donos
 
 
 # Quantos comandos o dono do jogador teve aplicados neste turno, lidos do passo que o proprio
