@@ -1709,6 +1709,78 @@ func _linha_da_maravilha(dono: int, id: String, construidos: Dictionary, prontas
 	}
 
 
+# A lista de produção de cada cidade do dono, montada uma vez por dono em vez de uma vez por
+# cidade. A visão da IA pergunta esta lista para as cidades de cada rival em cada turno, e
+# `opcoes_da_cidade` responde item por item: trinta e quatro unidades, trinta e cinco edifícios e
+# seis maravilhas, tudo recalculado por cidade. Só duas coisas da linha dependem da cidade, o que
+# ela já ergueu e a costa; o resto é do dono e vale igual em todas. A lista sai com as mesmas
+# linhas, na mesma ordem e com o mesmo texto de bloqueio de `opcoes_da_cidade`, e é isso que a
+# prova de `tools/teste_ia.gd` confere turno a turno. Quem chama é só a visão; a tela continua
+# usando `opcoes_da_cidade`, que é a regra contada do começo.
+func _producao_para_ia(dono: int) -> Dictionary:
+	var saida := {}
+	var minhas := []
+	for c in cidades:
+		if int(c.dono) == dono:
+			minhas.append(c)
+	if minhas.is_empty():
+		return saida
+	var povo := povo_do_dono(dono)
+	var erguidos := _edificios_do_dono(dono)
+	var prontas := _tecnologias_do_dono(dono)
+	var modelos := []
+	for chave in catalogo_unidades.keys():
+		var u: Dictionary = catalogo_unidades[chave]
+		var id := String(u.id)
+		if not unidade_na_lista(povo, id):
+			continue
+		# O que a cidade ergueu não muda a linha da unidade: o bloqueio dela olha tecnologia e
+		# povo, e a costa é a única pergunta da casa, respondida adiante.
+		modelos.append({
+			"id": id, "nome": String(u.nome), "tipo": "unidade",
+			"custo": custo_de_unidade(id, dono),
+			"bloqueio": _bloqueio_do_catalogo(dono, id, {}, erguidos, prontas),
+			"costeira": bool(u.get("precisa_costa", false)),
+		})
+	for chave in catalogo_edificios.keys():
+		var e: Dictionary = catalogo_edificios[chave]
+		# O edifício da cidade é a exceção: `construidos` entra vazio aqui e a linha de cada
+		# cidade troca o bloqueio por "já construído" quando ela tem a obra. É a mesma ordem de
+		# perguntas de `_bloqueio_do_catalogo`, que testa a obra da cidade antes de tudo.
+		modelos.append({
+			"id": String(e.id), "nome": String(e.nome), "tipo": "edificio",
+			"custo": int(e.custo),
+			"bloqueio": _bloqueio_do_catalogo(dono, String(e.id), {}, erguidos, prontas),
+			"felicidade": _rendimento_do_edificio(String(e.id), "felicidade"),
+			"defesa": int(e.get("defesa", 0)),
+		})
+	for chave in catalogo_maravilhas.keys():
+		modelos.append(_linha_da_maravilha(dono, String(chave), {}, prontas))
+	for c in minhas:
+		var construidos := {}
+		for ed_id in c.get("edificios", []):
+			construidos[String(ed_id)] = true
+		var costeira := _cidade_tem_costa(c)
+		var linhas := []
+		for modelo in modelos:
+			var linha: Dictionary = modelo.duplicate()
+			linha.erase("costeira")
+			var bloqueio := String(linha["bloqueio"])
+			if String(linha["tipo"]) == "edificio" and construidos.has(String(linha["id"])):
+				bloqueio = "já construído"
+			elif bloqueio == "" and bool(modelo.get("costeira", false)) and not costeira:
+				bloqueio = "exige cidade costeira"
+			linha["bloqueio"] = bloqueio
+			linhas.append(linha)
+		linhas.sort_custom(func(a, b):
+			if int(a.custo) == int(b.custo):
+				return String(a.id) < String(b.id)
+			return int(a.custo) < int(b.custo)
+		)
+		saida[int(c.id)] = linhas
+	return saida
+
+
 func cidade_detalhe(cidade_id: int) -> Dictionary:
 	# Tudo o que o painel da cidade desenha, já calculado pela simulação.
 	var c := cidade_por_id(cidade_id)
@@ -5228,12 +5300,13 @@ func visao_rival(dono: int) -> Dictionary:
 			"felicidade": felicidade_da_cidade(int(c.id)) if int(c.dono) == dono else 0,
 		})
 
+	# A lista de produção vem montada uma vez por dono (ver `_producao_para_ia`): as cinco
+	# cidades do rival não pagam cada uma a varredura do catálogo inteiro.
 	var prod := {}
-	for c in cidades:
-		if int(c.dono) != dono:
-			continue
+	var opcoes_do_dono := _producao_para_ia(dono)
+	for id_da_cidade in opcoes_do_dono.keys():
 		var lista := []
-		for op in opcoes_da_cidade(int(c.id)):
+		for op in opcoes_do_dono[id_da_cidade]:
 			if String(op.get("bloqueio", "")) != "":
 				continue
 			var item_id := String(op.get("id", ""))
@@ -5245,7 +5318,7 @@ func visao_rival(dono: int) -> Dictionary:
 				"felicidade": int(op.get("felicidade", 0)),
 				"defesa": int(op.get("defesa", 0)),
 			})
-		prod[int(c.id)] = lista
+		prod[int(id_da_cidade)] = lista
 
 	var atual := pesquisa_atual(dono)
 

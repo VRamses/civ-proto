@@ -5,6 +5,12 @@ extends SceneTree
 #
 # Rodar: godot --headless --path . --script res://tools/perfil_turno.gd --quit-after 900
 # Argumentos opcionais, depois de `--`: --semente N, --tamanho LxA, --turnos N.
+#
+# As linhas "visao" e "plano" são PEDAÇOS da linha "rival", e não fases ao lado dela: o plano do
+# turno roda uma vez a visão e o plano de cada dono para medir os dois, e a linha "rival" é o
+# intervalo inteiro, aquecimento incluído. Somar visao + plano + rival conta duas vezes e não fecha
+# com o total; a medição do turno que vale para meta é a de `tools/medir_turno.gd`, que não
+# duplica trabalho nenhum.
 
 const JOGO := preload("res://scripts/sim/jogo.gd")
 const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
@@ -79,7 +85,7 @@ func _initialize() -> void:
 	_linha("abertura", t_abre)
 	_linha("  visao ", t_visao)
 	_linha("  plano ", t_plano)
-	_linha("rival   ", t_rival)
+	_linha("rival(visao+plano dentro)", t_rival)
 	_linha("fecham. ", t_fecha)
 	_linha("total   ", t_total)
 	quit(0)

@@ -28,7 +28,7 @@ const CADA_DAS_PRIMITIVAS := 5
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 258
+const TOTAL_ESPERADO := 259
 
 var falhas := 0
 var provas := 0
@@ -1728,6 +1728,8 @@ func _conferir_partida_equivalente() -> void:
 	var primitivas_erradas := 0
 	var turnos_comparados := 0
 	var divergencias := 0
+	var producoes := 0
+	var producoes_erradas := 0
 	var primeiro_erro := ""
 	var base_descrita := "ausente"
 	if not base.is_empty():
@@ -1767,6 +1769,15 @@ func _conferir_partida_equivalente() -> void:
 						continue
 					if dono != conferido:
 						continue
+					# A lista de produção que a IA recebe é montada uma vez por dono e a da tela
+					# uma vez por cidade. As duas precisam dizer a mesma coisa, na mesma ordem:
+					# esta conferência compara linha por linha todo turno do dono do rodízio.
+					producoes += 1
+					var erro_da_producao := _primeira_divergencia_da_producao(jogo, dono)
+					if erro_da_producao != "":
+						producoes_erradas += 1
+						if primeiro_erro.is_empty():
+							primeiro_erro = erro_da_producao
 					if turnos % CADA_DAS_PRIMITIVAS != 0:
 						continue
 					var origens := _origens_do_dono(visao, dono)
@@ -1803,6 +1814,8 @@ func _conferir_partida_equivalente() -> void:
 		% [primitivas, primitivas_erradas])
 	_ok(divergencias == 0 and (base.is_empty() or turnos_comparados > 0),
 		"assinatura da partida igual à da tabela antiga em %d turnos (%d divergentes)" % [turnos_comparados, divergencias])
+	_ok(producoes_erradas == 0 and producoes > 0,
+		"lista de produção da IA igual à da tela em %d conferências de partida (%d erradas)" % [producoes, producoes_erradas])
 	if not base.is_empty():
 		# O contador de turnos conferidos precisa aparecer mesmo quando dá certo: uma tabela com
 		# chave diferente da que a prova monta deixaria zero turnos comparados e zero divergências,
@@ -1810,10 +1823,53 @@ func _conferir_partida_equivalente() -> void:
 		# que zero quando a tabela existe, e esta linha mostra o número no log.
 		print("equivalencia: assinatura conferida em %d turnos de %d da tabela, %d divergentes" % [
 			turnos_comparados, base.size(), divergencias])
+	if not producoes_erradas:
+		# O número das conferências da lista de produção aparece no log: sem ele, zero erros de
+		# uma prova que não rodou seria o mesmo veredito de zero erros de uma prova que rodou.
+		print("equivalencia: lista de producao da IA igual a da tela em %d conferencias" % producoes)
 	if not primeiro_erro.is_empty():
 		print("equivalencia: primeiro erro em " + primeiro_erro)
 	if base.is_empty():
 		print("equivalencia: assinatura por turno NAO conferida, falta %s" % CAMINHO_DA_BASE)
+
+
+# A lista de produção que a IA recebe passou a ser montada uma vez por dono, em vez de uma vez por
+# cidade (ver `_producao_para_ia` no motor). Esta prova compara a lista nova com `opcoes_da_cidade`,
+# que é a regra contada do começo e a que a tela mostra: mesma quantidade de linhas, mesma ordem, e
+# os mesmos sete campos em cada linha. Divergir aqui é a IA enxergar uma opção que a tela não mostra,
+# ou o contrário, e nenhuma assinatura de turno pegaria isso enquanto a escolha coincidisse.
+func _primeira_divergencia_da_producao(jogo, dono: int) -> String:
+	var rapida: Dictionary = jogo._producao_para_ia(dono)
+	var cidades_do_dono := 0
+	for c in jogo.cidades:
+		if int(c.dono) != dono:
+			continue
+		cidades_do_dono += 1
+		var id := int(c.id)
+		if not rapida.has(id):
+			return "a lista da IA nao tem a cidade %d do dono %d" % [id, dono]
+		var da_ia: Array = rapida[id]
+		var da_tela: Array = jogo.opcoes_da_cidade(id)
+		if da_ia.size() != da_tela.size():
+			return "cidade %d do dono %d: %d linhas na IA contra %d na tela" % [
+				id, dono, da_ia.size(), da_tela.size()]
+		for i in range(da_ia.size()):
+			var linha_ia: Dictionary = da_ia[i]
+			var linha_tela: Dictionary = da_tela[i]
+			for campo in ["id", "nome", "tipo", "bloqueio"]:
+				if String(linha_ia.get(campo, "")) != String(linha_tela.get(campo, "")):
+					return "cidade %d do dono %d, linha %d: %s '%s' na IA contra '%s' na tela" % [
+						id, dono, i, String(campo), String(linha_ia.get(campo, "")),
+						String(linha_tela.get(campo, ""))]
+			for campo in ["custo", "felicidade", "defesa"]:
+				if int(linha_ia.get(campo, 0)) != int(linha_tela.get(campo, 0)):
+					return "cidade %d do dono %d, linha %d: %s %d na IA contra %d na tela" % [
+						id, dono, i, String(campo), int(linha_ia.get(campo, 0)),
+						int(linha_tela.get(campo, 0))]
+	if rapida.size() != cidades_do_dono:
+		return "dono %d: %d cidades na lista da IA contra %d no mapa" % [
+			dono, rapida.size(), cidades_do_dono]
+	return ""
 
 
 # Confere o retrato de um dono: a ordem das casas e da vizinhança, e, para o dono do rodízio, o

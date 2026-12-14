@@ -992,12 +992,14 @@ minutos, e é a única repetição legítima desta nota: houve mudança de códi
 A rodada que atendeu às treze ressalvas de [94-ressalvas-do-dono](94-ressalvas-do-dono.md) mexeu em
 regra de turno, então a nota guarda os números com que a árvore fechou, medidos no mesmo dia.
 
-**Números da árvore final.** 50 suítes e **15.296 provas com 0 falhas** (`suites com falha: 0`,
+**Números da árvore final.** 50 suítes e **15.297 provas com 0 falhas** (`suites com falha: 0`,
 código de saída 0), `--autotest` com **901 provas ok e 0 falhas**, e os portões de
 `tools/portoes.ps1` com código 0 e `RESULTADO: ok`: 1 suítes, 2 estado, 3 autoteste, 4b refs,
 4c fontes, 4d travessões, 4e silhuetas e 5 validar, com espelho em `build/portoes.txt`. Eram
 15.286 na entrega das ressalvas; as dez provas a mais são da faixa nova, na madrugada de
-14/12/2026 (ver [96-a-hud-depois-do-rework](96-a-hud-depois-do-rework.md), §11).
+14/12/2026 (ver [96-a-hud-depois-do-rework](96-a-hud-depois-do-rework.md), §11), e a última é a
+conferência da lista de produção da IA contra a da tela, do mesmo dia (ver
+[97-a-lista-de-producao-sai-pronta-por-dono](97-a-lista-de-producao-sai-pronta-por-dono.md), §3).
 
 **As duas travas de assinatura.** As ressalvas 2, 6, 9, 11 e 12 mexem no turno, e as duas tabelas
 foram regeradas na mesma rodada, cada uma com o motivo no cabeçalho: `build/assinaturas_base.txt`
