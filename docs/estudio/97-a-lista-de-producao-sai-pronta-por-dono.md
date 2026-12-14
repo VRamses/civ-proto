@@ -144,9 +144,3 @@ linhas do catálogo são calculadas uma vez por dono e a ordenação é a única
   linha "rival", não fases ao lado dela, e somar as três conta duas vezes. A medição que vale para
   meta continua sendo a do `tools/medir_turno.gd`.
 
-## 7. O que a rodada não tocou
-
-- Nenhuma decisão da IA, nenhum custo, nenhum texto de bloqueio. A prova da seção 3 é exatamente
-  isso, e é o que permite o corte entrar sem rebasear as duas tabelas de assinatura.
-- A tela continua chamando `opcoes_da_cidade`, que é a regra contada do começo. Se um dia a tela
-  passar a chamar a lista nova, ela herda de graça a conta feita uma vez por dono.

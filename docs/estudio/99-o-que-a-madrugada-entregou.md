@@ -1,0 +1,136 @@
+# 99 - O que a madrugada entregou
+
+> `main` em `6058df1`, Godot `4.7.2.stable.official.ed1daf0bf`, 14/12/2026, 00h45. O dono foi
+> dormir com «Estou indo dormir. Defina a meta da madrugada» e nenhuma instrução além dessa: a meta
+> foi escolhida por mim, executada sozinha, e cada frente fechou com prova na tela antes de abrir a
+> seguinte. Três commits, `2a2194f`, `65bdee5` e `6058df1`, os três no `origin/main`. Uma frente
+> ficou de fora de propósito e está na seção 6. As decisões que esperam o dono estão na seção 7.
+
+## 1. A meta, e por que nesta ordem
+
+O ponto de partida era o resultado das treze ressalvas da 1.1.0, entregue às 23h35. A lista
+conhecida de lacunas tinha três itens que davam para atacar sem ninguém no teclado, e um que não
+dava:
+
+1. a faixa do topo da HUD, fatia 1 do §8 da [nota 96](96-a-hud-depois-do-rework.md), que muda o que o
+   dono vê e tem prova em imagem;
+2. o custo do turno, o único número da lista que ainda estava acima de um alvo declarado, com alvo e
+   comando de medição já fixados;
+3. a partida inteira até o painel de fim, a única lacuna de cobertura que nenhuma suíte tocava;
+4. o cartão único, a fatia que reescreve os doze painéis de uma vez.
+
+A ordem seguiu o risco: primeiro o que tem prova objetiva e reverte fácil; por último o que troca a
+tela inteira e precisa de olho humano para dizer se ficou bom. Por isso o item 4 não foi feito, e a
+razão está na seção 6, não é esquecimento.
+
+## 2. As três entregas
+
+| Commit | Hora | O que entrou | A prova |
+|---|---|---|---|
+| `2a2194f` | 23h52 | a faixa do topo refeita: quatro números numa linha, era por extenso, felicidade somada | imagem antes e depois em `2560x1440`, `teste_acessibilidade` de 831 para 841 provas |
+| `65bdee5` | 00h19 | a lista de produção da IA montada uma vez por dono | p95 do turno de `94,10` para `86,02` ms no par, `89,04` ms na mediana de dez corridas, assinaturas 540 de 540 iguais |
+| `6058df1` | 00h41 | a partida inteira até o painel de fim, 41 provas novas | duas partidas jogadas até o fim, as duas telas de fim capturadas do jogo em `2560x1440` |
+
+## 3. Frente 1, a faixa
+
+`docs/estudio/96-a-hud-depois-do-rework.md` §11 guarda o antes e o depois na mesma janela, no mesmo
+turno 1 de 300. A faixa ficou em `56` px, `6,2%` dos 900 px lógicos, com contraste `11,72`: era o
+item mais reclamado da HUD e o que mais texto carregava.
+
+O que mudou de conceito: os cinco rótulos em caixa alta saíram, cada número virou glifo mais valor
+em `19` px com a conta em `13` px, a era aparece por extenso com o mesmo vocabulário da tela de
+tecnologia, e a felicidade passou a ser a soma do império, com o número de cidades infelizes ao lado
+quando existe alguma e a cor virando vermelho nesse caso. CIDADES e PESQUISA saíram da faixa: os dois
+números continuam na tela, na tela cheia que já os mostra por extenso.
+
+## 4. Frente 2, o custo do turno
+
+`docs/estudio/97-a-lista-de-producao-sai-pronta-por-dono.md`. A meta era p95 abaixo de `100` ms no
+comando `tools/medir_turno.gd` com `44x30` e semente `20261211`. O corte foi montar a lista de
+produção uma vez por dono, em vez de montar por cidade a cada pergunta da IA.
+
+| | p50 | p95 | máximo | média |
+|---|---|---|---|---|
+| antes do corte | 74,39 | 94,10 | 103,18 | 72,11 |
+| depois do corte | 69,65 | 86,02 | 97,96 | 67,91 |
+| mediana de dez corridas, com o corte | 71,94 | 89,04 | 110,52 | 70,10 |
+
+A meta vale na mediana com `11` ms de folga, e a parte honesta está na nota: o p95 não é estável, uma
+das dez corridas passou de `100` ms com o código novo (`102,23`), contra três do lado de lá. Nenhuma
+decisão da IA mudou de resultado, e a prova disso são as duas tabelas de assinatura, `540` de `540`
+turnos iguais e os `20` pontos de estado em `200` turnos.
+
+## 5. Frente 3, a partida inteira
+
+`docs/estudio/98-a-partida-inteira-ate-o-painel-de-fim.md`. Uma suíte nova joga duas partidas de
+`24x18` com a IA comandando os dois lados e chega ao fim pela regra de verdade:
+
+| Semente | Turnos | Fim | Tipo | Quem venceu |
+|---|---|---|---|---|
+| 7 | 130 | vitória | ciência | o jogador (`Brasil`) |
+| 20261215 | 175 | derrota | ciência | o outro povo (`Roma`) |
+
+![Painel de vitória](telas/fim-jogado-vitoria-painel.png)
+
+![Painel de derrota](telas/fim-jogado-derrota-painel.png)
+
+As duas telas saem de partidas jogadas dentro da cena do jogo, não de estado montado à mão, e os
+números da tela batem com os da suíte: `Ciência 14 de 14` na vitória, `Ciência 12 de 14` na derrota,
+Legado `2033` a `992` e `1230` a `1821`.
+
+O achado que vale registrar: a primeira versão da suíte dava a ordem do jogador depois dos rivais,
+dentro do mesmo turno, e a semente 7 fechava por cultura no turno 105. A ordem do jogo é o jogador
+decidir e só então apertar N, e nessa ordem a mesma semente fecha por ciência no turno 130. As duas
+versões terminam a partida, então a prova passava dos dois jeitos; o que estava errado era o
+conteúdo que ela fixava.
+
+## 6. O que não foi feito, e não é esquecimento
+
+O **cartão único** é a fatia 2 do §8 da nota 96: os doze painéis e cartões que hoje se sobrepõem ao
+mapa viram um cartão só, com o conteúdo trocando pela seleção. É a mudança que mais muda o que o dono
+vê.
+
+Não foi feita por três razões, nesta ordem de peso:
+
+1. reescreve os doze painéis de uma vez, então errar não é errar um detalhe, é a tela inteira;
+2. a prova dela é de gosto e de convivência: "selecionar unidade e depois cidade nunca deixa dois
+   cartões na tela" é medível, mas "ficou bom de usar" não é;
+3. a regra da casa é provar na tela antes de abrir a frente seguinte, e a tela em questão é a que o
+   dono vai olhar.
+
+Fica como a primeira da fila para quando ele estiver acordado, com o critério de prova já escrito.
+
+## 7. Decisões que esperam o dono
+
+1. **Cartão único.** Fazer a fatia 2, com ele olhando a tela no meio do caminho. Custo: os doze
+   painéis de `scripts/hud.gd` viram um, e é a maior mudança visual desde o rework.
+2. **Preço da paz.** `OPINIAO_MINIMA_DA_PAZ` está em `30` e o rival só assina com a barra do nível:
+   `40` no brando, `55` no normal e `70` no duro (`IA_RIVAL.LIMIAR_DE_PAZ`). Cada tributo custa `15`
+   de ouro e vale `10` de opinião, e a mesa cobra mais `20` de ouro enquanto a opinião estiver abaixo
+   de `45`. No normal, sair de `30` e chegar a `55` custa três tributos e mais os `20` da mesa: uns
+   `65` de ouro. Está documentado na nota 94, não foi mudado: é decisão de desenho, não defeito.
+3. **As fatias 3 a 6 da nota 96.** Avisos em fila com contador, texto que não vaza, atalhos com
+   busca, e a divisão de `hud.gd` em quatro arquivos. As três primeiras mudam a tela; a última é
+   dívida e vem depois.
+4. **Margem do turno.** A meta de p95 abaixo de `100` ms foi batida com `11` ms de folga na mediana,
+   mas a máquina ocupada passa de `100` em uma de dez corridas. Se ele quiser margem maior, o alvo
+   seguinte é `75` ms e o caminho é o plano da IA, que continua sendo o maior item isolado.
+5. **O que a partida inteira ainda não cobre.** Dois donos e mapa `24x18`, não os seis donos do mapa
+   grande; nenhum save no meio da partida. As duas coisas são a próxima lacuna de cobertura.
+
+## 8. Números da árvore no fim da madrugada
+
+- `main` em `6058df1`, igual ao `origin/main`, árvore limpa;
+- `51` suítes e **`15.338` provas com `0` falhas**;
+- `--autotest` com `901` provas ok e `0` falhas;
+- os oito portões de `tools/portoes.ps1` com `RESULTADO: ok` em `230` s, espelho em
+  `build/portoes.txt`;
+- os seis arquivos de save do dono, em `%APPDATA%\Godot\app_userdata\Civ Proto`, byte por byte
+  iguais ao backup de `build/save_backup` depois das capturas.
+
+## 9. O que a madrugada não tocou
+
+- Nenhuma decisão da IA, nenhum preço, nenhum custo, nenhum texto de bloqueio.
+- Nenhuma publicação: a `1.1.0` segue no ar como estava, `46.195.612` bytes de zip e o mesmo sha256.
+- Nada no servidor, nenhuma tag, nenhum changelog de versão.
+- O jogo em andamento do dono: os saves foram copiados antes das capturas e devolvidos depois.
