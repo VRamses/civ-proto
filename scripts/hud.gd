@@ -114,6 +114,21 @@ const VERMELHO := T.VERMELHO
 # 14/12/2026 a pilha jogava o mais antigo fora, calada: sete avisos no mesmo turno viravam tres e
 # quatro sumiam sem o jogador saber que existiram (§3 do documento 96).
 const TETO_DE_AVISOS := 3
+# A frase do ouro na faixa: em dia ela e a dica do grupo, e em divida a dica vira a
+# conta da manutencao, que e a informacao que morde.
+const DICA_DO_OURO := "Ouro no tesouro, e o saldo que sobra por turno"
+
+# Regra da fatia 4 do documento 96: texto de cartao nao cresce sem teto. Duas linhas e o
+# teto do corpo de cartao; a nota do turno tem tres porque o aviso real mais longo do
+# jogo mede tres linhas (medido no HUD de antes da fatia) e tres cartoes de tres
+# linhas, com as duas folgas de 8 px, medem 262 px nos 300 da coluna. O texto do
+# progresso tem quatro porque a lista da vitoria tem tres e a do tutorial, duas.
+const LINHAS_DO_TETO := 2
+const LINHAS_DA_NOTA := 3
+const LINHAS_DO_PROGRESSO := 4
+# O cartao do fim e de leitura, nao de nota: motivo, legado e ciencia/cultura sao quatro ou
+# cinco linhas de texto real. O teto dele e a caixa de 148 px, que cabe sete linhas de 14 px.
+const LINHAS_DO_FIM := 7
 
 # Base do projeto. Não é a tela do jogador: com stretch em canvas_items e aspecto expand a
 # largura lógica cresce junto com a janela (2153 em 3166x1323) e a altura cresce em janela mais
@@ -810,6 +825,7 @@ func _barra_superior(raiz: Control) -> void:
 	# jogador só descobria a era na tela de tecnologia; na faixa ela responde "em que época eu
 	# estou" sem clique, e não gasta um grupo de número porque não tem conta a fazer.
 	_lbl_era = _rotulo("", T.TEXTO_1, T.TINTA_FRACA_DO_TOPO)
+	_lbl_era.mouse_filter = Control.MOUSE_FILTER_PASS
 	_lbl_era.position = Vector2(BARRA_PLACA + float(T.ESPACO_3), 21.0)
 	barra.add_child(_lbl_era)
 
@@ -823,7 +839,7 @@ func _barra_superior(raiz: Control) -> void:
 	# (o cartão da cidade diz tudo) e pesquisa tem cartão próprio, com nome, fração e trilho.
 	# Repetir aqui era o mesmo número em dois níveis, que é o que a regra da HUD proíbe.
 	var especificacoes := [
-		{"glifo": "moeda", "dica": "Ouro no tesouro, e o saldo que sobra por turno",
+		{"glifo": "moeda", "dica": DICA_DO_OURO,
 			"tinta": T.OURO_DO_TOPO},
 		{"glifo": "ciencia", "dica": "Ciência que entra por turno",
 			"tinta": T.CIENCIA_DO_TOPO},
@@ -841,10 +857,14 @@ func _barra_superior(raiz: Control) -> void:
 		var valor := _rotulo("0", T.TEXTO_4, espec["tinta"])
 		valor.position.y = BARRA_VALOR_Y
 		valor.tooltip_text = String(espec["dica"])
+		# Dica so abre para quem recebe o ponteiro: _rotulo nasce com IGNORE, e aqui o
+		# numero da faixa precisa do hover. PASS entrega a dica e deixa o clique seguir.
+		valor.mouse_filter = Control.MOUSE_FILTER_PASS
 		barra.add_child(valor)
 		var extra := _rotulo("", T.TEXTO_1, T.TINTA_FRACA_DO_TOPO)
 		extra.position.y = BARRA_EXTRA_Y
 		extra.tooltip_text = String(espec["dica"])
+		extra.mouse_filter = Control.MOUSE_FILTER_PASS
 		barra.add_child(extra)
 		# Régua entre grupos: 1 x 26 na tinta fraca. É o que faz quatro grupos parecerem
 		# quatro colunas de um mesmo mostrador em vez de uma frase comprida.
@@ -1251,6 +1271,7 @@ func _cartao_pesquisa(raiz: Control) -> void:
 	_lbl_pesq_nome.clip_text = true
 	_lbl_pesq_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	cartao.add_child(_lbl_pesq_nome)
+	_por_texto(_lbl_pesq_nome, "Nenhuma pesquisa escolhida")
 
 	# Sem pesquisa escolhida, o cartão diz duas coisas e oferece uma: o estado ("nenhuma
 	# pesquisa escolhida") e a consequência que o jogador precisa saber ("o turno não acumula
@@ -2235,7 +2256,7 @@ func _ajustar_cartao_progresso() -> void:
 		return
 	var tamanho := _lbl_prog_texto.get_theme_font_size("font_size")
 	var medida: float = ceilf(fonte.get_multiline_string_size(String(_lbl_prog_texto.text),
-		HORIZONTAL_ALIGNMENT_LEFT, PROG_LARGURA - 32.0, tamanho).y)
+		HORIZONTAL_ALIGNMENT_LEFT, PROG_LARGURA - 32.0, tamanho, LINHAS_DO_PROGRESSO).y)
 	var altura: float = maxf(PROG_ALTURA, 30.0 + medida + float(T.ESPACO_1) + 26.0)
 	_painel_prog.size = Vector2(PROG_LARGURA, altura)
 	_lbl_prog_texto.size = Vector2(PROG_LARGURA - 32.0, altura - 60.0)
@@ -2281,6 +2302,7 @@ func _painel_da_cidade(raiz: Control) -> void:
 	_lbl_cid_info.size = Vector2(CIDADE_INTERNA, 20.0)
 	_lbl_cid_info.clip_text = true
 	_lbl_cid_info.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_lbl_cid_info.mouse_filter = Control.MOUSE_FILTER_PASS
 	_painel_cidade.add_child(_lbl_cid_info)
 
 	_painel_cidade.add_child(_painel(BORDA, CIDADE_MARGEM, 64.0, CIDADE_INTERNA, 1.0, 0, T.SEM_BORDA))
@@ -2326,10 +2348,10 @@ func _painel_da_cidade(raiz: Control) -> void:
 	_lbl_cid_dica_fila.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_painel_cidade.add_child(_lbl_cid_dica_fila)
 
-	_lbl_cid_vazio = _rotulo("Nada em produção. Escolha uma unidade ou um edifício.", T.TEXTO_1, AMBAR)
+	_lbl_cid_vazio = _rotulo("", T.TEXTO_1, AMBAR)
 	_lbl_cid_vazio.position = Vector2(CIDADE_MARGEM, 96.0)
 	_lbl_cid_vazio.size = Vector2(CIDADE_INTERNA, 40.0)
-	_lbl_cid_vazio.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_por_texto(_lbl_cid_vazio, "Nada em produção. Escolha uma unidade ou um edifício.", LINHAS_DO_TETO)
 	_lbl_cid_vazio.visible = false
 	_painel_cidade.add_child(_lbl_cid_vazio)
 
@@ -2425,10 +2447,10 @@ func abrir_renomeio(nome_atual: String) -> void:
 	if _campo_nome == null:
 		return
 	_renomeando = true
-	_lbl_cid_nome.text = "Renomear cidade"
+	_por_texto(_lbl_cid_nome, "Renomear cidade")
 	_lbl_cid_info.visible = false
 	_lbl_cid_aviso.visible = true
-	_lbl_cid_aviso.text = "Enter confirma, Esc cancela"
+	_por_texto(_lbl_cid_aviso, "Enter confirma, Esc cancela")
 	_pintar_texto(_lbl_cid_aviso, SECUNDARIO)
 	_campo_nome.text = nome_atual
 	_campo_nome.caret_column = nome_atual.length()
@@ -2456,14 +2478,14 @@ func fechar_renomeio() -> void:
 	_btn_salvar_nome.visible = false
 	_btn_cancelar_nome.visible = false
 	_lbl_cid_aviso.visible = false
-	_lbl_cid_aviso.text = ""
+	_por_texto(_lbl_cid_aviso, "")
 	_lbl_cid_info.visible = true
 	_btn_renomear.visible = _cidade_id >= 0
 	_btn_fechar_rodape.visible = true
 	# O título volta a ser o nome da cidade em vez de "Renomear cidade": cancelar não pode
 	# deixar o painel com o rótulo do modo que acabou.
 	if _cidade_id >= 0 and _lbl_cid_nome != null and _nome_cidade != "":
-		_lbl_cid_nome.text = _nome_cidade
+		_por_texto(_lbl_cid_nome, _nome_cidade)
 	# O Cancelar da fila é decisão de _desenhar_fila; devolver a linha ao estado de antes.
 	_btn_cancelar_fila.visible = String(_lbl_cid_fila_nome.text).strip_edges() != ""
 
@@ -2473,7 +2495,7 @@ func recusar_renomeio(motivo: String) -> void:
 	if _lbl_cid_aviso == null:
 		return
 	_lbl_cid_aviso.visible = true
-	_lbl_cid_aviso.text = motivo
+	_por_texto(_lbl_cid_aviso, motivo)
 	_pintar_texto(_lbl_cid_aviso, VERMELHO)
 	if _campo_nome != null and _campo_nome.visible:
 		# O Enter recusado fecha o modo de edição do LineEdit depois que o handler da tecla
@@ -2563,8 +2585,11 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 		_lbl_ouro.tooltip_text = explicacao
 		extra_do_ouro.tooltip_text = explicacao
 	else:
-		_lbl_ouro.tooltip_text = ""
-		extra_do_ouro.tooltip_text = ""
+		# Em dia, a dica volta a ser a frase do grupo: o numero sozinho nao diz que o
+		# segundo valor e o saldo por turno. Antes o else zerava as duas e o ouro, o
+		# unico grupo que todo turno se confere, ficava sem dica nenhuma.
+		_lbl_ouro.tooltip_text = DICA_DO_OURO
+		extra_do_ouro.tooltip_text = DICA_DO_OURO
 	# Antes do encontro o outro povo não tem ficha: o nome dele é o que o mapa entrega. A
 	# ficha entra sozinha, sem texto de canto, quando o mapa entrega o primeiro contato.
 	_atualizar_fichas(jogo)
@@ -2577,7 +2602,7 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 		# de não decidir e oferece a tela de escolha. O medidor some, porque um trilho de
 		# 328 px em 0% não mede nada.
 		_lbl_pesq_rotulo.text = "PESQUISA"
-		_lbl_pesq_nome.text = "Nenhuma pesquisa escolhida"
+		_por_texto(_lbl_pesq_nome, "Nenhuma pesquisa escolhida")
 		_pintar_texto(_lbl_pesq_nome, TEXTO)
 		_lbl_pesq_valor.text = "Sem pesquisa, a ciência não se acumula."
 		_pintar_texto(_lbl_pesq_valor, SECUNDARIO)
@@ -2594,7 +2619,7 @@ func atualizar(jogo, selecionada: Dictionary) -> void:
 		var custo: int = jogo.custo_pesquisa(atual)
 		var acumulado: int = int(p.get("acumulado", 0))
 		_lbl_pesq_rotulo.text = "PESQUISANDO"
-		_lbl_pesq_nome.text = String(tec.get("nome", atual))
+		_por_texto(_lbl_pesq_nome, String(tec.get("nome", atual)))
 		_pintar_texto(_lbl_pesq_nome, TEXTO)
 		_lbl_pesq_valor.text = "%d / %d   ·   %d %s" % [acumulado, custo, p.get("concluidas", []).size(),
 			"pronta" if p.get("concluidas", []).size() == 1 else "prontas"]
@@ -3196,8 +3221,8 @@ func _novo_cartao_de_aviso(texto: String, cor: Color, casa: Vector2i) -> PanelCo
 	cartao.mouse_filter = Control.MOUSE_FILTER_STOP
 	cartao.gui_input.connect(_ao_clicar_aviso.bind(cartao))
 
-	var l: Label = _rotulo(texto, T.TEXTO_NOTA, TEXTO)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var l: Label = _rotulo("", T.TEXTO_NOTA, TEXTO)
+	_por_texto(l, texto, LINHAS_DA_NOTA)
 	cartao.add_child(l)
 	_marcar_alvo(cartao, casa)
 	cartao.set_meta("aviso_cor", cor)
@@ -3314,7 +3339,7 @@ func mostrar_unidade(dados: Dictionary) -> void:
 			nome = "Unidade %d" % id
 		else:
 			nome = "Unidade"
-	_lbl_unid_nome.text = nome
+	_por_texto(_lbl_unid_nome, nome)
 
 	var vida: int = int(dados.get("vida", 0))
 	var pct := clampf(float(vida) / float(VIDA_CHEIA), 0.0, 1.0)
@@ -3344,7 +3369,7 @@ func mostrar_unidade(dados: Dictionary) -> void:
 	if dados.get("casa") is Vector2i:
 		var casa: Vector2i = dados["casa"]
 		_cartao_unidade.tooltip_text = "Casa %d, %d" % [casa.x, casa.y]
-	_lbl_unid_detalhe.text = detalhe
+	_por_texto(_lbl_unid_detalhe, detalhe)
 
 	# Trocar de unidade invalida a prévia anterior: número de um ataque antigo ao lado
 	# de outra unidade é leitura errada. A cena pode chamar mostrar_previsao de novo.
@@ -3523,7 +3548,7 @@ func mostrar_previsao(dados: Dictionary) -> void:
 		var motivo := traduzir_motivo(String(dados.get("motivo", "")).strip_edges())
 		if motivo == "":
 			motivo = "Este ataque não pode ser feito agora."
-		_lbl_prev_motivo.text = motivo
+		_por_texto(_lbl_prev_motivo, motivo, LINHAS_DO_TETO)
 		_lbl_prev_alvo.text = ""
 		_lbl_prev_volta.text = ""
 		_lbl_prev_custo.text = ""
@@ -3655,7 +3680,7 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 	var rival := int(detalhe.get("dono", 0)) != 0
 	var producao := int(detalhe.get("producao", 0))
 	_nome_cidade = String(detalhe.get("nome", "Cidade"))
-	_lbl_cid_nome.text = _nome_cidade
+	_por_texto(_lbl_cid_nome, _nome_cidade)
 	var info := "População %d   ·   Felicidade %d %s" % [
 		int(detalhe.get("pop", 0)),
 		int(detalhe.get("felicidade", 0)),
@@ -3764,10 +3789,10 @@ func _painel_da_casa(raiz: Control) -> void:
 	rotulo_dono.position = Vector2(CASA_MARGEM, 234.0)
 	_painel_casa.add_child(rotulo_dono)
 
-	_lbl_casa_dono = _rotulo("Sem dono", T.TEXTO_2, SECUNDARIO)
+	_lbl_casa_dono = _rotulo("", T.TEXTO_2, SECUNDARIO)
 	_lbl_casa_dono.position = Vector2(CASA_MARGEM, 252.0)
 	_lbl_casa_dono.size = Vector2(CASA_INTERNA, 40.0)
-	_lbl_casa_dono.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_por_texto(_lbl_casa_dono, "Sem dono", LINHAS_DO_TETO)
 	_painel_casa.add_child(_lbl_casa_dono)
 
 	_painel_casa.add_child(_painel(BORDA, CASA_MARGEM, 300.0, CASA_INTERNA, 1.0, 0, T.SEM_BORDA))
@@ -3820,7 +3845,7 @@ func mostrar_casa(dados: Dictionary) -> void:
 	_casa_em_exibicao = alvo
 	_painel_casa.visible = true
 
-	_lbl_casa_titulo.text = "Casa %d, %d" % [alvo.x, alvo.y]
+	_por_texto(_lbl_casa_titulo, "Casa %d, %d" % [alvo.x, alvo.y])
 	_lbl_casa_terreno.text = _nome_do_terreno(String(dados.get("terreno", "")))
 	var renda: Dictionary = dados.get("rendimento", {})
 	var chaves := ["comida", "producao", "ouro", "ciencia", "cultura"]
@@ -3836,11 +3861,11 @@ func mostrar_casa(dados: Dictionary) -> void:
 	if int(dados.get("dono", -1)) >= 0:
 		var dono := String(dados.get("dono_nome", ""))
 		if dono == "":
-			_lbl_casa_dono.text = cidade
+			_por_texto(_lbl_casa_dono, cidade, LINHAS_DO_TETO)
 		else:
-			_lbl_casa_dono.text = "%s, de %s" % [cidade, dono]
+			_por_texto(_lbl_casa_dono, "%s, de %s" % [cidade, dono], LINHAS_DO_TETO)
 	else:
-		_lbl_casa_dono.text = "Sem dono"
+		_por_texto(_lbl_casa_dono, "Sem dono", LINHAS_DO_TETO)
 
 	var preco := int(dados.get("preco", 0))
 	var pode := bool(dados.get("pode_comprar", false))
@@ -3852,9 +3877,9 @@ func mostrar_casa(dados: Dictionary) -> void:
 		_btn_comprar_casa.text = "Comprar casa"
 	var motivo := String(dados.get("motivo", "")).strip_edges()
 	if _btn_comprar_casa.visible and pode and cidade != "":
-		_lbl_casa_motivo.text = "Entra no território de %s." % cidade
+		_por_texto(_lbl_casa_motivo, "Entra no território de %s." % cidade)
 	else:
-		_lbl_casa_motivo.text = motivo
+		_por_texto(_lbl_casa_motivo, motivo)
 
 
 func esconder_casa() -> void:
@@ -4467,7 +4492,7 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 
 	_lbl_dip_promessa = _rotulo("", T.TEXTO_2, TEXTO)
 	_lbl_dip_promessa.size = Vector2(DIP_COLUNA, 20.0)
-	_lbl_dip_promessa.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_por_texto(_lbl_dip_promessa, "", LINHAS_DO_TETO)
 	_cartao_dip.add_child(_lbl_dip_promessa)
 
 	# O estado da promessa é assunto próprio, com rótulo: colado embaixo da frase do pedido
@@ -4548,6 +4573,7 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 		# O motivo do sim e do não fica embaixo do botão, na mesma coluna: é ele que
 		# substitui o botão apagado sem explicação.
 		var motivo := _rotulo("", T.TEXTO_1, FRACO)
+		motivo.mouse_filter = Control.MOUSE_FILTER_PASS
 		motivo.position = Vector2(DIP_PLACA, DIP_ALTURA_DA_ACAO + 1.0)
 		motivo.size = Vector2(largura_da_acao - DIP_PLACA, 16.0)
 		motivo.clip_text = true
@@ -4970,6 +4996,7 @@ func _desenhar_motivos(brutos: Array) -> void:
 		_corpo_dip_motivos.add_child(linha)
 		linha.text = _encolher_texto(frase, linha.get_theme_font("font"),
 			linha.get_theme_font_size("font_size"), DIP_TEXTO_DO_MOTIVO)
+		linha.mouse_filter = Control.MOUSE_FILTER_PASS
 		linha.position = Vector2(DIP_FAIXA_DO_TURNO + 4.0, y + 3.0)
 		linha.size = Vector2(DIP_TEXTO_DO_MOTIVO, 18.0)
 		if not captura:
@@ -5010,7 +5037,8 @@ func _encolher_texto(texto: String, fonte: Font, tamanho: int, largura: float) -
 
 func _desenhar_promessa(dados: Dictionary) -> void:
 	var proposta := String(dados.get("promessa_proposta", "")).strip_edges()
-	_lbl_dip_promessa.text = "" if proposta == "" else "%s pede: %s" % [_dip_ele(), proposta]
+	_por_texto(_lbl_dip_promessa,
+		"" if proposta == "" else "%s pede: %s" % [_dip_ele(), proposta], LINHAS_DO_TETO)
 	_pintar_texto(_lbl_dip_promessa, TEXTO)
 
 	var promessa: Dictionary = dados.get("promessa", {})
@@ -5127,12 +5155,12 @@ func _posicionar_rodape_dip() -> void:
 	_cartao_do_jogador.position.y = _cartao_dip.position.y + DIP_LIDER_TOPO
 
 func _altura_do_texto_da_promessa() -> float:
-	# A proposta é a única frase da coluna que quebra em vez de cortar: o tratado começa
-	# depois do texto inteiro, não depois de uma altura fixa.
+	# A proposta quebra em vez de cortar, mas para no teto de duas linhas: o tratado comeca
+	# depois do texto inteiro (ate o teto), e o resto da frase fica na dica do ponteiro.
 	var fonte := _lbl_dip_promessa.get_theme_font("font")
 	var tamanho := _lbl_dip_promessa.get_theme_font_size("font_size")
 	var medida := fonte.get_multiline_string_size(String(_lbl_dip_promessa.text),
-		HORIZONTAL_ALIGNMENT_LEFT, DIP_COLUNA, tamanho)
+		HORIZONTAL_ALIGNMENT_LEFT, DIP_COLUNA, tamanho, LINHAS_DO_TETO)
 	return maxf(20.0, ceilf(medida.y))
 
 
@@ -5430,8 +5458,8 @@ func _desenhar_escolhas() -> void:
 			bloco.add_child(botao)
 			_botoes_esc.append(botao)
 
-			var efeito := _rotulo(str(item.get("efeito", "")), T.TEXTO_1, FRACO)
-			efeito.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			var efeito := _rotulo("", T.TEXTO_1, FRACO)
+			_por_texto(efeito, str(item.get("efeito", "")), LINHAS_DO_TETO)
 			efeito.custom_minimum_size = Vector2(largura_do_item, 0.0)
 			efeito.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			# A largura chega antes de entrar na árvore porque o Label que quebra linha mede
@@ -5989,7 +6017,7 @@ func mostrar_tutorial(dados: Dictionary) -> void:
 	_prog_modo = "tutorial"
 	_lbl_prog_titulo.text = "TUTORIAL   %s" % String(dados.get("progresso", ""))
 	_pintar_texto(_lbl_prog_titulo, AMBAR)
-	_lbl_prog_texto.text = String(dados.get("texto", ""))
+	_por_texto(_lbl_prog_texto, String(dados.get("texto", "")), LINHAS_DO_PROGRESSO)
 	_pintar_texto(_lbl_prog_texto, TEXTO)
 	# O "outro povo" que era um cartão no turno 1 cabe aqui, em uma linha: o tutorial roda nos
 	# primeiros passos, que é exatamente a janela em que o jogador precisa saber que não está
@@ -6030,7 +6058,7 @@ func mostrar_meta(dados: Dictionary) -> void:
 			" obras" if bool(cie.get("construcao", false)) else ""],
 		linha_cultura,
 	]
-	_lbl_prog_texto.text = "\n".join(linhas)
+	_por_texto(_lbl_prog_texto, "\n".join(linhas), LINHAS_DO_PROGRESSO)
 	_pintar_texto(_lbl_prog_texto, TEXTO)
 	_lbl_prog_rodape.text = "Legado   você %d   ·   outro povo %d   ·   F1 esconde" % [
 		int(dados.get("legado", 0)), int(dados.get("legado_rival", 0))]
@@ -6098,7 +6126,7 @@ func mostrar_fim(fase: String, motivo: String, detalhe: Dictionary = {}) -> void
 			int(ciencia.get("tem", 0)), int(ciencia.get("tem", 0)) + int(ciencia.get("falta", 0)),
 			" obras" if bool(ciencia.get("construcao", false)) else "",
 			int(cultura.get("tem", 0)), int(cultura.get("tem", 0)) + int(cultura.get("falta", 0))])
-	_lbl_fim_motivo.text = "\n".join(linhas)
+	_por_texto(_lbl_fim_motivo, "\n".join(linhas), LINHAS_DO_FIM)
 
 	# Uma sobreposição por vez: os cartões transitórios saem antes da tela final.
 	esconder_cidade()
@@ -6361,7 +6389,7 @@ func _desenhar_fila(detalhe: Dictionary, rival: bool = false) -> void:
 	if restantes < 0 and producao > 0:
 		# Sem o número da simulação, o painel estima pelo que falta e pelo rendimento.
 		restantes = int(ceil(float(maxi(custo - progresso, 0)) / float(producao)))
-	_lbl_cid_fila_nome.text = String(fila.get("nome", ""))
+	_por_texto(_lbl_cid_fila_nome, String(fila.get("nome", "")))
 	# A conta da produção fica na mesma linha do acumulado: quando a felicidade ou a dívida
 	# mudam o rendimento, o número efetivo é outro e o painel mostra a base ao lado.
 	var base := int(detalhe.get("producao_base", producao))
@@ -6813,8 +6841,8 @@ func _nota_da_lista(texto: String, tamanho: int, cor: Color) -> MarginContainer:
 	caixa.add_theme_constant_override("margin_right", 12)
 	caixa.add_theme_constant_override("margin_top", 8)
 	caixa.add_theme_constant_override("margin_bottom", 4)
-	var rotulo := _rotulo(texto, tamanho, cor)
-	rotulo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var rotulo := _rotulo("", tamanho, cor)
+	_por_texto(rotulo, texto, LINHAS_DO_TETO)
 	rotulo.custom_minimum_size = Vector2(0.0, 18.0)
 	caixa.add_child(rotulo)
 	return caixa
@@ -6848,12 +6876,11 @@ func _linha_da_opcao(op: Dictionary, fila_id: String, progresso: int,
 	_apagar_controle(b, rival)
 	_nomes_opcoes[item_id] = String(op.get("nome", item_id))
 
-	var nome := _rotulo(String(op.get("nome", item_id)), T.TEXTO_2, FRACO if rival else TEXTO)
+	var nome := _rotulo("", T.TEXTO_2, FRACO if rival else TEXTO)
 	nome.position = Vector2(12.0, 7.0)
 	nome.size = Vector2(CIDADE_INTERNA - 24.0, 20.0)
-	nome.clip_text = true
-	nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.add_child(nome)
+	_por_texto(nome, String(op.get("nome", item_id)))
 
 	var na_fila := fila_id != "" and fila_id == item_id
 	var eh_maravilha := String(op.get("tipo", "")) == "maravilha"
@@ -6879,13 +6906,12 @@ func _linha_da_opcao(op: Dictionary, fila_id: String, progresso: int,
 
 	var preco := int(op.get("preco_ouro", 0))
 	var tem_compra := not rival and preco > 0
-	var d := _rotulo(detalhe, T.TEXTO_1, AMBAR if na_fila else FRACO)
+	var d := _rotulo("", T.TEXTO_1, AMBAR if na_fila else FRACO)
 	d.position = Vector2(12.0, 29.0)
 	d.size = Vector2(CIDADE_INTERNA - 24.0 - (112.0 if tem_compra else 0.0), 18.0)
-	d.clip_text = true
-	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	d.set_meta("papel", "detalhe")
 	b.add_child(d)
+	_por_texto(d, detalhe)
 
 	if eh_maravilha and not tem_compra:
 		# Maravilha não tem preço em ouro, então a direita da linha está livre, e é onde os dois
@@ -7046,6 +7072,49 @@ func _rotulo(texto: String, tamanho: int, cor: Color) -> Label:
 	l.add_theme_color_override("font_color", cor)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
+
+func _por_texto(rotulo: Label, texto: String, linhas: int = 1) -> void:
+	# Um lugar so para a regra da fatia 4: o texto que nao cabe ganha reticencias em vez de
+	# crescer, e a dica do ponteiro guarda a frase inteira. A dica vai sempre, mesmo quando
+	# o texto cabe; e o jeito barato de ela nunca faltar justamente quando ha corte.
+	# Em duas linhas ou mais o Label mede a propria altura pelo teto (minimo de duas linhas),
+	# entao nao precisa de clip_text e nenhum conteiner colapsa; em uma linha o clip_text o
+	# obriga a caber na largura que o cartao deu.
+	rotulo.text = texto
+	rotulo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if linhas > 1:
+		rotulo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rotulo.max_lines_visible = linhas
+		rotulo.clip_text = false
+	else:
+		rotulo.autowrap_mode = TextServer.AUTOWRAP_OFF
+		rotulo.max_lines_visible = -1
+		rotulo.clip_text = true
+	# A dica do Godot abre so para o controle que esta sob o ponteiro: um Label com
+	# MOUSE_FILTER_IGNORE nunca recebe o hover, e a dica morre calada. Em rotulo solto,
+	# PASS entrega a dica e deixa o clique seguir para o cartao que esta atras.
+	# Dentro de um botao (as linhas de opcao do cartao da cidade) quem recebe a dica e o
+	# botao: o rotulo segue IGNORE, entao o realce e o cursor de mao continuam valendo na
+	# linha inteira, inclusive em cima do texto. O botao junta as linhas que carrega.
+	rotulo.tooltip_text = texto
+	var botao := _botao_que_contem(rotulo)
+	if botao == null:
+		rotulo.mouse_filter = Control.MOUSE_FILTER_PASS
+	else:
+		rotulo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var antes := String(botao.tooltip_text)
+		botao.tooltip_text = texto if antes == "" else antes + "\n" + texto
+
+
+func _botao_que_contem(rotulo: Label) -> BaseButton:
+	# Sobe a arvore ate o botao dono do rotulo. O cartao e o painel sao Panel, que nao e
+	# BaseButton: rotulo de cartao cai no caso solto da _por_texto.
+	var pai := rotulo.get_parent()
+	while pai != null:
+		if pai is BaseButton:
+			return pai
+		pai = pai.get_parent()
+	return null
 
 
 func _pintar_texto(rotulo: Label, cor: Color) -> void:

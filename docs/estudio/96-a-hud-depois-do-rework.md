@@ -75,7 +75,9 @@ canto superior direito, empilhados, e cada um some sozinho depois de alguns segu
 - **O botão diz o resultado, não o comando.** «Construir Fazenda (+2 de alimento)», não
   «Construir». Quando o botão está desabilitado, o motivo fica no próprio botão e não numa dica
   flutuante: «Fazenda: falta Agricultura».
-- Nada de dica flutuante por cima do cartão. O que precisava de dica virou linha do cartão.
+- Nada de dica flutuante própria por cima do cartão. O que precisava de dica virou linha do cartão.
+  A dica nativa do Godot, que não é caixa da HUD e só abre com o ponteiro parado, voltou na fatia 4
+  para o texto cortado; ver §14.
 - O cartão da prévia (o que acontece se eu atacar) é o mesmo cartão, no mesmo lugar, com o número
   do combate no lugar das ações. **Na prática virou uma faixa ao lado do cartão**, e não no lugar
   dele: o `main` segura a prévia na tela depois que o ponteiro sai do inimigo, justamente para o
@@ -120,7 +122,8 @@ Estas coisas já estão no jogo e provadas, e são a primeira fatia do rework:
   três por linha. É o que deixa o botão de nome comprido caber.
 - A placa da vez entrou no centro inferior, com o nome de quem está jogando e o botão de passar o
   turno (ressalva 4 do dono).
-- A dica flutuante deixou de aparecer nos quatro lugares em que ela competia com o cartão.
+- A dica flutuante própria deixou de aparecer nos quatro lugares em que ela competia com o cartão.
+  A nativa do Godot voltou na fatia 4, só para o texto cortado; ver §14.
 - **A faixa (fatia 1 do §8) foi refeita na madrugada de 14/12/2026**: quatro números numa linha só,
   sem os cinco rótulos em caixa alta, com a era escrita por extenso e a felicidade somada do
   império. O detalhe, o antes e o depois e as provas estão em §11. `tools/teste_acessibilidade.gd`
@@ -148,6 +151,7 @@ Cada fatia é uma entrega provada na tela, nesta ordem:
    contador. Prova: 7 avisos no mesmo turno mostram 3 e «+4». **Feita em 14/12/2026**: ver §13.
 4. **Texto que não vaza**. Reticências com dica depois de duas linhas e teto de altura em todo
    cartão. Prova: o painel de cidade estrangeira com o nome mais longo do catálogo não vaza.
+   **Feita em 14/12/2026**: ver §14.
 5. **Atalhos com busca**. F1 com busca por tecla quando passar de 30 linhas.
 6. **Divisão do arquivo**. `hud.gd` partido em `hud/faixa.gd`, `hud/cartao.gd`, `hud/telas.gd` e
    `hud/atalhos.gd`, com a HUD como fachada. É a fatia que não muda nada na tela e existe para as
@@ -155,12 +159,17 @@ Cada fatia é uma entrega provada na tela, nesta ordem:
 
 As fatias 1 a 4 mudam o que o dono vê. A 5 e a 6 são dívida, e por isso vêm depois.
 
+Os feedbacks que o amigo do dono mandou em 14/12/2026 ficaram registrados no doc 100 e não entram
+nesta lista: eles cruzam com estas fatias e com as ressalvas do doc 94, mas só viram trabalho
+quando o dono escolher.
+
 ## 9. O que não resolveu, para não repetir
 
 - Aumentar a caixa da legenda: ela cresceu até 420 px e continuou cortada. O problema não era
   tamanho, era o nível errado.
-- Esconder a dica flutuante só quando havia cartão: ela continuou aparecendo por cima do cartão da
-  cidade. Virou regra: dica flutuante não existe mais na tela do jogo.
+- Esconder a dica flutuante própria só quando havia cartão: ela continuou aparecendo por cima do
+  cartão da cidade. Virou regra: a caixa flutuante da HUD não existe mais na tela do jogo. A dica
+  nativa do Godot, que voltou na fatia 4 para o texto cortado, é outra coisa e está em §14.
 - Diminuir a fonte para caber: caberia mais texto e menos leitura. O caminho é cortar informação,
   não encolher.
 
@@ -456,3 +465,94 @@ ele arrasta o painel da cidade e esta coluna junto.
 - Se o «+N» deve abrir a fila no clique, para ler o que espera, ou continuar só como número e tooltip.
 - Se a nota que volta da fila precisa de marca dizendo que é antiga: ela entra no pé da coluna com o
   mesmo desenho de uma nota nova.
+
+## 14. O texto que não vaza, fatia 4: a frase inteira depois das reticências
+
+Entregue em 14/12/2026, na mesma máquina. A prova de tela são duas duplas em
+`docs/estudio/telas/`: `T9-nome-cidade-antes-depois.png`, 820 x 768, e
+`T9-fim-antes-depois.png`, 820 x 1128. As duas são a HUD sozinha sobre o fundo do tema, com o antes
+e o depois no mesmo processo e na mesma janela de 1600 x 900, montadas por `build/montar_t9.py` a
+partir de `build/captura_fatia4_texto.gd`, que desenha o HUD de antes da fatia ao lado do de agora.
+
+### O defeito, medido antes de mexer
+
+O painel da cidade com o nome de 68 letras cortava em «Piedras Negras do Sul, a cid...» e não tinha
+dica; a linha de informações, que já tinha dica, não recebia o ponteiro (`mouse_filter = IGNORE`).
+O cartão de fim com um motivo de 1.079 letras crescia até y 791, 171 px abaixo do fundo do cartão em
+620, e passava por cima do botão «Nova partida». O resto era o mesmo mecanismo sem freio: a promessa
+da diplomacia, o texto do progresso e os cartões de casa, unidade, pesquisa e fila cresciam com o
+texto, e onde havia dica ela nem sempre chegava ao ponteiro. O ouro, que já tinha a frase do grupo
+na dica, ficava sem nenhuma em partida normal: o ramo `else` de `atualizar` zerava as duas.
+
+### A regra que entrou
+
+1. **Um caminho só para o texto de cartão.** `_por_texto(rotulo, texto, linhas)` escreve o texto,
+   liga `OVERRUN_TRIM_ELLIPSIS` e põe a frase inteira em `tooltip_text`. Com mais de uma linha
+   liga `AUTOWRAP_WORD_SMART`, limita a `linhas` e deixa o Label medir a própria altura pelo teto
+   (mínimo de duas linhas), então nenhum contêiner colapsa; com uma linha desliga o autowrap, tira
+   o teto e liga o `clip_text`, que obriga o texto a caber na largura que o cartão deu. Nenhum
+   rótulo de cartão escreve o texto e decide o corte por conta própria.
+2. **Teto de linhas por tipo de texto.** Duas linhas para o corpo dos cartões (nome, aviso, motivo
+   da casa, promessa), três para a nota do aviso, quatro para o progresso e sete para o motivo do
+   fim; uma linha para o resto. Os números moram em constantes nomeadas ao lado de
+   `TETO_DE_AVISOS`.
+3. **Teto de altura no cartão.** O cartão do fim mede o motivo em sete linhas antes de decidir a
+   altura, e o motivo de 1.079 letras para em 148 px de caixa dentro do cartão de 520 x 340. O
+   cartão do progresso para em 132 px. O cartão cresce com o conteúdo até o teto e não mais.
+4. **A dica agora tem dono.** O rótulo solto aceita o ponteiro (`PASS`) e a dica mora nele; o
+   rótulo dentro de um botão segue `IGNORE` e a dica vai para o botão que o contém, com o nome e o
+   detalhe juntos. A linha de opção continua com o realce e o clique valendo na linha inteira.
+5. **O ouro não perde a dica no turno em dia.** Em dívida, a dica do grupo é a conta da manutenção;
+   em dia, volta a ser «Ouro no tesouro, e o saldo que sobra por turno».
+
+### A primeira tentativa, e o que a suíte pegou
+
+A primeira prova do corte da casa com o nome de 68 letras perguntava ao rótulo quantas linhas
+estavam visíveis, e o rótulo respondia 1: uma linha, que é justamente o que o desenho faz. A suíte
+reprovou com `o motivo da casa com o nome de 68 letras corta em uma linha visível de 1`, porque a
+pergunta não distinguia caber de estar cortado. A prova passou a medir o que importa: a largura do
+texto maior que a largura do rótulo, o `clip_text` ligado e o `OVERRUN_TRIM_ELLIPSIS` no lugar do
+`NO_TRIMMING`.
+
+### As provas
+
+- **Acessibilidade, 949 provas, 65 novas.** `_conferir_texto_que_nao_vaza` tem 49 provas: o nome de
+  68 letras inteiro no texto e na dica e cortado só no desenho, sem rótulo fora do painel; a
+  promessa de 149 letras em duas linhas e a de 299 cortada em duas com o bloco de baixo subindo; o
+  progresso de nove linhas em quatro e o cartão em 132 px; o motivo de 1.079 letras em sete linhas
+  e 148 px, dentro do cartão; casa, unidade, pesquisa, fila, aviso do renomeio e a linha de opção
+  "Universidade de Oxford" com nome e detalhe no botão. `_conferir_dica_do_ponteiro` tem 16 provas
+  em execução e uma de falha para a linha de opção que não montar: varre os rótulos com dica em
+  menu, cidade, diplomacia, fim, tutorial e barra do topo, em dia e em dívida.
+- **Título, 330 provas, 13 novas.** A prova de teclado é a do §10: nenhum rótulo com dica do painel
+  da cidade entra na ordem do Tab; o botão da linha segue `FOCUS_ALL`; o foco chega nele; Enter dá
+  exatamente um `pedido_produzir`; a simulação responde "Produção recusada"; F10 com o painel aberto
+  abre o menu e o painel sai de cena; Esc fecha o menu.
+- **Tela.** As duas duplas do topo e a leitura delas em `docs/estudio/telas/LEIA.md`.
+- **Portões.** 15.511 provas com 0 falhas, `--autotest` 901, e os oito portões de `tools/portoes.ps1`
+  com `RESULTADO: ok`. Os saves do dono conferem por sha256 contra `build/save_backup`.
+
+### O que a fatia não fez, e por quê
+
+A dica que entrou é a nativa do Godot: um `tooltip_text`, que abre com o ponteiro parado e não
+quebra linha. A frase inteira está nele em todas as provas, mas um motivo de 1.079 letras abriria
+numa caixa muito larga; a imagem prova a dica só no nome da cidade. Não existe tecla para abrir o
+texto inteiro, e a suíte de título prova a linha focável e o Enter, não a dica por teclado: quem
+joga só de teclado vê as reticências e não a frase. A caixa flutuante própria da HUD continua
+aposentada; o que voltou é a nativa do Godot.
+
+Ficaram fora do corte os rótulos de tela cheia: a árvore de tecnologia, a tela de liderança e os
+textos corridos da diplomacia, que não são cartão. O reflow do §4 continua fora: o cartão único no
+canto inferior direito em 360 px é decisão do dono, e ele arrasta o painel da cidade junto. A
+prévia do combate dentro do cartão, o formato do save, o desgaste de guerra e os preços da paz
+também seguem reservados.
+
+### O que fica para o dono decidir
+
+- Se a dica nativa basta, ou se o texto cortado precisa de uma tecla que abra a frase inteira para
+  quem joga de teclado.
+- Se os tetos por cartão estão certos: duas linhas no corpo, três na nota, quatro no progresso e
+  sete no fim. Subir um deles é um número em `hud.gd`; mudar o desenho do cartão para caber mais é
+  a fatia do reflow.
+- Se um motivo de fim de 1.079 letras precisa de dica que caiba na tela: a nativa não quebra linha,
+  e a solução (caixa própria, rolamento, tela cheia) é desenho novo.

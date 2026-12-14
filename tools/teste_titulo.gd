@@ -66,7 +66,7 @@ const ASSINATURAS_DOS_EMBLEMAS := {
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 317
+const TOTAL_ESPERADO := 330
 
 var provas := 0
 var falhas := 0
@@ -75,6 +75,7 @@ var falhas := 0
 # por valor: contador dentro de lambda não voltaria para cá.
 var _meio_feito := 0
 var _fim_feito := 0
+var _ordens_da_linha := 0
 
 
 func _initialize() -> void:
@@ -89,7 +90,7 @@ func _rodar() -> void:
 	_conferir_tela()
 	_conferir_transicao()
 	_conferir_mundo_de_abertura()
-	_conferir_cena()
+	await _conferir_cena()
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: TITULO: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
 		falhas += 1
@@ -863,6 +864,118 @@ func _conferir_cena() -> void:
 	_ok(pilha.get_child_count() == 0 and cena.hud.texto_do_contador_de_avisos() == "",
 		"a limpeza esvazia a coluna e apaga o contador, sem sobrar «+0» na tela")
 
+	# Fatia 4 do doc 96 pelo teclado: o corte com reticências e a dica que o acompanha não
+	# podem custar tecla nenhuma. Com o painel da cidade aberto e o texto comprido, a dica do
+	# rótulo solto mora no próprio rótulo e a da linha de opção mora no botão que a contém; o
+	# rótulo da linha segue IGNORE. Nenhum dos dois entra na ordem do Tab, a linha continua
+	# FOCUS_ALL e o Enter com foco nela percorre o caminho inteiro: botão, sinal do HUD,
+	# simulação, aviso de recusa. O F10 fecha o painel para abrir o menu, e o Esc fecha o menu.
+	cena.hud.mostrar_cidade({"id": 7, "nome": "Piedras Negras do Vale do Rio das Amazonas",
+		"pop": 3, "producao": 4, "producao_base": 4, "felicidade": 1,
+		"faixa_felicidade": "contente", "multiplicador_producao": 1.0,
+		"dono": 0, "dono_nome": "Você",
+		"fila": {"id": "item_0", "nome": "Universidade de Oxford"},
+		"opcoes": [{"id": "item_0", "nome": "Universidade de Oxford", "tipo": "maravilha",
+			"custo": 300, "legado": 2, "felicidade": 1}],
+		"maravilhas": []})
+	await process_frame
+	await process_frame
+	var painel_da_cidade: Control = cena.hud._painel_cidade
+	var rotulos_com_dica := 0
+	var dicas_focaveis := 0
+	for n in painel_da_cidade.find_children("*", "Label", true, false):
+		var rotulo := n as Label
+		if String(rotulo.tooltip_text) == "":
+			continue
+		rotulos_com_dica += 1
+		if rotulo.focus_mode != Control.FOCUS_NONE:
+			dicas_focaveis += 1
+	_ok(rotulos_com_dica >= 3 and dicas_focaveis == 0,
+		"o painel de texto comprido tem %d rótulos com dica e %d deles parada do Tab" % [
+			rotulos_com_dica, dicas_focaveis])
+	var rotulo_da_linha: Label = null
+	var detalhe_da_linha: Label = null
+	for n in painel_da_cidade.find_children("*", "Label", true, false):
+		var rotulo := n as Label
+		if String(rotulo.text) == "Universidade de Oxford" \
+				and rotulo.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+			rotulo_da_linha = rotulo
+	if rotulo_da_linha != null:
+		for n in rotulo_da_linha.get_parent().get_children():
+			if n is Label and String(n.get_meta("papel", "")) == "detalhe":
+				detalhe_da_linha = n as Label
+	_ok(rotulo_da_linha != null and detalhe_da_linha != null,
+		"a linha de opção comprida está no painel com nome e detalhe")
+	var botao_da_linha: BaseButton = null
+	if rotulo_da_linha != null:
+		botao_da_linha = cena.hud._botao_que_contem(rotulo_da_linha)
+	_ok(botao_da_linha != null and botao_da_linha.focus_mode == Control.FOCUS_ALL
+			and botao_da_linha.mouse_filter != Control.MOUSE_FILTER_IGNORE,
+		"o botão que carrega a dica da linha segue FOCUS_ALL e aceita o ponteiro")
+	if botao_da_linha != null and rotulo_da_linha != null and detalhe_da_linha != null:
+		_ok(rotulo_da_linha.mouse_filter == Control.MOUSE_FILTER_IGNORE
+				and detalhe_da_linha.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			"o nome e o detalhe da linha seguem IGNORE, para o realce e o clique valerem na linha inteira")
+		_ok(String(botao_da_linha.tooltip_text) == String(rotulo_da_linha.text) + "\n"
+				+ String(detalhe_da_linha.text),
+			"e a dica do botão traz nome e detalhe na ordem: %s" % String(botao_da_linha.tooltip_text).replace("\n", " | "))
+	else:
+		_ok(false, "a linha comprida não montou; as duas provas do botão não rodaram")
+	_ok(String(cena.hud._lbl_cid_nome.text) == "Piedras Negras do Vale do Rio das Amazonas"
+			and String(cena.hud._lbl_cid_nome.tooltip_text) == "Piedras Negras do Vale do Rio das Amazonas",
+		"o nome comprido chega inteiro ao rótulo e à dica; o corte fica só no desenho")
+	cena._unhandled_input(_tecla(KEY_F10))
+	_ok(cena.hud.menu_em_exibicao(),
+		"com o painel de texto comprido aberto, F10 continua chegando na cena e abrindo o menu")
+	_ok(cena.hud.cidade_em_exibicao() == -1,
+		"e o painel da cidade sai de cena quando o menu abre, sem ficar atrás dele")
+	cena._unhandled_input(_tecla(KEY_ESCAPE))
+	_ok(not cena.hud.menu_em_exibicao(), "Esc fecha o menu, como antes da fatia")
+	_esconder_paineis(cena)
+	cena.hud.mostrar_cidade({"id": 7, "nome": "Piedras Negras do Vale do Rio das Amazonas",
+		"pop": 3, "producao": 4, "producao_base": 4, "felicidade": 1,
+		"faixa_felicidade": "contente", "multiplicador_producao": 1.0,
+		"dono": 0, "dono_nome": "Você",
+		"fila": {"id": "item_0", "nome": "Universidade de Oxford"},
+		"opcoes": [{"id": "item_0", "nome": "Universidade de Oxford", "tipo": "maravilha",
+			"custo": 300, "legado": 2, "felicidade": 1}],
+		"maravilhas": []})
+	await process_frame
+	await process_frame
+	rotulo_da_linha = null
+	for n in cena.hud._painel_cidade.find_children("*", "Label", true, false):
+		var rotulo := n as Label
+		if String(rotulo.text) == "Universidade de Oxford" \
+				and rotulo.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+			rotulo_da_linha = rotulo
+	botao_da_linha = null
+	if rotulo_da_linha != null:
+		botao_da_linha = cena.hud._botao_que_contem(rotulo_da_linha)
+	cena.hud.pedido_produzir.connect(_contar_ordem)
+	if botao_da_linha != null:
+		botao_da_linha.grab_focus()
+		await process_frame
+		_ok(cena.hud.get_viewport().gui_get_focus_owner() == botao_da_linha,
+			"o foco do teclado chega ao botão da linha: %s" % str(cena.hud.get_viewport().gui_get_focus_owner()))
+		for pressionado in [true, false]:
+			var e := InputEventKey.new()
+			e.keycode = KEY_ENTER
+			e.physical_keycode = KEY_ENTER
+			e.pressed = pressionado
+			e.echo = false
+			get_root().push_input(e)
+			await process_frame
+		_ok(_ordens_da_linha == 1,
+			"Enter com foco na linha dá a mesma ordem do clique: %d pedido(s) no sinal" % _ordens_da_linha)
+	else:
+		_ok(false, "sem botão da linha, o Enter não foi provado")
+	_ok(pilha.get_child_count() >= 1 and _tem_texto(pilha, "Produção recusada"),
+		"a ordem sai do botão e chega à simulação: a cidade 7 é da prova, e o jogo responde que recusou")
+	cena.hud.limpar_avisos()
+	_ok(cena.hud.cidade_em_exibicao() == -1,
+		"e a recusa atualiza o painel: a cidade 7 não existe na partida, então o painel da prova sai de cena")
+	_esconder_paineis(cena)
+
 	# A outra origem da tela: o painel de fim de uma partida ja montada. Ali o Voltar continua
 	# devolvendo o menu da partida, porque o jogo e do jogador e a tela so passou por cima.
 	cena._nova_partida()
@@ -1158,6 +1271,10 @@ func _tem_texto(raiz: Node, trecho: String) -> bool:
 		if String(par[0]).to_lower().contains(alvo):
 			return true
 	return false
+
+
+func _contar_ordem(_cidade: int, _item: String) -> void:
+	_ordens_da_linha += 1
 
 
 func _perto(a: float, b: float, tolerancia := 0.01) -> bool:

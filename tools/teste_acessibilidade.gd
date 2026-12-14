@@ -34,7 +34,7 @@ const CONTRASTE_GRAFICO := 3.0
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 884
+const TOTAL_ESPERADO := 949
 
 var provas := 0
 var falhas := 0
@@ -89,6 +89,8 @@ func _rodar() -> void:
 	_conferir_fichas_do_turno()
 	_conferir_um_cartao_por_vez()
 	await _conferir_avisos_na_borda()
+	await _conferir_texto_que_nao_vaza()
+	await _conferir_dica_do_ponteiro()
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: ACESSIBILIDADE: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
 		falhas += 1
@@ -2151,3 +2153,572 @@ func _conferir_perigo() -> void:
 	_ok(outros.is_empty(),
 		"nenhum outro botão do HUD fala em vermelho, achei %d: %s" % [outros.size(),
 			", ".join(outros)])
+
+
+func _nomes_do_catalogo() -> Dictionary:
+	# O nome mais longo sai do arquivo, não do teste: se o catálogo mudar, a prova acompanha.
+	var maior_cidade := ""
+	var itens := []
+	for caminho in ["res://data/sim/povos.json", "res://data/sim/maravilhas.json",
+			"res://data/sim/edificios.json", "res://data/sim/unidades.json",
+			"res://data/sim/unidades-exclusivas.json", "res://data/sim/tecnologias.json",
+			"res://data/sim/melhorias.json", "res://data/sim/lideres.json"]:
+		var dados = JSON.parse_string(FileAccess.get_file_as_string(caminho))
+		for registro in _registros_do_json(dados):
+			for chave in ["nome", "nome_jogador"]:
+				var nome := String(registro.get(chave, ""))
+				if nome != "":
+					itens.append(nome)
+			for cidade in registro.get("cidades", []):
+				var nome_da_cidade := String(cidade)
+				if nome_da_cidade.length() > maior_cidade.length():
+					maior_cidade = nome_da_cidade
+	itens.sort_custom(func(a, b): return String(a).length() > String(b).length())
+	return {"cidade": maior_cidade, "itens": itens.slice(0, 3)}
+
+
+func _registros_do_json(dados) -> Array:
+	if dados is Array:
+		return dados
+	var achados := []
+	if dados is Dictionary:
+		for chave in dados:
+			if dados[chave] is Array:
+				for registro in dados[chave]:
+					if registro is Dictionary:
+						achados.append(registro)
+	return achados
+
+
+func _rotulos_fora_do(painel: Control) -> int:
+	var caixa := painel.get_global_rect()
+	var fora := 0
+	for no in painel.find_children("*", "Label", true, false):
+		var rotulo := no as Label
+		if not rotulo.is_visible_in_tree() or String(rotulo.text).strip_edges() == "":
+			continue
+		if not caixa.encloses(rotulo.get_global_rect()):
+			fora += 1
+	return fora
+
+
+func _conferir_texto_que_nao_vaza() -> void:
+	# Fatia 4 do documento 96: texto que não vaza. A regra mora num lugar só, _por_texto:
+	# passou do teto de linhas do cartão, o rótulo corta com reticências e a dica do ponteiro
+	# guarda a frase inteira, e o cartão nunca cresce sem teto. A prova mede o caso pedido
+	# pela fatia (o painel da cidade estrangeira com o nome mais longo do catálogo) e força
+	# o corte nos outros cartões, porque é no corte que a regra existe.
+	var nomes := _nomes_do_catalogo()
+	var cidade_longa := String(nomes["cidade"])
+	var itens: Array = nomes["itens"]
+	_ok(cidade_longa.length() >= 10, "o nome de cidade mais longo do catálogo é %s" % cidade_longa)
+	_ok(itens.size() == 3 and String(itens[0]).length() >= 15,
+		"os três nomes de item mais longos do catálogo: %s" % str(itens))
+	_ok(hud.LINHAS_DO_TETO == 2, "o teto do corpo de cartão é de duas linhas, veio %d" % hud.LINHAS_DO_TETO)
+	_ok(hud.LINHAS_DA_NOTA == 3, "a nota do turno aceita três linhas, veio %d" % hud.LINHAS_DA_NOTA)
+	hud.esconder_menu()
+	hud.limpar_avisos()
+	hud.esconder_cidade()
+	hud.esconder_diplomacia()
+	hud.esconder_previsao()
+	await process_frame
+
+	# 1. Três avisos reais de três linhas: nenhum corta e os três cabem nos 300 px da coluna.
+	var tech := "Inteligência Artificial"
+	var pilha: VBoxContainer = hud._pilha_avisos
+	var coluna: Control = hud._coluna_avisos
+	hud.avisar("Trocar para %s guarda os 120 acumulados em %s: clique de novo para confirmar." % [tech, tech])
+	hud.avisar("Trocar para %s guarda os 121 acumulados em %s: clique de novo para confirmar." % [tech, tech])
+	hud.avisar("Trocar para %s guarda os 122 acumulados em %s: clique de novo para confirmar." % [tech, tech])
+	await process_frame
+	await process_frame
+	_ok(pilha.get_child_count() == 3,
+		"três avisos diferentes abrem três cartões, veio %d" % pilha.get_child_count())
+	var aviso_mais_longo := 0
+	var cortados := 0
+	for filho in pilha.get_children():
+		var rotulo = hud._rotulo_do_aviso(filho as Control)
+		aviso_mais_longo = maxi(aviso_mais_longo, rotulo.get_line_count())
+		if rotulo.get_visible_line_count() != rotulo.get_line_count():
+			cortados += 1
+	_ok(aviso_mais_longo == 3, "o aviso real mais longo mede três linhas, mediu %d" % aviso_mais_longo)
+	_ok(cortados == 0, "os três avisos reais aparecem inteiros, %d cortados" % cortados)
+	_ok(pilha.get_global_rect().end.y <= coluna.get_global_rect().end.y,
+		"a pilha de três avisos fecha em %.0f, dentro da coluna que fecha em %.0f" % [
+			pilha.get_global_rect().end.y, coluna.get_global_rect().end.y])
+
+	# 2. Aviso de 475 letras: corta em três linhas visíveis, a dica guarda as onze, o cartão para.
+	hud.limpar_avisos()
+	await process_frame
+	var longo := "Trocar para Inteligência Artificial guarda os 120 acumulados em Universidade de Oxford: clique de novo para confirmar. "
+	longo = (longo + longo + longo + longo).strip_edges()
+	hud.avisar(longo)
+	await process_frame
+	await process_frame
+	var cartao := pilha.get_child(0) as Control
+	var rotulo_do_aviso = hud._rotulo_do_aviso(cartao)
+	_ok(rotulo_do_aviso.get_line_count() > 3,
+		"o aviso de %d letras quebra em %d linhas" % [longo.length(), rotulo_do_aviso.get_line_count()])
+	_ok(rotulo_do_aviso.get_visible_line_count() == 3,
+		"e o cartão mostra três, veio %d" % rotulo_do_aviso.get_visible_line_count())
+	_ok(String(rotulo_do_aviso.tooltip_text) == longo,
+		"a dica do aviso guarda as %d letras inteiras" % longo.length())
+	_ok(cartao.size.y <= 105.0, "o cartão do aviso longo para em %.0f px" % cartao.size.y)
+	_ok(cartao.get_global_rect().encloses(rotulo_do_aviso.get_global_rect()),
+		"o rótulo do aviso fica dentro do cartão")
+	hud.limpar_avisos()
+	await process_frame
+
+	# 3. O painel da cidade estrangeira com o nome mais longo do catálogo.
+	var opcoes := []
+	for i in itens.size():
+		opcoes.append({"id": "item_%d" % i, "nome": String(itens[i]), "tipo": "maravilha",
+			"custo": 300, "legado": 2, "felicidade": 1})
+	var maravilhas := []
+	for i in 2:
+		maravilhas.append({"id": "item_%d" % i, "dono": 3, "cidade": 7, "turno": 40 + i})
+	hud.mostrar_cidade({
+		"id": 7, "nome": cidade_longa, "pop": 12, "felicidade": 4,
+		"faixa_felicidade": "Crescendo", "multiplicador_producao": 1.1,
+		"producao": 9, "producao_base": 8, "progresso": 120, "custo": 300,
+		"turnos_restantes": 20, "dono": 3, "dono_nome": "Estados Unidos",
+		"fila": {"id": "item_0", "nome": String(itens[0])},
+		"opcoes": opcoes, "maravilhas": maravilhas,
+	})
+	await process_frame
+	await process_frame
+	var painel: Control = hud._painel_cidade
+	_ok(painel.size.x == 380.0 and painel.size.y == 700.0,
+		"o painel da cidade estrangeira fica nos 380 x 700 de sempre, mediu %.0f x %.0f" % [
+			painel.size.x, painel.size.y])
+	_ok(String(hud._lbl_cid_nome.text) == cidade_longa
+		and String(hud._lbl_cid_nome.tooltip_text) == cidade_longa,
+		"o nome mais longo do catálogo aparece inteiro e a dica repete o nome: %s" % cidade_longa)
+	_ok(hud._lbl_cid_nome.clip_text
+		and hud._lbl_cid_nome.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING,
+		"e o nome corta com reticências se um dia não couber")
+	var fora := _rotulos_fora_do(painel)
+	_ok(fora == 0, "o painel da cidade mais longa não deixa %d rótulo fora" % fora)
+	_ok(String(hud._lbl_cid_fila_nome.text) == String(itens[0])
+		and String(hud._lbl_cid_fila_nome.tooltip_text) == String(itens[0]),
+		"a fila escreve o item mais longo do catálogo e a dica guarda o nome: %s" % String(itens[0]))
+	var linhas := 0
+	var sem_dica := 0
+	var sem_reticencias := 0
+	for no in painel.find_children("*", "Button", true, false):
+		var botao := no as Button
+		var item_id := String(botao.get_meta("item_id", ""))
+		if item_id == "":
+			continue
+		linhas += 1
+		for filho in botao.get_children():
+			var rotulo := filho as Label
+			if rotulo == null or String(rotulo.text) == "":
+				continue
+			var papel := String(rotulo.get_meta("papel", ""))
+			if papel != "" and papel != "detalhe":
+				continue
+			if String(rotulo.tooltip_text) != String(rotulo.text):
+				sem_dica += 1
+			if not rotulo.clip_text or rotulo.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING:
+				sem_reticencias += 1
+	_ok(linhas == itens.size(), "as %d linhas de opção abrem nome e conta, veio %d" % [
+		itens.size(), linhas])
+	_ok(sem_dica == 0, "toda linha de opção guarda o texto inteiro na dica, %d sem" % sem_dica)
+	_ok(sem_reticencias == 0, "e toda linha de opção corta com reticências em vez de vazar, %d sem" % sem_reticencias)
+	var notas := 0
+	var notas_sem_teto := 0
+	for no in painel.find_children("*", "Label", true, false):
+		var rotulo := no as Label
+		if rotulo.get_parent() is MarginContainer and String(rotulo.text).strip_edges() != "":
+			notas += 1
+			if rotulo.max_lines_visible != 2 or String(rotulo.tooltip_text) != String(rotulo.text) \
+					or rotulo.get_visible_line_count() > 2:
+				notas_sem_teto += 1
+	_ok(notas >= 1 and notas_sem_teto == 0,
+		"as %d notas da lista param em duas linhas com a dica inteira, %d sem" % [notas, notas_sem_teto])
+	# O mesmo painel com um nome de 68 letras: o corte tem de aparecer com reticências e dica.
+	var nome_absurdo := "Piedras Negras do Sul, a cidade que virou capital do império inteiro"
+	hud.mostrar_cidade({
+		"id": 7, "nome": nome_absurdo, "pop": 12, "felicidade": 4,
+		"faixa_felicidade": "Crescendo", "multiplicador_producao": 1.1,
+		"producao": 9, "producao_base": 8, "progresso": 120, "custo": 300,
+		"turnos_restantes": 20, "dono": 3, "dono_nome": "Estados Unidos",
+		"fila": {"id": "item_0", "nome": String(itens[0])},
+		"opcoes": opcoes, "maravilhas": maravilhas,
+	})
+	await process_frame
+	await process_frame
+	_ok(String(hud._lbl_cid_nome.text) == nome_absurdo
+		and String(hud._lbl_cid_nome.tooltip_text) == nome_absurdo,
+		"o nome de %d letras fica inteiro no texto e na dica" % nome_absurdo.length())
+	_ok(hud._lbl_cid_nome.get_visible_line_count() == 1
+		and hud._lbl_cid_nome.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING,
+		"e o rótulo de uma linha corta com reticências em vez de crescer")
+	fora = _rotulos_fora_do(painel)
+	_ok(fora == 0, "com o nome de %d letras o painel também não deixa %d rótulo fora" % [
+		nome_absurdo.length(), fora])
+	hud.esconder_cidade()
+	await process_frame
+
+	# 4. A promessa da diplomacia: 149 letras em duas linhas, com dica, e o bloco de baixo sobe.
+	var proposta := "não atacar Roma por dez turnos e entregar 40 de ouro se o outro povo declarar guerra primeiro, com o tratado valendo até o fim da era atual"
+	hud.mostrar_diplomacia({
+		"id": 2, "nome": "Estados Unidos", "dono_nome": "Estados Unidos",
+		"lider": "Gamal Abdel Nasser, o Senhor do Canal",
+		"estado": "paz", "promessa": {"estado": "nenhuma"},
+		"promessa_proposta": proposta, "acoes": {}, "motivos": [],
+	})
+	await process_frame
+	await process_frame
+	var promessa: Label = hud._lbl_dip_promessa
+	_ok(promessa.get_line_count() == 2 and promessa.get_visible_line_count() == 2,
+		"a promessa de %d letras cabe em duas linhas e aparece inteira" % String(promessa.text).length())
+	_ok(String(promessa.tooltip_text) == String(promessa.text),
+		"a dica da promessa guarda a frase inteira, %d letras" % String(promessa.text).length())
+	_ok(promessa.size.y <= 40.0 and hud._altura_do_texto_da_promessa() <= 40.0,
+		"o rótulo para em %.0f px e a altura que o cartão reserva, em %.0f" % [
+			promessa.size.y, hud._altura_do_texto_da_promessa()])
+	hud.esconder_diplomacia()
+	await process_frame
+	# A mesma promessa em dobro, 299 letras e quatro linhas: o corte tem de morder e o bloco
+	# de baixo (PROMESSA, tratado, segredo) sobe junto, sem sobreposição.
+	hud.mostrar_diplomacia({
+		"id": 2, "nome": "Estados Unidos", "dono_nome": "Estados Unidos",
+		"lider": "Gamal Abdel Nasser, o Senhor do Canal",
+		"estado": "paz", "promessa": {"estado": "nenhuma"},
+		"promessa_proposta": proposta + ", " + proposta, "acoes": {}, "motivos": [],
+	})
+	await process_frame
+	await process_frame
+	_ok(promessa.get_line_count() > 2 and promessa.get_visible_line_count() == 2,
+		"a promessa de %d letras quebra em %d linhas e mostra duas" % [
+			String(promessa.text).length(), promessa.get_line_count()])
+	_ok(promessa.size.y <= 40.0 and hud._altura_do_texto_da_promessa() <= 40.0,
+		"com o corte o rótulo para em %.0f px e o cartão reserva %.0f" % [
+			promessa.size.y, hud._altura_do_texto_da_promessa()])
+	_ok(String(promessa.tooltip_text) == String(promessa.text),
+		"a dica guarda as %d letras inteiras" % String(promessa.text).length())
+	_ok(hud._lbl_dip_promessa_rotulo.position.y >= promessa.position.y + promessa.size.y,
+		"o rótulo PROMESSA começa em %.0f, depois do texto que fecha em %.0f" % [
+			hud._lbl_dip_promessa_rotulo.position.y, promessa.position.y + promessa.size.y])
+	hud.esconder_diplomacia()
+	await process_frame
+
+	# 5. O texto do progresso: nove linhas viram quatro, o cartão para em 132 px e a dica fica.
+	var linhas_do_progresso := []
+	for i in 9:
+		linhas_do_progresso.append("Linha %d do caminho da vitória com texto comprido para medir o teto" % i)
+	var texto_do_progresso: String = "\n".join(linhas_do_progresso)
+	hud.mostrar_tutorial({"progresso": "1 de 5", "texto": texto_do_progresso})
+	await process_frame
+	await process_frame
+	var prog: Control = hud._painel_prog
+	var rotulo_prog: Label = hud._lbl_prog_texto
+	_ok(rotulo_prog.get_line_count() > 4 and rotulo_prog.get_visible_line_count() == 4,
+		"o progresso de %d linhas mostra quatro, veio %d" % [
+			rotulo_prog.get_line_count(), rotulo_prog.get_visible_line_count()])
+	_ok(prog.size.y <= 132.0 and prog.get_global_rect().end.y <= 600.0,
+		"o cartão do progresso para em %.0f px e fecha em %.0f, abaixo do cartão da unidade" % [
+			prog.size.y, prog.get_global_rect().end.y])
+	_ok(String(rotulo_prog.tooltip_text) == texto_do_progresso,
+		"a dica do progresso guarda as %d linhas inteiras" % linhas_do_progresso.size())
+
+	# 6. O cartão do fim: o texto real tem quatro linhas e não corta; o absurdo corta em sete.
+	hud.mostrar_fim("derrota", "Estados Unidos venceu por dominação", {
+		"legado": {0: 10, 1: 4},
+		"progresso": {"ciencia": {"tem": 3, "falta": 2}, "cultura": {"tem": 9, "falta": 3}},
+	})
+	await process_frame
+	await process_frame
+	var fim: Label = hud._lbl_fim_motivo
+	_ok(fim.get_line_count() == 4 and fim.get_visible_line_count() == 4,
+		"o texto real do fim tem quatro linhas e aparece inteiro, veio %d de %d" % [
+			fim.get_visible_line_count(), fim.get_line_count()])
+	_ok(fim.get_line_count() <= hud.LINHAS_DO_FIM,
+		"que cabem no teto de %d linhas da caixa do cartão" % hud.LINHAS_DO_FIM)
+	var motivo_absurdo := ""
+	for i in 30:
+		motivo_absurdo += "Estados Unidos venceu por dominação "
+	motivo_absurdo = motivo_absurdo.strip_edges()
+	hud.mostrar_fim("derrota", motivo_absurdo, {
+		"legado": {0: 10, 1: 4},
+		"progresso": {"ciencia": {"tem": 3, "falta": 2}, "cultura": {"tem": 9, "falta": 3}},
+	})
+	await process_frame
+	await process_frame
+	_ok(fim.get_line_count() > hud.LINHAS_DO_FIM and fim.get_visible_line_count() == hud.LINHAS_DO_FIM,
+		"o motivo de %d letras corta em %d linhas visíveis de %d" % [
+			motivo_absurdo.length(), fim.get_visible_line_count(), fim.get_line_count()])
+	_ok(fim.size.y <= 148.0, "e o rótulo do fim para em %.0f px dos 148 da caixa" % fim.size.y)
+	_ok(String(fim.tooltip_text) == String(fim.text),
+		"a dica do fim guarda o texto inteiro, %d letras" % String(fim.text).length())
+	_ok(hud._painel_fim.get_child(0).get_global_rect().encloses(fim.get_global_rect()),
+		"o rótulo do fim fica dentro do cartão de 520 x 340")
+	hud.esconder_fim()
+	await process_frame
+
+	# 7. Os outros cartões da HUD: o corte com dica não é privilégio do corpo do cartão da
+	# cidade. A casa recebe o nome de 68 letras que o HUD aceita (o campo não tem teto de
+	# tamanho; quem recusa nome longo é a simulação, em 24), a unidade e a pesquisa levam a
+	# dica no nome e no detalhe, e o aviso do renomeio leva a frase inteira.
+	hud.esconder_progresso()
+	hud.mostrar_cidade({
+		"id": 7, "nome": nome_absurdo, "pop": 12, "felicidade": 4,
+		"faixa_felicidade": "Crescendo", "multiplicador_producao": 1.1,
+		"producao": 9, "producao_base": 8, "progresso": 120, "custo": 300,
+		"turnos_restantes": 20, "dono": 0, "dono_nome": "Você",
+		"fila": {"id": "item_0", "nome": String(itens[0])},
+		"opcoes": opcoes, "maravilhas": [],
+	})
+	await process_frame
+	hud.abrir_renomeio(nome_absurdo)
+	await process_frame
+	var aviso: Label = hud._lbl_cid_aviso
+	_ok(aviso.visible and String(aviso.tooltip_text) == "Enter confirma, Esc cancela"
+		and aviso.mouse_filter == Control.MOUSE_FILTER_PASS,
+		"o aviso do renomeio leva a frase na dica e aceita o ponteiro")
+	hud.recusar_renomeio("Nome recusado: nome longo demais")
+	await process_frame
+	_ok(String(aviso.text) == "Nome recusado: nome longo demais"
+		and String(aviso.tooltip_text) == String(aviso.text)
+		and aviso.get_visible_line_count() == 1,
+		"a recusa do renomeio fica inteira no texto e na dica")
+	hud.fechar_renomeio()
+	hud.esconder_cidade()
+	await process_frame
+
+	var casa_do_teste := {"existe": true, "alvo": Vector2i(4, 4), "terreno": "planicie",
+		"rendimento": {"comida": 2}, "cidade_nome": nome_absurdo, "cidade": 7, "dono": -1,
+		"pode_comprar": true, "preco": 0, "motivo": ""}
+	hud.mostrar_casa(casa_do_teste)
+	await process_frame
+	var motivo_da_casa: Label = hud._lbl_casa_motivo
+	var largura_do_motivo: float = hud._largura_do_texto(motivo_da_casa)
+	_ok(largura_do_motivo > motivo_da_casa.size.x and motivo_da_casa.clip_text
+		and motivo_da_casa.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING,
+		"o motivo da casa com o nome de %d letras mede %.0f px nos %d do rótulo e corta com reticências" % [
+			nome_absurdo.length(), largura_do_motivo, int(motivo_da_casa.size.x)])
+	_ok(String(motivo_da_casa.tooltip_text) == String(motivo_da_casa.text)
+		and motivo_da_casa.mouse_filter == Control.MOUSE_FILTER_PASS,
+		"e a dica da casa guarda as %d letras do motivo, com o rótulo aceitando o ponteiro" % String(
+			motivo_da_casa.text).length())
+	_ok(hud._painel_casa.get_global_rect().encloses(motivo_da_casa.get_global_rect())
+		and String(hud._lbl_casa_titulo.tooltip_text) == String(hud._lbl_casa_titulo.text),
+		"o motivo fica dentro do cartão da casa e o título também leva dica")
+	hud.esconder_casa()
+	await process_frame
+
+	hud.mostrar_unidade({"id": 12, "nome": "Trabalhador", "vida": 10, "forca": 0,
+		"movimentos": 1, "movimentos_max": 2, "dano": 0})
+	await process_frame
+	_ok(String(hud._lbl_unid_nome.tooltip_text) == "Trabalhador"
+		and hud._lbl_unid_nome.mouse_filter == Control.MOUSE_FILTER_PASS,
+		"o nome da unidade no cartão leva dica e aceita o ponteiro")
+	_ok(String(hud._lbl_unid_detalhe.tooltip_text) == String(hud._lbl_unid_detalhe.text)
+		and String(hud._lbl_unid_detalhe.text).contains("movimentos"),
+		"o detalhe da unidade leva a frase inteira na dica")
+	hud.esconder_unidade()
+	await process_frame
+
+	_ok(String(hud._lbl_pesq_nome.text) != ""
+		and String(hud._lbl_pesq_nome.tooltip_text) == String(hud._lbl_pesq_nome.text),
+		"o nome da pesquisa no cartão leva a dica junto: %s" % String(hud._lbl_pesq_nome.text))
+
+
+# ------------------------------------------------------------------ a dica chega ao ponteiro
+
+# Percorre os rótulos com dica do HUD e devolve quantos são e quais não recebem o ponteiro.
+# A dica do Godot só abre para o controle que está sob o ponteiro: um Label com
+# MOUSE_FILTER_IGNORE nunca recebe o hover, e a dica morre calada. A regra da fatia 4 é
+# dupla: rótulo solto carrega a dica com PASS; a linha de opção, que mora dentro de um botão,
+# entrega a dica ao botão e segue IGNORE, para o realce e o clique da linha inteira
+# continuarem valendo. Então "alcança" é: o próprio rótulo aceita o ponteiro, ou um
+# BaseButton acima dele carrega a mesma dica.
+func _dicas_que_nao_alcancam() -> Dictionary:
+	var com_dica := 0
+	var problemas := []
+	for n in hud.find_children("*", "Label", true, false):
+		var rotulo := n as Label
+		var texto := String(rotulo.tooltip_text)
+		if texto == "":
+			continue
+		com_dica += 1
+		if rotulo.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			continue
+		var coberto := false
+		var pai := rotulo.get_parent()
+		while pai != null:
+			if pai is BaseButton and String((pai as BaseButton).tooltip_text).contains(texto):
+				coberto = true
+				break
+			pai = pai.get_parent()
+		if not coberto:
+			problemas.append("%s (%d letras)" % [str(rotulo.get_path()), texto.length()])
+	return {"com_dica": com_dica, "problemas": problemas}
+
+
+func _conferir_dica_do_ponteiro() -> void:
+	# Fatia 4 do doc 96, o outro lado do corte: reticências sem dica escondem a frase. A
+	# varredura pergunta a todo rótulo com dica, em cada estado do HUD, se ele recebe o
+	# ponteiro; a linha de opção entrega a dica ao botão; e o ouro, o número que todo turno
+	# se confere, tem dica em dia e em dívida.
+	var nomes := _nomes_do_catalogo()
+	var cidade_longa := String(nomes["cidade"])
+	var itens: Array = nomes["itens"]
+	var nome_do_item := String(itens[0])
+	hud.esconder_menu()
+	hud.limpar_avisos()
+	hud.esconder_cidade()
+	hud.esconder_diplomacia()
+	hud.esconder_previsao()
+	hud.esconder_fim()
+	hud.esconder_progresso()
+	await process_frame
+
+	# 1. Menu aberto.
+	hud.mostrar_menu(false)
+	await process_frame
+	var v := _dicas_que_nao_alcancam()
+	var problemas: Array = v["problemas"]
+	_ok(problemas.is_empty() and int(v["com_dica"]) >= 8,
+		"no menu, %d rótulos com dica e %d sem ponteiro" % [int(v["com_dica"]), problemas.size()])
+	hud.esconder_menu()
+
+	# 2. Cidade com o nome mais longo do catálogo, fila longa e a linha de opção longa.
+	var opcoes := [{"id": "item_0", "nome": nome_do_item, "tipo": "maravilha",
+		"custo": 300, "legado": 2, "felicidade": 1}]
+	hud.mostrar_cidade({
+		"id": 7, "nome": cidade_longa, "pop": 12, "felicidade": 4,
+		"faixa_felicidade": "Crescendo", "multiplicador_producao": 1.1,
+		"producao": 9, "producao_base": 8, "progresso": 120, "custo": 300,
+		"turnos_restantes": 20, "dono": 0, "dono_nome": "Você",
+		"fila": {"id": "item_0", "nome": nome_do_item},
+		"opcoes": opcoes, "maravilhas": [],
+	})
+	await process_frame
+	await process_frame
+	v = _dicas_que_nao_alcancam()
+	problemas = v["problemas"]
+	_ok(problemas.is_empty() and int(v["com_dica"]) >= 12,
+		"na cidade, %d rótulos com dica e %d sem ponteiro" % [int(v["com_dica"]), problemas.size()])
+
+	# A linha de opção: o nome e o detalhe ficam IGNORE, e o botão junta as duas dicas na ordem.
+	var painel: Control = hud._painel_cidade
+	var rotulo_da_linha: Label = null
+	var detalhe_da_linha: Label = null
+	for n in painel.find_children("*", "Label", true, false):
+		var rotulo := n as Label
+		if String(rotulo.text) == nome_do_item and rotulo.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+			rotulo_da_linha = rotulo
+	if rotulo_da_linha != null:
+		for n in rotulo_da_linha.get_parent().get_children():
+			if n is Label and String(n.get_meta("papel", "")) == "detalhe":
+				detalhe_da_linha = n as Label
+	_ok(rotulo_da_linha != null and detalhe_da_linha != null,
+		"a linha de opção %s tem nome e detalhe" % nome_do_item)
+	var botao_da_linha: BaseButton = null
+	if rotulo_da_linha != null:
+		botao_da_linha = hud._botao_que_contem(rotulo_da_linha)
+	_ok(botao_da_linha != null and botao_da_linha.mouse_filter != Control.MOUSE_FILTER_IGNORE,
+		"o botão da linha aceita o ponteiro e é quem carrega a dica")
+	if botao_da_linha != null and rotulo_da_linha != null and detalhe_da_linha != null:
+		_ok(rotulo_da_linha.mouse_filter == Control.MOUSE_FILTER_IGNORE
+			and detalhe_da_linha.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			"o nome e o detalhe da linha seguem IGNORE, para o realce e o clique valerem na linha inteira")
+		var esperada := String(rotulo_da_linha.text) + "\n" + String(detalhe_da_linha.text)
+		_ok(String(botao_da_linha.tooltip_text) == esperada,
+			"o botão da linha traz nome e detalhe na dica: %s" % String(botao_da_linha.tooltip_text).replace("\n", " | "))
+		_ok(botao_da_linha.focus_mode == Control.FOCUS_ALL,
+			"e a linha continua na ordem do teclado")
+	else:
+		_ok(false, "a linha de opção não montou; as três provas do botão da linha não rodaram")
+	hud.esconder_cidade()
+	await process_frame
+
+	# 3. Diplomacia, fim e tutorial: os outros três estados com texto comprido.
+	hud.mostrar_diplomacia({
+		"id": 2, "nome": "Estados Unidos", "dono_nome": "Estados Unidos",
+		"lider": "Gamal Abdel Nasser, o Senhor do Canal",
+		"estado": "paz", "promessa": {"estado": "nenhuma"},
+		"promessa_proposta": "não atacar Roma por dez turnos",
+		"acoes": {}, "motivos": [],
+	})
+	await process_frame
+	await process_frame
+	v = _dicas_que_nao_alcancam()
+	problemas = v["problemas"]
+	_ok(problemas.is_empty() and int(v["com_dica"]) >= 15,
+		"na diplomacia, %d rótulos com dica e %d sem ponteiro" % [int(v["com_dica"]), problemas.size()])
+	hud.esconder_diplomacia()
+	hud.mostrar_fim("derrota", "Estados Unidos venceu por dominação", {
+		"legado": {0: 10, 1: 4},
+		"progresso": {"ciencia": {"tem": 3, "falta": 2}, "cultura": {"tem": 9, "falta": 3}},
+	})
+	await process_frame
+	await process_frame
+	v = _dicas_que_nao_alcancam()
+	problemas = v["problemas"]
+	_ok(problemas.is_empty() and int(v["com_dica"]) >= 18,
+		"no fim, %d rótulos com dica e %d sem ponteiro" % [int(v["com_dica"]), problemas.size()])
+	hud.esconder_fim()
+	hud.mostrar_tutorial({"progresso": "1 de 5", "texto": "Dica."})
+	await process_frame
+	await process_frame
+	v = _dicas_que_nao_alcancam()
+	problemas = v["problemas"]
+	_ok(problemas.is_empty() and int(v["com_dica"]) >= 18,
+		"no tutorial, %d rótulos com dica e %d sem ponteiro" % [int(v["com_dica"]), problemas.size()])
+	hud.esconder_progresso()
+	await process_frame
+
+	# 4. O ouro, o número que todo turno se confere: em dia a dica é a frase do grupo; em
+	# dívida, a conta por extenso. O else de atualizar zerava as duas e o ouro, o único grupo
+	# que o jogador confere todo turno, ficava sem dica nenhuma em partida normal.
+	var jogo = JOGO.new()
+	_ok(jogo.iniciar(20261201, 34, 24), "a partida de prova começou para a dica do ouro")
+	var colono := -1
+	for u in jogo.unidades:
+		if String(u.tipo) == "colono" and int(u.dono) == 0:
+			colono = int(u.id)
+			break
+	if colono >= 0:
+		jogo.executar({"tipo": "fundar", "unidade": colono, "jogador": 0})
+	hud.atualizar(jogo, {})
+	await process_frame
+	var extra_do_ouro: Label = hud._grupos[0]["extra"]
+	_ok(String(hud._lbl_ouro.tooltip_text) == hud.DICA_DO_OURO
+		and String(extra_do_ouro.tooltip_text) == hud.DICA_DO_OURO
+		and String(hud.DICA_DO_OURO) != "",
+		"em dia, o ouro e o saldo carregam a frase do grupo na dica: %s" % String(hud._lbl_ouro.tooltip_text))
+	v = _dicas_que_nao_alcancam()
+	problemas = v["problemas"]
+	_ok(problemas.is_empty() and int(v["com_dica"]) >= 18,
+		"na barra do topo, %d rótulos com dica e %d sem ponteiro" % [int(v["com_dica"]), problemas.size()])
+
+	# Dívida: a manutenção morde. A mesma partida ganha cópias de uma unidade militar até o
+	# saldo ficar negativo; o número do ouro fica vermelho e a dica vira a conta por extenso.
+	var modelo_militar: Dictionary = {}
+	for u in jogo.unidades:
+		if int(u.dono) == 0 and String(u.tipo) != "colono":
+			if int(jogo.catalogo_unidades.get(String(u.tipo), {}).get("manutencao", 0)) > 0:
+				modelo_militar = u.duplicate(true)
+				break
+	if not modelo_militar.is_empty():
+		for i in 60:
+			var copia: Dictionary = modelo_militar.duplicate(true)
+			copia["id"] = 9000 + i
+			jogo.unidades.append(copia)
+	hud.atualizar(jogo, {})
+	await process_frame
+	var manutencao := int(jogo.manutencao_do_dono(0))
+	var liquido := int(jogo.rendimento(0).ouro) - manutencao
+	_ok(liquido < 0, "com %d unidades o saldo da prova fica negativo: %d por turno" % [
+		jogo.unidades.size(), liquido])
+	var conta := "Manutenção de %d por turno: sobram %d de ouro." % [manutencao, liquido]
+	_ok(String(hud._lbl_ouro.tooltip_text) == conta and String(extra_do_ouro.tooltip_text) == conta,
+		"em dívida, a dica do ouro traz a conta por extenso: %s" % String(hud._lbl_ouro.tooltip_text))
+	v = _dicas_que_nao_alcancam()
+	_ok((v["problemas"] as Array).is_empty(),
+		"em dívida, os %d rótulos com dica continuam alcançando o ponteiro" % int(v["com_dica"]))
+

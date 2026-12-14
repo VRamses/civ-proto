@@ -1140,7 +1140,7 @@ duas suítes do cartão único, 20 na de acessibilidade e 6 na de título.
 
 A fatia 3 do doc 96: o teto de três avisos empurrava o quarto para fora e o jogador perdia a nota sem
 saber que ela existiu. Agora a coluna guarda três na tela e o resto numa fila, com o contador «+N» em
-âmbar embaixo dela. Entrou _conferir_fila_de_avisos, que monta o HUD headless, dispara sete avisos
+âmbar embaixo dela. Entrou `_conferir_fila_de_avisos`, que monta o HUD headless, dispara sete avisos
 no mesmo turno e mede: três cartões na tela, fila de quatro, «+4», os textos e a ordem dos dois lados,
 o contador 8 px abaixo do último cartão, o relógio de cada cartão, a fila andando depois de uma
 expiração, o clique direito puxando quem espera e a limpeza zerando tudo. A suíte de acessibilidade
@@ -1149,23 +1149,79 @@ foi de 861 para 884 provas e a de título de 310 para 317.
 **A fila pelo lado errado, e o que o portão 3 pegou.** A primeira regra foi primeiro a entrar,
 primeiro a sair: do quarto aviso em diante o novo ia para a fila e a tela ficava com os três mais
 antigos. A suíte de acessibilidade passou inteira, porque as contagens fechavam e ninguém tinha
-perguntado qual dos três estava na tela. O autoteste reprovou com chou proibido [AUTOTEST FALHOU];
+perguntado qual dos três estava na tela. O autoteste reprovou com `achou proibido [AUTOTEST FALHOU]`;
 provas 875 < 901, e as 26 asserções eram todas a mesma queixa numa ação diferente: o aviso é a
 resposta da ação que o jogador acabou de fazer, e aviso que nasce na fila deixa a ação sem resposta.
 A regra que ficou: o mais novo entra na tela, o mais antigo é que espera. A fila devolve quem espera
 no pé da coluna quando um dos três expira.
 
-**A prova de tela.** docs/estudio/telas/T8-avisos-antes-depois.png, 424 x 488, o mesmo recorte do
+**A prova de tela.** `docs/estudio/telas/T8-avisos-antes-depois.png`, 424 x 488, o mesmo recorte do
 canto superior direito com o antes em cima e o depois embaixo, os mesmos sete textos e nenhuma partida
 rodando: só a HUD sobre o fundo do tema. As duas metades mostram as mesmas três notas, porque o teto
 de três sempre mostrou as últimas que chegaram; o que a metade de baixo acrescenta é o «+4». Saiu de
-uild/captura_fatia3_avisos.gd, que desenha o HUD de 362bcd ao lado do de agora no mesmo processo
+`build/captura_fatia3_avisos.gd`, que desenha o HUD de `f362bcd` ao lado do de agora no mesmo processo
 e na mesma janela de 1600 x 900.
 
-**Os saves do dono.** Conferidos por sha256 contra uild/save_backup depois dos portões, os seis
-byte por byte iguais: utosave.json 202.646, utosave.json.bak 201.121, partida.json 202.646,
-partida.json.bak 11.088, partida.json.bak.dono 13.985 e partida.json.dono 14.029.
+**Os saves do dono.** Conferidos por sha256 contra `build/save_backup` depois dos portões, os seis
+byte por byte iguais: `autosave.json` 202.646, `autosave.json.bak` 201.121, `partida.json` 202.646,
+`partida.json.bak` 11.088, `partida.json.bak.dono` 13.985 e `partida.json.dono` 14.029.
 
-**Números da árvore.** 51 suítes e **15.433 provas com 0 falhas**, --autotest com 901 provas ok e 0
-falhas, e os oito portões com RESULTADO: ok. Eram 15.403 provas na rodada 82; as 30 a mais são das
+**Números da árvore.** 51 suítes e **15.433 provas com 0 falhas**, `--autotest` com 901 provas ok e 0
+falhas, e os oito portões com `RESULTADO: ok`. Eram 15.403 provas na rodada 82; as 30 a mais são das
 duas suítes dos avisos, 23 na de acessibilidade e 7 na de título.
+
+## Rodada 84, o texto que não vaza (14/12/2026)
+
+A fatia 4 do doc 96: o texto dos cartões crescia sem teto e, quando o desenho cortava, a frase
+sumia sem o jogador ter como lê-la. Agora o texto de cartão passa por `_por_texto`, com reticências
+e a frase inteira na dica, teto de linhas por tipo de texto e teto de altura no cartão. Entraram
+`_conferir_texto_que_nao_vaza`, com 49 provas, e `_conferir_dica_do_ponteiro`, com 16 provas em
+execução e uma de falha para a linha de opção que não montar. A suíte de acessibilidade foi de 884
+para 949 provas e a de título de 317 para 330.
+
+**O que a prova mede.** O painel da cidade recebe um nome de 68 letras, acima do limite de 24 da
+simulação e que o campo de renomear aceita porque não tem `max_length`: o texto e a dica chegam
+inteiros, o corte fica só no desenho de uma linha e nenhum rótulo sai do painel. A linha de
+informações, que já tinha dica e não recebia o ponteiro, passa a abri-la; o ouro em dia recupera
+"Ouro no tesouro, e o saldo que sobra por turno", que o ramo `else` de `atualizar` zerava. Na linha
+de opção "Universidade de Oxford", nome e detalhe seguem `IGNORE`, a dica vai para o botão que a
+contém na ordem nome e detalhe, e o realce e o clique continuam valendo na linha inteira. A promessa
+de 149 letras cabe em duas linhas; a de 299 quebra e mostra duas, com o bloco de baixo subindo
+junto. O progresso de nove linhas mostra quatro e para em 132 px; o motivo do fim de 1.079 letras
+mostra sete linhas em 148 px, dentro do cartão de 520 x 340. Casa, unidade, pesquisa, prévia, fila,
+aviso do turno e diplomacia entram na mesma regra.
+
+**A dica é a nativa do Godot.** A caixa flutuante própria da HUD, aposentada no rework, não
+voltou. O que a fatia usa é o `tooltip_text` nativo, que só abre com o ponteiro parado sobre o
+controle e não quebra linha. Para ele não morrer calado, o rótulo solto aceita o ponteiro e o
+rótulo dentro de botão entrega a dica ao botão. A varredura confere esses rótulos em menu, cidade,
+diplomacia, fim, tutorial e barra do topo, em dia e em dívida: 16 provas rodam, e a 17ª é o ramo de
+falha da linha de opção que não montar. A prova de tela mostra a dica aberta só no nome da cidade.
+
+**A prova de teclado.** `tools/teste_titulo.gd`, 330 provas, 13 novas: nenhum rótulo com dica do
+painel da cidade entra na ordem do Tab; o botão da linha segue `FOCUS_ALL` e aceita o ponteiro; o
+foco chega nele; Enter dá exatamente um `pedido_produzir`; a simulação responde "Produção
+recusada"; F10 com o painel aberto abre o menu e o painel sai de cena; Esc fecha o menu.
+
+**A prova de tela.** Duas duplas em `docs/estudio/telas/`, com o HUD de antes da fatia e o de agora
+no mesmo processo e na mesma janela de 1600 x 900, montadas por `build/montar_t9.py`.
+`T9-nome-cidade-antes-depois.png`, 820 x 768: antes o nome cortava em "Piedras Negras do Sul, a
+cid..." sem dica; depois o ponteiro parado no nome abre a dica nativa, de 534 px, à esquerda dele.
+`T9-fim-antes-depois.png`, 820 x 1128: antes o motivo descia até y 791, 171 px abaixo do fundo do
+cartão em 620, por cima de "Nova partida"; depois para em sete linhas, com reticências, dentro dos
+148 px da caixa.
+
+**O que ficou de fora.** A dica nativa não quebra linha: a frase inteira está nela, provada por
+igualdade de texto, mas um motivo de 1.079 letras abriria numa caixa muito larga; a imagem prova a
+dica só no nome da cidade. Ficaram fora do corte os rótulos de tela cheia: a árvore de tecnologia,
+a tela de liderança e os textos corridos da diplomacia, que não são cartão. O reflow do cartão
+único em 360 px, a prévia dentro dele, o save, o desgaste de guerra e os preços da paz seguem
+reservados ao dono.
+
+**Os saves do dono.** Conferidos por sha256 contra `build/save_backup` depois dos portões, os seis
+byte por byte iguais: `autosave.json` 202.646, `autosave.json.bak` 201.121, `partida.json` 202.646,
+`partida.json.bak` 11.088, `partida.json.bak.dono` 13.985 e `partida.json.dono` 14.029.
+
+**Números da árvore.** 51 suítes e **15.511 provas com 0 falhas**, `--autotest` com 901 provas ok e
+0 falhas, e os oito portões com `RESULTADO: ok`. Eram 15.433 provas na rodada 83; as 78 a mais são
+da fatia: 65 na suíte de acessibilidade e 13 na de título.

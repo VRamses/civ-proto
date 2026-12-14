@@ -35,9 +35,10 @@ Seis destes arquivos são o contrário disso: capturas do jogo rodando em `2560x
 
 ## As imagens de antes e depois da HUD
 
-Quatro arquivos comparam a mesma janela, o mesmo turno e a mesma partida, com o antes em cima e o
-depois embaixo. O roteiro, as medidas e as provas estão em
-`docs/estudio/96-a-hud-depois-do-rework.md`.
+Seis arquivos comparam a HUD de antes e a de agora, com o antes em cima e o depois embaixo. Nas
+duplas 6, 7 e 8 é a mesma janela, o mesmo turno e a mesma partida; a dupla 9 é a HUD sozinha, com os
+mesmos textos, porque o que ela mede é o corte do texto e o cartão, não o mapa. O roteiro, as
+medidas e as provas estão em `docs/estudio/96-a-hud-depois-do-rework.md`.
 
 | Arquivo | Tamanho | O que compara |
 |---|---|---|
@@ -45,7 +46,10 @@ depois embaixo. O roteiro, as medidas e as provas estão em
 | `T7-previa-antes-depois.png` | 1296 x 776 | a prévia do ataque sozinha e o cartão da unidade escondido antes, e os dois lado a lado, com os cinco botões à vista, depois |
 | `T7-cidade-antes-depois.png` | 1280 x 1448 | o painel da cidade aberto com o cartão da unidade atrás antes, e o painel sozinho depois |
 | `T8-avisos-antes-depois.png` | 424 x 488 | sete avisos no mesmo turno: antes o quarto empurrava o mais antigo para fora e quatro sumiam calados, depois a coluna guarda três na tela e diz «+4» na fila |
+| `T9-nome-cidade-antes-depois.png` | 820 x 768 | o painel da cidade com o nome de 68 letras: antes o nome cortava sem dica, depois o corte continua e a dica do ponteiro devolve a frase inteira |
+| `T9-fim-antes-depois.png` | 820 x 1128 | o motivo do fim de 1.079 letras: antes corria 171 px para fora do cartão de 520 x 340, depois para em sete linhas dentro dele |
 
-A dupla dos avisos é a única que não tem partida atrás: as duas metades são a HUD sozinha sobre o
-fundo do tema, porque o que ela compara é a coluna do canto superior direito, e não o mapa.
+As duplas dos avisos e do texto são as únicas que não têm partida atrás: as duas metades são a HUD
+sozinha sobre o fundo do tema, porque o que elas comparam é a coluna do canto superior direito e os
+cartões, e não o mapa.
 
