@@ -1,10 +1,10 @@
 # 99 - O que a madrugada entregou
 
-> `main` em `6058df1`, Godot `4.7.2.stable.official.ed1daf0bf`, 14/12/2026, 00h45. O dono foi
+> `main` em `723212c`, Godot `4.7.2.stable.official.ed1daf0bf`, 14/12/2026, 02h25. O dono foi
 > dormir com «Estou indo dormir. Defina a meta da madrugada» e nenhuma instrução além dessa: a meta
 > foi escolhida por mim, executada sozinha, e cada frente fechou com prova na tela antes de abrir a
-> seguinte. Três commits, `2a2194f`, `65bdee5` e `6058df1`, os três no `origin/main`. Uma frente
-> ficou de fora de propósito e está na seção 6. As decisões que esperam o dono estão na seção 7.
+> seguinte. Quatro commits, `2a2194f`, `65bdee5`, `6058df1` e `723212c`, os quatro no `origin/main`.
+> O que ficou de fora de propósito está na seção 6, e as decisões que esperam o dono na seção 7.
 
 ## 1. A meta, e por que nesta ordem
 
@@ -20,16 +20,18 @@ dava:
 4. o cartão único, a fatia que reescreve os doze painéis de uma vez.
 
 A ordem seguiu o risco: primeiro o que tem prova objetiva e reverte fácil; por último o que troca a
-tela inteira e precisa de olho humano para dizer se ficou bom. Por isso o item 4 não foi feito, e a
-razão está na seção 6, não é esquecimento.
+tela inteira e precisa de olho humano para dizer se ficou bom. Por isso o item 4 ficou para o fim, e
+entrou depois deste relatório: a regra de um cartão por vez está na seção 10.2, e o que continua
+esperando o dono é o desenho, na seção 6.
 
-## 2. As três entregas
+## 2. As entregas
 
 | Commit | Hora | O que entrou | A prova |
 |---|---|---|---|
 | `2a2194f` | 23h52 | a faixa do topo refeita: quatro números numa linha, era por extenso, felicidade somada | imagem antes e depois em `2560x1440`, `teste_acessibilidade` de 831 para 841 provas |
 | `65bdee5` | 00h19 | a lista de produção da IA montada uma vez por dono | p95 do turno de `94,10` para `86,02` ms no par, `89,04` ms na mediana de dez corridas, assinaturas 540 de 540 iguais |
 | `6058df1` | 00h41 | a partida inteira até o painel de fim, 41 provas novas | duas partidas jogadas até o fim, as duas telas de fim capturadas do jogo em `2560x1440` |
+| `723212c` | 02h19 | a prévia do combate ao lado do cartão, um cartão por vez entre cidade, casa, unidade e prévia | imagens de antes e depois, `teste_acessibilidade` de 841 para 861 provas e `teste_titulo` de 304 para 310 |
 
 ## 3. Frente 1, a faixa
 
@@ -86,24 +88,22 @@ conteúdo que ela fixava.
 
 ## 6. O que não foi feito, e não é esquecimento
 
-O **cartão único** é a fatia 2 do §8 da nota 96: os doze painéis e cartões que hoje se sobrepõem ao
-mapa viram um cartão só, com o conteúdo trocando pela seleção. É a mudança que mais muda o que o dono
-vê.
+O **desenho do cartão único** é o que sobra da fatia 2 do §8 da nota 96. A regra que ela promete,
+nunca dois cartões na tela, entrou depois deste relatório e está na seção 10.2, provada. O que não
+entrou foi o desenho: o §4 pede o cartão único no canto inferior direito em `360` px, e esse reflow
+arrasta o painel da cidade e a coluna de avisos junto, porque as provas de encaixe medem a cidade em
+`828` com os avisos abertos, o vão de `16` px entre os dois e o retorno da coluna ao pixel fechado.
 
-Não foi feita por três razões, nesta ordem de peso:
-
-1. reescreve os doze painéis de uma vez, então errar não é errar um detalhe, é a tela inteira;
-2. a prova dela é de gosto e de convivência: "selecionar unidade e depois cidade nunca deixa dois
-   cartões na tela" é medível, mas "ficou bom de usar" não é;
-3. a regra da casa é provar na tela antes de abrir a frente seguinte, e a tela em questão é a que o
-   dono vai olhar.
-
-Fica como a primeira da fila para quando ele estiver acordado, com o critério de prova já escrito.
+Fazer esse reflow com o dono dormindo seria trocar medida aprovada por gosto meu, e é justamente a
+tela que ele vai olhar. Fica como a primeira da fila para quando ele estiver acordado, com o
+critério de prova já escrito.
 
 ## 7. Decisões que esperam o dono
 
-1. **Cartão único.** Fazer a fatia 2, com ele olhando a tela no meio do caminho. Custo: os doze
-   painéis de `scripts/hud.gd` viram um, e é a maior mudança visual desde o rework.
+1. **O desenho do cartão único.** A regra de um cartão por vez entrou (seção 10.2); falta decidir se
+   o cartão desce para o canto inferior direito em `360` px, arrastando o painel da cidade e a coluna
+   de avisos junto, e se a prévia do combate fica ao lado do cartão, como ficou, ou volta para dentro
+   dele no lugar das ações. Dentro, o clique no Atacar e no Parar morre, e só a tecla funciona.
 2. **Preço da paz.** `OPINIAO_MINIMA_DA_PAZ` está em `30` e o rival só assina com a barra do nível:
    `40` no brando, `55` no normal e `70` no duro (`IA_RIVAL.LIMIAR_DE_PAZ`). Cada tributo custa `15`
    de ouro e vale `10` de opinião, e a mesa cobra mais `20` de ouro enquanto a opinião estiver abaixo
@@ -122,13 +122,15 @@ Fica como a primeira da fila para quando ele estiver acordado, com o critério d
 
 ## 8. Números da árvore no fim da madrugada
 
-- `main` em `db1578f`, igual ao `origin/main`, árvore limpa;
-- `51` suítes e **`15.362` provas com `0` falhas** (`15.338` quando este relatório foi escrito, antes
-  da seção 10; `15.377` depois da seção 10.1);
+- `main` em `723212c`, igual ao `origin/main`, árvore limpa;
+- `51` suítes e **`15.403` provas com `0` falhas** (`15.338` quando este relatório foi escrito, antes
+  da seção 10; `15.377` depois da seção 10.1; `15.403` depois da seção 10.2);
 - `--autotest` com `901` provas ok e `0` falhas;
 - os oito portões de `tools/portoes.ps1` com `RESULTADO: ok`, espelho em `build/portoes.txt`;
 - os seis arquivos de save do dono, em `%APPDATA%\Godot\app_userdata\Civ Proto`, byte por byte
-  iguais ao backup de `build/save_backup` depois das capturas.
+  iguais ao backup de `build/save_backup` depois das capturas. Desta vez o `autosave.json` do dono
+  voltou com `14.459` bytes no lugar dos `202.646`, e os seis foram restaurados e conferidos por
+  sha256 antes de fechar a rodada.
 
 ## 9. O que a madrugada não tocou
 
@@ -192,3 +194,31 @@ próxima conversa.
 Também verifiquei que o save do dono continua intacto: os seis arquivos de
 `%APPDATA%\Godot\app_userdata\Civ Proto` saíram byte por byte iguais à cópia de `build/save_backup`
 depois da rodada, e o arquivo da prova (`user://teste_save_no_meio.json`) é apagado no fim.
+
+### 10.2 O cartão único, fatia 2, e o erro que o portão pegou
+
+Entrou no commit `723212c`, com a seção §12 da [nota 96](96-a-hud-depois-do-rework.md) reescrita, a
+rodada 82 na [nota 07](07-testes.md) e duas imagens de antes e depois.
+
+O que a regra faz: cidade, casa, cartão da unidade e prévia do combate nunca aparecem juntos. O HUD
+guarda o cartão do momento numa variável só, `_cartao_ativo`, e a leitura ganha da seleção. Abrir
+cidade ou casa fecha o cartão do momento; fechar devolve o cartão da unidade que estava selecionada,
+com o mesmo id, porque quem manda no cartão é a simulação; e o `mostrar_unidade` que o `main` chama a
+cada atualização do HUD não fura a regra nem desenha um segundo cartão por cima do painel aberto.
+
+O erro, e ele era real: a primeira versão fez o que o §4 pede ao pé da letra, com a prévia do combate
+ocupando o lugar do cartão da unidade e o número no lugar das ações. O portão 3 reprovou com `898`
+provas de `901`, e as três que faltavam eram as da rota cancelada. A sonda impressa no instante do
+clique mostrou `cartao=previa vis=false`: o botão Parar não existia mais embaixo do ponteiro, porque o
+`main` mantém a prévia na tela depois que o ponteiro sai do inimigo, de propósito, para o jogador levar
+o número até o botão. A correção pôs a prévia ao lado do cartão: `380 x 150`, mesmo pé em `884`, `16`
+px de vão, x em `412`, e o cartão fica com os cinco botões. Acima do cartão não cabia: o painel do
+progresso ocupa `16..376` por `468..579` na captura do turno 2, e a faixa bateria nele em `47` px.
+
+![A prévia do ataque antes e depois](telas/T7-previa-antes-depois.png)
+
+![O painel da cidade antes e depois](telas/T7-cidade-antes-depois.png)
+
+Números: `teste_acessibilidade` de `841` para `861` provas, `teste_titulo` de `304` para `310`, a
+árvore em `51` suítes e `15.403` provas, `--autotest` com `901` ok e `0` falhas, e os oito portões com
+`RESULTADO: ok`.
