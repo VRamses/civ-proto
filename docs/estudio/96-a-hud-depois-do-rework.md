@@ -156,7 +156,7 @@ Cada fatia é uma entrega provada na tela, nesta ordem:
    **Feita em 14/12/2026**: ver §15.
 6. **Divisão do arquivo**. `hud.gd` partido em `hud/faixa.gd`, `hud/cartao.gd`, `hud/telas.gd` e
    `hud/atalhos.gd`, com a HUD como fachada. É a fatia que não muda nada na tela e existe para as
-   outras cinco serem baratas.
+   outras cinco serem baratas. **Feita em 14/12/2026**: ver §16.
 
 As fatias 1 a 4 mudam o que o dono vê. A 5 e a 6 são dívida, e por isso vêm depois.
 
@@ -553,8 +553,8 @@ também seguem reservados.
 - Se a dica nativa basta, ou se o texto cortado precisa de uma tecla que abra a frase inteira para
   quem joga de teclado.
 - Se os tetos por cartão estão certos: duas linhas no corpo, três na nota, quatro no progresso e
-  sete no fim. Subir um deles é um número em `hud.gd`; mudar o desenho do cartão para caber mais é
-  a fatia do reflow.
+  sete no fim. Subir um deles é um número em `hud/faixa.gd` (era `hud.gd` antes do §16); mudar o
+  desenho do cartão para caber mais é a fatia do reflow.
 - Se um motivo de fim de 1.079 letras precisa de dica que caiba na tela: a nativa não quebra linha,
   e a solução (caixa própria, rolamento, tela cheia) é desenho novo.
 
@@ -656,10 +656,164 @@ o formato do save, o desgaste de guerra e os preços da paz também seguem reser
 
 ### O que fica para o dono decidir
 
-- Se 30 é a régua certa ou se a busca deve entrar antes; o número é uma constante em `hud.gd`.
+- Se 30 é a régua certa ou se a busca deve entrar antes; o número é uma constante em
+  `hud/faixa.gd` (era `hud.gd` antes do §16).
 - Se o cartão deve crescer para 29 e 30 linhas, como passou a fazer (432 e 454), ou se é melhor abrir
   a busca já em 29 e manter 420 sempre.
 - Se o filtro por trecho sem acento basta, ou se precisa de busca por início de palavra e por apelido.
 - Se o contador «N de M» e a frase de vazio são o texto certo, e se o campo deve vir focado (como
   está) ou só com um clique.
 - Se vale acrescentar atalhos ao catálogo para a busca sair do estado dormindo.
+
+## 16. A divisão do hud.gd, fatia 6: a mesma HUD em cinco arquivos
+
+Entregue em 14/12/2026, na mesma máquina. É a fatia do §8 que não muda nada na tela: o
+`scripts/hud.gd` de 7.629 linhas, 357 funções e 428 declarações virou fachada de 214 linhas, e o
+corpo foi para quatro arquivos em `scripts/hud/`. A prova de que a tela não mudou é o retrato: 22
+estados do jogo, antes e depois, em 22 PNGs de 1600 x 900 byte por byte iguais, e a sonda de
+teclado com 26 teclas e a mesma linha em cada passo.
+
+### O que entrou
+
+1. **Os cinco arquivos.** O corpo seguiu a área de cada função, não o tamanho:
+
+   | Arquivo | Linhas | Funções | O que mora nele |
+   |---|---|---|---|
+   | `scripts/hud/faixa.gd` | 2.514 | 89 | a base: barra de recursos e cartão de pesquisa, avisos em fila, botão do turno, placa da vez, minimapa, medidas e ferramentas, mais as 428 declarações |
+   | `scripts/hud/cartao.gd` | 2.068 | 87 | o cartão da unidade, a prévia do ataque, o painel de promoção, o painel da cidade, o painel da casa e o renomeio |
+   | `scripts/hud/telas.gd` | 2.520 | 155 | menu, configurações, partida nova, tecnologia, diplomacia, escolhas, tutorial e progresso, fim de partida e ajuste de tela |
+   | `scripts/hud/atalhos.gd` | 351 | 24 | o cartão do F1, a busca acima de 30 linhas e a legenda |
+   | `scripts/hud.gd` | 214 | 4 | a fachada: `montar`, `atualizar`, `mostrar_cidade` e `mostrar_casa` |
+
+2. **A cadeia.** `faixa.gd` é a base e herda de `CanvasLayer`; `cartao.gd` herda de `faixa.gd`,
+   `telas.gd` de `cartao.gd`, `atalhos.gd` de `telas.gd` e `hud.gd` de `atalhos.gd`. Godot 4 não tem
+   classe parcial, ou seja, não existe «metade de uma classe» em outro arquivo, então a divisão usa
+   herança em cadeia: cada camada enxerga o que está nela e nas anteriores e chama as funções
+   delas direto. O `main.gd` não mudou: o `preload("res://scripts/hud.gd")` continua igual e a HUD
+   inteira segue sendo uma instância só.
+3. **As declarações ficam todas na base.** As 428 declarações (constantes, sinais, variáveis e
+   enums) estão em `faixa.gd`, com lead e bloco iguais ao original. É o que deixa qualquer camada
+   ver `T`, os tokens, os sinais e os campos de estado sem repetir nada. Os divisores de seção
+   originais foram mantidos: 3 na faixa, 5 no cartão, 7 nas telas, e 2 em `hud.gd` («atualização» e
+   «fachada»).
+4. **As chamadas que voltavam.** Só duas funções mudaram de corpo: `mostrar_cidade` e
+   `mostrar_casa`, porque fechavam telas de outra camada. Das chamadas de fechamento, quatro
+   voltavam do cartão para as telas (`esconder_diplomacia` e `esconder_tecnologia`, nas duas
+   funções) e uma, `esconder_cidade` no `mostrar_casa`, é da mesma camada mas subiu junto. Elas
+   moram agora na fachada, que fecha antes de chamar o `super`:
+
+   - `mostrar_cidade`: trava em `_painel_cidade == null`, fecha diplomacia e tecnologia, chama
+     `super.mostrar_cidade(detalhe)`; o cartão fecha a casa e depois o cartão do momento.
+   - `mostrar_casa`: trava em `_painel_casa == null`, fecha cidade, diplomacia e tecnologia, chama
+     `super.mostrar_casa(dados)`; o cartão fecha o cartão do momento.
+
+   A ordem é a de antes: abrir cidade fecha diplomacia, tecnologia, casa e o cartão; abrir casa
+   fecha cidade, diplomacia, tecnologia e o cartão. E painel nulo continua não fechando nada,
+   porque a trava está na fachada, antes de qualquer fechamento.
+
+### O que o gerador conferiu
+
+`build/fatia6_gera.py` (fora do git) regenera a divisão a partir de `build/hud_fatia6_antes.gd`,
+cópia do `hud.gd` original com sha256
+`15c22757fada80f33e0b5123652bbd7047c28a2a8b8a54dcb82e669362602af8`, e reprova se qualquer coisa
+divergir. As 355 funções que não são as duas sobreposições ficaram com lead e corpo byte a byte
+iguais ao original; `mostrar_cidade` e `mostrar_casa` perderam a trava, as chamadas e o comentário
+antigo (4 linhas líquidas cada uma, 8 no total) e ganharam o comentário novo; as 428 declarações
+estão todas em `faixa.gd`, com lead e bloco idênticos. A conta das linhas não brancas: o original
+tem 6.615 (4 de cabeçalho e 6.611 de itens); o gerado tem 6.649 (25 de cabeçalho nos cinco
+arquivos e 6.624 de itens, que são 6.611 menos 8 do patch mais 21 do bloco novo da fachada). Os
+cinco arquivos passam `--check-only` sem imprimir nada além do banner. Os sha256 dos cinco, na
+ordem da tabela de cima: `faixa.gd`
+`1ef5c6f6f59c9cb43ef08e24edf34cabb3786524dc1966e0316da69e60564d91`, `cartao.gd`
+`fbd8a55b3d7a067bb93fd7280f628735e67a51875fc9c5a5f5ddd38948722259`, `telas.gd`
+`e2c7e6a68384c6aeb9ccb9298a528b608d22f70c004f430ec4a7852c17ba2503`, `atalhos.gd`
+`13188b3e09aad5db79c9f979f44dbcf543e6320807e923c36accb20418965985` e `hud.gd`
+`a5ed0ae864cb8fae41e070c5287f0e71a96f5558b0289a7362c9a24306edebf0`.
+
+### A prova de tela
+
+`build/captura_fatia6.gd` abre a cena de verdade numa janela de 1600 x 900, semente 7, e monta 22
+estados da HUD antes e depois da divisão, em `build/fatia6-antes/` e `build/fatia6-depois/`. Os 22
+pares saem com o mesmo tamanho e o mesmo sha256 nos dois lados: o antes e o depois são o mesmo
+arquivo, 22 de 22.
+
+| Estado | Bytes | sha256 (antes = depois) |
+|---|---|---|
+| 01-base-unidade | 374.946 | `37ad4abd543a5f3a` |
+| 02-previa | 384.355 | `36d3bfd9ecaa3479` |
+| 03-cidade | 384.379 | `addbd6115208c4a1` |
+| 04-cidade-renomeio | 385.858 | `4667fcb1ce5c9a64` |
+| 05-casa | 370.298 | `22dd5bdd4503f786` |
+| 06-tecnologia | 205.585 | `d99f0515e65831da` |
+| 07-casa-sobre-tecnologia | 370.298 | `22dd5bdd4503f786` |
+| 08-diplomacia | 141.087 | `0d173e74fac1d596` |
+| 09-cidade-sobre-diplomacia | 384.379 | `addbd6115208c4a1` |
+| 10-escolhas-politicas | 154.039 | `38b272bdfa019da7` |
+| 11-escolhas-doutrinas | 133.773 | `62218647939a2a94` |
+| 12-menu | 26.652 | `c7bcf6fd5cc08704` |
+| 13-configuracoes | 56.624 | `5d387f07b0e70b55` |
+| 14-partida-nova | 123.588 | `e05df98e020f84f5` |
+| 15-progresso | 374.065 | `9896d7c7be66327e` |
+| 16-meta | 360.501 | `cccd5ed298489c33` |
+| 17-fim | 104.793 | `4b4aa165dd87ee74` |
+| 18-atalhos-25 | 166.142 | `ef681bd44d4bcede` |
+| 19-atalhos-36 | 157.876 | `6b0998cfd230a23f` |
+| 20-atalhos-busca-tec | 102.128 | `a84d5b6d996ab553` |
+| 21-atalhos-busca-vazia | 103.885 | `e25d484a6d8d0e3a` |
+| 22-atalhos-31 | 152.968 | `2802a95e4d2d7241` |
+
+O sha256 completo de cada retrato, com o nome e os bytes, está em `build/fatia6_retratos.sha256`.
+Os registros `build/fatia6-antes.log` e `build/fatia6-depois.log` têm 52 linhas não brancas cada um:
+29 são idênticas, incluindo as 22 leituras de estado, e as outras 23 diferem só no nome da pasta
+(«antes» ou «depois»). Dois pares coincidem de propósito: a casa aberta por cima da tecnologia tem
+o mesmo PNG da casa sozinha (05 e 07), e a cidade por cima da diplomacia o mesmo da cidade (03 e
+09), porque o painel cobre a tela de trás; os estados existem para provar que abrir um fecha o
+outro sem sobra.
+
+### A prova de teclado
+
+`build/teclado_fatia6.gd` abre a mesma cena e aperta 26 teclas pelo caminho do jogador (aperta e
+solta, como o autoteste faz), imprimindo a cada passo o estado da HUD: cartão, cidade, casa, tela
+de tecnologia, diplomacia, escolhas, menu, atalhos, legenda, progresso, avisos, contador, seleção e
+renomeio. O percurso: F1 abre e fecha (com a legenda junto), T abre e o Esc fecha, D abre e o Esc
+fecha, C abre o cartão da cidade, F2 abre o renomeio e o Esc cancela, o Esc seguinte fecha o
+cartão e volta ao da unidade, I abre e fecha a casa, O, L e K abrem as três placas de escolhas e o
+Esc fecha, F10 abre o menu e o Esc fecha, F1 abre o cartão, o T fica bloqueado atrás dele, o Esc
+fecha o cartão, o Esc limpa a seleção, o Esc abre o menu e o último Esc fecha o menu. As 29 linhas
+`teclado 6:` de antes e de depois são iguais, uma a uma, e as duas terminam em «26 teclas em 26
+passos».
+
+### A prova de suíte
+
+- **Acessibilidade, 973 provas, 0 falhas**, o mesmo total de antes. É a única suíte que lia o texto
+  do `hud.gd`: ela passou a ler os cinco arquivos por `_ler_fonte_do_hud()`, e as duas chamadas que
+  liam `res://scripts/hud.gd` passaram a usar o ajudante. Na primeira rodada, antes do ajuste, 28
+  das 973 provas falharam, todas de texto (13 da dica da barra, 13 dos sinais de tecla e 2 do foco
+  do menu); as 945 de comportamento passaram. O total esperado não mudou: 973.
+- **Título, 330 provas, 0 falhas**; não mudou nesta fatia.
+- **Autoteste, 919 provas, 0 falhas**, `AUTOTEST OK`; não mudou nesta fatia.
+- **Bateria completa:** 51 suítes, **15.535 provas, 0 falhas**, o mesmo total da rodada 85.
+- **Os oito portões:** `RESULTADO: ok` no fim de `tools/portoes.ps1`. O de refs varreu 130 arquivos
+  com 0 referência com número de linha, o de travessões 398 arquivos com 0 travessão, o de fontes
+  fechou `ok`, o de silhuetas 14 peças e 0 falhas, o `validar.cmd` 0 aviso e o estado 200 turnos
+  com 20 de 20 pontos de controle iguais. Log em `build/portoes_fatia6.log`.
+
+### O que a fatia não fez, e por quê
+
+A divisão é só de arquivo: nenhum desenho, texto, tecla, medida ou regra mudou, e por isso ela não
+tem imagem nova em `docs/estudio/telas/`. O reflow do §4 (o cartão único no canto inferior direito
+em 360 px, com a prévia do combate dentro dele) continua fora, assim como o formato do save, o
+desgaste de guerra e os preços da paz, todos reservados ao dono. As duas sondas de janela rodam a
+cena de verdade e avançam turnos pelo `_next_turn()`; sem `--autotest`, `em_prova` fica falso e o
+`_salvar_automatico` grava o autosave no `user://` do dono. A sonda de teclado deixou
+`autosave.json` e `autosave.json.bak` com o estado dela; os dois foram restaurados byte a byte de
+`build/save_backup` e os seis saves voltaram a ficar iguais ao backup, conferidos por sha256.
+
+### O que fica para o dono decidir
+
+- Se a fronteira das camadas é a que ele quer (`faixa`, `cartão`, `telas`, `atalhos`), ou se o F1
+  deve morar dentro de `telas` e o cartão da unidade junto do painel da cidade. Mudar depois é
+  barato: é mover função e ajustar o `extends`.
+- Se os nomes dos arquivos servem como estão, já que `hud.gd` continua sendo a porta de entrada.
+- Se, antes do reflow do §4, quer que o painel da cidade vire camada própria: hoje o cartão da
+  unidade, a prévia, o painel da cidade e o painel da casa moram todos em `hud/cartao.gd`.

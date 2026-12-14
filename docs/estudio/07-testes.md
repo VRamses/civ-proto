@@ -1293,3 +1293,78 @@ byte por byte iguais: `autosave.json` 202.646, `autosave.json.bak` 201.121, `par
 falhas, e os oito portões com `RESULTADO: ok`. Eram 15.511 provas na rodada 84; as 24 a mais são
 todas da suíte de acessibilidade: 23 em `_conferir_busca_dos_atalhos` e 1 que é o rótulo «Nenhum
 atalho com esse texto», que a varredura de corte passou a medir (196 de texto em 196 de largura).
+
+## Rodada 86, a divisão do hud.gd (14/12/2026)
+
+A fatia 6 do doc 96, a que não muda nada na tela: o `scripts/hud.gd` de 7.629 linhas, 357 funções e
+428 declarações virou fachada de 214 linhas, e o corpo foi para quatro arquivos em `scripts/hud/`:
+`faixa.gd` (base, 2.514 linhas, 89 funções), `cartao.gd` (2.068, 87), `telas.gd` (2.520, 155) e
+`atalhos.gd` (351, 24). Godot 4 não tem classe parcial (não existe «parte de uma classe» em outro
+arquivo), então a divisão usa herança em cadeia: `faixa` herda de `CanvasLayer`, `cartao` de
+`faixa`, `telas` de `cartao`, `atalhos` de `telas` e `hud.gd` de `atalhos`. O `main.gd` não mudou:
+o `preload("res://scripts/hud.gd")` continua igual e a HUD inteira é uma instância só. A prova de
+que nada mudou é a tela, o teclado e as contagens: 22 retratos antes e depois byte por byte iguais,
+as 29 linhas da sonda de teclado iguais e os mesmos 973, 330, 919 e 15.535 de antes.
+
+**O que a prova mede.** `build/fatia6_gera.py` (fora do git) regenera a divisão a partir de
+`build/hud_fatia6_antes.gd`, cópia do original com sha256 `15c22757fada80f3`, e reprova se algo
+divergir: 355 funções byte a byte iguais (lead e corpo), as 428 declarações todas em `faixa.gd`, e
+só `mostrar_cidade` e `mostrar_casa` com corpo diferente. As duas perderam a trava de painel nulo,
+as chamadas de fechamento e o comentário antigo (4 linhas líquidas cada uma) e ganharam o
+comentário novo. As cinco chamadas que fechavam tela de outra camada subiram para a fachada:
+`esconder_diplomacia` e `esconder_tecnologia` nas duas funções, mais `esconder_cidade` no
+`mostrar_casa`. A fachada fecha e chama o `super`; a trava (`_painel_cidade == null`,
+`_painel_casa == null`) também fica nela, antes de qualquer fechamento, então painel nulo continua
+não fechando nada. A ordem é a de antes: cidade fecha diplomacia, tecnologia, casa e cartão; casa
+fecha cidade, diplomacia, tecnologia e cartão. Os cinco arquivos passam `--check-only` sem
+mensagem, e a conta de linhas não brancas fecha: 6.615 no original (4 + 6.611) e 6.649 no gerado
+(25 de cabeçalho e 6.624 de itens, 6.611 menos 8 do patch mais 21 da fachada).
+
+**A prova de tela.** `build/captura_fatia6.gd` abre a cena de verdade numa janela de 1600 x 900,
+semente 7, e monta 22 estados antes e depois da divisão, em `build/fatia6-antes/` e
+`build/fatia6-depois/`: unidade, prévia, cidade, renomeio, casa, tecnologia, casa sobre tecnologia,
+diplomacia, cidade sobre diplomacia, escolhas políticas, escolhas doutrinas, menu, configurações,
+partida nova, progresso, meta, fim, atalhos 25, atalhos 36, busca «tec», busca vazia e atalhos 31.
+Os 22 pares têm o mesmo tamanho e o mesmo sha256; o menor é o 12-menu (26.652 bytes, sha256
+`c7bcf6fd5cc08704`) e o maior o 04-cidade-renomeio (385.858, `4667fcb1ce5c9a64`). A tabela dos 22
+está no §16 do doc 96 e o sha256 completo em `build/fatia6_retratos.sha256`. Dois pares coincidem
+de propósito: 05 casa e 07 casa sobre tecnologia, 03 cidade e 09 cidade sobre diplomacia, porque o
+painel cobre a tela de trás.
+
+**A prova de teclado.** `build/teclado_fatia6.gd` abre a mesma cena e aperta 26 teclas pelo
+caminho do jogador, imprimindo a cada passo o estado da HUD. O percurso cobre F1 abrir e fechar, T,
+D, C com F2 e Esc, o Esc que fecha o cartão da cidade e o Esc que limpa a seleção, I para a casa,
+O, L e K para as escolhas, F10 para o menu, o T bloqueado atrás do F1 aberto e o Esc que fecha o
+menu. As 29 linhas
+`teclado 6:` de antes e de depois são iguais, uma a uma, e as duas terminam em «26 teclas em 26
+passos». Os registros ficam em `build/teclado_fatia6-antes.log` e `build/teclado_fatia6-depois.log`.
+
+**A prova de suíte.** `tools/teste_acessibilidade.gd` foi a única suíte que precisou mudar: é ela
+que lê o fonte do HUD para conferir trechos. Passou a ler os cinco arquivos por
+`_ler_fonte_do_hud()` (as duas chamadas que liam `res://scripts/hud.gd`), e o total esperado ficou
+em 973. Na primeira rodada, com o ajudante ainda não escrito, 28 das 973 provas falharam, todas de
+texto (13 da dica da barra, 13 dos sinais de tecla e 2 do foco do menu); as 945 de comportamento
+passaram. Depois do ajuste, `provas: 973 | falhas: 0`. Título ficou em 330, o autoteste em 919
+(`AUTOTEST OK`), e a bateria completa em 51 suítes e 15.535 provas, os mesmos números da rodada 85.
+Os oito portões fecharam `RESULTADO: ok`; o de refs varreu 130 arquivos com 0 referência com número
+de linha, o de travessões 398 arquivos com 0 travessão, o de silhuetas 14 peças e 0 falhas, e o
+`validar.cmd` 0 aviso.
+
+**O que ficou de fora.** A fatia é só de arquivo: nenhum desenho, texto, tecla, medida ou regra
+mudou, e por isso não há imagem nova em `docs/estudio/telas/`. O reflow do §4 (o cartão único no
+canto inferior direito em 360 px, com a prévia do combate dentro dele), o formato do save, o
+desgaste de guerra e os preços da paz seguem reservados ao dono.
+
+**Os saves do dono.** As sondas de janela rodam a cena de verdade e avançam turnos pelo
+`_next_turn()`; sem `--autotest`, `em_prova` fica falso e o `_salvar_automatico` grava o autosave
+no `user://` do dono. A sonda de teclado deixou `autosave.json` e `autosave.json.bak` com o estado
+dela (mtime 15:43:25 de 14/12/2026). Os dois foram restaurados byte a byte de `build/save_backup`
+e conferidos por sha256; os seis saves voltaram a ficar iguais ao backup: `autosave.json` 202.646,
+`autosave.json.bak` 201.121, `partida.json` 202.646, `partida.json.bak` 11.088,
+`partida.json.bak.dono` 13.985 e `partida.json.dono` 14.029. Os outros quatro não tinham sido
+tocados. Para as próximas sondas de janela: copiar os seis antes de rodar e restaurar depois.
+
+**Números da árvore.** 51 suítes e **15.535 provas com 0 falhas**, `--autotest` com 919 provas ok e
+0 falhas, e os oito portões com `RESULTADO: ok`. A fatia não acrescentou prova nova: os totais são
+os mesmos da rodada 85, e a única mudança de código fora da HUD é o ajudante de leitura das cinco
+fontes em `tools/teste_acessibilidade.gd`.

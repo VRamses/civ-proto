@@ -451,8 +451,21 @@ func _ler_fonte(caminho: String) -> String:
 	return f.get_as_text()
 
 
+func _ler_fonte_do_hud() -> String:
+	# A HUD mora em cinco arquivos desde a fatia 6 do doc 96: a fachada (hud.gd) e as quatro
+	# camadas (hud/faixa.gd, hud/cartao.gd, hud/telas.gd e hud/atalhos.gd). As provas de texto
+	# abaixo valem para o HUD inteiro, então leem os cinco juntos.
+	var partes := ["res://scripts/hud.gd", "res://scripts/hud/faixa.gd",
+		"res://scripts/hud/cartao.gd", "res://scripts/hud/telas.gd",
+		"res://scripts/hud/atalhos.gd"]
+	var texto := ""
+	for caminho in partes:
+		texto += _ler_fonte(caminho) + "\n"
+	return texto
+
+
 func _conferir_teclas_da_barra() -> void:
-	var hud_texto := _ler_fonte("res://scripts/hud.gd")
+	var hud_texto := _ler_fonte_do_hud()
 	var main_texto := _ler_fonte("res://scripts/main.gd")
 	_ok(hud_texto.length() > 1000 and main_texto.length() > 1000, "as duas fontes foram lidas para a prova de teclas")
 	# A dica da barra anuncia só a tecla que não está escrita em botão nenhum. As três que
@@ -1806,7 +1819,7 @@ func _conferir_estados_do_botao() -> void:
 		"o motivo de alcance sai acentuado")
 	_ok(not hud.traduzir_motivo("alvo invalido").contains("invalido"),
 		"nenhum motivo chega cru à tela")
-	var hud_texto := _ler_fonte("res://scripts/hud.gd")
+	var hud_texto := _ler_fonte_do_hud()
 	_ok(not hud_texto.contains("Só o colono funda cidade"),
 		"a linha vermelha do colono não existe mais no HUD")
 	var main_texto := _ler_fonte("res://scripts/main.gd")

@@ -56,3 +56,7 @@ As duplas dos avisos e do texto e as quatro faixas dos atalhos são as únicas q
 atrás: é a HUD sozinha sobre o fundo do tema, porque o que elas comparam é a coluna do canto
 superior direito, os cartões e o cartão do F1, e não o mapa.
 
+A fatia 6, a divisão do `hud.gd` em cinco arquivos, não tem imagem nesta pasta: é um corte de
+arquivo sem mudança visível. A prova dela são 22 retratos do jogo antes e depois, iguais byte a
+byte, com a tabela de sha256 no §16 do doc 96.
+
