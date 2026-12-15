@@ -73,6 +73,21 @@ func _painel_do_progresso(raiz: Control) -> void:
 	_lbl_prog_rodape.size = Vector2(PROG_LARGURA - 32.0, 16.0)
 	_painel_prog.add_child(_lbl_prog_rodape)
 
+	# O dono tirou o cartão da vitória porque ele ficava na cara, e agora quer o cartão de volta
+	# sem que ele volte a ocupar o canto sozinho: a porta de entrada é esta aba, colada no topo
+	# do cartão (32 px de altura e 4 px de respiro até ele). Ela nasce escondida e só aparece
+	# quando o tutorial termina, o mesmo instante em que o cartão troca de conteúdo. Fica
+	# depois do painel na árvore para o anel de foco, que cresce para fora, não ficar por baixo.
+	_aba_vitoria = _botao("Vitória", false)
+	_aba_vitoria.name = "AbaVitoria"
+	_aba_vitoria.position = Vector2(PROG_X, PROG_Y - 36.0)
+	_aba_vitoria.size = Vector2(104.0, 32.0)
+	_aba_vitoria.custom_minimum_size = Vector2(104.0, 32.0)
+	_aba_vitoria.tooltip_text = "Abrir o caminho da vitória"
+	_aba_vitoria.visible = false
+	_aba_vitoria.pressed.connect(alternar_vitoria)
+	raiz.add_child(_aba_vitoria)
+
 
 # O cartão mede o texto que está dentro dele. O tutorial cabe em 104 (duas linhas), a lista da
 # vitória não (três linhas, 54 px), e antes de medir era o rodapé que subia por cima do texto.
@@ -583,8 +598,11 @@ func _tela_da_diplomacia(raiz: Control) -> void:
 	_lbl_dip_titulo.size = Vector2(DIP_COLUNA, 16.0)
 	_cartao_dip.add_child(_lbl_dip_titulo)
 
-	# O nome da civilização é o assunto do dossiê; o título do líder vem abaixo, menor,
-	# porque é a mesma pessoa e não uma segunda linha de título.
+	# O líder é o assunto do dossiê: a linha maior leva o título com o epíteto (campo
+	# `titulo` do dado) e o povo vem abaixo, menor, como contexto. O arquivo guarda o povo
+	# em `nome` por herança, então a tela lê pelo sentido; os nomes dos rótulos continuam
+	# os antigos (`_lbl_dip_nome` é o líder, `_lbl_dip_lider` é o povo) porque o resto do
+	# HUD e as provas já os conhecem assim.
 	_lbl_dip_nome = _rotulo("", T.TEXTO_5, TEXTO)
 	_lbl_dip_nome.position = Vector2(DIP_MARGEM, 40.0)
 	_lbl_dip_nome.size = Vector2(DIP_COLUNA, 32.0)
@@ -928,6 +946,18 @@ func maiuscula_inicial(texto: String) -> String:
 	return texto.substr(0, 1).to_upper() + texto.substr(1)
 
 
+## As duas linhas do cabeçalho do dossiê, na ordem em que a tela as desenha: a maior com o
+## líder (campo `titulo` do dado) e a menor com o povo (campo `nome`). O arquivo guarda o povo
+## em `nome` por herança, então a leitura é por sentido. Sem título, o povo sobe para a linha
+## maior e a menor fica vazia: o cartão de erro abre com "Rival", não com um buraco no topo.
+static func linhas_do_lider(dados: Dictionary) -> Array[String]:
+	var lider := String(dados.get("titulo", ""))
+	var povo := String(dados.get("nome", "Outro povo"))
+	if lider == "":
+		return [povo, ""]
+	return [lider, povo]
+
+
 func _desenhar_diplomacia(dados: Dictionary) -> void:
 	# A identidade do líder chega como dicionário montado pela cena. A visão crua da simulação
 	# usa a mesma chave `lider` para o id do líder, que é uma String: a HUD só aceita o
@@ -945,8 +975,12 @@ func _desenhar_diplomacia(dados: Dictionary) -> void:
 	_lbl_dip_opiniao.text = "OPINIÃO %s SOBRE VOCÊ" % ("DELA" if fem else "DELE")
 	_lbl_dip_motivos.text = "POR QUE %s PENSA ISSO" % ("ELA" if fem else "ELE")
 	_lbl_dip_pede.text = "O QUE %s PEDE" % ("ELA" if fem else "ELE")
-	_lbl_dip_nome.text = String(dados.get("nome", "Outro povo"))
-	_lbl_dip_lider.text = String(dados.get("titulo", ""))
+	# O líder é quem fala, então ocupa a linha maior; o povo fica na linha menor e segue
+	# também na placa ao lado do retrato. As duas linhas saem da mesma função que a prova
+	# lê, para a ordem não poder divergir entre o desenho e o teste.
+	var linhas := linhas_do_lider(dados)
+	_lbl_dip_nome.text = linhas[0]
+	_lbl_dip_lider.text = linhas[1]
 
 	var opiniao := clampi(int(dados.get("opiniao", 50)), 0, 100)
 	var faixa := String(dados.get("faixa", DIPLOMACIA.NEUTRO))
@@ -978,8 +1012,9 @@ func _desenhar_diplomacia(dados: Dictionary) -> void:
 
 # A placa do líder: quem fala, com a cor, o adorno, a silhueta e o emblema do povo. A
 # identidade chega em `dados["lider"]`, montada na cena a partir do líder da partida; sem ela
-# a placa cai na silhueta vetorial e o nome fica em branco, em vez de a tela abrir com um
-# retângulo de papel vazio.
+# a placa cai na silhueta vetorial e a legenda fica em branco, em vez de a tela abrir com um
+# retângulo de papel vazio. A legenda é o povo, que é de quem o rosto é; o nome do líder já
+# está na linha maior do dossiê.
 func _preencher_placa_do_lider(dados: Dictionary) -> void:
 	if _cartao_do_lider == null:
 		return
@@ -993,9 +1028,9 @@ func _preencher_placa_do_lider(dados: Dictionary) -> void:
 	_tela_do_lider.queue_redraw()
 
 
-# A placa espelho: a legenda dela não repete o nome do povo, que já está na fita do topo e no
-# título do dossiê. Ela responde o que a outra placa responde (de quem é aquele rosto), e a
-# resposta do seu lado é "VOCÊ". A faixa leva a cor do seu povo, então as duas placas se
+# A placa espelho: a legenda dela não repete o nome do povo, que já está na fita do topo e na
+# linha menor do dossiê. Ela responde o que a outra placa responde (de quem é aquele rosto), e
+# a resposta do seu lado é "VOCÊ". A faixa leva a cor do seu povo, então as duas placas se
 # distinguem pela cor antes de qualquer palavra.
 func _preencher_placa_do_jogador() -> void:
 	if _cartao_do_jogador == null:
@@ -1394,10 +1429,30 @@ func texto_da_opiniao() -> String:
 	return "Opinião: %d de 100 (%s)" % [_opiniao_dip, maiuscula_inicial(_faixa_dip)]
 
 
+## A frase que identifica o líder: primeiro ele, com o epíteto, e depois o povo entre
+## parênteses. O parêntese evita a corrente de "da ... da" que uma vírgula criaria quando o
+## epíteto já traz artigo ("Vitória, a Rainha do Império (Inglaterra)"). Sem uma das partes,
+## devolve só a que existe, sem parêntese vazio.
+static func frase_do_lider(lider: String, povo: String) -> String:
+	if lider.is_empty():
+		return povo
+	if povo.is_empty():
+		return lider
+	return "%s (%s)" % [lider, povo]
+
+
 func texto_do_lider() -> String:
 	if _lbl_dip_nome == null or _lbl_dip_lider == null:
 		return ""
-	return _lbl_dip_nome.text + ", " + _lbl_dip_lider.text
+	return frase_do_lider(_lbl_dip_nome.text, _lbl_dip_lider.text)
+
+
+## As duas linhas do cabeçalho, na ordem em que a tela as desenha: a maior com o líder e a
+## menor com o povo. A prova de tela confere a ordem por aqui, sem escavar os rótulos.
+func linhas_do_lider_na_tela() -> Array[String]:
+	if _lbl_dip_nome == null or _lbl_dip_lider == null:
+		return []
+	return [_lbl_dip_nome.text, _lbl_dip_lider.text]
 
 
 func texto_da_promessa() -> String:
@@ -2184,6 +2239,11 @@ func mostrar_tutorial(dados: Dictionary) -> void:
 	if _painel_prog == null:
 		return
 	_prog_modo = "tutorial"
+	# Enquanto o tutorial corre, a aba da vitória não existe para o jogador: o cartão do canto
+	# ainda é a dica do passo, e abrir o caminho da vitória por cima dela trocaria a lição.
+	_vitoria_aberta = false
+	if _aba_vitoria != null:
+		_aba_vitoria.visible = false
 	_lbl_prog_titulo.text = "TUTORIAL   %s" % String(dados.get("progresso", ""))
 	_pintar_texto(_lbl_prog_titulo, AMBAR)
 	_por_texto(_lbl_prog_texto, String(dados.get("texto", "")), LINHAS_DO_PROGRESSO)
@@ -2197,14 +2257,29 @@ func mostrar_tutorial(dados: Dictionary) -> void:
 	_painel_prog.visible = not _prog_escondido
 
 
+func focar_controle_inicial() -> bool:
+	# Com o mapa livre o Tab entra pelo unico botao fixo do HUD, a aba Vitoria. Sem foco
+	# anterior o Godot nao escolhe um primeiro controle sozinho; a tecla e recebida aqui e
+	# entrega o foco a aba, que continua sendo um botao normal para o Enter abrir e fechar.
+	if _aba_vitoria != null and _aba_vitoria.is_visible_in_tree():
+		_aba_vitoria.grab_focus()
+		return true
+	return false
+
+
 func mostrar_meta(dados: Dictionary) -> void:
-	# O cartão "RUMO À VITÓRIA" saiu da tela em 05/12/2026 a pedido do dono: a fita do topo já
-	# mostra a cultura contra a meta, e o cartão repetia a mesma conta em três linhas no canto em
-	# que o mapa importa. O texto continua sendo escrito porque é dele que sai o rodapé de legado
-	# que a prova do tutorial confere; o que não acontece mais é ele aparecer.
+	# O cartão "RUMO À VITÓRIA" saiu da tela em 05/12/2026 a pedido do dono e voltou como aba
+	# em 14/12/2026 (item 8 do doc 100): o texto continua sendo escrito para o cartão e para o
+	# rodapé de legado, mas ele nasce fechado e só a aba Vitória o abre. A cena chama este
+	# método em toda atualização do HUD, então nada aqui pode fechar um cartão que o jogador
+	# abriu: _vitoria_aberta manda, e a aba só reaparece quando o tutorial já terminou.
 	if _painel_prog == null:
 		return
 	_prog_modo = "meta"
+	if _aba_vitoria != null:
+		# A partida encerrada tem prioridade: se a tela de fim já está na frente, a aba não
+		# pode voltar por cima dela numa atualização tardia do HUD.
+		_aba_vitoria.visible = _painel_fim == null or not _painel_fim.visible
 	_lbl_prog_titulo.text = "RUMO À VITÓRIA"
 	_pintar_texto(_lbl_prog_titulo, VERDE)
 	var progresso: Dictionary = dados.get("progresso", {})
@@ -2229,16 +2304,24 @@ func mostrar_meta(dados: Dictionary) -> void:
 	]
 	_por_texto(_lbl_prog_texto, "\n".join(linhas), LINHAS_DO_PROGRESSO)
 	_pintar_texto(_lbl_prog_texto, TEXTO)
-	_lbl_prog_rodape.text = "Legado   você %d   ·   outro povo %d   ·   F1 esconde" % [
+	# F1 não fecha mais este cartão, então o rodapé não pode prometer o que a tecla não faz:
+	# quem fecha é a própria aba, que agora tem o nome do caminho que abre.
+	_lbl_prog_rodape.text = "Legado   você %d   ·   outro povo %d   ·   aba fecha" % [
 		int(dados.get("legado", 0)), int(dados.get("legado_rival", 0))]
 	_pintar_texto(_lbl_prog_rodape, SECUNDARIO)
 	_ajustar_cartao_progresso()
-	_painel_prog.visible = false
+	_painel_prog.visible = _vitoria_aberta
 
 
 func esconder_progresso() -> void:
+	# Fechar de vez (menu, tela de fim, partida nova) também zera a escolha da aba: sem isso, o
+	# próximo mostrar_meta reabriria um cartão que o jogador já tinha deixado para trás.
 	if _painel_prog != null:
 		_painel_prog.visible = false
+	_vitoria_aberta = false
+	_prog_modo = ""
+	if _aba_vitoria != null:
+		_aba_vitoria.visible = false
 
 
 func progresso_em_exibicao() -> String:
@@ -2247,12 +2330,29 @@ func progresso_em_exibicao() -> String:
 	return _prog_modo
 
 
+func alternar_vitoria() -> bool:
+	# A aba só vale quando o tutorial já terminou: durante ele o cartão do canto é a dica do
+	# passo, e a aba está escondida. Devolve se o cartão ficou aberto, para o chamador e para
+	# a prova não precisarem ler o estado por dentro.
+	if _painel_prog == null or _prog_modo != "meta":
+		return false
+	_vitoria_aberta = not _vitoria_aberta
+	_painel_prog.visible = _vitoria_aberta
+	return _vitoria_aberta
+
+
+func vitoria_em_exibicao() -> bool:
+	return _painel_prog != null and _painel_prog.visible \
+		and _prog_modo == "meta" and _vitoria_aberta
+
+
 func alternar_progresso() -> bool:
-	# F1 liga e desliga o cartão; o estado fica no HUD para a cena não precisar guardar.
+	# F1 liga e desliga o cartão do tutorial; o estado fica no HUD para a cena não precisar
+	# guardar. O caminho da vitória tem porta própria (a aba), então F1 não o abre nem o fecha:
+	# o dono pediu a aba dedicada e a tecla continua sendo só a dica do tutorial.
 	_prog_escondido = not _prog_escondido
-	if _painel_prog != null:
-		# F1 continua valendo para o cartão do tutorial, que é o único que ainda aparece.
-		_painel_prog.visible = not _prog_escondido and _prog_modo != "" and _prog_modo != "meta"
+	if _painel_prog != null and _prog_modo != "meta":
+		_painel_prog.visible = not _prog_escondido and _prog_modo != ""
 	return not _prog_escondido
 
 
@@ -2303,6 +2403,10 @@ func mostrar_fim(fase: String, motivo: String, detalhe: Dictionary = {}) -> void
 	esconder_previsao()
 	esconder_unidade()
 	esconder_progresso()
+	# O esconder_progresso já tira a aba; repetir aqui deixa explícito que a tela de fim cobre
+	# o canto inteiro, e não só o cartão, mesmo que o estado mude entre as duas chamadas.
+	if _aba_vitoria != null:
+		_aba_vitoria.visible = false
 	_painel_fim.visible = true
 	if _btn_nova_partida != null:
 		_btn_nova_partida.grab_focus()

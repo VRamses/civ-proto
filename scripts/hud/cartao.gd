@@ -3,6 +3,17 @@ extends "res://scripts/hud/faixa.gd"
 # de promoção, o painel da cidade e o painel da casa. Herda de hud/faixa.gd; as telas e os
 # atalhos (hud/telas.gd e hud/atalhos.gd) herdam desta camada, e a HUD (hud.gd) é a fachada.
 
+const TERRITORIO := preload("res://scripts/sim/territorio.gd")
+# Rótulo de cada chave de rendimento na tela. A ordem de exibição é a de TERRITORIO.CHAVES,
+# a mesma que a casa usa, para o painel da cidade e o da casa contarem do mesmo jeito.
+const ROTULOS_DO_RENDIMENTO := {
+	"comida": "Comida",
+	"producao": "Produção",
+	"ouro": "Ouro",
+	"ciencia": "Ciência",
+	"cultura": "Cultura",
+}
+
 func _cartao_da_unidade(raiz: Control) -> void:
 	# O cartão tem duas linhas de conteúdo antes das ações: nome com vida e detalhe. A
 	# linha de ações fica no fluxo abaixo delas, e a ajuda fecha o cartão. Cartão sem ação
@@ -1202,6 +1213,12 @@ func mostrar_cidade(detalhe: Dictionary) -> void:
 	var de_maravilhas := int(detalhe.get("felicidade_maravilhas", 0))
 	if de_maravilhas != 0:
 		conta_da_felicidade += ", maravilhas %d" % de_maravilhas
+	# O número de edifícios sozinho não responde "de onde veio": a mesma dica passa a nomear
+	# as construções erguidas que dão felicidade, com o quanto cada uma dá. A conta continua
+	# a da simulação; esta linha só abre a parcela dos edifícios.
+	var nomes_da_felicidade := _texto_dos_edificios_da_felicidade(id)
+	if nomes_da_felicidade != "":
+		conta_da_felicidade += "\nEdifícios: " + nomes_da_felicidade
 	_lbl_cid_info.tooltip_text = conta_da_felicidade
 	# Cidade de outro povo é leitura: o botão de renomear some em vez de abrir um campo
 	# que a simulação recusaria.
@@ -1651,6 +1668,10 @@ func _desenhar_opcoes(detalhe: Dictionary, rival: bool) -> void:
 	var erguidas := _texto_das_maravilhas_erguidas(detalhe)
 	if erguidas != "":
 		_lista_cidade.add_child(_nota_da_lista(erguidas, T.TEXTO_1, FRACO))
+	# A produção que a cidade entrega não é a soma de tudo o que está no raio: é a soma das
+	# casas que a população trabalha. Sem esta seção, o jogador via o total e não via de onde
+	# ele vinha, nem por que comprar uma casa boa às vezes não mudava nada.
+	_desenhar_casas_trabalhadas(detalhe)
 	# Devolve a rolagem e o foco para onde estavam. O foco era o que morria de verdade a cada
 	# ordem, porque a linha antiga ia embora com o foco dentro. A rolagem costuma sobreviver
 	# sozinha, já que a lista nova tem a mesma altura, mas repor é o que segura o caso de a
@@ -1876,6 +1897,193 @@ func _texto_das_maravilhas_erguidas(detalhe: Dictionary) -> String:
 	return "Erguidas nesta cidade: %s" % ", ".join(nomes)
 
 
+# ------------------------------------------------------------------ edifícios e casas
+
+func _catalogo_de_edificios() -> Dictionary:
+	# O painel não carrega o catálogo: ele lê o que a simulação já tem em memória. Sem jogo
+	# (testes que chamam mostrar_cidade direto), a leitura devolve vazio e o painel desenha
+	# só o que veio no detalhe, como antes.
+	if _jogo == null:
+		return {}
+	var bruto = _jogo.get("catalogo_edificios")
+	if bruto is Dictionary:
+		var catalogo: Dictionary = bruto
+		return catalogo
+	return {}
+
+
+func _edificio_do_catalogo(item_id: String) -> Dictionary:
+	var bruto = _catalogo_de_edificios().get(item_id, {})
+	if bruto is Dictionary:
+		var edificio: Dictionary = bruto
+		return edificio
+	return {}
+
+
+func _edificios_construidos(cidade_id: int) -> Array:
+	# A lista de obras erguidas mora na cidade da simulação, não no detalhe. Ler por id evita
+	# duplicar essa lista no que cidade_detalhe entrega.
+	if _jogo == null or not _jogo.has_method("cidade_por_id"):
+		return []
+	var cidade_bruta = _jogo.cidade_por_id(cidade_id)
+	if not (cidade_bruta is Dictionary):
+		return []
+	var cidade: Dictionary = cidade_bruta
+	var bruto = cidade.get("edificios", [])
+	if bruto is Array:
+		var lista: Array = bruto
+		return lista
+	return []
+
+
+func _texto_dos_edificios_da_felicidade(cidade_id: int) -> String:
+	# A parcela "edifícios" da conta de felicidade é a soma do rendimento de felicidade do
+	# catálogo para cada obra erguida. Nomear essas obras reproduz o número que a simulação
+	# já somou, sem inventar uma segunda regra.
+	var catalogo := _catalogo_de_edificios()
+	var partes := PackedStringArray()
+	for item_bruto in _edificios_construidos(cidade_id):
+		var id := ""
+		if item_bruto is String:
+			id = String(item_bruto)
+		elif item_bruto is Dictionary:
+			id = String((item_bruto as Dictionary).get("id", ""))
+		if id == "" or not catalogo.has(id):
+			continue
+		var edificio_bruto = catalogo[id]
+		if not (edificio_bruto is Dictionary):
+			continue
+		var edificio: Dictionary = edificio_bruto
+		var renda_bruta = edificio.get("rendimento", {})
+		if not (renda_bruta is Dictionary):
+			continue
+		var felicidade := int((renda_bruta as Dictionary).get("felicidade", 0))
+		if felicidade <= 0:
+			continue
+		var nome := String(edificio.get("nome", id.capitalize()))
+		partes.append("%s +%d" % [nome, felicidade])
+	if partes.is_empty():
+		return ""
+	return ", ".join(partes)
+
+
+func _renda_do_edificio(edificio: Dictionary) -> String:
+	# A linha visível do edifício comum segue a ordem da casa: comida, produção, ouro, ciência,
+	# cultura e, por último, felicidade e defesa. Zero não aparece; edifício sem efeito nenhum
+	# diz isso com todas as letras em vez de ficar com a linha vazia.
+	var partes := PackedStringArray()
+	var renda_bruta = edificio.get("rendimento", {})
+	if renda_bruta is Dictionary:
+		var renda: Dictionary = renda_bruta
+		for chave: String in TERRITORIO.CHAVES:
+			var valor := int(renda.get(chave, 0))
+			if valor > 0:
+				partes.append("%s +%d" % [String(ROTULOS_DO_RENDIMENTO.get(chave, chave)), valor])
+		var felicidade := int(renda.get("felicidade", 0))
+		if felicidade > 0:
+			partes.append("Felicidade +%d" % felicidade)
+	var defesa := int(edificio.get("defesa", 0))
+	if defesa > 0:
+		partes.append("Defesa +%d" % defesa)
+	if partes.is_empty():
+		return "Sem rendimento direto"
+	return " · ".join(partes)
+
+
+func _texto_do_rendimento(renda: Dictionary) -> String:
+	var partes := PackedStringArray()
+	for chave: String in TERRITORIO.CHAVES:
+		var valor := int(renda.get(chave, 0))
+		if valor != 0:
+			partes.append("%s +%d" % [String(ROTULOS_DO_RENDIMENTO.get(chave, chave)), valor])
+	if partes.is_empty():
+		return "Sem rendimento"
+	return " · ".join(partes)
+
+
+func _texto_do_total(renda: Dictionary) -> String:
+	# O total mostra as cinco chaves mesmo quando valem zero: é a conta inteira da cidade, e
+	# esconder zero aqui faria o jogador comparar linhas de casas com um total de formato
+	# diferente.
+	var partes := PackedStringArray()
+	for chave: String in TERRITORIO.CHAVES:
+		partes.append("%s +%d" % [String(ROTULOS_DO_RENDIMENTO.get(chave, chave)), int(renda.get(chave, 0))])
+	return "Total das casas: " + " · ".join(partes)
+
+
+func _casas_trabalhadas(detalhe: Dictionary) -> Array:
+	# A escolha das casas é da simulação, não do painel: a mesma função que rendimento_da_cidade
+	# usa devolve as casas e o rendimento de cada uma, com a melhoria já somada. Só desenha
+	# quando o detalhe traz o centro e o raio; detalhe de teste sem eles não ganha seção.
+	if _jogo == null:
+		return []
+	var centro = detalhe.get("tile", null)
+	if not (centro is Vector2i):
+		return []
+	var mapa = _jogo.get("mapa")
+	if mapa == null:
+		return []
+	var extras := {}
+	if _jogo.has_method("_extras_das_casas"):
+		var bruto = _jogo._extras_das_casas()
+		if bruto is Dictionary:
+			extras = bruto
+	var raio := int(detalhe.get("raio", TERRITORIO.RAIO_INICIAL))
+	var populacao := int(detalhe.get("pop", 0))
+	return TERRITORIO.casas_trabalhadas(mapa, centro, raio, populacao, extras)
+
+
+func _linha_da_casa_trabalhada(item: Dictionary) -> Control:
+	var casa := Vector2i.ZERO
+	var casa_bruta = item.get("casa", Vector2i.ZERO)
+	if casa_bruta is Vector2i:
+		casa = casa_bruta
+	var renda := {}
+	var renda_bruta = item.get("rendimento", {})
+	if renda_bruta is Dictionary:
+		renda = renda_bruta
+	var linha := Control.new()
+	linha.custom_minimum_size = Vector2(0.0, 24.0)
+	linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	linha.set_meta("casa", casa)
+	var nome := _rotulo("", T.TEXTO_1, TEXTO)
+	nome.position = Vector2(12.0, 3.0)
+	nome.size = Vector2(92.0, 18.0)
+	linha.add_child(nome)
+	_por_texto(nome, "Casa %d, %d" % [casa.x, casa.y])
+	var valores := _rotulo("", T.TEXTO_1, SECUNDARIO)
+	valores.position = Vector2(104.0, 3.0)
+	valores.size = Vector2(CIDADE_INTERNA - 116.0, 18.0)
+	linha.add_child(valores)
+	_por_texto(valores, _texto_do_rendimento(renda))
+	return linha
+
+
+func _desenhar_casas_trabalhadas(detalhe: Dictionary) -> void:
+	var casas := _casas_trabalhadas(detalhe)
+	if casas.is_empty():
+		return
+	var quantas := casas.size()
+	var palavra := "1 casa" if quantas == 1 else "%d casas" % quantas
+	var titulo := _nota_da_lista("CASAS TRABALHADAS", T.TEXTO_1, SECUNDARIO)
+	titulo.set_meta("papel", "casas_titulo")
+	_lista_cidade.add_child(titulo)
+	var regra := _nota_da_lista(
+		"Trabalha %s do raio: população + 1, as de maior rendimento."
+			% palavra, T.TEXTO_1, FRACO)
+	regra.set_meta("papel", "casas_regra")
+	_lista_cidade.add_child(regra)
+	for item_bruto in casas:
+		if item_bruto is Dictionary:
+			_lista_cidade.add_child(_linha_da_casa_trabalhada(item_bruto))
+	var renda_bruta = detalhe.get("rendimento", {})
+	if renda_bruta is Dictionary:
+		var renda: Dictionary = renda_bruta
+		var total := _nota_da_lista(_texto_do_total(renda), T.TEXTO_1, TEXTO)
+		total.set_meta("papel", "casas_total")
+		_lista_cidade.add_child(total)
+
+
 func _nota_da_lista(texto: String, tamanho: int, cor: Color) -> MarginContainer:
 	# O VBox não tem margem interna; a caixa dá o mesmo respiro de 12 px das linhas e
 	# deixa o texto do resumo alinhado com o nome dos itens.
@@ -1957,6 +2165,23 @@ func _linha_da_opcao(op: Dictionary, fila_id: String, progresso: int,
 	b.add_child(d)
 	_por_texto(d, detalhe)
 
+	# Edifício comum passou a ter a mesma linha de rendimento que a maravilha já tinha: sem
+	# ela, o amigo via o custo e não via o que a obra entrega, e a felicidade era o único
+	# efeito que aparecia em algum lugar. A descrição completa fica na dica do ponteiro para
+	# não gastar a altura da lista, que já rola.
+	var edificio := _edificio_do_catalogo(item_id)
+	var renda_do_edificio := ""
+	if not eh_maravilha and not edificio.is_empty():
+		renda_do_edificio = _renda_do_edificio(edificio)
+		if renda_do_edificio != "":
+			b.custom_minimum_size = Vector2(0.0, CIDADE_LINHA + 20.0)
+			var lbl_renda := _rotulo("", T.TEXTO_1, FRACO if rival else SECUNDARIO)
+			lbl_renda.position = Vector2(12.0, 51.0)
+			lbl_renda.size = Vector2(CIDADE_INTERNA - 24.0 - (112.0 if tem_compra else 0.0), 18.0)
+			lbl_renda.set_meta("papel", "renda")
+			b.add_child(lbl_renda)
+			_por_texto(lbl_renda, renda_do_edificio)
+
 	if eh_maravilha and not tem_compra:
 		# Maravilha não tem preço em ouro, então a direita da linha está livre, e é onde os dois
 		# números que decidem a obra cabem sem empurrar nome, custo e turnos: o Legado que ela
@@ -1982,6 +2207,14 @@ func _linha_da_opcao(op: Dictionary, fila_id: String, progresso: int,
 			lbl_renda.set_meta("papel", "renda")
 			b.add_child(lbl_renda)
 			d.size = Vector2(CIDADE_INTERNA - 24.0 - 102.0, 18.0)
+
+	# A dica da linha leva nome, conta, rendimento e, por último, a descrição que veio do
+	# catálogo. A ordem segue a leitura da tela, e o texto comprido não rouba altura de lista.
+	if not edificio.is_empty():
+		var descricao := String(edificio.get("descricao", "")).strip_edges()
+		if descricao != "":
+			var dica := String(b.tooltip_text)
+			b.tooltip_text = descricao if dica == "" else dica + "\n" + descricao
 
 	if tem_compra:
 		# Preço em ouro é opcional: sem o campo a simulação não oferece compra e nenhum

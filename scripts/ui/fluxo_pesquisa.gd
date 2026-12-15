@@ -34,9 +34,21 @@ const VAO := 34.0
 const NO_ALTURA := 88.0
 const NO_ESPACO := 10.0
 const CABECALHO := 20.0
-# Canal é a faixa livre de 12 px de cada lado da coluna por onde corre a linha que contorna
-# um nó em vez de atravessá-lo.
-const CANAL := 12.0
+# Trilho é o vão vertical entre colunas por onde corre o trecho de uma linha que contorna
+# um nó. O vão mede 34 px entre colunas e 24 px nas margens; os trilhos ficam centrados e
+# guardam 4 px entre si, para duas linhas não se encostarem.
+const TRILHO_MARGEM := 3.0
+const TRILHO_PASSO := 4.0
+# Faixa é o vão horizontal de 10 px entre duas linhas de tecnologia por onde corre o trecho
+# horizontal de uma linha que contorna os nós. Até três linhas cabem com 3 px entre elas.
+const FAIXA_MARGEM := 2.0
+const FAIXA_PASSO := 3.0
+# Saídas descem e entradas sobem a partir do centro da lateral do nó. A folga de 4 px e o
+# limite de 36 px cabem nos 44 px de meia altura do nó e nunca deixam uma saída e uma
+# entrada no mesmo y, que era a sobreposição que o jogador via como uma linha só.
+const FOLGA_DA_LATERAL := 4.0
+const PASSO_DA_LATERAL := 8.0
+const LIMITE_DA_LATERAL := 36.0
 const TEXTO_MARGEM := 12.0
 const MARCA_LARGURA := 72.0
 
@@ -54,6 +66,9 @@ var _arestas: Array = []
 var _dividir_em := -1
 var _selecionado := ""
 var _sob_o_ponteiro := ""
+# Nós da cadeia de pré-requisitos do nó sob o ponteiro, incluindo ele. A aresta leva o
+# destaque junto, então o desenho e a prova leem a mesma decisão.
+var _cadeia: Dictionary = {}
 var _largura_da_coluna := COLUNA
 var _passo_das_colunas := COLUNA + VAO
 # Tamanho que o grafo pede ao pai: a largura do conteúdo (2270 px com as 8 eras), que é o
@@ -63,6 +78,7 @@ var _altura_do_conteudo := 0.0
 var _paleta: Dictionary = {}
 var _caixas: Dictionary = {}
 var _anel: StyleBoxFlat = null
+var _anel_da_cadeia: StyleBoxFlat = null
 var _concluidas := 0
 var _total := 0
 # Ciência por turno do império, para o nó escrever também o tempo: zero significa "não sei",
@@ -103,6 +119,8 @@ func definir_tecnologias(defs: Dictionary, catalogo: Dictionary = {}) -> void:
 	_botoes.clear()
 	_eras.clear()
 	_arestas.clear()
+	_cadeia.clear()
+	_sob_o_ponteiro = ""
 	_dividir_em = -1
 	_concluidas = 0
 	_total = 0
@@ -471,13 +489,15 @@ func _requisitos(catalogo: Dictionary, tec_id: String) -> Array:
 	return requer
 
 
-func _deslocamento(indice: int, quantos: int) -> float:
-	# Espalha os pontos de saída e de entrada pela lateral do nó: seis linhas saindo do
-	# mesmo pixel viram um borrão, e o jogador não vê qual sai de onde.
+func _deslocamento(indice: int, quantos: int, lado: float) -> float:
+	# Espalha as saídas para baixo e as entradas para cima, a partir do centro da lateral.
+	# A separação por lado é o que impede que a linha que sai de um nó e a que entra no nó da
+	# coluna seguinte dividam o mesmo y no vão e pareçam uma linha só.
 	if quantos <= 1:
-		return 0.0
-	var passo := minf(8.0, (NO_ALTURA - 24.0) / float(quantos - 1))
-	return (float(indice) - float(quantos - 1) * 0.5) * passo
+		return FOLGA_DA_LATERAL * lado
+	var passo := minf(PASSO_DA_LATERAL,
+		(LIMITE_DA_LATERAL - FOLGA_DA_LATERAL) / float(quantos - 1))
+	return lado * (FOLGA_DA_LATERAL + float(indice) * passo)
 
 
 func _ligar_arestas(catalogo: Dictionary) -> void:
@@ -496,14 +516,15 @@ func _ligar_arestas(catalogo: Dictionary) -> void:
 			saidas[pre] = int(saidas.get(pre, 0)) + 1
 			entradas[tec_id] = int(entradas.get(tec_id, 0)) + 1
 
-	# Duas cores e uma divisão só, como a linha da rota: a aresta é forte quando chega a um
-	# nó aberto, e é fraca quando o alvo ainda está bloqueado. A lista fica com as fortes na
-	# frente e _dividir_em guarda o índice da primeira fraca; o desenho percorre a lista de
-	# trás para a frente, então as fortes ficam por cima.
+	var linhas := 1
+	for chave in _por_id:
+		linhas = maxi(linhas, int(_por_id[chave]["linha"]) + 1)
+
+	# Primeiro monta todas as arestas e os trechos que disputam trilho. A ordem de _por_id é
+	# a ordem do catálogo, então o desenho é o mesmo em toda montagem.
 	var usadas_saida := {}
 	var usadas_entrada := {}
-	var fortes: Array = []
-	var fracas: Array = []
+	var candidatas: Array = []
 	var indice := 0
 	for chave in _por_id:
 		var tec_id := String(chave)
@@ -520,66 +541,355 @@ func _ligar_arestas(catalogo: Dictionary) -> void:
 			var aresta := {
 				"de": pre,
 				"para": tec_id,
-				"saida": _deslocamento(indice_saida, int(saidas[pre])),
-				"entrada": _deslocamento(indice_entrada, int(entradas[tec_id])),
-				"canal": float(indice % 3 - 1) * 4.0,
-				"desvio": float(indice % 3 - 1) * 2.0,
+				"saida": _deslocamento(indice_saida, int(saidas[pre]), 1.0),
+				"entrada": _deslocamento(indice_entrada, int(entradas[tec_id]), -1.0),
+				"destaque": false,
+				"indice": indice,
 			}
-			aresta["pontos"] = _rota(de, para, aresta)
-			if _aberto(String(_estados.get(tec_id, ""))):
-				fortes.append(aresta)
-			else:
-				fracas.append(aresta)
+			_montar_caminho(aresta, de, para, linhas)
+			candidatas.append(aresta)
 			indice += 1
+
+	_atribuir_faixas(candidatas)
+	_atribuir_trilhos(candidatas)
+
+	# Duas cores e uma divisão só, como a linha da rota: a aresta é forte quando chega a um
+	# nó aberto, e é fraca quando o alvo ainda está bloqueado. A lista fica com as fortes na
+	# frente e _dividir_em guarda o índice da primeira fraca; o desenho percorre a lista de
+	# trás para a frente, então as fortes ficam por cima.
+	var fortes: Array = []
+	var fracas: Array = []
+	for aresta in candidatas:
+		aresta["pontos"] = _rota(_por_id[String(aresta["de"])],
+			_por_id[String(aresta["para"])], aresta)
+		if _aberto(String(_estados.get(String(aresta["para"]), ""))):
+			fortes.append(aresta)
+		else:
+			fracas.append(aresta)
 	_arestas = fortes + fracas
 	if not fracas.is_empty():
 		_dividir_em = fortes.size()
 
 
-func _rota(de: Dictionary, para: Dictionary, aresta: Dictionary) -> PackedVector2Array:
-	# Ortogonal de ponta a ponta: sai pela direita do pré-requisito e entra pela esquerda do
-	# alvo, sem diagonal e sem atravessar nó.
+func _montar_caminho(aresta: Dictionary, de: Dictionary, para: Dictionary,
+		linhas: int) -> void:
+	# Guarda a geometria que o roteamento precisa e a que o desenho vai ler. Três casos:
+	# era vizinha reta, era vizinha com uma dobra e era distante (ou mesma era), que contorna
+	# a coluna por um trilho e corre na faixa entre duas linhas de nós.
 	var coluna_de := int(de["coluna"])
 	var coluna_para := int(para["coluna"])
-	var saida := Vector2(_x_da_coluna(coluna_de) + _largura_da_coluna,
-		_y_da_linha(int(de["linha"])) + NO_ALTURA * 0.5 + float(aresta["saida"]))
-	var entrada := Vector2(_x_da_coluna(coluna_para),
-		_y_da_linha(int(para["linha"])) + NO_ALTURA * 0.5 + float(aresta["entrada"]))
-	var pontos := PackedVector2Array()
-	pontos.append(saida)
+	var linha_de := int(de["linha"])
+	var linha_para := int(para["linha"])
+	aresta["x_saida"] = _x_da_coluna(coluna_de) + _largura_da_coluna
+	aresta["x_entrada"] = _x_da_coluna(coluna_para)
+	aresta["y_saida"] = _y_da_linha(linha_de) + NO_ALTURA * 0.5 + float(aresta["saida"])
+	aresta["y_entrada"] = _y_da_linha(linha_para) + NO_ALTURA * 0.5 + float(aresta["entrada"])
+	aresta["coluna_de"] = coluna_de
+	aresta["coluna_para"] = coluna_para
+	aresta["linha_de"] = linha_de
+	aresta["linha_para"] = linha_para
+	aresta["reto"] = coluna_para == coluna_de + 1 \
+		and is_equal_approx(float(aresta["y_saida"]), float(aresta["y_entrada"]))
+	aresta["vao_adj"] = -1
+	aresta["vao_saida"] = -1
+	aresta["vao_entrada"] = -1
+	aresta["faixa"] = -1
+	aresta["faixa_y"] = 0.0
+	if bool(aresta["reto"]):
+		return
 	if coluna_para == coluna_de + 1:
-		if is_equal_approx(saida.y, entrada.y):
-			pontos.append(entrada)
-			return pontos
-		# Era vizinha: uma dobra só, no meio do vão entre as duas colunas.
-		var meio := (saida.x + entrada.x) * 0.5
-		pontos.append(Vector2(meio, saida.y))
-		pontos.append(Vector2(meio, entrada.y))
-		pontos.append(entrada)
+		aresta["vao_adj"] = coluna_de
+		aresta["y0"] = minf(float(aresta["y_saida"]), float(aresta["y_entrada"]))
+		aresta["y1"] = maxf(float(aresta["y_saida"]), float(aresta["y_entrada"]))
+		return
+
+	aresta["vao_saida"] = coluna_de
+	aresta["vao_entrada"] = coluna_para - 1
+	var limites_saida := _limites_do_vao(coluna_de)
+	var limites_entrada := _limites_do_vao(coluna_para - 1)
+	aresta["faixa_x0"] = minf(limites_saida.x, limites_entrada.x) + TRILHO_MARGEM
+	aresta["faixa_x1"] = maxf(limites_saida.y, limites_entrada.y) - TRILHO_MARGEM
+
+	# A faixa fica sempre entre a linha do pré-requisito e a do alvo. Quando os dois estão
+	# na mesma linha, usa o vão de baixo, ou o de cima se ela for a última.
+	var candidatos: Array = []
+	if linha_para > linha_de:
+		candidatos = range(linha_de, linha_para)
+	elif linha_para < linha_de:
+		candidatos = range(linha_para, linha_de)
+	elif linha_de < linhas - 1:
+		candidatos = [linha_de]
+	else:
+		candidatos = [maxi(linha_de - 1, 0)]
+	aresta["candidatos"] = candidatos
+
+
+func _atribuir_faixas(candidatas: Array) -> void:
+	# Cada aresta distante escolhe a faixa entre linhas que já tem menos intervalos
+	# sobrepostos. O critério é determinístico (sobreposição, distância da faixa antiga,
+	# menor faixa) e espalha as horizontais, que antes empilhavam no mesmo vão de 10 px.
+	var por_faixa := {}
+	for aresta in candidatas:
+		# Só a era distante (ou a mesma era) contorna coluna e precisa de faixa. A era
+		# vizinha dobra no próprio vão, e a reta não dobra.
+		if int(aresta["vao_saida"]) < 0 or int(aresta["faixa"]) >= 0:
+			continue
+		var linha_de := int(aresta["linha_de"])
+		var linha_para := int(aresta["linha_para"])
+		var preferida := linha_de if (linha_para > linha_de or linha_de == 0) \
+			else linha_de - 1
+		var melhor := -1
+		var melhor_sobreposicao := 0
+		var melhor_distancia := 0
+		for bruto_faixa in aresta["candidatos"]:
+			var faixa := int(bruto_faixa)
+			var atuais: Array = por_faixa.get(faixa, [])
+			var sobreposicao := _sobreposicao_maxima(atuais,
+				float(aresta["faixa_x0"]), float(aresta["faixa_x1"]))
+			var distancia := absi(faixa - preferida)
+			var escolher := melhor < 0 or sobreposicao < melhor_sobreposicao \
+				or (sobreposicao == melhor_sobreposicao and distancia < melhor_distancia) \
+				or (sobreposicao == melhor_sobreposicao and distancia == melhor_distancia \
+					and faixa < melhor)
+			if escolher:
+				melhor = faixa
+				melhor_sobreposicao = sobreposicao
+				melhor_distancia = distancia
+		aresta["faixa"] = melhor
+		if not por_faixa.has(melhor):
+			por_faixa[melhor] = []
+		por_faixa[melhor].append(aresta)
+
+	for bruto_faixa in por_faixa:
+		var faixa := int(bruto_faixa)
+		var fila: Array = por_faixa[faixa]
+		fila.sort_custom(_comparar_horizontais)
+		var ocupados: Array = []
+		for aresta in fila:
+			var x0 := float(aresta["faixa_x0"])
+			var x1 := float(aresta["faixa_x1"])
+			var usadas := {}
+			for ocupado in ocupados:
+				if not (x1 < float(ocupado["x0"]) or float(ocupado["x1"]) < x0):
+					usadas[int(ocupado["lane"])] = true
+			var lane := 0
+			while usadas.has(lane):
+				lane += 1
+			aresta["faixa_lane"] = lane
+			ocupados.append({"lane": lane, "x0": x0, "x1": x1})
+		var total := 0
+		for aresta in fila:
+			total = maxi(total, int(aresta["faixa_lane"]) + 1)
+		var passo := FAIXA_PASSO
+		if total > 1:
+			passo = minf(FAIXA_PASSO,
+				(NO_ESPACO - 2.0 * FAIXA_MARGEM) / float(total - 1))
+		var centro := _y_da_linha(faixa) + NO_ALTURA + NO_ESPACO * 0.5
+		var inicio := centro - float(total - 1) * passo * 0.5
+		for aresta in fila:
+			aresta["faixa_y"] = inicio + float(aresta["faixa_lane"]) * passo
+
+
+func _sobreposicao_maxima(intervalos: Array, x0: float, x1: float) -> int:
+	# Conta quantos intervalos horizontais se sobrepõem no pior ponto. Intervalos são
+	# fechados: encostar na ponta já conta como sobreposição, para nenhuma linha dividir px.
+	var eventos: Array = []
+	for intervalo in intervalos:
+		eventos.append(Vector2(float(intervalo["faixa_x0"]), 1.0))
+		eventos.append(Vector2(float(intervalo["faixa_x1"]), -1.0))
+	eventos.append(Vector2(x0, 1.0))
+	eventos.append(Vector2(x1, -1.0))
+	eventos.sort_custom(_comparar_eventos)
+	var atual := 0
+	var maximo := 0
+	for evento in eventos:
+		atual += int(evento.y)
+		maximo = maxi(maximo, atual)
+	return maximo
+
+
+func _comparar_eventos(a: Vector2, b: Vector2) -> bool:
+	if is_equal_approx(a.x, b.x):
+		return a.y > b.y
+	return a.x < b.x
+
+
+func _comparar_horizontais(a: Dictionary, b: Dictionary) -> bool:
+	if not is_equal_approx(float(a["faixa_x0"]), float(b["faixa_x0"])):
+		return float(a["faixa_x0"]) < float(b["faixa_x0"])
+	return int(a["indice"]) < int(b["indice"])
+
+
+func _atribuir_trilhos(candidatas: Array) -> void:
+	# Cada trecho vertical ganha o trilho mais à esquerda que não encosta em outro trecho do
+	# mesmo vão, nem divide a fonte ou o alvo. O x do trilho é centrado no vão e recalculado
+	# com a largura real: quando as eras esticam, o vão é maior que os 34 px do catálogo.
+	var por_vao := {}
+	for aresta in candidatas:
+		if bool(aresta["reto"]):
+			continue
+		if int(aresta["vao_adj"]) >= 0:
+			_adicionar_segmento(por_vao, int(aresta["vao_adj"]), "adj", aresta,
+				float(aresta["y_saida"]), float(aresta["y_entrada"]))
+			continue
+		_adicionar_segmento(por_vao, int(aresta["vao_saida"]), "saida", aresta,
+			float(aresta["y_saida"]), float(aresta["faixa_y"]))
+		_adicionar_segmento(por_vao, int(aresta["vao_entrada"]), "entrada", aresta,
+			float(aresta["faixa_y"]), float(aresta["y_entrada"]))
+
+	for bruto_vao in por_vao:
+		var vao := int(bruto_vao)
+		var fila: Array = por_vao[vao]
+		fila.sort_custom(_comparar_segmentos)
+		var ocupados: Array = []
+		for segmento in fila:
+			var y0 := float(segmento["y0"])
+			var y1 := float(segmento["y1"])
+			var usadas := {}
+			for ocupado in ocupados:
+				var encosta := not (y1 < float(ocupado["y0"]) \
+					or float(ocupado["y1"]) < y0)
+				var mesma_ponta := String(segmento["de"]) == String(ocupado["de"]) \
+					or String(segmento["para"]) == String(ocupado["para"])
+				if encosta or mesma_ponta:
+					usadas[int(ocupado["lane"])] = true
+			var lane := 0
+			while usadas.has(lane):
+				lane += 1
+			segmento["lane"] = lane
+			ocupados.append({"lane": lane, "y0": y0, "y1": y1,
+				"de": segmento["de"], "para": segmento["para"]})
+		var total := 0
+		for segmento in fila:
+			total = maxi(total, int(segmento["lane"]) + 1)
+		var limites := _limites_do_vao(vao)
+		var largura := limites.y - limites.x
+		var util := largura - 2.0 * TRILHO_MARGEM
+		var passo := TRILHO_PASSO
+		if total > 1:
+			passo = minf(TRILHO_PASSO, util / float(total - 1))
+		var inicio := limites.x + largura * 0.5 - float(total - 1) * passo * 0.5
+		for segmento in fila:
+			segmento["x"] = inicio + float(segmento["lane"]) * passo
+			var aresta: Dictionary = segmento["aresta"]
+			match String(segmento["tipo"]):
+				"adj":
+					aresta["trilho_adj"] = segmento["x"]
+				"saida":
+					aresta["trilho_saida"] = segmento["x"]
+				"entrada":
+					aresta["trilho_entrada"] = segmento["x"]
+
+
+func _adicionar_segmento(por_vao: Dictionary, vao: int, tipo: String,
+		aresta: Dictionary, y0: float, y1: float) -> void:
+	if not por_vao.has(vao):
+		por_vao[vao] = []
+	por_vao[vao].append({
+		"vao": vao,
+		"tipo": tipo,
+		"de": String(aresta["de"]),
+		"para": String(aresta["para"]),
+		"indice": int(aresta["indice"]),
+		"aresta": aresta,
+		"y0": minf(y0, y1),
+		"y1": maxf(y0, y1),
+	})
+
+
+func _comparar_segmentos(a: Dictionary, b: Dictionary) -> bool:
+	if not is_equal_approx(float(a["y0"]), float(b["y0"])):
+		return float(a["y0"]) < float(b["y0"])
+	if not is_equal_approx(float(a["y1"]), float(b["y1"])):
+		return float(a["y1"]) < float(b["y1"])
+	if int(a["indice"]) != int(b["indice"]):
+		return int(a["indice"]) < int(b["indice"])
+	return String(a["tipo"]) < String(b["tipo"])
+
+
+func _limites_do_vao(gap: int) -> Vector2:
+	# Faixa livre entre duas colunas: a margem esquerda, um vão interno ou a margem direita.
+	# A largura vem da geometria montada, não de VAO, porque o passo estica quando as eras
+	# cabem na janela e o vão interno pode ficar bem maior que os 34 px do catálogo.
+	if gap < 0:
+		return Vector2(0.0, MARGEM)
+	if gap >= _eras.size() - 1:
+		var inicio := _x_da_coluna(_eras.size() - 1) + _largura_da_coluna
+		return Vector2(inicio, maxf(inicio + MARGEM, _largura_do_conteudo))
+	var esquerda := _x_da_coluna(gap) + _largura_da_coluna
+	return Vector2(esquerda, _x_da_coluna(gap + 1))
+
+
+func _rota(de: Dictionary, para: Dictionary, aresta: Dictionary) -> PackedVector2Array:
+	# Ortogonal de ponta a ponta: sai pela direita do pré-requisito e entra pela esquerda do
+	# alvo, sem diagonal e sem atravessar nó. O trilho é o x do trecho vertical e a faixa é o
+	# y do trecho horizontal; ambos vêm da distribuição determinística de _ligar_arestas.
+	var saida := Vector2(float(aresta["x_saida"]), float(aresta["y_saida"]))
+	var entrada := Vector2(float(aresta["x_entrada"]), float(aresta["y_entrada"]))
+	var pontos := PackedVector2Array()
+	_juntar(pontos, saida)
+	if bool(aresta["reto"]):
+		_juntar(pontos, entrada)
 		return pontos
-	# Era distante ou mesma era: contorna a coluna pelo canal da direita, corre na faixa
-	# livre entre duas linhas de nós e entra no alvo pelo canal da esquerda.
-	var canal_de := _x_da_coluna(coluna_de) + _largura_da_coluna + CANAL * 0.5 \
-		+ float(aresta["canal"])
-	var canal_para := _x_da_coluna(coluna_para) - CANAL * 0.5 + float(aresta["canal"])
-	var faixa := _faixa_livre(de, para, float(aresta["desvio"]))
-	pontos.append(Vector2(canal_de, saida.y))
-	pontos.append(Vector2(canal_de, faixa))
-	pontos.append(Vector2(canal_para, faixa))
-	pontos.append(Vector2(canal_para, entrada.y))
-	pontos.append(entrada)
+	if int(aresta["vao_adj"]) >= 0:
+		var trilho := float(aresta["trilho_adj"])
+		_juntar(pontos, Vector2(trilho, saida.y))
+		_juntar(pontos, Vector2(trilho, entrada.y))
+		_juntar(pontos, entrada)
+		return pontos
+	var trilho_saida := float(aresta["trilho_saida"])
+	var trilho_entrada := float(aresta["trilho_entrada"])
+	var faixa := float(aresta["faixa_y"])
+	_juntar(pontos, Vector2(trilho_saida, saida.y))
+	_juntar(pontos, Vector2(trilho_saida, faixa))
+	_juntar(pontos, Vector2(trilho_entrada, faixa))
+	_juntar(pontos, Vector2(trilho_entrada, entrada.y))
+	_juntar(pontos, entrada)
 	return pontos
 
 
-func _faixa_livre(de: Dictionary, para: Dictionary, desvio: float) -> float:
-	# A faixa é o vão entre duas linhas de nós. Quando o alvo está abaixo, ou quando o
-	# pré-requisito está na primeira linha (acima dele só o cabeçalho da era), a linha passa
-	# pelo vão de baixo; nos outros casos, pelo vão de cima.
-	var linha_de := int(de["linha"])
-	var linha_para := int(para["linha"])
-	if linha_para > linha_de or linha_de == 0:
-		return _y_da_linha(linha_de) + NO_ALTURA + NO_ESPACO * 0.5 + desvio
-	return _y_da_linha(linha_de) - NO_ESPACO * 0.5 + desvio
+func _juntar(pontos: PackedVector2Array, ponto: Vector2) -> void:
+	if pontos.is_empty() or not pontos[pontos.size() - 1].is_equal_approx(ponto):
+		pontos.append(ponto)
+
+
+# ------------------------------------------------------------------ cadeia do ponteiro
+
+func _calcular_cadeia(tec_id: String) -> void:
+	# A cadeia é o nó apontado mais todos os pré-requisitos que ele exige, diretos e
+	# transitivos, e as arestas entre eles. Desce pelo "de" das arestas que chegam ao nó
+	# atual: é a mesma direção que o jogador lê no grafo e no "Falta ...". O que a tecnologia
+	# destrava fica de fora, porque o destaque responde "o que falta para esta".
+	_cadeia.clear()
+	for aresta in _arestas:
+		aresta["destaque"] = false
+	if not _por_id.has(tec_id):
+		return
+	_cadeia[tec_id] = true
+	var fila: Array = [tec_id]
+	while not fila.is_empty():
+		var atual := String(fila.pop_front())
+		for aresta in _arestas:
+			if String(aresta["para"]) != atual:
+				continue
+			aresta["destaque"] = true
+			var pre := String(aresta["de"])
+			if not _cadeia.has(pre):
+				_cadeia[pre] = true
+				fila.append(pre)
+
+
+func _estilo_da_cadeia() -> StyleBoxFlat:
+	if _anel_da_cadeia != null:
+		return _anel_da_cadeia
+	# O anel da cadeia é âmbar de 2 px e fica 3 px fora da caixa, como um halo do caminho.
+	# Ele não substitui a borda de estado nem o anel de foco do nó selecionado.
+	_anel_da_cadeia = StyleBoxFlat.new()
+	_anel_da_cadeia.bg_color = T.SEM_FUNDO
+	_anel_da_cadeia.border_color = T.AMBAR
+	_anel_da_cadeia.set_border_width_all(2)
+	_anel_da_cadeia.set_corner_radius_all(T.RAIO_CARTAO)
+	return _anel_da_cadeia
 
 
 # ------------------------------------------------------------------ desenho
@@ -588,33 +898,56 @@ func _draw() -> void:
 	if _por_id.is_empty():
 		return
 	# Linhas primeiro e do fim para o começo: as fortes ficam por cima das fracas, e a caixa
-	# do nó é pintada depois, então nenhuma linha aparece por dentro de um nó.
+	# do nó é pintada depois, então nenhuma linha aparece por dentro de um nó. A cadeia do nó
+	# sob o ponteiro é desenhada por último e por cima, com halo, para o caminho inteiro ler
+	# como um só traço sem competir com o anel de foco do nó selecionado.
 	for i in range(_arestas.size() - 1, -1, -1):
 		var aresta: Dictionary = _arestas[i]
+		if bool(aresta.get("destaque", false)):
+			continue
 		var futuro := _dividir_em >= 0 and i >= _dividir_em
 		var cor: Color = Color(T.AMBAR, ALFA_DA_ARESTA_FUTURA) if futuro else T.AMBAR
 		var grossura := 1.0 if futuro else 2.0
 		draw_polyline(aresta["pontos"], cor, grossura, true)
+	for aresta in _arestas:
+		if bool(aresta.get("destaque", false)):
+			draw_polyline(aresta["pontos"], Color(T.AMBAR, 0.24), 6.0, true)
+	for aresta in _arestas:
+		if bool(aresta.get("destaque", false)):
+			draw_polyline(aresta["pontos"], T.AMBAR, 2.5, true)
 	for chave in _por_id:
 		var tec_id := String(chave)
 		var estado := String(_estados.get(tec_id, "disponivel"))
 		draw_style_box(_caixa(estado, _sob_o_ponteiro == tec_id), _retangulo_do_no(tec_id))
+	for chave in _cadeia:
+		var tec_id := String(chave)
+		# O nó apontado já tem a borda acesa e o selecionado já tem o anel de foco: repetir
+		# outro anel neles faria dois destaques disputarem o mesmo pixel.
+		if tec_id == _sob_o_ponteiro or tec_id == _selecionado:
+			continue
+		draw_style_box(_estilo_da_cadeia(), _retangulo_do_no(tec_id).grow(3.0))
 	if _por_id.has(_selecionado):
 		# O anel cresce para fora do nó, para não cobrir a borda que diz o estado.
-		var anel := _retangulo_do_no(_selecionado).grow(float(T.ANEL_DE_FOCO))
-		draw_style_box(_estilo_do_anel(), anel)
+		var foco := _retangulo_do_no(_selecionado).grow(float(T.ANEL_DE_FOCO))
+		draw_style_box(_estilo_do_anel(), foco)
 
 
 # ------------------------------------------------------------------ ponteiro e teclado
 
 func _ao_entrar(tec_id: String) -> void:
+	# main.gd chama este método direto para capturar a tela com o nó sob o ponteiro, então
+	# a cadeia é calculada aqui, e não no sinal do botão.
 	_sob_o_ponteiro = tec_id
+	_calcular_cadeia(tec_id)
 	queue_redraw()
 
 
 func _ao_sair(tec_id: String) -> void:
+	# Só apaga se o ponteiro ainda está neste nó: entrar no vizinho chega depois da saída do
+	# anterior, e a ordem dos sinais não pode apagar o destaque do nó que ficou sob o mouse.
 	if _sob_o_ponteiro == tec_id:
 		_sob_o_ponteiro = ""
+		_calcular_cadeia("")
 		queue_redraw()
 
 
@@ -796,6 +1129,20 @@ func _primeiro_no() -> String:
 
 func botoes() -> Dictionary:
 	return _botoes.duplicate()
+
+
+## Arestas na ordem do desenho, já roteadas. A prova lê os pontos e o "destaque" daqui.
+func arestas() -> Array:
+	return _arestas.duplicate(true)
+
+
+## Nós da cadeia de pré-requisitos sob o ponteiro, incluindo o nó apontado.
+func cadeia_destacada() -> Dictionary:
+	return _cadeia.duplicate()
+
+
+func sob_o_ponteiro() -> String:
+	return _sob_o_ponteiro
 
 
 func estados() -> Dictionary:

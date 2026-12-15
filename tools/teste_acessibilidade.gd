@@ -34,7 +34,7 @@ const CONTRASTE_GRAFICO := 3.0
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 973
+const TOTAL_ESPERADO := 984
 
 var provas := 0
 var falhas := 0
@@ -859,7 +859,7 @@ func _conferir_dica_da_barra() -> void:
 		"o cartão dos atalhos cabe na tela: %.0f x %.0f em %.0f,%.0f" % [
 			cartao.size.x, cartao.size.y, cartao.position.x, cartao.position.y])
 	var lista: Array = hud.atalhos_do_painel()
-	_ok(lista.size() == 25, "o cartão lista os 25 atalhos, listou %d" % lista.size())
+	_ok(lista.size() == 27, "o cartão lista os 27 atalhos, listou %d" % lista.size())
 	var caixas: Array = hud.caixa_de_cada_atalho()
 	var fora_do_cartao := 0
 	for caixa in caixas:
@@ -877,9 +877,10 @@ func _conferir_dica_da_barra() -> void:
 		teclas[tecla] = true
 	_ok(vazios == 0 and teclas.size() == lista.size(),
 		"todo atalho tem tecla e frase, sem tecla repetida (%d teclas distintas)" % teclas.size())
-	# As 13 promessas da fita antiga continuam na lista: nenhuma tecla sumiu na troca.
-	for promessa in ["Meio", "Direito", "I", "G", "T", "Esc", "F1", "D", "F2", "F5", "F9",
-			"F10", "R"]:
+	# As 13 promessas da fita antiga continuam na lista: nenhuma tecla sumiu na troca. As setas e
+	# o WASD entraram na frente 12 do doc 100, quando voltaram a mover a câmera.
+	for promessa in ["Meio", "Direito", "Setas", "WASD", "I", "G", "T", "Esc", "F1", "D", "F2",
+			"F5", "F9", "F10", "R"]:
 		_ok(teclas.has(promessa), "o cartão dos atalhos ainda anuncia a tecla %s" % promessa)
 	var antes_do_f1: bool = hud.legenda_em_exibicao()
 	hud.alternar_legenda()
@@ -893,23 +894,24 @@ func _conferir_dica_da_barra() -> void:
 
 # --------------------------------------------------------------- busca dos atalhos (fatia 5)
 #
-# A busca do F1 nasce dormente: com os 25 atalhos de hoje o cartão é o de duas colunas que o dono
-# aprovou, 672 x 420, sem campo. Do 31º atalho em diante o mesmo cartão ganha campo, contador e
+# A busca do F1 nasce dormente: com os 27 atalhos de hoje o cartão é o de duas colunas que o dono
+# aprovou, 672 x 454, sem campo. Do 31º atalho em diante o mesmo cartão ganha campo, contador e
 # três colunas, e é esse estado que a prova mede, com uma lista sintética de 36. No fim o catálogo
 # volta, para as provas seguintes medirem o cartão de verdade.
 func _conferir_busca_dos_atalhos() -> void:
 	var catalogo: Array = hud.atalhos_do_catalogo()
-	_ok(catalogo.size() == 25, "o catalogo dos atalhos tem 25 itens, tem %d" % catalogo.size())
+	_ok(catalogo.size() == 27, "o catalogo dos atalhos tem 27 itens, tem %d" % catalogo.size())
 	_ok(not hud.busca_em_exibicao(),
-		"com os 25 atalhos o cartao nao mostra campo de busca")
+		"com os 27 atalhos o cartao nao mostra campo de busca")
 	var sem_busca: Rect2 = hud.retangulo_do_cartao_de_atalhos()
-	_ok(int(sem_busca.size.x) == 672 and int(sem_busca.size.y) == 420,
-		"sem busca o cartao mede 672 x 420, mediu %.0f x %.0f" % [
+	_ok(int(sem_busca.size.x) == 672 and int(sem_busca.size.y) == 454,
+		"sem busca o cartao mede 672 x 454, mediu %.0f x %.0f" % [
 			sem_busca.size.x, sem_busca.size.y])
 
-	# A fronteira da régua: 30 linhas ainda é o cartão sem campo, e é aí que a coluna da
-	# direita chega à 15ª fileira; sem o cartão crescer, a linha 16 cairia 14 px abaixo do
-	# fundo em 420. O catálogo tem 25, então esta prova monta a lista no limite na mão.
+	# A fronteira da régua: 30 linhas ainda é o cartão sem campo, e a coluna da esquerda
+	# (16 de mapa) chega à 16ª fileira; sem o cartão crescer, essa linha cairia 14 px abaixo
+	# do fundo em 420 (454 agora). O catálogo tem 27, então esta prova monta a lista no limite
+	# na mão.
 	var trinta: Array = []
 	for i in 30:
 		trinta.append({"tecla": "F%d" % (i + 1), "acao": "Atalho de prova numero %d" % (i + 1)})
@@ -943,7 +945,7 @@ func _conferir_busca_dos_atalhos() -> void:
 	var muitos: Array = []
 	for item in catalogo:
 		muitos.append(item.duplicate())
-	for i in 11:
+	for i in 9:
 		muitos.append({"tecla": "F%d" % (i + 3), "acao": "Atalho de prova numero %d" % (i + 1)})
 	hud.montar_atalhos(muitos)
 	await process_frame
@@ -1025,15 +1027,15 @@ func _conferir_busca_dos_atalhos() -> void:
 	hud.montar_atalhos(catalogo)
 	await process_frame
 	var voltou: Rect2 = hud.retangulo_do_cartao_de_atalhos()
-	_ok(hud.atalhos_visiveis().size() == 25 and not hud.busca_em_exibicao()
-			and int(voltou.size.x) == 672 and int(voltou.size.y) == 420
+	_ok(hud.atalhos_visiveis().size() == 27 and not hud.busca_em_exibicao()
+			and int(voltou.size.x) == 672 and int(voltou.size.y) == 454
 			and hud.contador_da_busca() == "" and hud.mensagem_dos_atalhos() == "",
-		"o catalogo de volta e o cartao de 25, sem busca e do mesmo tamanho (linhas=%d, %.0f x %.0f)" % [
+		"o catalogo de volta e o cartao de 27, sem busca e do mesmo tamanho (linhas=%d, %.0f x %.0f)" % [
 			hud.atalhos_visiveis().size(), voltou.size.x, voltou.size.y])
-	_ok(hud.caixa_de_cada_atalho().size() == 25 and hud.caixa_de_cada_atalho(true).size() == 25,
+	_ok(hud.caixa_de_cada_atalho().size() == 27 and hud.caixa_de_cada_atalho(true).size() == 27,
 		"remontar o cartao apagou as 36 linhas antigas: sobraram %d caixas" % hud.caixa_de_cada_atalho().size())
 
-	# Lista curta: a coluna da esquerda não pode pedir os 14 do catálogo se só há 5. O cartão
+	# Lista curta: a coluna da esquerda não pode pedir os 16 do catálogo se só há 5. O cartão
 	# continua o de 672 x 420, com as cinco linhas e sem campo.
 	var curta: Array = []
 	for i in 5:
@@ -1409,15 +1411,15 @@ func _conferir_limite_do_turno() -> void:
 
 func _conferir_aviso_no_botao_do_turno() -> void:
 	# O botão do turno gasta o turno inteiro, então ele diz antes do clique quantas unidades
-	# do jogador ainda esperam ordem. A prova mede o texto na fonte de ação contra o espaço
-	# que o botão reserva: nos 280 px de largura do botão, o corpo de 14 px fica com 224 px
-	# de área de texto, porque 36 px são da seta à esquerda e 20 px do recheio da direita.
+	# do jogador ainda podem agir. A prova mede o texto na fonte de ação contra o espaço
+	# que o botão reserva: nos 280 px de largura do botão, o corpo de 14 px fica com 238 px
+	# de área de texto, porque 32 px são da seta à esquerda e 10 px do recheio da direita.
 	hud.mostrar_pendentes(0)
 	_ok(hud.texto_do_turno() == "Próximo turno  N",
 		"sem unidade pendente o botão diz só a ação: '%s'" % hud.texto_do_turno())
 	hud.mostrar_pendentes(2)
 	var com_pendentes: String = String(hud.texto_do_turno())
-	_ok(com_pendentes == "2 sem ordem  ·  Próximo turno  N",
+	_ok(com_pendentes == "2 podem agir  ·  Próximo turno  N",
 		"com duas unidades o botão avisa antes do clique: '%s'" % com_pendentes)
 	_ok(hud.texto_do_turno().contains("N"),
 		"o aviso não engole a tecla do atalho: '%s'" % com_pendentes)
@@ -1825,16 +1827,31 @@ func _conferir_estados_do_botao() -> void:
 	var main_texto := _ler_fonte("res://scripts/main.gd")
 	_ok(not main_texto.contains("Color(0.85, 0.70, 0.40)"),
 		"as cores de aviso da cena vêm dos tokens, não de literal")
-	# A tecla A ataca; se ela também empurrasse a câmera, o jogador veria o mapa andar de
-	# lado a cada ataque. As quatro letras do WASD saíram do pan da câmera de uma vez, porque
-	# tirar só o A deixaria D andando e A atacando, e o grupo ficaria torto. O mapa anda
-	# pelas setas e pelo arrasto do meio, que são os gestos anunciados na dica.
-	for letra in ["KEY_A", "KEY_W", "KEY_S", "KEY_D"]:
-		_ok(not main_texto.contains("Input.is_key_pressed(%s)" % letra),
-			"a tecla %s não move a câmera, porque é tecla de comando" % letra.trim_prefix("KEY_"))
+	# Frente 12 do doc 100: as setas e o WASD movem a câmera. W e S andam direto. A e D têm dois
+	# papéis: um toque curto ataca (A) ou abre a diplomacia (D), e segurar além de ESPERA_DO_PAN
+	# move a câmera. A guarda que separa os dois é o estado `_pan_pela_letra`, não a tecla: por
+	# isso a prova procura o mecanismo, e a prova de comportamento fica no autoteste, que segura
+	# a tecla de verdade e mede a câmera e o ataque.
+	for letra in ["KEY_W", "KEY_S"]:
+		_ok(main_texto.contains("Input.is_key_pressed(%s)" % letra),
+			"a tecla %s move a câmera" % letra.trim_prefix("KEY_"))
 	for seta in ["KEY_UP", "KEY_DOWN", "KEY_LEFT", "KEY_RIGHT"]:
 		_ok(main_texto.contains("Input.is_key_pressed(%s)" % seta),
 			"a seta %s continua movendo a câmera" % seta.trim_prefix("KEY_"))
+	_ok(main_texto.count("_apertar_letra_de_comando(event.keycode)") >= 3
+			and main_texto.contains("if _letra_de_comando != 0 and event.keycode == _letra_de_comando:"),
+		"A e D (e o D da partida encerrada) entram pelo caminho que separa toque de segurar")
+	_ok(main_texto.contains("_pan_pela_letra and _letra_de_comando == KEY_A")
+			and main_texto.contains("_pan_pela_letra and _letra_de_comando == KEY_D"),
+		"segurar A ou D move a câmera depois do limiar")
+	_ok(main_texto.contains("Input.is_key_pressed(_letra_de_comando)"),
+		"o estado da letra consulta o teclado para resolver o soltar")
+	var catalogo_atalhos: Array = hud.atalhos_do_catalogo()
+	var teclas_do_cartao: Array = []
+	for item in catalogo_atalhos:
+		teclas_do_cartao.append(String(item["tecla"]))
+	_ok(teclas_do_cartao.has("Setas") and teclas_do_cartao.has("WASD"),
+		"o cartão do F1 anuncia Setas e WASD entre os atalhos de mapa")
 
 
 # ------------------------------------------------------------------ fechares das telas

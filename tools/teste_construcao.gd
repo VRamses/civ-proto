@@ -24,7 +24,7 @@ const TAMANHO_DO_TAMPO := 0.5
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 131
+const TOTAL_ESPERADO := 134
 
 var falhas := 0
 var provas := 0
@@ -721,9 +721,18 @@ func _conferir_desbloqueio_e_costa() -> void:
 		j.cidade_por_id(outra_cidade).edificios.append("academia")
 	else:
 		j.cidade_por_id(cid_interior).edificios.append("academia")
+	# Item 7 do doc 100: a Nave e da era industrial no dado, e o motor passou a cobrar isso.
+	# Sem uma tecnologia industrial o portao de era vem antes de "pode", mesmo com a base erguida.
+	var nave_sem_era: Dictionary = j.disponibilidade(cid_interior, "nave")
+	_ok(not bool(nave_sem_era.pode), "com a base erguida e sem era industrial a nave ainda nao pode")
+	_ok(String(nave_sem_era.motivo) == "exige a era Industrial",
+		"o motivo da nave sem era industrial e o da era, veio \"%s\"" % String(nave_sem_era.motivo))
+	j.pesquisa[0].concluidas.append("ferrovia")
+	_ok(j.era_do_dono(0) == "industrial",
+		"a tecnologia industrial leva o dono para a era Industrial, veio \"%s\"" % j.era_do_dono(0))
 	var nave_com_base: Dictionary = j.disponibilidade(cid_interior, "nave")
 	_ok(bool(nave_com_base.pode) and String(nave_com_base.motivo) == "",
-		"com a base erguida a nave pode e o motivo fica vazio, veio \"%s\"" % String(nave_com_base.motivo))
+		"com a base erguida e a era industrial a nave pode e o motivo fica vazio, veio \"%s\"" % String(nave_com_base.motivo))
 	if outra_cidade > 0:
 		_ok(j.cidade_por_id(outra_cidade).edificios.has("academia")
 				and not j.cidade_por_id(cid_interior).edificios.has("academia"),

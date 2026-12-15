@@ -4,37 +4,33 @@
 # jogo muda de comportamento sem querer, a assinatura muda e o portao 2 fica
 # vermelho. Foi o que pegou o oitavo corte do turno: a tabela de 540 turnos do
 # teste_ia passou verde e o estado do jogo estava errado desde o turno 100.
-# travado em: 13/12/2026, depois das treze ressalvas do dono (frentes A a F)
-# motivo: quatro frentes mexem no estado do turno e entraram na mesma rodada. Ressalva 2: nenhum
-# povo comeca em guerra, e o rival so declara pelo limiar da dificuldade. Ressalva 12: a cidade
-# revida o atacante corpo a corpo uma vez por turno, o que muda a vida das pecas no mapa. Ressalva
-# 11: atacar em guerra declarada pelo adversario deixa de custar opiniao, e isso muda quando a IA
-# aceita paz. Ressalva 9: a peca atravessa a casa do aliado gastando os dois passos, e nunca a casa
-# de outro dono. O seletor de dificuldade (ressalva 6) muda o turno em si e entra na assinatura so
-# quando nao e o normal, entao as 20 assinaturas foram regeradas. Justificativa completa em
+# travado em: 14/12/2026, depois das doze frentes do doc 100
+# motivo: o item 9 (batedor na IA) e o item 7 (Nave presa a era Industrial) mudam o estado do
+# turno e entraram na mesma rodada. O batedor passou a ser produzido e marchado a parte, fora da
+# contagem do exercito, e a Nave so entra na fila depois da era Industrial. O turno 10 ainda e o
+# da tabela antiga; as 20 assinaturas foram regeradas e a primeira divergencia aparece no turno 20.
+# Justificativa completa em docs/estudio/101-doze-frentes-do-amigo.md
+# motivo anterior: 13/12/2026, as treze ressalvas do dono (frentes A a F), em
 # docs/estudio/94-ressalvas-do-dono.md
-# motivo anterior: 14/12/2026, fatias 11 e 12 (pasto, estrada, porto e a previa na nevoa): a
-# estrada passou a decidir o custo do passo e a ordem de escolha da IA passou a preferir rendimento,
-# depois menos turnos, depois o id
 # so mudar com motivo declarado em nota em docs/estudio: esta tabela e a prova de
 # que o turno nao mexeu no jogo.
 10=e31e9f3bdb832d1f
-20=760b35f6747ee681
-30=5590fd16a9cbf41f
-40=b46ffb378582cb7d
-50=c31fcad4e0a32f2e
-60=1e6a7505b659d75e
-70=6c8accbd973390cb
-80=79f5925ffb1e4cac
-90=b3b33320c6bff4ea
-100=577f6dc7b5838925
-110=9d81bca48a3a363b
-120=d19f0387875310d5
-130=02164c377d00f712
-140=e96c3ce727116ba4
-150=8e46b9a1ee613257
-160=c53284b12ba442f1
-170=55947389c57b22d1
-180=0678658020b9fdcc
-190=f0a0bff3c3f19554
-200=e0edb7b4d1a02ecd
+20=8a3ae672a8d9466e
+30=3d689c2517486c37
+40=8774766d2e44bd31
+50=7841c76b596c1edc
+60=d2302eb58d57c45f
+70=3e20bdbd4ace58be
+80=e56cf6434c8f8322
+90=e04882537ef0ad76
+100=7197f5ebaca46257
+110=b39245a9ba1f3ffb
+120=8fb7192b62e602c5
+130=709f391604aeeb8d
+140=b1578baca05c6037
+150=a020277a9eff5fda
+160=d404c89d0788ea4b
+170=cb55a20242b79fec
+180=3bcd9920f960cf3d
+190=9a45f5f43d12d0c6
+200=c82e1726e25160e5

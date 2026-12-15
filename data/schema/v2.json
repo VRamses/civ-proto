@@ -36,6 +36,7 @@
       "campos": {
         "id": { "tipo": "texto", "obrigatorio": true, "unico": true, "padrao": "^[a-z][a-z0-9_]*$" },
         "nome": { "tipo": "texto", "obrigatorio": true, "min": 2, "max": 60 },
+        "descricao": { "tipo": "texto", "obrigatorio": true, "min": 20, "max": 140 },
         "era": { "tipo": "texto", "obrigatorio": true, "enum": ["antiga", "classica", "medieval", "renascentista", "industrial", "moderna", "contemporanea", "futuro"] },
         "custo": {
           "tipo": "inteiro",

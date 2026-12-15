@@ -39,6 +39,12 @@ extends SceneTree
 #
 # As 7 provas originais continuam iguais. A linha final mudou de
 # "PESQUISA OK" para "TESTE DE PESQUISA OK", no formato das outras suítes.
+#
+# O item 10 do feedback do amigo pediu duas coisas que agora têm prova aqui: o ponteiro acende
+# a cadeia inteira de pré-requisitos, e as saídas, entradas e trilhos de duas linhas que
+# compartilham ponta não coincidem. A prova de desenho lê as 81 arestas do catálogo real e
+# falha se dois trechos correm no mesmo y ou x; a de determinismo remonta a mesma árvore e
+# compara os pontos.
 # Roda sem tela: Godot --headless --path . --script tools/teste_pesquisa.gd --quit
 
 const HUD := preload("res://scripts/hud.gd")
@@ -56,7 +62,12 @@ const SEMENTE := 20261201
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 212
+const TOTAL_ESPERADO := 224
+
+
+class JogoFalso:
+	var tecnologias := {}
+
 
 var provas := 0
 var falhas := 0
@@ -90,6 +101,9 @@ func _rodar() -> void:
 	_conferir_fim_de_era()
 	await _conferir_janela_de_oito_eras()
 	await _conferir_faixa_curta()
+	_conferir_cadeia_do_ponteiro()
+	_conferir_desenho_da_arvore()
+	_conferir_desenho_deterministico()
 	_conferir_cancelar()
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: TESTE DE PESQUISA: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -154,6 +168,7 @@ func _abrir_com_cinco_eras(ciencia: int, custo: int) -> void:
 	})
 
 
+
 ## A tela de verdade: 8 eras com 6 nós cada, o formato do catálogo de hoje, que mede 2270 px
 ## de largura e não cabe nos 1440 da faixa.
 func _abrir_com_oito_eras() -> void:
@@ -178,6 +193,43 @@ func _abrir_com_atual(atual: Dictionary, disponiveis: Array, eras: Array,
 		"eras": eras,
 		"disponiveis": disponiveis,
 		"ciencia": ciencia,
+	})
+
+
+## A tela com o catálogo real inteiro, na ordem das eras. A prova de desenho precisa das 81
+## arestas de verdade, inclusive as que compartilham pré-requisito e caem na mesma coluna.
+func _abrir_catalogo_real() -> void:
+	var bruto = JSON.parse_string(FileAccess.get_file_as_string(CAMINHO_TECNOLOGIAS))
+	var lista: Array = bruto if bruto is Array else []
+	var ordem := ["antiga", "classica", "medieval", "renascentista", "industrial",
+		"moderna", "contemporanea", "futuro"]
+	var por_era := {}
+	for item in lista:
+		var era := String(item["era"])
+		if not por_era.has(era):
+			por_era[era] = []
+		por_era[era].append(item)
+	var eras := []
+	var disponiveis := []
+	var catalogo := {}
+	for item in lista:
+		catalogo[String(item["id"])] = item
+	for era in ordem:
+		var nos := []
+		for item in por_era.get(era, []):
+			nos.append(_no(String(item["id"]), int(item["custo"])))
+			disponiveis.append(String(item["id"]))
+		eras.append({"nome": String(era).capitalize(), "tecnologias": nos})
+	# O grafo lê o "requer" do catálogo da simulação, que em produção é o jogo em mãos.
+	# Aqui um jogo falso entrega o mesmo catálogo do arquivo, sem abrir partida inteira.
+	var falso := JogoFalso.new()
+	falso.tecnologias = catalogo
+	hud._jogo = falso
+	hud.mostrar_tecnologia({
+		"atual": {"id": "", "nome": "", "acumulado": 0, "custo": 0, "turnos": 0},
+		"eras": eras,
+		"disponiveis": disponiveis,
+		"ciencia": 5,
 	})
 
 
@@ -1068,6 +1120,191 @@ func _conferir_faixa_curta() -> void:
 		and barra_v.max_value <= barra_v.page + 0.5,
 		"o ajuste volta à base: cartão de 780, faixa de 612 e a barra vertical some de novo")
 	hud.esconder_tecnologia()
+
+
+# ------------------------------------------------------------------ cadeia e desenho
+
+func _conferir_cadeia_do_ponteiro() -> void:
+	# Grafo de mentira com losango: d exige b e c, e b e c exigem a. A cadeia de d tem de
+	# trazer a, b, c e d, mas não e, que é o que d destrava, não o que d exige.
+	var catalogo := {
+		"a": {"requer": []},
+		"b": {"requer": ["a"]},
+		"c": {"requer": ["a"]},
+		"d": {"requer": ["b", "c"]},
+		"e": {"requer": ["d"]},
+	}
+	var defs := {
+		"atual": {"id": "", "nome": "", "acumulado": 0, "custo": 0, "turnos": 0},
+		"eras": [
+			{"nome": "Antiga", "tecnologias": [_no("a", 10), _no("b", 20), _no("c", 30)]},
+			{"nome": "Clássica", "tecnologias": [_no("d", 40), _no("e", 50)]},
+		],
+		"disponiveis": ["a", "b", "c", "d", "e"],
+		"ciencia": 5,
+	}
+	hud.mostrar_tecnologia(defs)
+	var fluxo = hud._fluxo_tec
+	fluxo.definir_tecnologias(defs, catalogo)
+	fluxo._ao_entrar("d")
+	var cadeia: Dictionary = fluxo.cadeia_destacada()
+	_ok(cadeia.size() == 4 and cadeia.has("a") and cadeia.has("b")
+		and cadeia.has("c") and cadeia.has("d") and not cadeia.has("e"),
+		"a cadeia de d tem a, b, c e d, sem e: %s" % str(cadeia.keys()))
+	var destacadas := []
+	for aresta in fluxo.arestas():
+		if bool(aresta["destaque"]):
+			destacadas.append("%s>%s" % [String(aresta["de"]), String(aresta["para"])])
+	_ok(destacadas.size() == 4 and destacadas.has("a>b") and destacadas.has("a>c")
+		and destacadas.has("b>d") and destacadas.has("c>d")
+		and not destacadas.has("d>e"),
+		"as quatro arestas da cadeia ficam acesas e a que sai de d não: %s" % str(destacadas))
+	_ok(fluxo.sob_o_ponteiro() == "d",
+		"o ponteiro em d fica registrado no grafo")
+	fluxo._ao_sair("d")
+	var apagadas := true
+	for aresta in fluxo.arestas():
+		if bool(aresta["destaque"]):
+			apagadas = false
+	_ok(fluxo.cadeia_destacada().is_empty() and apagadas,
+		"sair de d apaga a cadeia e todas as arestas acesas")
+	fluxo._ao_entrar("e")
+	_ok(fluxo.cadeia_destacada().size() == 5,
+		"a cadeia de e alcança os quatro pré-requisitos e o próprio e")
+	# Repõe o catálogo real para as provas seguintes, que contam as arestas de verdade.
+	_abrir_catalogo_real()
+
+
+func _conferir_desenho_da_arvore() -> void:
+	_abrir_catalogo_real()
+	var fluxo = hud._fluxo_tec
+	var arestas: Array = fluxo.arestas()
+	_ok(arestas.size() == 81, "o catálogo real desenha as 81 arestas, contou %d"
+		% arestas.size())
+	var saidas_repetidas := _repeticoes_de_ponta(arestas, "de", "saida")
+	_ok(saidas_repetidas.is_empty(),
+		"duas arestas do mesmo pré-requisito saem em y distintos: %s"
+			% str(saidas_repetidas.slice(0, 4)))
+	var entradas_repetidas := _repeticoes_de_ponta(arestas, "para", "entrada")
+	_ok(entradas_repetidas.is_empty(),
+		"duas arestas que caem no mesmo nó entram em y distintos: %s"
+			% str(entradas_repetidas.slice(0, 4)))
+	var canais_de_saida := _canais_repetidos(arestas, "de")
+	_ok(canais_de_saida.is_empty(),
+		"duas saídas do mesmo pré-requisito não dividem o mesmo trilho: %s"
+			% str(canais_de_saida.slice(0, 4)))
+	var canais_de_entrada := _canais_repetidos(arestas, "para")
+	_ok(canais_de_entrada.is_empty(),
+		"duas entradas no mesmo nó não dividem o mesmo trilho: %s"
+			% str(canais_de_entrada.slice(0, 4)))
+	var colisoes := _colisoes_collineares(arestas)
+	_ok(colisoes.is_empty(),
+		"nenhuma linha corre por cima de outra no mesmo y ou x: %s"
+			% str(colisoes.slice(0, 4)))
+
+
+func _conferir_desenho_deterministico() -> void:
+	# A mesma árvore, montada duas vezes, tem de dar os mesmos pontos: se a ordem de um
+	# Dictionary decidisse canal ou faixa, a captura de tela mudaria sem o catálogo mudar.
+	_abrir_catalogo_real()
+	var primeira := _assinatura_do_desenho(hud._fluxo_tec.arestas())
+	_abrir_catalogo_real()
+	var segunda := _assinatura_do_desenho(hud._fluxo_tec.arestas())
+	_ok(primeira == segunda, "as 81 arestas saem nos mesmos pontos em duas montagens")
+
+
+func _repeticoes_de_ponta(arestas: Array, chave: String, campo: String) -> Array:
+	var vistos := {}
+	var repetidas := []
+	for aresta in arestas:
+		var marca := "%s|%.3f" % [String(aresta[chave]), float(aresta[campo])]
+		if vistos.has(marca):
+			repetidas.append(marca)
+		vistos[marca] = true
+	return repetidas
+
+
+func _canais_repetidos(arestas: Array, chave: String) -> Array:
+	# O trilho de saída (ou de entrada) é o x do primeiro trecho vertical. Arestas da mesma
+	# ponta têm de usar x distintos, mesmo quando os y nem se encostam, senão o jogador vê
+	# duas linhas nascendo do mesmo ponto do nó.
+	var vistos := {}
+	var repetidos := []
+	for aresta in arestas:
+		var pontos: PackedVector2Array = aresta["pontos"]
+		if pontos.size() < 2:
+			continue
+		var primeiro := pontos[0]
+		var segundo := pontos[1]
+		if not is_equal_approx(primeiro.y, segundo.y):
+			continue
+		var marca := "%s|%.3f" % [String(aresta[chave]), float(segundo.x)]
+		if vistos.has(marca):
+			repetidos.append(marca)
+		vistos[marca] = true
+	return repetidos
+
+
+func _segmentos_da_aresta(aresta: Dictionary) -> Array:
+	var pontos: PackedVector2Array = aresta["pontos"]
+	var segmentos := []
+	for i in range(pontos.size() - 1):
+		var a := pontos[i]
+		var b := pontos[i + 1]
+		if a.is_equal_approx(b):
+			continue
+		if is_equal_approx(a.y, b.y):
+			segmentos.append({"tipo": "h", "y": a.y,
+				"x0": minf(a.x, b.x), "x1": maxf(a.x, b.x)})
+		elif is_equal_approx(a.x, b.x):
+			segmentos.append({"tipo": "v", "x": a.x,
+				"y0": minf(a.y, b.y), "y1": maxf(a.y, b.y)})
+	return segmentos
+
+
+func _colisoes_collineares(arestas: Array) -> Array:
+	# Duas linhas se sobrepõem quando correm no mesmo y (ou x) e os intervalos se cruzam.
+	# Encostar na ponta conta, porque o olho vê um traço contínuo no pixel compartilhado.
+	var horizontais := []
+	var verticais := []
+	for indice in range(arestas.size()):
+		for segmento in _segmentos_da_aresta(arestas[indice]):
+			segmento["aresta"] = indice
+			if String(segmento["tipo"]) == "h":
+				horizontais.append(segmento)
+			else:
+				verticais.append(segmento)
+	var colisoes := []
+	for i in range(horizontais.size()):
+		var a: Dictionary = horizontais[i]
+		for j in range(i + 1, horizontais.size()):
+			var b: Dictionary = horizontais[j]
+			if int(a["aresta"]) == int(b["aresta"]):
+				continue
+			if is_equal_approx(float(a["y"]), float(b["y"])) \
+				and not (float(a["x1"]) < float(b["x0"]) \
+					or float(b["x1"]) < float(a["x0"])):
+				colisoes.append("h y=%.1f" % float(a["y"]))
+	for i in range(verticais.size()):
+		var a: Dictionary = verticais[i]
+		for j in range(i + 1, verticais.size()):
+			var b: Dictionary = verticais[j]
+			if int(a["aresta"]) == int(b["aresta"]):
+				continue
+			if is_equal_approx(float(a["x"]), float(b["x"])) \
+				and not (float(a["y1"]) < float(b["y0"]) \
+					or float(b["y1"]) < float(a["y0"])):
+				colisoes.append("v x=%.1f" % float(a["x"]))
+	return colisoes
+
+
+func _assinatura_do_desenho(arestas: Array) -> String:
+	var texto := ""
+	for aresta in arestas:
+		texto += "%s>%s:" % [String(aresta["de"]), String(aresta["para"])]
+		for ponto in aresta["pontos"]:
+			texto += "%.2f,%.2f;" % [float(ponto.x), float(ponto.y)]
+	return texto
 
 
 # ------------------------------------------------------------------ cancelar

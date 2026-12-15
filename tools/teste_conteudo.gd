@@ -101,7 +101,7 @@ const EDIFICIOS_DE_LARGADA: Array[String] = ["monumento", "celeiro"]
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 56
+const TOTAL_ESPERADO := 61
 
 var provas: int = 0
 var falhas: int = 0
@@ -125,6 +125,7 @@ func _initialize() -> void:
 		return
 	_conferir_tamanhos()
 	_conferir_edificios_novos()
+	_conferir_descricoes()
 	_conferir_unidades_novas()
 	_conferir_antigos()
 	_conferir_tecnologias()
@@ -928,6 +929,48 @@ func _conferir_esquema_novo() -> void:
 		and bool(manutencao_unidade.get("obrigatorio", false)),
 		"o esquema nao afrouxou os campos obrigatorios de edificio e unidade",
 		"tipos=%s" % str(tipos))
+
+
+func _conferir_descricoes() -> void:
+	# O feedback do amigo pediu explicação para a felicidade e para o que cada construção
+	# entrega. A frase mora no catálogo, uma por edifício, e o painel da cidade a mostra na
+	# dica do ponteiro: sem texto aqui, a linha do rendimento fica sem o porquê.
+	var sem_texto := 0
+	var fora_de_tamanho := 0
+	var sem_ponto := 0
+	var com_quebra := 0
+	var erradas: Array[String] = []
+	var vistas := {}
+	for item: Dictionary in edificios:
+		var id: String = String(item.get("id", ""))
+		var texto: String = String(item.get("descricao", "")).strip_edges()
+		if texto == "":
+			sem_texto += 1
+			continue
+		if texto.length() < 20 or texto.length() > 140:
+			fora_de_tamanho += 1
+		if not texto.ends_with("."):
+			sem_ponto += 1
+		if texto.contains("\n") or texto.contains("\t"):
+			com_quebra += 1
+		if vistas.has(texto):
+			erradas.append(id)
+		vistas[texto] = id
+		var baixo: String = texto.to_lower()
+		var renda_bruta: Variant = item.get("rendimento", {})
+		if renda_bruta is Dictionary and int((renda_bruta as Dictionary).get("felicidade", 0)) > 0 \
+				and not baixo.contains("felicidade"):
+			erradas.append(id)
+		if int(item.get("defesa", 0)) > 0 and not baixo.contains("defesa"):
+			erradas.append(id)
+		if int(item.get("manutencao", 0)) > 0 and not baixo.contains("manutenção"):
+			erradas.append(id)
+	_ok(sem_texto == 0, "todo edificio do catalogo tem descricao, %d sem" % sem_texto)
+	_ok(fora_de_tamanho == 0, "toda descricao tem entre 20 e 140 letras, %d fora" % fora_de_tamanho)
+	_ok(sem_ponto == 0, "toda descricao fecha com ponto final, %d sem" % sem_ponto)
+	_ok(com_quebra == 0, "nenhuma descricao tem quebra de linha, %d com" % com_quebra)
+	_ok(erradas.is_empty(),
+		"descricao unica e coerente com felicidade, defesa e manutencao: %s" % _j(erradas))
 
 
 # ------------------------------------------------------------------ o que nasce liberado

@@ -12,7 +12,7 @@ const TURNO_LIMITE_DOCUMENTADO := 300
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 564
+const TOTAL_ESPERADO := 567
 
 var falhas := 0
 var provas := 0
@@ -691,6 +691,25 @@ func _conferir_rendimento_soma_das_melhores() -> void:
 	_ok(da_cidade == manual,
 		"o rendimento da cidade e a soma das 2 melhores casas, veio %s e esperava %s" % [
 			str(da_cidade), str(manual),
+		])
+	# O painel da cidade abre a mesma conta casa a casa. A lista tem de bater com a seleção
+	# que a simulação já faz e somar exatamente o rendimento que ela entrega.
+	var trabalhadas: Array = TERRITORIO.casas_trabalhadas(
+		j.mapa, centro, raio, int(cidade.get("populacao", 1)), j._extras_das_casas())
+	_ok(trabalhadas.size() == 2, "a lista aberta tem as 2 casas trabalhadas, veio %d" % trabalhadas.size())
+	var mesma_ordem := trabalhadas.size() == casas.size()
+	var soma_das_casas := {"comida": 0, "producao": 0, "ouro": 0, "ciencia": 0, "cultura": 0}
+	for posicao in range(trabalhadas.size()):
+		var item: Dictionary = trabalhadas[posicao]
+		if mesma_ordem and item["casa"] != casas[posicao]:
+			mesma_ordem = false
+		var renda_da_casa: Dictionary = item["rendimento"]
+		for chave: String in TERRITORIO.CHAVES:
+			soma_das_casas[chave] = int(soma_das_casas[chave]) + int(renda_da_casa.get(chave, 0))
+	_ok(mesma_ordem, "a lista aberta respeita a ordem da selecao da cidade")
+	_ok(soma_das_casas == da_cidade,
+		"a lista aberta soma o rendimento da cidade, veio %s e esperava %s" % [
+			str(soma_das_casas), str(da_cidade),
 		])
 	_ok(not _melhor_que(_renda_do_tile(j.mapa, segunda), _renda_do_tile(j.mapa, primeira)),
 		"a primeira casa escolhida nao e pior que a segunda, veio " + str(casas))

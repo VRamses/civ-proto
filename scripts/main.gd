@@ -17,6 +17,10 @@ const VisaoScript := preload("res://scripts/sim/visao.gd")
 const FronteiraScript := preload("res://scripts/fronteira3d.gd")
 const TutorialScript := preload("res://scripts/sim/tutorial.gd")
 const DiplomaciaScript := preload("res://scripts/sim/diplomacia.gd")
+# O aviso de rival perto da vitória lê o mesmo progresso que o painel de fim usa; a regra mora
+# no sim e não é repetida aqui (item 8 do doc 100).
+const VitoriaScript := preload("res://scripts/sim/vitoria.gd")
+const TerritorioScript := preload("res://scripts/sim/territorio.gd")
 const ConstrucaoScript := preload("res://scripts/construcao.gd")
 const ModelosScript := preload("res://scripts/modelos3d.gd")
 const EventosScript := preload("res://scripts/sim/eventos.gd")
@@ -89,11 +93,16 @@ const COR_VIDA_CHEIA := Color(0.36, 0.74, 0.32)
 const COR_VIDA_MEDIA := Color(0.86, 0.68, 0.24)
 const COR_VIDA_BAIXA := Color(0.80, 0.24, 0.18)
 const COR_FUNDO_BARRA := Color(0.05, 0.06, 0.07, 0.9)
-# A marca de cidade ociosa é da mesma família da barra: um quadrado de 6 px na tela em cima da
-# cidade do jogador que está sem fila. Sem ela, quem fecha o painel só descobre a cidade parada
-# clicando cidade por cidade (G19 do roteiro do jogador).
-const LADO_DA_MARCA := 0.098
-const BORDA_DA_MARCA := 0.031
+# A marca de cidade ociosa é da mesma família da barra: um quadrado de 10 px na tela em cima da
+# cidade do jogador que está sem fila, pulsando para não virar poeira no mapa (item 1 do doc 100:
+# o quadradinho de 6 px passava despercebido). Sem ela, quem fecha o painel só descobre a cidade
+# parada clicando cidade por cidade (G19 do roteiro do jogador).
+const LADO_DA_MARCA := 0.16
+const BORDA_DA_MARCA := 0.05
+# O pulso da marca: 14% para cada lado, duas vezes por segundo. O valor é pequeno de propósito:
+# chama o olho sem piscar como alarme.
+const PULSO_DA_MARCA := 0.14
+const VELOCIDADE_DO_PULSO := 4.2
 const COR_ALVO := Color(0.86, 0.26, 0.20, 0.38)
 # Partida salva em user:// porque o build é só leitura e o jogador não tem pasta de dados.
 const CAMINHO_SALVO := "user://partida.json"
@@ -232,6 +241,9 @@ var _laco_origem := Vector2.ZERO
 var _laco_fim := Vector2.ZERO
 var laco_caixa: Panel
 var aneis_do_grupo: Array[MeshInstance3D] = []
+# Anéis das casas que a unidade selecionada alcança com o ataque (item 6 do doc 100). Ficam
+# no chão e são só desenho: quem decide o alcance de verdade continua sendo a simulação.
+var aneis_de_alcance: Array[MeshInstance3D] = []
 # Unidade que já pediu desbandar uma vez: o segundo clique na mesma unidade executa e qualquer
 # outra ordem desarma. Vive aqui e não no HUD porque é estado da partida, não do desenho.
 var _desbandar_armado := -1
@@ -257,14 +269,27 @@ var opcoes_da_partida: Dictionary = {}
 # Estado da última partida encerrada: o painel do fim é refeito a partir dele quando o
 # jogador volta do menu para uma partida que já acabou.
 var _fim_estado := {}
+# Avisos de vitória iminente já dados, por dono e tipo ("1:cultura"): o mesmo rival não repete
+# o mesmo alerta a cada turno. Zera quando a partida recomeça ou é carregada, porque o tabuleiro
+# novo pode chegar ao mesmo estado por outro caminho.
+var _vitorias_iminentes_avisadas := {}
 
 # Cache da última prévia entregue ao HUD, para não repintar a cada quadro.
 var _previa_chave := ""
 var _escala_barras := 0.0
 # Quando o R foi armado pela primeira vez; zero quer dizer desarmado.
 var _recomeco_armado_em := 0.0
-# Quando o botão do turno foi armado por haver unidade sem ordem; zero quer dizer desarmado.
+# Quando o botão do turno foi armado por haver unidade que ainda pode agir; zero quer dizer
+# desarmado.
 var _turno_armado_em := 0.0
+# Frente 12 (doc 100): A e D são comandos no toque e viram pan quando seguradas; W, S e as
+# setas movem a câmera direto. `_letra_de_comando` guarda qual das duas está apertada (zero
+# quer dizer nenhuma), `_letra_de_comando_desde` é o instante do aperto e `_pan_pela_letra`
+# diz que ela já passou do limiar e virou pan, então soltar não dispara o comando.
+const ESPERA_DO_PAN := 0.18
+var _letra_de_comando := 0
+var _letra_de_comando_desde := 0.0
+var _pan_pela_letra := false
 # Tecnologia que espera o segundo clique para trocar a pesquisa e zerar o acumulado.
 var _tec_confirmacao := ""
 # Ligada só no jogo normal: a tela de pesquisa abre sozinha quando não há pesquisa
@@ -1246,6 +1271,13 @@ func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 		barra.raiz.position = Vector3(0.0, modelos.altura(arquetipo) * ESCALA_DA_UNIDADE + 0.10, 0.0)
 		mi.add_child(barra.raiz)
 		barras_vida[int(u.id)] = barra
+		# Frente 5 do doc 100: todo mundo leva no chão o disco da cor do dono, seja do jogador
+		# ou de outro povo. Antes a identidade de dono ficava só no alto de algumas peças e o
+		# anel do chão significava outra coisa (movimento gasto), então unidade parada e
+		# unidade inimiga ficavam iguais.
+		var marca := _criar_marca_de_dono(int(u.dono))
+		marca.position.y = ALTURA_DO_ANEL - voo / ESCALA_DA_UNIDADE
+		mi.add_child(marca)
 		# Só a peça do jogador ganha anel: anel em peça alheia contaria ao jogador que a unidade
 		# do outro povo já andou, que é informação que a tela não dá.
 		if int(u.dono) == DONO_HUMANO:
@@ -1273,6 +1305,9 @@ func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 	var barra_capsula := _criar_barra_vida()
 	mi.add_child(barra_capsula.raiz)
 	barras_vida[int(u.id)] = barra_capsula
+	var marca_capsula := _criar_marca_de_dono(int(u.dono))
+	marca_capsula.position = Vector3(0.0, -corpo.height * 0.5 + ALTURA_DO_ANEL - voo, 0.0)
+	mi.add_child(marca_capsula)
 	if int(u.dono) == DONO_HUMANO:
 		var anel_capsula := _criar_anel_gasto(_cor_do_dono(int(u.dono)))
 		anel_capsula.position = Vector3(0.0, -corpo.height * 0.5 + ALTURA_DO_ANEL - voo, 0.0)
@@ -1280,6 +1315,34 @@ func _criar_unidade_view(u: Dictionary) -> MeshInstance3D:
 		aneis_gasto[int(u.id)] = anel_capsula
 		_atualizar_anel_gasto(int(u.id), int(u.movimentos))
 	return mi
+
+
+# Disco do dono no chão: a marca que vale para toda unidade, do jogador ou de outro povo. O
+# anel de gasto continua sendo a outra informação (esta unidade já andou) e fica por fora do
+# disco, na cor do dono escurecida. O disco usa a cor do dono no valor cheio, com alfa para o
+# terreno respirar por baixo: é o mesmo código de cor da fronteira e do capacete.
+func _criar_marca_de_dono(dono: int) -> MeshInstance3D:
+	var cor := _cor_do_dono(dono)
+	var mi := MeshInstance3D.new()
+	mi.name = "MarcaDeDono"
+	mi.mesh = _build_disc_mesh(0.52)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(cor.r, cor.g, cor.b, 0.82)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = mat
+	mi.position = Vector3(0.0, ALTURA_DO_ANEL, 0.0)
+	mi.set_meta("dono", dono)
+	mi.set_meta("cor", cor)
+	return mi
+
+
+func _marca_de_dono(id: int) -> MeshInstance3D:
+	var peca: Node = unidades_view.get(id, null)
+	if peca == null or not is_instance_valid(peca):
+		return null
+	return peca.get_node_or_null("MarcaDeDono") as MeshInstance3D
 
 
 func _criar_anel_gasto(cor: Color) -> MeshInstance3D:
@@ -1549,7 +1612,8 @@ func _material_barra(cor: Color) -> StandardMaterial3D:
 func _criar_marca_de_cidade() -> Node3D:
 	# Mesma receita da barra de vida: quadrado virado para a câmera fixa, fundo escuro de borda e
 	# o âmbar de espera por cima. O âmbar é o mesmo token dos avisos (`COR_ESPERA`), então a marca
-	# no mapa e o cartão de aviso falam a mesma língua.
+	# no mapa e o cartão de aviso falam a mesma língua. O tamanho cresceu e o pulso entra no
+	# `_process` (item 1 do doc 100): a marca precisa chamar o olho sem o jogador procurá-la.
 	var raiz := Node3D.new()
 	raiz.name = "MarcaCidadeOciosa"
 	raiz.rotation_degrees = Vector3(rig.pitch_deg, rig.yaw_deg, 0.0)
@@ -1573,8 +1637,27 @@ func _criar_marca_de_cidade() -> Node3D:
 	raiz.add_child(cheio)
 
 	if _escala_barras > 0.0:
-		raiz.scale = Vector3.ONE * _escala_barras
+		raiz.scale = Vector3.ONE * _escala_da_marca()
 	return raiz
+
+
+# A escala da marca num instante: o tamanho que a distância da câmera pede vezes o pulso. O
+# instante negativo usa o relógio; a prova passa um instante fixo para medir o pulso sem esperar.
+func _escala_da_marca(instante := -1.0) -> float:
+	var t := instante
+	if t < 0.0:
+		t = Time.get_ticks_msec() / 1000.0
+	return _escala_barras * (1.0 + PULSO_DA_MARCA * sin(t * VELOCIDADE_DO_PULSO))
+
+
+func _pulsar_marcas_de_cidade(instante := -1.0) -> void:
+	if marcas_de_cidade.is_empty() or _escala_barras <= 0.0:
+		return
+	var escala := _escala_da_marca(instante)
+	for id in marcas_de_cidade.keys():
+		var marca: Node3D = marcas_de_cidade[id]
+		if marca != null and is_instance_valid(marca):
+			marca.scale = Vector3.ONE * escala
 
 
 func _apagar_marca_de_cidade(id: int) -> void:
@@ -1708,7 +1791,7 @@ func _ajustar_barras() -> void:
 	for id in marcas_de_cidade.keys():
 		var marca: Node3D = marcas_de_cidade[id]
 		if marca != null and is_instance_valid(marca):
-			marca.scale = Vector3(fator, fator, fator)
+			marca.scale = Vector3.ONE * _escala_da_marca()
 
 
 # ------------------------------------------------------------------ ataque
@@ -2806,6 +2889,9 @@ func _desmontar_partida() -> void:
 	_nevoa_digital = ""
 	_cenario_digital = ""
 	_recomeco_armado_em = 0.0
+	_letra_de_comando = 0
+	_letra_de_comando_desde = 0.0
+	_pan_pela_letra = false
 	_lista_veio_do_menu = false
 	_partida_nova_do_titulo = false
 
@@ -3829,11 +3915,67 @@ func _process(delta: float) -> void:
 	_atualizar_previa()
 	_ajustar_barras()
 	_desenhar_placas()
+	_atualizar_letra_de_comando()
 	_handle_camera(delta)
 	_atualizar_minimapa()
+	_pulsar_marcas_de_cidade()
 	_desarmar_turno_vencido()
-	_handle_camera(delta)
-	_desarmar_turno_vencido()
+	# A câmera e o desarme do turno são chamados uma vez por quadro. O commit que trouxe o
+	# minimapa repetiu as duas chamadas aqui embaixo; com as duas, a seta andava o dobro do
+	# que a fórmula pede e o desarme do botão do turno rodava duas vezes no mesmo quadro.
+	# Frente 12 do doc 100: o pan por WASD e setas entrou junto com esta limpeza.
+
+
+func _apertar_letra_de_comando(codigo: Key) -> void:
+	# A e D fazem duas coisas: no toque são comando (A ataca, D abre a diplomacia), e
+	# seguidas viram pan do mapa. O comando só dispara no soltar, para o mesmo aperto não
+	# atacar e sair andando. W, S e as setas não têm essa dúvida e andam direto.
+	_letra_de_comando = codigo
+	_letra_de_comando_desde = Time.get_ticks_msec() / 1000.0
+	_pan_pela_letra = false
+
+
+func _soltar_letra_de_comando() -> void:
+	# Soltar antes do limiar é toque: executa o comando. Depois do limiar a letra já era pan,
+	# e soltar não dispara nada. Zera o estado antes de agir, para o comando que abre painel
+	# não deixar a letra presa.
+	# Se um campo de texto está com o foco (renomear cidade, busca, nome de save), a letra
+	# é digitação e o toque não vira comando. Painel aberto sem campo ativo não bloqueia:
+	# D continua trocando de tela, como antes da frente 12.
+	var letra: int = _letra_de_comando
+	var era_pan: bool = _pan_pela_letra
+	_letra_de_comando = 0
+	_letra_de_comando_desde = 0.0
+	_pan_pela_letra = false
+	if letra == 0 or era_pan:
+		return
+	if _campo_de_texto_tem_foco():
+		return
+	if letra == KEY_A:
+		_atacar_pelo_cartao()
+	elif letra == KEY_D:
+		_alternar_diplomacia()
+
+
+func _atualizar_letra_de_comando() -> void:
+	# Duas saídas além do soltar normal: se um painel consumir o evento de soltar, o estado
+	# do teclado ainda diz que a tecla subiu e o toque é resolvido aqui; se um campo de texto
+	# ganhar o foco com a letra ainda apertada, o estado é cancelado para não virar pan nem
+	# comando. Painel sem campo de texto não cancela: o D continua abrindo a diplomacia.
+	if _letra_de_comando == 0:
+		return
+	if not Input.is_key_pressed(_letra_de_comando):
+		_soltar_letra_de_comando()
+		return
+	if _campo_de_texto_tem_foco():
+		_letra_de_comando = 0
+		_letra_de_comando_desde = 0.0
+		_pan_pela_letra = false
+		return
+	if _pan_pela_letra:
+		return
+	if Time.get_ticks_msec() / 1000.0 - _letra_de_comando_desde >= ESPERA_DO_PAN:
+		_pan_pela_letra = true
 
 
 func _handle_camera(delta: float) -> void:
@@ -3841,25 +3983,26 @@ func _handle_camera(delta: float) -> void:
 		return
 	var speed: float = 0.018 * rig.distance * delta * 60.0
 	var move := Vector3.ZERO
-	# O mapa anda pelas setas e pelo arrasto do meio, que são os dois gestos anunciados na dica
-	# da barra. As quatro letras do WASD saíram daqui nesta rodada: W, A, S e D são teclas de
-	# comando no jogo (atacar, cidade, diplomacia, tecnologia e as demais), e enquanto a câmera
-	# escutava as letras o mapa andava de lado junto com o comando. A letra A foi a que doeu,
-	# porque virou a tecla de Atacar; tirar só ela deixaria o grupo torto, com D andando e A
-	# atacando, então saíram as quatro. Quem quiser o gesto tem a seta e o arrasto.
+	# O mapa anda pelas setas, pelo WASD e pelo arrasto do meio. Na frente 12 o dono pediu o
+	# WASD de volta: W e S andam direto; A e D andam quando seguradas além de ESPERA_DO_PAN e
+	# no toque continuam sendo Atacar e Diplomacia. Ver `_apertar_letra_de_comando`.
 	# As setas têm dois donos: dentro de um painel elas escolhem item, linha ou nó, e fora dele
 	# andam o mapa. Sem esta guarda, apertar Direita no grafo de pesquisa movia o cursor e a
 	# câmera juntos, e o mapa andava atrás do painel. O painel aberto é a regra, e não o foco do
 	# teclado, porque o foco some sozinho quando a linha é recriada e a câmera voltaria a andar
-	# por baixo do que o jogador está lendo.
+	# por baixo do que o jogador está lendo. O WASD segue a mesma guarda.
 	if not _painel_usa_as_setas():
-		if Input.is_key_pressed(KEY_UP):
+		if Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W):
 			move.z -= 1.0
-		if Input.is_key_pressed(KEY_DOWN):
+		if Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S):
 			move.z += 1.0
 		if Input.is_key_pressed(KEY_LEFT):
 			move.x -= 1.0
 		if Input.is_key_pressed(KEY_RIGHT):
+			move.x += 1.0
+		if _pan_pela_letra and _letra_de_comando == KEY_A:
+			move.x -= 1.0
+		if _pan_pela_letra and _letra_de_comando == KEY_D:
 			move.x += 1.0
 	if move != Vector3.ZERO:
 		rig.target += move.normalized() * speed * 60.0 * delta
@@ -3936,6 +4079,15 @@ func _ao_pedir_centro(posicao: Vector2) -> void:
 	rig.target.z = mundo.z
 	rig.clamp_target()
 	_atualizar_minimapa()
+
+
+func _campo_de_texto_tem_foco() -> bool:
+	# A/D são comandos do mapa, não digitação: só o campo de texto com foco (renomear
+	# cidade, busca dos atalhos, nome de save) tem direito de receber as letras. Painel
+	# aberto sem campo ativo continua aceitando D para trocar de tela, como antes da
+	# frente 12; as setas e o WASD continuam guardados por `_painel_usa_as_setas`.
+	var foco := get_viewport().gui_get_focus_owner()
+	return foco is LineEdit or foco is TextEdit
 
 
 func _painel_usa_as_setas() -> bool:
@@ -4330,6 +4482,26 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_F10:
 					_menu_continuar()
 		return
+	if event is InputEventKey and event.pressed and not event.echo \
+			and event.keycode == KEY_TAB and not partida_encerrada \
+			and not _tela_por_cima() and get_viewport().gui_get_focus_owner() == null:
+		# Com o mapa livre e sem foco anterior, o Tab entra pelo primeiro controle do HUD.
+		# O Godot só procura vizinho de foco quando já existe um; sem isso a aba Vitória
+		# ficava fora do alcance do teclado mesmo visível. Painel aberto continua mandando
+		# no próprio Tab e não passa por aqui.
+		if hud != null and hud.has_method("focar_controle_inicial") \
+				and bool(hud.focar_controle_inicial()):
+			get_viewport().set_input_as_handled()
+			return
+	if event is InputEventKey and not event.pressed and not event.echo:
+		# O soltar de A ou D é o que dispara o comando do toque: segurar a letra vira pan,
+		# e o aperto não pode atacar ou abrir tela antes de saber qual dos dois é. O evento
+		# de soltar chega aqui antes dos ramos de partida encerrada e do cartão de atalhos
+		# porque o toque pode ter começado em qualquer um deles; um soltar que não seja
+		# dessas duas letras não tem dono aqui e segue o caminho de sempre.
+		if _letra_de_comando != 0 and event.keycode == _letra_de_comando:
+			_soltar_letra_de_comando()
+		return
 	if partida_encerrada:
 		# Partida encerrada: o mapa para de aceitar comando e quem responde é o painel do
 		# HUD. R continua valendo porque a dica do painel e a da barra prometem R recomeça;
@@ -4343,8 +4515,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					# valendo, mas ela já avisa que a partida acabou em cada clique.
 					_alternar_tecnologia()
 				KEY_D:
-					# Mesma regra: ler a relação final continua valendo, agir não.
-					_alternar_diplomacia()
+					# Mesma regra: ler a relação final continua valendo, agir não. D é
+					# toque ou pan como no jogo normal; o comando dispara no soltar.
+					_apertar_letra_de_comando(event.keycode)
 				KEY_ESCAPE:
 					# Esc continua fechando painel, como na partida em andamento.
 					if hud != null and hud.renomeando():
@@ -4416,10 +4589,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_T:
 				_alternar_tecnologia()
 			KEY_D:
-				_alternar_diplomacia()
+				# D é toque ou pan (frente 12): o toque abre a diplomacia no soltar; segurar
+				# passa do limiar e anda o mapa, sem abrir a tela no fim.
+				_apertar_letra_de_comando(event.keycode)
 			KEY_O:
 				# O abre as políticas sociais e L abre as doutrinas. As duas letras estavam
-				# livres e ficam longe do WASD, que não é mais pan desde o ataque no A.
+				# livres e ficam longe do A, que ataca, e do D, que abre a diplomacia; quem
+				# move a câmera é o WASD, não estas duas.
 				_alternar_politicas()
 			KEY_L:
 				_alternar_doutrinas()
@@ -4452,10 +4628,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_X:
 				_ordem_do_cartao("desbandar")
 			KEY_A:
-				# A ataca o alvo que o cartão já aceitou, igual ao botão do primeiro slot. As
-				# quatro letras do WASD saíram do pan da câmera por isso: atacar não pode
-				# empurrar o mapa, e tirar só o A deixaria D andando e A atacando.
-				_atacar_pelo_cartao()
+				# A ataca o alvo que o cartão já aceitou, igual ao botão do primeiro slot. Na
+				# frente 12 o WASD voltou para a câmera sem tirar o ataque: o toque de A ataca
+				# no soltar e só segurar a letra além do limiar vira pan do mapa.
+				_apertar_letra_de_comando(event.keycode)
 			KEY_F2:
 				# F2 abre o campo de nome da cidade no painel, sem esconder o painel.
 				_abrir_renomeio()
@@ -4473,9 +4649,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F1:
 				# F1 é o "mostrar dica" da barra: liga e desliga o cartão dos atalhos, que
 				# desde a ressalva 1 é um cartão de leitura no meio da tela em vez das duas
-				# linhas espremidas na fita. Faz o mesmo com o cartão do tutorial (e, depois
-				# dele, o da vitória). Os dois juntos porque o cartão diz "F1 dica" e o tutorial
-				# é a outra dica da tela.
+				# linhas espremidas na fita. O cartão do tutorial é a outra dica e obedece à
+				# mesma tecla. O caminho da vitória não entra mais: ele tem a aba própria acima
+				# do cartão (item 8 do doc 100), e F1 não abre nem fecha essa aba.
 				if hud != null:
 					var legenda: bool = hud.alternar_legenda()
 					hud.alternar_progresso()
@@ -4706,6 +4882,7 @@ func _atualizar_marcador() -> void:
 		# mesma do realce do ponteiro e do disco de alvo, e vale para qualquer peça selecionável.
 		select_marker.visible = _casa_mostravel(u.tile)
 	_desenhar_aneis_do_grupo()
+	_desenhar_alcance_de_ataque()
 
 
 # Anel em cada peça do grupo além da do cartão: sem isso não há como ver o que o laço pegou, e o
@@ -4732,6 +4909,51 @@ func _anel_do_grupo(indice: int) -> MeshInstance3D:
 	while aneis_do_grupo.size() <= indice:
 		aneis_do_grupo.append(_make_marker(Color(1.0, 0.86, 0.30, 0.34), _build_ring_mesh(0.90, 0.76)))
 	return aneis_do_grupo[indice]
+
+
+# Alcance de ataque da unidade selecionada (item 6 do doc 100): anéis vermelhos nas casas que
+# ela alcança, inclusive as vazias, porque a pergunta do jogador é "até onde eu bato". O disco
+# de alvo continua sendo a resposta do ponteiro ("este alvo vale"); os dois usam o mesmo tom.
+func _unidade_mostra_alcance(u: Dictionary) -> bool:
+	if u.is_empty() or int(u.get("dono", -1)) != DONO_HUMANO:
+		return false
+	if int(u.get("forca", 0)) <= 0 or int(u.get("movimentos", 0)) <= 0:
+		return false
+	var alcance := int(u.get("alcance", 1))
+	if alcance < 1:
+		return false
+	# Mesma exceção do `_motivo_do_ataque`: peça a distância embarcada não ataca. Só o
+	# arqueiro em água precisa desse desvio; a peça naval atira normalmente de cima da água.
+	var tipo := String(u.get("tipo", ""))
+	var classe := String(jogo.catalogo_unidades.get(tipo, {}).get("classe", ""))
+	var casa: Vector2i = u.get("tile", Vector2i(-9999, -9999))
+	if alcance >= 2 and classe != "naval" and String(jogo.mapa.tipo(casa)) == "água":
+		return false
+	return true
+
+
+func _desenhar_alcance_de_ataque() -> void:
+	var usados := 0
+	var u: Dictionary = {} if selecionada < 0 else jogo.unidade_por_id(selecionada)
+	if _unidade_mostra_alcance(u):
+		var alcance := int(u.get("alcance", 1))
+		for bruta in TerritorioScript.tiles_validos(jogo.mapa, u.tile, alcance):
+			var casa: Vector2i = bruta
+			if casa == u.tile or not grid.has_tile(casa) or not _casa_mostravel(casa):
+				continue
+			var anel := _anel_de_alcance(usados)
+			usados += 1
+			var world: Vector3 = grid.tile_to_world(casa.x, casa.y)
+			anel.position = world + Vector3(0.0, grid.tile_top(casa) + 0.065, 0.0)
+			anel.visible = true
+	for i in range(usados, aneis_de_alcance.size()):
+		aneis_de_alcance[i].visible = false
+
+
+func _anel_de_alcance(indice: int) -> MeshInstance3D:
+	while aneis_de_alcance.size() <= indice:
+		aneis_de_alcance.append(_make_marker(Color(0.95, 0.30, 0.22, 0.52), _build_ring_mesh(0.86, 0.70)))
+	return aneis_de_alcance[indice]
 
 
 # A caixa do laço: um painel com borda e fundo translúcido, criado uma vez e só reposicionado.
@@ -5045,6 +5267,13 @@ func _depois_do_turno() -> void:
 	# inclusive posição e barra de vida de quem sobreviveu.
 	_sincronizar_pecas()
 	_verificar_fim()
+	# Cidade do jogador que ficou sem fila é dinheiro parado: o aviso entra na mesma pilha dos
+	# eventos do turno (item 1 do doc 100). Fica depois do fim de partida para não avisar
+	# cidade ociosa na tela de vitória ou derrota.
+	_avisar_cidades_ociosas()
+	# O rival a um passo de vencer é mais grave que a cidade ociosa e entra depois dela, para
+	# ficar no topo da pilha de avisos. A guarda de partida encerrada mora na própria função.
+	_verificar_vitoria_iminente()
 	# A pesquisa que terminou neste turno não escolhe a próxima sozinha: a tela abre para o
 	# jogador decidir o que vem depois.
 	_talvez_abrir_pesquisa()
@@ -5088,6 +5317,12 @@ func _virar_turno_do_botao() -> void:
 # Quantas unidades do jogador podem agir agora. Quem fortificou ou dormiu fica com zero de
 # movimento na simulação, então não entra na conta: sem isso o aviso apareceria todo turno para
 # uma guarnição parada, e aviso que aparece sempre é aviso que se aprende a ignorar.
+# Frente 4 do doc 100: quem tem rota longa também não entra. A rota para quando o próximo passo
+# custa mais que o movimento restante e deixa `movimentos > 0`, então a unidade já tinha ordem e
+# aparecia na conta como "sem ordem"; era essa a unidade que o amigo procurava na tela e não
+# achava. A rota que parou no meio do turno continua sendo ordem dada, e o turno seguinte a
+# retoma. Só fica na conta quem tem movimento e não tem rota: essa pode agir e ainda não disse
+# o que vai fazer.
 func _unidades_sem_ordem() -> int:
 	if jogo == null:
 		return 0
@@ -5097,14 +5332,220 @@ func _unidades_sem_ordem() -> int:
 			continue
 		if int(u.get("movimentos", 0)) <= 0:
 			continue
+		var rota: Variant = u.get("rota", [])
+		if rota is Array and not (rota as Array).is_empty():
+			continue
 		quantas += 1
 	return quantas
 
 
 func _texto_das_sem_ordem(quantas: int) -> String:
 	if quantas == 1:
-		return "1 unidade sua ainda tem movimento"
-	return "%d unidades suas ainda têm movimento" % quantas
+		return "1 unidade sua ainda pode agir"
+	return "%d unidades suas ainda podem agir" % quantas
+
+
+# Cidades do jogador que terminaram o turno sem fila de produção. A marca âmbar no mapa já
+# mostra quais são; esta conta existe para o aviso escrito no fechamento do turno (item 1 do
+# doc 100), que é o que alcança quem não está olhando o mapa naquele instante.
+func _cidades_sem_producao() -> Array:
+	var ociosas: Array = []
+	if jogo == null:
+		return ociosas
+	for c in jogo.cidades:
+		if int(c.get("dono", -1)) != DONO_HUMANO:
+			continue
+		if String(c.get("fila", "")) != "":
+			continue
+		ociosas.append(c)
+	return ociosas
+
+
+func _texto_das_cidades_ociosas(quantas: int) -> String:
+	if quantas == 1:
+		return "1 cidade sua está sem produção"
+	return "%d cidades suas estão sem produção" % quantas
+
+
+# O aviso de cidade ociosa entra na pilha normal da HUD, com a cor de espera: é um lembrete do
+# que o jogador pode fazer agora, não uma recusa. A cidade continua clicável no mapa pela marca.
+func _avisar_cidades_ociosas() -> void:
+	if hud == null or jogo == null or partida_encerrada:
+		return
+	var ociosas := _cidades_sem_producao()
+	if ociosas.is_empty():
+		return
+	hud.avisar(_texto_das_cidades_ociosas(ociosas.size()), COR_ESPERA)
+
+
+# ------------------------------------------------------------------ aviso de vitória iminente
+
+# Um adversário está "perto" quando falta pouco para fechar qualquer uma das três condições.
+# O critério do item 8 do doc 100 é curto de propósito: ciência por obras pede a última obra;
+# ciência por tecnologias pede até duas; dominação pede até duas peças E que o rival tenha mais
+# peças no mapa do que todos os adversários somados (sem isso, a partida de dois acende no turno
+# 2, quando os dois lados têm as duas peças iniciais e ninguém está sendo cercado); cultura de
+# 900 pede 80% da meta; cultura de influência pede o último rival dominado ou a Utopia erguida
+# e, quando os rivais já estão todos dominados, pede a Utopia em produção (dominar sem ter
+# começado a obra ainda está longe de vencer: a obra custa 600 de produção). Na partida de dois
+# "falta 1 rival" é o estado normal do começo ao fim, então sozinho não acende; com três ou mais
+# povos, dominar todos menos um já é perto. Cada candidato traz a urgência (menor vem primeiro),
+# o que a mensagem precisa dizer e o tipo, que é metade da chave de deduplicação.
+static func _candidatos_de_vitoria_iminente(estado: Dictionary, dono_humano: int) -> Array:
+	var candidatos := []
+	var donos := []
+	for bruto in estado.get("jogadores", []):
+		if not (bruto is Dictionary):
+			continue
+		var dono := int((bruto as Dictionary).get("id", -1))
+		if dono >= 0 and dono != dono_humano and not donos.has(dono):
+			donos.append(dono)
+	donos.sort()
+	for bruto in donos:
+		var dono: int = int(bruto)
+		var progresso: Dictionary = VitoriaScript.progresso(estado, dono)
+
+		# Dominação: cada peça restante é uma peça adversária a eliminar; duas já é perto do fim.
+		# O rival precisa ter mais peças do que todos os adversários somados para o "falta pouco"
+		# não ser só o placar inicial de uma partida de dois.
+		var dominacao: Dictionary = progresso.get(VitoriaScript.DOMINACAO, {})
+		var falta_dom := int(dominacao.get("falta", 99))
+		var pecas_do_rival := 0
+		for bruto_cidade in estado.get("cidades", []):
+			if bruto_cidade is Dictionary \
+					and int((bruto_cidade as Dictionary).get("dono", -1)) == dono:
+				pecas_do_rival += 1
+		for bruto_unidade in estado.get("unidades", []):
+			if bruto_unidade is Dictionary \
+					and int((bruto_unidade as Dictionary).get("dono", -1)) == dono:
+				pecas_do_rival += 1
+		if falta_dom >= 1 and falta_dom <= 2 and pecas_do_rival > falta_dom:
+			candidatos.append({
+				"dono": dono, "tipo": VitoriaScript.DOMINACAO, "urgencia": float(falta_dom) / 2.0,
+				"falta": falta_dom,
+			})
+
+		# Ciência: no modo construção só a última obra acende o alerta; no modo antigo, até duas
+		# tecnologias. Ciência fechada não entra: _verificar_fim() já teria encerrado a partida.
+		var ciencia: Dictionary = progresso.get(VitoriaScript.CIENCIA, {})
+		var falta_ciencia := int(ciencia.get("falta", 99))
+		var ciencia_construcao := bool(ciencia.get("construcao", false))
+		var urgencia_ciencia := -1.0
+		if ciencia_construcao:
+			if falta_ciencia == 1 and int(ciencia.get("obras", 0)) > 0:
+				urgencia_ciencia = 1.0
+		elif falta_ciencia >= 1 and falta_ciencia <= 2:
+			urgencia_ciencia = float(falta_ciencia) / 2.0
+		if urgencia_ciencia >= 0.0:
+			candidatos.append({
+				"dono": dono, "tipo": VitoriaScript.CIENCIA, "urgencia": urgencia_ciencia,
+				"falta": falta_ciencia, "construcao": ciencia_construcao,
+			})
+
+		# Cultura: dois modelos. O de 900 acende aos 80% da meta; o de influência pede o último
+		# rival, a Utopia erguida ou a Utopia em produção, como explicado no topo.
+		var cultura: Dictionary = progresso.get(VitoriaScript.CULTURA, {})
+		var falta_cultura := int(cultura.get("falta", 99))
+		var tem_cultura := int(cultura.get("tem", 0))
+		if String(cultura.get("modelo", "")) == VitoriaScript.MODELO_INFLUENCIA:
+			var utopia: Dictionary = cultura.get("utopia", {})
+			var utopia_pronta := bool(utopia.get("concluida", false))
+			var utopia_em_producao := bool(utopia.get("em_producao", false))
+			var perto := false
+			if falta_cultura == 0:
+				perto = not utopia_pronta and utopia_em_producao
+			elif falta_cultura == 1:
+				perto = utopia_pronta or tem_cultura >= 1
+			if perto:
+				var urgencia_cultura := float(falta_cultura) / 2.0
+				if not utopia_pronta:
+					urgencia_cultura += 0.25
+				var nome_utopia := String(utopia.get("nome", "")).strip_edges()
+				if nome_utopia == "":
+					nome_utopia = "Utopia"
+				candidatos.append({
+					"dono": dono, "tipo": VitoriaScript.CULTURA, "urgencia": urgencia_cultura,
+					"falta": falta_cultura, "influencia": true,
+					"utopia": utopia_pronta, "utopia_nome": nome_utopia,
+				})
+		else:
+			var meta_cultura := tem_cultura + falta_cultura
+			if falta_cultura >= 1 and meta_cultura > 0 and tem_cultura * 5 >= meta_cultura * 4:
+				var urgencia_cultura := (float(falta_cultura) / float(meta_cultura)) / 0.2
+				candidatos.append({
+					"dono": dono, "tipo": VitoriaScript.CULTURA, "urgencia": urgencia_cultura,
+					"falta": falta_cultura, "influencia": false,
+					"tem": tem_cultura, "total": meta_cultura,
+				})
+	return candidatos
+
+
+# Escolhe no máximo um alerta por turno: o mais urgente; no empate, o menor id de dono (os donos
+# entram ordenados) e, no mesmo dono, a ordem em que os tipos foram montados acima. Um alerta já
+# dado para o mesmo dono e tipo não volta até a partida recomeçar ou ser carregada.
+static func _melhor_vitoria_iminente(estado: Dictionary, dono_humano: int, avisadas: Dictionary) -> Dictionary:
+	var melhor := {}
+	for bruto in _candidatos_de_vitoria_iminente(estado, dono_humano):
+		var candidato: Dictionary = bruto
+		var chave := "%d:%s" % [int(candidato.get("dono", -1)), String(candidato.get("tipo", ""))]
+		if avisadas.has(chave):
+			continue
+		if melhor.is_empty() or float(candidato.get("urgencia", 0.0)) < float(melhor.get("urgencia", 0.0)):
+			melhor = candidato.duplicate()
+			melhor["chave"] = chave
+	return melhor
+
+
+# A frase é curta porque a pilha de avisos é lida de relance; sempre diz o que falta e aponta a
+# aba, que é a nova porta de entrada do cartão da vitória.
+static func _texto_de_vitoria_iminente(estado: Dictionary, candidato: Dictionary) -> String:
+	var nome := VitoriaScript.nome_do_dono(estado, int(candidato.get("dono", -1)))
+	var tipo := String(candidato.get("tipo", ""))
+	var falta := int(candidato.get("falta", 0))
+	var pedaco := ""
+	if tipo == VitoriaScript.DOMINACAO:
+		pedaco = "resta 1 peça no mapa" if falta == 1 else "restam %d peças no mapa" % falta
+	elif tipo == VitoriaScript.CIENCIA:
+		if bool(candidato.get("construcao", false)):
+			pedaco = "falta 1 obra da corrida" if falta == 1 else "faltam %d obras da corrida" % falta
+		else:
+			pedaco = "falta 1 tecnologia para a meta de ciência" if falta == 1 \
+				else "faltam %d tecnologias para a meta de ciência" % falta
+	elif tipo == VitoriaScript.CULTURA:
+		if bool(candidato.get("influencia", false)):
+			var utopia_pronta := bool(candidato.get("utopia", false))
+			var nome_da_utopia := String(candidato.get("utopia_nome", "Utopia"))
+			if falta > 0 and not utopia_pronta:
+				var alvo := "1 rival" if falta == 1 else "%d rivais" % falta
+				pedaco = "falta dominar %s e erguer a %s" % [alvo, nome_da_utopia]
+			elif falta > 0:
+				pedaco = "falta dominar 1 rival" if falta == 1 else "faltam dominar %d rivais" % falta
+			elif not utopia_pronta:
+				pedaco = "falta erguer a %s" % nome_da_utopia
+		else:
+			pedaco = "cultura em %d de %d" % [int(candidato.get("tem", 0)), int(candidato.get("total", 0))]
+	if pedaco == "":
+		return ""
+	return "%s está perto de vencer: %s. Abra a aba Vitória." % [nome, pedaco]
+
+
+# O alerta entra na pilha normal de avisos, na cor de espera, como o de cidade ociosa: é um aviso
+# do que o adversário está prestes a fazer, não uma recusa. Só um por turno, e nenhum na tela de
+# fim, porque _verificar_fim() roda antes e marca partida_encerrada. Devolve se avisou, para a
+# prova não precisar adivinhar.
+func _verificar_vitoria_iminente() -> bool:
+	if hud == null or jogo == null or partida_encerrada:
+		return false
+	var estado: Dictionary = jogo.estado_para_vitoria()
+	var melhor := _melhor_vitoria_iminente(estado, DONO_HUMANO, _vitorias_iminentes_avisadas)
+	if melhor.is_empty():
+		return false
+	var texto := _texto_de_vitoria_iminente(estado, melhor)
+	if texto == "":
+		return false
+	_vitorias_iminentes_avisadas[String(melhor.get("chave", ""))] = true
+	hud.avisar(texto, COR_ESPERA)
+	return true
 
 
 # O aviso do rodapé vale para o clique que o abriu: passados quatro segundos sem o segundo
@@ -5164,6 +5605,7 @@ func _reiniciar_partida() -> void:
 	_previa_chave = ""
 	_recomeco_armado_em = 0.0
 	_esconder_painel_fim()
+	_vitorias_iminentes_avisadas.clear()
 	if hud != null:
 		hud.esconder_cidade()
 		hud.esconder_tecnologia()
@@ -5321,6 +5763,9 @@ func _carregar_partida(caminho: String = "") -> bool:
 	if hud != null:
 		hud.avisar("Partida carregada: turno %d." % jogo.turno)
 	_sincronizar_trilha_com_o_jogo()
+	# A partida carregada pode já ter um rival perto da vitória; o alerta é novo para o jogador
+	# que acabou de carregar, então o histórico de avisos da partida anterior não vale aqui.
+	_vitorias_iminentes_avisadas.clear()
 	_verificar_fim()
 	return true
 
@@ -6330,9 +6775,9 @@ func _autotest() -> void:
 		_alternar_cidade()
 		_ok_print(_ultimo_aviso(hud._pilha_avisos).contains("Nenhuma cidade em foco"),
 			"C sem cidade em foco mostra um aviso na tela")
-	# O botão do turno com unidade sem ordem: o clique mais repetido da tela não pode gastar o
-	# turno inteiro por engano. A prova chama a função do botão, que é onde a guarda mora; a
-	# tecla N continua no caminho direto de _next_turn, porque tecla apertada é decisão.
+	# O botão do turno com unidade que ainda pode agir: o clique mais repetido da tela não pode
+	# gastar o turno inteiro por engano. A prova chama a função do botão, que é onde a guarda
+	# mora; a tecla N continua no caminho direto de _next_turn, porque tecla apertada é decisão.
 	var unidade_da_guarda: Dictionary = {}
 	for unid_guarda in jogo.unidades:
 		if int(unid_guarda.get("dono", -1)) == DONO_HUMANO:
@@ -6354,10 +6799,38 @@ func _autotest() -> void:
 		var pendentes_novos := _unidades_sem_ordem()
 		var repouso_esperado := "Próximo turno  N"
 		if pendentes_novos > 0:
-			repouso_esperado = "%d sem ordem  ·  Próximo turno  N" % pendentes_novos
+			repouso_esperado = "%d podem agir  ·  Próximo turno  N" % pendentes_novos
 		_ok_print(int(jogo.turno) == turno_da_guarda + 1 and not hud.turno_armado()
 			and hud.texto_do_turno() == repouso_esperado,
 			"o segundo clique vira o turno e devolve o rótulo de repouso: " + hud.texto_do_turno())
+		# Frente 4 do doc 100: a unidade com rota longa já tem ordem e não pode entrar na conta
+		# de quem ainda pode agir. A rota longa para no meio do turno com `movimentos > 0`; sem
+		# esta exceção o botão dizia "sem ordem" e o amigo procurava na tela uma unidade que já
+		# tinha ordem. A prova põe uma rota na unidade e confere a conta e o rótulo.
+		var unidade_da_rota: Dictionary = {}
+		for unid_rota in jogo.unidades:
+			if int(unid_rota.get("dono", -1)) == DONO_HUMANO \
+					and int(unid_rota.get("movimentos", 0)) > 0 \
+					and (unid_rota.get("rota", []) as Array).is_empty():
+				unidade_da_rota = unid_rota
+				break
+		if not unidade_da_rota.is_empty():
+			var conta_antes := _unidades_sem_ordem()
+			unidade_da_rota["rota"] = [unidade_da_rota.tile]
+			var conta_com_rota := _unidades_sem_ordem()
+			hud.mostrar_pendentes(conta_com_rota)
+			# Com zero pendentes o rótulo de repouso é só "Próximo turno  N"; o plural só
+			# aparece quando sobra ao menos uma unidade sem ordem.
+			var texto_esperado := "Próximo turno  N"
+			if conta_com_rota > 0:
+				texto_esperado = "%d podem agir  ·  Próximo turno  N" % conta_com_rota
+			_ok_print(conta_com_rota == conta_antes - 1 and hud.texto_do_turno() == texto_esperado,
+				"unidade com rota longa sai da conta de quem pode agir: de %d para %d, botão '%s'"
+					% [conta_antes, conta_com_rota, hud.texto_do_turno()])
+			unidade_da_rota["rota"] = []
+			hud.mostrar_pendentes(conta_antes)
+		else:
+			_ok_print(false, "há unidade do jogador com movimento e sem rota para a prova da rota longa")
 	else:
 		_ok_print(false, "há unidade do jogador para a prova do botão do turno")
 	# Sem unidade com movimento, um clique basta: a guarda não pode virar pedágio.
@@ -6379,14 +6852,26 @@ func _autotest() -> void:
 		cidade_da_marca["fila"] = ""
 		cidade_da_marca["progresso"] = 0
 		_sincronizar_pecas()
+		# O pulso é medido em três fases fixas: no meio (escala base), no topo e no vale. Sem
+		# fixar o instante, a prova leria um tamanho aleatório do relógio.
+		_pulsar_marcas_de_cidade(0.0)
 		var medida_ociosa := _medir_marca_da_cidade()
 		var px_ociosa := float(medida_ociosa.get("px", 0.0))
 		_ok_print(bool(medida_ociosa.get("existe", false))
-			and bool(medida_ociosa.get("visivel", false)) and px_ociosa >= 4.0,
+			and bool(medida_ociosa.get("visivel", false)) and px_ociosa >= 8.0,
 			"a cidade do jogador sem fila ganha marca no mapa: %.1f px de lado" % px_ociosa)
 		_ok_print(float(medida_ociosa.get("altura", 0.0)) > 0.2,
 			"a marca flutua acima do telhado, em y=%.2f acima do chão"
 			% float(medida_ociosa.get("altura", 0.0)))
+		_pulsar_marcas_de_cidade(0.374)
+		var px_no_topo := float(_medir_marca_da_cidade().get("px", 0.0))
+		_pulsar_marcas_de_cidade(1.122)
+		var px_no_vale := float(_medir_marca_da_cidade().get("px", 0.0))
+		_ok_print(px_no_topo > px_ociosa * 1.10 and px_no_vale < px_ociosa * 0.90
+			and px_no_vale >= 7.0,
+			"a marca pulsa entre %.1f e %.1f px (base %.1f) para chamar o olho"
+			% [px_no_vale, px_no_topo, px_ociosa])
+		_pulsar_marcas_de_cidade(0.0)
 		var item_da_marca := ""
 		for opcao in jogo.opcoes_producao(DONO_HUMANO):
 			if String(opcao.get("bloqueio", "")) == "":
@@ -6399,6 +6884,27 @@ func _autotest() -> void:
 			and bool(_medir_marca_da_cidade().get("visivel", true)) == false,
 			"com fila escolhida a marca some do mapa (%s em %s)"
 			% [item_da_marca, String(escolha_da_marca.get("motivo", "aceito"))])
+		# Item 1 do doc 100: além da marca no mapa, o fechamento do turno avisa em texto a
+		# cidade sem fila. A prova limpa a pilha e chama o mesmo aviso que `_depois_do_turno`
+		# chama, com a cidade ociosa de verdade: o texto tem de bater com a conta.
+		cidade_da_marca["fila"] = ""
+		_sincronizar_pecas()
+		hud.limpar_avisos()
+		_avisar_cidades_ociosas()
+		var ociosas_na_prova := _cidades_sem_producao()
+		var texto_ocioso := _ultimo_aviso(hud._pilha_avisos)
+		_ok_print(ociosas_na_prova.size() == 1 and hud.avisos_na_tela() == 1
+			and texto_ocioso == "1 cidade sua está sem produção",
+			"o fim do turno avisa a cidade sem produção: '%s'" % texto_ocioso)
+		_ok_print(_texto_das_cidades_ociosas(2) == "2 cidades suas estão sem produção",
+			"o aviso concorda no plural com duas cidades ociosas: '%s'"
+			% _texto_das_cidades_ociosas(2))
+		cidade_da_marca["fila"] = item_da_marca
+		_sincronizar_pecas()
+		hud.limpar_avisos()
+		_avisar_cidades_ociosas()
+		_ok_print(_cidades_sem_producao().is_empty() and hud.avisos_na_tela() == 0,
+			"cidade com fila escolhida volta a calar o aviso de produção")
 		# Cidade do rival sem fila não ganha marca: a conta é do jogador, e marca em tudo é
 		# marca que ninguém olha.
 		var cidade_rival_marca: Dictionary = {}
@@ -6533,8 +7039,9 @@ func _autotest() -> void:
 		and String(jogo.povo_jogador) == povo_do_r and String(jogo.lider_jogador) == lider_do_r,
 		"e o R recomeça no mapa e com a nação e o líder da T17, sem abrir a tela (%dx%d, %s, %s)"
 			% [largura_do_r, altura_do_r, povo_do_r, lider_do_r])
-	# O anel da unidade gasta: a peça que já andou neste turno passa a se distinguir da que
-	# ainda tem movimento, sem clique. Fica por último porque anda uma unidade e vira o turno.
+	# O alcance de ataque na seleção (item 6 do doc 100) e o anel da unidade gasta ficam por
+	# último: o segundo anda uma unidade e vira o turno; o primeiro só cria e desmonta peças.
+	await _autotest_alcance_de_ataque()
 	await _autotest_anel_de_gasto()
 	print("log provas_ok=", autotest_oks, " falhas=", autotest_falhas)
 	if autotest_falhas > 0:
@@ -7662,6 +8169,9 @@ func _autotest_vitoria() -> void:
 	tutorial = TutorialScript.inicial()
 	selecionada = -1
 	_atualizar_tutorial()
+	var aba_vitoria: Button = hud._aba_vitoria
+	_ok_print(aba_vitoria != null and not aba_vitoria.visible,
+		"a aba Vitória fica escondida durante o tutorial")
 	_ok_print(hud.progresso_em_exibicao() == "tutorial", "o cartão do canto começa no tutorial")
 	_ok_print(TutorialScript.progresso(tutorial) == "0 de 5", "o tutorial começa em 0 de 5")
 	_ok_print(hud.texto_do_progresso().length() > 20, "o cartão mostra a frase do passo")
@@ -7701,16 +8211,247 @@ func _autotest_vitoria() -> void:
 			_avancar_tutorial_ate("")
 			_ok_print(TutorialScript.concluido(tutorial), "virar o turno fecha o tutorial")
 			_atualizar_tutorial()
-			# 05/12/2026: o cartão "RUMO À VITÓRIA" saiu da tela a pedido do dono, porque a fita
-			# do topo já mostra a cultura contra a meta. O que se confere agora é a ausência do
-			# cartão e a conta do legado, que continua sendo calculada para o painel de fim.
-			_ok_print(hud.progresso_em_exibicao() == "",
-				"o cartão da vitória não ocupa mais o canto do mapa")
+			# Item 8 do doc 100: o cartão "RUMO À VITÓRIA" voltou como aba dedicada, fechado por
+			# padrão. O F1 continua sendo só a dica do tutorial e não abre nem fecha o cartão.
+			_ok_print(aba_vitoria != null and aba_vitoria.is_visible_in_tree(),
+				"a aba Vitória aparece no canto quando o tutorial termina")
+			_ok_print(aba_vitoria != null and aba_vitoria.text == "Vitória",
+				"a aba dedicada traz o rótulo Vitória")
+			_ok_print(aba_vitoria != null
+					and (aba_vitoria.size.y >= 32.0 or aba_vitoria.custom_minimum_size.y >= 32.0),
+				"a aba Vitória tem alvo de pelo menos 32 pixels de altura")
+			_ok_print(aba_vitoria != null
+					and aba_vitoria.pressed.is_connected(Callable(hud, "alternar_vitoria")),
+				"o clique da aba está ligado ao alternador do cartão")
+			_ok_print(hud.progresso_em_exibicao() == "" and not hud.vitoria_em_exibicao(),
+				"o cartão RUMO À VITÓRIA nasce fechado")
 			_ok_print(hud.rodape_do_progresso().contains("Legado"),
 				"o caminho da vitória continua calculado para o painel de fim")
+			_ok_print(hud.alternar_vitoria(), "a aba Vitória abre o cartão RUMO À VITÓRIA")
+			_ok_print(hud.vitoria_em_exibicao() and hud.progresso_em_exibicao() == "meta",
+				"a aba abre o cartão no modo meta")
+			_ok_print(hud.titulo_do_progresso() == "RUMO À VITÓRIA",
+				"o cartão aberto pela aba mostra RUMO À VITÓRIA")
+			_ok_print(hud.texto_do_progresso().contains("Dominação"),
+				"o cartão aberto pela aba traz as três corridas")
 			hud.alternar_progresso()
-			_ok_print(hud.progresso_em_exibicao() == "", "F1 não traz o cartão da vitória de volta")
+			_ok_print(hud.vitoria_em_exibicao(), "F1 não fecha o cartão da vitória aberto pela aba")
 			hud.alternar_progresso()
+			_ok_print(not hud.alternar_vitoria() and hud.progresso_em_exibicao() == "",
+				"um segundo clique na aba fecha o cartão")
+			hud.alternar_progresso()
+			_ok_print(hud.progresso_em_exibicao() == "", "F1 não abre o cartão da vitória fechado")
+			hud.alternar_progresso()
+
+	# (e) O aviso de rival perto da vitória. A decisão mora em funções puras e é provada com
+	# retratos mínimos no formato de jogo.estado_para_vitoria(); o caminho ao vivo vem depois,
+	# mexendo só na cultura do rival e restaurando em seguida.
+	var retrato_influencia: Dictionary = {
+		"modelo": VitoriaScript.MODELO_INFLUENCIA,
+		"meta_ciencia": 99,
+		"vitoria_construcao": false,
+		# Partida de três povos pede dominar dois: com um rival só o módulo limita o pedido a 1.
+		"rivais_para_dominar": 2,
+		"jogadores": [
+			{"id": DONO_HUMANO, "nome": "Você", "cultura_total": 10, "tecnologias": []},
+			{"id": 1, "nome": "Roma", "cultura_total": 11, "tecnologias": []},
+		],
+		"cidades": [{"dono": DONO_HUMANO, "edificios": []}],
+		"unidades": [
+			{"dono": DONO_HUMANO}, {"dono": DONO_HUMANO}, {"dono": DONO_HUMANO},
+			{"dono": DONO_HUMANO}, {"dono": DONO_HUMANO}, {"dono": DONO_HUMANO},
+		],
+	}
+	_ok_print(_melhor_vitoria_iminente(retrato_influencia, DONO_HUMANO, {}).is_empty(),
+		"rival longe da vitória não gera aviso no modelo de influência")
+	retrato_influencia["jogadores"][1]["cultura_total"] = 12
+	_ok_print(_melhor_vitoria_iminente(retrato_influencia, DONO_HUMANO, {}).is_empty(),
+		"com um rival só, 120% da faixa não acende: 'falta 1' é o estado normal")
+	# Com três povos, dominar o Egito e ainda não dominar o jogador é ficar a um rival do
+	# requisito da Utopia: esse é o caso que o aviso deve pegar.
+	retrato_influencia["jogadores"].append(
+		{"id": 2, "nome": "Egito", "cultura_total": 1, "tecnologias": []})
+	var aviso_influencia := _melhor_vitoria_iminente(retrato_influencia, DONO_HUMANO, {})
+	_ok_print(String(aviso_influencia.get("tipo", "")) == VitoriaScript.CULTURA \
+			and _texto_de_vitoria_iminente(retrato_influencia, aviso_influencia) \
+				== "Roma está perto de vencer: falta dominar 1 rival e erguer a Utopia. Abra a aba Vitória.",
+		"com três povos, dominar todos menos um acende o alerta de influência")
+	var ja_avisado := {}
+	ja_avisado["1:%s" % VitoriaScript.CULTURA] = true
+	_ok_print(_melhor_vitoria_iminente(retrato_influencia, DONO_HUMANO, ja_avisado).is_empty(),
+		"o mesmo dono e tipo não repetem o aviso")
+	# Com a Utopia erguida, falta dominar o rival basta para o alerta; com a dominação e a
+	# Utopia prontas o rival já venceu e não recebe aviso de "perto".
+	retrato_influencia["jogadores"][1]["cultura_total"] = 11
+	retrato_influencia["cidades"].append({"dono": 1, "edificios": ["utopia"]})
+	var aviso_utopia := _melhor_vitoria_iminente(retrato_influencia, DONO_HUMANO, {})
+	_ok_print(_texto_de_vitoria_iminente(retrato_influencia, aviso_utopia) \
+			== "Roma está perto de vencer: falta dominar 1 rival. Abra a aba Vitória.",
+		"com a Utopia pronta o alerta pede o rival que falta dominar")
+	retrato_influencia["jogadores"][1]["cultura_total"] = 20
+	_ok_print(_melhor_vitoria_iminente(retrato_influencia, DONO_HUMANO, {}).is_empty(),
+		"o rival que já fechou a cultura não recebe aviso de perto")
+	# Dominar todos sem ter começado a Utopia ainda está longe: a obra custa 600 de produção.
+	# Com a obra na fila, o alerta acende e diz exatamente o que falta.
+	retrato_influencia["cidades"].pop_back()
+	_ok_print(_melhor_vitoria_iminente(retrato_influencia, DONO_HUMANO, {}).is_empty(),
+		"dominar todos sem a Utopia em produção não acende o alarme")
+	retrato_influencia["cidades"].append(
+		{"dono": 1, "edificios": [], "produzindo": "utopia"})
+	var aviso_em_obra := _melhor_vitoria_iminente(retrato_influencia, DONO_HUMANO, {})
+	_ok_print(_texto_de_vitoria_iminente(retrato_influencia, aviso_em_obra) \
+			== "Roma está perto de vencer: falta erguer a Utopia. Abra a aba Vitória.",
+		"com todos dominados e a Utopia na fila o alerta diz que falta erguer a obra")
+
+	var retrato_900: Dictionary = retrato_influencia.duplicate(true)
+	retrato_900["modelo"] = VitoriaScript.MODELO_CULTURA_900
+	retrato_900["jogadores"][1]["cultura_total"] = 700
+	_ok_print(_melhor_vitoria_iminente(retrato_900, DONO_HUMANO, {}).is_empty(),
+		"cultura em 700 de 900 ainda está longe")
+	retrato_900["jogadores"][1]["cultura_total"] = 760
+	var aviso_900 := _melhor_vitoria_iminente(retrato_900, DONO_HUMANO, {})
+	_ok_print(_texto_de_vitoria_iminente(retrato_900, aviso_900) \
+			== "Roma está perto de vencer: cultura em 760 de 900. Abra a aba Vitória.",
+		"cultura em 760 de 900 acende o aviso dos 80%")
+
+	var retrato_obras: Dictionary = retrato_900.duplicate(true)
+	retrato_obras["vitoria_construcao"] = true
+	retrato_obras["obras_da_corrida"] = ["universidade", "observatorio"]
+	retrato_obras["jogadores"][1]["cultura_total"] = 0
+	var cidade_da_obra := {"dono": 1, "edificios": []}
+	retrato_obras["cidades"].append(cidade_da_obra)
+	_ok_print(_melhor_vitoria_iminente(retrato_obras, DONO_HUMANO, {}).is_empty(),
+		"duas obras faltando ainda não acendem o aviso de ciência")
+	cidade_da_obra["edificios"].append("universidade")
+	var aviso_obras := _melhor_vitoria_iminente(retrato_obras, DONO_HUMANO, {})
+	_ok_print(_texto_de_vitoria_iminente(retrato_obras, aviso_obras) \
+			== "Roma está perto de vencer: falta 1 obra da corrida. Abra a aba Vitória.",
+		"a última obra da corrida acende o aviso de ciência")
+
+	var retrato_tec: Dictionary = retrato_obras.duplicate(true)
+	retrato_tec["vitoria_construcao"] = false
+	retrato_tec["meta_ciencia"] = 3
+	retrato_tec["jogadores"][1]["tecnologias"] = []
+	_ok_print(_melhor_vitoria_iminente(retrato_tec, DONO_HUMANO, {}).is_empty(),
+		"três tecnologias faltando ainda não acendem o aviso de ciência")
+	retrato_tec["jogadores"][1]["tecnologias"] = ["agricultura"]
+	var aviso_tec := _melhor_vitoria_iminente(retrato_tec, DONO_HUMANO, {})
+	_ok_print(_texto_de_vitoria_iminente(retrato_tec, aviso_tec) \
+			== "Roma está perto de vencer: faltam 2 tecnologias para a meta de ciência. Abra a aba Vitória.",
+		"duas tecnologias faltando acendem o aviso de ciência")
+
+	var retrato_dom: Dictionary = {
+		"modelo": VitoriaScript.MODELO_CULTURA_900,
+		"meta_ciencia": 99,
+		"vitoria_construcao": false,
+		"jogadores": [
+			{"id": DONO_HUMANO, "nome": "Você", "cultura_total": 0, "tecnologias": []},
+			{"id": 1, "nome": "Roma", "cultura_total": 0, "tecnologias": []},
+		],
+		"cidades": [],
+		"unidades": [
+			{"dono": 1}, {"dono": 1}, {"dono": 1},
+			{"dono": DONO_HUMANO}, {"dono": DONO_HUMANO}, {"dono": DONO_HUMANO},
+		],
+	}
+	_ok_print(_melhor_vitoria_iminente(retrato_dom, DONO_HUMANO, {}).is_empty(),
+		"três peças no mapa ainda não acendem o aviso de dominação")
+	retrato_dom["unidades"].pop_back()
+	var aviso_dom := _melhor_vitoria_iminente(retrato_dom, DONO_HUMANO, {})
+	_ok_print(_texto_de_vitoria_iminente(retrato_dom, aviso_dom) \
+			== "Roma está perto de vencer: restam 2 peças no mapa. Abra a aba Vitória.",
+		"duas peças restantes acendem o aviso de dominação")
+	# O rival com as mesmas duas peças iniciais do jogador não cerca ninguém: o aviso de
+	# dominação só sai quando ele tem mais peças do que todos os adversários somados.
+	var retrato_inicio: Dictionary = retrato_dom.duplicate(true)
+	retrato_inicio["unidades"] = [
+		{"dono": DONO_HUMANO}, {"dono": DONO_HUMANO},
+		{"dono": 1}, {"dono": 1},
+	]
+	_ok_print(_melhor_vitoria_iminente(retrato_inicio, DONO_HUMANO, {}).is_empty(),
+		"dois contra dois no começo não acende o aviso de dominação")
+
+	# Dois rivais: no empate de urgência vence o menor id (Roma, 1), mesmo com o Egito (2)
+	# listado antes; quando o Egito está mais perto, a urgência maior dele vence o id.
+	var retrato_dois: Dictionary = {
+		"modelo": VitoriaScript.MODELO_CULTURA_900,
+		"meta_ciencia": 3,
+		"vitoria_construcao": false,
+		"jogadores": [
+			{"id": DONO_HUMANO, "nome": "Você", "cultura_total": 0, "tecnologias": []},
+			{"id": 2, "nome": "Egito", "cultura_total": 0, "tecnologias": ["agricultura"]},
+			{"id": 1, "nome": "Roma", "cultura_total": 0, "tecnologias": ["agricultura"]},
+		],
+		"cidades": [],
+		"unidades": [{"dono": DONO_HUMANO}, {"dono": DONO_HUMANO}],
+	}
+	var aviso_dois := _melhor_vitoria_iminente(retrato_dois, DONO_HUMANO, {})
+	_ok_print(int(aviso_dois.get("dono", -1)) == 1 \
+			and _texto_de_vitoria_iminente(retrato_dois, aviso_dois).contains("Roma"),
+		"no empate entre dois rivais o aviso fica com o menor id (Roma)")
+	retrato_dois["jogadores"][1]["tecnologias"] = ["agricultura", "ceramica"]
+	var aviso_urgente := _melhor_vitoria_iminente(retrato_dois, DONO_HUMANO, {})
+	_ok_print(int(aviso_urgente.get("dono", -1)) == 2 \
+			and _texto_de_vitoria_iminente(retrato_dois, aviso_urgente).begins_with(
+				"Egito está perto de vencer: falta 1 tecnologia"),
+		"o rival mais perto vence o empate por id")
+
+	# Caminho ao vivo: a cena monta o retrato de verdade, entra na pilha de avisos e marca
+	# dono e tipo. A cultura do rival é restaurada logo depois, sem virar turno nem salvar.
+	var indice_rival := -1
+	var rival_id := -1
+	for i in jogo.jogadores.size():
+		if int(jogo.jogadores[i].get("id", 0)) != DONO_HUMANO:
+			indice_rival = i
+			rival_id = int(jogo.jogadores[i].get("id", 0))
+			break
+	_ok_print(indice_rival >= 0 and rival_id >= 0, "há um povo rival para a prova do aviso")
+	if indice_rival >= 0 and rival_id >= 0:
+		var avisadas_antes: Dictionary = _vitorias_iminentes_avisadas.duplicate()
+		var cultura_rival_antes := int(jogo.jogadores[indice_rival].get("cultura_total", 0))
+		var cultura_humana_antes := int(jogo.jogadores[0].get("cultura_total", 0))
+		# Dominar todos só vira "perto" com a Utopia na fila: a prova põe a obra em produção
+		# numa cidade do rival e devolve a fila depois, como faz com a cultura.
+		var cidade_do_rival: Dictionary = {}
+		var fila_do_rival_antes := ""
+		for c in jogo.cidades:
+			if int(c.get("dono", -1)) == rival_id:
+				cidade_do_rival = c
+				fila_do_rival_antes = String(c.get("fila", ""))
+				break
+		_ok_print(not cidade_do_rival.is_empty(),
+			"há cidade do rival para a prova do aviso de cultura")
+		if not cidade_do_rival.is_empty():
+			cidade_do_rival["fila"] = "utopia"
+		_vitorias_iminentes_avisadas.clear()
+		jogo.jogadores[indice_rival]["cultura_total"] = \
+			maxi(cultura_humana_antes * 2, cultura_rival_antes) + 100
+		_ok_print(_verificar_vitoria_iminente(), "o rival a um passo de vencer gera um aviso na cena")
+		var aviso_iminente := _ultimo_aviso(hud._pilha_avisos)
+		var aviso_cita_rival := false
+		var estado_do_aviso: Dictionary = jogo.estado_para_vitoria()
+		for j in jogo.jogadores:
+			if int(j.get("id", 0)) != DONO_HUMANO \
+					and aviso_iminente.begins_with(VitoriaScript.nome_do_dono(
+						estado_do_aviso, int(j.get("id", 0)))):
+				aviso_cita_rival = true
+		_ok_print(aviso_cita_rival and aviso_iminente.contains("perto de vencer") \
+				and aviso_iminente.contains("Utopia") and aviso_iminente.contains("aba Vitória"),
+			"o aviso diz quem, o que falta e onde abrir (%s)" % aviso_iminente)
+		var marcou_tipo := false
+		for chave in _vitorias_iminentes_avisadas.keys():
+			if String(chave).ends_with(":%s" % VitoriaScript.CULTURA):
+				marcou_tipo = true
+		_ok_print(marcou_tipo,
+			"o aviso fica marcado por dono e tipo para não repetir")
+		if not cidade_do_rival.is_empty():
+			cidade_do_rival["fila"] = fila_do_rival_antes
+		jogo.jogadores[indice_rival]["cultura_total"] = cultura_rival_antes
+		_vitorias_iminentes_avisadas = avisadas_antes
+
+	# O cartão fica aberto de propósito antes do fim: o painel de fim tem de fechá-lo, e a aba
+	# some junto. A prova do aviso em partida encerrada vem logo depois de _verificar_fim().
+	_ok_print(hud.alternar_vitoria(), "o cartão da vitória fica aberto antes do painel de fim")
 
 	# Vitória por cultura pelo caminho da cena: a simulação decide, o painel desenha.
 	var antes_da_cultura: Dictionary = _forcar_vitoria_por_cultura()
@@ -7726,7 +8467,15 @@ func _autotest_vitoria() -> void:
 	_ok_print(not fim.contains("Jogador"), "o motivo não deixa o nome interno Jogador na tela")
 	_ok_print(fim.contains("Legado"), "o painel lista o Legado dos dois lados")
 	_ok_print(fim.contains("Ciência"), "o painel lista as tecnologias da partida")
-	_ok_print(hud.progresso_em_exibicao() == "", "o cartão do canto sai quando o painel de fim abre")
+	_ok_print(hud.progresso_em_exibicao() == "" and not hud.vitoria_em_exibicao(),
+		"o cartão do canto sai quando o painel de fim abre")
+	_ok_print(aba_vitoria != null and not aba_vitoria.visible,
+		"a aba Vitória some quando o painel de fim abre")
+	var aviso_antes_do_fim := _ultimo_aviso(hud._pilha_avisos)
+	_ok_print(not _verificar_vitoria_iminente(),
+		"a partida encerrada não recebe aviso de rival perto da vitória")
+	_ok_print(_ultimo_aviso(hud._pilha_avisos) == aviso_antes_do_fim,
+		"e a pilha de avisos fica como estava")
 
 	# O painel de fim entra no mesmo caminho do menu: Nova partida abre a T17 em vez de gerar
 	# o mapa na hora, e o Voltar devolve o menu sem tocar na partida encerrada.
@@ -8820,11 +9569,11 @@ func _autotest_parar_rota() -> void:
 
 
 func _autotest_atalhos_com_busca() -> void:
-	# Fatia 5 do doc 96. O cartão de 25 atalhos não mostra campo de busca; do 31º em diante ele
+	# Fatia 5 do doc 96. O cartão de 27 atalhos não mostra campo de busca; do 31º em diante ele
 	# mostra campo, contador e três colunas, filtra por tecla e por frase sem acento, e as
 	# letras digitadas viram texto da busca em vez de abrir tela atrás do cartão. O catálogo
-	# tem 25, então a prova monta 36 atalhos sintéticos para medir o estado dormente, e devolve
-	# o catálogo de verdade no fim.
+	# tem 27, então a prova completa com 9 atalhos sintéticos até 36 para medir o estado
+	# dormente, e devolve o catálogo de verdade no fim.
 	if hud == null:
 		_ok_print(false, "ha HUD para as provas da busca dos atalhos")
 		return
@@ -8832,18 +9581,18 @@ func _autotest_atalhos_com_busca() -> void:
 	_update_hud()
 	await get_tree().process_frame
 	var lista_de_verdade: Array = hud.atalhos_do_catalogo()
-	_ok_print(lista_de_verdade.size() == 25 and not hud.busca_em_exibicao(),
-		"com os 25 atalhos de hoje o cartao nao mostra busca (lista=%d)" % lista_de_verdade.size())
+	_ok_print(lista_de_verdade.size() == 27 and not hud.busca_em_exibicao(),
+		"com os 27 atalhos de hoje o cartao nao mostra busca (lista=%d)" % lista_de_verdade.size())
 	var cartao_antes: Rect2 = hud.retangulo_do_cartao_de_atalhos()
-	_ok_print(int(cartao_antes.size.x) == 672 and int(cartao_antes.size.y) == 420,
-		"o cartao sem busca mede 672 x 420, mediu %.0f x %.0f" % [
+	_ok_print(int(cartao_antes.size.x) == 672 and int(cartao_antes.size.y) == 454,
+		"o cartao sem busca mede 672 x 454, mediu %.0f x %.0f" % [
 			cartao_antes.size.x, cartao_antes.size.y])
 
 	# Lista sintética de 36 atalhos, além do limite de 30.
 	var muitos: Array = []
 	for item in lista_de_verdade:
 		muitos.append(item.duplicate())
-	for i in 11:
+	for i in 9:
 		muitos.append({"tecla": "F%d" % (i + 3), "acao": "Atalho de prova numero %d" % (i + 1)})
 	hud.montar_atalhos(muitos)
 	await get_tree().process_frame
@@ -8924,18 +9673,18 @@ func _autotest_atalhos_com_busca() -> void:
 	_ok_print(fechado and soltou, "Esc fecha o cartao e solta o foco da busca (fechado=%s, foco=%s)" % [
 		str(fechado), str(hud._busca_atalhos.has_focus())])
 
-	# De volta ao catálogo de verdade: o cartão volta a ser o de 25, sem busca.
+	# De volta ao catálogo de verdade: o cartão volta a ser o de 27, sem busca.
 	hud.montar_atalhos(lista_de_verdade)
 	await get_tree().process_frame
 	var cartao_fim: Rect2 = hud.retangulo_do_cartao_de_atalhos()
 	var voltou: Array = hud.atalhos_visiveis()
-	_ok_print(voltou.size() == 25 and not hud.busca_em_exibicao()
-		and int(cartao_fim.size.x) == 672 and int(cartao_fim.size.y) == 420
+	_ok_print(voltou.size() == 27 and not hud.busca_em_exibicao()
+		and int(cartao_fim.size.x) == 672 and int(cartao_fim.size.y) == 454
 		and hud.contador_da_busca() == "",
-		"o catalogo de volta tem 25 atalhos, sem busca e no cartao 672 x 420 (linhas=%d, %.0f x %.0f)" % [
+		"o catalogo de volta tem 27 atalhos, sem busca e no cartao 672 x 454 (linhas=%d, %.0f x %.0f)" % [
 			voltou.size(), cartao_fim.size.x, cartao_fim.size.y])
 
-	# Com os 25 de hoje não há campo para receber letras: quem impede o T de abrir a tecnologia
+	# Com os 27 de hoje não há campo para receber letras: quem impede o T de abrir a tecnologia
 	# atrás do cartão é a modalidade do F1. F1 abre, T não abre nada, Esc fecha.
 	await _tecla_de_prova(KEY_F1, 0)
 	await get_tree().process_frame
@@ -9063,8 +9812,8 @@ func _autotest_dica_da_barra() -> void:
 		"o cartao dos atalhos cabe na tela (%.0f x %.0f em %.0f,%.0f)" % [
 			cartao.size.x, cartao.size.y, cartao.position.x, cartao.position.y])
 	var lista: Array = hud.atalhos_do_painel()
-	_ok_print(lista.size() == 25,
-		"o cartao dos atalhos lista os 25 atalhos (lista=%d)" % lista.size())
+	_ok_print(lista.size() == 27,
+		"o cartao dos atalhos lista os 27 atalhos (lista=%d)" % lista.size())
 	var vazios := 0
 	var chaves := {}
 	var repetidas: Array = []
@@ -9618,11 +10367,18 @@ class SimSemCidade:
 
 
 func _tecla_do_teste(codigo: Key) -> void:
-	# Mesma rota do teclado do jogo: o evento entra pelo _unhandled_input.
+	# Mesma rota do teclado do jogo: o evento entra pelo _unhandled_input. A tecla sobe logo
+	# depois de descer, porque A e D disparam o comando no soltar (frente 12): o teste que só
+	# apertasse deixaria a letra presa e o toque não resolveria. Para segurar de verdade, a
+	# prova usa `_segurar_seta`.
 	var evento := InputEventKey.new()
 	evento.keycode = codigo
 	evento.pressed = true
 	Input.parse_input_event(evento)
+	var soltar := InputEventKey.new()
+	soltar.keycode = codigo
+	soltar.pressed = false
+	Input.parse_input_event(soltar)
 
 
 func _texto_da_lista_cidade(lista: VBoxContainer) -> String:
@@ -11350,6 +12106,151 @@ func _terra_livre_perto(origem: Vector2i) -> Vector2i:
 			fila.append(n)
 	return origem
 
+func _casas_do_alcance_para_prova(centro: Vector2i, alcance: int) -> Array:
+	var saida := []
+	for bruta in TerritorioScript.tiles_validos(jogo.mapa, centro, alcance):
+		var casa: Vector2i = bruta
+		if casa != centro and _casa_mostravel(casa):
+			saida.append(casa)
+	return saida
+
+
+func _casas_marcadas_pelo_alcance() -> Array:
+	var saida := []
+	for anel in aneis_de_alcance:
+		if anel.visible:
+			saida.append(grid.world_to_tile(anel.position))
+	return saida
+
+
+func _conferir_alcance(esperado: Array, rotulo: String) -> bool:
+	var marcadas := _casas_marcadas_pelo_alcance()
+	var faltando := 0
+	for casa in esperado:
+		if not marcadas.has(casa):
+			faltando += 1
+	var sobrando := 0
+	for casa in marcadas:
+		if not esperado.has(casa):
+			sobrando += 1
+	var certo := marcadas.size() == esperado.size() and faltando == 0 and sobrando == 0
+	_ok_print(certo, "%s: %d casas esperadas, %d acesas, %d faltando, %d sobrando"
+		% [rotulo, esperado.size(), marcadas.size(), faltando, sobrando])
+	return certo
+
+
+func _autotest_alcance_de_ataque() -> void:
+	# Item 6 do doc 100: ao selecionar a unidade, as casas que ela alcança com o ataque ganham
+	# anel vermelho no chão. A prova cria peças em casas de terra livres (fora da borda, para o
+	# raio 2 ter as 18 casas) e mede raio 1, raio 2, unidade sem movimento, civil e deseleção.
+	# A névoa fica aberta só aqui: em partida normal o anel respeita a mesma memória do mapa.
+	var nevoa_antes := sem_nevoa
+	sem_nevoa = true
+	_select(-1)
+	_atualizar_marcador()
+	_ok_print(_casas_marcadas_pelo_alcance().is_empty(),
+		"sem unidade selecionada não há anel de alcance aceso")
+	var livres: Array[Vector2i] = []
+	for faixa in range(2):
+		for y in range(2, int(jogo.mapa.altura) - 2):
+			for x in range(2, int(jogo.mapa.largura) - 2):
+				var p := Vector2i(x, y)
+				if not jogo.mapa.passavel(p) or String(jogo.mapa.tipo(p)) == "água":
+					continue
+				if not jogo.unidade_no_tile(p).is_empty() or not jogo.cidade_no_tile(p).is_empty():
+					continue
+				if not jogo.cidade_estado_no_tile(p).is_empty():
+					continue
+				if not livres.has(p):
+					livres.append(p)
+				if livres.size() >= 3:
+					break
+			if livres.size() >= 3:
+				break
+		if livres.size() >= 3 or faixa == 1:
+			break
+		# Sem três casas interiores, aceita qualquer casa de terra livre: o esperado é medido.
+		livres.clear()
+		for y in range(1, int(jogo.mapa.altura) - 1):
+			for x in range(1, int(jogo.mapa.largura) - 1):
+				var q := Vector2i(x, y)
+				if not jogo.mapa.passavel(q) or String(jogo.mapa.tipo(q)) == "água":
+					continue
+				if not jogo.unidade_no_tile(q).is_empty() or not jogo.cidade_no_tile(q).is_empty():
+					continue
+				if not jogo.cidade_estado_no_tile(q).is_empty():
+					continue
+				livres.append(q)
+				if livres.size() >= 3:
+					break
+			if livres.size() >= 3:
+				break
+	_ok_print(livres.size() >= 3, "há três casas de terra livres para a prova do alcance")
+	if livres.size() < 3:
+		sem_nevoa = nevoa_antes
+		return
+	var arqueiro: int = int(jogo._criar_unidade(DONO_HUMANO, "arqueiro", livres[0], 2))
+	var guerreiro: int = int(jogo._criar_unidade(DONO_HUMANO, "guerreiro", livres[1], 2))
+	var colono: int = int(jogo._criar_unidade(DONO_HUMANO, "colono", livres[2], 2))
+	_sincronizar_pecas()
+	var u_arqueiro: Dictionary = jogo.unidade_por_id(arqueiro)
+	var u_guerreiro: Dictionary = jogo.unidade_por_id(guerreiro)
+	var u_colono: Dictionary = jogo.unidade_por_id(colono)
+	_ok_print(not u_arqueiro.is_empty() and not u_guerreiro.is_empty() and not u_colono.is_empty(),
+		"as três peças da prova do alcance nasceram")
+	if u_arqueiro.is_empty() or u_guerreiro.is_empty() or u_colono.is_empty():
+		sem_nevoa = nevoa_antes
+		return
+	_ok_print(u_arqueiro.tile == livres[0] and u_guerreiro.tile == livres[1] and u_colono.tile == livres[2],
+		"as peças nasceram nas casas de terra pedidas")
+	# Arqueiro: alcance 2. O interior tem 18 casas fora o centro.
+	_select(arqueiro)
+	_atualizar_marcador()
+	var esperado_arqueiro := _casas_do_alcance_para_prova(u_arqueiro.tile, 2)
+	_ok_print(esperado_arqueiro.size() == 18,
+		"o arqueiro em casa interior alcança 18 casas fora a dele: %d" % esperado_arqueiro.size())
+	_conferir_alcance(esperado_arqueiro, "arqueiro de alcance 2")
+	# Guerreiro: alcance 1, as seis vizinhas.
+	_select(guerreiro)
+	_atualizar_marcador()
+	var esperado_guerreiro := _casas_do_alcance_para_prova(u_guerreiro.tile, 1)
+	_ok_print(esperado_guerreiro.size() == 6,
+		"o guerreiro em casa interior alcança 6 casas fora a dele: %d" % esperado_guerreiro.size())
+	_conferir_alcance(esperado_guerreiro, "guerreiro de alcance 1")
+	_ok_print(esperado_arqueiro.size() > esperado_guerreiro.size(),
+		"o arqueiro desenha mais casas que o guerreiro na mesma situação")
+	# Unidade sem movimento não ataca: o anel some enquanto o turno não volta.
+	u_arqueiro.movimentos = 0
+	_select(arqueiro)
+	_atualizar_marcador()
+	_ok_print(_casas_marcadas_pelo_alcance().is_empty(),
+		"arqueiro sem movimento não desenha alcance")
+	u_arqueiro.movimentos = 2
+	_select(arqueiro)
+	_atualizar_marcador()
+	_conferir_alcance(esperado_arqueiro, "arqueiro com o movimento de volta")
+	# Civil não ataca e não ganha anel de alcance.
+	_select(colono)
+	_atualizar_marcador()
+	_ok_print(_casas_marcadas_pelo_alcance().is_empty(),
+		"unidade civil não desenha alcance de ataque")
+	# Deselecionar apaga tudo, inclusive o que já estava aceso.
+	_select(-1)
+	_atualizar_marcador()
+	_ok_print(_casas_marcadas_pelo_alcance().is_empty(),
+		"deselecionar apaga os anéis de alcance")
+	# Desmonte: as peças criadas saem do mapa e a névoa volta ao estado de antes.
+	for indice in range(jogo.unidades.size() - 1, -1, -1):
+		var id := int(jogo.unidades[indice].id)
+		if id == arqueiro or id == guerreiro or id == colono:
+			jogo.unidades.remove_at(indice)
+	jogo._recalcular_visao()
+	_nevoa_digital = ""
+	sem_nevoa = nevoa_antes
+	_select(-1)
+	_sincronizar_pecas()
+
+
 func _autotest_anel_de_gasto() -> void:
 	# A unidade gasta anda até zerar os movimentos pela mesma ordem do mouse e a cena tem de
 	# desenhar o anel sem ninguém pedir. O outro lado também entra: quem tem movimento não
@@ -11390,6 +12291,11 @@ func _autotest_anel_de_gasto() -> void:
 		"a ordem do mouse gastou os movimentos em %d passo(s), sobraram %d" % [
 			ordens, int(jogo.unidade_por_id(gasta).movimentos)])
 	_ok_print(_anel_visivel(gasta), "a peça que gastou os movimentos desenha o anel")
+	# Item 5 do doc 100: o disco de dono não some quando o anel de gasto aparece; os dois
+	# convivem no chão (disco por baixo, anel por fora). A prova olha aqui, com o anel aceso.
+	var marca_da_gasta := _marca_de_dono(gasta)
+	_ok_print(marca_da_gasta != null and marca_da_gasta.visible and _anel_visivel(gasta),
+		"a unidade que gastou o movimento mantém o disco de dono e ganha o anel de gasto")
 	var inteira := -1
 	for unidade in jogo.unidades:
 		if int(unidade.dono) != DONO_HUMANO or int(unidade.id) == gasta:
@@ -11412,11 +12318,11 @@ func _autotest_anel_de_gasto() -> void:
 			String(hud._lbl_turno.text), int(jogo.turno)])
 	_ok_print(hud != null and String(hud._lbl_turno_limite.text) == "/%d" % int(jogo.TURNO_LIMITE),
 		"e o teto da partida ao lado do número: '%s'" % String(hud._lbl_turno_limite.text))
-	# O botão do turno diz quantas unidades ainda esperam ordem antes do clique. No turno novo
-	# todas têm movimento, então o número é o de unidades do jogador; sem nenhuma, some.
+	# O botão do turno diz quantas unidades ainda podem agir antes do clique. No turno novo
+	# todas têm movimento, então o número é o de unidades do jogador sem rota; sem nenhuma, some.
 	var pendentes_do_turno := _unidades_sem_ordem()
-	_ok_print(pendentes_do_turno > 0 and String(hud.texto_do_turno()).begins_with("%d sem ordem" % pendentes_do_turno),
-		"o botao do turno avisa as %d unidades sem ordem: '%s'" % [pendentes_do_turno, hud.texto_do_turno()])
+	_ok_print(pendentes_do_turno > 0 and String(hud.texto_do_turno()).begins_with("%d podem agir" % pendentes_do_turno),
+		"o botao do turno avisa as %d unidades que podem agir: '%s'" % [pendentes_do_turno, hud.texto_do_turno()])
 	_ok_print(String(hud.texto_do_turno()).contains("Próximo turno  N"),
 		"e nao engole a acao nem a tecla: '%s'" % hud.texto_do_turno())
 	for unidade in jogo.unidades:
@@ -11437,6 +12343,31 @@ func _autotest_anel_de_gasto() -> void:
 			com_anel += 1
 	_ok_print(alheias > 0 and com_anel == 0,
 		"as %d peças de outro povo ficam sem anel, com anel: %d" % [alheias, com_anel])
+	# Item 5 do doc 100: a marca de dono no chão vale para toda unidade, e a cor é a do dono.
+	# O anel de gasto continua sendo só do jogador e só depois de andar; o disco não some.
+	var com_marca := 0
+	var marcas_erradas := 0
+	var cor_do_jogador := Color(-1.0, -1.0, -1.0, -1.0)
+	var cor_de_outro := Color(-1.0, -1.0, -1.0, -1.0)
+	for unidade in jogo.unidades:
+		var marca := _marca_de_dono(int(unidade.id))
+		if marca == null or not marca.visible or marca.mesh == null:
+			continue
+		com_marca += 1
+		var esperada := _cor_do_dono(int(unidade.dono))
+		var meta_cor: Color = marca.get_meta("cor", Color(0, 0, 0, 0))
+		if int(marca.get_meta("dono", -1)) != int(unidade.dono) or not meta_cor.is_equal_approx(esperada):
+			marcas_erradas += 1
+		if int(unidade.dono) == DONO_HUMANO:
+			cor_do_jogador = meta_cor
+		else:
+			cor_de_outro = meta_cor
+	_ok_print(com_marca == jogo.unidades.size() and marcas_erradas == 0,
+		"as %d unidades do mapa têm marca de dono no chão, com cor errada: %d" % [com_marca, marcas_erradas])
+	_ok_print(cor_de_outro.a < 0.0 or not cor_de_outro.is_equal_approx(cor_do_jogador),
+		"a cor do jogador e a do outro povo são diferentes no chão")
+	_ok_print(marca_da_gasta != null and marca_da_gasta.visible and not _anel_visivel(gasta),
+		"o disco de dono continua no chão depois do turno novo, e o anel apaga")
 
 
 func _autotest_economia() -> void:

@@ -2,13 +2,16 @@ extends SceneTree
 # Prova da fase 7: as oito nações e os dezesseis perfis de lider (dois por nação), memoria com
 # decaimento, opiniao em cinco faixas, promessa verificavel com prazo, tratado com trava, as sete
 # acoes (incluindo o pedido de paz), quem declarou cada guerra e a integracao com a partida
-# (comando de diplomacia, ataque barrado por tratado, save com relacao).
+# (comando de diplomacia, ataque barrado por tratado, save com relacao). No fim, o dossie da
+# tela: o lider na linha maior, o povo na menor e na placa do retrato.
 # Roda sem tela:
 # Godot --headless --path . --script tools/teste_diplomacia.gd --quit
 
 const DIPLOMACIA := preload("res://scripts/sim/diplomacia.gd")
 const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 const JOGO := preload("res://scripts/sim/jogo.gd")
+const HUD := preload("res://scripts/hud.gd")
+const CONFIG := preload("res://scripts/ui/config.gd")
 const ARQUIVO_LIDERES := "res://data/sim/lideres.json"
 const ARQUIVO_POVOS := "res://data/sim/povos.json"
 
@@ -29,16 +32,31 @@ const CINCO_FAIXAS := ["hostil", "cauteloso", "neutro", "cordial", "aliado"]
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 1288
+const TOTAL_ESPERADO := 1298
 
 var provas := 0
 var falhas := 0
 var lideres_do_arquivo := []
 var povos_do_arquivo := []
+var hud: CanvasLayer
 
 
 func _initialize() -> void:
 	print("== teste da diplomacia ==")
+	# O dossie da tela e provado num HUD de verdade, e o HUD so entra na arvore depois do
+	# primeiro quadro: sem ele o viewport e nulo e o cartao nao pode pedir foco.
+	_rodar.call_deferred()
+
+
+func _rodar() -> void:
+	await process_frame
+	hud = HUD.new()
+	# O objeto de configuracoes e do main, e a tela le dele: aqui ele nasce vazio, sem tocar
+	# em user://config.cfg, para a prova nao depender do arquivo do jogador.
+	hud.config = CONFIG.new()
+	get_root().add_child(hud)
+	hud.montar()
+	hud.mostrar_menu(false)
 	_conferir_dados()
 	_conferir_constantes()
 	_conferir_relacao_nova()
@@ -58,6 +76,7 @@ func _initialize() -> void:
 	_conferir_declaracao()
 	_conferir_paz()
 	_conferir_paz_inicial()
+	_conferir_tela_do_lider()
 	print("")
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: TESTE DA DIPLOMACIA: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -266,6 +285,8 @@ func _conferir_dados() -> void:
 	var lideres_por_nacao := {}
 	var cores := {}
 	var emblemas := {}
+	var nomes_trocados: Array = []
+	var titulos_sem_lider: Array = []
 	for bruto in lideres_do_arquivo:
 		if typeof(bruto) != TYPE_DICTIONARY:
 			_erro("cada lider deveria ser um objeto", typeof(bruto))
@@ -289,6 +310,14 @@ func _conferir_dados() -> void:
 
 		var nome := String(perfil.get("nome", ""))
 		var titulo := String(perfil.get("titulo", ""))
+		# O dossiê mostra o líder na linha maior: `titulo` é o líder com epíteto e `nome` é o
+		# povo, que a placa do retrato repete. A prova prende essa leitura porque trocar os
+		# dois campos devolveria o defeito que a tela tinha.
+		var nome_do_povo := String((nacoes.get(nacao, {}) as Dictionary).get("nome", ""))
+		if nome_do_povo == "" or nome != nome_do_povo:
+			nomes_trocados.append(id)
+		if titulo == nome or not titulo.contains(",") or titulo.begins_with(nome):
+			titulos_sem_lider.append(id)
 		var promessa := String(perfil.get("promessa", ""))
 		var segredo := String(perfil.get("segredo", ""))
 		_entre(nome.length(), 2, 60, "nome do lider " + id)
@@ -340,6 +369,10 @@ func _conferir_dados() -> void:
 			if eixo != dominante:
 				segundo = maxi(segundo, int(eixos.get(eixo, 0)))
 		_ok(segundo < 9, "lider %s com um unico eixo em 9" % id)
+	_ok(nomes_trocados.is_empty(),
+		"o campo nome de todo lider e o nome do povo: %s" % str(nomes_trocados))
+	_ok(titulos_sem_lider.is_empty(),
+		"o campo titulo de todo lider comeca pelo lider, com epiteto: %s" % str(titulos_sem_lider))
 	_igual(8, dominantes.size(), "as oito nações com eixo dominante registrado")
 	# A prova antiga dizia que os oito líderes cobriam os oito eixos, um cada. Com dezesseis
 	# líderes isso não cabe mais; o equivalente forte é a cobertura pelos oito líderes PADRÃO,
@@ -1106,8 +1139,10 @@ func _conferir_resumo() -> void:
 			"motivos", "promessa", "promessa_proposta", "segredo", "segredo_revelado",
 			"tratado_ativo", "tratado_desde", "trava_ate", "guerra", "declarante", "acoes"]:
 		_ok(resumo.has(chave), "resumo tem a chave " + chave)
-	_igual("Lider de Teste", String(resumo["nome"]), "resumo traz o nome do lider")
-	_igual("Senhor do Teste", String(resumo["titulo"]), "resumo traz o titulo do lider")
+	# O fixture e sintetico e nao segue a convencao do arquivo (nome = povo, titulo = lider); o
+	# que se prova aqui e que o resumo repassa os dois campos sem trocar nem renomear.
+	_igual("Lider de Teste", String(resumo["nome"]), "resumo repassa o campo nome do lider")
+	_igual("Senhor do Teste", String(resumo["titulo"]), "resumo repassa o campo titulo do lider")
 	_igual("comercio", String(resumo["dominante"]), "resumo traz o eixo dominante")
 	_igual(String(lider["promessa"]), String(resumo["promessa_proposta"]), "resumo traz a promessa do lider")
 	_igual("", String(resumo["segredo"]), "segredo escondido ate ser revelado")
@@ -1131,6 +1166,64 @@ func _conferir_resumo() -> void:
 	# Resumo e avaliacao contam a mesma opiniao.
 	_igual(int(DIPLOMACIA.avaliar(retrato, r, lider, 10)["opiniao"]), int(resumo["opiniao"]),
 		"resumo e avaliacao concordam na opiniao")
+
+
+# ------------------------------------------------------------------ 13b: dossie na tela
+
+func _conferir_tela_do_lider() -> void:
+	# O dossie recebe o mesmo par que a cena monta: em `nome` vai o povo e em `titulo` vai o
+	# lider com epiteto. A prova abre um HUD de verdade e le o que a tela desenhou, para a
+	# hierarquia nao voltar a trocar sem uma prova vermelha.
+	var vitoria := {}
+	for bruto in lideres_do_arquivo:
+		if typeof(bruto) != TYPE_DICTIONARY:
+			continue
+		if String((bruto as Dictionary).get("id", "")) == "forjador_do_vale":
+			vitoria = bruto
+			break
+	_ok(not vitoria.is_empty(), "o lider forjador_do_vale esta no arquivo")
+	# A identidade e o filtro de sete campos que o main manda: so o que o retrato e o texto usam.
+	var identidade := {
+		"id": String(vitoria.get("id", "")),
+		"nome": String(vitoria.get("nome", "")),
+		"genero": String(vitoria.get("genero", "m")),
+		"cor": String(vitoria.get("cor", "")),
+		"emblema": String(vitoria.get("emblema", "")),
+		"adorno": String(vitoria.get("adorno", "")),
+		"silhueta": String(vitoria.get("silhueta", "")),
+	}
+	var nome_do_povo := String(vitoria.get("nome", ""))
+	var titulo_do_lider := String(vitoria.get("titulo", ""))
+	hud.mostrar_diplomacia({
+		"nome": nome_do_povo,
+		"titulo": titulo_do_lider,
+		"lider": identidade,
+		"opiniao": 50,
+		"faixa": DIPLOMACIA.NEUTRO,
+		"motivos": [],
+		"acoes": {},
+	})
+	var linhas: Array[String] = hud.linhas_do_lider_na_tela()
+	_ok(linhas.size() == 2, "o dossie escreve duas linhas de cabecalho: %d" % linhas.size())
+	_igual(titulo_do_lider, linhas[0] if linhas.size() > 0 else "",
+		"a linha maior do dossie mostra o lider")
+	_igual(nome_do_povo, linhas[1] if linhas.size() > 1 else "",
+		"a linha menor do dossie mostra o povo")
+	# O povo entra entre parenteses: o titulo ja traz virgula e artigo ("a Rainha do Imperio"),
+	# entao uma segunda virgula viraria "da ... da" e leria como outro titulo.
+	_igual("%s (%s)" % [titulo_do_lider, nome_do_povo], hud.texto_do_lider(),
+		"a frase comeca pelo lider e nomeia o povo depois")
+	_igual(nome_do_povo.to_upper(), String(hud.placa_do_lider().get("povo_na_placa", "")),
+		"a placa ao lado do retrato continua com o povo")
+	hud.esconder_diplomacia()
+	# O cartao de erro da cena manda `titulo` vazio e "Rival" em `nome`: sem lider, o povo sobe
+	# para a linha maior em vez de o dossie abrir com um buraco no topo.
+	hud.mostrar_diplomacia({"nome": "Rival", "titulo": ""})
+	linhas = hud.linhas_do_lider_na_tela()
+	_ok(linhas.size() == 2 and linhas[0] == "Rival" and linhas[1] == "",
+		"sem titulo, o povo ocupa a linha maior e a menor fica vazia: %s" % str(linhas))
+	_igual("Rival", hud.texto_do_lider(), "e a frase fica so com o povo, sem parenteses vazios")
+	hud.esconder_diplomacia()
 
 
 # ------------------------------------------------------------------ 14: partida

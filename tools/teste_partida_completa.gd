@@ -19,9 +19,13 @@ const SALVAR := preload("res://scripts/sim/salvar.gd")
 
 # As quatro sementes foram medidas antes de virar prova, a IA comandando os dois lados na ordem do
 # jogo: no 24x18 com dois donos a 7 fecha em vitoria do jogador no turno 130 e a 20261215 em derrota
-# no turno 175; no 34x24 com seis donos a 14 fecha em vitoria no turno 89 e a 7 em derrota no turno
-# 88. Todas por condicao de vitoria e antes do limite de 300 turnos. Trocar a semente muda o fim, e
+# no turno 175; no 34x24 com seis donos a 14 fecha em vitoria no turno 109 e a 7 em derrota no turno
+# 87. Todas por condicao de vitoria e antes do limite de 300 turnos. Trocar a semente muda o fim, e
 # e por isso que ela e constante aqui: a prova nao pode depender do sorteio da maquina.
+# Os turnos do 34x24 foram remedidos em 14/12/2026, na rodada do doc 100: o item 9 (batedor na IA)
+# e o item 7 (Nave presa a era Industrial) mudam o plano do rival, entao o fim deixa de cair nos
+# turnos 89 e 88 da medicao anterior. O tipo e o vencedor continuam os mesmos; a prova segue
+# cobrindo fim por condicao, nao o numero antigo.
 const SEMENTE_DA_VITORIA := 7
 const SEMENTE_DA_DERROTA := 20261215
 const LARGURA := 24
@@ -34,8 +38,8 @@ const ALTURA_GRANDE := 24
 const OPONENTES_GRANDES := 5
 const SEMENTE_DA_VITORIA_GRANDE := 14
 const SEMENTE_DA_DERROTA_GRANDE := 7
-const TURNO_DA_VITORIA_GRANDE := 89
-const TURNO_DA_DERROTA_GRANDE := 88
+const TURNO_DA_VITORIA_GRANDE := 109
+const TURNO_DA_DERROTA_GRANDE := 87
 # Partida que termina no turno 1 nao prova nada: o fim por condicao precisa de turnos jogados.
 const TURNOS_MINIMOS := 20
 # Turno em que a partida do save no meio e salva: nem no comeco, quando quase nada aconteceu, nem

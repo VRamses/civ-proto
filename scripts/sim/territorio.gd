@@ -110,22 +110,54 @@ static func melhor_conjunto(mapa, centro: Vector2i, raio: int, quantos: int, ext
 	return saida
 
 
-# Rendimento da cidade: soma o rendimento das casas trabalhadas. A população define as
-# casas e o centro entra de graça, por isso a conta pede populacao + 1 casas.
-static func rendimento_da_cidade(mapa, centro: Vector2i, raio: int, populacao: int, extras := {}) -> Dictionary:
+# Casas escolhidas e o pacote de cada uma, na ordem da seleção. É a conta que
+# rendimento_da_cidade soma e que o painel da cidade precisa abrir casa a casa sem
+# reimplementar a escolha. Casa a mais que o raio tem não entra: a população manda.
+static func _casas_e_pacotes(mapa, centro: Vector2i, raio: int, populacao: int, extras := {}) -> Dictionary:
 	var casas := tiles_validos(mapa, centro, raio)
 	var pacotes := []
 	for casa_bruta in casas:
 		var casa: Vector2i = casa_bruta
 		pacotes.append(_pacote_da_casa(mapa, casa, extras))
-	var total := {"comida": 0, "producao": 0, "ouro": 0, "ciencia": 0, "cultura": 0}
+	var escolhidas := []
+	var escolhidos := []
 	for indice in _melhores_indices(pacotes, populacao + 1):
-		var pacote := int(pacotes[int(indice)])
+		var posicao := int(indice)
+		escolhidas.append(casas[posicao])
+		escolhidos.append(int(pacotes[posicao]))
+	return {"casas": escolhidas, "pacotes": escolhidos}
+
+
+# Rendimento da cidade: soma o rendimento das casas trabalhadas. A população define o
+# número de casas, populacao + 1, e a escolha fica com as de maior rendimento do raio.
+static func rendimento_da_cidade(mapa, centro: Vector2i, raio: int, populacao: int, extras := {}) -> Dictionary:
+	var escolha := _casas_e_pacotes(mapa, centro, raio, populacao, extras)
+	var pacotes: Array = escolha["pacotes"]
+	var total := {"comida": 0, "producao": 0, "ouro": 0, "ciencia": 0, "cultura": 0}
+	for pacote_bruto in pacotes:
+		var pacote := int(pacote_bruto)
 		for posicao in range(CHAVES.size()):
 			var chave: String = CHAVES[posicao]
 			var deslocamento := (CHAVES.size() - 1 - posicao) * BITS_POR_CHAVE
 			total[chave] = int(total[chave]) + ((pacote >> deslocamento) & MASCARA_DA_CHAVE)
 	return total
+
+
+# O que rendimento_da_cidade soma, aberto casa a casa para o painel da cidade. A lista
+# respeita a ordem da seleção e cada rendimento já leva o extra da melhoria; o total da
+# cidade continua vindo de rendimento_da_cidade, para o painel não refazer a conta.
+static func casas_trabalhadas(mapa, centro: Vector2i, raio: int, populacao: int, extras := {}) -> Array:
+	var escolha := _casas_e_pacotes(mapa, centro, raio, populacao, extras)
+	var casas: Array = escolha["casas"]
+	var pacotes: Array = escolha["pacotes"]
+	var saida := []
+	for posicao in range(casas.size()):
+		var valores := _desembalar(int(pacotes[posicao]))
+		var renda := {}
+		for indice in range(CHAVES.size()):
+			renda[CHAVES[indice]] = int(valores[indice])
+		saida.append({"casa": casas[posicao], "rendimento": renda})
+	return saida
 
 
 # Preço em ouro para anexar a próxima casa. Entrada negativa conta como zero.

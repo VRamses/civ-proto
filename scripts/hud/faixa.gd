@@ -453,6 +453,11 @@ var _lbl_prog_texto: Label
 var _lbl_prog_rodape: Label
 var _prog_modo := ""
 var _prog_escondido := false
+# Aba própria do caminho da vitória (item 8 do doc 100): o cartão nasce fechado, como o dono
+# pediu, e só abre por esta aba. O estado fica aqui, e não na cena, porque é o HUD que decide
+# o que o canto mostra.
+var _vitoria_aberta := false
+var _aba_vitoria: Button
 
 # Menu da partida.
 var _painel_menu: Panel
@@ -764,16 +769,23 @@ var _promocao_do_cartao: Dictionary = {}
 # não escreve mais atalho nenhum no estado normal. O texto corrido continua montado em
 # `_lbl_dica`, escondido, porque é dele que saem as medidas geométricas da barra.
 #
-# São vinte e cinco atalhos e não os treze da legenda antiga: os que moram em botão (B, C, N,
+# São vinte e sete atalhos e não os treze da legenda antiga: os que moram em botão (B, C, N,
 # A) também entram, porque aqui há espaço para dizer o que cada um faz. A ordem é a do uso, não
 # a do alfabeto: primeiro o que se faz no mapa e na unidade, depois o que abre tela.
 #
+# Frente 12 do doc 100: as setas e o WASD voltaram a mover a câmera, e entram no cartão como
+# dois atalhos de mapa. A linha do WASD diz que A e D só movem a câmera quando ficam seguradas:
+# um toque curto de A ataca e de D abre a diplomacia, porque essas teclas já eram comando.
+# Sem essa linha o cartão esconderia um gesto que o jogador não descobre sozinho.
+#
 # Fatia 5 do doc 96: do trigésimo primeiro atalho em diante o mesmo cartão ganha campo de busca,
-# contador e uma terceira coluna. Com os 25 de hoje ele não muda de tamanho nem de desenho; o
-# estado de busca existe para quando a lista crescer e a prova o mede com uma lista de 36.
+# contador e uma terceira coluna. Com os 27 de hoje ele não mostra campo nem busca; o estado de
+# busca existe para quando a lista crescer e a prova o mede com uma lista de 36.
 const ATALHOS_DE_MAPA := [
 	{"tecla": "Meio", "acao": "Arrasta o mapa"},
 	{"tecla": "Direito", "acao": "Move a unidade para a casa"},
+	{"tecla": "Setas", "acao": "Move a câmera"},
+	{"tecla": "WASD", "acao": "Move a câmera (A/D)"},
 	{"tecla": "G", "acao": "Grade de leitura do mapa"},
 	{"tecla": "A", "acao": "Ataca o alvo do cartão"},
 	{"tecla": "P", "acao": "Para a rota da unidade"},
@@ -812,7 +824,7 @@ const ATALHOS_TOPO := 86.0
 # A busca: o cartão ganha campo e contador quando a lista passa de trinta atalhos. Com a busca o
 # cartão alarga para três colunas e perde os dois cabeçalhos de grupo, porque o filtro mistura
 # mapa e tela numa lista só. O limite de 30 é o combinado da fatia 5, não um número medido: hoje
-# são 25, e é por isso que a prova monta uma lista de 36 para medir o estado dormente.
+# são 27, e é por isso que a prova monta uma lista de 36 para medir o estado dormente.
 const ATALHOS_SEM_BUSCA := 30
 const ATALHOS_COLUNAS_COM_BUSCA := 3
 const ATALHOS_LARGURA_COM_BUSCA := 980.0
@@ -1522,8 +1534,12 @@ func _botao_turno(raiz: Control) -> void:
 	_btn_turno = _botao("Próximo turno  N", true)
 	_btn_turno.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	# 280x52 em vez dos 204 de antes: o rótulo de repouso ganhou o aviso de quantas unidades
-	# ainda esperam ordem, e "2 sem ordem  ·  Próximo turno  N" mede 218 px na fonte de ação.
-	# Com 36 px de recheio à esquerda (a seta) e 20 à direita, 280 deixa 224 px de texto.
+	# ainda podem agir, e "2 podem agir  ·  Próximo turno  N" mede 219 px na fonte de ação
+	# (o pior caso de três algarismos, "999 podem agir  ·  Próximo turno  N", mede 236).
+	# Com 32 px de recheio à esquerda (a seta termina em 29) e 10 à direita, 280 deixa 238 px
+	# de texto. O rótulo antigo dizia "sem ordem", o que era falso para unidade com rota longa
+	# (frente 4 do doc 100): a conta agora ignora quem tem rota e a palavra diz o que a conta
+	# mede.
 	_btn_turno.offset_left = -300.0
 	# O botão subiu 164 px em 10/12/2026 para o minimapa ocupar o canto e mais 34 px no mesmo
 	# dia, quando o dono pediu o minimapa com a mesma largura do botão: a caixa do mapa passou a
@@ -1540,8 +1556,8 @@ func _botao_turno(raiz: Control) -> void:
 			var estilo := _btn_turno.get_theme_stylebox(estado)
 			if estilo is StyleBoxFlat:
 				var roupa: StyleBoxFlat = estilo.duplicate()
-				roupa.content_margin_left = 36.0
-				roupa.content_margin_right = 20.0
+				roupa.content_margin_left = 32.0
+				roupa.content_margin_right = 10.0
 				_btn_turno.add_theme_stylebox_override(estado, roupa)
 	_sombra_dura(_btn_turno, 3.0)
 	var seta := ICONES.novo("avancar", 15.0, T.TINTA_SOBRE_COR)
@@ -1651,9 +1667,11 @@ func desarmar_turno() -> void:
 	_pintar_turno(false)
 
 
-# Quantas unidades do jogador ainda têm movimento. O botão do turno é o único controle que
+# Quantas unidades do jogador ainda podem agir. O botão do turno é o único controle que
 # gasta o turno inteiro, e descobrir depois de clicar que uma unidade ficou parada custa uma
 # rodada: o número vai no rótulo de repouso, antes do clique, e não só no rótulo de confirmação.
+# A conta chega aqui sem as unidades que já têm rota longa (ver `_unidades_sem_ordem` no main),
+# então "podem agir" é verdade: a unidade com rota já tem ordem e não entra na conta.
 func mostrar_pendentes(quantas: int) -> void:
 	_pendentes = maxi(quantas, 0)
 	if _btn_turno == null or _turno_armado:
@@ -1664,7 +1682,7 @@ func mostrar_pendentes(quantas: int) -> void:
 func _texto_de_repouso() -> String:
 	if _pendentes <= 0:
 		return "Próximo turno  N"
-	return "%d sem ordem  ·  Próximo turno  N" % _pendentes
+	return "%d podem agir  ·  Próximo turno  N" % _pendentes
 
 
 func turno_armado() -> bool:

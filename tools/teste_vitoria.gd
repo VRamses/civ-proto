@@ -11,7 +11,7 @@ const JOGO := preload("res://scripts/sim/jogo.gd")
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 356
+const TOTAL_ESPERADO := 368
 
 var provas := 0
 var falhas := 0
@@ -1014,6 +1014,48 @@ func _estado_da_corrida(obras: Array, corrida: Array = []) -> Dictionary:
 	return estado
 
 
+# Conclui uma cadeia de tecnologias na ordem dada, conferindo que cada requisito ja esta nas
+# concluidas antes de a tecnologia entrar. E o estado que a pesquisa real deixa no dono, sem
+# gastar os turnos de ciencia da prova: a prova mede o que a era destrava, nao quanto custa
+# pesquisa-la. A ordem da lista e a da arvore, entao cada passo e um caminho que o jogo aceita.
+func _concluir_caminho(j, dono: int, tecnologias_em_ordem: Array) -> bool:
+	if not j.pesquisa.has(dono):
+		return false
+	var do_dono: Dictionary = j.pesquisa[dono]
+	var concluidas: Array = do_dono.get("concluidas", [])
+	for tec_bruta in tecnologias_em_ordem:
+		var tec := String(tec_bruta)
+		if not j.tecnologias.has(tec):
+			return false
+		for req_bruto in j.tecnologias[tec].get("requer", []):
+			if not concluidas.has(String(req_bruto)):
+				return false
+		if not concluidas.has(tec):
+			concluidas.append(tec)
+	do_dono["concluidas"] = concluidas
+	return true
+
+
+# Ergue um edificio pelo caminho do painel: o comando entra na fila, o progresso e adiantado ao
+# custo e a producao do turno conclui. O atalho evita dezenas de turnos, mas nao pulou a
+# disponibilidade nem a conclusao, que e o que a corrida precisa provar que ainda funciona.
+func _erguer_pela_producao(j, cidade_id: int, item: String) -> bool:
+	var resposta: Dictionary = j.executar({"tipo": "produzir", "cidade": cidade_id,
+		"item": item, "jogador": 0})
+	if not bool(resposta.get("ok", false)):
+		return false
+	var c: Dictionary = j.cidade_por_id(cidade_id)
+	if c.is_empty():
+		return false
+	var ficha: Dictionary = j._item_do_catalogo(item, int(c.dono))
+	if ficha.is_empty():
+		return false
+	c["progresso"] = int(ficha.get("custo", 0))
+	j._produzir_cidade(c, [])
+	var feitos: Array = c.get("edificios", [])
+	return feitos.has(item)
+
+
 func _conferir_construcao() -> void:
 	# A chave manda: sem ela a partida e a de tecnologias, que e o que faz arquivo antigo
 	# abrir com o mesmo fim que ele tinha.
@@ -1165,14 +1207,52 @@ func _conferir_construcao() -> void:
 			cidade_do_jogador = c
 			break
 	_ok(not cidade_do_jogador.is_empty(), "a prova acha a cidade do jogador")
-	cidade_do_jogador["edificios"] = VITORIA.OBRAS_DA_CORRIDA.duplicate()
+	var cidade_id := int(cidade_do_jogador.get("id", -1))
+	# A era sobe pelo caminho do jogo: primeiro a cadeia classica que libera a biblioteca, a
+	# academia e a matematica; depois a cadeia que leva a maquina a vapor, a primeira
+	# tecnologia industrial. As tecnologias entram nas concluidas do dono, que e a fonte que
+	# era_do_dono() e disponibilidade() leem, e a prova confere os requisitos de cada passo.
+	var caminho_classico := ["agricultura", "ceramica", "escrita", "mineracao", "alvenaria",
+		"filosofia", "matematica"]
+	_ok(_concluir_caminho(vencedor, 0, caminho_classico),
+		"a prova conclui a cadeia classica que libera a base e a matematica")
+	_ok(String(vencedor.era_do_dono(0)) == "classica",
+		"com a cadeia classica o dono ainda esta na era classica, veio \"%s\""
+		% String(vencedor.era_do_dono(0)))
+	_ok(_erguer_pela_producao(vencedor, cidade_id, "biblioteca"),
+		"a biblioteca sai pelo caminho real da producao")
+	_ok(_erguer_pela_producao(vencedor, cidade_id, "academia"),
+		"a academia sai pelo caminho real da producao")
+	var nave_classica: Dictionary = vencedor.disponibilidade(cidade_id, "nave")
+	_ok(not bool(nave_classica.pode),
+		"com a base pronta e a matematica concluida, a nave ainda nao pode na era classica")
+	_ok(String(nave_classica.motivo) == "exige a era Industrial",
+		"e o motivo da nave na era classica e a era industrial, veio \"%s\""
+		% String(nave_classica.motivo))
+	var pedido_cedo: Dictionary = vencedor.executar({"tipo": "produzir", "cidade": cidade_id,
+		"item": "nave", "jogador": 0})
+	_ok(not bool(pedido_cedo.ok), "o pedido de produzir a nave na era classica e recusado")
+	_ok(String(vencedor.cidade_por_id(cidade_id).fila) != "nave",
+		"e a nave nao fica na fila depois da recusa por era")
+	var caminho_industrial := ["metalurgia", "engenharia", "mecanica", "polvora",
+		"maquina_a_vapor"]
+	_ok(_concluir_caminho(vencedor, 0, caminho_industrial),
+		"a prova conclui a cadeia real que leva a maquina a vapor")
+	_ok(String(vencedor.era_do_dono(0)) == "industrial",
+		"com a maquina a vapor o dono chega a era industrial, veio \"%s\""
+		% String(vencedor.era_do_dono(0)))
+	var nave_industrial: Dictionary = vencedor.disponibilidade(cidade_id, "nave")
+	_ok(bool(nave_industrial.pode) and String(nave_industrial.motivo) == "",
+		"na era industrial, com a base pronta, a nave pode e o motivo fica vazio, veio \"%s\""
+		% String(nave_industrial.motivo))
+	_ok(_erguer_pela_producao(vencedor, cidade_id, "nave"),
+		"a nave fecha a corrida pelo caminho real da producao")
 	var por_obras: Dictionary = vencedor.estado_partida()
 	_ok(String(por_obras.get("fase", "")) == "vitoria", "as obras da corrida vencem pela simulacao")
 	_ok(String(por_obras.get("tipo", "")) == "ciencia", "e o tipo e ciencia")
 	_ok(int(por_obras.get("vencedor", -1)) == 0, "e o vencedor e o jogador")
 	_ok(String(por_obras.get("motivo", "")).contains("obras da corrida"),
 			"e o motivo da simulacao fala da corrida: %s" % String(por_obras.get("motivo", "")))
-	# A corrida cheia nao pode fechar a partida antes de o jogador erguer nada: o rival nao
-	# tem obra, e a primeira avaliacao da partida nova ja foi feita acima.
+	# O progresso da simulacao conta as tres obras erguidas, e nao so a lista da corrida.
 	_ok(int((vencedor.estado_partida().get("progresso", {}) as Dictionary)["ciencia"]["tem"]) == VITORIA.OBRAS_DA_CORRIDA.size(),
 		"o progresso da simulacao conta as obras erguidas")

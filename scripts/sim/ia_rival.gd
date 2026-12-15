@@ -12,10 +12,17 @@ extends RefCounted
 #
 # O segundo argumento de planejar escolhe a dificuldade (branda, normal, dura). Cada nível é
 # um conjunto de números nesta cabeceira, não um texto espalhado pelo plano: sem o argumento
-# vale o normal, que é o comportamento que a partida já tinha antes do seletor.
+# vale o normal, que foi o comportamento da partida antes do seletor. A regra do batedor, que
+# é reconhecimento e não tropa, vale para os três níveis e também mudou o plano do normal.
 
 const MAX_CIDADES := 4
 const MAX_TRABALHADORES := 2
+# O batedor é reconhecimento, não tropa: um por dono. O teto vale para o batedor vivo, para o
+# que está na fila de alguma cidade e para o que este plano já pediu, então duas cidades com
+# fila vazia não pedem um cada uma no mesmo turno. Morto o batedor, a próxima cidade sem fila o
+# repõe. Carro de guerra não entra nesta conta: é a exclusiva egípcia que substitui o batedor e
+# luta como tropa normal.
+const MAX_BATEDORES := 1
 const RAIO_AMEACA := 4
 const RAIO_GUARNICAO := 3
 # Tropa que o rival mantém antes de gastar produção na obra que fecha a corrida. A Utopia e as
@@ -46,10 +53,11 @@ const CHAVE_DA_COLUNA := 65536
 # investe em tropa (o raio em que ele enxerga ameaça e o piso de tropa da corrida), com que
 # rapidez ele parte para a guerra (a janela de tranquilidade em turnos) e quanto ele aceita de
 # paz (a opinião mínima para largar a guerra). O normal é o comportamento que a partida já
-# jogava: planejar(visao) sem segundo argumento continua bit a bit o plano antigo, e é isso que
-# a prova de equivalência contra a tabela de assinaturas cobra. A ressalva 2 do dono, "todos
-# começam em paz", é o tamanho da janela da branda: enquanto ela corre, o rival não emite
-# ataque, e como a guerra nasce do primeiro golpe no motor, é a janela que segura a guerra.
+# jogava antes do seletor, e planejar(visao) sem segundo argumento ainda é o normal; o que ele
+# não promete mais é o plano bit a bit de antes do item 9 do doc 100, porque o batedor deixou de
+# ser tropa e de atacar nos três níveis. A ressalva 2 do dono, "todos começam em paz", é o
+# tamanho da janela da branda: enquanto ela corre, o rival não emite ataque, e como a guerra
+# nasce do primeiro golpe no motor, é a janela que segura a guerra.
 const DIFICULDADE_BRANDA := "branda"
 const DIFICULDADE_NORMAL := "normal"
 const DIFICULDADE_DURA := "dura"
@@ -251,6 +259,10 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, casas_
 	var colono_vivo := false
 	var trabalhadores := 0
 	var militares := 0
+	var batedores := 0
+	# O batedor é contado à parte e não entra em `militares`: ele tem classe militar e força 5,
+	# então contava como tropa, era o mais barato da lista e virava exército de reconhecimento no
+	# ataque, que é o scout rush. Carro de guerra não é batedor e continua em `militares`.
 	for bruto in unidades:
 		var u: Dictionary = bruto
 		if dono >= 0 and int(u.get("dono", dono)) != dono:
@@ -260,14 +272,21 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, casas_
 			colono_vivo = true
 		if String(u.get("tipo", "")) == "trabalhador":
 			trabalhadores += 1
-		if String(u.get("classe", "")) == "militar":
+		if _e_batedor(u):
+			batedores += 1
+		elif String(u.get("classe", "")) == "militar":
 			militares += 1
 	# Trabalhador na fila conta como vivo: a cidade leva vários turnos para pagar os 25 de custo, e
 	# sem esta conta cada cidade com fila vazia pedia o seu no mesmo turno e o teto de dois virava
 	# cinco vivos. Medido na sonda de 60 turnos antes desta linha.
 	for bruto in cidades:
-		if String((bruto as Dictionary).get("fila", "")) == "trabalhador":
+		var fila := String((bruto as Dictionary).get("fila", ""))
+		if fila == "trabalhador":
 			trabalhadores += 1
+		# Batedor na fila também conta: a cidade vizinha não pode pedir um segundo enquanto o
+		# primeiro ainda não saiu, que era o outro caminho do scout rush.
+		if fila == "batedor":
+			batedores += 1
 	# Decisão do dono: o rival constrói melhoria como o jogador. Para isso precisa de trabalhador, e
 	# trabalhador só é pedido quando existe obra para ele: casa do próprio dono, fora do centro,
 	# ainda limpa, com terreno e tecnologia que aceitam alguma melhoria da tabela. Sem essa conta a
@@ -337,6 +356,12 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, casas_
 		# continua escolhendo a peça mais barata como sempre escolheu.
 		if item == "" and livre > 0 and trabalhadores < teto_trabalhadores and not casas_de_obra.is_empty():
 			item = _por_id(itens, "trabalhador")
+		# O batedor entra como reconhecimento e antes do mais barato: sem este passo explícito ele
+		# voltava a ser escolhido pelo mais barato (custa o mesmo que o guerreiro e vence no
+		# desempate por nome), que era o scout rush. Um por dono, vivo ou na fila; depois disso o
+		# passo do mais barato escolhe tropa de verdade.
+		if item == "" and livre > 0 and batedores < MAX_BATEDORES:
+			item = _por_id(itens, "batedor")
 		if item == "" and livre > 0:
 			# Com uma maravilha já em jogo, o passo do mais barato não abre a segunda: a obra
 			# única sai da lista e a cidade escolhe entre o que sobrou.
@@ -362,6 +387,10 @@ static func _producao(visao: Dictionary, cidades: Array, unidades: Array, casas_
 		# virava quatro vivos. Medido na sonda de 60 turnos: 5 trabalhadores vivos com teto 2.
 		if item == "trabalhador":
 			trabalhadores += 1
+		# O batedor pedido neste plano também ocupa o teto, pela mesma razão do trabalhador: sem
+		# esta linha a segunda cidade sem fila pedia o dela no mesmo turno.
+		if item == "batedor":
+			batedores += 1
 	return saida
 
 
@@ -464,6 +493,10 @@ static func _mais_barato_sem_maravilha(itens: Array) -> String:
 		var item: Dictionary = bruto
 		if String(item.get("tipo", "")) == "maravilha":
 			continue
+		# O batedor tem passo próprio na produção: aqui ele seria o mais barato da vez e
+		# consumiria a vaga de tropa ou de edifício sem fazer o trabalho de nenhum dos dois.
+		if _e_batedor(item):
+			continue
 		var custo := int(item.get("custo", LONGE))
 		var id := String(item.get("id", ""))
 		if custo < melhor_custo or (custo == melhor_custo and _antes_texto(id, melhor)):
@@ -473,10 +506,15 @@ static func _mais_barato_sem_maravilha(itens: Array) -> String:
 
 
 static func _mais_barato(itens: Array, classe: String) -> String:
+	# O batedor nunca é o mais barato da vez, nem como tropa nem como escolha geral: ele tem
+	# classe militar e custa o mesmo que o guerreiro, então venceria o desempate por nome e
+	# voltaria a ser o exército. O passo dele na produção é o único que o pede.
 	var melhor := ""
 	var melhor_custo := LONGE
 	for bruto in itens:
 		var item: Dictionary = bruto
+		if _e_batedor(item):
+			continue
 		if classe != "" and String(item.get("classe", "")) != classe:
 			continue
 		var custo := int(item.get("custo", LONGE))
@@ -501,6 +539,14 @@ static func _antes_texto(a: String, b: String) -> bool:
 	return a < b
 
 
+# O batedor é a peça que a produção, o ataque e a marcha tratam fora da classe militar. A
+# pergunta olha os dois campos porque serve à unidade da visão, onde o tipo da peça mora em
+# `tipo`, e ao item de produção, onde `tipo` é a categoria ("unidade") e o id do catálogo mora
+# em `id`. Carro de guerra tem id e tipo próprios: ele substitui o batedor, mas luta como tropa.
+static func _e_batedor(entrada: Dictionary) -> bool:
+	return str(entrada.get("tipo", "")) == "batedor" or str(entrada.get("id", "")) == "batedor"
+
+
 # ------------------------------------------------------------------- combate
 
 static func _ataques(visao: Dictionary, unidades: Array, cidades_inimigas: Array, inimigos: Array, usados: Dictionary, limiar_de_vida := VIDA_PARA_ATACAR) -> Array:
@@ -519,6 +565,10 @@ static func _ataques(visao: Dictionary, unidades: Array, cidades_inimigas: Array
 		if int(u.get("movimentos", 0)) <= 0:
 			continue
 		if int(u.get("forca", 0)) <= 0:
+			continue
+		# O batedor não recebe ordem de atacar em nenhum nível: ele é reconhecimento, e o ataque
+		# dele era o scout rush que o item 9 do doc 100 reclamou. Quem ataca é a tropa.
+		if _e_batedor(u):
 			continue
 		var origem: Vector2i = u.get("tile", Vector2i(-1, -1))
 		# A fase de ataque só pergunta se o alvo está dentro do alcance da peça, então a busca
@@ -932,7 +982,12 @@ static func _marchas(visao: Dictionary, unidades: Array, cidades: Array, cidades
 		var pos: Vector2i = u.get("tile", Vector2i(-1, -1))
 		var alvo := Vector2i(-1, -1)
 		var destino := pos
-		if String(u.get("classe", "")) == "militar":
+		if _e_batedor(u):
+			# O batedor não persegue alvo nem guarnição: ele anda para o escuro, que aqui é a
+			# casa alcançável mais longe da cidade própria, sem entrar no raio de tropa inimiga
+			# e sem encostar em cidade de outro dono.
+			destino = _destino_do_batedor(visao, pos, cidades, cidades_inimigas, movimentos, ocupados, passos, perto_de_inimigo)
+		elif String(u.get("classe", "")) == "militar":
 			var guarnicao := _cidade_ameacada(visao, pos, cidades, perto_de_inimigo)
 			alvo = _alvo_da_marcha(visao, pos, cidades, cidades_inimigas, inimigos, guarnicao)
 			if alvo.x < 0:
@@ -1021,6 +1076,67 @@ static func _aproximar(visao: Dictionary, pos: Vector2i, alvo: Vector2i, movimen
 			melhor_dist = d
 			melhor = p
 	return melhor
+
+
+static func _destino_do_batedor(visao: Dictionary, pos: Vector2i, cidades: Array, cidades_inimigas: Array, movimentos: int, ocupados: Dictionary, passos: Dictionary, perto_de_inimigo: Dictionary) -> Vector2i:
+	# O batedor não persegue alvo: o destino é a casa alcançável mais longe da cidade própria,
+	# medida em passos, e ele só anda se afastar de casa. Comparação estrita com a distância
+	# atual faz a peça parar quando chega ao limite do mapa, em vez de tremer entre duas casas
+	# no turno seguinte. O raio de guarnição vale para ele como limite, e a vizinhança de cidade
+	# de outro dono também: encostar ali é entrar na defesa sem ter tropa para trocar.
+	# O destino sai na ordem em que `_distancias` descobre as casas, que é determinística, então
+	# a mesma visão devolve o mesmo plano.
+	if cidades.is_empty():
+		return pos
+	var atual := _distancia_do_lar(visao, pos, cidades, passos)
+	if atual >= LONGE:
+		return pos
+	var alcancaveis := _distancias(visao, pos, movimentos)
+	var melhor := pos
+	var melhor_dist := atual
+	for chave in alcancaveis.keys():
+		var p: Vector2i = chave
+		if p == pos:
+			continue
+		if int(alcancaveis[p]) > movimentos:
+			continue
+		if ocupados.has(p):
+			continue
+		if int(perto_de_inimigo.get(p, LONGE)) <= RAIO_GUARNICAO:
+			continue
+		if _perto_de_cidade_inimiga(visao, p, cidades_inimigas):
+			continue
+		var d := _distancia_do_lar(visao, p, cidades, passos)
+		if d > melhor_dist:
+			melhor_dist = d
+			melhor = p
+	return melhor
+
+
+static func _distancia_do_lar(visao: Dictionary, casa: Vector2i, cidades: Array, passos: Dictionary) -> int:
+	# Distância em passos até a cidade própria mais próxima. `_passos` guarda a busca na memória
+	# do plano e da partida, então a mesma cidade não é explorada de novo para cada candidato.
+	var menor := LONGE
+	for bruto in cidades:
+		var tile: Vector2i = (bruto as Dictionary).get("tile", Vector2i(-1, -1))
+		var da_cidade := _passos(visao, tile, passos)
+		var d := int(da_cidade.get(casa, LONGE))
+		if d < menor:
+			menor = d
+	return menor
+
+
+static func _perto_de_cidade_inimiga(visao: Dictionary, casa: Vector2i, cidades_inimigas: Array) -> bool:
+	# A casa da cidade inimiga já está em `ocupados`; esta pergunta cobre a vizinhança, que é de
+	# onde a guarnição e a muralha alcançam. `_vizinhos` só devolve casa passável, e o candidato
+	# do batedor também é passável, então a comparação não perde a casa por causa da lista.
+	for bruto in cidades_inimigas:
+		var tile: Vector2i = (bruto as Dictionary).get("tile", Vector2i(-1, -1))
+		if casa == tile:
+			return true
+		if _vizinhos(visao, tile).has(casa):
+			return true
+	return false
 
 
 static func _mais_proximo(visao: Dictionary, pos: Vector2i, alvos: Array) -> Vector2i:

@@ -9,6 +9,8 @@ extends SceneTree
 # A maravilha é o único bloco cuja linha carrega dois números a mais, o que a obra rende e o
 # Legado que ela vale: a prova confere os dois na linha e confere a quinta parcela da conta da
 # felicidade na dica da linha de informação, que só aparece quando existe maravilha erguida.
+# O edifício comum ganhou a linha do que rende e a descrição na dica; a cidade ganhou a seção
+# das casas trabalhadas, com a regra escrita, uma linha por casa e o total da simulação.
 # Roda sem tela: Godot --headless --path . --script tools/teste_painel_cidade.gd --quit
 
 const HUD := preload("res://scripts/hud.gd")
@@ -19,11 +21,41 @@ const T := preload("res://scripts/ui/tokens.gd")
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 140
+const TOTAL_ESPERADO := 162
 
 var provas := 0
 var falhas := 0
 var hud: CanvasLayer
+
+
+## Jogo de mentira para o painel ler catálogo, cidades e mapa sem subir a simulação. Só os
+## métodos que o painel chama existem: cidade_por_id e _extras_das_casas.
+class JogoFalso:
+	var mapa = null
+	var catalogo_edificios := {}
+	var cidades := {}
+	var extras := {}
+
+	func cidade_por_id(id: int) -> Dictionary:
+		var bruto = cidades.get(id, {})
+		if bruto is Dictionary:
+			return bruto
+		return {}
+
+	func _extras_das_casas() -> Dictionary:
+		return extras
+
+
+## Mapa de mentira: só as casas listadas existem e todas são planície (2 comida, 1 produção).
+## Assim a ordem da seção é a ordem do raio, sem sorteio nem terreno especial.
+class MapaFalso:
+	var casas := []
+
+	func existe(casa: Vector2i) -> bool:
+		return casas.has(casa)
+
+	func tipo(_casa: Vector2i) -> String:
+		return "planície"
 
 
 func _initialize() -> void:
@@ -47,6 +79,8 @@ func _rodar() -> void:
 	_conferir_cancelar_em_dois_cliques()
 	_conferir_bloco_de_maravilhas()
 	_conferir_felicidade_e_obra_erguida()
+	_conferir_renda_e_descricao()
+	_conferir_casas_trabalhadas()
 	await _conferir_rolagem_e_foco()
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: PAINEL DA CIDADE: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -727,6 +761,177 @@ func _conferir_cancelar_em_dois_cliques() -> void:
 	_ok(not hud.cancelar_armado(), "painel redesenhado desarma o cancelamento")
 	_ok(hud.texto_do_cancelar() == "Cancelar", "e o rótulo volta ao repouso")
 	_ok(cancelamentos[0] == antes_do_redesenho, "nenhum cancelamento extra saiu do redesenho")
+
+
+func _catalogo_de_teste() -> Dictionary:
+	return {
+		"monumento": {
+			"id": "monumento", "nome": "Monumento",
+			"rendimento": {"comida": 0, "producao": 0, "ouro": 0, "ciencia": 0, "cultura": 2},
+			"defesa": 0, "manutencao": 0,
+			"descricao": "Símbolo cívico que rende 2 de cultura por turno; não dá felicidade nem cobra manutenção.",
+		},
+		"templo": {
+			"id": "templo", "nome": "Templo",
+			"rendimento": {"comida": 0, "producao": 0, "ouro": 0, "ciencia": 0, "cultura": 2, "felicidade": 2},
+			"defesa": 0, "manutencao": 1,
+			"descricao": "Templo que rende 2 de cultura e 2 de felicidade por turno, com 1 de ouro de manutenção.",
+		},
+		"muralha": {
+			"id": "muralha", "nome": "Muralha",
+			"rendimento": {"comida": 0, "producao": 0, "ouro": 0, "ciencia": 0, "cultura": 0},
+			"defesa": 3, "manutencao": 0,
+			"descricao": "Fortificação que soma 3 de defesa à cidade, sem manutenção.",
+		},
+		"nave": {
+			"id": "nave", "nome": "Nave",
+			"rendimento": {"comida": 0, "producao": 0, "ouro": 0, "ciencia": 0, "cultura": 0},
+			"defesa": 0, "manutencao": 1,
+			"descricao": "Obra única da corrida espacial: não rende nada por turno e custa 1 de ouro de manutenção.",
+		},
+		"teatro": {
+			"id": "teatro", "nome": "Teatro",
+			"rendimento": {"comida": 0, "producao": 0, "ouro": 0, "ciencia": 0, "cultura": 3, "felicidade": 1},
+			"defesa": 0, "manutencao": 1,
+			"descricao": "Casa de espetáculos que rende 3 de cultura e 1 de felicidade por turno, com 1 de ouro de manutenção.",
+		},
+	}
+
+
+func _conferir_renda_e_descricao() -> void:
+	# O edifício comum passa a dizer o que entrega na própria linha e o que é na dica do
+	# ponteiro. Antes só a maravilha tinha as duas coisas, e a felicidade era o único efeito
+	# que aparecia em algum lugar (e só como número somado).
+	var falso := JogoFalso.new()
+	falso.catalogo_edificios = _catalogo_de_teste()
+	falso.cidades = {1: {"edificios": ["templo", "monumento", "teatro"]}}
+	hud._jogo = falso
+	var detalhe := _detalhe([
+		_opcao("monumento", "edificio", 20),
+		_opcao("templo", "edificio", 60),
+		_opcao("muralha", "edificio", 40),
+		_opcao("nave", "edificio", 500),
+	])
+	detalhe["felicidade_edificios"] = 3
+	hud.mostrar_cidade(detalhe)
+
+	var linha_monumento := _linha_da_lista("monumento")
+	var linha_templo := _linha_da_lista("templo")
+	var linha_muralha := _linha_da_lista("muralha")
+	var linha_nave := _linha_da_lista("nave")
+	if not _ok(linha_monumento != null and linha_templo != null
+			and linha_muralha != null and linha_nave != null,
+			"as quatro linhas de edifício existem na lista"):
+		hud._jogo = null
+		return
+	_ok(_texto_do_papel(linha_monumento, "renda") == "Cultura +2",
+		"o monumento escreve o que rende: %s" % _texto_do_papel(linha_monumento, "renda"))
+	_ok(_texto_do_papel(linha_templo, "renda") == "Cultura +2 · Felicidade +2",
+		"o templo escreve cultura e felicidade: %s" % _texto_do_papel(linha_templo, "renda"))
+	_ok(_texto_do_papel(linha_muralha, "renda") == "Defesa +3",
+		"a muralha escreve a defesa, que não é rendimento: %s" % _texto_do_papel(linha_muralha, "renda"))
+	_ok(_texto_do_papel(linha_nave, "renda") == "Sem rendimento direto",
+		"a nave sem rendimento diz isso em vez de ficar sem linha: %s"
+			% _texto_do_papel(linha_nave, "renda"))
+	_ok(is_equal_approx(linha_templo.custom_minimum_size.y, hud.CIDADE_LINHA + 20.0),
+		"a linha com rendimento cresce para caber as três alturas, veio %.0f"
+			% linha_templo.custom_minimum_size.y)
+	var detalhe_da_nave := _texto_do_papel(linha_nave, "detalhe")
+	_ok(detalhe_da_nave.contains("500 produção"),
+		"a linha do edifício continua dizendo custo e turnos: %s" % detalhe_da_nave)
+	var dica_do_templo := String(linha_templo.tooltip_text)
+	var descricao_do_templo := String(_catalogo_de_teste()["templo"]["descricao"])
+	_ok(dica_do_templo.ends_with(descricao_do_templo),
+		"a dica do templo termina com a descrição do catálogo: %s" % dica_do_templo)
+	var dica_do_monumento := String(linha_monumento.tooltip_text)
+	var descricao_do_monumento := String(_catalogo_de_teste()["monumento"]["descricao"])
+	_ok(dica_do_monumento.ends_with(descricao_do_monumento),
+		"a dica do monumento também leva a descrição: %s" % dica_do_monumento)
+	var todas_com_renda := true
+	for item_id in ["monumento", "templo", "muralha", "nave"]:
+		if _texto_do_papel(_linha_da_lista(item_id), "renda") == "":
+			todas_com_renda = false
+	_ok(todas_com_renda, "todo edifício da lista ganha uma linha de rendimento")
+	_ok(String(hud._lbl_cid_info.tooltip_text)
+			== "Felicidade: base 0, população 0, edifícios 3, luxos 0\nEdifícios: Templo +2, Teatro +1",
+		"a dica da felicidade nomeia os edifícios que a dão: %s" % hud._lbl_cid_info.tooltip_text)
+	hud._jogo = null
+
+
+func _linhas_das_casas() -> Array:
+	var saida := []
+	for filho in hud._lista_cidade.get_children():
+		if filho.has_meta("casa"):
+			saida.append(filho)
+	return saida
+
+
+func _conferir_casas_trabalhadas() -> void:
+	# A conta da produção por casa: o painel abre a seleção que a simulação faz (população + 1
+	# casas do raio, as de maior rendimento), casa a casa, e fecha com o total que a simulação
+	# entregou. A regra escrita é a mesma que territorio.gd aplica; o painel não a reimplementa.
+	var falso := JogoFalso.new()
+	falso.catalogo_edificios = _catalogo_de_teste()
+	falso.cidades = {1: {"edificios": ["templo"]}}
+	var mapa := MapaFalso.new()
+	mapa.casas = [
+		Vector2i(5, 4), Vector2i(4, 5), Vector2i(5, 5), Vector2i(6, 5),
+		Vector2i(4, 6), Vector2i(5, 6), Vector2i(6, 4),
+	]
+	falso.mapa = mapa
+	hud._jogo = falso
+	var detalhe := _detalhe([_opcao("batedor", "unidade", 15)])
+	detalhe["tile"] = Vector2i(5, 5)
+	detalhe["raio"] = 1
+	detalhe["pop"] = 1
+	detalhe["rendimento"] = {"comida": 4, "producao": 2, "ouro": 0, "ciencia": 0, "cultura": 0}
+	hud.mostrar_cidade(detalhe)
+
+	_ok(_label_com_texto("CASAS TRABALHADAS") != null,
+		"a seção das casas trabalhadas tem título próprio")
+	_ok(_label_com_texto("Trabalha 2 casas do raio: população + 1, as de maior rendimento.") != null,
+		"a regra aparece escrita por extenso na tela")
+	var linhas := _linhas_das_casas()
+	_ok(linhas.size() == 2, "pop 1 no raio 1 abre 2 casas, veio %d" % linhas.size())
+	if linhas.size() != 2:
+		hud._jogo = null
+		return
+	_ok(linhas[0].get_meta("casa") == Vector2i(5, 4) and linhas[1].get_meta("casa") == Vector2i(6, 4),
+		"as casas saem na ordem da seleção da simulação: %s e %s"
+			% [str(linhas[0].get_meta("casa")), str(linhas[1].get_meta("casa"))])
+	_ok(_label_da_linha(linhas[0], "Casa 5, 4") != null,
+		"a casa trabalhada é nomeada na linha")
+	_ok(_label_da_linha(linhas[0], "Comida +2 · Produção +1") != null,
+		"e cada casa mostra o próprio rendimento")
+	_ok(_label_com_texto(
+			"Total das casas: Comida +4 · Produção +2 · Ouro +0 · Ciência +0 · Cultura +0") != null,
+		"a seção fecha com o total que a simulação entregou")
+	_ok(String(hud._lbl_cid_info.tooltip_text).ends_with("\nEdifícios: Templo +2"),
+		"a dica da felicidade também nomeia o edifício da cidade: %s" % hud._lbl_cid_info.tooltip_text)
+
+	# Pop 0 trabalha uma casa só: a regra muda para o singular e a lista encolhe junto.
+	detalhe["pop"] = 0
+	detalhe["rendimento"] = {"comida": 2, "producao": 1, "ouro": 0, "ciencia": 0, "cultura": 0}
+	hud.mostrar_cidade(detalhe)
+	_ok(_label_com_texto("Trabalha 1 casa do raio: população + 1, as de maior rendimento.") != null,
+		"com uma casa só a regra escreve o singular")
+	_ok(_linhas_das_casas().size() == 1, "pop 0 abre só a melhor casa")
+
+	# Sem jogo não há seção: o detalhe de teste antigo, sem tile nem raio, continua igual.
+	hud._jogo = null
+	hud.mostrar_cidade(detalhe)
+	_ok(_label_com_texto("CASAS TRABALHADAS") == null,
+		"detalhe sem jogo não ganha seção de casas")
+
+
+func _label_da_linha(linha: Node, texto: String) -> Label:
+	if linha == null:
+		return null
+	for neto in linha.find_children("*", "Label", true, false):
+		var l := neto as Label
+		if l != null and l.text == texto:
+			return l
+	return null
 
 
 func _conferir_rolagem_e_foco() -> void:

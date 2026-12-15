@@ -28,7 +28,7 @@ const CADA_DAS_PRIMITIVAS := 5
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 259
+const TOTAL_ESPERADO := 289
 
 var falhas := 0
 var provas := 0
@@ -53,6 +53,12 @@ func _initialize() -> void:
 	_conferir_producao_barata()
 	_conferir_producao_com_fila()
 	_conferir_producao_em_duas_cidades()
+	_conferir_producao_de_batedor()
+	_conferir_producao_de_batedor_com_batedor_vivo()
+	_conferir_producao_de_batedor_na_fila()
+	_conferir_producao_de_batedor_um_por_plano()
+	_conferir_producao_de_batedor_com_ameaca()
+	_conferir_producao_de_carro_de_guerra()
 	_conferir_producao_no_teto()
 	_conferir_producao_abaixo_do_teto()
 	_conferir_producao_infeliz()
@@ -64,6 +70,9 @@ func _initialize() -> void:
 	_conferir_ataque_alcance()
 	_conferir_ataque_sem_movimento()
 	_conferir_ataque_alvo_consumido()
+	_conferir_batedor_nao_ataca()
+	_conferir_batedor_nao_ataca_cidade()
+	_conferir_batedor_nao_ataca_por_dificuldade()
 	_conferir_adjacencia_da_visao()
 	_conferir_fundacao()
 	_conferir_fundacao_com_guerra_ao_lado()
@@ -71,6 +80,10 @@ func _initialize() -> void:
 	_conferir_colono_caminha()
 	_conferir_colono_respeita_espaco()
 	_conferir_marcha()
+	_conferir_batedor_reconhece()
+	_conferir_batedor_reconhece_no_limite()
+	_conferir_batedor_nao_entra_no_raio()
+	_conferir_batedor_nao_encosta_em_cidade_inimiga()
 	_conferir_navio_nao_marcha()
 	_conferir_casa_do_inimigo()
 	_conferir_trabalhador_anda()
@@ -267,6 +280,14 @@ func _comandos(lista: Array, tipo: String) -> Array:
 		if String(cmd.get("tipo", "")) == tipo:
 			saida.append(cmd)
 	return saida
+
+
+func _item_da_cidade_produzida(lista: Array, cidade_id: int) -> String:
+	for bruto in lista:
+		var cmd: Dictionary = bruto
+		if String(cmd.get("tipo", "")) == "produzir" and int(cmd.get("cidade", -1)) == cidade_id:
+			return String(cmd.get("item", ""))
+	return ""
 
 
 func _unidade_por_id(unidades: Array, id: int) -> Dictionary:
@@ -2142,3 +2163,228 @@ func _aproximar_do_jeito_velho(visao: Dictionary, pos: Vector2i, alvo: Vector2i,
 			melhor_dist = d
 			melhor = p
 	return melhor
+
+
+# --------------------------------------------------- batedor: reconhecimento, não tropa
+
+# O batedor deixou de ser tropa por causa do item 9 do doc 100: no normal ele era o militar mais
+# barato e, no empate de custo com o guerreiro, o desempate por nome o escolhia sempre, então a
+# cidade de fronteira despejava batedor atrás de batedor e cada um deles virava ordem de atacar no
+# primeiro contato, que é o scout rush que o dono reclamou. As provas abaixo fixam a regra nova em
+# três frentes: a produção não repete o batedor, ele não recebe atacar em nenhum nível, e ele
+# continua saindo da cidade para reconhecer. O carro de guerra, que substitui o batedor no Egito e
+# luta como tropa, aparece como controle em cada frente.
+func _conferir_producao_de_batedor() -> void:
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [_cidade(100, 1, Vector2i(2, 2), 2, -1, "")]
+	var producao := {100: [
+		_item("batedor", "unidade", 15, "militar"),
+		_item("guerreiro", "unidade", 15, "militar"),
+		_item("monumento", "edificio", 20),
+	]}
+	var r: Array = IA.planejar(_visao(grade, viz, [], cidades, producao))
+	var prod := _comandos(r, "produzir")
+	_ok(prod.size() == 1, "a cidade sem fila e sem ameaça produz um item, o batedor de reconhecimento")
+	_ok(_item_da_cidade_produzida(r, 100) == "batedor", "o batedor sai pelo passo do reconhecimento, e não pelo mais barato com desempate por nome")
+
+
+func _conferir_producao_de_batedor_com_batedor_vivo() -> void:
+	# O teto de um vale para o batedor vivo, e não só para o que a cidade pediu: sem isso a cidade
+	# reporia o reconhecimento todo turno e voltaria a encher a fila.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [_cidade(100, 1, Vector2i(2, 2), 2, -1, "")]
+	var unidades := [_unidade(8, 1, "batedor", "militar", Vector2i(5, 5), 2, 100, 5)]
+	var producao := {100: [
+		_item("batedor", "unidade", 15, "militar"),
+		_item("guerreiro", "unidade", 15, "militar"),
+	]}
+	var r: Array = IA.planejar(_visao(grade, viz, unidades, cidades, producao))
+	_ok(_comandos(r, "produzir").size() == 1, "a cidade com batedor vivo continua produzindo um item")
+	_ok(_item_da_cidade_produzida(r, 100) == "guerreiro", "com o batedor vivo a cidade pede tropa, e não um segundo batedor")
+
+
+func _conferir_producao_de_batedor_na_fila() -> void:
+	# O batedor na fila de outra cidade já ocupa o teto: duas cidades com fila vazia não podem
+	# pedir um cada uma no mesmo turno, que era a versão de produção em massa do scout rush.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [
+		_cidade(100, 1, Vector2i(2, 2), 2, -1, "batedor"),
+		_cidade(101, 1, Vector2i(6, 6), 2, -1, ""),
+	]
+	var producao := {
+		100: [_item("batedor", "unidade", 15, "militar"), _item("guerreiro", "unidade", 15, "militar")],
+		101: [_item("batedor", "unidade", 15, "militar"), _item("guerreiro", "unidade", 15, "militar")],
+	}
+	var r: Array = IA.planejar(_visao(grade, viz, [], cidades, producao))
+	_ok(_comandos(r, "produzir").size() == 1, "só a cidade sem fila recebe produzir quando a outra já pede batedor")
+	_ok(_item_da_cidade_produzida(r, 101) == "guerreiro", "o batedor na fila da vizinha já conta no teto e a cidade livre pede tropa")
+
+
+func _conferir_producao_de_batedor_um_por_plano() -> void:
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [
+		_cidade(100, 1, Vector2i(1, 1), 2, -1, ""),
+		_cidade(101, 1, Vector2i(6, 6), 2, -1, ""),
+	]
+	var producao := {
+		100: [_item("batedor", "unidade", 15, "militar"), _item("guerreiro", "unidade", 15, "militar")],
+		101: [_item("batedor", "unidade", 15, "militar"), _item("guerreiro", "unidade", 15, "militar")],
+	}
+	var r: Array = IA.planejar(_visao(grade, viz, [], cidades, producao))
+	var prod := _comandos(r, "produzir")
+	var batedores := 0
+	for bruto in prod:
+		var cmd: Dictionary = bruto
+		if String(cmd.get("item", "")) == "batedor":
+			batedores += 1
+	_ok(prod.size() == 2, "as duas cidades sem fila recebem ordem de produzir")
+	_ok(batedores == 1, "o plano pede um batedor só, mesmo com duas cidades livres")
+	_ok(_item_da_cidade_produzida(r, 101) == "guerreiro", "a segunda cidade pede tropa no lugar do segundo batedor")
+
+
+func _conferir_producao_de_batedor_com_ameaca() -> void:
+	# Na cidade com inimigo ao lado a lista de ameaça é a militar de verdade. Antes desta regra o
+	# batedor era o militar mais barato e vencia o empate com o guerreiro pelo nome, então a
+	# própria defesa da cidade virava reconhecimento.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [_cidade(100, 1, Vector2i(2, 2), 2, -1, "")]
+	var unidades := [_unidade(20, 0, "guerreiro", "militar", Vector2i(3, 2), 2, 100, 8)]
+	var producao := {100: [
+		_item("batedor", "unidade", 15, "militar"),
+		_item("guerreiro", "unidade", 15, "militar"),
+		_item("monumento", "edificio", 20),
+	]}
+	var r: Array = IA.planejar(_visao(grade, viz, unidades, cidades, producao))
+	_ok(_comandos(r, "produzir").size() == 1, "a cidade com ameaça ao lado produz um item")
+	_ok(_item_da_cidade_produzida(r, 100) == "guerreiro", "ameaça ao lado pede tropa de verdade, nunca o batedor")
+
+
+func _conferir_producao_de_carro_de_guerra() -> void:
+	# A exclusiva egípcia substitui o batedor e luta como tropa: a regra nova filtra pelo tipo
+	# batedor, então o carro de guerra tem de continuar na conta dos militares e na defesa.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var cidades := [_cidade(100, 1, Vector2i(2, 2), 2, -1, "")]
+	var producao := {100: [
+		_item("batedor", "unidade", 15, "militar"),
+		_item("carro_de_guerra", "unidade", 22, "militar"),
+	]}
+	var paz: Array = IA.planejar(_visao(grade, viz, [], cidades, producao))
+	_ok(_item_da_cidade_produzida(paz, 100) == "batedor", "em paz a cidade que só tem batedor e carro de guerra pede o reconhecimento")
+	var ameaca: Array = IA.planejar(_visao(grade, viz, [_unidade(20, 0, "guerreiro", "militar", Vector2i(3, 2), 2, 100, 8)], cidades, producao))
+	_ok(_item_da_cidade_produzida(ameaca, 100) == "carro_de_guerra", "sob ameaça o carro de guerra é escolhido, então a regra filtra o batedor e não a exclusiva")
+	var com_carro := [_unidade(9, 1, "carro_de_guerra", "militar", Vector2i(5, 5), 2, 100, 9)]
+	var vivo: Array = IA.planejar(_visao(grade, viz, com_carro, cidades, producao))
+	_ok(_item_da_cidade_produzida(vivo, 100) == "batedor", "o carro de guerra vivo não ocupa o teto do batedor")
+
+
+func _conferir_batedor_nao_ataca() -> void:
+	# O batedor tem força 5 e alcance 1, então o motor e a fase de ataque o aceitavam como
+	# qualquer militar. O guerreiro e o carro de guerra no mesmo lugar provam que a prova não é
+	# vazia: o que some é a ordem do batedor, não a ordem de atacar.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var inimigo := _unidade(20, 0, "guerreiro", "militar", Vector2i(4, 3), 2, 100, 8)
+	var batedor := [_unidade(10, 1, "batedor", "militar", Vector2i(3, 3), 2, 100, 5), inimigo]
+	var guerra: Array = IA.planejar(_visao(grade, viz, batedor, [], {}, [], 1, ""))
+	_ok(_comandos(guerra, "atacar").is_empty(), "batedor vizinho de inimigo não recebe ordem de atacar")
+	var guerreiro := [_unidade(10, 1, "guerreiro", "militar", Vector2i(3, 3), 2, 100, 8), inimigo]
+	var controle: Array = IA.planejar(_visao(grade, viz, guerreiro, [], {}, [], 1, ""))
+	_ok(_comandos(controle, "atacar").size() == 1, "o guerreiro no mesmo lugar recebe atacar, então a prova do batedor não é vazia")
+	var carro := [_unidade(10, 1, "carro_de_guerra", "militar", Vector2i(3, 3), 2, 100, 9), inimigo]
+	var egipcio: Array = IA.planejar(_visao(grade, viz, carro, [], {}, [], 1, ""))
+	_ok(_comandos(egipcio, "atacar").size() == 1, "o carro de guerra, que substitui o batedor no Egito, continua atacando")
+
+
+func _conferir_batedor_nao_ataca_cidade() -> void:
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var batedor := [_unidade(10, 1, "batedor", "militar", Vector2i(3, 3), 2, 100, 5)]
+	var cidades := [_cidade(200, 0, Vector2i(4, 3), 1, 20)]
+	var r: Array = IA.planejar(_visao(grade, viz, batedor, cidades))
+	_ok(_comandos(r, "atacar").is_empty(), "batedor vizinho de cidade inimiga enfraquecida não ataca")
+
+
+func _conferir_batedor_nao_ataca_por_dificuldade() -> void:
+	# A regra vale nos três níveis, e não só no normal: o seletor não devolve o scout rush para
+	# quem escolhe dura, e a branda não usa o batedor como tropa depois que a janela abre.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var batedor := [_unidade(10, 1, "batedor", "militar", Vector2i(3, 3), 2, 100, 5)]
+	var inimigo := [_unidade(20, 0, "guerreiro", "militar", Vector2i(4, 3), 2, 100, 8)]
+	var unidades: Array = []
+	unidades.append_array(batedor)
+	unidades.append_array(inimigo)
+	var dura: Array = IA.planejar(_visao(grade, viz, unidades, [], {}, [], 1, ""), IA.DIFICULDADE_DURA)
+	_ok(_comandos(dura, "atacar").is_empty(), "na dura o batedor também não recebe ordem de atacar")
+	var branda: Array = IA.planejar(_visao(grade, viz, unidades, [], {}, [], 40, ""), IA.DIFICULDADE_BRANDA)
+	_ok(_comandos(branda, "atacar").is_empty(), "na branda, com a janela aberta, o batedor também não ataca")
+
+
+func _conferir_batedor_reconhece() -> void:
+	# Tirar o ataque do batedor não pode deixá-lo parado: o reconhecimento é o único olho do rival
+	# e o único trabalho que sobra para ele. O destino é a casa mais longe da cidade própria que
+	# cabe nos movimentos, longe da cidade inimiga, e não um alvo de ataque.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var casa := _cidade(100, 1, Vector2i(1, 1), 2, -1, "")
+	var cidades := [casa, _cidade(200, 0, Vector2i(7, 7), 1, 300, "")]
+	var unidades := [_unidade(10, 1, "batedor", "militar", Vector2i(2, 2), 2, 100, 5)]
+	var r: Array = IA.planejar(_visao(grade, viz, unidades, cidades))
+	var mov := _comandos(r, "mover")
+	var destino := Vector2i(-1, -1)
+	if mov.size() == 1:
+		var cmd: Dictionary = mov[0]
+		destino = cmd.get("destino", Vector2i(-1, -1))
+	_ok(mov.size() == 1, "o batedor sem alvo de ataque recebe ordem de reconhecer")
+	_ok(_passavel(grade, destino), "o destino do reconhecimento é passável")
+	_ok(_custo_min(grade, viz, Vector2i(2, 2), destino) <= 2, "o reconhecimento cabe nos movimentos do batedor")
+	_ok(_dist_min_cidades(viz, destino, [casa]) > _dist_min_cidades(viz, Vector2i(2, 2), [casa]), "o reconhecimento afasta o batedor da cidade própria")
+	_ok(_passos(viz, destino, Vector2i(7, 7)) > 3, "o reconhecimento não encosta na cidade inimiga")
+
+
+func _conferir_batedor_reconhece_no_limite() -> void:
+	# No canto do mapa não existe casa mais longe da cidade: o batedor fica parado em vez de
+	# passear. Sem isso o plano gastaria ordem de mover todo turno para voltar ao mesmo lugar.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var casa := _cidade(100, 1, Vector2i(1, 1), 2, -1, "")
+	var unidades := [_unidade(10, 1, "batedor", "militar", Vector2i(7, 7), 2, 100, 5)]
+	var r: Array = IA.planejar(_visao(grade, viz, unidades, [casa]))
+	_ok(_comandos(r, "mover").is_empty(), "no canto do mapa, sem casa mais longe, o batedor não recebe ordem de mover")
+
+
+func _conferir_batedor_nao_entra_no_raio() -> void:
+	# O reconhecimento serve para ver o inimigo, não para morrer na guarnição dele: a casa de
+	# destino respeita o mesmo raio em que a cidade já se arma.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var casa := _cidade(100, 1, Vector2i(1, 1), 2, -1, "")
+	var batedor := [_unidade(10, 1, "batedor", "militar", Vector2i(5, 5), 2, 100, 5)]
+	var com_inimigo: Array = []
+	com_inimigo.append_array(batedor)
+	com_inimigo.append(_unidade(20, 0, "guerreiro", "militar", Vector2i(7, 7), 2, 100, 8))
+	var r: Array = IA.planejar(_visao(grade, viz, com_inimigo, [casa]))
+	_ok(_comandos(r, "mover").is_empty(), "o reconhecimento não entra no raio de guarnição do inimigo")
+	var livre: Array = IA.planejar(_visao(grade, viz, batedor, [casa]))
+	_ok(_comandos(livre, "mover").size() == 1, "sem inimigo por perto o mesmo batedor reconhece")
+
+
+func _conferir_batedor_nao_encosta_em_cidade_inimiga() -> void:
+	# O batedor em (7,5) só tem uma casa que o afasta da cidade própria, (7,6), e ela é vizinha da
+	# cidade inimiga em (7,7). Com a cidade no mapa ele fica parado; sem ela anda para (7,6), então
+	# o que segura o batedor é a vizinhança da cidade inimiga, e não a falta de destino.
+	var grade := _grade()
+	var viz := _vizinhos_de(grade)
+	var casa := _cidade(100, 1, Vector2i(1, 1), 2, -1, "")
+	var batedor := [_unidade(10, 1, "batedor", "militar", Vector2i(7, 5), 2, 100, 5)]
+	var com_cidade := [casa, _cidade(200, 0, Vector2i(7, 7), 1, 300, "")]
+	var r: Array = IA.planejar(_visao(grade, viz, batedor, com_cidade))
+	_ok(_comandos(r, "mover").is_empty(), "o reconhecimento não encosta na vizinhança de cidade inimiga")
+	var livre: Array = IA.planejar(_visao(grade, viz, batedor, [casa]))
+	_ok(_comandos(livre, "mover").size() == 1, "sem a cidade inimiga o mesmo batedor anda para a casa mais longe")

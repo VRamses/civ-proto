@@ -25,7 +25,7 @@ const TABELA := [
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 76
+const TOTAL_ESPERADO := 87
 
 var falhas := 0
 var provas := 0
@@ -55,6 +55,7 @@ func _initialize() -> void:
 	_conferir_melhor_conjunto()
 	_conferir_melhor_conjunto_mapa_falso()
 	_conferir_rendimento_cidade()
+	_conferir_casas_trabalhadas()
 	_conferir_custos()
 	_conferir_pureza()
 	print("")
@@ -131,14 +132,15 @@ func _valor_maior(a: Dictionary, b: Dictionary) -> bool:
 # ------------------------------------------------------------------ 1: contrato
 
 func _conferir_contrato() -> void:
-	# Nome de função é lei: o módulo tem de expor exatamente as sete do contrato.
+	# Nome de função é lei: o módulo tem de expor as oito do contrato.
 	var script: GDScript = TERRITORIO
 	var nomes: Array = []
 	for metodo: Dictionary in script.get_script_method_list():
 		nomes.append(String(metodo["name"]))
 	for esperado: String in [
 		"rendimento_do_tile", "tiles_do_raio", "tiles_validos", "melhor_conjunto",
-		"rendimento_da_cidade", "custo_de_compra_de_tile", "custo_de_expansao_de_cultura",
+		"rendimento_da_cidade", "casas_trabalhadas",
+		"custo_de_compra_de_tile", "custo_de_expansao_de_cultura",
 	]:
 		_ok(nomes.has(esperado), "o modulo expoe a funcao " + esperado)
 
@@ -395,7 +397,56 @@ func _conferir_rendimento_cidade() -> void:
 		"pop 1 no mapa falso soma planicie e campo, 3/3")
 
 
-# ------------------------------------------------------------------ 8: custos
+# ------------------------------------------------------------------ 8: casas trabalhadas
+
+func _conferir_casas_trabalhadas() -> void:
+	# A lista aberta que o painel da cidade desenha tem de ser exatamente a conta que
+	# rendimento_da_cidade soma: mesma quantidade, mesma ordem, mesmo rendimento por casa.
+	var centro := Vector2i(10, 10)
+	var casas: Array = TERRITORIO.casas_trabalhadas(mapa, centro, 2, 3)
+	_ok(casas.size() == 4, "pop 3 abre 4 casas trabalhadas, veio %d" % casas.size())
+	if casas.size() != 4:
+		return
+	var soma := {"comida": 0, "producao": 0, "ouro": 0, "ciencia": 0, "cultura": 0}
+	for item in casas:
+		var renda: Dictionary = item["rendimento"]
+		for chave: String in CHAVES:
+			soma[chave] = int(soma[chave]) + int(renda.get(chave, 0))
+	_ok(_mesmo(soma, TERRITORIO.rendimento_da_cidade(mapa, centro, 2, 3)),
+		"a soma das casas trabalhadas e o rendimento da cidade")
+	var casa_da_primeira: Vector2i = casas[0]["casa"]
+	_ok(_mesmo(casas[0]["rendimento"], TERRITORIO.rendimento_do_tile(String(mapa.tipo(casa_da_primeira)))),
+		"cada casa carrega o rendimento do proprio terreno, comecando pela primeira")
+	var melhores: Array = TERRITORIO.melhor_conjunto(mapa, centro, 2, 4)
+	var mesma_ordem := melhores.size() == casas.size()
+	if mesma_ordem:
+		for posicao in range(melhores.size()):
+			if melhores[posicao] != casas[posicao]["casa"]:
+				mesma_ordem = false
+	_ok(mesma_ordem, "a ordem das casas trabalhadas e a de melhor_conjunto")
+	# A melhoria entra no rendimento da casa e no total, sem este módulo conhecer a melhoria.
+	var primeira: Vector2i = casas[0]["casa"]
+	var extras := {primeira: {"producao": 1}}
+	var com_extra: Array = TERRITORIO.casas_trabalhadas(mapa, centro, 2, 0, extras)
+	_ok(com_extra.size() == 1
+		and int(com_extra[0]["rendimento"]["producao"]) == int(casas[0]["rendimento"]["producao"]) + 1,
+		"o extra da melhoria soma no rendimento da casa")
+	_ok(_mesmo(com_extra[0]["rendimento"], TERRITORIO.rendimento_da_cidade(mapa, centro, 2, 0, extras)),
+		"pop 0 com extra rende o que a unica casa trabalhada rende")
+	_ok(TERRITORIO.casas_trabalhadas(mapa, centro, -1, 3).is_empty(),
+		"raio negativo nao trabalha casa nenhuma")
+	_ok(TERRITORIO.casas_trabalhadas(null, centro, 2, 3).is_empty(),
+		"mapa nulo nao trabalha casa nenhuma")
+	# População maior que o raio devolve o que existe, sem repetir casa e sem estourar.
+	var pequeno: Array = TERRITORIO.casas_trabalhadas(mapa, centro, 0, 9)
+	_ok(pequeno.size() == 1 and pequeno[0]["casa"] == centro,
+		"raio 0 com pop 9 trabalha so o centro, veio %d casas" % pequeno.size())
+	var antes: String = mapa.assinatura()
+	TERRITORIO.casas_trabalhadas(mapa, centro, 2, 3)
+	_ok(antes == mapa.assinatura(), "casas_trabalhadas nao muda a assinatura do mapa")
+
+
+# ------------------------------------------------------------------ 9: custos
 
 func _conferir_custos() -> void:
 	var pontos := [0, 1, 2, 3, 4]

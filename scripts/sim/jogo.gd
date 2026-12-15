@@ -1587,6 +1587,18 @@ func _bloqueio_do_catalogo(dono: int, alvo: String, construidos: Dictionary, erg
 				faltam.append(_nome_do_edificio(obra))
 		if not faltam.is_empty():
 			return "exige %s" % " e ".join(faltam)
+		# A Nave é o último degrau da corrida científica e o dado diz que ela é da era industrial.
+		# O portão de era fica só nela: a Academia e a Catedral já são liberadas por tecnologia
+		# de era anterior e a Utopia tem o próprio requisito de influência, então um portão
+		# geral mudaria essas três e a regra de vitória. O dono precisa ter chegado à era ou
+		# ter passado dela: quem já está na Moderna, Contemporânea ou Futuro continua podendo
+		# erguer a Nave industrial. O motivo usa o mesmo vocabulário do bloqueio de doutrina,
+		# que é o que o painel já sabe mostrar.
+		if alvo == "nave":
+			var era_da_obra := String(catalogo_edificios[alvo].get("era", ""))
+			var posicao_da_obra := DOUTRINAS.ERAS.find(era_da_obra)
+			if posicao_da_obra >= 0 and DOUTRINAS.ERAS.find(era_do_dono(dono)) < posicao_da_obra:
+				return "exige a era %s" % DOUTRINAS.nome_da_era(era_da_obra)
 		# Requisito de vitória que o edifício carrega. Hoje só a Utopia tem, e o motor pergunta
 		# à regra de vitória em vez de repetir a conta da influência aqui: quem constrói a
 		# Utopia é quem já é Dominante com todos os rivais, e o motivo do bloqueio sai com o
@@ -4882,9 +4894,12 @@ func estado_para_vitoria() -> Dictionary:
 	var lista_cidades := []
 	for c in cidades:
 		# Os edifícios entram porque a vitória por construção conta o que a cidade ergueu.
+		# A fila entra porque o aviso de rival perto da vitória precisa saber se a Utopia já
+		# está sendo erguida: dominar todos sem ter começado a obra ainda não é perto do fim.
 		lista_cidades.append({
 			"dono": int(c.dono), "populacao": int(c.populacao), "tiles": c.tiles,
 			"edificios": _lista_de_strings(c.get("edificios", [])),
+			"produzindo": String(c.get("fila", "")),
 		})
 	var lista_unidades := []
 	for u in unidades:

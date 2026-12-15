@@ -368,6 +368,13 @@ static func utopia_do_dono(estado: Dictionary, dono: int) -> Dictionary:
 	var id := String(obra.get("id", OBRA_DA_UTOPIA))
 	var na_cidade: bool = _tem_obra_na_cidade(estado, dono, id)
 	var listada: bool = _utopia_listada(estado, dono)
+	# A fila vai no retrato como `produzindo` e e o que separa "domina todos e ainda nao
+	# comecou a obra" de "domina todos e ja esta erguendo a Utopia".
+	var em_producao := false
+	for bruto in _cidades_do_dono(estado, dono):
+		if String((bruto as Dictionary).get("produzindo", "")) == id:
+			em_producao = true
+			break
 	return {
 		"id": id,
 		"nome": String(obra.get("nome", NOME_DA_UTOPIA)),
@@ -375,6 +382,7 @@ static func utopia_do_dono(estado: Dictionary, dono: int) -> Dictionary:
 		"concluida": na_cidade or listada,
 		"na_cidade": na_cidade,
 		"listada": listada,
+		"em_producao": em_producao,
 		"requisito": String(obra.get("requisito", REQUISITO_DOMINANTE_EM_TODOS)),
 		"requisito_texto": String(obra.get("requisito_texto", REQUISITO_DA_UTOPIA)),
 		"requisito_cumprido": requisito_da_utopia(estado, dono),

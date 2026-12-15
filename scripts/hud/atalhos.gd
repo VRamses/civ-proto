@@ -61,7 +61,7 @@ func atalhos_do_catalogo() -> Array:
 	return lista
 
 
-# Recria as linhas do cartão para a lista recebida. O cartão de hoje chama com os 25 atalhos do
+# Recria as linhas do cartão para a lista recebida. O cartão de hoje chama com os 27 atalhos do
 # catálogo; a prova chama com 36 para medir o modo busca, que o catálogo ainda não alcança.
 func montar_atalhos(itens: Array) -> void:
 	if _cartao_atalhos == null:
@@ -90,7 +90,7 @@ func montar_atalhos(itens: Array) -> void:
 		_aplicar_busca("")
 		return
 	# Sem busca: duas colunas com cabeçalho de grupo, exatamente o desenho que o dono aprovou.
-	# A divisão é a do catálogo de 25 (14 de mapa e 11 de tela); a lista curta é aparada no
+	# A divisão é a do catálogo de 27 (16 de mapa e 11 de tela); a lista curta é aparada no
 	# tamanho dela para a coluna da direita não pedir índice que não existe.
 	var divisao := mini(ATALHOS_DE_MAPA.size(), _atalhos_lista.size())
 	var colunas := [
@@ -113,9 +113,9 @@ func montar_atalhos(itens: Array) -> void:
 			y += ATALHOS_LINHA
 		linhas_da_coluna = maxi(linhas_da_coluna, int(coluna["ate"]) - int(coluna["de"]))
 	_lbl_atalhos_vazio.visible = false
-	# O cartão de 25 cabe em 420; a partir da 16ª linha de uma coluna (30 itens, 14 numa e 16
-	# na outra) ele cresce o necessário para a última linha não cair fora. Acima de 30 quem
-	# assume é o modo busca, então este crescimento tem teto: 454 px de altura no máximo.
+	# O cartão de 27 (16 de mapa e 11 de tela) cresce de 420 para 454, o necessário para a
+	# última linha não cair fora; 30 itens (16 numa coluna e 14 na outra) também param em 454.
+	# Acima de 30 quem assume é o modo busca, então este crescimento tem teto: 454 px no máximo.
 	_dimensionar_cartao_de_atalhos(maxf(ATALHOS_ALTURA,
 		ATALHOS_TOPO + float(linhas_da_coluna) * ATALHOS_LINHA + 16.0))
 
