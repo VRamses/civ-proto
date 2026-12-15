@@ -1,6 +1,6 @@
 # Civ Proto: guia de quem vai jogar
 
-Este guia acompanha o pacote de teste do **Civ Proto**, versão 1.0.0: um protótipo jogável de estratégia
+Este guia acompanha o pacote de teste do **Civ Proto**, versão 1.2.0: um protótipo jogável de estratégia
 4X por turnos, com mapa de hexágonos e câmera fixa, em português do Brasil. Dá para jogar do começo ao
 fim, mas é protótipo: espere aresta e número fora de lugar. O que ainda não existe está no fim do guia,
 para você não procurar.
@@ -16,7 +16,7 @@ para você não procurar.
 - Windows 10 ou Windows 11, 64 bits.
 - Placa de vídeo com Vulkan e driver atualizado. O jogo usa o renderizador Forward+, que no Windows roda
   sobre Vulkan: sem Vulkan a janela não abre.
-- Mouse, teclado e cerca de 120 MB livres em disco.
+- Mouse, teclado e cerca de 180 MB livres em disco, para o zip e o executável extraído.
 
 ## Como abrir
 

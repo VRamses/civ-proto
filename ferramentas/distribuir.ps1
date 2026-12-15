@@ -46,11 +46,50 @@ function Passo([string]$texto) {
     Write-Host ("==> " + $texto) -ForegroundColor Cyan
 }
 
+# A lista do ssh chega com CRLF no PowerShell do Windows; o CR entrava no nome do arquivo, o rm
+# remoto falhava calado e o script ainda escrevia "removido". Aqui a lista e limpa, o codigo do rm
+# e conferido e uma segunda listagem prova que os arquivos realmente sumiram.
+function PodarZipsAntigos {
+    param(
+        [string[]]$Linhas,
+        [string]$Versao,
+        [string]$Destino,
+        [int]$ZipsMantidos,
+        [scriptblock]$Listar,
+        [scriptblock]$Remover
+    )
+    $nomeAtual = "CivProto-" + $Versao + ".zip"
+    $limpos = @($Linhas | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^CivProto-\d+\.\d+\.\d+\.zip$' })
+    $antigos = @($limpos | Where-Object { $_ -ne $nomeAtual })
+    $sobra = @()
+    if ($antigos.Count -gt ($ZipsMantidos - 1)) {
+        $sobra = @($antigos[($ZipsMantidos - 1)..($antigos.Count - 1)])
+    }
+    foreach ($velho in $sobra) {
+        $alvo = $Destino.TrimEnd("/") + "/" + $velho
+        $codigo = & $Remover $alvo
+        if ($codigo -ne 0) { Falhar ("nao consegui remover " + $velho + " (codigo " + $codigo + ")") }
+    }
+    if ($sobra.Count -gt 0) {
+        $depois = @(& $Listar | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^CivProto-\d+\.\d+\.\d+\.zip$' })
+        foreach ($velho in $sobra) {
+            if ($depois -contains $velho) {
+                Falhar ("a poda disse remover " + $velho + ", mas ele continua no servidor")
+            }
+        }
+        foreach ($velho in $sobra) {
+            Write-Host ("    removido " + $velho)
+        }
+    }
+    return $sobra
+}
+
 # A versao vai para tres lugares: project.godot, o nome do zip e o manifesto. Exigir o formato de tres
 # numeros impede que um "1.1" no manifesto vire comparacao errada no jogo.
 if ($Versao -notmatch '^\d+\.\d+\.\d+$') {
     Falhar "versao fora do formato numero.numero.numero: $Versao"
 }
+if ($ZipsMantidos -lt 1) { Falhar "ZipsMantidos precisa ser pelo menos 1" }
 if (-not (Test-Path $projeto)) { Falhar "project.godot nao encontrado em $raiz" }
 if (-not (Test-Path $build)) { New-Item -ItemType Directory -Path $build | Out-Null }
 
@@ -133,17 +172,16 @@ if ($codigoDoSsh -ne 0) { Falhar "ssh falhou ao preparar a pasta do servidor" }
 if ($codigoDoScp -ne 0) { Falhar "scp falhou no envio" }
 
 Passo "limpando zips antigos"
-$lista = & ssh $Servidor ("ls -1t " + $Destino + "/CivProto-*.zip 2>/dev/null || true")
-$antigos = @($lista | Where-Object { $_ -and ($_ -notmatch [regex]::Escape("CivProto-" + $Versao + ".zip")) })
-if ($antigos.Count -gt ($ZipsMantidos - 1)) {
-    $sobra = $antigos[($ZipsMantidos - 1)..($antigos.Count - 1)]
-    foreach ($velho in $sobra) {
-        $alvo = $Destino + "/" + $velho
-        & ssh $Servidor ("rm -f " + $alvo)
-        Write-Host ("    removido " + $velho)
-    }
+$pasta = $Destino.TrimEnd("/")
+$lista = & ssh $Servidor ("ls -1t '" + $pasta + "'/CivProto-*.zip 2>/dev/null || true")
+$listar = { & ssh $Servidor ("ls -1t '" + $pasta + "'/CivProto-*.zip 2>/dev/null || true") }
+$remover = {
+    param($alvo)
+    & ssh $Servidor ("rm -f '" + $alvo + "'") | Out-Null
+    return $LASTEXITCODE
 }
-& ssh $Servidor ("ls -la " + $Destino) | Out-Host
+PodarZipsAntigos -Linhas $lista -Versao $Versao -Destino $Destino -ZipsMantidos $ZipsMantidos -Listar $listar -Remover $remover | Out-Null
+& ssh $Servidor ("ls -la '" + $pasta + "'") | ForEach-Object { $_.TrimEnd() } | Out-Host
 
 Passo "conferindo o manifesto publicado"
 $publico = $Endereco.TrimEnd("/") + "/versao.json"
