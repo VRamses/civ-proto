@@ -387,6 +387,15 @@ func _conferir_linha_na_abertura() -> void:
 # ------------------------------------------------------------------ os estados
 
 
+func _versao_disponivel() -> String:
+	# A versão de exemplo tem de ser sempre mais nova que a instalada. Fixar um número aqui
+	# quebraria a prova em toda release; subir só o último número é o que o comparador lê.
+	var partes := ATUALIZACOES.versao_instalada().split(".")
+	if partes.size() != 3:
+		return "1.0.0"
+	return "%s.%s.%d" % [partes[0], partes[1], int(partes[2]) + 1]
+
+
 func _conferir_estados() -> void:
 	var botao: Button = _linha.botao()
 	# Repouso: versão instalada escrita, botão ativo, texto de buscar.
@@ -459,30 +468,35 @@ func _conferir_estados() -> void:
 	_ok(_linha.estado() == ATUALIZACOES.ESTADO_ATUALIZADO,
 			"pre-release da versao instalada continua mais velha que a release")
 
-	# Disponível: versão nova com endereço, e o clique vira pedido de download.
-	_linha.aplicar_resposta(HTTPRequest.RESULT_SUCCESS, 200, MANIFESTO_DE_EXEMPLO)
+	# Disponível: versão nova com endereço, e o clique vira pedido de download. A versão nova
+	# nasce da instalada, e não de um número fixo: assim a prova não quebra na próxima release.
+	var nova := _versao_disponivel()
+	var endereco_novo := "https://exemplo.invalid/CivProto-%s.zip" % nova
+	_linha.aplicar_resposta(HTTPRequest.RESULT_SUCCESS, 200,
+			'{"versao": "%s", "download": "%s"}' % [nova, endereco_novo])
 	_ok(_linha.estado() == ATUALIZACOES.ESTADO_DISPONIVEL,
-			"versao 1.2.0 publicada contra a instalada vira versao disponivel")
-	_ok(_linha.versao_publicada() == "1.2.0", "a linha guarda a versao publicada")
-	_ok(_linha.endereco_de_download() == "https://exemplo.invalid/CivProto-1.2.0.zip",
+			"versao %s publicada contra a %s instalada vira versao disponivel"
+			% [nova, ATUALIZACOES.versao_instalada()])
+	_ok(_linha.versao_publicada() == nova, "a linha guarda a versao publicada")
+	_ok(_linha.endereco_de_download() == endereco_novo,
 			"a linha guarda o endereco de download do manifesto")
-	_ok(_linha.texto_do_resultado() == ATUALIZACOES.TEXTO_DISPONIVEL % "1.2.0",
-			"o rotulo escreve versao 1.2.0 disponivel, veio %s" % _linha.texto_do_resultado())
-	_ok(botao.text == ATUALIZACOES.TEXTO_BOTAO_BAIXAR % "1.2.0",
+	_ok(_linha.texto_do_resultado() == ATUALIZACOES.TEXTO_DISPONIVEL % nova,
+			"o rotulo escreve versao %s disponivel, veio %s" % [nova, _linha.texto_do_resultado()])
+	_ok(botao.text == ATUALIZACOES.TEXTO_BOTAO_BAIXAR % nova,
 			"o botao passa a oferecer o download, veio %s" % botao.text)
 	_ultimo_download = ""
 	_sons.clear()
 	botao.pressed.emit()
-	_ok(_ultimo_download == "https://exemplo.invalid/CivProto-1.2.0.zip",
+	_ok(_ultimo_download == endereco_novo,
 			"o clique em versao disponivel pede o download do endereco do manifesto")
 	_ok(_sons == ["clique"], "o clique tambem pede o som de clique")
 	_ok(_linha.estado() == ATUALIZACOES.ESTADO_DISPONIVEL,
 			"o clique de download nao troca o estado da linha")
 	# Versão com sufixo também é versão nova.
 	_linha.aplicar_resposta(HTTPRequest.RESULT_SUCCESS, 200,
-			'{"versao": "1.2.0-beta", "download": "https://exemplo.invalid/beta.zip"}')
+			'{"versao": "%s-beta", "download": "https://exemplo.invalid/beta.zip"}' % nova)
 	_ok(_linha.estado() == ATUALIZACOES.ESTADO_DISPONIVEL
-			and _linha.versao_publicada() == "1.2.0-beta",
+			and _linha.versao_publicada() == nova + "-beta",
 			"pre-release mais nova que a instalada tambem aparece como disponivel")
 	# Falha depois de disponível não deixa o endereço velho no botão.
 	_linha.aplicar_resposta(HTTPRequest.RESULT_CANT_CONNECT, 0, "")

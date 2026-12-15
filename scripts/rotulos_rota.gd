@@ -1,4 +1,4 @@
-﻿extends CanvasLayer
+extends CanvasLayer
 
 # Números dos turnos da rota: um selo redondo no fim de cada trecho que a unidade anda até o
 # fim de um turno. O número 1 é onde ela para hoje, o 2 onde para amanhã, e o último é o destino.
@@ -22,9 +22,13 @@ const TEXTO_DO_NUMERO := T.TEXTO_2
 const FUNDO := Color(0.1098, 0.0902, 0.0667, 0.92)
 const BORDA_DO_SELO := Color(0.9412, 0.7882, 0.4824, 1.0)
 const TINTA := Color(0.9529, 0.9333, 0.902, 1.0)
-# O selo sobe um pouco em relação ao centro da casa: ali fica o corpo da peça, e o número é
-# para ser lido sem cobrir quem está na casa.
-const DESLOCAMENTO_Y := 30.0
+# O selo encosta no centro da casa: sobe 12 px, o bastante para o número ficar centrado no
+# tile e o traço contínuo passar por baixo. O antigo afastamento de 30 px deixava o selo
+# visivelmente alto em relação à casa.
+const DESLOCAMENTO_Y := 12.0
+# Casa com peça (unidade ou cidade) ganha uma folga para o selo não tapar a peça. Só a casa
+# ocupada sobe; as paradas em casa vazia continuam encostadas no centro do tile.
+const DESLOCAMENTO_COM_PECA := 34.0
 # Abaixo do topo do HUD o selo some: ele não deve nascer atrás da barra de turno.
 const TOPO_RESERVADO := 48.0
 
@@ -104,7 +108,7 @@ func atualizar(itens: Array, cam: Camera3D, tela: Vector2) -> void:
 			no.visible = false
 			continue
 		var p := cam.unproject_position(mundo)
-		p.y -= DESLOCAMENTO_Y
+		p.y -= float(item.get("deslocamento", DESLOCAMENTO_Y))
 		var pos := Vector2(round(p.x - DIAMETRO * 0.5), round(p.y - DIAMETRO * 0.5))
 		# Fora da tela ou atrás da barra do topo o selo não existe para o jogador: fica
 		# escondido em vez de encostar na borda e mentir sobre a casa.

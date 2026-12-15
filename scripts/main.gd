@@ -4420,6 +4420,16 @@ func _limpar_linha_rota() -> void:
 		rotulos.limpar()
 
 
+func _deslocamento_do_selo(casa: Vector2i) -> float:
+	# Casa vazia: o selo fica praticamente no centro do tile. Casa com unidade ou cidade: ele
+	# sobe para não tapar a peça. É a única exceção ao centro, e vale só para a casa ocupada.
+	if jogo == null:
+		return RotulosRotaScript.DESLOCAMENTO_Y
+	if not jogo.unidade_no_tile(casa).is_empty() or not jogo.cidade_no_tile(casa).is_empty():
+		return RotulosRotaScript.DESLOCAMENTO_Y + RotulosRotaScript.DESLOCAMENTO_COM_PECA
+	return RotulosRotaScript.DESLOCAMENTO_Y
+
+
 func _desenhar_rotulos_da_rota() -> void:
 	# Projeta cada parada da rota na tela. A lista de paradas só é recalculada quando a digital
 	# da linha muda; aqui só se mede a câmera, uma vez por quadro, como a placa de cidade.
@@ -4432,10 +4442,8 @@ func _desenhar_rotulos_da_rota() -> void:
 	for parada_bruta in _paradas_da_rota:
 		var parada: Dictionary = parada_bruta
 		var casa: Vector2i = parada.casa
-		var mundo: Vector3 = grid.tile_to_world(casa.x, casa.y)
 		itens.append({"numero": int(parada.numero), "indice": int(parada.indice),
-			"mundo": Vector3(mundo.x, float(grid.tile_top(casa)) + LinhaRota.DESLOCAMENTO_Y,
-				mundo.z)})
+			"mundo": _ponto_da_casa(casa), "deslocamento": _deslocamento_do_selo(casa)})
 	rotulos.atualizar(itens, rig.cam, get_viewport().get_visible_rect().size)
 
 
@@ -4477,10 +4485,10 @@ func _atualizar_linha_rota() -> void:
 		return
 	var pontos: Array[Vector3] = []
 	for casa in casas:
-		var mundo: Vector3 = grid.tile_to_world(casa.x, casa.y)
-		# Cada casa levanta o traço com o próprio relevo: é isso que faz o pontilhado subir a
-		# encosta em vez de atravessar a montanha.
-		pontos.append(Vector3(mundo.x, float(grid.tile_top(casa)) + LinhaRota.DESLOCAMENTO_Y, mundo.z))
+		# O ponto de cada casa fica sobre o cume do próprio relevo. O pontilhado em si é montado
+		# pela LinhaRota, que entre duas casas insere a emenda no alto da encosta: é isso que
+		# faz o traço subir a colina em vez de sumir dentro dela.
+		pontos.append(_ponto_da_casa(casa))
 	# Onde acaba o movimento deste turno: o trecho até a primeira casa que passa do orçamento
 	# sai em âmbar claro e o resto sai mais apagado. O custo é o mesmo da regra de movimento, e
 	# vale igual para a rota agendada: o que o turno paga hoje, o resto fica para depois.
@@ -4492,7 +4500,7 @@ func _atualizar_linha_rota() -> void:
 		if gasto > orcamento:
 			divisao = i
 			break
-	_linha_rota.atualizar(pontos, divisao)
+	_linha_rota.atualizar(pontos, divisao, casas)
 	# As paradas vêm da mesma regra que a caminhada: o turno em curso gasta o movimento que
 	# sobrou e os seguintes começam cheios. Só entram as casas que a linha já mostra; parada
 	# além do primeiro ponto cego não vira número em cima do mapa que o jogador não viu.
@@ -11627,13 +11635,55 @@ func _mouse_meio_arrastado(de: Vector2, para: Vector2) -> void:
 
 
 func _ponto_da_casa(casa: Vector2i) -> Vector3:
-	# Onde a linha deveria por o ponto desta casa: centro do hexágono, um pouco acima do tampo.
+	# Onde a linha e o selo pousam nesta casa: centro do hexágono, acima do tampo e do relevo.
+	# Sem o relevo o ponto ficaria no nível da borda, e o domo da colina cobriria o traço.
 	var mundo: Vector3 = grid.tile_to_world(casa.x, casa.y)
-	return Vector3(mundo.x, float(grid.tile_top(casa)) + LinhaRota.DESLOCAMENTO_Y, mundo.z)
+	var altura: float = float(grid.tile_top(casa)) + float(grid.altura_do_relevo(casa)) \
+		+ LinhaRota.DESLOCAMENTO_Y
+	return Vector3(mundo.x, altura, mundo.z)
 
 
 func _casa_do_ponto(ponto: Vector3) -> Vector2i:
 	return grid.world_to_tile(Vector3(ponto.x, 0.0, ponto.z))
+
+
+func _casa_de_colina_com_vizinha(evitar: Vector2i) -> Array:
+	# Par (colina, vizinha passavel e nao colina) para a prova do traco sobre relevo. A rota de
+	# prova nao depende de a partida ter colina no caminho sorteado. A casa da unidade fica de
+	# fora: a rota de prova ja comeca nela, e repetir a casa nao provaria a subida.
+	for linha in range(int(grid.height)):
+		for coluna in range(int(grid.width)):
+			var colina := Vector2i(coluna, linha)
+			if colina == evitar:
+				continue
+			var tile: Dictionary = grid.tile_at(colina)
+			if tile.is_empty() or String(tile.get("type", "")) != "colina":
+				continue
+			for vizinha_bruta in jogo.mapa.vizinhos(colina):
+				var vizinha: Vector2i = vizinha_bruta
+				if vizinha == evitar or not jogo.mapa.passavel(vizinha):
+					continue
+				if String(grid.tile_at(vizinha).get("type", "")) == "colina":
+					continue
+				return [colina, vizinha]
+	return []
+
+
+func _altura_do_tampo(casa: Vector2i, ponto: Vector3) -> float:
+	# Altura conservadora do tampo da casa no ponto: modela o cone do miolo pelo raio maior e,
+	# fora do miolo, fica no anel em vez de descer a parede. Serve para exigir folga do traco
+	# sem depender da malha desenhada; numero maior que o real so aperta a prova.
+	var mundo: Vector3 = grid.tile_to_world(casa.x, casa.y)
+	var raio := Vector2(ponto.x - mundo.x, ponto.z - mundo.z).length()
+	var h: float = float(grid.tile_top(casa))
+	var relevo: float = float(grid.altura_do_relevo(casa))
+	if relevo <= 0.001:
+		return h
+	var bisel: float = float(HexGridScript.BISEL_ALTURA)
+	var raio_miolo: float = float(HexGridScript.BISEL_RAIO) * float(HexGridScript.R)
+	if raio >= raio_miolo:
+		return h + bisel
+	return h + bisel + (relevo - bisel) * (1.0 - raio / raio_miolo)
 
 
 func _casa_alcancavel_da_linha(origem: Vector2i, movimentos: int) -> Vector2i:
@@ -11791,7 +11841,7 @@ func _conferir_selos_da_rota(unidade_prova: int) -> void:
 			detalhe = " indice %d atras da camera" % indice
 			continue
 		var p := cam.unproject_position(mundo)
-		p.y -= RotulosRotaScript.DESLOCAMENTO_Y
+		p.y -= _deslocamento_do_selo(Vector2i(casas[indice]))
 		var esperado := Vector2(round(p.x - RotulosRotaScript.DIAMETRO * 0.5),
 			round(p.y - RotulosRotaScript.DIAMETRO * 0.5))
 		var retangulo: Rect2 = selo.retangulo
@@ -11800,6 +11850,33 @@ func _conferir_selos_da_rota(unidade_prova: int) -> void:
 			detalhe = " indice %d em %s, esperado %s" % [indice, str(retangulo.position), str(esperado)]
 	_ok_print(posicoes_ok, "cada selo fica sobre a casa da sua parada, projetada na tela" + detalhe)
 	_ok_print(todos_visiveis, "com a rota enquadrada todos os selos ficam visiveis")
+	# O pedido do dono: o número pousa no centro do tile, não flutuando 30 px acima. Casa vazia
+	# tem de ficar a no máximo 12 px do centro projetado; casa com peça sobe mais para não tapar
+	# a peça, e essa exceção é a única.
+	var centro_ok := true
+	var centro_detalhe := ""
+	var maior_desvio := 0.0
+	for selo_bruto in selos:
+		var selo: Dictionary = selo_bruto
+		var indice := int(selo.indice)
+		if indice < 0 or indice >= casas.size():
+			continue
+		var casa := Vector2i(casas[indice])
+		if _deslocamento_do_selo(casa) > RotulosRotaScript.DESLOCAMENTO_Y + 0.001:
+			continue
+		var mundo := _ponto_da_casa(casa)
+		if cam.is_position_behind(mundo):
+			continue
+		var p := cam.unproject_position(mundo)
+		var ret: Rect2 = selo.retangulo
+		var centro := ret.position + ret.size * 0.5
+		var desvio: float = absf(centro.y - p.y)
+		if desvio > maior_desvio:
+			maior_desvio = desvio
+		if desvio > RotulosRotaScript.DESLOCAMENTO_Y + 1.0:
+			centro_ok = false
+			centro_detalhe = " indice %d dy %.1f" % [indice, centro.y - p.y]
+	_ok_print(centro_ok, "o selo de casa vazia fica no maximo a 12 px do centro do tile: maior desvio %.1f px" % maior_desvio + centro_detalhe)
 	_ok_print(rotulos.get_index() < placas.get_index() and placas.get_index() < hud.get_index(),
 		"os numeros ficam por baixo da placa de cidade e do HUD")
 
@@ -12100,7 +12177,85 @@ func _autotest_linha_e_arrasto() -> void:
 						altura_detalhe = " casa %d,%d altura %.3f" % [casa.x, casa.y, altura]
 						break
 				_ok_print(altura_ok, "cada ponto fica acima do tampo da casa e abaixo de 0,30" + altura_detalhe)
+				# O traço sobe a colina: a rota sorteada pode não cruzar relevo, então a prova
+				# monta uma rota de duas casas com uma colina e mede a malha desenhada. O centro
+				# fica sobre o cume, a emenda no ponto médio da aresta na altura da casa mais
+				# alta, e o traço mantém folga acima do tampo em toda a encosta, não só no centro.
+				var par_colina := _casa_de_colina_com_vizinha(casa_da_unidade)
+				_ok_print(par_colina.size() == 2,
+					"ha colina com vizinha passavel para a prova do traco sobre relevo")
+				if par_colina.size() == 2:
+					var casa_alta: Vector2i = par_colina[0]
+					var casa_baixa: Vector2i = par_colina[1]
+					var explorado_antes: Dictionary = jogo.explorado_do_jogador.duplicate()
+					jogo.explorado_do_jogador[casa_alta] = true
+					jogo.explorado_do_jogador[casa_baixa] = true
+					mim["rota"] = [casa_alta, casa_baixa]
+					_atualizar_linha_rota()
+					var malha: Array = _linha_rota.malha().duplicate()
+					# A rota temporária sai da casa da unidade e passa pela colina e pela vizinha:
+					# centro da origem, emenda, centro da colina, emenda, centro da planície.
+					_ok_print(malha.size() == 5,
+						"a rota com colina tem centro, emenda, centro, emenda e centro: %d vertices" % malha.size())
+					if malha.size() == 5:
+						var a: Vector3 = malha[2]
+						var s: Vector3 = malha[3]
+						var b: Vector3 = malha[4]
+						var centro_alto := _ponto_da_casa(casa_alta)
+						var centro_baixo := _ponto_da_casa(casa_baixa)
+						_ok_print(malha[0].distance_to(_ponto_da_casa(casa_da_unidade)) < 0.001 \
+								and a.distance_to(centro_alto) < 0.001 \
+								and b.distance_to(centro_baixo) < 0.001,
+							"os tres centros da malha sao as casas da rota, cada um no cume do proprio relevo")
+						var esperado_s := Vector3((a.x + b.x) * 0.5,
+							maxf(float(grid.tile_top(casa_alta)), float(grid.tile_top(casa_baixa))) \
+								+ LinhaRota.DESLOCAMENTO_Y,
+							(a.z + b.z) * 0.5)
+						_ok_print(s.distance_to(esperado_s) < 0.001,
+							"a emenda fica no ponto medio da aresta, na altura da casa mais alta")
+						var folga := 999.0
+						var pior := ""
+						# Os tres trechos que sobem e descem a colina e o trecho que entra na
+						# planície: em cada um, amostras a 25, 50 e 75 por cento do vão.
+						var trechos := [[1, 2, casa_alta], [2, 3, casa_alta], [3, 4, casa_baixa]]
+						for trecho_bruto in trechos:
+							var trecho: Array = trecho_bruto
+							var inicio: Vector3 = malha[int(trecho[0])]
+							var fim: Vector3 = malha[int(trecho[1])]
+							var casa_do_lado: Vector2i = trecho[2]
+							for quarto in range(1, 4):
+								var t := float(quarto) * 0.25
+								var ponto: Vector3 = inicio.lerp(fim, t)
+								var sobra: float = ponto.y - _altura_do_tampo(casa_do_lado, ponto)
+								if sobra < folga:
+									folga = sobra
+									pior = "casa %d,%d t %.2f" % [casa_do_lado.x, casa_do_lado.y, t]
+						_ok_print(folga >= 0.03,
+							"o traco fica acima do tampo da colina e da planicie em toda a encosta: folga minima %.3f (%s)" % [folga, pior])
+					mim["rota"] = rota_agendada
+					jogo.explorado_do_jogador = explorado_antes
+					_atualizar_linha_rota()
+					pontos = _linha_rota.pontos().duplicate()
 				_ok_print(_linha_rota.divisao() >= 0, "a linha separa o trecho do turno do resto da rota")
+				# O âmbar claro tem de terminar na última casa que o movimento alcança, não na
+				# primeira que passa. Compara a distância gravada com a soma dos trechos da malha
+				# até o centro dessa casa; centro N fica no vértice 2N, entre as emendas de relevo.
+				var limite_ok := false
+				var limite_detalhe := ""
+				var divisao_rota: int = _linha_rota.divisao()
+				var malha_rota: Array = _linha_rota.malha()
+				if divisao_rota > 0:
+					var indice_centro := (divisao_rota - 1) * 2
+					if indice_centro >= 0 and indice_centro < malha_rota.size():
+						var acumulado := 0.0
+						for i in range(1, indice_centro + 1):
+							acumulado += malha_rota[i].distance_to(malha_rota[i - 1])
+						var limite: float = _linha_rota.limite_do_turno()
+						limite_ok = absf(limite - acumulado) < 0.001
+						limite_detalhe = " limite %.3f esperado %.3f parada %d" % [
+							limite, acumulado, divisao_rota - 1]
+				_ok_print(limite_ok,
+					"o trecho claro termina na casa em que a unidade para hoje" + limite_detalhe)
 				_ok_print(_linha_rota.tracos_do_turno() > 0, "o trecho do turno tem traco claro")
 				_ok_print(_linha_rota.tracos_futuros() > 0, "o resto da rota tem traco apagado")
 				# A linha não é refeita a cada quadro enquanto a rota e o turno não mudam.
@@ -12830,7 +12985,14 @@ class LinhaRota extends RefCounted:
 	# Pontilhado do destino pela mesma receita do fronteira3d e do nevoa3d: um controlador dono
 	# de uma malha só, criado uma vez e reconstruído inteiro quando o destino muda. Não existe
 	# nó por casa e não existe reconstrução por quadro: quem chama já comparou a digital.
-	const DESLOCAMENTO_Y := 0.10
+	#
+	# O traço segue o relevo. Cada casa contribui com um ponto no cume do próprio tampo; cada
+	# par de casas vizinhas contribui com uma emenda no ponto médio, na altura da casa mais
+	# alta. Sem essa emenda o segmento reto entre dois centros afunda no paredão da colina e
+	# some embaixo do terreno. A sobra do pontilhado é dividida só nas duas pontas da rota
+	# inteira, não em cada casa: assim o vão entre traços é sempre o mesmo e o centro do tile
+	# não abre um buraco maior.
+	const DESLOCAMENTO_Y := 0.07
 	const COMPRIMENTO_DO_TRACO := 0.26
 	const ESPACO_ENTRE_TRACOS := 0.20
 	const LARGURA_DO_TRACO := 0.085
@@ -12848,7 +13010,10 @@ class LinhaRota extends RefCounted:
 	var _material: StandardMaterial3D = null
 	var _grade = null
 	var _pontos: Array[Vector3] = []
+	var _malha: Array[Vector3] = []
+	var _indices_dos_centros: Array[int] = []
 	var _dividir_em := -1
+	var _limite_do_turno := -1.0
 	var _reconstrucoes := 0
 	var _tracos_do_turno := 0
 	var _tracos_futuros := 0
@@ -12882,72 +13047,137 @@ class LinhaRota extends RefCounted:
 			_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		return _material
 
-	func atualizar(pontos: Array, dividir_em: int) -> void:
-		# Reconstrói a malha inteira de uma vez: cada trecho entre duas casas vira uma fila de
-		# traços curtos e o vão entre eles fica vazio, que é o pontilhado.
+	func atualizar(pontos: Array, dividir_em: int, casas: Array = []) -> void:
+		# Reconstrói a malha inteira de uma vez. "pontos" traz um centro por casa, na ordem da
+		# rota; "casas" traz as coordenadas dessas casas para a emenda de relevo; "dividir_em" é
+		# o índice da primeira casa que passa do movimento do turno, ou -1 se a rota toda cabe.
 		_pontos.clear()
 		for ponto in pontos:
 			_pontos.append(ponto)
 		_dividir_em = dividir_em
+		_limite_do_turno = -1.0
 		_tracos_do_turno = 0
 		_tracos_futuros = 0
+		_malha.clear()
+		_indices_dos_centros.clear()
+		for i in range(_pontos.size()):
+			if i > 0 and casas.size() == _pontos.size() and _grade != null:
+				var anterior: Vector2i = casas[i - 1]
+				var atual: Vector2i = casas[i]
+				var a: Vector3 = _grade.tile_to_world(anterior.x, anterior.y)
+				var b: Vector3 = _grade.tile_to_world(atual.x, atual.y)
+				var alto: float = maxf(float(_grade.tile_top(anterior)),
+					float(_grade.tile_top(atual)))
+				_malha.append(Vector3((a.x + b.x) * 0.5, alto + DESLOCAMENTO_Y,
+					(a.z + b.z) * 0.5))
+			_indices_dos_centros.append(_malha.size())
+			_malha.append(_pontos[i])
 		if _no == null:
 			return
-		if _pontos.size() < 2:
+		if _malha.size() < 2:
 			_no.mesh = null
 			_no.visible = false
 			return
+		var cum: Array[float] = [0.0]
+		for i in range(1, _malha.size()):
+			cum.append(cum[i - 1] + _malha[i].distance_to(_malha[i - 1]))
+		var total: float = cum[cum.size() - 1]
+		var limite := -1.0
+		# "_dividir_em" é a primeira casa que passa do movimento do turno. O âmbar termina na
+		# casa anterior, que é onde a unidade realmente para hoje; o trecho seguinte já é futuro.
+		if _dividir_em > 0 and _dividir_em < _indices_dos_centros.size():
+			limite = cum[_indices_dos_centros[_dividir_em - 1]]
+		_limite_do_turno = limite
+		var partes := _distribuir_tracos(total, limite)
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in range(_pontos.size() - 1):
-			var futuro := _dividir_em >= 0 and i + 1 >= _dividir_em
-			var cor := COR_DOS_PROXIMOS if futuro else COR_DO_TURNO
-			_tracos(st, _pontos[i], _pontos[i + 1], cor, futuro)
+		for parte in partes:
+			_desenhar_trecho(st, cum, float(parte.ini), float(parte.fim), COR_DO_CONTORNO,
+				CONTORNO_MAIS_LARGO)
+		for parte in partes:
+			_desenhar_trecho(st, cum, float(parte.ini), float(parte.fim), parte.cor, 1.0)
 		_no.mesh = st.commit()
 		_no.visible = true
 		_reconstrucoes += 1
+
+	func _distribuir_tracos(total: float, limite: float) -> Array[Dictionary]:
+		# Devolve os vãos coloridos do pontilhado em distância percorrida. O padrão atravessa a
+		# rota inteira; quando um traço cruza a fronteira do turno, ele é partido no ponto exato
+		# da parada, para o âmbar claro terminar onde a unidade para hoje.
+		var passo := COMPRIMENTO_DO_TRACO + ESPACO_ENTRE_TRACOS
+		var quantos := maxi(int(floor(total / passo)), 1)
+		var total_dos_tracos := float(quantos) * COMPRIMENTO_DO_TRACO \
+			+ float(quantos - 1) * ESPACO_ENTRE_TRACOS
+		var inicio := maxf((total - total_dos_tracos) * 0.5, 0.0)
+		var partes: Array[Dictionary] = []
+		for k in range(quantos):
+			var ini := inicio + float(k) * passo
+			if ini >= total - 0.001:
+				break
+			var fim := minf(ini + COMPRIMENTO_DO_TRACO, total)
+			if limite >= 0.0 and ini < limite - 0.001 and fim > limite + 0.001:
+				partes.append({"ini": ini, "fim": limite, "cor": COR_DO_TURNO,
+					"futuro": false})
+				partes.append({"ini": limite, "fim": fim, "cor": COR_DOS_PROXIMOS,
+					"futuro": true})
+			elif limite >= 0.0 and ini >= limite - 0.001:
+				partes.append({"ini": ini, "fim": fim, "cor": COR_DOS_PROXIMOS,
+					"futuro": true})
+			else:
+				partes.append({"ini": ini, "fim": fim, "cor": COR_DO_TURNO, "futuro": false})
+		for parte in partes:
+			if bool(parte.futuro):
+				_tracos_futuros += 1
+			else:
+				_tracos_do_turno += 1
+		return partes
+
+	func _ponto_em(cum: Array[float], indice: int, distancia: float) -> Vector3:
+		var a := _malha[indice]
+		var b := _malha[indice + 1]
+		var ini := cum[indice]
+		var fim := cum[indice + 1]
+		var t := clampf((distancia - ini) / maxf(fim - ini, 0.0001), 0.0, 1.0)
+		return a.lerp(b, t)
+
+	func _desenhar_trecho(st: SurfaceTool, cum: Array[float], ini: float, fim: float,
+			cor: Color, fator: float) -> void:
+		# Um vão pode atravessar uma ou mais emendas de relevo: é picado nos vértices da malha
+		# para acompanhar a subida em vez de cortar o ar por cima da encosta.
+		if fim - ini <= 0.001:
+			return
+		var indice := 0
+		while indice < _malha.size() - 1 and cum[indice + 1] <= ini + 0.0001:
+			indice += 1
+		var pos := ini
+		while pos < fim - 0.0001 and indice < _malha.size() - 1:
+			var trecho_fim := minf(fim, cum[indice + 1])
+			if trecho_fim > pos + 0.0001:
+				var p0 := _ponto_em(cum, indice, pos)
+				var p1 := _ponto_em(cum, indice, trecho_fim)
+				var delta := p1 - p0
+				var horizontal := Vector2(delta.x, delta.z)
+				if horizontal.length() >= 0.001:
+					var dir := delta / maxf(delta.length(), 0.001)
+					var lado := Vector3(-dir.z, 0.0, dir.x).normalized() \
+						* (LARGURA_DO_TRACO * 0.5 * fator)
+					_riscar(st, p0, p1, cor, lado)
+			pos = trecho_fim
+			indice += 1
 
 	func limpar() -> void:
 		# A linha some sem gastar malha: solta a malha do nó e esquece os pontos, para a próxima
 		# atualizar reconstruir do zero em vez de herdar trecho velho.
 		_pontos.clear()
+		_malha.clear()
+		_indices_dos_centros.clear()
 		_dividir_em = -1
+		_limite_do_turno = -1.0
 		_tracos_do_turno = 0
 		_tracos_futuros = 0
 		if _no != null:
 			_no.mesh = null
 			_no.visible = false
-
-	func _tracos(st: SurfaceTool, a: Vector3, b: Vector3, cor: Color, futuro: bool) -> void:
-		var delta := b - a
-		var comprimento := Vector2(delta.x, delta.z).length()
-		if comprimento < 0.001:
-			return
-		var dir := delta / maxf(delta.length(), 0.001)
-		var lado := Vector3(-dir.z, 0.0, dir.x).normalized() * (LARGURA_DO_TRACO * 0.5)
-		var passo := COMPRIMENTO_DO_TRACO + ESPACO_ENTRE_TRACOS
-		var quantos := maxi(int(floor(comprimento / passo)), 1)
-		var total := float(quantos) * COMPRIMENTO_DO_TRACO + float(quantos - 1) * ESPACO_ENTRE_TRACOS
-		# A sobra do trecho é dividida nas duas pontas: o traço nasce e morre longe da casa, e
-		# o centro de cada casa continua limpo para o marcador.
-		var inicio := maxf((comprimento - total) * 0.5, 0.0)
-		# Primeiro o contorno escuro, mais largo e no mesmo plano: âmbar claro sobre areia tem
-		# quase a mesma luminância, e sem o contorno em volta a rota some no deserto. Depois o
-		# traço colorido por cima, mais estreito.
-		var trechos: Array[Vector4] = []
-		for k in range(quantos):
-			var ini := inicio + float(k) * passo
-			if comprimento - ini <= 0.001:
-				break
-			trechos.append(Vector4(ini, ini + minf(COMPRIMENTO_DO_TRACO, comprimento - ini), 0.0, 0.0))
-		for t in trechos:
-			_riscar(st, a + dir * t.x, a + dir * t.y, COR_DO_CONTORNO, lado * CONTORNO_MAIS_LARGO)
-		for t in trechos:
-			_riscar(st, a + dir * t.x, a + dir * t.y, cor, lado)
-		if futuro:
-			_tracos_futuros += trechos.size()
-		else:
-			_tracos_do_turno += trechos.size()
 
 	func _riscar(st: SurfaceTool, p0: Vector3, p1: Vector3, cor: Color, largura: Vector3) -> void:
 		# Uma faixa de dois triângulos entre dois pontos, no plano da casa. O contorno usa a
@@ -12961,12 +13191,22 @@ class LinhaRota extends RefCounted:
 		st.add_vertex(p1 - largura)
 
 	func pontos() -> Array[Vector3]:
-		# Pontos da última malha, na ordem da rota: primeiro a casa da unidade, depois casa a casa.
+		# Um ponto por casa, na ordem da rota: o centro onde o selo pousa. A malha desenhada
+		# inclui também as emendas de relevo; quem quer a linha inteira usa malha().
 		return _pontos
 
+	func malha() -> Array[Vector3]:
+		# Todos os vértices do caminho desenhado, alternando centros e emendas de relevo.
+		return _malha
+
 	func divisao() -> int:
-		# Índice do primeiro ponto que passa do movimento do turno, ou -1 quando a rota toda cabe.
+		# Índice da primeira casa que passa do movimento do turno, ou -1 quando a rota toda cabe.
 		return _dividir_em
+
+	func limite_do_turno() -> float:
+		# Distância percorrida na malha até a casa em que a unidade para hoje; -1 quando a rota
+		# toda cabe no turno. É onde o âmbar claro termina e o trecho apagado começa.
+		return _limite_do_turno
 
 	func visivel() -> bool:
 		return _no != null and _no.visible and _no.mesh != null
