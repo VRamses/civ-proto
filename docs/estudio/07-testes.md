@@ -1478,8 +1478,8 @@ atual não ganha número; rota bloqueada: a numeração para antes do bloqueio e
 seguinte. O doc 102 tem a regra completa.
 
 **A prova de tela.** `build/sonda_itens13_14.gd` (fora do git) abre a cena de verdade em janela de
-1600 x 900, semente 7, mapa 34 x 24, e roda o roteiro nas duas árvores: a antiga, em
-`CivProto_antes_item14` no HEAD `5d3266d`, e a nova. Os logs são
+1600 x 900, semente 7, mapa 34 x 24, e roda o roteiro nas duas árvores: a antiga, no worktree
+temporário `CivProto_antes_item14` no HEAD `5d3266d`, já removido, e a nova. Os logs são
 `build/sonda_itens13_14_antes.txt` e `build/sonda_itens13_14_depois.txt`; no depois a sonda fecha
 em `provas: 20 | falhas: 0`. Ela grava seis estados em `build/fatia7b-antes/` e
 `build/fatia7b-depois/`: `rota-5-turnos.png`, `rota-cancelada.png`, `ataque-antes.png`,
@@ -1498,8 +1498,9 @@ segundo ataque (80 continuou 80) e não serve de contraste; o da árvore nova é
 
 **A prova de teclado.** A mesma sonda aperta `P` e `A` pelo caminho real do jogador
 (`Input.parse_input_event`, com pressionar e soltar), sem chamar o comando direto. O `P` real
-cancela a rota e os selos sem passar o turno; o `A` real ataca, gasta o movimento e o segundo `A`
-não fere de novo, e o autoteste confere a recusa `sem movimento`. A ordem da rota na sonda é dada por `_mover_selecionada(destino)`
+cancela a rota e, na nova, os selos, sem passar o turno; o `A` real ataca, gasta o movimento e o
+segundo `A` não fere de novo; `teste_partida` confere a recusa `sem movimento` e o `--autotest`
+confere o movimento zerado e a segunda tecla `A` sem novo dano. A ordem da rota na sonda é dada por `_mover_selecionada(destino)`
 direto, e no autoteste por `_click_move()`, a mesma função que o `_unhandled_input` chama no botão
 direito; o evento de mouse do botão direito em si não é injetado em nenhuma das duas provas.
 
