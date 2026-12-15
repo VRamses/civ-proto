@@ -4,33 +4,35 @@
 # jogo muda de comportamento sem querer, a assinatura muda e o portao 2 fica
 # vermelho. Foi o que pegou o oitavo corte do turno: a tabela de 540 turnos do
 # teste_ia passou verde e o estado do jogo estava errado desde o turno 100.
-# travado em: 14/12/2026, depois das doze frentes do doc 100
-# motivo: o item 9 (batedor na IA) e o item 7 (Nave presa a era Industrial) mudam o estado do
-# turno e entraram na mesma rodada. O batedor passou a ser produzido e marchado a parte, fora da
-# contagem do exercito, e a Nave so entra na fila depois da era Industrial. O turno 10 ainda e o
-# da tabela antiga; as 20 assinaturas foram regeradas e a primeira divergencia aparece no turno 20.
-# Justificativa completa em docs/estudio/101-doze-frentes-do-amigo.md
+# travado em: 15/12/2026, depois dos itens 13 e 14 do doc 102
+# motivo: o item 13 (atacar encerra o turno da unidade) gasta todo o movimento que sobrou no
+# ataque, e a assinatura do estado inclui os movimentos da unidade: o atacante que atacava com 2 de
+# movimento e antes ficava com 1 agora fica com 0. A primeira divergencia com a tabela anterior aparece no turno 10,
+# quando ocorre o primeiro ataque, e 17 dos 20 pontos mudaram. O item 14 e leitura pura e nao
+# muda o estado. Justificativa completa em docs/estudio/102-ataque-e-numeros-na-rota.md
+# motivo anterior: 14/12/2026, as doze frentes do doc 100, em
+# docs/estudio/101-doze-frentes-do-amigo.md
 # motivo anterior: 13/12/2026, as treze ressalvas do dono (frentes A a F), em
 # docs/estudio/94-ressalvas-do-dono.md
 # so mudar com motivo declarado em nota em docs/estudio: esta tabela e a prova de
 # que o turno nao mexeu no jogo.
-10=e31e9f3bdb832d1f
+10=f73eb88123d3832f
 20=8a3ae672a8d9466e
-30=3d689c2517486c37
-40=8774766d2e44bd31
-50=7841c76b596c1edc
-60=d2302eb58d57c45f
+30=ec0da7cb5bd82e91
+40=54cf7d253ed7a364
+50=a5b154b32b86e476
+60=6364f0a1c897c36a
 70=3e20bdbd4ace58be
-80=e56cf6434c8f8322
-90=e04882537ef0ad76
-100=7197f5ebaca46257
-110=b39245a9ba1f3ffb
-120=8fb7192b62e602c5
-130=709f391604aeeb8d
+80=391a8e60b07c697b
+90=5c4915487382cd8e
+100=f2b3a4a3c21d30d8
+110=69ec6f6e97a4563c
+120=85eb555a28dd102e
+130=0e247c5e6a096818
 140=b1578baca05c6037
-150=a020277a9eff5fda
-160=d404c89d0788ea4b
-170=cb55a20242b79fec
-180=3bcd9920f960cf3d
-190=9a45f5f43d12d0c6
-200=c82e1726e25160e5
+150=cbbe0747864e79c0
+160=0c1c7ef5d653030e
+170=e994c9e1eb443b35
+180=6be8644c7c0fb54b
+190=05d8b15d53853490
+200=c7362346a1787890

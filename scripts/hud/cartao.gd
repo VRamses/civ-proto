@@ -1069,10 +1069,11 @@ func mostrar_previsao(dados: Dictionary) -> void:
 	var dano_alvo: int = int(dados.get("dano_no_alvo", 0))
 	var dano_volta: int = int(dados.get("dano_no_atacante", 0))
 	_lbl_prev_alvo.text = "Alvo perde %d de vida" % dano_alvo
-	# O custo vem da simulação junto com o resto da prévia: "1 de 2 movimentos" é o mesmo
-	# número que o ataque desconta e o mesmo que o cartão da unidade mostra por extenso.
-	var custo: int = int(dados.get("custo", 1))
+	# O custo vem da simulação junto com o resto da prévia: "2 de 2 movimentos" é o mesmo
+	# número que o ataque gasta, porque atacar encerra o turno da unidade. O padrão acompanha
+	# a regra para uma prévia sem o campo não voltar a prometer um custo menor que o gasto.
 	var movimentos: int = int(dados.get("movimentos", 0))
+	var custo: int = int(dados.get("custo", movimentos))
 	if custo > 0 and movimentos > 0:
 		# Um movimento no total pede singular: "Custa 1 de 1 movimento" é o que cabe na boca,
 		# e a linha já aparece com a unidade certa desde o primeiro turno.

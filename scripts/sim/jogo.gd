@@ -71,9 +71,6 @@ const OURO_BASE := 2
 const CIENCIA_BASE := 2
 const CULTURA_BASE := 1
 const MOVIMENTOS_PADRAO := 2
-# Quanto custa um ataque em movimento. A prévia do ataque escreve este número na tela e
-# _resolver_ataque desconta o mesmo: um valor só, para o texto não divergir do que acontece.
-const CUSTO_DO_ATAQUE := 1
 # Teto de custo da rota agendada. A ordem de movimento vale para qualquer destino do mapa, e não
 # só para o que cabe no movimento do turno, então a busca de rota não pode usar o movimento como
 # alcance. O número é folgado de propósito: quem limita o passo do turno é o movimento da unidade.
@@ -2025,8 +2022,9 @@ func estado_pesquisa(dono: int) -> Dictionary:
 #   ela está; o movimento que sobrou continua com ela. É a ordem explícita de desistir do destino,
 #   e existe com nome próprio porque "cancelar" já é a ordem que desiste da fila da cidade.
 # - fundar {"tipo": "fundar", "unidade": id}: o colono sai do mapa, então a rota morre com ele.
-# - atacar {"tipo": "atacar", "unidade": id, "alvo": Vector2i}: o ataque também vence a rota; quem
-#   atacou não continua andando sozinho no mesmo turno.
+# - atacar {"tipo": "atacar", "unidade": id, "alvo": Vector2i}: o ataque também vence a rota e
+#   gasta todo o movimento que sobrou; atacar encerra o turno da unidade, não o do jogador. Quem
+#   atacou não move nem ataca de novo no mesmo turno, e as outras peças continuam agindo.
 # - renomear {"tipo": "renomear", "cidade": id, "nome": "..."}: troca o nome da cidade do
 #   jogador, com acento, até 24 caracteres. Recusa cidade inexistente, cidade de outro jogador,
 #   nome vazio ou só de espaços e nome longo demais. O nome novo é o que o painel lê e o que o
@@ -2256,6 +2254,55 @@ func rota_da_unidade(id: int) -> Array[Vector2i]:
 	for passo_bruto in restante:
 		var passo: Vector2i = passo_bruto
 		saida.append(passo)
+	return saida
+
+
+# Onde a unidade vai parar ao fim de cada turno da rota agendada, para a interface numerar as
+# casas. Devolve uma lista de {turno, indice, casa}: o turno começa em 1 (o turno em curso), o
+# índice é a posição na rota que rota_da_unidade devolve (0 é a casa atual) e a casa é o destino
+# daquele turno. O último item é o destino quando a rota termina; um bloqueio no caminho deixa a
+# numeração na última parada antes do bloqueio, e a caminhada de verdade recalcula a cada turno.
+#
+# A conta roda numa cópia da unidade, com o mesmo _andar_pela_rota da regra, e em silêncio: o
+# jogador não recebe aviso de parada por uma simulação que ele nem pediu. É leitura pura: o
+# estado da partida não muda. Rota que o turno atual já consome inteira devolve lista vazia,
+# porque não há parada futura para numerar; rota que o turno atual não começa (movimento zero ou
+# primeiro passo caro) devolve o número 1 na casa em que a unidade está.
+func paradas_da_rota(id: int) -> Array[Dictionary]:
+	var saida: Array[Dictionary] = []
+	var u := unidade_por_id(id)
+	if u.is_empty():
+		return saida
+	var restante: Array = u.get("rota", [])
+	if restante.is_empty():
+		return saida
+	var caminho := rota_da_unidade(id)
+	var copia: Dictionary = u.duplicate(true)
+	copia["rota"] = restante.duplicate()
+	_andar_pela_rota(copia, true)
+	if String(copia.get("motivo_parada", "")) != "":
+		return saida
+	var andados_agora := restante.size() - (copia.get("rota", []) as Array).size()
+	if andados_agora >= restante.size():
+		return saida
+	saida.append({"turno": 1, "indice": andados_agora, "casa": caminho[andados_agora]})
+	var turno := 2
+	var total := andados_agora
+	while not (copia.get("rota", []) as Array).is_empty():
+		var antes: int = (copia.get("rota", []) as Array).size()
+		var movimentos := _movimento_do_turno(copia)
+		if movimentos <= 0:
+			break
+		copia.movimentos = movimentos
+		_andar_pela_rota(copia, true)
+		if String(copia.get("motivo_parada", "")) != "":
+			break
+		var depois: int = (copia.get("rota", []) as Array).size()
+		if depois >= antes:
+			break
+		total += antes - depois
+		saida.append({"turno": turno, "indice": total, "casa": caminho[total]})
+		turno += 1
 	return saida
 
 
@@ -3196,20 +3243,20 @@ func _inimigo_a_vista(u: Dictionary) -> bool:
 #   cruzamento em que as duas querem a casa uma da outra é resolvido antes, em _resolver_cruzamentos;
 # - a casa saiu do mapa, deixou de ser casa que esta unidade alcança ou tem cidade de outro dono:
 #   a caminhada acaba com motivo guardado, e não some em silêncio.
-func _andar_pela_rota(u: Dictionary) -> int:
+func _andar_pela_rota(u: Dictionary, silencioso := false) -> int:
 	var gasto := 0
 	var restante: Array = u.get("rota", [])
 	while not restante.is_empty() and int(u.movimentos) > 0:
 		var passo: Vector2i = restante[0]
 		if not mapa.existe(passo) or not passavel_pela_unidade(u, passo):
-			_parar_com_motivo(u, _motivo_do_passo_bloqueado(u, passo))
+			_parar_com_motivo(u, _motivo_do_passo_bloqueado(u, passo), silencioso)
 			return gasto
 		var custo := custo_do_passo(u, passo)
 		# O teto é o movimento do turno NA CASA ATUAL: em terra vale o passo de sempre, e na água
 		# vale o passo embarcado (era 2/3/4 mais o Farol).
 		var teto := _movimento_do_turno(u)
 		if custo <= 0 or custo > teto:
-			_parar_com_motivo(u, "o passo custa mais que o movimento da unidade")
+			_parar_com_motivo(u, "o passo custa mais que o movimento da unidade", silencioso)
 			return gasto
 		# A peça da outra família divide a casa e não segura a caminhada: só a da mesma família,
 		# que disputa a vaga, segura. Casa com peça de outro dono nunca é atravessada: ali se
@@ -3270,10 +3317,10 @@ func _andar_pela_rota(u: Dictionary) -> int:
 # Encerra a caminhada com o motivo na mão: some a rota, guarda o porquê na unidade (é o que
 # motivo_da_parada devolve para o painel) e escreve no diário do jogador. Rota que acaba calada é
 # a que faz o jogador achar que o clique se perdeu.
-func _parar_com_motivo(u: Dictionary, motivo: String) -> void:
+func _parar_com_motivo(u: Dictionary, motivo: String, silencioso := false) -> void:
 	u.rota = []
 	u.motivo_parada = motivo
-	if int(u.dono) == DONO_DA_VEZ:
+	if not silencioso and int(u.dono) == DONO_DA_VEZ:
 		_avisar_em("rota", "A caminhada da unidade %d parou: %s." % [int(u.id), motivo],
 		u.tile, int(u.dono))
 
@@ -4173,8 +4220,9 @@ func _motivo_do_ataque(u: Dictionary, alvo_tile: Vector2i) -> String:
 
 func previsao_ataque(unidade_id: int, alvo_tile: Vector2i) -> Dictionary:
 	# Mesma função que aplica o ataque: o número mostrado antes do clique não pode divergir do resultado.
+	# Atacar gasta todo o movimento que sobrou, então o custo da prévia é esse saldo inteiro.
 	var vazio := {"ok": false, "motivo": "unidade inexistente", "dano_no_alvo": 0, "dano_no_atacante": 0, "mata": false,
-		"movimentos": 0, "custo": CUSTO_DO_ATAQUE}
+		"movimentos": 0, "custo": 0}
 	var u := unidade_por_id(unidade_id)
 	if u.is_empty():
 		return vazio
@@ -4233,10 +4281,12 @@ func _tem_agua_ao_lado(casa: Vector2i) -> bool:
 
 func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dictionary:
 	var alvo := _alvo_em(alvo_tile, int(u.dono))
+	# Atacar gasta todo o movimento que sobrou: o custo que a prévia anuncia é o saldo inteiro,
+	# e quem atacou fica sem movimento para repetir o golpe ou sair andando no mesmo turno.
 	var saida := {
 		"ok": true, "motivo": "", "dano_no_alvo": 0, "dano_no_atacante": 0,
 		"mata": false, "capturou": false, "eventos": [],
-		"movimentos": int(u.get("movimentos", 0)), "custo": CUSTO_DO_ATAQUE,
+		"movimentos": int(u.get("movimentos", 0)), "custo": int(u.get("movimentos", 0)),
 	}
 	if alvo.is_empty():
 		saida.ok = false
@@ -4327,7 +4377,9 @@ func _resolver_ataque(u: Dictionary, alvo_tile: Vector2i, aplicar: bool) -> Dict
 	_registrar_guerra_do_ataque(int(u.dono), int(d.get("dono", -1)))
 
 	u.vida = maxi(0, int(u.vida) - int(r.dano_no_atacante))
-	u.movimentos = maxi(0, int(u.movimentos) - CUSTO_DO_ATAQUE)
+	# Atacar encerra o turno da unidade: gasta o movimento que sobrou, não um custo fixo. A
+	# unidade não ataca nem anda de novo neste turno; o turno do jogador e as outras peças seguem.
+	u.movimentos = 0
 	var quem := "Bárbaro" if int(u.dono) == DONO_BARBARO else String(jogador(int(u.dono)).get("nome", "?"))
 	var avisos: Array = saida.eventos
 

@@ -31,6 +31,9 @@ const TemaScript := preload("res://scripts/ui/tema.gd")
 # Placa de nome da cidade sobre o mapa (scripts/placa_cidade.gd): camada de tela própria, abaixo
 # do HUD, montada em _setup_placas e alimentada por _atualizar_dados_das_placas.
 const PlacaScript := preload("res://scripts/placa_cidade.gd")
+# Números dos turnos da rota (scripts/rotulos_rota.gd): camada de tela própria, logo abaixo das
+# placas de cidade, montada em _setup_rotulos_da_rota e alimentada em _desenhar_rotulos_da_rota.
+const RotulosRotaScript := preload("res://scripts/rotulos_rota.gd")
 const ConfigScript := preload("res://scripts/ui/config.gd")
 const InspecaoScript := preload("res://scripts/ui/inspecao.gd")
 const ArvoresScript := preload("res://scripts/arvores.gd")
@@ -194,6 +197,9 @@ var _meio_ultimo := Vector2.ZERO
 # Controlador da linha pontilhada do destino e a digital do que a última malha desenhou.
 var _linha_rota
 var _linha_chave := ""
+# Selos com o número de cada parada da rota e a lista de paradas que a última digital desenhou.
+var rotulos
+var _paradas_da_rota: Array = []
 
 var jogo
 # Os dois caminhos de salvamento são campos e não constantes: a prova de cena monta a cena de
@@ -691,6 +697,7 @@ func _montar_partida(automatica := false) -> void:
 	_setup_grid()
 	_setup_markers()
 	_setup_linha_rota()
+	_setup_rotulos_da_rota()
 	_setup_fronteira()
 	_setup_nevoa()
 	_setup_placas()
@@ -2867,6 +2874,8 @@ func _desmontar_partida() -> void:
 	fronteira = null
 	nevoa = null
 	_linha_rota = null
+	rotulos = null
+	_paradas_da_rota.clear()
 	cenario_raiz = null
 	vegetacao = null
 	jogo = null
@@ -3915,6 +3924,7 @@ func _process(delta: float) -> void:
 	_atualizar_previa()
 	_ajustar_barras()
 	_desenhar_placas()
+	_desenhar_rotulos_da_rota()
 	_atualizar_letra_de_comando()
 	_handle_camera(delta)
 	_atualizar_minimapa()
@@ -4388,12 +4398,45 @@ func _setup_linha_rota() -> void:
 	_linha_rota.construir(self, grid)
 
 
+func _setup_rotulos_da_rota() -> void:
+	# Os números da rota são uma camada de tela, como a placa de cidade. Nasce antes das placas
+	# para ficar por baixo delas e abaixo do HUD, e é atravessável: o selo não rouba clique.
+	if rotulos != null and is_instance_valid(rotulos):
+		rotulos.apagar()
+	rotulos = RotulosRotaScript.new()
+	rotulos.name = "RotulosDaRota"
+	add_child(rotulos)
+	rotulos.montar()
+
+
 func _limpar_linha_rota() -> void:
 	# Some com o pontilhado na hora, sem esperar o quadro seguinte: é o que o arrasto e as
-	# provas leem logo depois.
+	# provas leem logo depois. Os números da rota vão junto, pela mesma razão.
 	_linha_chave = ""
+	_paradas_da_rota.clear()
 	if _linha_rota != null:
 		_linha_rota.limpar()
+	if rotulos != null:
+		rotulos.limpar()
+
+
+func _desenhar_rotulos_da_rota() -> void:
+	# Projeta cada parada da rota na tela. A lista de paradas só é recalculada quando a digital
+	# da linha muda; aqui só se mede a câmera, uma vez por quadro, como a placa de cidade.
+	if rotulos == null:
+		return
+	if rig == null or not is_instance_valid(rig) or rig.cam == null or grid == null:
+		rotulos.atualizar([], null, Vector2.ZERO)
+		return
+	var itens := []
+	for parada_bruta in _paradas_da_rota:
+		var parada: Dictionary = parada_bruta
+		var casa: Vector2i = parada.casa
+		var mundo: Vector3 = grid.tile_to_world(casa.x, casa.y)
+		itens.append({"numero": int(parada.numero), "indice": int(parada.indice),
+			"mundo": Vector3(mundo.x, float(grid.tile_top(casa)) + LinhaRota.DESLOCAMENTO_Y,
+				mundo.z)})
+	rotulos.atualizar(itens, rig.cam, get_viewport().get_visible_rect().size)
 
 
 func _atualizar_linha_rota() -> void:
@@ -4428,6 +4471,9 @@ func _atualizar_linha_rota() -> void:
 	_linha_chave = chave
 	if chave == "sem" or casas.size() < 2:
 		_linha_rota.limpar()
+		_paradas_da_rota.clear()
+		if rotulos != null:
+			rotulos.limpar()
 		return
 	var pontos: Array[Vector3] = []
 	for casa in casas:
@@ -4447,6 +4493,18 @@ func _atualizar_linha_rota() -> void:
 			divisao = i
 			break
 	_linha_rota.atualizar(pontos, divisao)
+	# As paradas vêm da mesma regra que a caminhada: o turno em curso gasta o movimento que
+	# sobrou e os seguintes começam cheios. Só entram as casas que a linha já mostra; parada
+	# além do primeiro ponto cego não vira número em cima do mapa que o jogador não viu.
+	_paradas_da_rota.clear()
+	for parada_bruta in jogo.paradas_da_rota(selecionada):
+		var parada: Dictionary = parada_bruta
+		var indice := int(parada.get("indice", -1))
+		if indice < 0 or indice >= casas.size():
+			continue
+		_paradas_da_rota.append({"numero": int(parada.get("turno", 0)), "indice": indice,
+			"casa": casas[indice]})
+	_desenhar_rotulos_da_rota()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -9499,6 +9557,13 @@ func _autotest_parar_rota() -> void:
 		destino = _destino_com_sobra(u)
 	_ok_print(not rota.is_empty(),
 		"ordem para longe com um movimento deixa rota agendada para os proximos turnos")
+	# A ordem sem passo nenhum (primeiro passo mais caro que o movimento) não tem animação
+	# para esperar: o desenho dos números sai no quadro seguinte, como para o jogador.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok_print(not rotulos.ficha().is_empty()
+		and rotulos.ficha().size() == jogo.paradas_da_rota(unidade_id).size(),
+		"a rota ordenada pelo clique direito ja mostra os numeros das paradas")
 	_ok_print(hud._btn_parar.visible,
 		"o cartao da unidade mostra o controle Parar com rota marcada")
 
@@ -9508,6 +9573,7 @@ func _autotest_parar_rota() -> void:
 		await _esperar_ocioso()
 		_ok_print(jogo.rota_da_unidade(unidade_id).is_empty(),
 			"o clique no Parar do cartao zera a rota na simulacao")
+		_ok_print(rotulos.ficha().is_empty(), "e os numeros da rota somem com o cancelamento")
 		_ok_print(not hud._btn_parar.visible,
 			"e o controle some porque nao ha mais rota para parar")
 		_ok_print(_ultimo_aviso(pilha).contains("Rota cancelada"),
@@ -9526,6 +9592,7 @@ func _autotest_parar_rota() -> void:
 		await _apertar_tecla(KEY_P)
 		_ok_print(jogo.rota_da_unidade(unidade_id).is_empty(),
 			"a tecla P zera a rota da unidade selecionada")
+		_ok_print(rotulos.ficha().is_empty(), "e a tecla P tambem apaga os numeros da rota")
 		_ok_print(_ultimo_aviso(pilha).contains("Rota cancelada")
 			and not hud._btn_parar.visible,
 			"e o cartao perde o controle junto com o aviso da rota cancelada")
@@ -9566,6 +9633,7 @@ func _autotest_parar_rota() -> void:
 	u.rota = rota_antes
 	_select(-1)
 	_update_hud()
+	_ok_print(rotulos.ficha().is_empty(), "sem unidade selecionada os numeros continuam apagados")
 
 
 func _autotest_atalhos_com_busca() -> void:
@@ -11409,7 +11477,7 @@ func _autotest_combate() -> void:
 	_atualizar_previa()
 	_ok_print(hud._cartao_previa.visible,
 		"a prévia fica aberta com o ponteiro longe do alvo único")
-	_ok_print(String(hud._lbl_prev_custo.text) == "Custa 1 de 2 movimentos",
+	_ok_print(String(hud._lbl_prev_custo.text) == "Custa 2 de 2 movimentos",
 		"e escreve o preço do ataque em movimento: '%s'" % String(hud._lbl_prev_custo.text))
 	var mundo_do_alvo: Vector3 = grid.tile_to_world(casa.x, casa.y)
 	_ok_print(alvo_marker.visible and absf(alvo_marker.position.x - mundo_do_alvo.x) < 0.01 \
@@ -11437,6 +11505,16 @@ func _autotest_combate() -> void:
 	_ok_print(rig.target.is_equal_approx(camera_antes),
 		"a tecla A não move a câmera: o alvo saiu de %.2f para %.2f em x" % [
 			camera_antes.x, rig.target.x])
+	# A ressalva 13 do dono: o ataque encerra o turno da unidade. A tecla A gasta todo o
+	# movimento e a segunda pressão no mesmo turno não fere de novo o mesmo alvo.
+	var vida_depois_do_golpe: int = int(jogo.unidade_por_id(rival).get("vida", 0))
+	_ok_print(int(jogo.unidade_por_id(guerreiro).movimentos) == 0,
+		"o ataque pela tecla A gasta todo o movimento da unidade, veio %d" % int(jogo.unidade_por_id(guerreiro).movimentos))
+	await _apertar_tecla(KEY_A)
+	await get_tree().create_timer(0.5).timeout
+	_ok_print(int(jogo.unidade_por_id(rival).get("vida", 0)) == vida_depois_do_golpe,
+		"a tecla A repetida no mesmo turno não fere o alvo de novo: %d para %d" % [
+			vida_depois_do_golpe, int(jogo.unidade_por_id(rival).get("vida", 0))])
 
 	alvo = jogo.unidade_por_id(rival)
 	if alvo.is_empty():
@@ -11656,6 +11734,84 @@ func _casa_de_passo_caro(origem: Vector2i, orcamento: int) -> Vector2i:
 		return casa
 	return Vector2i(-999, -999)
 
+
+
+# Confere os selos dos números da rota contra a simulação: mesma quantidade de paradas, mesmo
+# número em cada casa, mesma posição na tela. A câmera já tem de estar enquadrando a rota; o
+# chamador põe a câmera e espera os quadros antes de chamar.
+func _conferir_selos_da_rota(unidade_prova: int) -> void:
+	_ok_print(rotulos != null and rotulos.raiz != null,
+		"ha camada dos numeros da rota montada na cena")
+	if rotulos == null or rotulos.raiz == null:
+		return
+	var paradas: Array = jogo.paradas_da_rota(unidade_prova)
+	var selos: Array = rotulos.ficha()
+	_ok_print(not paradas.is_empty() and selos.size() == paradas.size(),
+		"cada parada da rota tem um selo: %d selos para %d paradas" % [selos.size(), paradas.size()])
+	var casas: Array = jogo.rota_da_unidade(unidade_prova)
+	var por_indice := {}
+	for selo_bruto in selos:
+		por_indice[int(selo_bruto.indice)] = selo_bruto
+	var indices_esperados: Array = []
+	for parada in paradas:
+		indices_esperados.append(int(parada.indice))
+		var indice := int(parada.indice)
+		var selo: Dictionary = por_indice.get(indice, {})
+		if selo.is_empty():
+			_ok_print(false, "o selo da parada %d existe" % indice)
+			continue
+		_ok_print(String(selo.texto) == str(int(parada.turno)) and int(selo.turno) == int(parada.turno),
+			"o selo da parada %d escreve o turno %d: '%s'" % [indice, int(parada.turno), String(selo.texto)])
+	var indices_selos: Array = []
+	for selo_bruto in selos:
+		indices_selos.append(int(selo_bruto.indice))
+	indices_esperados.sort()
+	indices_selos.sort()
+	_ok_print(indices_selos == indices_esperados,
+		"os selos cobrem exatamente as paradas da rota: %s" % str(indices_selos))
+
+	# A posição é a projeção do tampo da casa, com o mesmo deslocamento para cima que a camada
+	# usa. Um pixel de arredondamento é o limite; os selos são círculos de 28 px.
+	var todos_visiveis := true
+	var posicoes_ok := true
+	var detalhe := ""
+	var cam: Camera3D = rig.cam
+	for selo_bruto in selos:
+		var selo: Dictionary = selo_bruto
+		if not bool(selo.visivel):
+			todos_visiveis = false
+		var indice := int(selo.indice)
+		if indice < 0 or indice >= casas.size():
+			posicoes_ok = false
+			detalhe = " indice %d fora da rota" % indice
+			continue
+		var mundo: Vector3 = _ponto_da_casa(Vector2i(casas[indice]))
+		if cam.is_position_behind(mundo):
+			posicoes_ok = false
+			detalhe = " indice %d atras da camera" % indice
+			continue
+		var p := cam.unproject_position(mundo)
+		p.y -= RotulosRotaScript.DESLOCAMENTO_Y
+		var esperado := Vector2(round(p.x - RotulosRotaScript.DIAMETRO * 0.5),
+			round(p.y - RotulosRotaScript.DIAMETRO * 0.5))
+		var retangulo: Rect2 = selo.retangulo
+		if retangulo.position.distance_to(esperado) > 1.0:
+			posicoes_ok = false
+			detalhe = " indice %d em %s, esperado %s" % [indice, str(retangulo.position), str(esperado)]
+	_ok_print(posicoes_ok, "cada selo fica sobre a casa da sua parada, projetada na tela" + detalhe)
+	_ok_print(todos_visiveis, "com a rota enquadrada todos os selos ficam visiveis")
+	_ok_print(rotulos.get_index() < placas.get_index() and placas.get_index() < hud.get_index(),
+		"os numeros ficam por baixo da placa de cidade e do HUD")
+
+	# O selo é leitura: nem a camada nem o selo nem o rótulo pegam o ponteiro.
+	var atravessavel: bool = rotulos.raiz.mouse_filter == Control.MOUSE_FILTER_IGNORE
+	for chave in rotulos._selos.keys():
+		var no: Control = rotulos._selos[chave].no
+		var fundo := no.get_node_or_null("Fundo")
+		var rotulo := no.get_node_or_null("Numero")
+		if no.mouse_filter != Control.MOUSE_FILTER_IGNORE 				or not (fundo is Control) or (fundo as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE 				or not (rotulo is Control) or (rotulo as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			atravessavel = false
+	_ok_print(atravessavel, "os selos nao pegam o ponteiro: o clique continua sendo do mapa")
 
 func _autotest_linha_e_arrasto() -> void:
 	# Os dois pedidos da fase 17 pelo caminho do mouse de verdade: clicar e arrastar move a
@@ -11967,6 +12123,22 @@ func _autotest_linha_e_arrasto() -> void:
 					_ok_print(_casa_do_ponto(Vector3(pontos_outro[pontos_outro.size() - 1]))
 						== _casa_do_ponto(ponta_antes),
 						"e a ponta continua no destino da rota, nao na casa do ponteiro")
+				# Os números da rota: com a câmera enquadrando a rota inteira, cada parada da
+				# simulação tem seu selo na casa projetada, e o selo não pega o ponteiro.
+				hovered = destino
+				_atualizar_linha_rota()
+				rig.set_distance(30.0)
+				_center_on(Vector2i((casa_da_unidade.x + destino.x) / 2,
+					(casa_da_unidade.y + destino.y) / 2))
+				for _q in range(3):
+					await get_tree().process_frame
+				_atualizar_linha_rota()
+				_conferir_selos_da_rota(unidade_prova)
+				rig.set_distance(24.0)
+				_center_on(casa_da_unidade)
+				for _q in range(2):
+					await get_tree().process_frame
+				_atualizar_linha_rota()
 			# Rota que passa pelo escuro: a linha para na última casa explorada. A rota é a que a
 			# simulação guarda hoje, que é a marcha parcial: o plano vai até a borda do conhecido.
 			var escura := _casa_desconhecida_alcancavel(casa_da_unidade)
@@ -11987,6 +12159,9 @@ func _autotest_linha_e_arrasto() -> void:
 					var ultima := _casa_do_ponto(Vector3(pontos_escuro[pontos_escuro.size() - 1]))
 					_ok_print(ultima != escura,
 						"com rota no escuro nenhum ponto chega a casa desconhecida")
+				var selos_escuro: Array = rotulos.ficha()
+				_ok_print(selos_escuro.size() == jogo.paradas_da_rota(unidade_prova).size(),
+					"com rota no escuro os numeros cobrem so as paradas que a rota guardou")
 			# De volta à rota conhecida: visível; sem unidade some; sem rota some mesmo com
 			# o ponteiro no destino.
 			mim["rota"] = rota_agendada
@@ -11997,9 +12172,11 @@ func _autotest_linha_e_arrasto() -> void:
 			_atualizar_marcador()
 			_atualizar_linha_rota()
 			_ok_print(not _linha_rota.visivel(), "sem unidade selecionada a linha some")
+			_ok_print(rotulos.ficha().is_empty(), "sem unidade selecionada os numeros da rota somem")
 			_select(unidade_prova)
 			_atualizar_linha_rota()
 			_ok_print(_linha_rota.visivel(), "ao selecionar de novo a linha da rota volta")
+			_ok_print(not rotulos.ficha().is_empty(), "ao selecionar de novo os numeros da rota voltam")
 			# Arrastar apaga a linha na hora, e soltar traz de volta. O aperto e o movimento entram
 			# pela fila de entrada do Godot, que pode entregar no quadro seguinte: a prova espera o
 			# arrasto começar de fato em vez de cravar um quadro só, que já falhou uma vez com a
@@ -12014,6 +12191,7 @@ func _autotest_linha_e_arrasto() -> void:
 			_ok_print(_arrastando, "o arrasto comeca de verdade antes da prova da linha")
 			await get_tree().process_frame
 			_ok_print(not _linha_rota.visivel(), "comecar o arrasto apaga a linha da rota")
+			_ok_print(rotulos.ficha().is_empty(), "comecar o arrasto apaga os numeros da rota")
 			_mouse_solto(tela + Vector2(40.0, 0.0))
 			# Dois quadros: o sinal process_frame chega antes do _process, e é o _process do
 			# quadro seguinte que refaz a linha com o arrasto já encerrado. A espera pelo fim do
@@ -12031,6 +12209,7 @@ func _autotest_linha_e_arrasto() -> void:
 			_atualizar_linha_rota()
 			_ok_print(not _linha_rota.visivel(),
 				"sem rota agendada o ponteiro no destino nao desenha previa")
+			_ok_print(rotulos.ficha().is_empty(), "sem rota agendada nao sobra numero no mapa")
 			mim["rota"] = guarda_rota
 			_atualizar_linha_rota()
 

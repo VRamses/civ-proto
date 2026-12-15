@@ -16,7 +16,7 @@ const TAMANHOS_DA_PARTIDA := [
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 206
+const TOTAL_ESPERADO := 248
 
 var falhas := 0
 var provas := 0
@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_conferir_campos()
 	_conferir_recusas()
 	_conferir_dano()
+	_conferir_ataque_encerra_so_o_turno_da_unidade()
 	_conferir_morte()
 	_conferir_cidade()
 	_conferir_tiro_a_distancia()
@@ -36,6 +37,7 @@ func _initialize() -> void:
 	_conferir_rival_sem_recusa()
 	_conferir_rival_joga()
 	_conferir_rota_na_partida()
+	_conferir_numeros_da_rota()
 	_conferir_partida_nos_tamanhos()
 	_conferir_determinismo()
 	print("")
@@ -80,6 +82,29 @@ func _dois_tiles_livres(j) -> Array:
 				continue
 			return [p, n]
 	return []
+
+
+func _dois_pares_de_tiles_livres(j) -> Array:
+	# Dois pares de casas vizinhas, passaveis e vazias, sem casa repetida entre os pares: e o
+	# minimo para duas unidades atacarem dois alvos distintos sem uma atrapalhar a outra.
+	var pares: Array = []
+	var usadas := {}
+	for p in j.mapa.terrenos_passaveis():
+		if usadas.has(p) or not j.unidade_no_tile(p).is_empty() or not j.cidade_no_tile(p).is_empty():
+			continue
+		for n in j.mapa.vizinhos(p):
+			var vizinha: Vector2i = n
+			if usadas.has(vizinha) or not j.mapa.passavel(vizinha):
+				continue
+			if not j.unidade_no_tile(vizinha).is_empty() or not j.cidade_no_tile(vizinha).is_empty():
+				continue
+			pares.append([p, vizinha])
+			usadas[p] = true
+			usadas[vizinha] = true
+			break
+		if pares.size() >= 2:
+			return pares
+	return pares
 
 
 func _unidade_do(j, dono: int, tipo: String) -> Dictionary:
@@ -195,10 +220,11 @@ func _conferir_dano() -> void:
 	_ok(int(previa.dano_no_alvo) == 50, "guerreiro contra guerreiro faz 50, veio %d" % int(previa.dano_no_alvo))
 	_ok(int(previa.dano_no_atacante) == 50, "a retaliacao devolve 50, veio %d" % int(previa.dano_no_atacante))
 	_ok(not bool(previa.mata), "50 de dano nao mata quem tem 100")
-	# O cartao de previa escreve "custa 1 de 2 movimentos": o custo e os movimentos vem da
-	# mesma previa, para o numero da tela nao ser uma segunda conta escrita no HUD.
-	_ok(int(previa.get("custo", 0)) == JOGO.CUSTO_DO_ATAQUE,
-		"a previa traz o custo do ataque, veio %d" % int(previa.get("custo", 0)))
+	# O cartao de previa escreve "custa 2 de 2 movimentos": atacar gasta todo o saldo, entao o
+	# custo e os movimentos vem da mesma previa, para o numero da tela nao ser uma segunda conta
+	# escrita no HUD. A ressalva 13 do dono pede que atacar encerre o turno da unidade.
+	_ok(int(previa.get("custo", 0)) == 2,
+		"a previa anuncia o saldo inteiro como custo do ataque, veio %d" % int(previa.get("custo", 0)))
 	_ok(int(previa.get("movimentos", -1)) == 2,
 		"a previa traz os movimentos do atacante, veio %d" % int(previa.get("movimentos", -1)))
 
@@ -207,25 +233,73 @@ func _conferir_dano() -> void:
 	_ok(bool(r.get("ok", false)), "o ataque e aceito")
 	_ok(int(r.dano_no_alvo) == int(previa.dano_no_alvo), "o dano aplicado e o mesmo da previa")
 	_ok(int(r.dano_no_atacante) == int(previa.dano_no_atacante), "o dano sofrido e o mesmo da previa")
+	_ok(int(r.get("custo", -1)) == 2, "o resultado do ataque tambem traz o custo de 2, veio %d" % int(r.get("custo", -1)))
 	_ok(j.assinatura() != antes, "o ataque muda a assinatura")
 
 	var d: Dictionary = j.unidade_por_id(defensor)
 	var at: Dictionary = j.unidade_por_id(atacante)
 	_ok(int(d.vida) == 50, "o defensor ficou com 50 de vida, veio %d" % int(d.vida))
 	_ok(int(at.vida) == 50, "o atacante ficou com 50 de vida, veio %d" % int(at.vida))
-	_ok(int(at.movimentos) == 2 - int(previa.custo),
-		"atacar custa o que a previa anuncia: %d de 2, sobraram %d" % [
-			int(previa.custo), int(at.movimentos)])
+	_ok(int(at.movimentos) == 0,
+		"atacar gasta todo o movimento que sobrou, veio %d" % int(at.movimentos))
 
-	# Gasto o movimento todo, a previa recusa com o motivo que a tela traduz como
+	# Sem movimento depois do ataque, a previa recusa com o motivo que a tela traduz como
 	# "Sem movimento neste turno", e continua trazendo os movimentos zerados.
-	at.movimentos = 0
 	var sem_gas: Dictionary = j.previsao_ataque(atacante, b)
 	_ok(not bool(sem_gas.get("ok", false)), "sem movimento a previa do ataque e recusada")
 	_ok(String(sem_gas.get("motivo", "")) == "sem movimento",
 		"o motivo da recusa e o que a tela traduz: '%s'" % String(sem_gas.get("motivo", "")))
 	_ok(int(sem_gas.get("movimentos", -1)) == 0,
 		"a previa recusada tambem traz os movimentos, veio %d" % int(sem_gas.get("movimentos", -1)))
+	# A ressalva 13 comeca aqui: o mesmo comando repetido no mesmo turno e recusado e o alvo nao
+	# perde um segundo pedaco de vida.
+	var repetido: Dictionary = j.executar({"tipo": "atacar", "unidade": atacante, "alvo": b})
+	_ok(not bool(repetido.get("ok", true)), "o mesmo ataque repetido no turno e recusado")
+	_ok(String(repetido.get("motivo", "")) == "sem movimento",
+		"o segundo ataque do mesmo turno alega sem movimento, veio '%s'" % String(repetido.get("motivo", "")))
+	_ok(int(j.unidade_por_id(defensor).vida) == 50,
+		"o alvo nao perde vida com o ataque repetido, veio %d" % int(j.unidade_por_id(defensor).vida))
+
+
+func _conferir_ataque_encerra_so_o_turno_da_unidade() -> void:
+	# Ressalva 13 do dono: atacar encerra o turno da unidade, nao o do jogador. A peca que
+	# atacou fica sem movimento e nao repete o golpe; outra peca do mesmo jogador continua
+	# agindo no mesmo turno, e o numero do turno nao anda sozinho.
+	var j = _novo()
+	var pares := _dois_pares_de_tiles_livres(j)
+	_ok(pares.size() == 2, "ha dois pares de casas livres para o ataque de duas unidades")
+	if pares.size() != 2:
+		return
+	var a1: Vector2i = pares[0][0]
+	var d1: Vector2i = pares[0][1]
+	var a2: Vector2i = pares[1][0]
+	var d2: Vector2i = pares[1][1]
+	var atacante_1 := j._criar_unidade(0, "guerreiro", a1, 2)
+	var defensor_1 := j._criar_unidade(1, "guerreiro", d1, 2)
+	var atacante_2 := j._criar_unidade(0, "guerreiro", a2, 2)
+	var defensor_2 := j._criar_unidade(1, "guerreiro", d2, 2)
+	var turno_antes := int(j.turno)
+
+	var primeiro: Dictionary = j.executar({"tipo": "atacar", "unidade": atacante_1, "alvo": d1})
+	_ok(bool(primeiro.get("ok", false)), "a primeira unidade ataca com o turno aberto")
+	_ok(int(j.unidade_por_id(atacante_1).movimentos) == 0, "e fica sem movimento depois do ataque")
+	_ok(int(j.turno) == turno_antes, "o ataque nao vira o turno do jogador")
+	var repetido: Dictionary = j.executar({"tipo": "atacar", "unidade": atacante_1, "alvo": d1})
+	_ok(not bool(repetido.get("ok", true)), "a mesma unidade nao ataca duas vezes no mesmo turno")
+	_ok(String(repetido.get("motivo", "")) == "sem movimento",
+		"o ataque repetido e recusado com sem movimento, veio '%s'" % String(repetido.get("motivo", "")))
+	_ok(int(j.unidade_por_id(defensor_1).vida) == 50,
+		"o alvo do primeiro ataque nao leva um segundo golpe, veio %d" % int(j.unidade_por_id(defensor_1).vida))
+
+	_ok(int(j.unidade_por_id(atacante_2).movimentos) == 2,
+		"a outra unidade do jogador continua com os dois movimentos, veio %d" % int(j.unidade_por_id(atacante_2).movimentos))
+	var segunda: Dictionary = j.executar({"tipo": "atacar", "unidade": atacante_2, "alvo": d2})
+	_ok(bool(segunda.get("ok", false)),
+		"e ataca no mesmo turno em que a primeira atacou: " + String(segunda.get("motivo", "")))
+	_ok(int(j.unidade_por_id(defensor_2).vida) == 50,
+		"o segundo alvo tambem perde 50 de vida, veio %d" % int(j.unidade_por_id(defensor_2).vida))
+	_ok(int(j.unidade_por_id(atacante_2).movimentos) == 0, "e tambem fica sem movimento depois do ataque")
+	_ok(int(j.turno) == turno_antes, "dois ataques no mesmo turno nao adiantam o numero do turno")
 
 
 func _conferir_morte() -> void:
@@ -284,8 +358,12 @@ func _conferir_cidade() -> void:
 			vida_do_atacante, int(j.unidade_por_id(atacante).vida)])
 
 	# Um revide por turno por cidade: a mesma cidade batida de novo no mesmo turno responde nada,
-	# e a previa diz isso antes do segundo golpe.
+	# e a previa diz isso antes do segundo golpe. A unidade ficou sem movimento ao atacar, entao
+	# a prova devolve o movimento como numa virada de turno para que a segunda previa seja aceita.
+	j.unidade_por_id(atacante).movimentos = 2
 	var segunda_previa: Dictionary = j.previsao_ataque(atacante, tiles[0])
+	_ok(bool(segunda_previa.get("ok", false)),
+		"com movimento de novo a segunda previa contra a cidade e valida: " + String(segunda_previa.get("motivo", "")))
 	_ok(int(segunda_previa.get("dano_no_atacante", -1)) == 0,
 		"cidade ja revidada nao revida duas vezes no mesmo turno, veio %d" % int(segunda_previa.get("dano_no_atacante", -1)))
 
@@ -805,6 +883,126 @@ func _conferir_rota_na_partida() -> void:
 		j.executar({"tipo": "turno"})
 	var parada: Dictionary = j.unidade_por_id(id)
 	_ok(not parada.is_empty() and parada.tile == destino, "sem ordem nova a unidade fica parada no destino")
+
+
+
+# Os números que a interface desenha na rota: uma parada por fim de turno, contando o custo
+# real de cada casa. O cenário é um corredor plano de dez passos num mapa sem cidades nem
+# outras peças, para a conta ser à mão: dois de movimento por turno dão cinco números a cada
+# duas casas; floresta no caminho muda o custo e os números acompanham, sem inventar parada.
+func _conferir_numeros_da_rota() -> void:
+	var j = _novo()
+	for casa_bruta in j.mapa._formas.keys():
+		j.mapa._formas[casa_bruta] = 0.40
+	j.unidades = []
+	j.cidades = []
+	j.melhorias_das_casas = {}
+	_revelar_mapa(j)
+	var origem := Vector2i(2, 12)
+	var destino := Vector2i(12, 12)
+	var passos: Array = []
+	for i in range(1, 11):
+		passos.append(origem + Vector2i(i, 0))
+	var id: int = j._criar_unidade(0, "guerreiro", origem, 2)
+	_ok(id >= 0, "ha guerreiro para a prova dos numeros da rota")
+	if id < 0:
+		return
+	var u: Dictionary = j.unidade_por_id(id)
+	var rota: Array = j.caminho(origem, destino, 1 << 30, u)
+	_ok(rota.size() == 10, "o corredor plano rende dez passos, veio %d" % rota.size())
+	if rota.size() != 10:
+		return
+
+	# Turno cheio, dez passos planos, dois de movimento: os números caem a cada duas casas.
+	u["rota"] = rota.duplicate()
+	u["movimentos"] = 2
+	var assinatura_antes: int = j.assinatura().hash()
+	var eventos_antes: int = j.eventos.size()
+	var paradas: Array = j.paradas_da_rota(id)
+	var indices := []
+	var turnos := []
+	var casas_parada := []
+	for parada in paradas:
+		indices.append(int(parada.indice))
+		turnos.append(int(parada.turno))
+		casas_parada.append(Vector2i(parada.casa))
+	_ok(paradas.size() == 5,
+		"rota plana de dez passos com dois de movimento rende cinco numeros, veio %d" % paradas.size())
+	_ok(indices == [2, 4, 6, 8, 10], "os numeros caem a cada duas casas: " + str(indices))
+	_ok(turnos == [1, 2, 3, 4, 5], "os turnos sao 1 a 5: " + str(turnos))
+	_ok(casas_parada == [passos[1], passos[3], passos[5], passos[7], passos[9]],
+		"cada numero fica na casa em que o turno termina, e o ultimo no destino")
+	_ok(Vector2i(u.tile) == origem and int(u.movimentos) == 2 and u.get("rota", []) == rota,
+		"a consulta dos numeros nao mexe na unidade")
+	_ok(j.assinatura().hash() == assinatura_antes, "a consulta dos numeros nao muda a assinatura")
+	_ok(j.eventos.size() == eventos_antes, "a consulta dos numeros nao escreve aviso no diario")
+
+	# Depois do gasto do turno: a unidade já andou dois passos, está sem movimento e a rota que
+	# sobrou tem oito. O número 1 é onde ela para agora, na casa em que está; o 5 é o destino.
+	u["tile"] = passos[1]
+	u["movimentos"] = 0
+	u["rota"] = rota.slice(2)
+	var depois: Array = j.paradas_da_rota(id)
+	var indices_depois := []
+	var casas_depois := []
+	for parada in depois:
+		indices_depois.append(int(parada.indice))
+		casas_depois.append(Vector2i(parada.casa))
+	_ok(depois.size() == 5, "com o turno já gasto a rota que sobrou ainda rende cinco numeros, veio %d" % depois.size())
+	_ok(indices_depois == [0, 2, 4, 6, 8], "o primeiro numero fica na casa atual e os outros a cada duas casas: " + str(indices_depois))
+	_ok(not casas_depois.is_empty() and casas_depois[0] == passos[1]
+		and casas_depois[casas_depois.size() - 1] == destino,
+		"o numero 1 fica onde a unidade está e o ultimo no destino")
+	_ok(depois.size() == 5 and int(depois[0].turno) == 1 and int(depois[4].turno) == 5,
+		"os turnos continuam 1 a 5 depois do gasto")
+
+	# Floresta em três casas do corredor: o custo real entra na conta e os números se apertam
+	# onde o passo é caro. Passos 2, 3 e 6 (casas 4, 5 e 8) custam 2; a parada de cada turno cai
+	# em 1, 2, 3, 5, 6, 8 e 10.
+	j.mapa._formas[Vector2i(4, 12)] = 0.65
+	j.mapa._formas[Vector2i(5, 12)] = 0.65
+	j.mapa._formas[Vector2i(8, 12)] = 0.65
+	u["tile"] = origem
+	u["movimentos"] = 2
+	u["rota"] = rota.duplicate()
+	var eventos_do_misto: int = j.eventos.size()
+	var mistas: Array = j.paradas_da_rota(id)
+	var indices_mistas := []
+	var casas_mistas := []
+	for parada in mistas:
+		indices_mistas.append(int(parada.indice))
+		casas_mistas.append(Vector2i(parada.casa))
+	_ok(mistas.size() == 7, "com floresta no caminho a rota rende sete numeros, veio %d" % mistas.size())
+	_ok(indices_mistas == [1, 2, 3, 5, 6, 8, 10],
+		"o custo real de cada casa decide onde o turno para: " + str(indices_mistas))
+	_ok(casas_mistas == [passos[0], passos[1], passos[2], passos[4], passos[5], passos[7], passos[9]],
+		"as casas dos numeros acompanham o custo do terreno")
+	_ok(u.get("rota", []) == rota and int(u.movimentos) == 2 and Vector2i(u.tile) == origem,
+		"a consulta com custo misto tambem nao mexe na unidade")
+	_ok(j.eventos.size() == eventos_do_misto, "a consulta com custo misto nao escreve aviso")
+	j.mapa._formas[Vector2i(4, 12)] = 0.40
+	j.mapa._formas[Vector2i(5, 12)] = 0.40
+	j.mapa._formas[Vector2i(8, 12)] = 0.40
+
+	# Rota que o turno atual consome inteira não tem parada futura: nenhum número fica no mapa.
+	u["tile"] = origem
+	u["movimentos"] = 2
+	u["rota"] = [passos[0], passos[1]]
+	_ok(j.paradas_da_rota(id).is_empty(), "rota que cabe no turno atual nao rende numero")
+	u["rota"] = []
+	_ok(j.paradas_da_rota(id).is_empty(), "unidade sem rota nao rende numero")
+	_ok(j.paradas_da_rota(999999).is_empty(), "unidade inexistente nao rende numero")
+
+	# Rota que virou água no primeiro passo: a caminhada para com motivo, e parada interrompida
+	# não ganha número. A simulação é muda, então o diário não recebe aviso de uma consulta.
+	j.mapa._formas[passos[0]] = 0.20
+	u["tile"] = origem
+	u["movimentos"] = 2
+	u["rota"] = [passos[0], passos[1]]
+	var eventos_da_parada: int = j.eventos.size()
+	_ok(j.paradas_da_rota(id).is_empty(), "rota interrompida com motivo nao ganha numero")
+	_ok(j.eventos.size() == eventos_da_parada, "a rota interrompida na consulta nao escreve aviso")
+	j.mapa._formas[passos[0]] = 0.40
 
 
 # Primeira casa livre a pelo menos essa distância hexagonal da origem que é alcançável a pé:

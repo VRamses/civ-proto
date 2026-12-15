@@ -202,6 +202,9 @@ func _conferir_em_jogo() -> void:
 	# Com 15 de experiencia a unidade compra a primeira promoção. A XP posta à mão aqui é atalho
 	# de cena, e o que a prova mede é o que o comando faz com ela.
 	depois["xp"] = 15
+	# O ataque gastou todo o movimento da unidade; a prova devolve o movimento como numa virada
+	# de turno para que a prévia do Choque volte a ser aceita.
+	depois["movimentos"] = 2
 	var antes_da_previa: int = int(j.previsao_ataque(atacante_id, Vector2i(par[1])).get("dano_no_alvo", -1))
 	var comprou: Dictionary = j.executar({"tipo": "promover", "unidade": atacante_id, "promocao": "choque", "jogador": 0})
 	_ok(bool(comprou.get("ok", false)) and (comprou.get("promocoes", []) as Array).has("choque"), "com 15 de experiencia o comando compra o Choque", "motivo='%s'" % String(comprou.get("motivo", "")))

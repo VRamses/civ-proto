@@ -1355,10 +1355,10 @@ func _conferir_custo_da_previa() -> void:
 		"movimentos": 1, "movimentos_max": 3, "tem_rota": false})
 	hud.mostrar_previsao({
 		"ok": true, "motivo": "", "dano_no_alvo": 34, "dano_no_atacante": 12,
-		"mata": false, "movimentos": 2, "custo": 1,
+		"mata": false, "movimentos": 2, "custo": 2,
 	})
 	_ok(cartao.visible, "a prévia aceita abre o cartão")
-	_ok(String(hud._lbl_prev_custo.text) == "Custa 1 de 2 movimentos",
+	_ok(String(hud._lbl_prev_custo.text) == "Custa 2 de 2 movimentos",
 		"a prévia escreve o preço do ataque: '%s'" % String(hud._lbl_prev_custo.text))
 	_ok(hud._lbl_prev_custo.visible, "a linha do custo aparece junto com os números")
 	var cor_do_custo: Color = hud._lbl_prev_custo.get_theme_color("font_color")
@@ -1373,7 +1373,7 @@ func _conferir_custo_da_previa() -> void:
 	_ok(String(hud._lbl_prev_custo.text) == "Custa 1 de 1 movimento",
 		"com um movimento o texto vai para o singular: '%s'" % String(hud._lbl_prev_custo.text))
 	# Recusada por falta de movimento: o motivo ocupa o cartão e a linha do custo sai.
-	hud.mostrar_previsao({"ok": false, "motivo": "sem movimento", "movimentos": 0, "custo": 1})
+	hud.mostrar_previsao({"ok": false, "motivo": "sem movimento", "movimentos": 0, "custo": 0})
 	_ok(hud._lbl_prev_motivo.visible and String(hud._lbl_prev_motivo.text) == "Sem movimento neste turno",
 		"a prévia sem movimento escreve o motivo traduzido: '%s'" % String(hud._lbl_prev_motivo.text))
 	_ok(not hud._lbl_prev_custo.visible and String(hud._lbl_prev_custo.text) == "",
@@ -1573,7 +1573,7 @@ func _conferir_um_cartao_por_vez() -> void:
 		"felicidade": 1, "faixa_felicidade": "contente", "multiplicador_producao": 1.0,
 		"opcoes": []}
 	var previa := {"ok": true, "motivo": "", "dano_no_alvo": 34, "dano_no_atacante": 12,
-		"mata": false, "movimentos": 2, "custo": 1}
+		"mata": false, "movimentos": 2, "custo": 2}
 	var casa := {"existe": true, "alvo": Vector2i(4, 4), "terreno": "planicie",
 		"rendimento": {"comida": 2}, "cidade_nome": "Roma", "cidade": 7, "dono": 0,
 		"dono_nome": "Brasil"}
