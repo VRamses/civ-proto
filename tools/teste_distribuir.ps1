@@ -1,6 +1,7 @@
 # tools/teste_distribuir.ps1
 # Prova a poda de zips do distribuir.ps1 sem ssh: extrai a funcao real do script e a chama com
-# listagens e remocoes simuladas. Cobre o CRLF que voltava do ssh e entrava no nome do arquivo.
+# listagens e remocoes simuladas. Cobre o CRLF que voltava do ssh, o caminho completo que o ls
+# devolve quando recebe o padrao absoluto e a segunda listagem que confere a remocao.
 #
 # Uso: powershell -NoProfile -ExecutionPolicy Bypass -File tools\teste_distribuir.ps1
 # Saida: "DISTRIBUIR: OK (n provas)" e codigo 0; em falha, "FALHOU: ..." e codigo 1.
@@ -26,10 +27,12 @@ function NovoEstado([string[]]$nomes) {
     return ,$estado
 }
 
-function CriarListar($estado, [switch]$Crlf) {
+function CriarListar($estado, [switch]$Crlf, [switch]$Caminho) {
     return {
         foreach ($nome in $estado) {
-            if ($Crlf) { $nome + "`r`n" } else { $nome }
+            $linha = $nome.Trim()
+            if ($Caminho -and -not $linha.StartsWith("/")) { $linha = "/srv/civproto/" + $linha }
+            if ($Crlf) { $linha + "`r`n" } else { $linha }
         }
     }
 }
@@ -39,13 +42,18 @@ function CriarRemover($estado, $log, [int]$codigo = 0, [bool]$apagar = $true) {
         param($alvo)
         $log.chamadas += $alvo
         $nome = Split-Path -Leaf $alvo
-        if ($apagar -and $estado.Contains($nome)) { [void]$estado.Remove($nome) }
+        for ($i = 0; $i -lt $estado.Count; $i++) {
+            if ((Split-Path -Leaf $estado[$i]) -eq $nome) {
+                if ($apagar) { $estado.RemoveAt($i) }
+                break
+            }
+        }
         return $codigo
     }
 }
 
-function ChamarPoda($estado, $linhas, [string]$versao, [int]$manter, $log, [int]$codigo = 0, [bool]$apagar = $true, [switch]$CrlfLista) {
-    $listar = CriarListar $estado -Crlf:$CrlfLista
+function ChamarPoda($estado, $linhas, [string]$versao, [int]$manter, $log, [int]$codigo = 0, [bool]$apagar = $true, [switch]$CrlfLista, [switch]$Caminho) {
+    $listar = CriarListar $estado -Crlf:$CrlfLista -Caminho:$Caminho
     $remover = CriarRemover $estado $log $codigo $apagar
     return PodarZipsAntigos -Linhas $linhas -Versao $versao -Destino "/srv/civproto" -ZipsMantidos $manter -Listar $listar -Remover $remover
 }
@@ -123,11 +131,25 @@ $log = @{ chamadas = @() }
 $linhas = @("CivProto-1.2.0.zip", "CivProto-1.1.0.zip", "CivProto-1.0.0.zip")
 $mensagem = ""
 try {
-    ChamarPoda $estado $linhas "1.2.0" 2 $log -apagar $false -CrlfLista | Out-Null
+    ChamarPoda $estado $linhas "1.2.0" 2 $log -apagar $false -CrlfLista -Caminho | Out-Null
 } catch {
     $mensagem = $_.Exception.Message
 }
-Ok ($mensagem -match "continua no servidor") "arquivo que resiste ao rm falha na conferencia"
+Ok ($mensagem -match "continua no servidor") "arquivo que resiste ao rm falha na conferencia, mesmo com caminho completo"
+
+# 8. O ls com padrao absoluto devolve caminho completo nas duas listagens: a poda tem de reconhecer
+#    o nome, remover o zip mais velho e ainda conferir a ausencia pela segunda listagem.
+$estado = NovoEstado @("/srv/civproto/CivProto-1.3.0.zip", "/srv/civproto/CivProto-1.2.0.zip", "/srv/civproto/CivProto-1.1.0.zip")
+$log = @{ chamadas = @() }
+$linhas = @(
+    "/srv/civproto/CivProto-1.3.0.zip`r`n",
+    "/srv/civproto/CivProto-1.2.0.zip`r`n",
+    "/srv/civproto/CivProto-1.1.0.zip`r`n"
+)
+$saida = @(ChamarPoda $estado $linhas "1.3.0" 2 $log -CrlfLista -Caminho)
+Ok ($saida.Count -eq 1 -and $saida[0] -eq "CivProto-1.1.0.zip") "caminhos completos: remove so o zip mais velho"
+Ok ($log.chamadas.Count -eq 1 -and $log.chamadas[0] -eq "/srv/civproto/CivProto-1.1.0.zip") "caminhos completos: rm recebe o alvo certo"
+Ok ($estado.Count -eq 2 -and ($estado -contains "/srv/civproto/CivProto-1.3.0.zip") -and ($estado -contains "/srv/civproto/CivProto-1.2.0.zip")) "caminhos completos: estado do servidor confere"
 
 Write-Host ("DISTRIBUIR: OK (" + $provas + " provas)")
 exit 0

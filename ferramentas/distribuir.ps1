@@ -59,7 +59,11 @@ function PodarZipsAntigos {
         [scriptblock]$Remover
     )
     $nomeAtual = "CivProto-" + $Versao + ".zip"
-    $limpos = @($Linhas | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^CivProto-\d+\.\d+\.\d+\.zip$' })
+    # O ls roda com o caminho absoluto no padrao, entao devolve "/srv/civproto/CivProto-x.y.z.zip" e
+    # nao so o nome. Comparar o texto inteiro com o regex de nome fazia a lista inteira ser ignorada
+    # em silencio: nenhum zip era podado e o script ainda dizia que a poda tinha rodado. Aqui o
+    # caminho e reduzido ao nome antes do filtro, nas duas listagens (a de entrada e a de conferencia).
+    $limpos = @($Linhas | ForEach-Object { $_.Trim() } | ForEach-Object { ($_ -split '[\\/]')[-1] } | Where-Object { $_ -match '^CivProto-\d+\.\d+\.\d+\.zip$' })
     $antigos = @($limpos | Where-Object { $_ -ne $nomeAtual })
     $sobra = @()
     if ($antigos.Count -gt ($ZipsMantidos - 1)) {
@@ -71,7 +75,7 @@ function PodarZipsAntigos {
         if ($codigo -ne 0) { Falhar ("nao consegui remover " + $velho + " (codigo " + $codigo + ")") }
     }
     if ($sobra.Count -gt 0) {
-        $depois = @(& $Listar | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^CivProto-\d+\.\d+\.\d+\.zip$' })
+        $depois = @(& $Listar | ForEach-Object { $_.Trim() } | ForEach-Object { ($_ -split '[\\/]')[-1] } | Where-Object { $_ -match '^CivProto-\d+\.\d+\.\d+\.zip$' })
         foreach ($velho in $sobra) {
             if ($depois -contains $velho) {
                 Falhar ("a poda disse remover " + $velho + ", mas ele continua no servidor")
