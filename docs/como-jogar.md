@@ -1,6 +1,6 @@
 # Civ Proto: guia de quem vai jogar
 
-Este guia acompanha o pacote de teste do **Civ Proto**, versão 1.2.0: um protótipo jogável de estratégia
+Este guia acompanha o pacote de teste do **Civ Proto**, versão 1.3.0: um protótipo jogável de estratégia
 4X por turnos, com mapa de hexágonos e câmera fixa, em português do Brasil. Dá para jogar do começo ao
 fim, mas é protótipo: espere aresta e número fora de lugar. O que ainda não existe está no fim do guia,
 para você não procurar.
@@ -8,7 +8,10 @@ para você não procurar.
 ## O pacote
 
 - `CivProto.exe`, com cerca de 113 MB. O jogo inteiro está dentro do executável.
-- `LEIA-ME.md`, este guia, e `LICENCAS-FONTES.txt`, as licenças das fontes da interface.
+- `LEIA-ME.md`, este guia, e `LICENCAS-FONTES.txt`, as licenças das fontes da interface, no pacote de
+  teste.
+- O zip baixado pelo botão de atualizações traz só o `CivProto.exe`; este guia e as licenças continuam
+  no pacote de teste.
 - Não tem instalador e não precisa de Godot nem de pasta auxiliar: abra o executável.
 
 ## Requisitos
@@ -114,7 +117,10 @@ recomeça e o painel também abre outra partida.
 
 - Mapa de hexágonos com seis terrenos, relevo 3D e sombreamento em faixas; névoa de guerra em três
   estados para você, e a prévia de caminho só desenha por casa que você conhece.
-- Oito nações, dezesseis líderes, uma unidade exclusiva por nação e diplomacia em tela própria.
+- Oito nações, dezesseis líderes, uma unidade exclusiva por nação e diplomacia em tela própria. A
+  guerra desgasta a relação: cada turno completo devolve 1 ponto de opinião ao rival, até 20, e
+  barateia a paz. Pagar tributo custa 15 de ouro e melhora a relação; a tela mostra o preço e o motivo
+  antes do clique.
 - Fundar cidade, crescimento por comida, fila de produção, 35 edifícios e 26 unidades, com teto de quatro
   unidades por cidade.
 - 48 tecnologias em oito eras, com escolha de pesquisa e desconto por pré-requisito.
@@ -160,6 +166,16 @@ recomeça e o painel também abre outra partida.
 - Animação própria nas peças 3D: o deslocamento e o golpe são deslizes curtos da peça inteira, e as
   unidades não têm estado de dano.
 - Instalador, atualização automática, assinatura digital e outros idiomas.
+
+## Como atualizar
+
+1. Com o jogo aberto, clique em **Buscar atualizações** no rodapé da abertura. O jogo consulta o
+   manifesto publicado e, quando existe versão mais nova, o botão vira **Baixar a versão 1.3.0**.
+2. Clique no botão: o navegador abre o endereço do zip. O jogo não se substitui sozinho.
+3. Feche o jogo, extraia o zip e substitua o `CivProto.exe` antigo pelo novo. Os salvamentos ficam em
+   `%APPDATA%\Godot\app_userdata\Civ Proto` e não são apagados pela troca.
+4. A 1.3.0 lê os salvamentos das versões anteriores. Para voltar à 1.2.0 depois de salvar na 1.3.0,
+   guarde uma cópia de `partida.json` antes: a 1.2.0 não abre um salvamento gravado pela 1.3.0.
 
 ## Se o jogo não abrir ou travar
 
