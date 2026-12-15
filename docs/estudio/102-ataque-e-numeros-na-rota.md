@@ -41,3 +41,12 @@ A prévia e o resultado devolvem o saldo inteiro como custo: com 2 de movimento,
 - Estado: 20 de 20 pontos iguais, 0 divergente; p50 81,95 ms, p95 111,52 ms, max 134,61 ms.
 - Goldens: `tools/assinaturas_estado.txt` recongelada em 15/12/2026 (17 dos 20 pontos mudaram; primeira divergência no turno 10) e o golden de 540 turnos do `teste_ia` em `build/assinaturas_base.txt` regerado (201 das 540 assinaturas mudaram; a primeira divergência na ordem do arquivo é o turno 3 da semente 20261211, mapa 24 x 18, e no turno 2 já mudam quatro dos nove blocos). O item 13 muda o estado; o item 14 é leitura pura. Motivos nos cabeçalhos; bases antigas em `build/assinaturas_base_14dez.txt` e `build/assinaturas_estado_14dez.txt`.
 - Nenhuma release foi gerada; a 1.1.0 publicada continua a mesma. Os itens reservados (cartão único a 360 px, prévia de combate dentro do cartão, formato do save, desgaste de guerra e preços da paz) não foram tocados.
+
+## 4. Atualização da release 1.2.0 (15/12/2026)
+
+A 1.2.0 saiu em 15/12/2026 e levou estes dois itens ao amigo. O que este documento diz da rodada 88
+continua verdadeiro para a época: o selo estava a 30 px, o autoteste tinha 1.000 provas e nenhuma
+release tinha sido gerada. O que mudou depois está no [doc 103](103-a-release-da-versao-1-2-0.md):
+o selo de casa vazia ficou a 12 px nominais do centro do tile, o de casa ocupada sobe 46 px para
+não tapar a peça, a linha passou a acompanhar o relevo e o pontilhado deixou de reiniciar em cada
+casa. O autoteste fechou 1.007 provas e os oito portões seguiram verdes.
