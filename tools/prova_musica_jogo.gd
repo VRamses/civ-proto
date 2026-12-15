@@ -64,6 +64,12 @@ func _rodar() -> void:
 	await process_frame
 	await process_frame
 	cena_principal.call("_carregar_o_mundo")
+	# A cortina entra opaca no mesmo quadro da chamada: se voltar a ter fade de entrada, o mapa
+	# antigo aparece atras do trabalho pesado, que e a queixa de 15/12/2026.
+	var cortina: Node = cena_principal.get("carregamento")
+	_ok(cortina != null and bool(cortina.call("esta_visivel"))
+		and is_equal_approx(float(cortina.call("alfa_atual")), 1.0),
+		"a cortina ja nasce opaca no quadro em que o carregamento comeca")
 	var viu_carregamento := false
 	var quadros := 0
 	while quadros < QUADROS_DO_CARREGAMENTO:

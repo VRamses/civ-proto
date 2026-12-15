@@ -2641,15 +2641,15 @@ func _comecar_partida_nova(semente: int, largura: int, altura: int, povo: String
 	# As regras da partida viajam no dicionário porque a próxima (ruleset) entra ali sem mexer
 	# no sinal de novo. O recomeço pelo R relê este mesmo dicionário.
 	opcoes_da_partida = opcoes.duplicate()
+	# A tela sai no mesmo quadro em que a cortina sobe já opaca (ver carregamento.gd): o mapa
+	# antigo não chega a aparecer entre o clique e a tela de carregamento.
 	if hud != null:
 		hud.esconder_partida_nova()
 	# O painel do fim já se fechou no próprio botão, mas o caminho do R não passa por ele.
 	_esconder_painel_fim()
+	# _carregar_o_mundo já chama _reiniciar_partida, que monta o mundo e atualiza o tutorial.
+	# Repetir o reset aqui só acrescentaria um segundo congelamento enquanto a cortina sai.
 	await _carregar_o_mundo()
-	_atualizar_tutorial()
-	_esconder_painel_fim()
-	_reiniciar_partida()
-	_atualizar_tutorial()
 
 
 # A cortina se libera sozinha depois de sair, e aí o membro aponta para um objeto morto: a
@@ -7895,7 +7895,15 @@ func _autotest_partida_nova() -> void:
 	# cobre a troca de mundo em vez de o jogador cair no mapa sem aviso.
 	var escolhidas: Array = hud.oponentes_da_partida_nova()
 	await _clicar(hud.botao_do_comecar())
-	_ok_print(_cortina_visivel(), "Começar acende a tela de carregamento por cima do mundo")
+	# O alfa já tem de estar cheio no primeiro quadro em que a cortina aparece. Na versão 1.3.0
+	# ela entrava em fade e o trabalho pesado congelava o quadro com alfa 0,17: o mapa antigo
+	# ficava visível por mais de um segundo antes de a tela de carregamento aparecer.
+	var alfa_da_cortina := -1.0
+	if _cortina_visivel():
+		alfa_da_cortina = carregamento.alfa_atual()
+	_ok_print(alfa_da_cortina >= 0.999,
+		"Começar acende a tela de carregamento já opaca por cima do mundo (alfa %.2f)"
+			% alfa_da_cortina)
 	var quadros_de_cortina := 0
 	while _cortina_visivel() and quadros_de_cortina < 600:
 		await get_tree().process_frame

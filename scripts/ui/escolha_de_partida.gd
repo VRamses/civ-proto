@@ -24,11 +24,13 @@ const VITORIA := preload("res://scripts/sim/vitoria.gd")
 # tabela, e o texto que explica o nível sai do que o rival vai fazer de verdade (ressalva 6).
 const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 
-# O cartão é fechado em 880 x 620 para caber na base 1600 x 900 sem encostar nas bordas.
+# O cartão é fechado em 880 x 760 para caber na altura lógica mínima de 780 (escala.gd) sem
+# encostar nas bordas. A altura acomoda as nove linhas de nação e o bloco de dificuldade
+# embaixo delas, na mesma coluna; antes o bloco ficava no vão que só existia para sete linhas.
 # As três colunas somam 812 e deixam 34 de margem interna de cada lado: 268 + 16 + 268 +
 # 16 + 244 = 812, e 880 - 812 = 68.
 const LARGURA_CARTAO := 880.0
-const ALTURA_CARTAO := 620.0
+const ALTURA_CARTAO := 760.0
 const MARGEM := 34.0
 const COLUNA_NAO := 268.0
 const COLUNA_LIDER := 268.0
@@ -43,9 +45,18 @@ const ALTURA_LINHA := 40.0
 const PASSO_LINHA := 41.0
 const ALTURA_CARTAO_LIDER := 124.0
 const PASSO_CARTAO_LIDER := 134.0
-const Y_DIVISOR := 510.0
-const Y_RODAPE := 532.0
+# A nona linha de nação (Sortear + oito povos) termina em 500. O bloco de dificuldade começa
+# 14 px abaixo, com 24 de rótulo (o mínimo que a fonte do tema pede é 23), 4 de vão, 32 de
+# botões, 6 de vão e 50 de nota: termina em 630, com 16 px de folga até o divisor.
+const Y_DIFICULDADE := 514.0
+const ALTURA_ROTULO_DIFICULDADE := 24.0
+const Y_BOTOES_DIFICULDADE := 542.0
+const Y_NOTA_DIFICULDADE := 580.0
+const ALTURA_NOTA_DIFICULDADE := 50.0
+const Y_DIVISOR := 646.0
+const Y_RODAPE := 668.0
 const ALTURA_RODAPE := 44.0
+const Y_DICA := 722.0
 const LARGURA_MAPA := 176.0
 const PASSO_MAPA := 184.0
 const LARGURA_COMECAR := 146.0
@@ -94,7 +105,10 @@ var _botoes_adversaria: Array[Button] = []
 # configuração global, porque a mesma instalação joga nas três dificuldades.
 var _dificuldade := IA_RIVAL.DIFICULDADE_PADRAO
 var _botoes_dificuldade: Array[Button] = []
+var _lbl_dificuldade: Label
 var _lbl_dificuldade_nota: Label
+var _lbl_dica: Label
+var _divisor_rodape: Panel
 # O cartão que mostra o líder sorteado enquanto nenhuma nação foi escolhida. Não é botão:
 # fica fora de `_botoes_lider` porque não é uma escolha, e sim o retrato do que a semente
 # vai entregar quando a partida começar.
@@ -248,17 +262,17 @@ func _montar() -> void:
 	_lbl_adversarias_nota = _rotulo("", T.TEXTO_1, T.FRACO)
 	# Duas linhas de 13 px medem 42 com a fonte do tema (21 cada) e não 32: com 34 px de
 	# caixa a segunda linha era desenhada em cima do divisor do rodapé, cortada ao meio.
-	# 466 + 42 = 508, dois pixels acima do divisor em 510, e a última linha de adversária
-	# termina em 459, então a nota começa depois dela.
+	# 466 + 42 = 508, abaixo da última linha de adversária (459) e acima do divisor em 646.
 	_lbl_adversarias_nota.position = Vector2(X_ADVERSARIA, 466.0)
 	_lbl_adversarias_nota.size = Vector2(COLUNA_ADVERSARIA, 42.0)
 	_lbl_adversarias_nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cartao.add_child(_lbl_adversarias_nota)
 
 	# A regra da partida mora na coluna do líder, embaixo dos dois cartões: eles terminam em
-	# 390, o divisor está em 510, e essa faixa é o único vão livre do cartão. Botão com marca
-	# `[x]`, como as linhas de nação e de adversária, e não CheckButton, porque o tema do
-	# projeto desenha o botão comum e o controle do motor traria o desenho padrão.
+	# 390, o divisor está em 646, e essa faixa é o vão livre da coluna; o bloco de dificuldade
+	# ocupa a coluna da nação. Botão com marca `[x]`, como as linhas de nação e de adversária,
+	# e não CheckButton, porque o tema do projeto desenha o botão comum e o controle do motor
+	# traria o desenho padrão.
 	_btn_construcao = _botao_base()
 	_btn_construcao.name = "VitoriaConstrucao"
 	_btn_construcao.position = Vector2(X_LIDER, 400.0)
@@ -281,22 +295,23 @@ func _montar() -> void:
 	_lbl_regras_nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cartao.add_child(_lbl_regras_nota)
 
-	# O seletor de dificuldade do rival (ressalva 6 do dono) mora na coluna da nação, no vão
-	# livre entre a última linha de nação (que termina em 377) e o divisor do rodapé (510). Três
-	# botões de 84 num passo de 92 ocupam 268, que é a coluna inteira. A nota embaixo tem duas
-	# linhas e termina em 504, sem encostar no divisor.
+	# O seletor de dificuldade do rival (ressalva 6 do dono) mora na coluna da nação, abaixo da
+	# nona linha (que termina em 500) e acima do divisor do rodapé (646). Três botões de 84 num
+	# passo de 92 ocupam 268, que é a coluna inteira. A nota embaixo tem duas linhas e termina
+	# em 630, com 16 px de folga até o divisor.
 	# "Rival" é palavra da simulação, não da tela: o rótulo diz oponente, como o resto da
 	# interface diz jogador.
-	var rotulo_dificuldade := _rotulo("DIFICULDADE DO OPONENTE", T.TEXTO_1, T.FRACO)
-	rotulo_dificuldade.position = Vector2(X_NAO, 394.0)
-	rotulo_dificuldade.size = Vector2(COLUNA_NAO, 18.0)
-	_cartao.add_child(rotulo_dificuldade)
+	_lbl_dificuldade = _rotulo("DIFICULDADE DO OPONENTE", T.TEXTO_1, T.FRACO)
+	_lbl_dificuldade.position = Vector2(X_NAO, Y_DIFICULDADE)
+	_lbl_dificuldade.size = Vector2(COLUNA_NAO, ALTURA_ROTULO_DIFICULDADE)
+	_lbl_dificuldade.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_cartao.add_child(_lbl_dificuldade)
 
 	for i in IA_RIVAL.DIFICULDADES.size():
 		var nivel := String(IA_RIVAL.DIFICULDADES[i])
 		var b := _botao_base()
 		b.name = "Dificuldade" + nivel.capitalize()
-		b.position = Vector2(X_NAO + float(i) * 92.0, 416.0)
+		b.position = Vector2(X_NAO + float(i) * 92.0, Y_BOTOES_DIFICULDADE)
 		b.size = Vector2(84.0, 32.0)
 		b.set_meta("id", nivel)
 		b.add_theme_stylebox_override("focus", _anel(T.RAIO_CARTAO))
@@ -312,13 +327,14 @@ func _montar() -> void:
 		_botoes_dificuldade.append(b)
 
 	_lbl_dificuldade_nota = _rotulo("", T.TEXTO_1, T.FRACO)
-	_lbl_dificuldade_nota.position = Vector2(X_NAO, 454.0)
-	_lbl_dificuldade_nota.size = Vector2(COLUNA_NAO, 50.0)
+	_lbl_dificuldade_nota.position = Vector2(X_NAO, Y_NOTA_DIFICULDADE)
+	_lbl_dificuldade_nota.size = Vector2(COLUNA_NAO, ALTURA_NOTA_DIFICULDADE)
 	_lbl_dificuldade_nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cartao.add_child(_lbl_dificuldade_nota)
 	_atualizar_dificuldade()
 
-	_cartao.add_child(_divisor(MARGEM, Y_DIVISOR, LARGURA_CARTAO - 2.0 * MARGEM))
+	_divisor_rodape = _divisor(MARGEM, Y_DIVISOR, LARGURA_CARTAO - 2.0 * MARGEM)
+	_cartao.add_child(_divisor_rodape)
 
 	for i in MAPAS.size():
 		var mapa := _botao_base()
@@ -354,11 +370,11 @@ func _montar() -> void:
 	_btn_comecar.pressed.connect(_comecar)
 	_cartao.add_child(_btn_comecar)
 
-	var rodape := _rotulo("Setas escolhem · Tab anda · Enter confirma · Esc volta", T.TEXTO_1, T.FRACO)
-	rodape.position = Vector2(MARGEM, 586.0)
-	rodape.size = Vector2(LARGURA_CARTAO - 2.0 * MARGEM, 18.0)
-	rodape.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cartao.add_child(rodape)
+	_lbl_dica = _rotulo("Setas escolhem · Tab anda · Enter confirma · Esc volta", T.TEXTO_1, T.FRACO)
+	_lbl_dica.position = Vector2(MARGEM, Y_DICA)
+	_lbl_dica.size = Vector2(LARGURA_CARTAO - 2.0 * MARGEM, 18.0)
+	_lbl_dica.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cartao.add_child(_lbl_dica)
 
 	Tema.aplicar(self)
 
@@ -1400,6 +1416,26 @@ func botao_do_sorteio() -> Button:
 
 func cartao_da_previa() -> Panel:
 	return _cartao_previa
+
+
+func cartao() -> Panel:
+	return _cartao
+
+
+func rotulo_da_dificuldade() -> Label:
+	return _lbl_dificuldade
+
+
+func caixa_da_nota_da_dificuldade() -> Label:
+	return _lbl_dificuldade_nota
+
+
+func dica_de_teclado() -> Label:
+	return _lbl_dica
+
+
+func divisor_do_rodape() -> Panel:
+	return _divisor_rodape
 
 
 func nota_do_lider() -> String:

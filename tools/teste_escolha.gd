@@ -19,6 +19,9 @@ extends SceneTree
 #      linhas do autowrap e o Label desenha todas as linhas que o texto ocupa.
 #  10. a regra da partida (vitória por obras) nasce ligada, o clique desliga e religa, a nota
 #      acompanha as duas posições e o pedido leva as opções; reabrir a tela volta ao padrão.
+#  11. o cartão tem altura para as nove linhas de nação (Sortear e oito povos) e o bloco de
+#      dificuldade cabe abaixo da última sem encostar nela, no divisor ou no rodapé; a altura
+#      do cartão ainda cabe na altura lógica mínima que a escala da interface garante.
 #
 # O que NÃO é provado aqui: acerto de mouse e ordem de Tab. Esses moram na bateria com janela
 # (--autotest), que clica de verdade; aqui o clique é o sinal `pressed`, que é o que o botão
@@ -30,8 +33,10 @@ extends SceneTree
 # Sai com 0 quando todas as provas passam e 1 quando alguma falha.
 
 const ESCOLHA := preload("res://scripts/ui/escolha_de_partida.gd")
+const ESCALA := preload("res://scripts/ui/escala.gd")
 const SIM := preload("res://scripts/sim/jogo.gd")
 const VITORIA := preload("res://scripts/sim/vitoria.gd")
+const IA_RIVAL := preload("res://scripts/sim/ia_rival.gd")
 const RETRATO := preload("res://scripts/ui/retrato.gd")
 const T := preload("res://scripts/ui/tokens.gd")
 
@@ -49,7 +54,7 @@ const TETO_PEQUENO := 3
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 320
+const TOTAL_ESPERADO := 344
 
 var provas := 0
 var falhas := 0
@@ -69,6 +74,7 @@ func _rodar() -> void:
 	_conferir_teto(povos)
 	_conferir_resumo_e_pedido(povos)
 	_conferir_cartoes(povos)
+	_conferir_encaixe(povos)
 	_conferir_previa_do_sorteio(povos)
 	if provas != TOTAL_ESPERADO:
 		print("FALHOU: ESCOLHA: contou %d provas, esperava %d" % [provas, TOTAL_ESPERADO])
@@ -537,9 +543,142 @@ func _conferir_cartoes(povos: Array) -> void:
 					% [j, nacao, largura_do_eixo, eixo.size.x])
 
 
+# ------------------------------------------------------------------ o encaixe do cartão
+#
+# 11. O cartão nasceu para sete linhas (Sortear e seis povos) e o oitavo povo entrou sem que a
+#     altura crescesse: a nona linha passou a dividir espaço com o bloco de dificuldade. Esta
+#     prova mede os retângulos de verdade, não os comentários: as nove linhas terminam acima do
+#     rótulo de dificuldade, o bloco inteiro cabe abaixo delas e o rodapé cabe dentro do cartão,
+#     que por sua vez cabe na altura lógica mínima que a escala da interface garante.
+func _conferir_encaixe(povos: Array) -> void:
+	var tela = _tela(povos)
+	var cartao: Panel = tela.cartao()
+	var rotulo: Label = tela.rotulo_da_dificuldade()
+	var nota: Label = tela.caixa_da_nota_da_dificuldade()
+	var divisor: Panel = tela.divisor_do_rodape()
+	var dica: Label = tela.dica_de_teclado()
+	if cartao == null or rotulo == null or nota == null or divisor == null or dica == null:
+		_ok(false, "a tela expõe cartão, rótulo, nota, divisor e dica para medir o encaixe")
+		tela.esconder()
+		return
+	_ok(true, "a tela expõe cartão, rótulo, nota, divisor e dica para medir o encaixe")
+	var caixa: Rect2 = cartao.get_global_rect()
+	_ok(is_equal_approx(cartao.size.y, ESCOLHA.ALTURA_CARTAO),
+			"o cartão mede a altura declarada (%.0f de %.0f)" % [cartao.size.y, ESCOLHA.ALTURA_CARTAO])
+	_ok(ESCOLHA.ALTURA_CARTAO <= ESCALA.ALTURA_NECESSARIA,
+			"o cartão de %.0f cabe na altura lógica mínima de %.0f"
+			% [ESCOLHA.ALTURA_CARTAO, ESCALA.ALTURA_NECESSARIA])
+	_ok(caixa.position.y >= -0.5 and caixa.end.y <= tela.size.y + 0.5,
+			"o cartão inteiro cabe no quadro (topo %.1f, base %.1f de %.1f)"
+			% [caixa.position.y, caixa.end.y, tela.size.y])
+	_ok(ESCOLHA.X_NAO + ESCOLHA.COLUNA_NAO <= ESCOLHA.X_LIDER
+			and ESCOLHA.X_LIDER + ESCOLHA.COLUNA_LIDER <= ESCOLHA.X_ADVERSARIA
+			and ESCOLHA.X_ADVERSARIA + ESCOLHA.COLUNA_ADVERSARIA <= ESCOLHA.LARGURA_CARTAO,
+			"as três colunas não se sobrepõem e cabem na largura do cartão")
+	var linhas: Array = []
+	var linhas_ok := true
+	for i in NAOES + 1:
+		var linha: Button = tela.botao_da_nacao(i)
+		if linha == null:
+			linhas_ok = false
+		else:
+			linhas.append(linha)
+	_ok(linhas_ok and linhas.size() == NAOES + 1,
+			"as nove linhas (Sortear e %d povos) estão montadas" % NAOES)
+	if not linhas_ok or linhas.size() != NAOES + 1:
+		tela.esconder()
+		return
+	var topo_do_rotulo: float = rotulo.get_global_rect().position.y
+	for i in linhas.size():
+		var linha: Button = linhas[i]
+		var retangulo: Rect2 = linha.get_global_rect()
+		var nome := String(linha.get_meta("nome", "Sortear"))
+		_ok(retangulo.end.y <= topo_do_rotulo + 0.5,
+				"a linha %d (%s) termina acima do rótulo de dificuldade (%.1f de %.1f)"
+				% [i + 1, nome, retangulo.end.y, topo_do_rotulo])
+	var sem_sobreposicao := true
+	var dentro_do_cartao := true
+	for i in linhas.size():
+		var retangulo: Rect2 = (linhas[i] as Button).get_global_rect()
+		if retangulo.position.x < caixa.position.x - 0.5 or retangulo.end.x > caixa.end.x + 0.5 \
+				or retangulo.position.y < caixa.position.y - 0.5 or retangulo.end.y > caixa.end.y + 0.5:
+			dentro_do_cartao = false
+		if i > 0:
+			var anterior: Rect2 = (linhas[i - 1] as Button).get_global_rect()
+			if anterior.end.y > retangulo.position.y + 0.5:
+				sem_sobreposicao = false
+	_ok(sem_sobreposicao, "as nove linhas ficam uma abaixo da outra, sem se sobrepor")
+	_ok(dentro_do_cartao, "as nove linhas ficam inteiras dentro do cartão")
+	var botoes: Array = []
+	for nivel in IA_RIVAL.DIFICULDADES:
+		var b: Button = tela.botao_da_dificuldade(String(nivel))
+		if b != null:
+			botoes.append(b)
+	_ok(botoes.size() == IA_RIVAL.DIFICULDADES.size(),
+			"os três níveis de dificuldade estão montados")
+	if botoes.size() != IA_RIVAL.DIFICULDADES.size():
+		tela.esconder()
+		return
+	var topo_dos_botoes: float = (botoes[0] as Button).get_global_rect().position.y
+	var base_dos_botoes := 0.0
+	var lado_a_lado := true
+	for i in botoes.size():
+		var retangulo: Rect2 = (botoes[i] as Button).get_global_rect()
+		base_dos_botoes = maxf(base_dos_botoes, retangulo.end.y)
+		if retangulo.position.x < caixa.position.x - 0.5 or retangulo.end.x > caixa.end.x + 0.5 \
+				or retangulo.position.y < caixa.position.y - 0.5 or retangulo.end.y > caixa.end.y + 0.5:
+			lado_a_lado = false
+		if i > 0:
+			var anterior: Rect2 = (botoes[i - 1] as Button).get_global_rect()
+			if anterior.end.x > retangulo.position.x + 0.5 \
+					or not is_equal_approx(anterior.position.y, retangulo.position.y):
+				lado_a_lado = false
+	_ok(rotulo.get_global_rect().end.y <= topo_dos_botoes + 0.5,
+			"o rótulo de dificuldade termina acima dos botões (%.1f de %.1f)"
+			% [rotulo.get_global_rect().end.y, topo_dos_botoes])
+	_ok(lado_a_lado, "os três níveis ficam lado a lado, dentro do cartão")
+	_ok(base_dos_botoes <= nota.get_global_rect().position.y + 0.5,
+			"os botões de dificuldade terminam acima da nota (%.1f de %.1f)"
+			% [base_dos_botoes, nota.get_global_rect().position.y])
+	var fim_da_nota: float = nota.get_global_rect().end.y
+	var retangulo_do_divisor: Rect2 = divisor.get_global_rect()
+	_ok(fim_da_nota <= retangulo_do_divisor.position.y + 0.5,
+			"a nota de dificuldade termina acima do divisor (%.1f de %.1f)"
+			% [fim_da_nota, retangulo_do_divisor.position.y])
+	var rodape: Array = []
+	for mapa in ESCOLHA.MAPAS:
+		var botao_do_mapa: Button = tela.botao_do_mapa(String(mapa))
+		if botao_do_mapa != null:
+			rodape.append(botao_do_mapa)
+	rodape.append(tela.botao_do_voltar())
+	rodape.append(tela.botao_do_comecar())
+	var topo_do_rodape := INF
+	var base_do_rodape := 0.0
+	var rodape_ok := true
+	for item in rodape:
+		if item == null:
+			rodape_ok = false
+			continue
+		var retangulo: Rect2 = (item as Button).get_global_rect()
+		topo_do_rodape = minf(topo_do_rodape, retangulo.position.y)
+		base_do_rodape = maxf(base_do_rodape, retangulo.end.y)
+		if retangulo.position.x < caixa.position.x - 0.5 or retangulo.end.x > caixa.end.x + 0.5 \
+				or retangulo.position.y < caixa.position.y - 0.5 or retangulo.end.y > caixa.end.y + 0.5:
+			rodape_ok = false
+	_ok(rodape_ok and base_do_rodape <= dica.get_global_rect().position.y + 0.5
+			and topo_do_rodape >= retangulo_do_divisor.end.y - 0.5,
+			"mapas, Voltar e Começar ficam entre o divisor e a dica, dentro do cartão")
+	var retangulo_da_dica: Rect2 = dica.get_global_rect()
+	_ok(retangulo_da_dica.position.y >= caixa.position.y - 0.5
+			and retangulo_da_dica.end.y <= caixa.end.y + 0.5,
+			"a dica de teclado termina dentro do cartão (base %.1f de %.1f)"
+			% [retangulo_da_dica.end.y, caixa.end.y])
+	tela.esconder()
+
+
 # ------------------------------------------------------------------ o cartão do sorteio
 #
-# 11. O gancho do retrato por semente não tinha consumidor: `Retrato.por_semente` só era
+# 12. O gancho do retrato por semente não tinha consumidor: `Retrato.por_semente` só era
 #     chamado pela prova dele mesmo. Agora a tela mostra, antes de o jogador escolher a nação,
 #     o líder que a semente sorteia. A regra do sorteio mora no motor (`Jogo.povo_do_sorteio`)
 #     e a tela chama essa função, então a prova confere os dois lados: o que o cartão diz e a

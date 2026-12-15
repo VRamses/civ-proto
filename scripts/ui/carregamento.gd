@@ -14,11 +14,15 @@ extends CanvasLayer
 #   carregamento = CarregamentoScript.new()
 #   add_child(carregamento)                      # uma vez, no _setup_hud()
 #   carregamento.mostrar(nome_legivel_da_nacao)  # no _comecar_partida_nova(), antes do mapa
-#   await get_tree().process_frame               # deixa a cortina pintar antes do trabalho pesado
+#   await get_tree().process_frame               # deixa a cortina opaca pintar antes do trabalho pesado
 #   carregamento.marcar(0.5)                     # a cada etapa pesada que terminar
 #   carregamento.marcar(1.0)
 #   if carregamento.pronto_para_sair():
 #       carregamento.esconder()
+#
+# A entrada é opaca e imediata, sem fade. O mapa antigo fica atrás da cortina, e o trabalho de
+# montar o mundo pode congelar o desenho por mais de um segundo: qualquer transparência na
+# entrada apareceria como o mapa piscando antes da tela de carregamento. O fade é só da saída.
 #
 # O nó é de uso único: esconder() faz o fade de saída e chama queue_free(). Depois disso o main
 # precisa criar outra instância, e a referência antiga só pode ser tocada dentro de
@@ -89,9 +93,7 @@ var _enchimento: Panel = null
 var _lbl_dica: Label = null
 
 var _montada := false
-var _entrando := false
 var _saindo := false
-var _entrada_pronta := false
 var _marcado := false
 var _alfa := 0.0
 var _tempo := 0.0
@@ -111,8 +113,9 @@ func _ready() -> void:
 		_aplicar_tema()
 
 
-# Mostra a tela com a nação recebida. Chamar de novo com a tela já montada só troca o nome, e
-# não reinicia o fade nem o relógio: um clique duplo no Começar não pode fazer a cortina piscar.
+# Mostra a tela com a nação recebida já opaca, no mesmo quadro da chamada. Chamar de novo com a
+# tela já montada só troca o nome, e não reinicia o relógio: um clique duplo no Começar não pode
+# fazer a cortina piscar. Ver acima por que a entrada não tem fade.
 func mostrar(nome_da_nacao: String) -> void:
 	if _saindo:
 		# A tela já está indo embora e o nó será liberado: mostrar de novo não ressuscita nada.
@@ -123,10 +126,8 @@ func mostrar(nome_da_nacao: String) -> void:
 	_montar()
 	_escrever_nacao(nome_da_nacao)
 	_escolher_dica()
-	_entrando = true
-	_entrada_pronta = false
 	_marcado = false
-	_alfa = 0.0
+	_alfa = 1.0
 	_tempo = 0.0
 	_fracao = 0.0
 	_aplicar_alfa()
@@ -146,16 +147,17 @@ func marcar(fracao: float) -> void:
 	_atualizar_barra()
 
 
-# Verdadeiro quando o fade de entrada terminou e o tempo mínimo passou. Não olha a barra de
-# propósito: quem decide se o mapa está pronto é o main, aqui só se responde "já deu tempo".
+# Verdadeiro quando o tempo mínimo passou. Não olha a barra de propósito: quem decide se o mapa
+# está pronto é o main, aqui só se responde "já deu tempo". A entrada é opaca desde o primeiro
+# quadro, então não há fade de entrada para esperar.
 func pronto_para_sair() -> bool:
 	if not _montada or _saindo:
 		return false
-	return _entrada_pronta and _tempo >= TEMPO_MINIMO
+	return _tempo >= TEMPO_MINIMO
 
 
-# Fade de saída e queue_free no fim. Funciona no mesmo quadro do mostrar: o alfa pode estar em
-# zero e o primeiro _process fecha a saída, sem tween esperando um alfa que nunca sobe.
+# Fade de saída e queue_free no fim. Funciona no mesmo quadro do mostrar: o primeiro _process já
+# começa a baixar o alfa, sem tween esperando nada.
 func esconder() -> void:
 	if not _montada:
 		# Camada que nunca montou não tem o que animar: sai agora e não deixa nó órfão.
@@ -164,7 +166,6 @@ func esconder() -> void:
 	if _saindo:
 		return
 	_saindo = true
-	_entrando = false
 	if not is_inside_tree():
 		# Sem árvore não há _process: a saída tem de acontecer na hora, não no próximo quadro.
 		_finalizar()
@@ -192,17 +193,17 @@ func fracao_atual() -> float:
 	return _fracao
 
 
+# Alfa do fundo da cortina. A prova de entrada confere que ele já nasce em 1,0: qualquer valor
+# menor no primeiro quadro deixaria o mapa antigo aparecer atrás do trabalho pesado.
+func alfa_atual() -> float:
+	return _alfa
+
+
 func _process(delta: float) -> void:
 	if not _montada:
 		set_process(false)
 		return
 	_tempo += delta
-	if _entrando:
-		_alfa = minf(1.0, _alfa + delta / TEMPO_DO_FADE)
-		_aplicar_alfa()
-		if _alfa >= 1.0:
-			_entrando = false
-			_entrada_pronta = true
 	if _saindo:
 		_alfa = maxf(0.0, _alfa - delta / TEMPO_DO_FADE)
 		_aplicar_alfa()
@@ -229,7 +230,7 @@ func _montar() -> void:
 	_raiz.name = "Carregamento"
 	_raiz.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_raiz.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_raiz.modulate = Color(1.0, 1.0, 1.0, 1.0)
 	add_child(_raiz)
 
 	var cortina := ColorRect.new()
@@ -337,9 +338,7 @@ func _aplicar_alfa() -> void:
 func _finalizar() -> void:
 	print("carregamento: tela encerrada")
 	_montada = false
-	_entrando = false
 	_saindo = false
-	_entrada_pronta = false
 	_raiz = null
 	_lbl_nacao = null
 	_enchimento = null
