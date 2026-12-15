@@ -145,11 +145,12 @@ medido em 13/12/2026, com a trilha mais lenta: **7,81 ms por compasso** de meio 
 teto de 10 ms por segundo de áudio. Impressão de determinismo: `10961328` para época 0, compasso 9,
 semente 42.
 
-`tools/prova_musica_jogo.gd` é a prova de janela, **36 provas, 0 falhas**, no motor de verdade
+`tools/prova_musica_jogo.gd` é a prova de janela, **37 provas, 0 falhas**, no motor de verdade
 (`--windowed --titulo`), porque o driver de áudio do `--headless` é de mentira. Ela abre a cena no
 título e confere que a trilha existe e toca antes de haver partida; escolhe o caminho do Começar
 (`_fechar_tela_de_titulo`, `_montar_partida`, `_carregar_o_mundo`) e confere que a cena de
-carregamento aparece enquanto a cortina cobre a tela; que no mapa o nó da música é o mesmo do
+carregamento aparece enquanto a cortina cobre a tela, já opaca no primeiro quadro (prova acrescentada
+em 15/12/2026, ver [nota 106](106-dois-defeitos-da-1-3-0.md)); que no mapa o nó da música é o mesmo do
 título, com o mesmo tocador tocando; que o povo usado é o do dono 0, que na corrida deu
 `estados_unidos`; que o contador de compasso sobe de 2 para 4 e o playback continua vivo; e a
 escada de clima inteira, com a cidade do jogador ferida e curada, um inimigo trazido para a porta e

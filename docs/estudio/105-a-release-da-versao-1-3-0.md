@@ -109,3 +109,10 @@ Fica pendente o que depende do dono: abrir a instalação 1.1.0, clicar em "Busc
 baixar o zip e trocar o exe. O cliente mostra a oferta e abre o download no navegador; ele não se
 substitui sozinho, e a troca da pasta é manual. A 1.1.0 não está mais no servidor; quem já a tem pode
 atualizar direto para a 1.3.0.
+
+**Correção posterior, em 15/12/2026.** Ao testar a 1.3.0, o dono encontrou dois defeitos: o bloco
+de dificuldade do cartão de partida nova desenhado por cima das nove linhas de nação, e o mapa
+antigo aparecendo por mais de um segundo ao clicar em Começar antes de a tela de carregamento
+subir. Os dois foram corrigidos na árvore, com provas novas; o zip e o executável publicados da
+1.3.0 continuam como estavam. O registro da correção está na
+[nota 106](106-dois-defeitos-da-1-3-0.md).

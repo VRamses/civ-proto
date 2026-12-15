@@ -630,9 +630,18 @@ topo: nome da nação em `TEXTO_5`, uma dica rotativa e a barra de 520x6.
 
 - **Por que ela existe.** Clicar em `Começar` montava o mundo inteiro dentro do mesmo quadro e o
   jogador caía no mapa sem transição. A cortina cobre a montagem.
-- **Tempos.** Fica no ar no mínimo 0,6 s, para não piscar, e no máximo 2,4 s; a saída tem 0,18 s de
-  fade. O mundo é montado um quadro depois de `mostrar()`, porque `_reiniciar_partida()` é
-  síncrono e pesado: sem esse `await` a barra nunca apareceria.
+- **Tempos.** Fica no ar no mínimo 0,6 s, para não piscar, e no máximo 2,4 s. A entrada é opaca e
+  imediata, sem fade; só a saída tem 0,18 s de fade. O mundo é montado uma vez, um quadro depois de
+  `mostrar()`, porque `_reiniciar_partida()` é síncrono e pesado: sem esse `await` a barra nunca
+  apareceria. `_comecar_partida_nova()` só fecha a tela e chama `_carregar_o_mundo()`.
+- **Entrada opaca (15/12/2026).** Na 1.3.0 a cortina entrava em fade a partir de alfa zero, e
+  `_comecar_partida_nova()` repetia `_reiniciar_partida()` depois de `_carregar_o_mundo()`. O
+  trabalho pesado congelava o quadro com a cortina em alfa 0,17 e o mapa antigo ficava visível por
+  cerca de 2,1 s antes de a tela de carregamento aparecer; depois a tela ainda voltava para o
+  carregamento. A sonda `build/sonda_cortina.gd` mediu 4.323 ms no total, com dois quadros pesados
+  de 2.124 ms e 1.706 ms. A correção tirou o fade de entrada, fez o reset acontecer uma vez só e
+  deixou a cortina em alfa 1,00 no mesmo quadro do clique; a mesma sonda fechou em 2.329 ms, com um
+  quadro pesado de 1.713 ms já coberto. Detalhes na [nota 106](106-dois-defeitos-da-1-3-0.md).
 - **Progresso honesto.** A barra marca 0,35 antes de montar, 0,6 depois, e 1,0 quando o mundo está
   pronto; o teto de 0,95 é o que a barra alcança enquanto espera. `pronto_para_sair()` só devolve
   verdadeiro depois do mínimo.
@@ -640,7 +649,8 @@ topo: nome da nação em `TEXTO_5`, uma dica rotativa e a barra de 520x6.
   isso o nome é escrito de novo depois de `_reiniciar_partida()`, com `_nacao_do_jogador()`. Sem
   isso a tela mostrava `Sem nação escolhida`.
 - **Prova.** `build/carregando.png`, 3440x1440, com `nacao=Estados Unidos` e a barra em 62 por
-  cento.
+  cento. O autoteste confere o alfa da cortina no primeiro quadro em que ela aparece depois de
+  `Começar`; `tools/prova_musica_jogo.gd` confere o mesmo no caminho da cena principal.
 
 ### 3. O minimapa
 
