@@ -120,15 +120,24 @@ As fotos limpas de depois estão em `build/rota-relevo-depois/rota-relevo-turno.
   com 46.282.080 bytes e `application/zip`.
 - O zip foi baixado de volta pelo endereço público e batido com o local: mesmo sha256, mesmo
   tamanho. O conteúdo do zip é um único `CivProto.exe` de 118.241.000 bytes.
-- A suíte de atualizações fechou 177 provas, 0 falhas, com a versão nova derivada da instalada. O
-  fluxo real de uma instalação 1.1.0 não foi disparado aqui, porque o dono pediu para testar ele
-  mesmo; o que está provado é o cliente, o manifesto e o zip que ele vai ler.
+- A suíte de atualizações fechou 177 provas, 0 falhas, com a versão nova derivada da instalada.
+- Uma sonda headless pôs a versão instalada em 1.1.0 e consultou o manifesto público de verdade,
+  pelo mesmo `HTTPRequest` do jogo: o estado virou disponível, a versão publicada lida foi 1.2.0,
+  o botão passou a oferecer "Baixar a versão 1.2.0", o endereço guardado foi o zip do manifesto e
+  o clique no botão emitiu o pedido de download, sem abrir navegador e sem baixar o zip. Log em
+  `build/prova_cliente_110.log`; a sonda é `build/sonda_cliente_atualizacao.gd`.
+- Depois da sonda, os sete saves do dono continuavam com os hashes do backup (7 de 7) e o
+  `project.godot` seguia em 1.2.0; a versão simulada só existiu na memória do processo.
+- A atualização real da instalação 1.1.0 do dono não foi executada: ele pediu para testar o fluxo
+  ele mesmo. O que a sonda prova é o que o cliente 1.1.0 lê, oferece e pede ao clicar; a troca do
+  zip na pasta continua sendo um passo manual.
 
 ## O que ficou de fora
 
 - Os itens reservados continuam intocados: cartão único a 360 px, prévia de combate dentro do
   cartão, formato do save, desgaste de guerra e preços da paz.
-- A instalação do dono continua na 1.1.0; a 1.2.0 só está no servidor. Quem abrir a 1.1.0 e clicar
-  em "Buscar atualizações" deve ver a 1.2.0 e o botão de baixar; o teste desse fluxo é do dono.
+- A instalação do dono continua na 1.1.0; a 1.2.0 só está no servidor. A sonda com a versão
+  simulada 1.1.0 mostrou o estado disponível e o botão de baixar; o teste do fluxo real, na
+  instalação dele, é do dono.
 - O guia `docs/como-jogar.md` ainda diz versão 1.0.0 e não vai no zip; já era assim na 1.1.0 e
   ficou fora do escopo desta release.
