@@ -7,6 +7,11 @@ que leu o manifesto público como um cliente 1.1.0.
 que já tinham entrado no commit `0acafdb`. A release 1.2.0 não foi refeita, o manifesto público
 continua em 1.2.0 e a instalação do dono continua na 1.1.0.
 
+**Depois desta rodada:** em 15/12/2026, à noite, o dono pediu "Pode rodar a build e liberar a release"
+e a 1.3.0 foi publicada com os itens desta nota; o estado publicado está na
+[nota 105](105-a-release-da-versao-1-3-0.md). As frases abaixo sobre "nenhuma release nova" e "o
+manifesto segue em 1.2.0" descrevem a rodada da tarde.
+
 Os dois consertos que o dono pediu antes da release (o traçado sumindo em elevação e o indicador de
 turno mais centralizado no tile) estão na 1.2.0 e na [nota 103](103-a-release-da-versao-1-2-0.md).
 Esta rodada não mexe neles.
@@ -99,11 +104,15 @@ antiga sem `guerra_desde` é provada na própria suíte de diplomacia, que carre
 
 ## 4. Poda do distribuir e guia do jogador
 
-- `ferramentas/distribuir.ps1` foi podado no que não era usado; `tools/teste_distribuir.ps1` fecha
-  12 provas. Commit `0acafdb`.
-- `docs/como-jogar.md` foi reescrito para 177 linhas e passou a dizer versão 1.2.0; o empacotamento o
-  leva como `LEIA-ME.md`. A revisão de texto e de links entrou no mesmo commit.
-- A `LEIA-ME` que vai no zip da 1.2.0 continua a antiga; o guia novo só entra no próximo zip.
+- `ferramentas/distribuir.ps1` foi podado no que não era usado; `tools/teste_distribuir.ps1` fechou
+  12 provas nesta rodada. Commit `0acafdb`. Na 1.3.0 o teste passou a 15 provas com o caso de
+  caminho completo do `ls`; ver [105](105-a-release-da-versao-1-3-0.md).
+- `docs/como-jogar.md` foi reescrito para 177 linhas e passou a dizer versão 1.2.0; o pacote de teste
+  montado por `embalar.ps1` o leva como `LEIA-ME.md`, enquanto o zip de atualização do
+  `distribuir.ps1` traz só o executável. A revisão de texto e de links entrou no mesmo commit. Na
+  1.3.0 o guia passou a 193 linhas e à versão 1.3.0, com a seção de atualização.
+- O zip de atualização da 1.2.0 não leva `LEIA-ME` nem guia, só o `CivProto.exe`; o zip da 1.3.0
+  segue o mesmo desenho. O guia novo vale para o repositório e para o pacote de teste.
 
 ## 5. O que não foi feito
 

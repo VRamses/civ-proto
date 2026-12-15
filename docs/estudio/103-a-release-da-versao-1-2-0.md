@@ -6,6 +6,11 @@ A 1.2.0 reúne as doze frentes do amigo (doc 101), os itens 13 e 14 do doc 102 e
 defeitos da rota que o dono apontou na mesma conversa: o traçado sumia nas elevações e parecia
 descontínuo, e o selo de turno estava alto demais no tile.
 
+**Depois desta nota:** em 15/12/2026, à noite, o dono pediu "Pode rodar a build e liberar a release" e
+a 1.3.0 foi publicada com o que estava no `main`; ver
+[nota 105](105-a-release-da-versao-1-3-0.md). O que esta página diz sobre a 1.2.0 e sobre a
+instalação do dono continua valendo para aquela release; a instalação segue na 1.1.0.
+
 ## O que foi publicado
 
 | o quê | número |
