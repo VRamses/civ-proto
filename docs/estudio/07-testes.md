@@ -568,7 +568,7 @@ A meta da madrugada pedia seis coisas. Onde cada uma está provada, no HEAD `793
    duas chapas iguais e o hash combinado dos 16.
 3. **Melhoria de terreno do trabalhador.** `scripts/sim/jogo.gd` aceita a ordem `melhorar` só do
    trabalhador, guarda a obra na unidade (`obra_id`, `obra_turnos`, `obra_casa`), cancela a obra
-   se ele sai da casa, e o save guarda a lista `melhorias` desde a versão 5 do formato, hoje na 6.
+   se ele sai da casa, e o save guarda a lista `melhorias` desde a versão 5 do formato, hoje na 7.
    A peça erguida é cenário, montada no nó `Melhorias` por `scripts/main.gd` fora da escala da
    praça. `tools/teste_melhoria.gd`, com 112 provas.
 4. **Os cinco hooks.** Cancelar pesquisa (`_comando_cancelar_pesquisa`), desconto por

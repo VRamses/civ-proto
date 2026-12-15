@@ -32,7 +32,7 @@ const CINCO_FAIXAS := ["hostil", "cauteloso", "neutro", "cordial", "aliado"]
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 1298
+const TOTAL_ESPERADO := 1407
 
 var provas := 0
 var falhas := 0
@@ -75,6 +75,7 @@ func _rodar() -> void:
 	_conferir_salvar()
 	_conferir_declaracao()
 	_conferir_paz()
+	_conferir_desgaste()
 	_conferir_paz_inicial()
 	_conferir_tela_do_lider()
 	print("")
@@ -701,6 +702,11 @@ func _conferir_politica() -> void:
 	var travada: Dictionary = DIPLOMACIA.politica(r)
 	_ok(int(travada["total"]) < 0, "trava pesa negativo")
 	_ok(String(travada["linhas"][0]["texto"]).find("30") != -1, "a linha da trava cita o turno")
+	var ainda_travada: Dictionary = DIPLOMACIA.politica(r, "m", 29)
+	_ok(int(ainda_travada["total"]) < 0, "trava ainda pesa no turno anterior ao dela")
+	var passada: Dictionary = DIPLOMACIA.politica(r, "m", 30)
+	_igual(0, int(passada["total"]), "passada a trava, o peso some")
+	_igual(0, (passada["linhas"] as Array).size(), "passada a trava, a linha some")
 
 	r["tratado"] = {"ativo": false, "desde": 0, "trava_ate": 0}
 	r["ultimo_tributo"] = 8
@@ -1446,6 +1452,7 @@ func _conferir_salvar() -> void:
 	_igual(String(jogo.relacao.get("lider", "")), String(carregado.relacao.get("lider", "")),
 		"a relacao carregada aponta para o mesmo lider")
 	_igual(true, bool(carregado.relacao.get("guerra", false)), "a guerra sobrevive ao save")
+	_igual(1, int(carregado.relacao.get("guerra_desde", 0)), "o inicio da guerra sobrevive ao save")
 	_igual(DIPLOMACIA.DECLAROU_O_LIDER, DIPLOMACIA.quem_declarou(carregado.relacao),
 		"quem declarou a guerra sobrevive ao save pela memoria")
 	_igual(true, bool(carregado.relacao.get("segredo_revelado", false)), "o segredo revelado sobrevive ao save")
@@ -1495,6 +1502,56 @@ func _conferir_salvar() -> void:
 	_ok(torto.carregar_retrato(truncado), "relacao truncada nao derruba o carregamento")
 	_entre(int(torto.relacao.get("opiniao", -1)), 0, 100, "opiniao fora da escala volta presa")
 	_igual(0, (torto.relacao.get("memoria", []) as Array).size(), "memoria invalida vira lista vazia")
+
+	# O relogio do desgaste e estado da relacao e volta do save. A guerra comeca no turno 10 e o
+	# retrato e salvo no 30: o inicio guardado e o mesmo, e o desgaste de 20 forma preco e motivo
+	# iguais antes e depois de passar pelo JSON.
+	var jogo_tardio := _nova_partida(20261201)
+	jogo_tardio.turno = 10
+	DIPLOMACIA.registrar_declaracao_do_lider(jogo_tardio.relacao, jogo_tardio.lider(), 10)
+	jogo_tardio.turno = 30
+	var base_tardia := int(DIPLOMACIA.opiniao_atual(jogo_tardio.retrato(), jogo_tardio.relacao, jogo_tardio.lider(), 30))
+	DIPLOMACIA.registrar(jogo_tardio.relacao, "ajuste_da_prova", 40 - base_tardia, 30, "Ajuste da prova.")
+	var pedido_antes := DIPLOMACIA.pedido_de_paz(jogo_tardio.retrato(), jogo_tardio.relacao, jogo_tardio.lider(), 30)
+	_igual(40, int(pedido_antes["opiniao"]), "o ajuste da prova deixa a opiniao em 40")
+	_igual(20, int(pedido_antes["desgaste"]), "a guerra de 20 turnos tem desgaste no teto")
+	_igual(10, int(pedido_antes["preco"]), "e a paz custa 10 antes do save")
+	var arquivo_tardio: Dictionary = jogo_tardio.retrato_para_arquivo()
+	var volta_tardia = JSON.parse_string(JSON.stringify(arquivo_tardio))
+	var carregado_tardio: RefCounted = JOGO.new()
+	_ok(carregado_tardio.carregar_retrato(volta_tardia), "save de guerra longa carrega")
+	_igual(10, int(carregado_tardio.relacao.get("guerra_desde", 0)), "o inicio da guerra longa sobrevive ao save")
+	_igual(20, DIPLOMACIA.desgaste_de_guerra(carregado_tardio.relacao, 30), "o desgaste de 20 turnos sobrevive ao save")
+	var pedido_depois := DIPLOMACIA.pedido_de_paz(carregado_tardio.retrato(), carregado_tardio.relacao, carregado_tardio.lider(), 30)
+	_igual(int(pedido_antes["opiniao"]), int(pedido_depois["opiniao"]), "a opiniao com desgaste sobrevive ao save")
+	_igual(int(pedido_antes["preco"]), int(pedido_depois["preco"]), "o preco com desgaste sobrevive ao save")
+	_igual(String(pedido_antes["motivo"]), String(pedido_depois["motivo"]), "o motivo com desgaste sobrevive ao save")
+	_igual(int(pedido_antes["desgaste"]), int(pedido_depois["desgaste"]), "o proprio desgaste sobrevive ao save")
+
+	# Save anterior a 1.2.0 em guerra, sem `guerra_desde`: o relogio nasce no turno carregado e nao
+	# ha desgaste retroativo. O ajuste deixa a opiniao em 20, que e a conta sem os 20 devolvidos.
+	var velho_tardio: Dictionary = jogo_tardio.retrato_para_arquivo()
+	(velho_tardio["relacao"] as Dictionary).erase("guerra_desde")
+	var relacoes_velhas: Dictionary = velho_tardio["relacoes"]
+	(relacoes_velhas["1"] as Dictionary).erase("guerra_desde")
+	var volta_velha = JSON.parse_string(JSON.stringify(velho_tardio))
+	var carregado_velho: RefCounted = JOGO.new()
+	_ok(carregado_velho.carregar_retrato(volta_velha), "save anterior a 1.2.0 em guerra carrega")
+	_igual(30, int(carregado_velho.relacao.get("guerra_desde", 0)), "save antigo em guerra comeca o relogio no turno carregado")
+	_igual(0, DIPLOMACIA.desgaste_de_guerra(carregado_velho.relacao, 30), "save antigo em guerra nao ganha desgaste retroativo")
+	_igual(20, DIPLOMACIA.opiniao_atual(carregado_velho.retrato(), carregado_velho.relacao, carregado_velho.lider(), 30), "e a opiniao fica nos 20 de antes do desgaste")
+
+	# Campo de guerra em paz ou no futuro tambem e normalizado na volta: em paz zera, e inicio
+	# depois do turno carregado fica preso ao turno, para o relogio nunca andar para tras.
+	var em_paz_salva: Dictionary = DIPLOMACIA.nova_relacao("lider", 10)
+	em_paz_salva["guerra_desde"] = 10
+	var paz_carregada: Dictionary = JOGO.new()._relacao_do_arquivo(em_paz_salva, "lider", 30)
+	_igual(0, int(paz_carregada.get("guerra_desde", -1)), "relacao em paz zera o relogio de guerra no carregamento")
+	var futuro := DIPLOMACIA.nova_relacao("lider", 10)
+	futuro["guerra"] = true
+	futuro["guerra_desde"] = 50
+	var futuro_carregado: Dictionary = JOGO.new()._relacao_do_arquivo(futuro, "lider", 30)
+	_igual(30, int(futuro_carregado.get("guerra_desde", 0)), "inicio de guerra no futuro fica preso ao turno carregado")
 
 
 # ------------------------------------------------------------------ 17: quem declarou a guerra
@@ -1683,6 +1740,169 @@ func _conferir_paz() -> void:
 	var nada: Dictionary = DIPLOMACIA.aceite_de_paz(sem_guerra, neutro, 10)
 	_igual(false, bool(nada["ok"]), "aceite de paz sem guerra nao faz nada")
 	_igual(0, (nada["eventos"] as Array).size(), "e nao gera evento")
+
+
+# ------------------------------------------------------------------ 18: desgaste de guerra
+
+# O desgaste e derivado de `guerra_desde` e do turno, nao da memoria: cada turno completo
+# devolve um dos 30 pontos da politica de guerra, ate 20, e a paz fica mais barata sem nunca
+# sair de graca para quem ainda nao tem opiniao. As provas fixam o relogio, a tabela de preco,
+# a recusa legivel, o tributo que continua valendo e o limite do teto.
+func _conferir_desgaste() -> void:
+	var retrato := _retrato_base()
+	var neutro := _lider(_eixos_uniformes(0))
+
+	# O relogio nasce na declaracao, nao na memoria, e so a paz o zera.
+	var nova := DIPLOMACIA.nova_relacao("lider", 10)
+	_igual(0, int(nova.get("guerra_desde", -1)), "relacao nova nasce sem relogio de guerra")
+	var longa := DIPLOMACIA.nova_relacao("lider", 10)
+	DIPLOMACIA.registrar_declaracao_do_lider(longa, neutro, 10)
+	_igual(10, int(longa.get("guerra_desde", 0)), "declaracao do lider abre o relogio no turno")
+	_igual(0, DIPLOMACIA.turnos_de_guerra(longa, 10), "no turno da declaracao ainda nao ha turno completo")
+	_igual(1, DIPLOMACIA.desgaste_de_guerra(longa, 11), "um turno completo devolve um ponto")
+	_igual(10, DIPLOMACIA.desgaste_de_guerra(longa, 20), "dez turnos devolvem dez pontos")
+	_igual(20, DIPLOMACIA.turnos_de_guerra(longa, 30), "vinte turnos completos")
+	_igual(20, DIPLOMACIA.desgaste_de_guerra(longa, 30), "vinte turnos batem no teto")
+	_igual(20, DIPLOMACIA.desgaste_de_guerra(longa, 100), "o desgaste nao passa do teto")
+	_igual(0, DIPLOMACIA.desgaste_de_guerra(nova, 30), "em paz nao ha desgaste")
+	_igual(0, DIPLOMACIA.turnos_de_guerra(longa, 5), "turno anterior a declaracao nao gera turno negativo")
+	var so_relogio := {"guerra": true, "guerra_desde": 10}
+	_igual(20, DIPLOMACIA.desgaste_de_guerra(so_relogio, 30), "o desgaste nao depende da memoria")
+
+	var por_guerra := DIPLOMACIA.nova_relacao("lider", 10)
+	var declarada: Dictionary = DIPLOMACIA.aplicar(retrato, por_guerra, neutro, DIPLOMACIA.GUERRA, 10)
+	_ok(bool(declarada["ok"]), "aplicar guerra funciona")
+	_igual(10, int(por_guerra.get("guerra_desde", 0)), "a declaracao do jogador abre o relogio no turno")
+	var por_ataque := DIPLOMACIA.nova_relacao("lider", 10)
+	DIPLOMACIA.registrar_ataque(por_ataque, neutro, 7)
+	_igual(7, int(por_ataque.get("guerra_desde", 0)), "ataque sem guerra abre o relogio no turno do ataque")
+	var por_cidade := DIPLOMACIA.nova_relacao("lider", 10)
+	DIPLOMACIA.registrar_cidade_capturada(por_cidade, neutro, 9, "Cidade")
+	_igual(9, int(por_cidade.get("guerra_desde", 0)), "tomada de cidade abre o relogio no turno da tomada")
+
+	var com_revide := longa.duplicate(true)
+	DIPLOMACIA.registrar_ataque(com_revide, neutro, 20)
+	_igual(10, int(com_revide.get("guerra_desde", 0)), "ataque no meio da guerra nao reinicia o relogio")
+	_igual(true, bool(com_revide.get("guerra", false)), "e a guerra continua ligada")
+	var encerrada := longa.duplicate(true)
+	var paz: Dictionary = DIPLOMACIA.aceite_de_paz(encerrada, neutro, 30)
+	_ok(bool(paz["ok"]), "aceite de paz funciona")
+	_igual(0, int(encerrada.get("guerra_desde", -1)), "a paz zera o relogio de guerra")
+	_igual(false, bool(encerrada.get("guerra", true)), "e desliga a guerra")
+	var sem_relogio := DIPLOMACIA.nova_relacao("lider", 10)
+	sem_relogio["guerra"] = true
+	_igual(0, DIPLOMACIA.desgaste_de_guerra(sem_relogio, 30), "guerra sem relogio nao inventa desgaste")
+	_igual(0, int(sem_relogio.get("guerra_desde", -1)), "e o campo continua zerado")
+
+	# Tabela do preco: a escada de 0, 10 e 20 continua; o desgaste desconta ate 10, proporcional.
+	_igual(20, DIPLOMACIA.preco_da_paz(30, 0), "opiniao 30 paga os 20 sem desgaste")
+	_igual(15, DIPLOMACIA.preco_da_paz(30, 10), "metade do desgaste abate 5")
+	_igual(10, DIPLOMACIA.preco_da_paz(30, 20), "desgaste no teto abate 10")
+	_igual(10, DIPLOMACIA.preco_da_paz(30, 40), "desgaste acima do teto nao abate mais")
+	_igual(10, DIPLOMACIA.preco_da_paz(50, 0), "opiniao 50 paga os 10 sem desgaste")
+	_igual(5, DIPLOMACIA.preco_da_paz(50, 10), "metade do desgaste abate 5 da paz barata")
+	_igual(0, DIPLOMACIA.preco_da_paz(50, 20), "desgaste no teto zera a paz barata")
+	_igual(20, DIPLOMACIA.preco_da_paz(30, 1), "um ponto de desgaste ainda nao vira desconto")
+	_igual(19, DIPLOMACIA.preco_da_paz(30, 2), "dois pontos de desgaste abatem um de ouro")
+	_igual(10, DIPLOMACIA.preco_da_paz(44, 20), "opiniao 44 no teto paga 10")
+	_igual(0, DIPLOMACIA.preco_da_paz(60, 0), "opiniao 60 continua de graca")
+
+	# A condicao escrita acompanha a mesma conta; a opiniao minima continua na frente.
+	_ok(DIPLOMACIA.condicao_da_paz(30).find("custa 20 de ouro") != -1, "condicao sem desgaste mantem os 20")
+	_ok(DIPLOMACIA.condicao_da_paz(30).find("desgaste") == -1, "condicao sem desgaste nao cita desgaste")
+	_ok(DIPLOMACIA.condicao_da_paz(30, 20).find("custa 10 de ouro") != -1, "condicao com desgaste no teto cita os 10")
+	_ok(DIPLOMACIA.condicao_da_paz(30, 20).find("abateu 10") != -1, "e diz que o desgaste abateu 10")
+	_ok(DIPLOMACIA.condicao_da_paz(50, 20).find("de graça") != -1, "condicao barata com desgaste no teto fala de graca")
+	_ok(DIPLOMACIA.condicao_da_paz(50, 20).find("desgaste") != -1, "e cita o desgaste")
+	_ok(DIPLOMACIA.condicao_da_paz(20, 20).find("A paz exige opinião 30") != -1, "a opiniao minima continua na frente do desconto")
+	_ok(DIPLOMACIA.condicao_da_paz(20, 20).find("desgaste") == -1, "e a recusa por opiniao baixa nao promete desconto")
+
+	# Guerra longa: 20 turnos devolvem 20 dos 30 da politica; a paz cai de 20 para 10 e o lider
+	# aceita, mas a barra normal ainda exige 55. A barra branda aceita e cobra os 10.
+	var pedido_10 := DIPLOMACIA.pedido_de_paz(retrato, longa, neutro, 10)
+	_igual(false, bool(pedido_10["aceita"]), "no turno da declaracao a paz e recusada")
+	_igual(0, int(pedido_10["desgaste"]), "e o pedido ainda nao tem desgaste")
+	_ok(String(pedido_10["motivo"]).find("30") != -1, "a recusa no inicio fala do minimo de 30")
+	var pedido_30 := DIPLOMACIA.pedido_de_paz(retrato, longa, neutro, 30)
+	_igual(40, int(pedido_30["opiniao"]), "vinte turnos de guerra devolvem 20 dos 30 da politica")
+	_igual(20, int(pedido_30["desgaste"]), "o pedido expoe o desgaste que formou a conta")
+	_igual(10, int(pedido_30["preco"]), "a paz longa custa 10 em vez de 20")
+	_igual(true, bool(pedido_30["aceita"]), "com 40 e desgaste no teto o lider aceita a paz")
+	_ok(String(pedido_30["motivo"]).find("10") != -1, "o motivo cita o preco de 10")
+	_ok(String(pedido_30["motivo"]).find("desgaste") != -1, "o motivo cita o desgaste")
+	_igual(DIPLOMACIA.DECLAROU_O_LIDER, String(pedido_30["declarante"]), "o declarante continua sendo o lider")
+	var visao_branda := DIPLOMACIA.resumo(retrato, longa, neutro, 30, 1, IA_RIVAL.LIMIAR_DE_PAZ[IA_RIVAL.DIFICULDADE_BRANDA])
+	_igual(true, bool(visao_branda["acoes"][DIPLOMACIA.PAZ]["ok"]), "a barra branda aceita a paz longa com 40")
+	_igual(10, int(visao_branda["acoes"][DIPLOMACIA.PAZ]["custo"]), "e cobra os 10 do preco com desgaste")
+	var visao_normal := DIPLOMACIA.resumo(retrato, longa, neutro, 30, 1, IA_RIVAL.LIMIAR_DE_PAZ[IA_RIVAL.DIFICULDADE_NORMAL])
+	_igual(false, bool(visao_normal["acoes"][DIPLOMACIA.PAZ]["ok"]), "a barra normal ainda recusa a paz com 40")
+	_ok(String(visao_normal["acoes"][DIPLOMACIA.PAZ]["motivo"]).find("55") != -1, "e a recusa diz que o normal exige 55")
+
+	# Guerra curta: dois turnos ainda nao compram a paz; dez turnos ja aceitam, mas custam 15 e
+	# a barra branda continua barrando. O desconto existe, a paz de graca nao.
+	var pedido_12 := DIPLOMACIA.pedido_de_paz(retrato, longa, neutro, 12)
+	_igual(22, int(pedido_12["opiniao"]), "dois turnos de guerra deixam a opiniao em 22")
+	_igual(2, int(pedido_12["desgaste"]), "dois turnos devolvem dois pontos")
+	_igual(false, bool(pedido_12["aceita"]), "guerra curta nao entrega paz de graca")
+	_ok(String(pedido_12["motivo"]).find("30") != -1, "e a recusa curta ainda fala do minimo de 30")
+	_igual(19, DIPLOMACIA.preco_da_paz(22, 2), "a tabela curta abate apenas um de ouro")
+	var pedido_20 := DIPLOMACIA.pedido_de_paz(retrato, longa, neutro, 20)
+	_igual(30, int(pedido_20["opiniao"]), "dez turnos de guerra deixam a opiniao no minimo")
+	_igual(10, int(pedido_20["desgaste"]), "e o desgaste fica na metade do teto")
+	_igual(15, int(pedido_20["preco"]), "a paz curta custa 15 e nao 20")
+	_igual(true, bool(pedido_20["aceita"]), "no minimo o lider ja aceita a mesa")
+	_ok(String(pedido_20["motivo"]).find("15") != -1, "o motivo cita os 15")
+	_ok(String(pedido_20["motivo"]).find("desgaste") != -1, "e cita o desgaste")
+	var visao_curta := DIPLOMACIA.resumo(retrato, longa, neutro, 20, 1, IA_RIVAL.LIMIAR_DE_PAZ[IA_RIVAL.DIFICULDADE_BRANDA])
+	_igual(false, bool(visao_curta["acoes"][DIPLOMACIA.PAZ]["ok"]), "a barra branda ainda barra a paz curta com 30")
+	_ok(String(visao_curta["acoes"][DIPLOMACIA.PAZ]["motivo"]).find("40") != -1, "e diz que a branda exige 40")
+
+	# A memoria continua decaindo durante a guerra: a ajuda de 20 vira 10 em 20 turnos e 5 em 40.
+	var decai := DIPLOMACIA.nova_relacao("lider", 10)
+	DIPLOMACIA.registrar_declaracao_do_lider(decai, neutro, 10)
+	DIPLOMACIA.registrar(decai, "ajuda", 20, 10, "Ajuda.")
+	var registro := {}
+	for bruto in decai.get("memoria", []):
+		if typeof(bruto) == TYPE_DICTIONARY and String((bruto as Dictionary).get("tipo", "")) == "ajuda":
+			registro = bruto
+	_igual(20, int(registro.get("peso", 0)), "a ajuda entra na memoria com peso 20")
+	_igual(true, bool(decai.get("guerra", false)), "a guerra continua durante o decaimento")
+	_igual(10, DIPLOMACIA.peso_decaido(registro, 30), "em 20 turnos a ajuda de 20 vira 10")
+	_igual(5, DIPLOMACIA.peso_decaido(registro, 50), "em 40 turnos a ajuda de 20 vira 5")
+	_igual(10, DIPLOMACIA.total_da_memoria(decai, 30), "a declaracao de peso zero nao altera a soma")
+
+	# O tributo continua funcionando durante a guerra: um pagamento soma 20 (10 de politica e 10
+	# de memoria), leva a opiniao de 40 para 60 e fecha a paz ate no nivel normal.
+	var com_tributo := longa.duplicate(true)
+	var tributo_aplicado: Dictionary = DIPLOMACIA.aplicar(retrato, com_tributo, neutro, DIPLOMACIA.TRIBUTO, 30)
+	_ok(bool(tributo_aplicado["ok"]), "o tributo continua aceito durante a guerra")
+	_igual(30, int(com_tributo.get("ultimo_tributo", 0)), "o tributo guarda o turno em que foi pago")
+	_ok(_tipos_de_registro(com_tributo).has("tributo"), "o tributo entra na memoria")
+	var pedido_tributo := DIPLOMACIA.pedido_de_paz(retrato, com_tributo, neutro, 30)
+	_igual(60, int(pedido_tributo["opiniao"]), "um tributo leva a opiniao de 40 para 60")
+	_igual(0, int(pedido_tributo["preco"]), "com 60 a paz sai de graca")
+	_igual(true, bool(pedido_tributo["aceita"]), "e o lider aceita a paz")
+	_ok(String(pedido_tributo["motivo"]).find("graça") != -1, "o motivo diz que a paz e de graça")
+	var visao_com_tributo := DIPLOMACIA.resumo(retrato, com_tributo, neutro, 30, 1, IA_RIVAL.LIMIAR_DE_PAZ[IA_RIVAL.DIFICULDADE_NORMAL])
+	_igual(true, bool(visao_com_tributo["acoes"][DIPLOMACIA.PAZ]["ok"]), "com o tributo o normal aceita a paz")
+	_igual(0, int(visao_com_tributo["acoes"][DIPLOMACIA.PAZ]["custo"]), "e nao cobra nada")
+	var politica_tributo: Dictionary = DIPLOMACIA.politica(com_tributo, "m", 30)
+	_igual(-10, int(politica_tributo["linhas"][0]["delta"]), "a guerra longa pesa -10 e nao -30")
+	_ok(String(politica_tributo["linhas"][0]["texto"]).find("20 turnos") != -1, "a linha da guerra cita os 20 turnos")
+	_ok(String(politica_tributo["linhas"][1]["texto"]).find("tributo no turno 30") != -1, "a politica cita o tributo no turno 30")
+	_igual(0, int(politica_tributo["total"]), "a guerra longa e o tributo se anulam na politica")
+
+	# Quem declara guerra paga a memoria de -30: com o desgaste no teto a opiniao fica em 25 e a
+	# paz continua recusada. E o custo do agressor, que o desgaste nao apaga. A prova zera a trava
+	# de tratado que `aplicar(GUERRA)` tambem cria, para medir so o desgaste; a trava e outra regra.
+	var agressor := DIPLOMACIA.nova_relacao("lider", 10)
+	DIPLOMACIA.aplicar(retrato, agressor, neutro, DIPLOMACIA.GUERRA, 10)
+	var tratado_agressor: Dictionary = agressor.get("tratado", {})
+	tratado_agressor["trava_ate"] = 0
+	var pedido_agressor := DIPLOMACIA.pedido_de_paz(retrato, agressor, neutro, 30)
+	_igual(25, int(pedido_agressor["opiniao"]), "quem declara guerra paga a memoria de -30 e o desgaste")
+	_igual(false, bool(pedido_agressor["aceita"]), "com 25 o agressor ainda nao compra a paz")
+	_ok(String(pedido_agressor["motivo"]).find("30") != -1, "e a recusa cita o minimo de 30")
 
 
 func _conferir_paz_inicial() -> void:

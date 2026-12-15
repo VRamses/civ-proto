@@ -87,11 +87,11 @@ Os tamanhos de fonte não são uma lista de conveniências: `tema.gd` escolhe a 
 
 **Estados:** fixo, com destaque quando a unidade a que se refere está selecionada, recolhido quando não há assunto (por exemplo, nenhuma unidade selecionada: o cartão some, não fica vazio).
 
-**Medida:** largura 360 (pesquisa e avisos) a 420 (cidade), margem interna 16, raio 6, fundo `CARTAO`, borda 1 px `BORDA`, sombra dura de 3 px para baixo. Alturas: pesquisa 140, unidade 148, prévia 150.
+**Medida:** largura 360 (pesquisa, unidade e avisos) a 420 (cidade), margem interna 16, raio 6, fundo `CARTAO`, borda 1 px `BORDA`, sombra dura de 3 px para baixo. Alturas: pesquisa 140; unidade de 106 a 194 conforme as fileiras de ação, mais 100 quando a prévia de combate está dentro dela (até 294); os avisos variam com o texto.
 
 **Teclado:** não recebe foco por si; os botões dentro dele recebem.
 
-**Não faça:** cartão que cobre o centro do mapa; dois cartões abertos no mesmo canto; texto de mais de três linhas dentro do cartão; lombada de família em cartão que não pede decisão. As três famílias de lombada são pesquisa, unidade e prévia de ataque, e fora delas só os recados levam faixa, na cor do próprio aviso. O cartão do tutorial e da vitória e o painel da cidade não levam lombada: o cartão se identifica por sombra dura mais texto e o painel por título de 17 px mais fio de 1 px por seção, então a lombada ali seria uma quarta família sem cor livre na paleta.
+**Não faça:** cartão que cobre o centro do mapa; dois cartões abertos no mesmo canto; texto de mais de três linhas dentro do cartão; lombada de família em cartão que não pede decisão. As duas famílias de lombada são pesquisa e unidade; a prévia de combate mora dentro do cartão da unidade, sem lombada própria, e fora delas só os recados levam faixa, na cor do próprio aviso. O cartão do tutorial e da vitória e o painel da cidade não levam lombada: o cartão se identifica por sombra dura mais texto e o painel por título de 17 px mais fio de 1 px por seção.
 
 ### 3. Aba
 

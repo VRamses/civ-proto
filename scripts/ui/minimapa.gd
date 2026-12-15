@@ -1,6 +1,7 @@
 extends Control
-# Minimapa do canto inferior direito: o mapa inteiro numa caixa fixa de 280x190, com o botão de
-# próximo turno logo acima dela (hud.gd, que hoje ocupa esse canto e precisa subir).
+# Minimapa do canto inferior esquerdo: o mapa inteiro numa caixa fixa de 280x190, com o botão de
+# próximo turno logo acima dela (hud.gd). O canto direito é do cartão único de 360 px; a pilha
+# do turno e do mapa passou para a esquerda para o cartão ficar no pé da tela.
 #
 # Uma casa por retângulo. O mapa é hexagonal de topo pontudo (mapa.gd), mas o minimapa desenha um
 # retângulo por casa: 24x18, 34x24 e 44x30 cabem inteiros na caixa, sem sobra e sem corte. A conta
@@ -163,10 +164,10 @@ var _hash_b := 0
 func _ready() -> void:
 	# A caixa é fixa e ela mesma se põe no canto: quem instancia não precisa saber dos números. Os
 	# deslocamentos são negativos a partir do canto inferior direito, como no botão de turno.
-	set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	offset_left = -(MARGEM_DA_TELA + LARGURA)
+	set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	offset_left = MARGEM_DA_TELA
 	offset_top = -(MARGEM_DA_TELA + ALTURA)
-	offset_right = -MARGEM_DA_TELA
+	offset_right = MARGEM_DA_TELA + LARGURA
 	offset_bottom = -MARGEM_DA_TELA
 	# O ponteiro para aqui: clicar e arrastar no minimapa move a câmera, não seleciona casa no mapa
 	# que está atrás dele. Sem foco de teclado, porque o minimapa não tem nada a digitar.

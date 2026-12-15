@@ -193,6 +193,10 @@ O placar, o mapa, as peças e o fim saem iguais. Consertar exige guardar essa ma
 muda o formato do save, então não foi mexido com o dono dormindo; virou a ressalva número um da
 próxima conversa.
 
+**Resolvido em 15/12/2026:** o save passou à versão 7 e guarda as marcas de teto por cidade e de
+missão por casa; `tools/teste_avisos_salvos.gd` prova a ida e volta com 64 provas, e o save da versão
+6 continua aceito. O detalhe está na [nota 104](104-o-que-faltava-depois-da-1-2-0.md).
+
 Também verifiquei que o save do dono continua intacto: os seis arquivos de
 `%APPDATA%\Godot\app_userdata\Civ Proto` saíram byte por byte iguais à cópia de `build/save_backup`
 depois da rodada, e o arquivo da prova (`user://teste_save_no_meio.json`) é apagado no fim.

@@ -16,13 +16,18 @@ extends RefCounted
 # v6: a pesquisa de cada dono guarda "progresso", o mapa de tecnologia para ciência já acumulada
 # no nó que ele largou (troca de pesquisa ou cancelamento). Arquivo v1 a v5 continua aceito: sem a
 # chave o mapa volta vazio, que é o que aqueles arquivos sabiam, porque a sobra não era guardada.
+# v7: a cidade guarda "motivo_travada" ("teto" ou "espaco") junto de "travada", e a missão de
+# recurso guarda "conectados", o conjunto de recursos da revelação. Os dois já viajavam no retrato
+# da v6 por cópia, mas o carregamento os descartava e o aviso se repetia no turno seguinte. Arquivo
+# v1 a v6 continua aceito: cidade travada sem o motivo o refaz pelo teto e pela casa livre, e missão
+# sem o conjunto usa como base o que está conectado na carga, para não concluir sozinha.
 # A lista de salvamentos ("listar") lê a pasta sem abrir partida e classifica cada arquivo com a
 # mesma leitura do carregamento, para a tela não oferecer o que o jogo recusaria; "apagar" some
 # com um arquivo e responde ok e motivo.
 # Formato do envelope e limites: docs/estudio/10-salvar-carregar.md
 # Carregado por preload: const SALVAR := preload("res://scripts/sim/salvar.gd")
 
-const VERSAO := 6
+const VERSAO := 7
 # Versão mais antiga que a leitura ainda aceita. Abaixo disto não existe de onde migrar.
 const VERSAO_MINIMA := 1
 # Catálogo de líderes, lido só para a lista de salvamentos mostrar o povo de cada partida.
@@ -166,6 +171,9 @@ static func ler(caminho: String) -> Dictionary:
 # que a partida antiga não tinha seria mover peça do jogador pelas costas dele.
 # Na v4 não existia melhoria de terreno: ganha lista vazia e unidade sem obra, que é o mundo
 # daquelas partidas. A casa da obra ausente vira (-1, -1), a marca de "sem casa".
+# Na v6 não há campo novo a completar: "progresso" ausente na pesquisa já volta vazio. Na v7 as
+# marcas de aviso ("motivo_travada" e "conectados") também não nascem aqui, porque refazê-las
+# depende do mapa, das cidades e das unidades carregados, e quem carrega completa as que faltam.
 static func migrar(estado: Dictionary, de_versao: int) -> Dictionary:
 	var novo: Dictionary = estado.duplicate(true)
 	var completar_cidade: bool = de_versao == 1
@@ -325,6 +333,15 @@ static func conferir(estado: Dictionary, de_versao: int = VERSAO) -> Dictionary:
 			return _motivo("raio da cidade %d nao e inteiro nao negativo" % posicao)
 		if cidade.has("cultura_gasta") and not _nao_negativo(cidade["cultura_gasta"]):
 			return _motivo("cultura_gasta da cidade %d nao e inteiro nao negativo" % posicao)
+		# A v7 guarda o motivo da trava; arquivo antigo não tem a chave e o carregamento refaz.
+		# Quando existe, só "teto" e "espaco" são motivos conhecidos: outro texto faria o painel
+		# dizer uma coisa e a produção comparar com outra.
+		if cidade.has("motivo_travada"):
+			if typeof(cidade["motivo_travada"]) != TYPE_STRING:
+				return _motivo("motivo_travada da cidade %d nao e texto" % posicao)
+			var motivo_cidade: String = cidade["motivo_travada"]
+			if motivo_cidade != "" and motivo_cidade != "teto" and motivo_cidade != "espaco":
+				return _motivo("motivo_travada da cidade %d nao e teto nem espaco" % posicao)
 
 	# Memória da névoa: arquivo v1 e v2 não tem a chave, e a ausência é formato antigo, não erro.
 	if estado.has("explorado"):
@@ -345,6 +362,30 @@ static func conferir(estado: Dictionary, de_versao: int = VERSAO) -> Dictionary:
 		for indice in range(erguidas.size()):
 			if not _melhoria_em_texto(erguidas[indice]):
 				return _motivo("melhoria %d nao e casa e id em texto" % (indice + 1))
+
+	# Missão de cidade-estado: arquivo anterior à fatia não tem a chave. Quando existe, a missão de
+	# recurso da v7 guarda "conectados" como objeto de recurso para booleano; chave vazia não é
+	# recurso e faria a missão comparar com o nada.
+	if estado.has("ce_missoes"):
+		if typeof(estado["ce_missoes"]) != TYPE_DICTIONARY:
+			return _motivo("ce_missoes nao e objeto")
+		var missoes: Dictionary = estado["ce_missoes"]
+		for chave in missoes.keys():
+			var missao_bruta: Variant = missoes[chave]
+			if typeof(missao_bruta) != TYPE_DICTIONARY:
+				return _motivo("missao da cidade-estado %s nao e objeto" % String(chave))
+			var missao: Dictionary = missao_bruta
+			if not missao.has("conectados"):
+				continue
+			if typeof(missao["conectados"]) != TYPE_DICTIONARY:
+				return _motivo("conectados da missao %s nao e objeto" % String(chave))
+			var conectados: Dictionary = missao["conectados"]
+			for recurso in conectados.keys():
+				if typeof(recurso) != TYPE_STRING or String(recurso).is_empty():
+					return _motivo("recurso da missao %s nao e texto" % String(chave))
+				if typeof(conectados[recurso]) != TYPE_BOOL:
+					return _motivo("valor do recurso %s da missao %s nao e booleano" % [
+						String(recurso), String(chave)])
 
 	return {"ok": true, "motivo": ""}
 

@@ -20,8 +20,9 @@ func _cartao_da_unidade(raiz: Control) -> void:
 	# encolhe até a ajuda, em vez de guardar um vão vazio no rodapé.
 	_cartao_unidade = _painel(CARTAO, UNIDADE_X, UNIDADE_Y, UNIDADE_LARGURA, UNIDADE_ALTURA,
 		T.RAIO_CARTAO, BORDA, true)
-	# Preso no rodapé esquerdo: em tela mais alta que 16:9 (1280x960 dá 1200 de altura lógica)
-	# o cartão desce junto com o canto em vez de ficar boiando 300 unidades acima dele.
+	# Preso no canto inferior direito: em tela mais alta que 16:9 o cartão desce junto com o
+	# canto em vez de ficar boiando no meio, e em tela mais estreita ele acompanha a borda.
+	_ancorar_a_direita(_cartao_unidade, T.MARGEM_TELA)
 	_ancorar_a_esquerda_e_embaixo(_cartao_unidade, T.MARGEM_TELA)
 	_cartao_unidade.visible = false
 	raiz.add_child(_cartao_unidade)
@@ -31,19 +32,19 @@ func _cartao_da_unidade(raiz: Control) -> void:
 
 	_lbl_unid_nome = _rotulo("Colono", T.TEXTO_CORPO, TEXTO)
 	_lbl_unid_nome.position = Vector2(16.0, 10.0)
-	_lbl_unid_nome.size = Vector2(200.0, 24.0)
+	_lbl_unid_nome.size = Vector2(180.0, 24.0)
 	_lbl_unid_nome.clip_text = true
 	_lbl_unid_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_unidade.add_child(_lbl_unid_nome)
 
 	_lbl_unid_vida = _rotulo("", T.TEXTO_1, SECUNDARIO)
-	_lbl_unid_vida.position = Vector2(216.0, 13.0)
+	_lbl_unid_vida.position = Vector2(196.0, 13.0)
 	_lbl_unid_vida.size = Vector2(148.0, 20.0)
 	_lbl_unid_vida.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_cartao_unidade.add_child(_lbl_unid_vida)
 
 	# Barra de vida: trilho fixo e preenchimento proporcional a VIDA_CHEIA.
-	_trilho_unidade = _painel(T.CARTAO_ALTO, 16.0, 40.0, 348.0, 4.0, T.RAIO_BARRA, BORDA)
+	_trilho_unidade = _painel(T.CARTAO_ALTO, 16.0, 40.0, UNIDADE_INTERNA, 4.0, T.RAIO_BARRA, BORDA)
 	_cartao_unidade.add_child(_trilho_unidade)
 
 	_barra_unidade = _painel(VERDE, 16.0, 40.0, 0.0, 4.0, T.RAIO_BARRA, T.SEM_BORDA)
@@ -51,7 +52,7 @@ func _cartao_da_unidade(raiz: Control) -> void:
 
 	_lbl_unid_detalhe = _rotulo("", T.TEXTO_1, SECUNDARIO)
 	_lbl_unid_detalhe.position = Vector2(16.0, 52.0)
-	_lbl_unid_detalhe.size = Vector2(348.0, 20.0)
+	_lbl_unid_detalhe.size = Vector2(UNIDADE_INTERNA, 20.0)
 	_lbl_unid_detalhe.clip_text = true
 	_lbl_unid_detalhe.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cartao_unidade.add_child(_lbl_unid_detalhe)
@@ -114,17 +115,19 @@ func _cartao_da_unidade(raiz: Control) -> void:
 
 func _acao(texto: String, primaria: bool) -> Button:
 	# Botão de ação do cartão: herda cor, borda, raio e os quatro estados do botão comum, e
-	# o que muda vem dos tokens, não de número solto. A tipografia é a de ação (13 px), o
-	# respiro interno é ESPACO_3 e a medida é a coluna fixa do fluxo: toda ação tem o mesmo
-	# tamanho, então nenhuma fica maior ou menor por causa do texto que carrega.
+	# o que muda vem dos tokens, não de número solto. A tipografia é a de ação (13 px) e a
+	# medida é a coluna fixa do fluxo: toda ação tem o mesmo tamanho, então nenhuma fica maior
+	# ou menor por causa do texto que carrega. O cartão único tem 360 px e a coluna da grade
+	# caiu para 104; com o respiro de 8 px o rótulo mais longo (Construir) cabe sem empurrar o
+	# botão para 108 e estourar a fileira de três colunas.
 	var botao := _botao(texto, primaria)
 	botao.add_theme_font_size_override("font_size", T.TEXTO_ACAO)
 	for estado in ["normal", "hover", "pressed", "disabled", "focus"]:
 		var caixa: StyleBox = botao.get_theme_stylebox(estado)
 		if caixa is StyleBoxFlat:
 			var estilo: StyleBoxFlat = caixa
-			estilo.content_margin_left = float(T.ESPACO_3)
-			estilo.content_margin_right = float(T.ESPACO_3)
+			estilo.content_margin_left = float(T.ESPACO_2)
+			estilo.content_margin_right = float(T.ESPACO_2)
 	botao.custom_minimum_size = Vector2(UNIDADE_LARGURA_DA_GRADE, UNIDADE_ALTURA_DA_ACAO)
 	botao.size = botao.custom_minimum_size
 	return botao
@@ -160,6 +163,11 @@ func _linha_de_acoes() -> void:
 	# ancorado no rodapé), nunca para fora da tela. O item pode pedir mais de uma coluna: é o
 	# caso do Construir do trabalhador, que escreve o nome da obra no rótulo.
 	var colunas := UNIDADE_COLUNAS_DA_ACAO
+	var y_das_acoes := UNIDADE_Y_DAS_ACOES
+	if _previa_aberta:
+		# A prévia ocupa uma faixa entre o detalhe e os botões; a grade desce inteira e o
+		# cartão cresce para cima, sem cobrir nenhum botão.
+		y_das_acoes += UNIDADE_PREVIA_ALTURA + UNIDADE_PREVIA_VAO
 	var fileira := 0
 	var usadas := 0
 	var altura_das_fileiras := 0
@@ -174,10 +182,10 @@ func _linha_de_acoes() -> void:
 		botao.size = botao.custom_minimum_size
 		botao.position = Vector2(
 			float(T.MARGEM_CARTAO) + float(usadas) * (UNIDADE_LARGURA_DA_GRADE + float(T.ESPACO_2)),
-			UNIDADE_Y_DAS_ACOES + float(fileira) * UNIDADE_PASSO_DA_FILEIRA)
+			y_das_acoes + float(fileira) * UNIDADE_PASSO_DA_FILEIRA)
 		usadas += vao
 	var fileiras := 0 if acoes.is_empty() else fileira + 1
-	var altura_dos_botoes := UNIDADE_Y_DAS_ACOES + float(fileiras) * UNIDADE_PASSO_DA_FILEIRA
+	var altura_dos_botoes := y_das_acoes + float(fileiras) * UNIDADE_PASSO_DA_FILEIRA
 	var altura := altura_dos_botoes + UNIDADE_ALTURA_DA_AJUDA + T.ESPACO_2
 	if _lbl_unid_ajuda != null:
 		_lbl_unid_ajuda.position.y = altura_dos_botoes
@@ -186,8 +194,10 @@ func _linha_de_acoes() -> void:
 		# jogador agiu, e uma condição normal da classe nunca foi erro dele.
 		_pintar_texto(_lbl_unid_ajuda, SECUNDARIO)
 	_cartao_unidade.size.y = altura
-	# Ancorado pelo rodapé: com a segunda fileira o cartão cresce para cima e continua inteiro
-	# dentro da tela. Mexer só na altura deixaria a base 28 px fora do canto inferior direito.
+	# Ancorado pelo canto inferior direito: com a segunda fileira ou com a prévia o cartão
+	# cresce para cima e continua inteiro dentro da tela. Mexer só na altura deixaria a base
+	# fora do canto; mexer só na âncora horizontal deixaria o pé fora da margem.
+	_ancorar_a_direita(_cartao_unidade, T.MARGEM_TELA)
 	_ancorar_a_esquerda_e_embaixo(_cartao_unidade, T.MARGEM_TELA)
 	# A lombada acompanha o cartão: ela é o que fecha a peça visualmente e não pode parar no
 	# meio quando a unidade ganha a segunda fileira de ações.
@@ -278,6 +288,12 @@ func _abrir_promocao() -> void:
 		# prometer escolha que a regra não dá.
 		return
 	_desenhar_promocao()
+	# A placa fica logo acima do cartão, na mesma coluna de 360 px: o botão que a abriu e as
+	# opções que ela oferece ficam na mesma altura de olho. O piso de 72 px a mantém abaixo da
+	# barra do topo mesmo quando o cartão tem duas fileiras e a prévia aberta.
+	var altura := _painel_promocao.size.y
+	var y := _cartao_unidade.position.y - altura - T.ESPACO_4 if _cartao_unidade != null else PROMOCAO_Y
+	_painel_promocao.position = Vector2(UNIDADE_X, maxf(72.0, y))
 	_painel_promocao.visible = true
 
 
@@ -337,52 +353,61 @@ func _desenhar_promocao() -> void:
 
 
 func _cartao_da_previa(raiz: Control) -> void:
-	# A prévia do combate não é um segundo cartão: é uma faixa de 380 x 150 com o mesmo pé do
-	# cartão da unidade, e quem diz o x e o y é _por_a_previa_ao_lado_do_cartao(), a cada vez que
-	# ela aparece. Nasce aqui no lugar do cartão só para ter tamanho e estilo iguais aos dele.
-	_cartao_previa = _painel(CARTAO, UNIDADE_X, UNIDADE_Y, UNIDADE_LARGURA, UNIDADE_ALTURA,
-		T.RAIO_CARTAO, BORDA, true)
-	# Mesmo rodapé do cartão da unidade: em 900 a base fica em 734, e a âncora mantém a linha
-	# de base igual em qualquer altura de tela.
-	_ancorar_a_esquerda_e_embaixo(_cartao_previa, T.MARGEM_TELA)
+	# A prévia do combate não é um segundo cartão: é uma faixa interna do cartão da unidade,
+	# entre o detalhe e a grade de ações, e nasce como filha dele para subir e descer junto.
+	# O fundo, a borda e a lombada são os do próprio cartão; aqui só entra uma linha divisória
+	# e o texto, para a prévia ser lida como parte da mesma peça.
+	_cartao_previa = Control.new()
+	_cartao_previa.name = "PreviaDoAtaque"
+	_cartao_previa.position = Vector2(0.0, UNIDADE_PREVIA_Y)
+	_cartao_previa.size = Vector2(UNIDADE_LARGURA, UNIDADE_PREVIA_ALTURA)
+	# A prévia é leitura: não pode roubar o clique dos botões que ficam abaixo dela.
+	_cartao_previa.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cartao_previa.visible = false
-	raiz.add_child(_cartao_previa)
-	# Vermelho na lombada: prévia de ataque é a família do combate, e é a única cor da tela
-	# que anuncia consequência antes de o jogador clicar.
-	_faixa_do_cartao(_cartao_previa, VERMELHO, 150.0)
+	_cartao_unidade.add_child(_cartao_previa)
+
+	var divisor := _painel(BORDA, 16.0, 0.0, UNIDADE_INTERNA, 1.0, 0.0, T.SEM_BORDA)
+	divisor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cartao_previa.add_child(divisor)
 
 	var rotulo := _rotulo("PRÉVIA DO ATAQUE", T.TEXTO_1, FRACO)
-	rotulo.position = Vector2(16.0, 10.0)
+	rotulo.position = Vector2(16.0, 6.0)
+	rotulo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cartao_previa.add_child(rotulo)
 
 	_lbl_prev_mata = _rotulo("mata", T.TEXTO_1, VERMELHO)
-	_lbl_prev_mata.position = Vector2(304.0, 10.0)
+	_lbl_prev_mata.position = Vector2(UNIDADE_LARGURA - 16.0 - 60.0, 6.0)
 	_lbl_prev_mata.size = Vector2(60.0, 18.0)
 	_lbl_prev_mata.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lbl_prev_mata.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cartao_previa.add_child(_lbl_prev_mata)
 
 	_lbl_prev_alvo = _rotulo("", T.TEXTO_2, TEXTO)
-	_lbl_prev_alvo.position = Vector2(16.0, 32.0)
-	_lbl_prev_alvo.size = Vector2(348.0, 22.0)
+	_lbl_prev_alvo.position = Vector2(16.0, 26.0)
+	_lbl_prev_alvo.size = Vector2(UNIDADE_INTERNA, 22.0)
+	_lbl_prev_alvo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cartao_previa.add_child(_lbl_prev_alvo)
 
 	_lbl_prev_volta = _rotulo("", T.TEXTO_1, SECUNDARIO)
-	_lbl_prev_volta.position = Vector2(16.0, 58.0)
-	_lbl_prev_volta.size = Vector2(348.0, 20.0)
+	_lbl_prev_volta.position = Vector2(16.0, 48.0)
+	_lbl_prev_volta.size = Vector2(UNIDADE_INTERNA, 20.0)
+	_lbl_prev_volta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cartao_previa.add_child(_lbl_prev_volta)
 
 	# O preço do ataque em movimento, na mesma linguagem do cartão da unidade: o número que
 	# o combate desconta aparece antes do clique, e não só depois, quando já não há volta.
 	_lbl_prev_custo = _rotulo("", T.TEXTO_1, FRACO)
-	_lbl_prev_custo.position = Vector2(16.0, 82.0)
-	_lbl_prev_custo.size = Vector2(348.0, 20.0)
+	_lbl_prev_custo.position = Vector2(16.0, 68.0)
+	_lbl_prev_custo.size = Vector2(UNIDADE_INTERNA, 20.0)
+	_lbl_prev_custo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cartao_previa.add_child(_lbl_prev_custo)
 
 	# Com a previsão recusada, o motivo ocupa o lugar dos números, em texto apagado.
 	_lbl_prev_motivo = _rotulo("", T.TEXTO_1, FRACO)
-	_lbl_prev_motivo.position = Vector2(16.0, 32.0)
-	_lbl_prev_motivo.size = Vector2(348.0, 76.0)
+	_lbl_prev_motivo.position = Vector2(16.0, 26.0)
+	_lbl_prev_motivo.size = Vector2(UNIDADE_INTERNA, 56.0)
 	_lbl_prev_motivo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_prev_motivo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cartao_previa.add_child(_lbl_prev_motivo)
 
 
@@ -856,7 +881,7 @@ func mostrar_unidade(dados: Dictionary) -> void:
 	var vida: int = int(dados.get("vida", 0))
 	var pct := clampf(float(vida) / float(VIDA_CHEIA), 0.0, 1.0)
 	_lbl_unid_vida.text = "Vida  %d / %d" % [vida, VIDA_CHEIA]
-	_barra_unidade.size.x = roundf(348.0 * pct)
+	_barra_unidade.size.x = roundf(UNIDADE_INTERNA * pct)
 	_pintar_barra(_barra_unidade, _cor_da_vida(pct))
 
 	var forca_da_unidade: int = int(dados.get("forca", 0))
@@ -941,7 +966,7 @@ func mostrar_unidade(dados: Dictionary) -> void:
 
 	# Um cartão por vez: com a cidade ou a casa abertas, o cartão fica pronto por baixo e
 	# aparece quando elas fecharem. A prévia do ataque não é um segundo cartão, é uma faixa
-	# colada no topo deste, então ela não tira o cartão da tela nem os botões dele.
+	# interna deste, então ela não tira o cartão da tela nem os botões dele.
 	if _cartao_ativo == "":
 		_cartao_ativo = "unidade"
 	_aplicar_cartoes()
@@ -1042,11 +1067,17 @@ func mostrar_previsao(dados: Dictionary) -> void:
 		return
 	var ok: bool = bool(dados.get("ok", false))
 	var mata: bool = bool(dados.get("mata", false))
-	# A prévia é uma faixa ao lado do cartão da unidade, e não um painel que o substitui: o
+	# A prévia é uma faixa dentro do cartão da unidade, e não um painel que o substitui: o
 	# cartão continua na tela com os botões dele, porque a prévia fica aberta enquanto o jogador
 	# pensa, e os botões são justamente o que ele vai usar depois de ler o número.
+	var abriu := not _previa_aberta
 	_previa_aberta = true
 	_cartao_ativo = "previa"
+	# A faixa interna entra acima da grade: o cartão cresce para cima e os botões descem
+	# junto, sem sumir nem trocar de lugar entre um quadro e outro. Atualizar a prévia aberta
+	# com o mesmo alvo não refaz a grade a cada quadro.
+	if abriu:
+		_linha_de_acoes()
 	_aplicar_cartoes()
 	_lbl_prev_alvo.visible = ok
 	_lbl_prev_volta.visible = ok
@@ -1094,12 +1125,18 @@ func mostrar_previsao(dados: Dictionary) -> void:
 func esconder_previsao() -> void:
 	if _cartao_previa == null:
 		return
+	var estava_aberta := _previa_aberta
 	_previa_aberta = false
 	_cartao_previa.visible = false
 	# A faixa sai e o cartão da unidade continua onde estava: a unidade segue selecionada, e
 	# quem abriu um painel de leitura não pode ser surpreendido por ele reaberto aqui.
 	if _cartao_ativo == "previa":
 		_cartao_ativo = "unidade" if _unidade_em_exibicao >= 0 else ""
+	# A faixa sai e a grade volta para cima: o cartão encolhe para a altura de sempre. Sem
+	# essa conta o vão da prévia ficaria vazio até a próxima atualização do cartão. A chamada
+	# repetida com a prévia já fechada não refaz o cartão a cada quadro.
+	if estava_aberta:
+		_linha_de_acoes()
 
 
 # ------------------------------------------------------------------ um cartão por vez
@@ -1136,7 +1173,7 @@ func _devolver_o_cartao_do_momento() -> bool:
 func _aplicar_cartoes() -> void:
 	# Porta única da visibilidade do cartão do momento e da faixa da prévia. Com um painel de
 	# leitura aberto nada disso aparece; fora dele, o cartão segue a unidade em exibição e a
-	# faixa segue a prévia, sempre colada no lado do cartão.
+	# faixa segue a prévia, sempre dentro do cartão.
 	var leitura := _cartao_ativo == "cidade" or _cartao_ativo == "casa"
 	var tem_unidade := _unidade_em_exibicao >= 0
 	if _cartao_unidade != null:
@@ -1144,16 +1181,14 @@ func _aplicar_cartoes() -> void:
 	if _cartao_previa != null:
 		_cartao_previa.visible = tem_unidade and _previa_aberta and not leitura
 		if _cartao_previa.visible:
-			_por_a_previa_ao_lado_do_cartao()
+			_por_a_previa_dentro_do_cartao()
 
 
-func _por_a_previa_ao_lado_do_cartao() -> void:
-	# A faixa mora ao lado do cartão, encostada no mesmo pé da tela e com os 16 px de respiro que
-	# separam um cartão do outro. Acima do cartão não cabe: a coluna da esquerda, de 468 a 579, é do
-	# painel do progresso, e uma faixa de 150 px bateria nele. Ao lado, ela fica na mesma linha de
-	# leitura do cartão: o número do combate e os botões que o aplicam, na mesma altura de olho.
-	_ancorar_a_esquerda_e_embaixo(_cartao_previa, T.MARGEM_TELA)
-	_cartao_previa.position.x = UNIDADE_X + UNIDADE_LARGURA + T.ESPACO_4
+func _por_a_previa_dentro_do_cartao() -> void:
+	# A prévia mora dentro do cartão, abaixo do detalhe e acima da grade de ações. A posição
+	# é relativa ao próprio cartão, então ela sobe e desce junto quando o cartão cresce para
+	# cima; o x zero alinha a faixa com a largura inteira da peça.
+	_cartao_previa.position = Vector2(0.0, UNIDADE_PREVIA_Y)
 
 
 # ------------------------------------------------------------------ painel da cidade

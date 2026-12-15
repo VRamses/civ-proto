@@ -174,23 +174,24 @@ validar.cmd
 ```
 
 O primeiro comando pega erro de script. Os seguintes rodam as baterias sem abrir janela, uma suíte por
-comando: combate (104 provas), simulação (901), inspeção (5.779), diplomacia (1.288), acessibilidade
-(831), cidade (564), salvar e carregar (501), vitória e Legado (356), escolha de nação e líder (320),
-peças de modelo (316), tela de título (304), decisão do rival (258), ações (219), recursos (215),
-pesquisa (212), partida inteira (206), atualizações (177), retrato (165), visão e névoa (150),
-exclusivas (146), painel da cidade (140), construção (131), melhoria (118), tutorial (113),
-configuração (112), textura (109), governo (105), eventos (97), árvore de tecnologia (96), tecnologias
-(96), dourada e pessoas (86), promoções (84), economia (82), música (82), território (76), melhorias
-(71), grupo (63), políticas (61), grandes pessoas (61), fronteira (60), maravilhas (59), dourada (59),
-conteúdo integrado (56), cidades em estado (52), embarque (50), doutrinas (46), minimapa (35), som (35),
-bárbaros (30) e turno fatiado (13): são cinquenta suítes e **15.286 provas**, e a soma sai das linhas
-`provas:` da saída do `rodar_testes.cmd`, porque soma escrita à mão envelhece a cada suíte nova. O
-validador da proposta de conteúdo soma mais 25 provas de script. A partida inteira
+comando: inspeção (5.779 provas), diplomacia (1.407), acessibilidade (988), simulação (901), cidade
+(567), salvar e carregar (504), vitória e Legado (368), tela de título (330), escolha de nação e líder
+(320), peças de modelo (316), decisão do rival (289), partida (248), pesquisa (224), ações (219),
+recursos (215), atualizações (177), retrato (165), painel da cidade (158), visão e névoa (150),
+exclusivas (146), construção (134), melhoria (118), tutorial (113), configuração (112), textura (109),
+governo (105), combate (104), eventos (97), tecnologias (96), árvores (92),
+território (87), dourada e pessoas (86), promoções (84), economia (82), música (82), partida inteira
+até o painel de fim (80), melhorias (71), avisos salvos (64), grupo (63), políticas (61), grandes
+pessoas (61), conteúdo integrado (61), fronteira (60), maravilhas (59), dourada (59), cidades em
+estado (52), embarque (50), doutrinas (46), minimapa (35), som (35), bárbaros (30) e turno fatiado
+(13): são cinquenta e duas suítes e **15.872 provas**, e a soma sai das linhas `provas:` da saída do
+`rodar_testes.cmd`, porque soma escrita à mão envelhece a cada suíte nova. O validador da proposta de
+conteúdo soma mais 25 provas de script. A partida inteira
 inclui o rival fundando cidade e produzindo em 60 turnos, quarenta turnos do rival sem nenhuma ordem
 recusada, e duas partidas com a mesma semente terminando com a mesma assinatura. Salvar e carregar
 prova ida e volta do retrato, recusa de arquivo inválido e de versão diferente. Cidade e produção prova o
 cancelamento da fila, a recusa em cidade do rival, o motivo de cidade travada, o rendimento dos
-edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 901 provas de cena,
+edifícios e a defesa de muralha e quartel vinda do dado. O `--autotest` roda 1.008 provas de cena,
 incluindo as onze provas de textura do terreno, as cinco da vegetação (mínimo de quatro árvores por
 casa de mata, teto de árvores por casa, casa cheia, árvore e pedra entregues e a contagem de
 triângulos da vegetação), as trinta e duas das peças 3D (a unidade assenta

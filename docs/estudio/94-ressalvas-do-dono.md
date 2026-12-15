@@ -183,3 +183,17 @@ da guerra decair. Se o dono quiser a paz mais fácil, o caminho é o desgaste de
 com o tempo de guerra, como no Civ V) ou baixar as três barras; nenhum dos dois entrou sem a palavra
 dele.
 
+**Atualização de 15/12/2026:** o desgaste de guerra entrou. Cada turno de guerra devolve 1 ponto da
+memória negativa, até o teto de 20 pontos de volta (opinião mínima 10 abaixo do que a memória tirava),
+e cada 2 pontos de desgaste dão 1 de desconto no preço da paz, até 10 de ouro. As barras 40/55/70
+continuam as mesmas: num líder neutro a guerra deixa a opinião em 20, abaixo do piso de 30, e a paz
+nem é oferecida; após 10 turnos a opinião chega a 30, primeira janela de paz, já com 15 de ouro de
+preço; aos 20 turnos chega a 40 e o preço cai para 10. No normal, a barra de 55 ainda não fecha só
+esperando o desgaste: com 40 de opinião, um tributo de 15 de ouro leva a 60 e fecha. A guerra que já
+estava num save antigo começa o relógio no turno em que foi carregada, sem desgaste retroativo.
+De passagem, a trava de tratado deixou de pesar para sempre: `politica` cobrava -6 enquanto
+`trava_ate` fosse maior que zero, sem comparar com o turno, e `aceitaria` já comparava. Agora as duas
+funções usam o mesmo turno, e a opinião volta depois que a promessa quebrada expira. Medido em
+`tools/teste_diplomacia.gd` (1.407 provas), que cobre o desgaste, o desconto, a recusa e a trava de
+tratado.
+

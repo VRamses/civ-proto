@@ -644,8 +644,12 @@ topo: nome da nação em `TEXTO_5`, uma dica rotativa e a barra de 520x6.
 
 ### 3. O minimapa
 
-`scripts/ui/minimapa.gd`, um `Control` de 280x190 na margem direita inferior, 20 pixels das duas
-bordas, logo abaixo do botão de turno.
+`scripts/ui/minimapa.gd`, um `Control` de 280x190 na margem esquerda inferior, 20 pixels das duas
+bordas, logo abaixo do botão de turno. Em 15/12/2026 o minimapa, o botão de turno e o painel do
+progresso passaram do canto direito para o esquerdo, na mesma coluna, para liberar o canto inferior
+direito ao cartão único de 360 px; minimapa e botão ficam a 20 px da borda esquerda e o painel do
+progresso, de 360 px de largura, a 16 px, acima do botão. As medidas do minimapa e do botão (280x190
+e 280x52) e as folgas de 8 e 20 px não mudaram.
 
 - **Largura igual à do botão.** O dono pediu que a caixa tivesse a mesma largura do botão de
   próximo turno, que mede 280x52 e mora logo acima dela. A caixa passou para 280x190, e o botão

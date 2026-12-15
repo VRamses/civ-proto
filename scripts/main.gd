@@ -6594,6 +6594,9 @@ func _frame_for_shot() -> void:
 			hud.vez_em_exibicao(), caixa.size.x, caixa.size.y, caixa.global_position.x,
 			caixa.global_position.y])
 	await RenderingServer.frame_post_draw
+	print("medida da captura: janela=%s visivel=%s escala=%.2f cartao=%s" % [
+		str(get_window().size), str(get_viewport().get_visible_rect().size),
+		get_window().content_scale_factor, str(hud._cartao_unidade.get_global_rect())])
 	if _linha_rota != null:
 		# O que a imagem realmente tem: lido depois de assentar o quadro, e não no clique, quando
 		# a malha da rota ainda não tinha sido reconstruída.
@@ -7917,8 +7920,8 @@ func _autotest_partida_nova() -> void:
 	_ok_print(povo_escolhido == id_alvo and oponentes_escolhidos.size() == 3,
 		"e a escolha fica guardada para o R recomeçar com ela")
 
-	# 10. O minimapa fica no canto inferior direito, abaixo do botão do turno, e leva a câmera
-	# para a casa clicada.
+	# 10. O minimapa fica no canto inferior esquerdo, abaixo do botão do turno, e leva a câmera
+	# para a casa clicada. O canto direito é do cartão único de 360 px, que precisa do pé da tela.
 	var mini = hud.minimapa
 	_ok_print(mini != null and mini.esta_pronto(), "o minimapa existe e já conhece a partida")
 	if mini != null:
@@ -7926,9 +7929,15 @@ func _autotest_partida_nova() -> void:
 		_ok_print(caixa.size == Vector2(280.0, 190.0),
 			"o minimapa mede 280x190 (%s)" % str(caixa.size))
 		var quadro: Rect2 = get_viewport().get_visible_rect()
-		_ok_print(is_equal_approx(quadro.end.x - caixa.end.x, 20.0)
+		_ok_print(is_equal_approx(caixa.position.x, 20.0)
 			and is_equal_approx(quadro.end.y - caixa.end.y, 20.0),
-			"e encosta 20 px nas bordas direita e de baixo (%s)" % str(caixa))
+			"e encosta 20 px nas bordas esquerda e de baixo (%s)" % str(caixa))
+		var cartao_da_unidade: Control = hud._cartao_unidade
+		var caixa_do_cartao: Rect2 = cartao_da_unidade.get_global_rect() if cartao_da_unidade != null else Rect2()
+		_ok_print(is_equal_approx(quadro.end.x - caixa_do_cartao.end.x, 16.0)
+			and is_equal_approx(caixa_do_cartao.size.x, 360.0),
+			"o cartao da unidade fica no canto inferior direito, 360 px e 16 da borda (%s)"
+				% str(caixa_do_cartao))
 		var botao_do_turno: Button = hud.botao_do_turno()
 		var caixa_do_botao: Rect2 = botao_do_turno.get_global_rect() if botao_do_turno != null else Rect2()
 		_ok_print(is_equal_approx(caixa.size.x, caixa_do_botao.size.x),

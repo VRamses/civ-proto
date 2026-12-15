@@ -4,6 +4,15 @@ Documento de integração da tarefa E5.2 do backlog. A camada de arquivo mora em
 não conhece `jogo.gd`, nem cena, nem botão: recebe dicionário, devolve dicionário. Quem chama é a cena,
 que é do lead.
 
+> **Atualização de 15/12/2026.** Este documento é o retrato da entrega E5.2 e ficou congelado na
+> versão 4 de formato. O formato atual é a versão 7: a 5 trouxe as melhorias de terreno, a 6 o
+> progresso de pesquisa por nó e a 7 o motivo da cidade travada e o conjunto de recursos da missão
+> de cidade-estado. Onde o texto diz "hoje 4", vale a versão atual; o desenho do envelope, as
+> funções públicas, a leitura de pasta e os limites continuam os mesmos. As mudanças de 5 a 7 estão
+> em [58](58-eureka-e-desconto.md), [62](62-partida-automatica.md) e
+> [104](104-o-que-faltava-depois-da-1-2-0.md). As contagens de prova desta página são as da E5.2;
+> `tools/teste_salvar.gd` tem 504 provas hoje.
+
 A fase 5 subiu o formato para a **versão 2** (território por cidade) e a leitura passou a aceitar a
 versão 1, convertendo o que faltava em vez de recusar. A fase 15 subiu para a **versão 3**, que leva
 ao disco a memória da névoa de guerra na chave `explorado`; as versões 1 e 2 continuam aceitas, e o

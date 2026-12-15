@@ -173,6 +173,10 @@ Fechar isso é guardar a marca de "já avisei" no retrato (teto de unidades por 
 cidade-estado por casa), o que muda o formato do save. Fica anotado como ressalva para o dono decidir,
 não foi mexido nesta rodada.
 
+**Resolvido em 15/12/2026:** o save passou à versão 7 e guarda as duas marcas (motivo de cidade
+travada e casas de missão já conectadas); a suíte nova `tools/teste_avisos_salvos.gd` prova a ida e
+volta com 64 provas, e o save da versão 6 continua aceito. O detalhe está na [nota 104](104-o-que-faltava-depois-da-1-2-0.md).
+
 ## 8. O que a suíte não cobre
 
 - o jogador é a IA: a prova não passa por clique, tecla ou menu;

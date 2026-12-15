@@ -334,9 +334,10 @@ func _conferir_save_no_meio() -> void:
 		"a partida carregada termina com o mesmo motivo")
 	_ok(int(estado_da_carga.get("vencedor", -1)) == int(estado_do_vivo.get("vencedor", -1)),
 		"a partida carregada termina com o mesmo vencedor (dono %d)" % int(estado_da_carga.get("vencedor", -1)))
-	# A unica diferenca que aparece no fim e a contagem de eventos: carregar repete alguns avisos
-	# que a partida sem parar ja tinha dado (teto de unidades da cidade, missao de cidade-estado).
-	# O resto do estado, tirado o contador de eventos, sai identico, e a nota 98 registra o achado.
+	# A contagem de eventos ainda pode diferir no fim, porque carregar em silencio deixa de repetir
+	# alguns avisos que a partida sem parar ja tinha dado; a nota 98 registra o achado. Os avisos
+	# de teto e de missao de recurso agora viajam no save, com prova propria em
+	# tools/teste_avisos_salvos.gd; o resto do estado, tirado o contador de eventos, sai identico.
 	var re := RegEx.new()
 	re.compile("eventos=\\d+")
 	var sem_eventos_do_vivo: String = String(re.sub(String(vivo.assinatura()), "eventos=N", true))

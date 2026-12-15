@@ -296,7 +296,7 @@ com a constante da base e passou a ler a tela lógica do viewport, com âncora n
 | limite da dica | `LARGURA - ESPACO_4` | `largura_da_tela() - ESPACO_4` |
 | pilha de avisos | x fixo em 1040 | ancorada à direita, margem 16 |
 | painel da cidade | `CIDADE_X` | ancorado à direita, margem 16 |
-| cartão da unidade e cartão da prévia | `UNIDADE_Y` e 734 | ancorados embaixo, margem 16 |
+| cartão da unidade (com a prévia dentro desde 15/12/2026) | `UNIDADE_Y` e 734 | ancorados embaixo, margem 16 |
 | cartões de fim, menu e partida nova | x e y fixos | centrados nos dois eixos |
 | cartões de tecnologia e diplomacia | x fixo | centrados na largura |
 | as quatro cortinas | `LARGURA, ALTURA` | `largura_da_tela(), altura_da_tela()` mais `PRESET_FULL_RECT` |

@@ -51,6 +51,15 @@ func _painel_do_progresso(raiz: Control) -> void:
 	# de 29,32,37 sob o papel e este ia da borda direto ao mapa).
 	_painel_prog = _painel(CARTAO, PROG_X, PROG_Y, PROG_LARGURA, PROG_ALTURA, T.RAIO_CARTAO, BORDA, true)
 	_painel_prog.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Ancorado pelo pé, não pelo topo: em tela mais larga que 16:9 o quadro lógico perde altura
+	# (790 em 3440x1440) e um topo fixo em 468 faria o cartão descer sobre o botão do turno e o
+	# minimapa, que agora dividem o canto esquerdo. O valor 300 é a folga que o cartão mais alto
+	# (132) deixa abaixo dele em 1600x900, onde começa o botão em 630.
+	_painel_prog.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_painel_prog.offset_left = PROG_X
+	_painel_prog.offset_right = PROG_X + PROG_LARGURA
+	_painel_prog.offset_top = -PROG_FUNDO - PROG_ALTURA
+	_painel_prog.offset_bottom = -PROG_FUNDO
 	_painel_prog.visible = false
 	raiz.add_child(_painel_prog)
 
@@ -80,8 +89,12 @@ func _painel_do_progresso(raiz: Control) -> void:
 	# depois do painel na árvore para o anel de foco, que cresce para fora, não ficar por baixo.
 	_aba_vitoria = _botao("Vitória", false)
 	_aba_vitoria.name = "AbaVitoria"
-	_aba_vitoria.position = Vector2(PROG_X, PROG_Y - 36.0)
-	_aba_vitoria.size = Vector2(104.0, 32.0)
+	# A aba anda colada no topo do cartão, que agora é ancorado pelo pé (ver _ajustar abaixo).
+	_aba_vitoria.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_aba_vitoria.offset_left = PROG_X
+	_aba_vitoria.offset_right = PROG_X + 104.0
+	_aba_vitoria.offset_top = -PROG_FUNDO - PROG_ALTURA - 36.0
+	_aba_vitoria.offset_bottom = -PROG_FUNDO - PROG_ALTURA - 4.0
 	_aba_vitoria.custom_minimum_size = Vector2(104.0, 32.0)
 	_aba_vitoria.tooltip_text = "Abrir o caminho da vitória"
 	_aba_vitoria.visible = false
@@ -102,9 +115,14 @@ func _ajustar_cartao_progresso() -> void:
 	var medida: float = ceilf(fonte.get_multiline_string_size(String(_lbl_prog_texto.text),
 		HORIZONTAL_ALIGNMENT_LEFT, PROG_LARGURA - 32.0, tamanho, LINHAS_DO_PROGRESSO).y)
 	var altura: float = maxf(PROG_ALTURA, 30.0 + medida + float(T.ESPACO_1) + 26.0)
-	_painel_prog.size = Vector2(PROG_LARGURA, altura)
+	_painel_prog.offset_top = -PROG_FUNDO - altura
+	_painel_prog.offset_bottom = -PROG_FUNDO
+	_painel_prog.offset_right = PROG_X + PROG_LARGURA
 	_lbl_prog_texto.size = Vector2(PROG_LARGURA - 32.0, altura - 60.0)
 	_lbl_prog_rodape.position.y = altura - 26.0
+	if _aba_vitoria != null:
+		_aba_vitoria.offset_top = -PROG_FUNDO - altura - 36.0
+		_aba_vitoria.offset_bottom = -PROG_FUNDO - altura - 4.0
 
 
 # ------------------------------------------------------------------ tela de tecnologia

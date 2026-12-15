@@ -230,6 +230,11 @@ const PROG_LARGURA := 360.0
 const PROG_X := 16.0
 const PROG_Y := 468.0
 const PROG_ALTURA := 104.0
+# Distância entre o pé do cartão do progresso e o pé lógico do quadro. Em 1600x900 o cartão
+# mais alto (132) termina em 600 e o botão do turno começa em 630; ancorado embaixo, o cartão
+# sobe junto quando a tela lógica encolhe em 3440x1440 (790 de altura), onde o topo fixo em
+# 468 o faria invadir o botão e o minimapa empilhados no canto esquerdo.
+const PROG_FUNDO := 300.0
 
 # Menu da partida (Esc e F10): a mesma abertura da tela de título, nas mesmas medidas de
 # scripts/ui/titulo.gd (layout_para): item de 384 x 46,8 nascendo em y 307,8, passo de 59,4, e a
@@ -426,14 +431,14 @@ var segundos_do_aviso: float = 10.0
 var _barra_topo: Panel
 var _lbl_dica: Label
 
-var _cartao_previa: Panel
+var _cartao_previa: Control
 # Qual cartão do momento está na tela: "unidade", "previa", "cidade", "casa" ou vazio. A
 # fatia 2 da nota 96 promete um cartão por vez, e esta é a resposta que a prova e o main leem
 # em vez de adivinhar por visibilidade de nó.
 var _cartao_ativo: String = ""
-# A prévia do ataque não é um segundo cartão: é uma faixa colada no lado do cartão da unidade.
-# Este sinalizador lembra se a faixa estava na tela, para ela voltar junto com o cartão quando
-# um painel de leitura (cidade, casa) fechar.
+# A prévia do ataque não é um segundo cartão: é uma faixa interna do cartão da unidade, entre o
+# detalhe e a grade de ações. Este sinalizador lembra se a faixa estava na tela, para ela voltar
+# junto com o cartão quando um painel de leitura (cidade, casa) fechar.
 var _previa_aberta: bool = false
 var _lbl_prev_alvo: Label
 var _lbl_prev_volta: Label
@@ -686,8 +691,12 @@ const AVISOS_Y := 72.0
 
 # Medidas do cartão da unidade, tiradas dos tokens: a linha de ações reflui quando um
 # botão some, então a altura do cartão muda com ela e nada pode ser pixel solto por botão.
-const UNIDADE_X := T.MARGEM_TELA
-const UNIDADE_LARGURA := 380.0
+# Cartão único de 360 px no canto inferior direito (nota 96, seção 4). A largura é a mesma
+# da coluna de avisos e do painel da cidade, então a borda direita da tela fecha uma coluna
+# só; o botão do turno e o minimapa passaram para o canto esquerdo para o cartão ficar
+# realmente no canto, com o pé na margem de 16, em qualquer altura de tela.
+const UNIDADE_LARGURA := 360.0
+const UNIDADE_X := LARGURA - UNIDADE_LARGURA - T.MARGEM_TELA
 const UNIDADE_INTERNA := UNIDADE_LARGURA - 2.0 * T.MARGEM_CARTAO
 # A fileira passou a ser uma grade de três colunas quando cada tipo de unidade ganhou as ações
 # dele: cinco ações (batedor) cabem em duas fileiras de três, sem botão cortado nem cartão
@@ -698,18 +707,27 @@ const UNIDADE_ALTURA_DA_ACAO := T.ALTURA_ACAO_PADRAO
 # Passo vertical da grade: a fileira de baixo começa uma altura de botão mais o respiro abaixo
 # da de cima, e a ajuda (e o cartão) nascem depois da última fileira que a unidade tem.
 const UNIDADE_PASSO_DA_FILEIRA := T.ALTURA_ACAO_PADRAO + T.ESPACO_2
+# A prévia de combate mora dentro do mesmo cartão, entre o detalhe e a grade de ações: o
+# número que decide o ataque fica na mesma peça visual dos botões que o aplicam, sem um
+# segundo cartão ao lado. O cartão cresce para cima, e os botões continuam visíveis e
+# clicáveis enquanto a prévia está aberta.
+const UNIDADE_PREVIA_Y := 80.0
+const UNIDADE_PREVIA_ALTURA := 88.0
+const UNIDADE_PREVIA_VAO := 12.0
 const UNIDADE_Y_DAS_ACOES := 78.0
 const UNIDADE_Y_DA_AJUDA := UNIDADE_Y_DAS_ACOES + UNIDADE_PASSO_DA_FILEIRA
 const UNIDADE_ALTURA_DA_AJUDA := 20.0
 const UNIDADE_ALTURA := UNIDADE_Y_DA_AJUDA + UNIDADE_ALTURA_DA_AJUDA + T.ESPACO_2
-# O topo fica na linha de base do cartão da prévia: encolher só a altura mantém os dois
-# cartões alinhados em cima, que é como eles se leem juntos.
+# O pé fica na margem de baixo, e o topo sobe quando a prévia entra: os botões continuam no
+# mesmo lugar e o cartão cresce para cima, então a prévia não empurra nem cobre a grade.
 const UNIDADE_Y := ALTURA - T.MARGEM_TELA - UNIDADE_ALTURA
-# A placa da promoção para em cima do cartão da unidade, à esquerda como ele: 250 deixa a lista
-# inteira (até duas opções e o Fechar) acima do topo do cartão, que cresce para cima.
-const PROMOCAO_X := T.MARGEM_TELA
+# A placa da promoção para em cima do cartão da unidade, na mesma coluna de 360 px: 250 deixa a
+# lista inteira (até duas opções e o Fechar) acima do topo do cartão, que cresce para cima.
+# Ela é aberta pelo botão Promover e fica logo acima de quem a abriu, não no canto oposto.
+# A posição vertical é calculada em _abrir_promocao(); o y fixo é só o valor de nascimento.
+const PROMOCAO_X := UNIDADE_X
 const PROMOCAO_Y := 250.0
-const PROMOCAO_LARGURA := 380.0
+const PROMOCAO_LARGURA := UNIDADE_LARGURA
 const PROMOCAO_INTERNA := PROMOCAO_LARGURA - 2.0 * float(T.MARGEM_CARTAO)
 const PROMOCAO_ALTURA_MINIMA := 74.0
 
@@ -1532,7 +1550,10 @@ func _area_avisos(raiz: Control) -> void:
 
 func _botao_turno(raiz: Control) -> void:
 	_btn_turno = _botao("Próximo turno  N", true)
-	_btn_turno.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	# O botão e o minimapa formam a pilha do canto inferior esquerdo. O canto direito é do
+	# cartão único de 360 px, que precisa do pé da tela para a prévia de combate caber dentro
+	# dele; a pilha à esquerda já tem o painel do progresso acima, na mesma coluna.
+	_btn_turno.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	# 280x52 em vez dos 204 de antes: o rótulo de repouso ganhou o aviso de quantas unidades
 	# ainda podem agir, e "2 podem agir  ·  Próximo turno  N" mede 219 px na fonte de ação
 	# (o pior caso de três algarismos, "999 podem agir  ·  Próximo turno  N", mede 236).
@@ -1540,13 +1561,12 @@ func _botao_turno(raiz: Control) -> void:
 	# de texto. O rótulo antigo dizia "sem ordem", o que era falso para unidade com rota longa
 	# (frente 4 do doc 100): a conta agora ignora quem tem rota e a palavra diz o que a conta
 	# mede.
-	_btn_turno.offset_left = -300.0
-	# O botão subiu 164 px em 10/12/2026 para o minimapa ocupar o canto e mais 34 px no mesmo
-	# dia, quando o dono pediu o minimapa com a mesma largura do botão: a caixa do mapa passou a
-	# 280x190 e vai de 20 a 210 px da borda de baixo, então o botão pousa 8 px acima dela, com a
-	# mesma borda direita e a mesma altura de 52.
+	# O minimapa tem a mesma largura do botão (280) e fica 8 px abaixo dele, alinhado pela
+	# borda esquerda: em 1600 o botão ocupa x 20..300 e y 630..682, e o mapa, x 20..300 e
+	# y 690..880. As âncoras seguem a tela, então a pilha inteira acompanha a margem.
+	_btn_turno.offset_left = 20.0
 	_btn_turno.offset_top = -270.0
-	_btn_turno.offset_right = -20.0
+	_btn_turno.offset_right = 300.0
 	_btn_turno.offset_bottom = -218.0
 	var caixa := _btn_turno.get_theme_stylebox("normal")
 	if caixa is StyleBoxFlat:

@@ -222,7 +222,9 @@ var ce_influencia := {}
 # Cidades-estado que o dono já avistou: ce_conhecidas[id_da_ce] = true. Só depois de avistada a
 # cidade-estado aparece, como no Civ V, e só conhecida ela pode receber presente e pagar bônus.
 var ce_conhecidas := {}
-# Missões de cada cidade-estado conhecida: ce_missoes[id_da_ce] = {tipo, progresso, concluida}.
+# Missões de cada cidade-estado conhecida: ce_missoes[id_da_ce] = {tipo, progresso, concluida};
+# a de recurso guarda ainda "conectados", o conjunto de recursos da revelação, que o save v7
+# preserva para o primeiro turno depois de carregar não concluir a missão sozinha.
 # Nascem na revelação, escolhidas pelo resto do id (determinístico): destruir acampamento, conectar
 # recurso ou matar bárbaros perto da fronteira. Cada missão paga influência quando concluída.
 var ce_missoes := {}
@@ -4641,6 +4643,17 @@ func _recursos_conectados(dono: int) -> Dictionary:
 	return vistos
 
 
+# Conjunto de recursos que veio no arquivo. Só a chave importa, como em _recursos_conectados; o
+# valor é descartado para a comparação da missão não depender de como o JSON escreveu o booleano.
+func _conectados_do_arquivo(bruto: Dictionary) -> Dictionary:
+	var vistos := {}
+	for chave in bruto.keys():
+		var recurso_id := String(chave)
+		if not recurso_id.is_empty():
+			vistos[recurso_id] = true
+	return vistos
+
+
 func _concluir_missao_da_ce(ce_id: int) -> void:
 	var missao: Dictionary = ce_missoes.get(ce_id, {})
 	if missao.is_empty() or bool(missao.get("concluida", false)):
@@ -6137,6 +6150,27 @@ func _texto_da_travada(c: Dictionary) -> String:
 	if String(c.get("motivo_travada", "")) == "teto":
 		return "Teto de unidades: %d de %d" % [unidades_do_dono(int(c.dono)), teto_de_unidades(int(c.dono))]
 	return "Sem casa livre para a unidade"
+
+
+# Motivo para arquivo antigo que guardou a cidade travada sem dizer por quê. Refaz a mesma conta
+# de _produzir_cidade, primeiro o teto e depois a casa livre, sobre as cidades e unidades que
+# acabaram de ser carregadas; se o arquivo traz o motivo, ele manda, porque a cidade pode ter
+# sido travada por um motivo que já não é o de agora e o jogador ainda não viu o aviso novo.
+func _motivo_da_travada_inferido(c: Dictionary) -> String:
+	if not bool(c.get("travada", false)):
+		return ""
+	var item_id := String(c.get("fila", ""))
+	var dono := int(c.get("dono", DONO_DA_VEZ))
+	var item := _item_do_catalogo(item_id, dono)
+	if item.is_empty() or String(item.get("tipo", "")) != "unidade":
+		return ""
+	if int(c.get("progresso", 0)) < int(item.get("custo", 0)):
+		return ""
+	if _bateu_no_teto(dono):
+		return "teto"
+	if _tile_livre_proximo(c.get("tile", Vector2i(-1, -1)), item_id, dono).is_empty():
+		return "espaco"
+	return ""
 
 
 func _produzir_cidade(c: Dictionary, avisos: Array) -> void:
@@ -7734,7 +7768,16 @@ func _relacao_do_arquivo(salva: Dictionary, lider_id: String, turno_atual: int) 
 	}
 	relacao_nova["opiniao"] = clampi(int(salva.get("opiniao", DIPLOMACIA.OPINIAO_INICIAL)),
 		DIPLOMACIA.OPINIAO_MIN, DIPLOMACIA.OPINIAO_MAX)
-	relacao_nova["guerra"] = bool(salva.get("guerra", false))
+	var guerra_salva := bool(salva.get("guerra", false))
+	relacao_nova["guerra"] = guerra_salva
+	# Save anterior a 1.2.0 nao tem `guerra_desde`: em guerra, o relogio do desgaste comeca no
+	# carregamento, para o jogador nao receber de graca um desgaste que nao viveu; em paz, zero.
+	var guerra_desde := int(salva.get("guerra_desde", 0))
+	if not guerra_salva:
+		guerra_desde = 0
+	elif guerra_desde <= 0 or guerra_desde > turno_atual:
+		guerra_desde = turno_atual
+	relacao_nova["guerra_desde"] = guerra_desde
 	relacao_nova["segredo_revelado"] = bool(salva.get("segredo_revelado", false))
 	relacao_nova["ultimo_tributo"] = int(salva.get("ultimo_tributo", 0))
 	relacao_nova["ultima_acao"] = int(salva.get("ultima_acao", 0))
@@ -7822,6 +7865,7 @@ func carregar_retrato(novo: Dictionary) -> bool:
 		})
 
 	cidades = []
+	var cidades_sem_motivo: Array = []
 	for c in novo.get("cidades", []):
 		var cd: Dictionary = c
 		var centro := _dict_para_tile(cd.get("tile", {}))
@@ -7832,23 +7876,36 @@ func carregar_retrato(novo: Dictionary) -> bool:
 			# Arquivo da versão 1: aceita o que sabia (o centro) e reconstrói o raio 1,
 			# em vez de inventar território que a partida antiga não tinha.
 			casas = TERRITORIO.tiles_validos(mapa, centro, TERRITORIO.RAIO_INICIAL)
-		cidades.append({
+		var travada := bool(cd.get("travada", false))
+		var motivo_travada := String(cd.get("motivo_travada", ""))
+		if motivo_travada != "teto" and motivo_travada != "espaco":
+			motivo_travada = ""
+		var cidade := {
 			"id": int(cd.get("id", 0)), "dono": int(cd.get("dono", 0)),
 			"nome": String(cd.get("nome", "")), "tile": centro,
 			"populacao": int(cd.get("populacao", 1)), "comida": int(cd.get("comida", 0)),
 			"vida": int(cd.get("vida", COMBATE.vida_de_cidade(1))),
 			"fila": String(cd.get("fila", "")), "progresso": int(cd.get("progresso", 0)),
 			"edificios": _lista_de_strings(cd.get("edificios", [])),
-			"travada": bool(cd.get("travada", false)),
+			"travada": travada,
+			# A v7 guarda o motivo junto da trava. Arquivo anterior pode não ter a chave;
+			# nesse caso o motivo é refeito depois do laço, quando todas as cidades já
+			# contam no teto e as unidades já estão de volta no tabuleiro.
+			"motivo_travada": motivo_travada,
 			"tiles": casas,
 			"raio": int(cd.get("raio", TERRITORIO.RAIO_INICIAL)),
 			"cultura_gasta": int(cd.get("cultura_gasta", 0)),
 			# Arquivo antigo não guardava a capital: _garantir_capitais abaixo marca a
 			# primeira cidade de cada povo, que é o que ele era sem saber.
 			"capital": bool(cd.get("capital", false)),
-		})
+		}
+		cidades.append(cidade)
+		if travada and motivo_travada.is_empty():
+			cidades_sem_motivo.append(cidade)
 
 	_garantir_capitais()
+	for cidade_sem_motivo in cidades_sem_motivo:
+		cidade_sem_motivo["motivo_travada"] = _motivo_da_travada_inferido(cidade_sem_motivo)
 
 	# Memória do mapa: arquivo versão 3 traz as casas já vistas; arquivo versão 1 e 2 não
 	# traz, e aí a névoa nasce só com o que a visão do momento cobre. O arquivo antigo não
@@ -8061,11 +8118,25 @@ func carregar_retrato(novo: Dictionary) -> bool:
 	var missoes_salvas: Dictionary = novo.get("ce_missoes", {})
 	for chave_ce in missoes_salvas.keys():
 		var missao_salva: Dictionary = missoes_salvas[chave_ce]
-		ce_missoes[int(str(chave_ce))] = {
-			"tipo": String(missao_salva.get("tipo", "")),
+		var tipo_missao := String(missao_salva.get("tipo", ""))
+		var concluida := bool(missao_salva.get("concluida", false))
+		var missao := {
+			"tipo": tipo_missao,
 			"progresso": int(missao_salva.get("progresso", 0)),
-			"concluida": bool(missao_salva.get("concluida", false)),
+			"concluida": concluida,
 		}
+		if tipo_missao == "recurso":
+			# A missão de recurso compara o conjunto conectado de agora com o da revelação.
+			# Sem essa memória, o primeiro turno depois de carregar comparava com o vazio,
+			# concluía sozinha e dava +8 de influência e o aviso de missão cumprida de novo.
+			# Arquivo antigo sem a chave recebe como base o conjunto de agora, que é o mais
+			# perto da revelação que ele permite saber; o que for conectado depois conclui.
+			var conectados_salvos: Variant = missao_salva.get("conectados", null)
+			if typeof(conectados_salvos) == TYPE_DICTIONARY:
+				missao["conectados"] = _conectados_do_arquivo(conectados_salvos)
+			elif not concluida:
+				missao["conectados"] = _recursos_conectados(DONO_DA_VEZ)
+		ce_missoes[int(str(chave_ce))] = missao
 
 	eventos = []
 	for e in novo.get("eventos", []):

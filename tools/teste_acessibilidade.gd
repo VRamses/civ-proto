@@ -34,7 +34,7 @@ const CONTRASTE_GRAFICO := 3.0
 # Uma prova que aborta antes de contar (SCRIPT ERROR na avaliação do argumento
 # do _ok, por exemplo) não soma em provas nem em falhas, então só o total
 # entrega o aborto.
-const TOTAL_ESPERADO := 984
+const TOTAL_ESPERADO := 988
 
 var provas := 0
 var falhas := 0
@@ -701,9 +701,12 @@ func _conferir_acoes_do_cartao() -> void:
 	_ok(corpo == hud.T.TEXTO_ACAO, "a ação usa a tipografia de ação, %d px" % corpo)
 	_ok(is_equal_approx(fundar.position.y + fundar.size.y + respiro, ajuda.position.y),
 		"a fileira e a ajuda guardam o respiro de 8 px entre si")
-	_ok(is_equal_approx(cartao.position.y + cartao.size.y,
-		hud._cartao_previa.position.y + hud._cartao_previa.size.y),
-		"o cartão da unidade e o da prévia assentam na mesma base")
+	_ok(hud._cartao_previa.get_parent() == cartao,
+		"a prévia do combate mora dentro do cartão da unidade, e não num segundo cartão solto")
+	_ok(is_equal_approx(hud._cartao_previa.position.x, 0.0)
+			and is_equal_approx(hud._cartao_previa.position.y, hud.UNIDADE_PREVIA_Y)
+			and is_equal_approx(hud._cartao_previa.size.x, hud.UNIDADE_LARGURA),
+		"e ocupa a largura do cartão logo abaixo do detalhe: %s" % str(hud._cartao_previa.position))
 
 	# Guerreiro: cinco ações, duas fileiras. O Fundar sai de vez porque não é colono; o Atacar
 	# entra no primeiro slot apagado com o motivo escrito, o Promover entra apagado porque a peça
@@ -1584,31 +1587,61 @@ func _conferir_um_cartao_por_vez() -> void:
 		"com uma unidade selecionada o cartao dela e o cartao do momento: %s"
 			% hud.cartao_em_exibicao())
 
-	# 1) A prévia do combate não é um segundo cartão solto: é uma faixa colada no lado do cartão
-	# da unidade. O cartão continua na tela com os botões dele, porque a prévia fica aberta
-	# enquanto o jogador pensa no ataque e os botões são o que ele usa depois de ler o número.
-	var cartao: Rect2 = hud._cartao_unidade.get_global_rect()
+	# 1) A prévia do combate não é um segundo cartão: é uma faixa dentro do cartão da unidade,
+	# entre o detalhe e a grade de ações. O cartão cresce para cima e os botões continuam
+	# visíveis e clicáveis abaixo da prévia, porque ela fica aberta enquanto o jogador pensa no
+	# ataque e os botões são o que ele usa depois de ler o número.
+	var cartao_antes: Rect2 = hud._cartao_unidade.get_global_rect()
 	hud.mostrar_previsao(previa)
+	var cartao: Rect2 = hud._cartao_unidade.get_global_rect()
 	var faixa: Rect2 = hud._cartao_previa.get_global_rect()
 	_ok(hud.cartao_em_exibicao() == "previa", "com a previa na tela o cartao do momento e a previa")
 	_ok(hud._cartao_previa.visible and hud._cartao_unidade.visible,
-		"a previa aparece junto do cartao da unidade, e nao no lugar dele")
-	_ok(is_equal_approx(faixa.position.x, HUD.UNIDADE_X + HUD.UNIDADE_LARGURA + 16.0),
-		"a faixa da previa fica a 16 px da borda direita do cartao: %.0f" % faixa.position.x)
-	_ok(is_equal_approx(faixa.size.x, HUD.UNIDADE_LARGURA),
-		"e tem a mesma largura do cartao, %.0f" % faixa.size.x)
-	_ok(is_equal_approx(faixa.position.y + faixa.size.y, cartao.position.y + cartao.size.y),
-		"e assenta no mesmo pe do cartao, sem cobrir botao: faixa termina em %.0f, cartao em %.0f"
-			% [faixa.position.y + faixa.size.y, cartao.position.y + cartao.size.y])
-	_ok(faixa.position.x >= cartao.position.x + cartao.size.x,
-		"e nao cobre nenhum pixel do cartao: cartao termina em %.0f, faixa comeca em %.0f"
-			% [cartao.position.x + cartao.size.x, faixa.position.x])
+		"a previa aparece dentro do cartao da unidade, e nao no lugar dele")
+	_ok(is_equal_approx(faixa.position.x, cartao.position.x)
+			and is_equal_approx(faixa.size.x, HUD.UNIDADE_LARGURA),
+		"a faixa da previa ocupa a mesma coluna do cartao, em %.0f com %.0f px"
+			% [faixa.position.x, faixa.size.x])
+	_ok(faixa.position.y >= cartao.position.y
+			and faixa.position.y + faixa.size.y <= cartao.position.y + cartao.size.y,
+		"e fica inteira dentro do cartao: faixa de %.0f a %.0f, cartao de %.0f a %.0f"
+			% [faixa.position.y, faixa.position.y + faixa.size.y,
+				cartao.position.y, cartao.position.y + cartao.size.y])
+	_ok(is_equal_approx(cartao.position.x, 1600.0 - 16.0 - HUD.UNIDADE_LARGURA)
+			and is_equal_approx(cartao.position.x + cartao.size.x, 1600.0 - 16.0),
+		"o cartao unico fica no canto inferior direito, de %.0f a %.0f"
+			% [cartao.position.x, cartao.position.x + cartao.size.x])
+	_ok(is_equal_approx(cartao.position.y + cartao.size.y, pe),
+		"com a previa o pe do cartao nao sai do canto: base em %.0f, esperada em %.0f"
+			% [cartao.position.y + cartao.size.y, pe])
+	_ok(is_equal_approx(cartao_antes.position.y - cartao.position.y,
+			HUD.UNIDADE_PREVIA_ALTURA + HUD.UNIDADE_PREVIA_VAO)
+			and is_equal_approx(cartao.size.y - cartao_antes.size.y,
+				HUD.UNIDADE_PREVIA_ALTURA + HUD.UNIDADE_PREVIA_VAO),
+		"o cartao cresce para cima o tamanho exato da faixa: %.0f px" % (cartao.size.y - cartao_antes.size.y))
+	# Nenhum botão visível pode ficar debaixo da prévia: o primeiro deles começa depois do fim
+	# da faixa, e todos continuam visíveis enquanto ela é lida.
+	var primeiro_botao := 9999.0
+	var botoes_visiveis := 0
+	for nome in ["_btn_fundar", "_btn_atacar", "_btn_explorar", "_btn_fortificar", "_btn_promover",
+			"_btn_dormir", "_btn_parar", "_btn_desbandar", "_btn_melhorar"]:
+		var botao: Button = hud.get(nome)
+		if botao.visible:
+			botoes_visiveis += 1
+			primeiro_botao = minf(primeiro_botao, botao.position.y)
+	_ok(botoes_visiveis > 0 and primeiro_botao >= faixa.position.y - cartao.position.y + faixa.size.y,
+		"os %d botoes visiveis ficam todos abaixo da previa: primeiro em %.0f, faixa termina em %.0f"
+			% [botoes_visiveis, primeiro_botao, faixa.position.y - cartao.position.y + faixa.size.y])
 
 	# 2) Fechar a prévia tira a faixa e deixa o cartão onde estava, e não um vão vazio.
 	hud.esconder_previsao()
 	_ok(hud.cartao_em_exibicao() == "unidade" and hud._cartao_unidade.visible,
 		"ao sair da previa o cartao da unidade continua no lugar")
 	_ok(not hud._cartao_previa.visible, "e a faixa da previa sai de cena")
+	var cartao_fechado: Rect2 = hud._cartao_unidade.get_global_rect()
+	_ok(is_equal_approx(cartao_fechado.size.y, cartao_antes.size.y)
+			and is_equal_approx(cartao_fechado.position.y, cartao_antes.position.y),
+		"e o cartao encolhe de volta para a altura de antes, %.0f px" % cartao_fechado.size.y)
 
 	# 3) O painel da cidade é leitura, então ele ganha a vez: o cartão da unidade sai.
 	hud.mostrar_cidade(cidade)

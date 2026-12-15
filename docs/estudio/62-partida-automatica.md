@@ -120,7 +120,7 @@ de F9 e o aviso de recusa mostram ao jogador:
   `falta jogadores`, `jogadores nao e lista`, `jogadores vazio`, `jogador N nao e objeto`,
   `jogador N sem id`, `id do jogador N nao e inteiro nao negativo` e
   `jogador N repete o id M`.
-- **largura e altura**: exigidas só no formato de hoje, a versão 6, com
+- **largura e altura**: exigidas desde a versão 6, com
   `falta largura` e `falta altura`, e recusadas quando não são inteiro de pelo menos 2. Arquivo v1 a
   v5 não tinha de onde tirar o tamanho do mapa e continua abrindo: a exigência é condicionada à
   versão de origem, e `conferir` recebe essa versão por parâmetro.
@@ -271,10 +271,11 @@ escrita atômica, que a pausa de 400 ms entre turnos não alcança.
 
 ## 11. O que continua aberto
 
-O documento 10 ainda descreve a API na versão 4 de formato, e hoje `Salvar.versao()` devolve 6 (a 5
-trouxe melhorias de terreno e a 6 trouxe o progresso de pesquisa). Deste item, o que o documento 10
-chamava de aberto está fechado: gravar ao encerrar turno e carregar ao abrir o jogo. Continuam
-abertos, de lá:
+O documento 10 ainda descreve a API na versão 4 de formato, e hoje `Salvar.versao()` devolve 7 (a 5
+trouxe melhorias de terreno, a 6 o progresso de pesquisa e a 7 o motivo da cidade travada e o
+conjunto de recursos da missão de cidade-estado; ver [104](104-o-que-faltava-depois-da-1-2-0.md)).
+Deste item, o que o documento 10 chamava de aberto está fechado: gravar ao encerrar turno e carregar
+ao abrir o jogo. Continuam abertos, de lá:
 
 - **gravar com nome novo e confirmar substituição**, para a lista ter mais de um save do jogador;
 - **nome de slot**, que hoje é o nome do arquivo;

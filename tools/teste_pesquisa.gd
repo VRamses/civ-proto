@@ -1454,10 +1454,11 @@ func _conferir_cancelar() -> void:
 	n.executar({"tipo": "cancelar_pesquisa", "jogador": 0})
 	_ok(n.progresso_pesquisa("mineracao") == 4,
 		"cancelar depois de carregar guarda a sobra do nó que estava em pesquisa")
-	# O save sobe para 6 porque o mapa passa a ser gravado; arquivo de 5 para trás não tem o
-	# campo e carrega com o mapa vazio, que é o que aqueles arquivos sabiam.
-	_ok(SALVAR.versao() == 6,
-		"o save sobe para a versão 6, a primeira que grava a sobra por nó")
+	# O save subiu para 6 porque o mapa passa a ser gravado; arquivo de 5 para trás não tem o
+	# campo e carrega com o mapa vazio, que é o que aqueles arquivos sabiam. A versão 7 manteve
+	# o mapa, então a prova aceita 6 ou posterior em vez de fixar o número de hoje.
+	_ok(SALVAR.versao() >= 6,
+		"o save é da versão 6 ou posterior, a que grava a sobra por nó")
 	var velho: Dictionary = m.retrato_para_arquivo()
 	var pesquisa_velha: Dictionary = velho.get("pesquisa", {})
 	var entrada: Dictionary = pesquisa_velha.get(0, {})

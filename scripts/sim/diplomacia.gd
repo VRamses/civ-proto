@@ -37,6 +37,12 @@ const PESO_TRATADO := 18
 const PESO_TRIBUTO := 10
 const PESO_DENUNCIA := -22
 const PESO_GUERRA := -30
+# Desgaste de guerra: cada turno completo de guerra devolve 1 ponto do peso da guerra, ate 20.
+# O peso da guerra e -30, entao uma guerra de 20 turnos ainda custa -10 de opiniao enquanto
+# durar: o desgaste reconhece a duracao, mas nao apaga o custo de estar em guerra. O teto de
+# 20 turnos e o mesmo da meia-vida da memoria, para os dois relogios andarem juntos.
+const DESGASTE_POR_TURNO := 1
+const DESGASTE_MAX := 20
 const PESO_ATAQUE := -12
 const PESO_CIDADE_CAPTURADA := -20
 const PESO_CIDADE_PERTO := -6
@@ -57,6 +63,10 @@ const CUSTO_DA_PAZ_CARA := 20
 const OPINIAO_MINIMA_DA_PAZ := 30
 const OPINIAO_DA_PAZ_BARATA := 45
 const OPINIAO_DA_PAZ_DE_GRACA := 60
+# O desgaste tambem barateia a paz, porque a guerra longa cansa os dois lados: no teto de 20
+# turnos o desconto e de 10 de ouro, proporcional ao desgaste. A opiniao minima e a barra de
+# dificuldade continuam valendo, entao paz barata nao e paz automatica.
+const DESCONTO_MAXIMO_DA_PAZ := 10
 
 const HOSTIL := "hostil"
 const CAUTELOSO := "cauteloso"
@@ -74,8 +84,9 @@ const PAZ := "paz"
 const ACOES: Array[String] = [TRATADO, TRIBUTO, PROMETER, RECUSAR, PAZ, DENUNCIA, GUERRA]
 
 # Quem abriu a guerra de hoje. Nao e campo da relacao: o save monta a relacao campo por campo
-# (`jogo.gd._relacao_do_arquivo`) e uma chave nova seria descartada na volta do arquivo, entao
-# a resposta e lida da memoria, que o save ja guarda.
+# (`jogo.gd._relacao_do_arquivo`), entao a resposta continua sendo lida da memoria, que o save
+# ja guarda. O turno de inicio e outro dado: mora em `guerra_desde`, e a migracao do save o
+# reconstroi.
 const SEM_DECLARACAO := ""
 const DECLAROU_O_JOGADOR := "jogador"
 const DECLAROU_O_LIDER := "lider"
@@ -177,6 +188,10 @@ static func nova_relacao(lider_id: String, turno: int) -> Dictionary:
 		"promessa": {},
 		"tratado": {"ativo": false, "desde": 0, "trava_ate": 0},
 		"guerra": false,
+		# Turno em que a guerra de hoje comecou; zero em paz ou quando o inicio e desconhecido.
+		# Fica na relacao para o desgaste sobreviver ao save e para a conta nao depender da
+		# memoria, que so guarda 12 registros e pode perder o registro de inicio da guerra.
+		"guerra_desde": 0,
 		"segredo_revelado": false,
 		"ultimo_tributo": 0,
 		"ultima_acao": 0,
@@ -366,19 +381,63 @@ static func traco(retrato: Dictionary, relacao: Dictionary, eixos: Dictionary, d
 	return {"total": clampi(total, -40, 40), "linhas": linhas}
 
 
+# ---------------------------------------------------------------- desgaste de guerra
+
+# Turnos completos de guerra de hoje. Zero quando nao ha guerra ou quando o inicio e
+# desconhecido: uma relacao ligada a mao, sem `guerra_desde`, continua valendo como antes.
+static func turnos_de_guerra(relacao: Dictionary, turno_atual: int) -> int:
+	if not bool(relacao.get("guerra", false)):
+		return 0
+	var inicio := int(relacao.get("guerra_desde", 0))
+	if inicio <= 0:
+		return 0
+	return maxi(0, turno_atual - inicio)
+
+
+# Desgaste acumulado: 1 ponto por turno completo, ate 20. E a fonte unica da recuperacao da
+# opiniao e do desconto da paz, para aceitacao, preco e motivo contarem a mesma historia.
+static func desgaste_de_guerra(relacao: Dictionary, turno_atual: int) -> int:
+	return mini(turnos_de_guerra(relacao, turno_atual) * DESGASTE_POR_TURNO, DESGASTE_MAX)
+
+
+# Liga a guerra guardando o turno de inicio. Uma guerra que ja corre nao reinicia o relogio;
+# a declaracao do jogador, a do lider, o ataque e a tomada de cidade passam todos por aqui.
+static func _abrir_guerra(relacao: Dictionary, turno_atual: int) -> void:
+	relacao["guerra"] = true
+	if int(relacao.get("guerra_desde", 0)) <= 0:
+		# A partida comeca no turno 1; o maxi protege a prova que use turno zero.
+		relacao["guerra_desde"] = maxi(turno_atual, 1)
+
+
+# Desliga a guerra e zera o relogio: o desgaste e da guerra de hoje, nao de uma guerra antiga.
+static func _encerrar_guerra(relacao: Dictionary) -> void:
+	relacao["guerra"] = false
+	relacao["guerra_desde"] = 0
+
+
 # Estado politico: o que ja existe entre os dois, sem depender de ato nenhum.
-static func politica(relacao: Dictionary, genero := "m") -> Dictionary:
+static func politica(relacao: Dictionary, genero := "m", turno_atual := -1) -> Dictionary:
 	var linhas := []
 	var total := 0
 	if bool(relacao.get("guerra", false)):
-		linhas.append({"delta": -30, "texto": "Vocês estão em guerra."})
-		total -= 30
+		var turnos := turnos_de_guerra(relacao, turno_atual)
+		var desgaste := desgaste_de_guerra(relacao, turno_atual)
+		var peso_da_guerra := PESO_GUERRA + desgaste
+		if desgaste > 0:
+			var duracao := "1 turno" if turnos == 1 else "%d turnos" % turnos
+			linhas.append({"delta": peso_da_guerra, "texto": "Vocês estão em guerra há %s; o desgaste devolveu %d dos %d pontos." % [
+				duracao, desgaste, absi(PESO_GUERRA)]})
+		else:
+			linhas.append({"delta": peso_da_guerra, "texto": "Vocês estão em guerra."})
+		total += peso_da_guerra
 	var tratado: Dictionary = relacao.get("tratado", {})
 	if bool(tratado.get("ativo", false)):
 		linhas.append({"delta": PESO_TRATADO, "texto": "Há tratado em vigor desde o turno %d." % int(tratado.get("desde", 0))})
 		total += PESO_TRATADO
 	var trava := int(tratado.get("trava_ate", 0))
-	if trava > 0:
+	# A trava vale ate o turno guardado, como ja dizia `aceitaria`; sem a comparacao o peso
+	# ficava para sempre e a opiniao nunca voltava depois de uma promessa quebrada.
+	if trava > 0 and (turno_atual < 0 or trava > turno_atual):
 		linhas.append({"delta": -6, "texto": "%s não assina tratado novo até o turno %d." % [ele(genero), trava]})
 		total -= 6
 	if int(relacao.get("ultimo_tributo", 0)) > 0:
@@ -394,7 +453,7 @@ static func avaliar(retrato: Dictionary, relacao: Dictionary, lider: Dictionary,
 	var eixos: Dictionary = lider.get("eixos", {})
 	var genero := genero_de(lider)
 	var perfil: Dictionary = traco(retrato, relacao, eixos, dono_do_lider, genero)
-	var estado: Dictionary = politica(relacao, genero)
+	var estado: Dictionary = politica(relacao, genero, turno_atual)
 	var da_memoria := total_da_memoria(relacao, turno_atual)
 	var opiniao := clampi(OPINIAO_INICIAL + int(perfil["total"]) + int(estado["total"]) + da_memoria,
 		OPINIAO_MIN, OPINIAO_MAX)
@@ -557,9 +616,17 @@ static func aceitaria(retrato: Dictionary, relacao: Dictionary, lider: Dictionar
 			if opiniao < OPINIAO_MINIMA_DA_PAZ:
 				return {"ok": false, "motivo": "%s não assina paz com a opinião em %d (%s): precisa de %d." % [
 					ele(genero), opiniao, faixa(opiniao), OPINIAO_MINIMA_DA_PAZ]}
-			var preco := preco_da_paz(opiniao)
+			var desgaste := desgaste_de_guerra(relacao, turno_atual)
+			var preco := preco_da_paz(opiniao, desgaste)
+			var desconto := preco_da_paz(opiniao) - preco
 			if preco == 0:
+				if desconto > 0:
+					return {"ok": true, "motivo": "%s aceita a paz de graça: o desgaste de guerra abateu os %d de ouro." % [
+						ele(genero), desconto], "custo": 0}
 				return {"ok": true, "motivo": "%s aceita a paz de graça." % ele(genero), "custo": 0}
+			if desconto > 0:
+				return {"ok": true, "motivo": "%s aceita a paz por %d de ouro; o desgaste de guerra abateu %d." % [
+					ele(genero), preco, desconto], "custo": preco}
 			return {"ok": true, "motivo": "%s aceita a paz por %d de ouro." % [ele(genero), preco], "custo": preco}
 		DENUNCIA:
 			if not com_tratado:
@@ -586,7 +653,7 @@ static func aplicar(retrato: Dictionary, relacao: Dictionary, lider: Dictionary,
 			tratado["ativo"] = true
 			tratado["desde"] = turno_atual
 			relacao["tratado"] = tratado
-			relacao["guerra"] = false
+			_encerrar_guerra(relacao)
 			registrar(relacao, "tratado_aberto", PESO_TRATADO, turno_atual, "Você assinou tratado com %s." % nome)
 			eventos.append("Tratado assinado com %s no turno %d." % [nome, turno_atual])
 		TRIBUTO:
@@ -612,7 +679,7 @@ static func aplicar(retrato: Dictionary, relacao: Dictionary, lider: Dictionary,
 			tratado["ativo"] = false
 			tratado["trava_ate"] = turno_atual + TRAVA_DE_TRATADO
 			relacao["tratado"] = tratado
-			relacao["guerra"] = true
+			_abrir_guerra(relacao, turno_atual)
 			registrar(relacao, "guerra_declarada", PESO_GUERRA, turno_atual, "Você declarou guerra a %s." % nome)
 			eventos.append("Guerra declarada a %s no turno %d." % [nome, turno_atual])
 		PAZ:
@@ -628,7 +695,8 @@ static func aplicar(retrato: Dictionary, relacao: Dictionary, lider: Dictionary,
 # De quem partiu a guerra de hoje: varre a memoria de tras para frente e para no primeiro ato
 # que muda o estado da guerra, porque o que veio antes dele e historia de uma guerra antiga.
 # A resposta nao virou campo da relacao de proposito: o save monta a relacao campo por campo e
-# uma chave nova sumiria na volta do arquivo, enquanto a memoria ja e gravada inteira.
+# o declarante continua sendo lido da memoria, que ja e gravada inteira. O turno de inicio e
+# outro dado e mora em `guerra_desde`, com migracao propria em `_relacao_do_arquivo`.
 static func quem_declarou(relacao: Dictionary) -> String:
 	var memoria: Array = relacao.get("memoria", [])
 	for i in range(memoria.size() - 1, -1, -1):
@@ -659,7 +727,7 @@ static func quem_declarou(relacao: Dictionary) -> String:
 static func registrar_ataque(relacao: Dictionary, lider: Dictionary, turno_atual: int) -> void:
 	var nome := String(lider.get("nome", "ele"))
 	var declarante := quem_declarou(relacao)
-	relacao["guerra"] = true
+	_abrir_guerra(relacao, turno_atual)
 	if declarante == DECLAROU_O_LIDER:
 		registrar(relacao, ATAQUE_NA_GUERRA_DELE, 0, turno_atual, "Você revidou o ataque de %s." % nome)
 		return
@@ -681,7 +749,7 @@ static func registrar_ataque(relacao: Dictionary, lider: Dictionary, turno_atual
 static func registrar_declaracao_do_lider(relacao: Dictionary, lider: Dictionary, turno_atual: int) -> bool:
 	if bool(relacao.get("guerra", false)):
 		return false
-	relacao["guerra"] = true
+	_abrir_guerra(relacao, turno_atual)
 	relacao["ultima_acao"] = turno_atual
 	var tratado: Dictionary = relacao.get("tratado", {})
 	if bool(tratado.get("ativo", false)):
@@ -694,40 +762,53 @@ static func registrar_declaracao_do_lider(relacao: Dictionary, lider: Dictionary
 
 # Preco da paz em ouro: o lider cobra caro de quem mal tolera e nao cobra nada de quem gosta
 # dele. A escada e a mesma da faixa de opiniao, para o jogador ver na tela por que o preco mudou.
-static func preco_da_paz(opiniao: int) -> int:
+# O desgaste de guerra desconta ate DESCONTO_MAXIMO_DA_PAZ, proporcional ao tempo de guerra; a
+# opiniao minima (OPINIAO_MINIMA_DA_PAZ) continua sendo a porta de entrada.
+static func preco_da_paz(opiniao: int, desgaste := 0) -> int:
 	if opiniao >= OPINIAO_DA_PAZ_DE_GRACA:
 		return 0
-	if opiniao >= OPINIAO_DA_PAZ_BARATA:
-		return CUSTO_DA_PAZ
-	return CUSTO_DA_PAZ_CARA
+	var preco := CUSTO_DA_PAZ if opiniao >= OPINIAO_DA_PAZ_BARATA else CUSTO_DA_PAZ_CARA
+	var desconto := int(float(clampi(desgaste, 0, DESGASTE_MAX)) * float(DESCONTO_MAXIMO_DA_PAZ) / float(DESGASTE_MAX))
+	return maxi(0, preco - desconto)
 
 
 # A condicao que o lider poe para assinar a paz, em uma frase e sem pronome: a tela mostra a
 # mesma conta que a recusa usa, entao o jogador sabe quanto falta e quanto custa antes de pedir.
-static func condicao_da_paz(opiniao: int) -> String:
+static func condicao_da_paz(opiniao: int, desgaste := 0) -> String:
 	if opiniao < OPINIAO_MINIMA_DA_PAZ:
 		return "A paz exige opinião %d ou mais; a sua é %d (%s)." % [
 			OPINIAO_MINIMA_DA_PAZ, opiniao, faixa(opiniao)]
-	var preco := preco_da_paz(opiniao)
+	var preco := preco_da_paz(opiniao, desgaste)
+	var preco_sem_desgaste := preco_da_paz(opiniao)
 	if preco == 0:
+		if preco_sem_desgaste > 0:
+			return "A paz sai de graça com a sua opinião em %d (%s): o desgaste de guerra abateu o preço." % [
+				opiniao, faixa(opiniao)]
 		return "A paz sai de graça com a sua opinião em %d (%s)." % [opiniao, faixa(opiniao)]
+	if preco_sem_desgaste > preco:
+		return "A paz custa %d de ouro com a sua opinião em %d (%s); o desgaste de guerra abateu %d." % [
+			preco, opiniao, faixa(opiniao), preco_sem_desgaste - preco]
 	return "A paz custa %d de ouro com a sua opinião em %d (%s)." % [preco, opiniao, faixa(opiniao)]
 
 
 # O pedido de paz do ponto de vista da tela: se o jogador pode pedir, quanto custa, qual e a
 # condicao, o que o lider responde e por que. Nao mexe em nada: quem aplica e `aplicar(PAZ)`.
+# `desgaste` e o mesmo numero que forma a opiniao, o preco e o motivo; a tela pode mostra-lo sem
+# recalcular a guerra.
 static func pedido_de_paz(retrato: Dictionary, relacao: Dictionary, lider: Dictionary, turno_atual: int, dono_do_lider := 1) -> Dictionary:
 	var permissao: Dictionary = aceitaria(retrato, relacao, lider, PAZ, turno_atual, dono_do_lider)
 	var avaliacao: Dictionary = avaliar(retrato, relacao, lider, turno_atual, dono_do_lider)
 	var opiniao := int(avaliacao["opiniao"])
+	var desgaste := desgaste_de_guerra(relacao, turno_atual)
 	return {
 		"pode": bool(relacao.get("guerra", false)),
 		"opiniao": opiniao,
 		"preco": int(permissao.get("custo", 0)),
-		"condicao": condicao_da_paz(opiniao),
+		"condicao": condicao_da_paz(opiniao, desgaste),
 		"aceita": bool(permissao.get("ok", false)) and bool(relacao.get("guerra", false)),
 		"motivo": String(permissao.get("motivo", "")),
 		"declarante": quem_declarou(relacao),
+		"desgaste": desgaste,
 	}
 
 
@@ -739,7 +820,7 @@ static func aceite_de_paz(relacao: Dictionary, lider: Dictionary, turno_atual: i
 	var eventos := []
 	if not bool(relacao.get("guerra", false)):
 		return {"ok": false, "eventos": eventos}
-	relacao["guerra"] = false
+	_encerrar_guerra(relacao)
 	relacao["ultima_acao"] = turno_atual
 	var nome := String(lider.get("nome", "ele"))
 	registrar(relacao, PAZ_ASSINADA, 0, turno_atual, "Você assinou a paz com %s." % nome)
@@ -760,7 +841,7 @@ static func registrar_tropa_na_fronteira(relacao: Dictionary, lider: Dictionary,
 
 
 static func registrar_cidade_capturada(relacao: Dictionary, lider: Dictionary, turno_atual: int, nome_da_cidade: String) -> void:
-	relacao["guerra"] = true
+	_abrir_guerra(relacao, turno_atual)
 	registrar(relacao, "cidade_capturada", PESO_CIDADE_CAPTURADA, turno_atual,
 		"Você tomou %s %s." % [nome_da_cidade, dele(genero_de(lider))])
 

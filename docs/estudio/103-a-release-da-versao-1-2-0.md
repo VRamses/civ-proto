@@ -132,12 +132,26 @@ As fotos limpas de depois estão em `build/rota-relevo-depois/rota-relevo-turno.
   ele mesmo. O que a sonda prova é o que o cliente 1.1.0 lê, oferece e pede ao clicar; a troca do
   zip na pasta continua sendo um passo manual.
 
-## O que ficou de fora
+## O que ficou de fora na 1.2.0, e o que entrou depois
 
-- Os itens reservados continuam intocados: cartão único a 360 px, prévia de combate dentro do
-  cartão, formato do save, desgaste de guerra e preços da paz.
-- A instalação do dono continua na 1.1.0; a 1.2.0 só está no servidor. A sonda com a versão
+O zip publicado da 1.2.0 não contém os itens abaixo; eles entraram no `main` depois da publicação,
+com o pedido "Prosiga com o que falta" do dono, e estão medidos na
+[nota 104](104-o-que-faltava-depois-da-1-2-0.md). Nenhuma release nova foi publicada: o manifesto
+em `/srv/civproto/versao.json` continua em 1.2.0, e o zip da 1.2.0 continua o mesmo, com o sha256
+`7B06E1116E1B48D2F453B25E9785EE60FA811725A478EBFE07C55211CCD2BDE2`.
+
+- **Cartão único a 360 px e prévia de combate dentro dele:** entregues no `main`, com a coluna do
+  turno, do minimapa e do progresso movida para o canto inferior esquerdo. A prova de tela é
+  `capturas/hud-cartao-360-previa.png`.
+- **Save versão 7:** guarda o motivo de cidade travada e as casas de missão já conectadas, para
+  carregar não repetir avisos; a versão 6 continua aceita. `tools/teste_avisos_salvos.gd` tem 64
+  provas.
+- **Desgaste de guerra e preço da paz:** 1 ponto de volta por turno, até 20, e 1 de ouro de desconto
+  a cada 2 pontos, até 10; as barras 40/55/70 não mudaram. `tools/teste_diplomacia.gd` tem 1.407
+  provas.
+- **Poda e guia:** `ferramentas/distribuir.ps1` foi podado (12 provas em
+  `tools/teste_distribuir.ps1`), e `docs/como-jogar.md` passou a dizer versão 1.2.0, empacotado como
+  `LEIA-ME.md`. Entrou no commit `0acafdb`.
+- **A instalação do dono continua na 1.1.0**, e a 1.2.0 só está no servidor. A sonda com a versão
   simulada 1.1.0 mostrou o estado disponível e o botão de baixar; o teste do fluxo real, na
-  instalação dele, é do dono.
-- O guia `docs/como-jogar.md` ainda diz versão 1.0.0 e não vai no zip; já era assim na 1.1.0 e
-  ficou fora do escopo desta release.
+  instalação dele, é do dono e segue pendente.

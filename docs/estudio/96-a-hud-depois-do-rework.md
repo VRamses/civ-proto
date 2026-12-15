@@ -61,14 +61,20 @@ canto superior direito, empilhados, e cada um some sozinho depois de alguns segu
 - Da esquerda para a direita: era e turno, ouro com o saldo do turno entre parênteses, ciência,
   cultura, felicidade. Cada número com a cor do seu papel, e só isso.
 - Canto superior direito: os avisos, empilhados, com no máximo três na tela e um contador «+2».
-- Centro inferior: a placa da vez, com o nome do jogador e o botão de passar o turno. É o único
-  elemento do rodapé que fica sempre.
-- Canto inferior esquerdo: minimapa, 180 x 180, sem moldura grossa, que abre em tela cheia no M.
+- Centro inferior: a placa da vez, com o nome do jogador. É o único elemento do rodapé que fica
+  sempre.
+- Canto inferior esquerdo: a pilha do rodapé, de baixo para cima: minimapa de 280 x 190, botão de
+  próximo turno de 280 x 52 e, quando aberto, o painel do progresso de 360 x 104. O minimapa e o botão
+  nascem a 20 px da borda esquerda, na mesma coluna; o painel do progresso, mais largo, nasce a 16 px.
+  O minimapa abre em tela cheia no M. Em 15/12/2026 a pilha passou do canto
+  direito para o esquerdo para liberar o canto inferior direito ao cartão único de 360 px; a medida e
+  o motivo estão em §12.
 
 ## 4. O cartão (nível 2)
 
 - Um cartão só, ancorado no canto inferior direito, largura fixa de 360 px, altura pelo conteúdo
-  com teto de 420 px e rolagem depois disso.
+  com teto de 420 px e rolagem depois disso. Em 15/12/2026 o cartão da unidade passou para 360 px e
+  a prévia do combate entrou nele; o painel da cidade continua com 420 px.
 - Cabeçalho de uma linha: nome e o que ele é. Corpo com os números que importam, sempre com a
   unidade certa. Rodapé com as ações, em grade de até três colunas, cada botão com a tecla ao
   lado.
@@ -78,11 +84,12 @@ canto superior direito, empilhados, e cada um some sozinho depois de alguns segu
 - Nada de dica flutuante própria por cima do cartão. O que precisava de dica virou linha do cartão.
   A dica nativa do Godot, que não é caixa da HUD e só abre com o ponteiro parado, voltou na fatia 4
   para o texto cortado; ver §14.
-- O cartão da prévia (o que acontece se eu atacar) é o mesmo cartão, no mesmo lugar, com o número
-  do combate no lugar das ações. **Na prática virou uma faixa ao lado do cartão**, e não no lugar
-  dele: o `main` segura a prévia na tela depois que o ponteiro sai do inimigo, justamente para o
-  jogador levar o número até o botão, e trocar as ações pelo número deixava o jogador sem ação no
-  instante em que ele decidia. A medida está em §12.
+- A prévia do combate (o que acontece se eu atacar) é uma faixa interna de 88 px dentro do cartão
+  da unidade, entre o detalhe e a grade de ações. O cartão cresce para cima e mantém o pé, então os
+  botões continuam no mesmo lugar e clicáveis. A prévia nunca substitui as ações: o `main` segura o
+  número na tela depois que o ponteiro sai do inimigo, justamente para o jogador levar o número até
+  o botão. Esse desenho substitui a faixa ao lado de 380 px de 14/12/2026; a história e as medidas
+  estão em §12.
 
 ## 5. A tela (nível 3)
 
@@ -353,7 +360,7 @@ A fatia entrega a regra que o dono vê (nunca dois cartões) e deixa o reflow co
 - Prova de tela: as duas imagens desta seção, com o antes e o depois na mesma imagem.
 - Os oito portões de `tools/portoes.ps1` verdes depois da mudança.
 
-### O que fica para o dono decidir
+### O que ficou para o dono decidir (14/12/2026)
 
 - Se o cartão único deve mesmo descer para o canto inferior direito em 360 px, com o reflow do painel
   da cidade e da coluna de avisos que ele arrasta junto.
@@ -362,6 +369,31 @@ A fatia entrega a regra que o dono vê (nunca dois cartões) e deixa o reflow co
 - Se a prévia deve ficar ao lado do cartão, como ficou, ou voltar para dentro dele no lugar das ações,
   aceitando que o clique morre e só a tecla funciona. A entrega atual escolheu os botões, e o custo é
   um segundo retângulo de 380 px no rodapé.
+
+### O resultado em 15/12/2026
+
+O dono respondeu às três perguntas com o pedido "Prosiga com o que falta": cartão único de 360 px no
+canto inferior direito, prévia dentro dele e botões preservados. A entrega saiu assim:
+
+- **Um cartão só, de 360 px, no canto inferior direito.** Em tela cheia de 3440 x 1440 (lógica
+  1887,952 x 790,306, escala 1,14), com a prévia aberta, o papel mede 360 x 294 em unidades lógicas,
+  com o pé e a direita a 16 px das bordas. Na captura, a caixa de papel ocupa x 2757..3408 e
+  y 877..1407, 652 x 531 pixels. A imagem é `capturas/hud-cartao-360-previa.png`.
+- **A prévia é uma faixa interna de 88 px**, entre o detalhe e a grade de ações, com 12 px de vão. O
+  cartão cresce para cima e mantém o pé: a grade de ações desce inteira e nenhum botão some. O
+  `Parar` da rota, que a tentativa de 14/12 tinha perdido, continua no mesmo lugar.
+- **O canto esquerdo virou a coluna do turno.** Minimapa de 280 x 190 e botão de próximo turno de
+  280 x 52 a 20 px da borda esquerda, na mesma coluna; o painel do progresso, de 360 x 104, nasce a
+  16 px. O botão fica 8 px acima do minimapa e o progresso, 30 px acima do botão. O canto direito
+  ficou livre para o cartão.
+- **Fim da faixa ao lado.** As constantes `UNIDADE_X`, `UNIDADE_Y`, `UNIDADE_PREVIA_Y`,
+  `UNIDADE_PREVIA_ALTURA` e `UNIDADE_PREVIA_VAO` agora descrevem um cartão só; a prévia deixou de ter
+  lombada própria, e as famílias de lombada voltaram a ser duas: âmbar na pesquisa e verde na
+  unidade.
+- **Provas:** `tools/teste_acessibilidade.gd` 988, `tools/teste_painel_cidade.gd` 158 (três cartões
+  com lombada, duas famílias, nenhuma lombada vermelha solta), `tools/teste_acoes.gd` 219 e o
+  autoteste com 1.008 provas de cena. A bateria completa fechou 52 suítes e 15.872 provas, sem
+  falha. O detalhe da rodada está na [nota 104](104-o-que-faltava-depois-da-1-2-0.md).
 
 ## 13. Os avisos em fila, fatia 3: a quarta nota não some mais
 
