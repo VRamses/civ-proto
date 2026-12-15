@@ -1377,7 +1377,7 @@ O dono mandou atacar as doze frentes do [doc 100](100-feedbacks-do-amigo.md) dep
 decisão foram fechados nesta rodada; o relatório completo, com as decisões, está no
 [doc 101](101-doze-frentes-do-amigo.md). O commit das frentes é `d5865f1`, no `origin/main`. Os
 itens 13 e 14, que o dono registrou às 23h21, ficaram só no [doc 102](102-ataque-e-numeros-na-rota.md):
-nada deles foi executado.
+nesta rodada nada deles foi executado; a rodada 88 os executou.
 
 **O que entrou.** As doze frentes do doc 100 mais o Tab: aviso de cidade sem produção no fim do
 turno; descrição dos 35 edifícios e dica de felicidade; a conta das casas no painel da cidade;
@@ -1432,14 +1432,18 @@ Os oito portões fecharam `RESULTADO: ok`: refs com 130 arquivos, 0 referência 
 
 **A prova de estado.** `medir_turno` rodou 200 turnos, semente 20261211, mapa 44 x 30, 6 donos:
 p50 67,88 ms, p95 85,24 ms, max 114,32 ms, e 20 de 20 pontos de controle iguais, 0 divergente. As
-assinaturas em `tools/assinaturas_estado.txt` foram recongeladas em 15/12/2026: são 20 pontos, de
-10 a 200 turnos, e a base nova ficou em `build/assinaturas_base.txt`, com 543 linhas.
+assinaturas em `tools/assinaturas_estado.txt` foram recongeladas em 14/12/2026, depois das doze
+frentes do doc 100: são 20 pontos, de 10 a 200 turnos, e a primeira divergência com a tabela
+anterior aparecia no turno 20 (itens 7 e 9, motivo no cabeçalho). O golden de 540 turnos do
+`teste_ia` em `build/assinaturas_base.txt`, 543 linhas com 3 de cabeçalho, também foi regerado em
+14/12/2026, depois dos mesmos itens 7 e 9; a primeira divergência com a base anterior aparecia no
+turno 13 da semente 20261211, mapa pequeno (24 x 18).
 
 **O que ficou de fora.** O cartão único a 360 px, a prévia de combate dentro do cartão, o formato do
 save, o desgaste de guerra e os preços da paz seguem reservados ao dono. O item 6 entregue é o
 alcance de ataque, não o de movimento. O caso de três ou mais jogadores no aviso de vitória está
-coberto por retrato e prova de unidade, não por partida longa gravada. Os itens 13 e 14 estão só
-registrados.
+coberto por retrato e prova de unidade, não por partida longa gravada. Na rodada 87, os itens 13
+e 14 ficaram só registrados; a rodada 88 os executou.
 
 **Os saves do dono.** As sondas de janela rodam a cena de verdade e gravam o autosave. Antes da
 captura e da prova de teclado os sete arquivos de `user://` foram copiados para
@@ -1452,3 +1456,98 @@ usado.
 **Números da árvore.** 51 suítes e **15.654 provas com 0 falhas**, `--autotest` com 980 provas ok e
 0 falhas, e os oito portões com `RESULTADO: ok`. As frentes do doc 100 e o WASD são o commit
 `d5865f1`; nenhuma release foi gerada e a 1.1.0 publicada continua a mesma.
+
+## Rodada 88, os itens 13 e 14 (15/12/2026)
+
+Em 15/12/2026 o dono autorizou a execução das duas ressalvas que estavam só registradas no
+[doc 102](102-ataque-e-numeros-na-rota.md): «Prossiga com o qe falta. Defina uma meta». A regra e
+as decisões estão no doc 102; o código e a tabela de estado são o commit `6f6b29f`, no
+`origin/main`, e o golden de 540 turnos do `teste_ia` é local, em `build/assinaturas_base.txt`.
+Nenhuma release foi gerada e os itens reservados ao dono não foram tocados.
+
+**O que entrou.** No item 13, atacar gasta todo o movimento que sobrou: `_resolver_ataque` faz
+`u.movimentos = 0`, a unidade não ataca nem anda de novo naquele turno, e o turno do jogador e as
+outras unidades seguem. A prévia e o resultado devolvem o saldo inteiro como custo (`movimentos` e
+`custo` iguais), o cartão escreve `Custa 2 de 2 movimentos` (ou `Custa 1 de 1 movimento`), e a
+recusa por falta de movimento fica `ok=false`, `motivo="sem movimento"`, `movimentos=0`, `custo=0`.
+`CUSTO_DO_ATAQUE` saiu. No item 14, `jogo.paradas_da_rota(id)` simula a rota numa cópia muda da
+unidade e devolve `{turno, indice, casa}` por parada de fim de turno; `scripts/rotulos_rota.gd`
+desenha o selo numerado preso à casa, e `main.gd` projeta os selos a cada quadro e refaz a conta
+quando a rota, a unidade selecionada, o turno ou o movimento mudam. Rota que cabe no turno
+atual não ganha número; rota bloqueada: a numeração para antes do bloqueio e é refeita no turno
+seguinte. O doc 102 tem a regra completa.
+
+**A prova de tela.** `build/sonda_itens13_14.gd` (fora do git) abre a cena de verdade em janela de
+1600 x 900, semente 7, mapa 34 x 24, e roda o roteiro nas duas árvores: a antiga, em
+`CivProto_antes_item14` no HEAD `5d3266d`, e a nova. Os logs são
+`build/sonda_itens13_14_antes.txt` e `build/sonda_itens13_14_depois.txt`; no depois a sonda fecha
+em `provas: 20 | falhas: 0`. Ela grava seis estados em `build/fatia7b-antes/` e
+`build/fatia7b-depois/`: `rota-5-turnos.png`, `rota-cancelada.png`, `ataque-antes.png`,
+`ataque-depois-1.png`, `ataque-depois-2.png` e `segunda-unidade-age.png`.
+
+Na rota, a árvore antiga não tinha parada nem selo (`paradas=[] selos= visiveis=0`); a nova mostra
+`selos=1,2,3,4,5`, `visiveis=5`, e o primeiro selo fica abaixo da faixa do HUD. A tecla `P` real
+cancela a rota e não passa o turno nas duas árvores; na nova, os selos somem junto. No primeiro par de ataque, a
+prévia antiga dizia `Custa 1 de 2 movimentos`; o primeiro `A` real tirava 80 para 30 e deixava
+`movimentos=1`, e o segundo `A` real matava o alvo (30 para 0). Na nova, a prévia diz `Custa 2 de 2
+movimentos`; o primeiro `A` tira 80 para 30 e deixa `movimentos=0`, e o segundo `A` não fere de novo
+(30 continuou 30). O turno do jogador fica em 1, a câmera não se move (`camera_dx=0.00`) e a
+partida continua. Num segundo par limpo, outra unidade ataca no mesmo turno (80 para 30), o turno
+continua 1 e a partida segue em andamento. O `segunda-unidade-age.png` da árvore antiga saiu sem o
+segundo ataque (80 continuou 80) e não serve de contraste; o da árvore nova é o par limpo.
+
+**A prova de teclado.** A mesma sonda aperta `P` e `A` pelo caminho real do jogador
+(`Input.parse_input_event`, com pressionar e soltar), sem chamar o comando direto. O `P` real
+cancela a rota e os selos sem passar o turno; o `A` real ataca, gasta o movimento e o segundo `A`
+não fere de novo, e o autoteste confere a recusa `sem movimento`. A ordem da rota na sonda é dada por `_mover_selecionada(destino)`
+direto, e no autoteste por `_click_move()`, a mesma função que o `_unhandled_input` chama no botão
+direito; o evento de mouse do botão direito em si não é injetado em nenhuma das duas provas.
+
+**A prova de suíte.** 51 suítes e **15.696 provas com 0 falhas**, 42 a mais que as 15.654 da rodada
+87. `teste_partida` foi de 206 para 248 provas: ganhou
+`_conferir_ataque_encerra_so_o_turno_da_unidade` (12 provas) e `_conferir_numeros_da_rota` (23 provas), que cobre
+rota plana (5 paradas), turno já gasto (5), floresta em três casas (7), rota curta (nenhuma),
+unidade sem rota, id inexistente e rota bloqueada (nenhuma), e confere que unidade, assinatura e
+diário não mudam; `_conferir_dano` passou a exigir custo 2 e movimento 0. `teste_acessibilidade`
+(984) confere `Custa 2 de 2 movimentos`, o singular `Custa 1 de 1 movimento` e a recusa com custo 0;
+`teste_promocoes` (84) zera o movimento antes da prévia depois do ataque. `teste_ia` fechou 289,
+`teste_sim` 901, `teste_combate` 104, `teste_diplomacia` 1.298 e `teste_pesquisa` 224. O
+`--autotest` fechou com **1000 provas ok, 0 falhas**, 20 a mais que 980. O helper
+`_conferir_selos_da_rota` mede camada, quantidade, textos, turnos, índices, posição dos selos contra
+`unproject_position` com o deslocamento de 30 px, ordem `rotulos < placas < hud` e
+`MOUSE_FILTER_IGNORE`; no mesmo bloco, o autoteste cobre névoa, troca de seleção, arrasto e a ordem
+por `_click_move()`.
+
+**A prova de estado e os goldens.** `medir_turno` rodou 200 turnos, semente 20261211, mapa 44 x 30,
+6 donos: p50 81,95 ms, p95 111,52 ms, max 134,61 ms, total 16.146 ms, e 20 de 20 pontos de controle
+iguais, 0 divergente. O item 13 mudou a assinatura porque ela inclui os movimentos da unidade: o
+atacante que atacava com 2 de movimento e antes ficava com 1 agora fica com 0. `tools/assinaturas_estado.txt` foi
+recongelada em 15/12/2026, depois dos itens 13 e 14; 17 dos 20 pontos mudaram (20, 70 e 140
+ficaram iguais) e a primeira divergência com a tabela anterior aparece no turno 10, quando ocorre o
+primeiro ataque. O golden de 540 turnos do `teste_ia` em `build/assinaturas_base.txt` (543 linhas, 3
+de cabeçalho) também foi regerado em 15/12/2026: 201 das 540 assinaturas mudaram, e a primeira
+divergência com a base anterior, na ordem do arquivo, é o turno 3 da semente 20261211 no mapa
+24 x 18; no turno 2 já mudam quatro dos nove blocos. Os motivos estão nos
+cabeçalhos dos dois arquivos; as bases antigas ficaram em `build/assinaturas_base_14dez.txt` e
+`build/assinaturas_estado_14dez.txt`. O item 14 é leitura pura e não muda estado, e as provas de
+`teste_partida` conferem isso.
+
+**O que ficou de fora.** Os itens reservados ao dono seguem intactos: cartão único a 360 px, prévia
+de combate dentro do cartão, formato do save, desgaste de guerra e preços da paz. A 1.1.0 publicada
+continua a mesma; nenhuma release foi gerada. A rota longa continua com a estimativa de ocupação de
+agora, como o doc 102 registra.
+
+**Os saves do dono.** As sondas de janela gravam o autosave. Antes das sondas os sete arquivos de
+`user://` foram copiados para `build/save_backup_fatia7_agora`, e depois de cada execução foram
+restaurados e conferidos por sha256. Ao fim dos dois lados os sete estão iguais ao backup:
+`autosave.json` 16.319, `autosave.json.bak` 14.459, `config.cfg` 238, `partida.json` 202.646,
+`partida.json.bak` 11.088, `partida.json.bak.dono` 13.985 e `partida.json.dono` 14.029. Os saves do
+dono ficaram iguais aos de antes das sondas.
+
+**Números da árvore.** 51 suítes e **15.696 provas com 0 falhas**, `--autotest` com 1000 provas ok
+e 0 falhas, e os oito portões com `RESULTADO: ok`: refs com 131 arquivos, 0 referência com número de
+linha e 0 arquivo citado que não existe; travessões com 405 arquivos, 0 travessão e 1 isento;
+silhuetas com 14 peças, 0 falha e 1 na faixa de alerta; fontes com 45 `.glb`, 45 com fonte
+versionada, 0 sem fonte; `validar.cmd` com `RESULTADO: ok, 0 aviso(s)`. O código e a tabela de
+estado são o commit `6f6b29f`, no `origin/main`; o golden local de 540 turnos ficou em
+`build/assinaturas_base.txt`, fora do git. A 1.1.0 continua publicada e nenhuma release foi gerada.

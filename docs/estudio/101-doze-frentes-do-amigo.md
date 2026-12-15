@@ -7,6 +7,11 @@
 > release e sem tocar nos itens reservados. O commit das frentes é `d5865f1`, no `origin/main`.
 > As duas ressalvas novas que o dono trouxe às 23h21 estão só registradas no
 > [doc 102](102-ataque-e-numeros-na-rota.md); nada delas foi executado.
+>
+> **Atualização em 15/12/2026:** o dono autorizou a execução das duas ressalvas («Prossiga com o
+> qe falta. Defina uma meta»). A rodada 88 fez as duas; o código e a tabela de estado são o commit
+> `6f6b29f`, no `origin/main`, e o relatório está no [doc 102](102-ataque-e-numeros-na-rota.md) e na
+> rodada 88 do [07-testes](07-testes.md). As seções 6 e 7 continuam sendo o retrato da rodada 87.
 
 ## 1. O pedido e o combinado
 
