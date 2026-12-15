@@ -1,6 +1,6 @@
 # 100. Os feedbacks do amigo
 
-Em 14/12/2026 o dono trouxe uma conversa de WhatsApp em que um amigo, que jogou a build publicada, mandou três áudios de feedback depois de uma partida inteira. O pedido do dono foi só um: acrescentar à lista de tarefas. Nada aqui foi executado, e nenhum item vira trabalho sem o dono escolher.
+Em 14/12/2026 o dono trouxe uma conversa de WhatsApp em que um amigo, que jogou a build publicada, mandou três áudios de feedback depois de uma partida inteira. Às 18h30 do mesmo dia, já com as onze frentes registradas, o amigo mandou mais um pedido (WASD e setas para a câmera), e o dono respondeu "MEU DEUS SIM" e "Não me toquei disso". Em seguida o dono autorizou atacar todas as frentes: "Defina uma meta. Ataque tudo, crie subagentes e os orquestre." Cada frente só é dada por feita com prova de suíte, prova de tela antes e depois, prova de teclado e os oito portões verdes; o que o dono reservou fica fora.
 
 Este documento é o registro. Cada item tem o que ele disse, o que o código de trabalho faz hoje, o tamanho e o que depende de decisão do dono. Onde o código já mudou depois da build que ele jogou, o texto diz.
 
@@ -23,7 +23,7 @@ Isto também é feedback, e é o que ele quer que continue:
 - A árvore de tecnologias: "bem enxuta e cada coluna é uma era, sabe? Eu acho que isso lembra, sei lá, quase um Civilization 3"; "eu gosto desse design mais simples e eu achei que ficou muito intuitivo", em contraste com "aquelas jogos da Paradox", onde "existe um visual cluster tão grande" que as tecnologias saem da tela.
 - Os retratos: "os designs dos líderes, eu achei muito legal também as imagens".
 
-## 3. As onze frentes
+## 3. As doze frentes
 
 | # | O que ele pediu | Frente | Tamanho | Depende do dono |
 |---|---|---|---|---|
@@ -38,6 +38,9 @@ Isto também é feedback, e é o que ele quer que continue:
 | 9 | Guerra o tempo todo e scout rush | Partida e diplomacia | Médio a grande (IA) | Conduta da IA e dificuldade padrão |
 | 10 | Linhas da árvore que se sobrepõem | Tecnologias | Pequeno a médio | Destaque da cadeia inteira ou só da aresta |
 | 11 | Nome do líder no lugar do nome do povo | Líderes | Pequeno no código; mexe em tela e provas | Trocar o dado ou só a ordem na tela |
+| 12 | WASD e setas para mover a câmera | Câmera e teclado | Pequeno a médio | Nenhuma: o dono autorizou na conversa |
+
+O dono mandou atacar tudo em 14/12/2026, às 23h21, e deu ao lead a escolha do desenho nas dez frentes que dependiam de decisão. As decisões tomadas estão no doc 101, seção 4; nenhuma delas abre mecânica nova, muda o formato de save ou mexe em preço de paz, guerra por desgaste, prévia de combate no cartão ou cartão único a 360 px.
 
 ## 4. Os itens, um por um
 
@@ -173,19 +176,37 @@ Isto também é feedback, e é o que ele quer que continue:
 
 **Cruza com:** doc 96 (rework da HUD), doc 94.
 
+### 12. WASD e setas para mover a câmera
+
+**Ele disse:** na mesma conversa, depois dos áudios, o amigo pediu: "slim, implementa tbm WASD e Setas pra mover a câmera dps". O dono respondeu "MEU DEUS SIM" e "Não me toquei disso".
+
+**O que o código faz hoje:** `_handle_camera` (`scripts/main.gd`) move a câmera só com as setas e com o arrasto do botão do meio. As quatro letras do WASD saíram do pan em 13/12/2026, quando A virou Atacar e D abriu a diplomacia: o comentário está em `_handle_camera` e no ramo do `KEY_A`, e o histórico em `docs/estudio/03-ux.md` e `38-acoes-e-consistencia.md`. As setas são bloqueadas por `_painel_usa_as_setas()` enquanto um painel está aberto, e a legenda do F1 não anuncia nem setas nem WASD.
+
+**Tamanho:** pequeno a médio. Mexe no pan, na legenda do F1, nas provas de teclado e no texto que proíbe WASD na prova de acessibilidade.
+
+**Decisão do dono:** implementar. Cabe ao lead a escolha do desenho que resolve o pedido sem quebrar A (Atacar) e D (Diplomacia): W e S andam a câmera; A e D andam enquanto seguradas e, no toque curto, disparam o comando que já tinham; as setas continuam andando; o pan continua bloqueado com painel aberto; a legenda do F1 passa a anunciar os dois grupos. A alternativa de mudar a diplomacia para outra tecla foi descartada porque retreina o dono e o amigo.
+
+**Cruza com:** doc 03 (histórico da remoção do WASD), doc 38 (mapa de teclas), doc 96 (F1 e dica da barra).
+
 ## 5. O que já está atendido ou decidido
 
-| Pedido | Estado em 14/12/2026 |
+| Pedido | Estado em 15/12/2026 |
 |---|---|
 | Seletor de dificuldade | Feito em 13/12/2026, depois da 1.1.0; o amigo jogou uma build sem ele |
-| Aviso de cidade sem produção | Não feito; o dono disse que está trabalhando nisso |
-| Scout rush e guerra o tempo todo | A diplomacia e a dificuldade foram corrigidas em 13/12/2026; a conduta da IA não |
-| Nave espacial na Clássica | Não feito; o dono reconheceu como erro de balanceamento |
-| Aviso de rival perto da vitória | Não feito; o dono decidiu incluir a notificação e trazer o cartão de volta como aba |
-| Árvore de tecnologias | Não feito |
-| Nome do líder | Não feito |
+| Aviso de cidade sem produção | Feito em 15/12/2026; prova no doc 101 |
+| Scout rush e guerra o tempo todo | Feito em 15/12/2026; prova no doc 101 |
+| Nave espacial na Clássica | Feito em 15/12/2026; prova no doc 101 |
+| Aviso de rival perto da vitória | Feito em 15/12/2026; prova no doc 101 |
+| Árvore de tecnologias | Feito em 15/12/2026; prova no doc 101 |
+| Nome do líder | Feito em 15/12/2026; prova no doc 101 |
 | Texto que não vaza | Fatia 4 do doc 96, provada em 14/12/2026 |
 | Fila de avisos no canto | Fatia 3 do doc 96, feita em 14/12/2026 |
+| Câmera com WASD e setas | Feito em 15/12/2026; prova no doc 101 |
+| Felicidade e edifícios explicados | Feito em 15/12/2026; prova no doc 101 |
+| A conta da produção por casa | Feito em 15/12/2026; prova no doc 101 |
+| "Sem ordem" só para quem não tem ordem | Feito em 15/12/2026; prova no doc 101 |
+| De quem é cada unidade no mapa | Feito em 15/12/2026; prova no doc 101 |
+| Alcance de ataque visível na unidade | Feito em 15/12/2026; prova no doc 101 |
 
 ## 6. A resposta do dono na conversa
 
@@ -332,7 +353,7 @@ Transcrição automática em `build/feedback_amigo.txt`, com os carimbos de temp
 
 ## 8. O que fica combinado
 
-1. Isto é lista de tarefas, não execução: cada item só vira fatia quando o dono escolher e disser a ordem.
-2. O que depende de decisão do dono está marcado nos itens 1 a 11 e resumido na tabela da seção 3.
-3. Os itens 7, 8 e 9 mexem em regra de vitória, balanceamento e IA, que o dono reservou; os itens 2, 3 e 5 dependem de desenho ou de escrita dele.
+1. Em 14/12/2026 o dono autorizou a execução de todas as frentes; cada uma só fecha com prova de suíte, tela antes e depois, teclado, os oito portões verdes e commit. O que ele reservou (cartão único de 360 px no canto inferior direito, prévia de combate dentro do cartão, formato do save, desgaste de guerra e preços de paz) continua fora.
+2. O que dependia de decisão do dono está marcado nos itens 1 a 11 e resumido na tabela da seção 3; o lead escolheu o menor caminho que resolve cada queixa e registrou a escolha e o porquê no doc 101.
+3. Os itens 7, 8 e 9 mexem em regra de vitória, balanceamento e IA, que o dono reservou; o que foi feito neles é o mínimo que resolve a queixa, sem mudar regra além dela, e cada decisão está no doc 101.
 4. O que já está no código (seletor de dificuldade, diplomacia, fila de avisos, texto que não vaza) fica registrado como feito, para a lista não pedir de novo o que já existe.

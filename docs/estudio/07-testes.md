@@ -1368,3 +1368,87 @@ tocados. Para as próximas sondas de janela: copiar os seis antes de rodar e res
 0 falhas, e os oito portões com `RESULTADO: ok`. A fatia não acrescentou prova nova: os totais são
 os mesmos da rodada 85, e a única mudança de código fora da HUD é o ajudante de leitura das cinco
 fontes em `tools/teste_acessibilidade.gd`.
+
+
+## Rodada 87, as doze frentes do amigo (15/12/2026)
+
+O dono mandou atacar as doze frentes do [doc 100](100-feedbacks-do-amigo.md) depois de ouvir três
+áudios do amigo e receber o pedido de WASD. As frentes de código e os pedidos que dependiam de
+decisão foram fechados nesta rodada; o relatório completo, com as decisões, está no
+[doc 101](101-doze-frentes-do-amigo.md). O commit das frentes é `d5865f1`, no `origin/main`. Os
+itens 13 e 14, que o dono registrou às 23h21, ficaram só no [doc 102](102-ataque-e-numeros-na-rota.md):
+nada deles foi executado.
+
+**O que entrou.** As doze frentes do doc 100 mais o Tab: aviso de cidade sem produção no fim do
+turno; descrição dos 35 edifícios e dica de felicidade; a conta das casas no painel da cidade;
+botão de turno sem contar unidade com rota; disco de dono em toda unidade; anéis de alcance de
+ataque na seleção; Nave Espacial presa à era Industrial; aviso de rival perto de vencer e aba
+Vitória; batedor da IA sem ordem de ataque e limitado a um por plano; destaque da cadeia inteira na
+árvore de tecnologias; líder na linha principal da diplomacia; WASD e setas na câmera com A/D por
+tempo de pressão; e o Tab que entra pela aba Vitória quando o mapa está livre.
+
+**A prova de tela.** `build/captura_fatia7.gd` abre a cena de verdade numa janela de 1600 x 900,
+semente 7, e grava 22 estados em `build/fatia7-depois/`, do painel da cidade à vitória. As imagens
+que interessam a esta rodada: `fatia7-cidade-painel.png`, `fatia7-cidade-edificio.png`,
+`fatia7-felicidade-dica.png`, `fatia7-cidade-casas.png`, `fatia7-cidade-sem-fila.png`,
+`fatia7-turno-armado.png`, `fatia7-turno-roteada.png`, `fatia7-dono-unidades.png`,
+`fatia7-alcance.png`, `fatia7-nave-classica.png`, `fatia7-nave-industrial.png`,
+`fatia7-vitoria-aviso.png`, `fatia7-vitoria-aba.png`, `fatia7-batedor.png`,
+`fatia7-tec-cadeia.png`, `fatia7-tec-duas-arestas.png`, `fatia7-diplomacia.png`,
+`fatia7-pan-antes.png`, `fatia7-pan-depois.png` e `fatia7-atalhos.png`. O log
+`build/captura_fatia7_depois.log` mostra o que a sonda mediu no mesmo estado da imagem: no item 5,
+`marca_jogador=true marca_rival=true anel_gasto_jogador=presente anel_gasto_rival=ausente`; no item
+6, `aneis_visiveis=18` para o arqueiro de alcance 2 e a prévia do alvo com `dano_no_alvo=54`.
+
+A primeira versão da sonda procurava os anéis por nome de nó e o marcador por `Unidade<id>`, o que
+não existe na peça rival; por isso ela acusou ausência onde a imagem já mostrava o disco e os
+anéis. A correção leu `unidades_view` e `aneis_de_alcance`, que são as estruturas reais. O log que
+vale é o da segunda execução, com os dois `true` e os 18 anéis.
+
+**A prova de teclado.** `build/teclado_fatia7.gd` abre a mesma cena, aperta as teclas pelo caminho
+do jogador e fecha em `provas: 24 | falhas: 0`, em `build/teclado_fatia7.log`. Passo 1: as setas
+andam 8,724 em x e 8,640 em z. Passos 2 a 5: W, S, A e D segurados andam a câmera sem disparar
+ataque nem diplomacia. Passo 6: A curto ataca e tira 54 de vida, câmera parada. Passo 7: D curto
+abre diplomacia. Passo 8: painel aberto bloqueia setas e WASD (delta zero) e o D fecha tecnologia e
+abre diplomacia. Passo 9: o F1 anuncia WASD e setas. Passo 10: unidade com rota longa fora dos
+pendentes, botão com «2 podem agir  ·  Próximo turno  N». Passos 11 e 12: o primeiro clique arma o
+turno e o segundo avança e mostra «1 cidade sua está sem produção». Passo 13: disco nos dois donos,
+anel de gasto só no jogador. Passo 14: arqueiro com alcance 2 e realce presente. Passo 15: a nave
+recusa a era Clássica e aceita a Industrial. Passo 16: o batedor do jogador ataca, a IA fica com
+zero batedores e zero ataques de batedor em 12 turnos. Passo 17: «Júlio César, o Conquistador» na
+linha principal e «Roma» na placa. Passo 18: o aviso real de vitória iminente, «Roma está perto de
+vencer: falta 1 obra da corrida. Abra a aba Vitória.». Passos 20 a 22: o Tab alcança a aba Vitória
+na primeira tentativa, Enter abre «RUMO À VITÓRIA» e Enter fecha.
+
+**A prova de suíte.** 51 suítes e **15.654 provas com 0 falhas**, 119 a mais que as 15.535 da rodada
+86. As frentes que mais provas ganharam: `teste_diplomacia` 1.298, `teste_acessibilidade` 984,
+`teste_cidade` 567, `teste_vitoria` 368, `teste_ia` 289, `teste_pesquisa` 224, `teste_painel_cidade`
+162, `teste_construcao` 134. O `--autotest` fechou com 980 provas ok e 0 falhas, 61 a mais que 919.
+Os oito portões fecharam `RESULTADO: ok`: refs com 130 arquivos, 0 referência com número de linha e
+0 arquivo citado que não existe; travessões com 402 arquivos, 0 travessão e 1 isento; silhuetas com
+14 peças, 0 falha e 1 na faixa de alerta; `validar.cmd` com `RESULTADO: ok, 0 aviso(s)`. O
+`descricao` dos edifícios entrou no esquema v2 (`data/schema/v2.json`) com tipo texto, obrigatório,
+20 a 140 caracteres, e por isso o validador não acusa mais campo desconhecido.
+
+**A prova de estado.** `medir_turno` rodou 200 turnos, semente 20261211, mapa 44 x 30, 6 donos:
+p50 67,88 ms, p95 85,24 ms, max 114,32 ms, e 20 de 20 pontos de controle iguais, 0 divergente. As
+assinaturas em `tools/assinaturas_estado.txt` foram recongeladas em 15/12/2026: são 20 pontos, de
+10 a 200 turnos, e a base nova ficou em `build/assinaturas_base.txt`, com 543 linhas.
+
+**O que ficou de fora.** O cartão único a 360 px, a prévia de combate dentro do cartão, o formato do
+save, o desgaste de guerra e os preços da paz seguem reservados ao dono. O item 6 entregue é o
+alcance de ataque, não o de movimento. O caso de três ou mais jogadores no aviso de vitória está
+coberto por retrato e prova de unidade, não por partida longa gravada. Os itens 13 e 14 estão só
+registrados.
+
+**Os saves do dono.** As sondas de janela rodam a cena de verdade e gravam o autosave. Antes da
+captura e da prova de teclado os sete arquivos de `user://` foram copiados para
+`build/save_backup_fatia7_agora` (com `hashes.txt`); depois de cada sonda foram restaurados e
+conferidos por sha256. Ao fim, os sete estão iguais ao backup: `autosave.json` 16.319,
+`autosave.json.bak` 14.459, `config.cfg` 238, `partida.json` 202.646, `partida.json.bak` 11.088,
+`partida.json.bak.dono` 13.985 e `partida.json.dono` 14.029. O backup antigo de 14/12/2026 não foi
+usado.
+
+**Números da árvore.** 51 suítes e **15.654 provas com 0 falhas**, `--autotest` com 980 provas ok e
+0 falhas, e os oito portões com `RESULTADO: ok`. As frentes do doc 100 e o WASD são o commit
+`d5865f1`; nenhuma release foi gerada e a 1.1.0 publicada continua a mesma.
