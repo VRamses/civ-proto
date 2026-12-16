@@ -4,8 +4,10 @@
 **Pedido do dono:** "A interface está quebrada." e, no mesmo turno, "quando eu clico em 'Começar',
 o mapa é mostrado por 1s antes de voltar para a tela de carregamento. Corrija, por favor."
 **O que este documento cobre:** os dois defeitos da release 1.3.0, a causa de cada um, a correção,
-as medidas antes e depois e as provas. A release 1.3.0 continua no ar; nenhuma 1.3.1 foi publicada
-e a instalação do dono segue na 1.1.0.
+as medidas antes e depois e as provas. Quando esta nota foi escrita, a 1.3.0 era a versão publicada;
+a 1.3.1 saiu depois, com as duas correções, na
+[nota 107](107-a-release-da-versao-1-3-1.md). A instalação do dono não seguia na 1.1.0: o atalho
+aponta para `build\CivProto.exe`; a correção dessa suposição também está na nota 107.
 
 ## 1. O cartão da partida nova: o bloco de dificuldade em cima das nações
 
@@ -106,6 +108,7 @@ de encaixe do cartão), o autoteste fechou **1.008 provas e 0 falhas**, e as che
 fontes, travessões, silhuetas e dados validaram sem apontamento. A rodada terminou com
 `RESULTADO: ok`.
 
-Nenhum save foi migrado ou apagado, e a versão do jogo não mudou: continua 1.3.0 na árvore. O
-executável e o zip da 1.3.0 no servidor são os anteriores, sem estas correções. Para o dono receber
-as duas correções é preciso gerar e publicar uma build nova, o que não foi feito neste turno.
+Naquele turno, nenhum save foi migrado ou apagado, e a versão do jogo não mudou: continuava 1.3.0 na
+árvore. O zip da 1.3.0 no servidor era o anterior, sem estas correções. Para o dono receber as duas
+correções era preciso gerar e publicar uma build nova; isso foi feito depois, com a 1.3.1, na
+[nota 107](107-a-release-da-versao-1-3-1.md).

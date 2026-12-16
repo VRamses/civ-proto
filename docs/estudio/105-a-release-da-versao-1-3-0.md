@@ -5,7 +5,10 @@
 descrita na [nota 104](104-o-que-faltava-depois-da-1-2-0.md).
 **O que este documento cobre:** a publicação da 1.3.0, o conteúdo que já estava no `main`, a build, o
 manifesto, o zip, a poda do servidor, as provas e o que fica pendente. "Não atualize o meu jogo"
-continua valendo: a instalação do dono segue na 1.1.0.
+foi lido como "não abra o jogo do dono nem mexa nos saves": o agente não abriu o jogo, mas a
+publicação substituiu o `build/CivProto.exe`, que é o alvo do atalho do dono. A suposição de que a
+instalação do dono seguia na 1.1.0 estava errada; a correção está na
+[nota 107](107-a-release-da-versao-1-3-1.md).
 
 ## O que foi publicado
 
@@ -86,10 +89,12 @@ deste documento são da segunda.
   manifesto e emitiram o pedido de download no clique, sem baixar nem gravar o zip. Um cliente 1.3.0
   ficou como atualizado, sem pedido de download. Foram 26 provas, 0 falhas. Log em
   `build/prova_cliente_130.log`; a sonda é `build/sonda_cliente_130.gd`.
-- **Saves do dono.** Os sete arquivos de `%APPDATA%\Godot\app_userdata\Civ Proto` continuam com os
-  mesmos hashes do backup anterior à rodada (7 de 7) e nenhum arquivo novo apareceu na pasta. As
-  sondas e o autoteste do artefato usaram APPDATA isolado; a instalação 1.1.0 do dono não foi aberta
-  nem atualizada.
+- **Saves do dono.** Quando esta nota foi escrita, os sete arquivos de
+  `%APPDATA%\Godot\app_userdata\Civ Proto` estavam com os mesmos hashes do backup anterior à rodada
+  (7 de 7) e nenhum arquivo novo tinha aparecido na pasta. As sondas e o autoteste do artefato usaram
+  APPDATA isolado; o agente não abriu o jogo do dono nem tocou nos saves. O que estava errado era a
+  suposição de que o atalho abria uma instalação 1.1.0: ele aponta para `build\CivProto.exe`; ver
+  [nota 107](107-a-release-da-versao-1-3-1.md).
 
 ## Guia, pacote e o que fica pendente
 
@@ -105,14 +110,15 @@ A `LEIA-ME` do pacote de teste montado por `embalar.ps1` é esse mesmo guia. O z
 montado nesta rodada; o guia novo está no repositório e entra no próximo pacote de teste montado por
 `embalar.ps1`.
 
-Fica pendente o que depende do dono: abrir a instalação 1.1.0, clicar em "Buscar atualizações",
-baixar o zip e trocar o exe. O cliente mostra a oferta e abre o download no navegador; ele não se
-substitui sozinho, e a troca da pasta é manual. A 1.1.0 não está mais no servidor; quem já a tem pode
-atualizar direto para a 1.3.0.
+O que dependia do dono era testar a 1.3.0 pelo atalho do desktop; não havia uma instalação 1.1.0
+separada para abrir. O cliente mostra a oferta e abre o download no navegador; ele não se substitui
+sozinho, e a troca da pasta é manual. A 1.1.0 não está mais no servidor; quem já a tem pode
+atualizar direto para a versão publicada.
 
 **Correção posterior, em 15/12/2026.** Ao testar a 1.3.0, o dono encontrou dois defeitos: o bloco
 de dificuldade do cartão de partida nova desenhado por cima das nove linhas de nação, e o mapa
 antigo aparecendo por mais de um segundo ao clicar em Começar antes de a tela de carregamento
-subir. Os dois foram corrigidos na árvore, com provas novas; o zip e o executável publicados da
-1.3.0 continuam como estavam. O registro da correção está na
-[nota 106](106-dois-defeitos-da-1-3-0.md).
+subir. Os dois foram corrigidos na árvore, com provas novas; o zip da 1.3.0 no servidor continua o
+mesmo. O registro da correção está na [nota 106](106-dois-defeitos-da-1-3-0.md). Depois, com
+autorização do dono, a 1.3.1 foi gerada e publicada com as duas correções; ver
+[nota 107](107-a-release-da-versao-1-3-1.md).
