@@ -1,6 +1,6 @@
 # Civ Proto: guia de quem vai jogar
 
-Este guia acompanha o pacote de teste do **Civ Proto**, versão 1.3.0: um protótipo jogável de estratégia
+Este guia acompanha o pacote de teste do **Civ Proto**, versão 1.3.1: um protótipo jogável de estratégia
 4X por turnos, com mapa de hexágonos e câmera fixa, em português do Brasil. Dá para jogar do começo ao
 fim, mas é protótipo: espere aresta e número fora de lugar. O que ainda não existe está no fim do guia,
 para você não procurar.
@@ -170,12 +170,12 @@ recomeça e o painel também abre outra partida.
 ## Como atualizar
 
 1. Com o jogo aberto, clique em **Buscar atualizações** no rodapé da abertura. O jogo consulta o
-   manifesto publicado e, quando existe versão mais nova, o botão vira **Baixar a versão 1.3.0**.
+   manifesto publicado e, quando existe versão mais nova, o botão vira **Baixar a versão 1.3.1**.
 2. Clique no botão: o navegador abre o endereço do zip. O jogo não se substitui sozinho.
 3. Feche o jogo, extraia o zip e substitua o `CivProto.exe` antigo pelo novo. Os salvamentos ficam em
    `%APPDATA%\Godot\app_userdata\Civ Proto` e não são apagados pela troca.
-4. A 1.3.0 lê os salvamentos das versões anteriores. Para voltar à 1.2.0 depois de salvar na 1.3.0,
-   guarde uma cópia de `partida.json` antes: a 1.2.0 não abre um salvamento gravado pela 1.3.0.
+4. A 1.3.1 lê os salvamentos das versões anteriores. Para voltar à 1.2.0 depois de salvar na 1.3.1,
+   guarde uma cópia de `partida.json` antes: a 1.2.0 não abre um salvamento gravado pela 1.3.1.
 
 ## Se o jogo não abrir ou travar
 
